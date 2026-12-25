@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
-	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
 
 // policySource defines every tool-call kind's entry, so one script serves as
@@ -26,7 +26,7 @@ func TestSetCall_AnAdministratorAddsAndChangesAPolicy(t *testing.T) {
 	svc := w.service()
 
 	out, err := svc.Set(ctx, SetRequest{
-		Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Args: map[string]any{"limit": 3},
+		Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Version: sc.Version, Args: map[string]any{"limit": 3},
 		Call: callhandler.Patch{Connection: new("billing-api"), Operations: new([]string{"addSubscribers"}), Users: new([]string{"Jo@Example.com"})},
 	})
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestSetCall_Refusals(t *testing.T) {
 	w.calls.err = nil
 
 	w.versions.err = errors.New("approvals down")
-	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
+	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Version: sc.Version, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
 	require.ErrorIs(t, err, ErrStore)
 
 	svc.Calls = nil
@@ -163,7 +163,7 @@ func TestSetCall_TheScriptDefinesTheKindsEntry(t *testing.T) {
 		assert.Contains(t, err.Error(), "version 1 of script mailer cannot be a "+kind, kind)
 		assert.Contains(t, err.Error(), callhandler.Contract(kind), kind)
 	}
-	_, err := svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindWatch, Approve: true, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
+	_, err := svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindWatch, Approve: true, Version: sc.Version, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
 	require.NoError(t, err, "a watch runs main()")
 
 	// The latest defines decide, but without approve the approved version
@@ -173,7 +173,7 @@ func TestSetCall_TheScriptDefinesTheKindsEntry(t *testing.T) {
 	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindPolicy, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "version 1 of script mailer")
-	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
+	_, err = svc.Set(ctx, SetRequest{Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Version: sc.Version, Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)}})
 	require.NoError(t, err, "approving the latest, which defines decide")
 }
 
@@ -265,6 +265,12 @@ func TestHandlerScripts(t *testing.T) {
 	assert.Equal(t, 1, names["older"].Running)
 	assert.False(t, names["older"].RunningDefines, "the approved version defines no decide(call)")
 	assert.Equal(t, 3, got.Looked)
+	require.Len(t, got.Others, 1, "one that is not written for the kind is named apart (#3463)")
+	assert.Equal(t, "mailer", got.Others[0].Name)
+	found, err := svc.HandlerScripts(ctx, KindPolicy, "JANE limit", admin)
+	require.NoError(t, err)
+	assert.Len(t, found.Scripts, 1, "every word is looked for, the owner's too")
+	assert.Empty(t, found.Others)
 
 	watches, err := svc.HandlerScripts(ctx, KindWatch, "", admin)
 	require.NoError(t, err)
@@ -276,17 +282,34 @@ func TestHandlerScripts(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
-// TestCallNamesOver: the resolver every construction of the service sets
-// reads the live toolkits, and none takes every name as its own (#2649).
-func TestCallNamesOver(t *testing.T) {
-	assert.Nil(t, CallNamesOver(nil))
-	names := CallNamesOver(kitList{})
-	require.NotNil(t, names)
-	bound, stored := names("billing")
-	assert.Equal(t, "billing", bound)
-	assert.False(t, stored)
+// TestSetCall_ApprovesTheVersionThatWasRead (#3584): an approval that names an
+// older version than the latest is refused, and nothing is written.
+func TestSetCall_ApprovesTheVersionThatWasRead(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld()
+	sc := w.add("s1", "limit", "jane@example.com", policySource)
+	sc.Version = 6
+	svc := w.service()
+	add := func(version int) error {
+		_, err := svc.Set(ctx, SetRequest{
+			Caller: admin, Script: sc, Kind: KindPolicy, Approve: true, Version: version,
+			Call: callhandler.Patch{Connection: new("c"), Everyone: new(true)},
+		})
+		return err
+	}
+	newer, ok := errors.AsType[*basedon.NewerError](add(5))
+	require.True(t, ok)
+	assert.Equal(t, []int{5, 6}, []int{newer.Asked, newer.Current})
+	assert.Empty(t, w.calls.byID, "no handler was added")
+	assert.Empty(t, w.versions.approved, "nothing was approved")
+	err := add(0)
+	require.ErrorIs(t, err, ErrInvalid, "an approval names the version that was read")
+	assert.Contains(t, err.Error(), "version 6 of limit is the latest")
+	w.versions.waiting = 6
+	assert.Contains(t, add(0).Error(), "version 6 waits for approval")
+	w.versions.waiting = 0
+	assert.Empty(t, w.calls.byID)
+	assert.Empty(t, w.versions.approved)
+	require.NoError(t, add(6))
+	assert.Equal(t, 6, w.versions.approved[sc.ID])
 }
-
-type kitList struct{}
-
-func (kitList) All() []registry.Toolkit { return nil }

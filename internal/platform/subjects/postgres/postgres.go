@@ -47,6 +47,44 @@ func (s *Store) Record(ctx context.Context, address, subject string, fromPerson 
 	return nil
 }
 
+const (
+	// withdrawSQL notes $1 as stated beside the address $3 of the subject $2,
+	// ends the pair $1, $2, and binds to $3 the keys made for $2: $1 may be
+	// somebody else's from now on.
+	withdrawSQL = `WITH noted AS (UPDATE identity_subjects SET stated = $1, doubted = TRUE
+			WHERE address = $3 AND (stated <> $1 OR NOT doubted)),
+		gone AS (DELETE FROM identity_subjects WHERE address = $1 AND subject = $2)
+		UPDATE api_keys SET user_email = $3 WHERE lower(user_email) = $1 AND user_subject = $2`
+	// regainSQL is for the subject $2, whose own address is $1 again.
+	regainSQL = `WITH other AS (UPDATE identity_subjects SET doubted = FALSE WHERE subject = $2 AND doubted RETURNING address)
+		UPDATE api_keys k SET user_email = $1 FROM other WHERE lower(k.user_email) = other.address AND k.user_subject = $2`
+)
+
+// Withdraw implements subjects.Store.
+func (s *Store) Withdraw(ctx context.Context, address, subject, own string) (bool, error) {
+	return s.moveKeys(ctx, withdrawSQL, address, subject, own)
+}
+
+// Regain implements subjects.Store.
+func (s *Store) Regain(ctx context.Context, address, subject string) (bool, error) {
+	return s.moveKeys(ctx, regainSQL, address, subject)
+}
+
+func (s *Store) moveKeys(ctx context.Context, query string, args ...any) (bool, error) {
+	if s == nil || s.db == nil {
+		return false, nil
+	}
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("binding keys to the address of their person: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("binding keys to the address of their person: %w", err)
+	}
+	return n > 0, nil
+}
+
 // Lookup reads the subject recorded for address.
 func (s *Store) Lookup(ctx context.Context, address string) (string, error) {
 	if s == nil || s.db == nil {

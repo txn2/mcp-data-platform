@@ -2,9 +2,11 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/browserauth"
 	"github.com/txn2/mcp-data-platform/internal/platform/obs"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolkitwire"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -55,7 +57,7 @@ func (a observabilityAuthorizer) Authorize(ctx context.Context) proxy.Decision {
 		var err error
 		info, err = a.authn.Authenticate(ctx)
 		if err != nil || info == nil {
-			return proxy.Decision{}
+			return proxy.Decision{Unavailable: errors.Is(err, middleware.ErrValidationUnavailable)}
 		}
 	}
 	dec := proxy.Decision{Authenticated: true, UserID: info.UserID, Email: info.Email}
@@ -74,32 +76,6 @@ func (p *Platform) NewObservabilityAuthorizer() proxy.Authorizer {
 	}
 }
 
-// browserCookieResolver resolves a portal session cookie to a user.
-// Satisfied by *browsersession.Authenticator; kept as an interface so the
-// middleware is testable without minting a signed session cookie.
-type browserCookieResolver interface {
-	AuthenticateHTTP(r *http.Request) (*middleware.UserInfo, error)
-}
-
-// observabilityBrowserAuth lifts a resolved browser-session user onto the
-// request context as a pre-authenticated user. A nil resolver or an
-// absent/invalid cookie leaves the context unchanged: it never rejects, so
-// the token-extraction middleware and the proxy's own authorizer still
-// handle the token path and 401/403 enforcement.
-func observabilityBrowserAuth(ba browserCookieResolver) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := r.Context()
-			if ba != nil {
-				if info, err := ba.AuthenticateHTTP(r); err == nil && info != nil {
-					ctx = middleware.WithPreAuthenticatedUser(ctx, info)
-				}
-			}
-			next.ServeHTTP(w, r.WithContext(ctx))
-		})
-	}
-}
-
 // ObservabilityAuthMiddleware resolves the portal browser-session cookie
 // into a pre-authenticated user so the PromQL proxy (which the portal SPA
 // calls directly) accepts cookie auth in addition to Bearer/API-key tokens.
@@ -110,9 +86,9 @@ func (p *Platform) ObservabilityAuthMiddleware() func(http.Handler) http.Handler
 	if ba == nil {
 		// Avoid the typed-nil interface footgun: a nil *Authenticator
 		// wrapped in the interface would be non-nil.
-		return observabilityBrowserAuth(nil)
+		return browserauth.Lift(nil)
 	}
-	return observabilityBrowserAuth(ba)
+	return browserauth.Lift(ba)
 }
 
 // initObservability assembles the observability layer (metrics recorder,

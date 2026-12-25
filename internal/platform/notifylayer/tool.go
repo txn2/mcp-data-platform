@@ -325,7 +325,7 @@ func emptySendDetail(channel string, res notification.ChannelResult) string {
 		return fmt.Sprintf("nothing was queued: all %d of %q's recipients have opted out of email", res.OptedOut, channel)
 	case res.Undeliverable > 0:
 		return fmt.Sprintf("nothing was queued: none of %q's %d recipients has an address mail can be sent to; "+
-			"an administrator replaces them under Admin > Settings > Notification Channels", channel, res.Undeliverable)
+			"an administrator replaces them under Admin > Settings > Channels", channel, res.Undeliverable)
 	default:
 		return fmt.Sprintf("nothing was queued for %q", channel)
 	}
@@ -466,7 +466,7 @@ func (h *Handle) handleList(ctx context.Context) (*mcp.CallToolResult, any, erro
 	}
 	if len(out.Channels) == 0 {
 		out.Note = "this session can reach no notification channels; an administrator configures them " +
-			"under Admin > Settings > Notification Channels"
+			"under Admin > Settings > Channels"
 	}
 	return toolkit.JSONResult(out), nil, nil
 }

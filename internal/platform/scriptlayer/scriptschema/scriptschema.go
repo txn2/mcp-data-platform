@@ -93,7 +93,7 @@ func Manage(commands []string) any {
 				"A connection parameter takes the name of a platform connection; the surfaces that ask for one offer the set this script may reach. " +
 				"A list takes items (string|int|float|date|enum; an enum list lists values) and optional min_items/max_items, binds a JSON array, and reaches the script as a list that platform.query binds as IN (...). " +
 				"A date_range binds {\"from\": \"YYYY-MM-DD\", \"to\": \"YYYY-MM-DD\"} with from on or before to. " +
-				"Form metadata: label (the field's name; description is its help text), order, group, min/max (numbers and dates), pattern (strings, anchored), and ui (an opaque hint stored for whatever builds the form). " +
+				"Form metadata: label (the field's name; description is its help text), order, group, min/max (numbers and dates), pattern (strings, anchored) with pattern_help (what it asks for, in words), and ui (an opaque hint stored for whatever builds the form). " +
 				"bind: \"caller.<claim>\" takes the value from the calling identity (an API key's attribute, an OIDC claim) instead of the arguments: an argument for it is refused, a caller without the claim cannot run the script, and it cannot be scheduled.",
 			keyItems: map[string]any{keyType: valObject},
 		},
@@ -120,7 +120,7 @@ func Manage(commands []string) any {
 			keyType: valObject,
 			keyDescription: "Parameter values for run_draft, or the bound values a schedule handler fires with, " +
 				"checked against the script's declared params. A schedule's value may contain " +
-				script.FireDateToken + ", which expands to the date of the fire in the schedule's timezone.",
+				script.FireDateToken + ", which expands to the date of the fire in the schedule's timezone; so do ${fire_date-7} (days before it) and ${last_month_first} and ${last_month_last}, also as the from and to of a date_range.",
 		},
 		"application": map[string]any{
 			keyType: valString,
@@ -164,12 +164,17 @@ func Manage(commands []string) any {
 		"cron": map[string]any{
 			keyType: valString,
 			keyDescription: "For handler_set kind=schedule: the cadence, a standard five-field cron expression " +
-				"(\"0 7 * * 1-5\" is 07:00 on weekdays) or a descriptor (@daily, @hourly, @every 30m). " +
+				"(\"0 7 * * 1-5\" is 07:00 on weekdays) or a descriptor (@daily, @hourly, @every 30m); " +
+				"L as the day of the month is its last day (\"0 7 L * *\"). " +
 				"A schedule may fire at most once a minute.",
 		},
 		"timezone": map[string]any{
 			keyType:        valString,
 			keyDescription: "IANA timezone the cron expression is read in (default UTC), for example America/Los_Angeles.",
+		},
+		"ends_on": map[string]any{
+			keyType:        valString,
+			keyDescription: "For handler_set kind=schedule: the last day it fires, 2026-12-31, in its timezone. Empty removes it; left out keeps it.",
 		},
 		"include_state": includeStateSchema(),
 		"run_id": map[string]any{

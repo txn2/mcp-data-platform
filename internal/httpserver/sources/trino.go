@@ -12,6 +12,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/trinoread"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/gateway/enrichment"
 )
 
@@ -42,7 +43,8 @@ type TrinoQueryFunc func(ctx context.Context, connection, sql string) ([]map[str
 // not server-side parameter binding (the Trino Go client does not expose
 // a parameterized exec path on our existing query interface); the
 // escaping is sound for the supported value types but identifiers are
-// not substitutable.
+// not substitutable. A statement that does more than read is refused, both
+// when a rule is stored and when it runs.
 type TrinoSource struct {
 	exec TrinoQueryFunc
 }
@@ -83,11 +85,44 @@ func (s *TrinoSource) Execute(ctx context.Context, op string, params map[string]
 	if err != nil {
 		return nil, err
 	}
+	sql, err = trinoread.Statement(sql)
+	if err != nil {
+		return nil, fmt.Errorf("trino: %w", err)
+	}
 	rows, err := s.exec(ctx, connection, sql)
 	if err != nil {
 		return nil, fmt.Errorf("trino: %w", err)
 	}
 	return rows, nil
+}
+
+// Check reports why the stored form of an operation would be refused each time
+// it runs: a query without a connection, one that does more than read, or a
+// :name that no parameter fills (#3466).
+func (*TrinoSource) Check(op string, params map[string]any) error {
+	if op != opQuery {
+		return fmt.Errorf("trino: operation %q not supported", op)
+	}
+	if _, err := requireString(params, paramConnection); err != nil {
+		return err
+	}
+	tmpl, err := requireString(params, paramSQLTemplate)
+	if err != nil {
+		return err
+	}
+	if err := trinoread.Check(tmpl); err != nil {
+		return fmt.Errorf("checking the query: %w", err)
+	}
+	names, err := trinoread.Names(tmpl)
+	if err != nil {
+		return fmt.Errorf("checking the query: %w", err)
+	}
+	for _, name := range names {
+		if _, ok := params[name]; !ok {
+			return fmt.Errorf("the query uses :%s, and no value is chosen for it", name)
+		}
+	}
+	return nil
 }
 
 // requireString fetches a string parameter or returns a clear error.
@@ -103,18 +138,13 @@ func requireString(params map[string]any, key string) (string, error) {
 	return s, nil
 }
 
-// renderSQL replaces :name placeholders in tmpl with safely-quoted literal
-// values from params. Reserved parameter keys (connection, sql_template)
-// are skipped. Unknown :name placeholders cause a clear error so misnamed
-// bindings don't silently leave injection holes.
-//
-// Placeholder matching is greedy on identifier characters so :i and :i64
-// are distinct bindings (a naive ReplaceAll would chew :i out of :i64).
+// renderSQL puts the literal of each binding in the place of its :name.
+// Reserved parameter keys (connection, sql_template) are skipped. A :name
+// without a binding is an error.
 func renderSQL(tmpl string, params map[string]any) (string, error) {
-	skip := map[string]bool{paramConnection: true, paramSQLTemplate: true}
 	literals := make(map[string]string, len(params))
 	for k, v := range params {
-		if skip[k] {
+		if k == paramConnection || k == paramSQLTemplate {
 			continue
 		}
 		lit, err := sqlLiteral(v)
@@ -123,63 +153,11 @@ func renderSQL(tmpl string, params map[string]any) (string, error) {
 		}
 		literals[k] = lit
 	}
-
-	var (
-		out      strings.Builder
-		i        int
-		inString bool
-	)
-	for i < len(tmpl) {
-		ch := tmpl[i]
-		if ch == '\'' {
-			i = handleQuote(&out, tmpl, i, &inString)
-			continue
-		}
-		if inString || ch != ':' {
-			out.WriteByte(ch)
-			i++
-			continue
-		}
-		next, err := substitutePlaceholder(&out, tmpl, i, literals)
-		if err != nil {
-			return "", err
-		}
-		i = next
+	sql, err := trinoread.Fill(tmpl, literals)
+	if err != nil {
+		return "", fmt.Errorf("filling in the values: %w", err)
 	}
-	return out.String(), nil
-}
-
-// handleQuote toggles string-literal state and writes the quote, handling
-// the SQL ” escape (a doubled quote inside a string is a literal quote).
-func handleQuote(out *strings.Builder, tmpl string, i int, inString *bool) int {
-	out.WriteByte('\'')
-	i++
-	if *inString && i < len(tmpl) && tmpl[i] == '\'' {
-		out.WriteByte('\'')
-		return i + 1
-	}
-	*inString = !*inString
-	return i
-}
-
-// substitutePlaceholder reads :ident at tmpl[i:] and writes its literal
-// from the bindings map. Returns the index past the placeholder.
-func substitutePlaceholder(out *strings.Builder, tmpl string, i int, literals map[string]string) (int, error) {
-	j := i + 1
-	for j < len(tmpl) && isIdentByte(tmpl[j]) {
-		j++
-	}
-	if j == i+1 {
-		out.WriteByte(':')
-		return i + 1, nil
-	}
-	name := tmpl[i+1 : j]
-	lit, ok := literals[name]
-	if !ok {
-		return 0, fmt.Errorf("unresolved placeholder %q", ":"+name)
-	}
-	out.WriteString(lit)
-	return j, nil
+	return sql, nil
 }
 
 // sqlLiteral renders a Go value as an ANSI-SQL literal that's safe to
@@ -226,11 +204,4 @@ func formatFloatLiteral(f float64) (string, error) {
 		return "", errors.New("float binding is +Inf or -Inf")
 	}
 	return fmt.Sprintf("%g", f), nil
-}
-
-// isIdentByte reports whether b can be part of a SQL identifier
-// (used to scan :name placeholders).
-func isIdentByte(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' ||
-		(b >= '0' && b <= '9')
 }

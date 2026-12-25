@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -85,13 +86,21 @@ func TestNotifier(t *testing.T) {
 	assert.Equal(t, "version 2 of the form intake for use without signing in", b.requested[0].ItemTitle)
 	assert.Equal(t, "launch", b.requested[0].Message)
 	assert.Equal(t, "j@b.io", b.decided[0].To)
-	assert.Equal(t, "a@b.io approved it. looks right", b.decided[0].Message)
+	assert.Equal(t, "looks right", b.decided[0].Message, "the email says yes itself and quotes the approver")
+	assert.Equal(t, approval.StatusApproved, b.decided[0].Status)
 	r.DecisionComment = ""
 	n.Decided(context.Background(), r)
-	assert.Equal(t, "a@b.io approved it.", b.decided[1].Message)
+	assert.Empty(t, b.decided[1].Message)
 	r.Status = approval.StatusDenied
 	n.Decided(context.Background(), r)
-	assert.Equal(t, "a@b.io declined it.", b.decided[2].Message, "a decision reads Approved or Declined (#2907)")
+	assert.Equal(t, approval.StatusDenied, b.decided[2].Status)
+	r.Status = approval.StatusExpired
+	n.Decided(context.Background(), r)
+	assert.Contains(t, b.decided[3].Message, "Nobody decided it in 7 days.")
+	until := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	r.ExpiresAt = &until
+	n.Requested(context.Background(), r, nil)
+	assert.Equal(t, until, b.requested[1].Until, "a request that ends says when")
 	n.Withdraw(context.Background(), r)
 	assert.Equal(t, []string{"apr_1"}, b.withdrawn, "a decided request's unsent notices are withdrawn by its id (#2725)")
 }
@@ -136,7 +145,7 @@ func TestRegister(t *testing.T) {
 	register(mux, Deps{IsAdmin: isAdmin, Wrap: func(h http.Handler) http.Handler { wrapped++; return h }}, routes{
 		approvals: &approval.Service{}, previews: &eppreview.Previews{}, db: db, personaOf: func([]string) string { return "" },
 	})
-	assert.Equal(t, 8, wrapped, "one preview route and seven approval routes (a held call's recent calls, a plan's recorded call and a file's approvals among them), all behind the portal's authentication")
+	assert.Equal(t, 13, wrapped, "one preview route, seven approval routes and the five of the Approvals pages (#3331, #3332), all behind the portal's authentication")
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, apprhttp.Prefix, http.NoBody))
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
@@ -144,7 +153,7 @@ func TestRegister(t *testing.T) {
 
 func TestWireNoticesAndPersonaName(t *testing.T) {
 	svc := &approval.Service{}
-	wireNotices(svc, &bridge{}, &users{}, isAdmin, nil)
+	wireNotices(svc, &bridge{}, Approvers(&users{}, isAdmin))
 	assert.NotNil(t, svc.Notifier)
 	assert.NotNil(t, svc.Approvers)
 

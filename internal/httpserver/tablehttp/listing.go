@@ -155,7 +155,7 @@ func (h *Handler) getOne(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusNotFound, "no such registered table")
 			return
 		}
-		refuse(w, "reading a registered table", err)
+		Refuse(w, "reading a registered table", err)
 		return
 	}
 	views := h.viewsOf(r.Context(), caller, []tableregister.Registration{*reg})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -73,7 +74,7 @@ func MCPDescriptionOverrideMiddlewareDynamic(getOverrides func(ctx context.Conte
 			if err != nil {
 				return result, err
 			}
-			if method != methodToolsList {
+			if method != methodToolsList || mcpcontext.WholeToolList(ctx) {
 				return result, nil
 			}
 			return applyDescriptionOverrides(getOverrides(ctx), result), nil

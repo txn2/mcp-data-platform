@@ -33,8 +33,8 @@ func TestUndoStatusChange_RestoresAndRemoves(t *testing.T) {
 	store, mock := newThreadStoreMock(t)
 	now := time.Now()
 	expectUndoEvent(mock, EventTypeStatusChange, "u1", now.Add(-time.Minute), ackChange)
-	mock.ExpectQuery("SELECT t.status, EXISTS").WithArgs("thr_1", "evt_1", sqlmock.AnyArg(), "u1", "U1@x.io").
-		WillReturnRows(sqlmock.NewRows([]string{"status", "later"}).AddRow("acknowledged", false))
+	mock.ExpectQuery("SELECT t.status, t.validation_state, EXISTS").WithArgs("thr_1", "evt_1", sqlmock.AnyArg(), "u1", "U1@x.io").
+		WillReturnRows(sqlmock.NewRows([]string{"status", "validation_state", "later"}).AddRow("acknowledged", "none", false))
 	mock.ExpectExec("UPDATE portal_threads SET status = \\$2").WithArgs("thr_1", "open").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM portal_thread_events").WithArgs("thr_1", "evt_1").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -62,6 +62,9 @@ func TestUndoStatusChange_Refusals(t *testing.T) {
 		{"another person's change", EventTypeStatusChange, "u2", now, ackChange, "", false, nil},
 		{"past the window", EventTypeResolution, "u1", now.Add(-11 * time.Minute), ackChange, "", false, ErrUndoExpired},
 		{"metadata naming no status", EventTypeStatusChange, "u1", now, `{}`, "", false, ErrUndoNotStatus},
+		{"a no, which opened it again", EventTypeValidationResult, "u1", now, `{"result":"disputed"}`, "", false, ErrUndoNotStatus},
+		{"a request that was answered", EventTypeValidationRequest, "u1", now, ``, "open", false, ErrUndoSuperseded},
+		{"a yes to a request asked again", EventTypeValidationResult, "u1", now, `{"result":"validated"}`, "open", false, ErrUndoSuperseded},
 		{"someone else added since", EventTypeStatusChange, "u1", now, ackChange, "acknowledged", true, ErrUndoSuperseded},
 		{"a later change replaced it", EventTypeStatusChange, "u1", now, ackChange, "resolved", false, ErrUndoSuperseded},
 	}
@@ -77,8 +80,8 @@ func TestUndoStatusChange_Refusals(t *testing.T) {
 			mock.ExpectQuery("SELECT event_type, author_id, author_email").
 				WillReturnRows(sqlmock.NewRows(undoEventColumns).AddRow(c.kind, c.author, email, c.created, []byte(c.metadata)))
 			if c.status != "" {
-				mock.ExpectQuery("SELECT t.status, EXISTS").
-					WillReturnRows(sqlmock.NewRows([]string{"status", "later"}).AddRow(c.status, c.later))
+				mock.ExpectQuery("SELECT t.status, t.validation_state, EXISTS").
+					WillReturnRows(sqlmock.NewRows([]string{"status", "validation_state", "later"}).AddRow(c.status, "none", c.later))
 			}
 			mock.ExpectRollback()
 			_, err := store.UndoStatusChange(context.Background(), undoRequest(now))
@@ -109,14 +112,14 @@ func TestUndoStatusChange_Failures(t *testing.T) {
 	store, mock = newThreadStoreMock(t)
 	now := time.Now()
 	expectUndoEvent(mock, EventTypeStatusChange, "u1", now, ackChange)
-	mock.ExpectQuery("SELECT t.status, EXISTS").WillReturnRows(sqlmock.NewRows([]string{"status", "later"}))
+	mock.ExpectQuery("SELECT t.status, t.validation_state, EXISTS").WillReturnRows(sqlmock.NewRows([]string{"status", "validation_state", "later"}))
 	mock.ExpectRollback()
 	_, err = store.UndoStatusChange(context.Background(), undoRequest(now))
 	require.ErrorIs(t, err, ErrEventNotFound, "a deleted thread")
 
 	store, mock = newThreadStoreMock(t)
 	expectUndoEvent(mock, EventTypeStatusChange, "u1", now, ackChange)
-	mock.ExpectQuery("SELECT t.status, EXISTS").WillReturnRows(sqlmock.NewRows([]string{"status", "later"}).AddRow("acknowledged", false))
+	mock.ExpectQuery("SELECT t.status, t.validation_state, EXISTS").WillReturnRows(sqlmock.NewRows([]string{"status", "validation_state", "later"}).AddRow("acknowledged", "none", false))
 	mock.ExpectExec("UPDATE portal_threads").WillReturnError(errors.New("down"))
 	mock.ExpectRollback()
 	_, err = store.UndoStatusChange(context.Background(), undoRequest(now))

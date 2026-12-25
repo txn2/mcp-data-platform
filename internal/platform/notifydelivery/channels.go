@@ -27,7 +27,7 @@ func (h *Handle) AlertChannels() *notifyalert.Sender {
 	if h == nil {
 		return nil
 	}
-	return notifyalert.New(h.channels, h.enqueuer, notifyalert.Personas{Known: h.personaKnown, Members: h.personaMembers})
+	return notifyalert.New(h.channels, h.enqueuer, notifyalert.Personas{Known: h.personaKnown, Members: h.personaMembers, Left: h.personLeft})
 }
 
 // SetPersonas supplies whether a persona exists and who it reaches when an
@@ -62,6 +62,13 @@ func (h *Handle) personaMembers(ctx context.Context, name string) []string {
 		return nil
 	}
 	return members(ctx, name)
+}
+
+// personLeft reports whether a person was set to No access, by the lookup
+// supplied.
+func (h *Handle) personLeft(email string) bool {
+	left := h.currentPersonas().Left
+	return left != nil && left(email)
 }
 
 // channelActivityReader reads one channel's recent activity.
@@ -138,6 +145,19 @@ func (h *Handle) SendChannelTest(ctx context.Context, name string) error {
 		return fmt.Errorf("channel %q: %w", name, err)
 	}
 	return nil
+}
+
+// ChatTargets are the chat channels the bot of a connection is in, for a
+// channel that is being written and may not be saved (#3505).
+func (h *Handle) ChatTargets(ctx context.Context, kind, connection string) ([]notification.ChatTarget, error) {
+	if h == nil || h.channelSenders == nil {
+		return nil, errors.New("no api gateway is wired to reach a chat service")
+	}
+	found, err := h.channelSenders.Targets(ctx, notification.Channel{Kind: kind, Connection: connection})
+	if err != nil {
+		return nil, fmt.Errorf("the chat channels of %q: %w", connection, err)
+	}
+	return found, nil
 }
 
 // channelTestTimeout bounds a test send. It is shorter than a connection's own

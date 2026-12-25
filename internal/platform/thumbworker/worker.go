@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epformcard"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
@@ -200,6 +201,8 @@ type Deps struct {
 	// declared references from the platform, and those requests are answered
 	// by calling these routes in-process.
 	Routes http.Handler
+	// Forms draws the card that stands for a form a document embeds (#2431).
+	Forms epformcard.Cards
 	// TileEntryURL and TileCSS are the tile page's script and stylesheet.
 	TileEntryURL string
 	TileCSS      string

@@ -29,7 +29,7 @@ func TestPutDocumentWritesNewContent(t *testing.T) {
 	now := time.Now()
 	mock.ExpectQuery("INSERT INTO catalog_documents").
 		WithArgs("api", "billing", "openapi.json", "application/json", []byte(`{"openapi":"3.0.0"}`),
-			sha(`{"openapi":"3.0.0"}`)).
+			sha(`{"openapi":"3.0.0"}`), "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "version", "updated_at"}).AddRow("doc1", 2, now))
 
 	doc, changed, err := s.PutDocument(context.Background(), docInput(`{"openapi":"3.0.0"}`))
@@ -46,7 +46,7 @@ func TestPutDocumentLeavesContentAlreadyHeld(t *testing.T) {
 	s, mock := newMock(t)
 	now := time.Now()
 	mock.ExpectQuery("INSERT INTO catalog_documents").WillReturnRows(sqlmock.NewRows([]string{"id", "version", "updated_at"}))
-	mock.ExpectQuery("octet_length\\(content\\)").WithArgs("api", "billing", "openapi.json").
+	mock.ExpectQuery("octet_length\\(content\\)").WithArgs("api", "billing", "openapi.json", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "mime_type", "size", "version", "updated_at"}).
 			AddRow("doc1", "application/json", 19, 3, now))
 
@@ -109,15 +109,18 @@ func TestListDocuments(t *testing.T) {
 	ctx := context.Background()
 	s, mock := newMock(t)
 	now := time.Now()
-	cols := []string{"id", "connection_kind", "connection_name", "filename", "mime_type", "size", "version", "updated_at"}
+	cols := []string{"id", "connection_kind", "connection_name", "filename", "mime_type", "size", "version", "updated_at", "made_from", "api_catalog", "missing_since"}
 	mock.ExpectQuery("ORDER BY connection_kind").WillReturnRows(sqlmock.NewRows(cols).
-		AddRow("doc1", "api", "billing", "openapi.json", "application/json", 19, 2, now).
-		AddRow("doc2", "graphql", "crm", "schema.graphql", "application/graphql", 400, 1, now))
+		AddRow("doc1", "api", "billing", "openapi.json", "application/json", 19, 2, now, "wsdl", "cat1", now).
+		AddRow("doc2", "graphql", "crm", "schema.graphql", "application/graphql", 400, 1, now, "", "", nil))
 	docs, err := s.ListDocuments(ctx)
 	require.NoError(t, err)
 	require.Len(t, docs, 2)
 	assert.Equal(t, docRef.String(), docs[0].Reference)
 	assert.Nil(t, docs[0].Content, "a listing carries no content")
+	assert.Equal(t, "wsdl", docs[0].MadeFrom)
+	assert.NotNil(t, docs[0].MissingSince)
+	assert.Nil(t, docs[1].MissingSince)
 
 	mock.ExpectQuery("ORDER BY connection_kind").WillReturnRows(sqlmock.NewRows(cols))
 	docs, err = s.ListDocuments(ctx)
@@ -133,7 +136,7 @@ func TestListDocuments(t *testing.T) {
 	require.Error(t, err)
 
 	mock.ExpectQuery("ORDER BY connection_kind").WillReturnRows(sqlmock.NewRows(cols).
-		AddRow("doc1", "api", "billing", "openapi.json", "application/json", 19, 2, now).RowError(0, errDB))
+		AddRow("doc1", "api", "billing", "openapi.json", "application/json", 19, 2, now, "wsdl", "cat1", now).RowError(0, errDB))
 	_, err = s.ListDocuments(ctx)
 	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())

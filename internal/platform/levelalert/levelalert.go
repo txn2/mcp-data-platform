@@ -26,6 +26,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/timewords"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -49,6 +50,7 @@ type Engine struct {
 	store  Store
 	sender Sender
 	now    func() time.Time
+	zone   *time.Location
 }
 
 // New returns an engine, or nil when store is nil. A nil sender records
@@ -57,7 +59,15 @@ func New(store Store, sender Sender) *Engine {
 	if store == nil {
 		return nil
 	}
-	return &Engine{store: store, sender: sender, now: time.Now}
+	return &Engine{store: store, sender: sender, now: time.Now, zone: time.UTC}
+}
+
+// In says the times in its notices in zone (#3538); nil keeps UTC.
+func (e *Engine) In(zone *time.Location) *Engine {
+	if zone != nil {
+		e.zone = zone
+	}
+	return e
 }
 
 // decimal is the base an episode's start is written in.
@@ -94,6 +104,17 @@ type Pass struct {
 	// threshold was raised or a rule turned off, not because it improved,
 	// and its notice says so (#2876).
 	SettingsSavedAt time.Time
+	// Link is the page the notice that a condition ended opens, by its key.
+	// Nil links nowhere.
+	Link func(key string) string
+}
+
+// link is the page an ending opens, "" for none.
+func (p Pass) link(key string) string {
+	if p.Link == nil {
+		return ""
+	}
+	return p.Link(key)
 }
 
 // ApplyPass sends each finding at its level to channels and ends each
@@ -120,8 +141,8 @@ func (e *Engine) ApplyPass(ctx context.Context, family string, to notification.R
 		if seen[r.Key] || hasPrefix(r.Key, p.Unknown) {
 			continue
 		}
-		state, title, body := p.ending(r)
-		payload := payloadOf(Level(state), title, body, "")
+		state, title, body := p.ending(r, e.at)
+		payload := payloadOf(Level(state), title, body, p.link(r.Key))
 		e.send(ctx, to.Channels, episodeKey(r.Key, state, r.Since), payload)
 		e.tell(ctx, to, payload)
 		if err := e.store.Delete(ctx, r.Key); err != nil {
@@ -144,20 +165,34 @@ const (
 	endSettings  = "settings"
 )
 
+// began says when a condition began, by what its notice called it.
+func began(r Record, at func(time.Time) string) string {
+	what := "warning"
+	if r.Level == Critical {
+		what = "critical alert"
+	}
+	return "This " + what + " began " + at(r.Since) + "."
+}
+
+// at is a time as a sentence says it: "on December 19 at 9:15 AM, Chicago
+// time".
+func (e *Engine) at(t time.Time) string {
+	return "on " + timewords.Day(t, e.now(), e.zone) + " at " + timewords.ClockAt(t, e.zone)
+}
+
 // ending is how r ended and the notice that says so.
-func (p Pass) ending(r Record) (state, title, body string) {
-	was := fmt.Sprintf("Was %s since %s.", r.Level, r.Since.UTC().Format(time.RFC3339))
+func (p Pass) ending(r Record, at func(time.Time) string) (state, title, body string) {
+	was := began(r, at)
 	if p.Stopped != nil {
 		if why := p.Stopped(r.Key); why != "" {
-			return endUnchecked, "No longer checked: " + r.Title, was + " " + why
+			return endUnchecked, "No longer checked: " + r.Title, was + " " + why + " Nobody knows if it is better now."
 		}
 	}
 	if p.SettingsSavedAt.After(r.Since) {
-		return endSettings, "No longer alerting: " + r.Title, fmt.Sprintf("%s The alert settings were saved at %s, after it began: "+
-			"it no longer meets them, which may be that change (a threshold raised, a rule turned off) rather than an improvement.",
-			was, p.SettingsSavedAt.UTC().Format(time.RFC3339))
+		return endSettings, "No longer alerting: " + r.Title, was + " The alert settings were changed " + at(p.SettingsSavedAt) +
+			", and it no longer meets them. It may be as it was before."
 	}
-	return endResolved, "Resolved: " + r.Title, was
+	return endResolved, "Resolved: " + r.Title, was + " It is over."
 }
 
 // alert sends and records each finding, carrying the time its level began
@@ -234,10 +269,12 @@ func (e *Engine) tell(ctx context.Context, to notification.Routing, p notificati
 // payloadOf is the document a finding is posted and told as. The title opens
 // with the level so a reader sorts the notices at a glance.
 func payloadOf(level Level, title, body, link string) notification.Payload {
-	heading := strings.ToUpper(string(level)) + ": " + title
-	if level != Warning && level != Critical {
-		// An ending's title already says how it ended.
-		heading = title
+	heading := title // an ending's title already says how it ended
+	switch level {
+	case Warning:
+		heading = "Warning: " + title
+	case Critical:
+		heading = "Critical: " + title
 	}
 	return notification.Payload{
 		Kind:      notification.KindAlert,

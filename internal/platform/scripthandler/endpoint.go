@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -22,12 +23,27 @@ func (s *Service) setEndpoint(ctx context.Context, req SetRequest) (map[string]a
 		return nil, errNoEndpoints
 	}
 	r := endpointRequest(req.Script, req.Caller)
-	r.Input, r.TimeoutSeconds, r.Binding = req.Endpoint, req.TimeoutSeconds, req.Handler
+	r.Input, r.TimeoutSeconds, r.Binding, r.Version = req.Endpoint, req.TimeoutSeconds, req.Handler, req.Version
+	r.Unapproved = req.Unapproved
+	var err error
+	if r.Serves, err = s.ServedVersion(ctx, req.Script); err != nil {
+		return nil, err
+	}
 	out, err := s.Endpoints.Set(ctx, r)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// PublicApproval is the version of sc's form approved for people who are not
+// signed in, 0 for none. asks is false for a script that is no form, and where no
+// approval is asked for one.
+func (s *Service) PublicApproval(ctx context.Context, sc *script.Script) (version int, asks bool) {
+	if s.Endpoints == nil || s.Endpoints.Approvals == nil || !isForm(sc.Source) {
+		return 0, false
+	}
+	return s.Endpoints.Approvals.Approved(ctx, sc.ID, approval.PurposeFormPublic), true
 }
 
 // binding is the endpoint handler h, read from its own table.

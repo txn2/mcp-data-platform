@@ -47,7 +47,9 @@ func TestRealDB_AConversionIsWaitedOnByToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 300, got.ReadBytes)
 
-	require.NoError(t, s.ClaimConversion(ctx, reg.ID, "t2", 1000))
+	require.NoError(t, s.ClaimConversion(ctx, reg.ID, tableregister.Claim{
+		Token: "t2", Total: 1000, FollowChoice: tableregister.FollowChoice{Revision: got.Revision},
+	}))
 	ok, err = s.ReportConversion(ctx, reg.ID, tableregister.Conversion{State: tableregister.StateConverting, Token: "t1"})
 	require.NoError(t, err)
 	assert.False(t, ok, "the conversion a later one took the place of is not waited on")

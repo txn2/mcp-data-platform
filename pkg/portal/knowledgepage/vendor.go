@@ -83,10 +83,10 @@ func projectAccessFor(ctx context.Context) ProjectAccess {
 	return (*fn)(ctx)
 }
 
-// canChangeProjectPage reports whether the caller may change a page of the
-// project named, a page of no project being anyone's to change who may write
-// knowledge at all.
-func canChangeProjectPage(ctx context.Context, projectID string) bool {
+// MayChange reports whether the caller may change a page of the project named:
+// one of its Leads and Members, and anyone who writes knowledge for a page of
+// no project.
+func MayChange(ctx context.Context, projectID string) bool {
 	if projectID == "" {
 		return true
 	}

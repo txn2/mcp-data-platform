@@ -165,9 +165,9 @@ type Config struct {
 	// NotificationsDisabled mirrors notifications.enabled: false in YAML.
 	NotificationsDisabled bool
 
-	// DigestHourUTC is the hour daily digests are scheduled for, for a
-	// recipient whose delivery mode is daily.
-	DigestHourUTC int
+	// Daily is when daily digests are scheduled for, for a recipient whose
+	// delivery mode is daily.
+	Daily notification.DailyAt
 
 	// RunRetention overrides DefaultRunRetention.
 	RunRetention time.Duration
@@ -341,7 +341,7 @@ func newNotifier(cfg Config) Notifier {
 	return notification.NewEnqueuer(
 		notifyprefs.NewPostgresStore(cfg.DB),
 		notifyqueue.NewPostgresStore(cfg.DB),
-		cfg.DigestHourUTC)
+		cfg.Daily)
 }
 
 // failureChannels is the poster a failed scheduled run's alert reaches the
@@ -431,6 +431,7 @@ func New(cfg Config) *Handle {
 		notifier:    notifier,
 		channels:    failureChannels(cfg, notifier),
 		incidents:   failureIncidents(cfg),
+		schedules:   stores.schedules,
 		portalURL:   cfg.PortalURL,
 		metrics:     cfg.Metrics,
 		lease:       LeaseFor(cfg.Limits.WithDefaults().Timeout),

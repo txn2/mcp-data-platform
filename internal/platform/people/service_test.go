@@ -29,6 +29,9 @@ func testRegistry(t *testing.T) *persona.Registry {
 func testService(t *testing.T, people ...Entry) (*Service, *memory) {
 	t.Helper()
 	m := newMemory(people...)
+	for _, p := range m.people {
+		p.Confirmed = true
+	}
 	svc := &Service{Store: m, Resolver: NewResolver(m), Registry: testRegistry(t), AdminPersona: "admin"}
 	require.NoError(t, svc.Resolver.Reload(context.Background()))
 	return svc, m
@@ -318,5 +321,32 @@ func TestAssignedRoles(t *testing.T) {
 	require.NoError(t, svc.ReturnToIdentityProvider(ctx, dana.Email))
 	held, _ = svc.Effective(Person{Email: "sam@example.com", Roles: []string{"staff"}})
 	assert.Equal(t, []string{"admin"}, held)
+	m.people["sam@example.com"].Confirmed = true
 	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.RemoveRole(ctx, "sam@example.com", "admin")))
+}
+
+func TestSomebodyWhoNeverSignedInIsNotTheAdministratorThatIsLeft(t *testing.T) {
+	ctx := context.Background()
+	svc, m := testService(t, ana)
+	require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: "nw@example.com", Personas: []string{"admin"}}))
+	err := svc.SetNoAccess(ctx, ana.Email, true, "")
+	assert.Equal(t, RefusedLastAdmin, refusal(t, err))
+	assert.Contains(t, err.Error(), "has not signed in yet")
+	m.people["nw@example.com"].Confirmed = true
+	require.NoError(t, svc.SetNoAccess(ctx, ana.Email, true, ""))
+}
+
+// Before anybody has signed in as an administrator, the last of those who were
+// added to be one stays.
+func TestTheLastAdministratorAddedStaysBeforeTheFirstSignIn(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := testService(t, dana)
+	add := func(email string) {
+		require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: email, Personas: []string{"admin"}}))
+	}
+	add("nw@example.com")
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.AssignPersonas(ctx, "nw@example.com", []string{"sales"}, "")))
+	assert.Equal(t, RefusedLastAdmin, refusal(t, svc.SetNoAccess(ctx, "nw@example.com", true, "")))
+	add("ib@example.com")
+	require.NoError(t, svc.AssignPersonas(ctx, "nw@example.com", []string{"sales"}, ""))
 }

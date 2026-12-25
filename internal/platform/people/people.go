@@ -7,9 +7,11 @@
 // directory's observer), the browser session's resolve hook, and the browser
 // login callback. It runs in two steps around the directory's observer:
 //
-//  1. Canonical: a verified alias address becomes the person's own address and
-//     subject, with what actually signed in kept for the audit row. The
-//     directory then records the person, never the alias.
+//  1. Canonical: an address stated as not verified is replaced by one that is
+//     the person's alone (address.go), and a verified alias address becomes
+//     the person's own address and subject, with what actually signed in kept
+//     for the audit row. The directory then records the person, never the
+//     alias.
 //  2. Assign: a managed person's roles become the reserved roles naming their
 //     assigned personas (persona.AssignedRole); a person set to No access, or a
 //     managed person or alias reached by an unverified address, presents no
@@ -40,6 +42,8 @@ import (
 // verified in; the browser session carries the same name.
 const claimEmailVerified = "email_verified"
 
+const claimEmail = "email"
+
 // Snapshot is the state the resolver reads, keyed by the users directory's
 // record address, normalized.
 type Snapshot struct {
@@ -59,6 +63,18 @@ type Snapshot struct {
 	Roles map[string][]string
 	// NoAccess holds the record addresses set to No access.
 	NoAccess map[string]bool
+	// Doubted holds the user ids whose identity provider last stated their
+	// address as not verified. Some state it in one kind of token only, so it
+	// holds for a sign-in that says nothing.
+	Doubted map[string]bool
+	// NoAccessSubjects holds the user ids set to No access while their address
+	// was not verified. It stays when the address is verified later, and says
+	// nothing of whoever else has the address.
+	NoAccessSubjects map[string]bool
+	// NoRuns holds the record addresses that somebody who has No access stated
+	// and that nobody else is known by: what is owned under one is theirs, and
+	// does not run for them. Whoever signs in with it is not refused for it.
+	NoRuns map[string]bool
 	// Combine is personas.combine as Admin > Settings > Personas saved it;
 	// empty when it was never saved, and the config file's value applies.
 	Combine string
@@ -126,8 +142,8 @@ func (r *Resolver) Set(snap Snapshot) {
 	}
 }
 
-// Canonical is step one: a verified alias becomes the person's own address and
-// subject. Roles carrying the reserved prefix are removed, whoever presented
+// Canonical is step one: an address stated as not verified stands for nobody
+// (settled), and a verified alias becomes the person's own address and subject. Roles carrying the reserved prefix are removed, whoever presented
 // them. An alias presented by an unverified address resolves with no roles: it
 // is not the person, and it must never become a person of its own.
 //
@@ -135,10 +151,11 @@ func (r *Resolver) Set(snap Snapshot) {
 // alias refused, and not before the first load, when the resolver cannot tell
 // an alias from a person.
 func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInfo, record bool) {
+	own := settled(r.remembered(info))
 	if r == nil || info == nil {
-		return info, true
+		return own, true
 	}
-	c := *info
+	c := *own
 	c.Roles = withoutAssigned(info.Roles)
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -162,6 +179,34 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 	return &c, true
 }
 
+// remembered is info with what the identity provider last stated of the address
+// of this user id, when this sign-in does not say whether it is verified.
+func (r *Resolver) remembered(info *middleware.UserInfo) *middleware.UserInfo {
+	if r == nil || info == nil || !fromProvider(info) || !silent(info) {
+		return info
+	}
+	r.mu.RLock()
+	doubted := r.snap.Doubted[info.UserID]
+	r.mu.RUnlock()
+	if !doubted {
+		return info
+	}
+	c := *info
+	c.Claims = maps.Clone(info.Claims)
+	if c.Claims == nil {
+		c.Claims = map[string]any{}
+	}
+	c.Claims[claimEmailVerified] = false
+	return &c
+}
+
+// refusedUnverified reports a sign-in that is refused by No access and whose
+// address is not verified. Recording it would make a second person of them, one
+// without No access.
+func (r *Resolver) refusedUnverified(info *middleware.UserInfo) bool {
+	return info != nil && info.UnverifiedEmail != "" && r.Assign(info).NoAccess
+}
+
 // Assign is step two: a person set to No access presents no roles; every
 // other person presents the roles they signed in with, and when their address
 // is verified the reserved roles of the personas assigned to them and the
@@ -175,8 +220,22 @@ func (r *Resolver) Assign(info *middleware.UserInfo) *middleware.UserInfo {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out.Roles = r.rolesLocked(info)
-	out.NoAccess = r.loaded && !unmanaged(info) && r.snap.NoAccess[normalize(info.Email)]
+	out.NoAccess = r.loaded && !unmanaged(info) && r.deniedLocked(info)
 	return &out
+}
+
+// deniedLocked reports whether the person is set to No access, r.mu held. One
+// who signs in with an address that is stated as not verified is refused for
+// that address too: stating less about it opens nothing.
+func (r *Resolver) deniedLocked(info *middleware.UserInfo) bool {
+	if r.snap.NoAccess[normalize(info.Email)] || r.snap.NoAccessSubjects[info.UserID] || r.snap.NoAccessSubjects[info.SignedInSubject] {
+		return true
+	}
+	stated := normalize(info.UnverifiedEmail)
+	if record, ok := r.snap.Aliases[stated]; ok {
+		stated = record
+	}
+	return r.snap.NoAccess[stated]
 }
 
 // rolesLocked is the roles Assign gives info; r.mu is held. An identity no
@@ -193,7 +252,7 @@ func (r *Resolver) rolesLocked(info *middleware.UserInfo) []string {
 	}
 	address := normalize(info.Email)
 	switch {
-	case r.snap.NoAccess[address]:
+	case r.deniedLocked(info):
 		return []string{}
 	case info.RolesFromKey:
 		return own
@@ -264,7 +323,7 @@ func (r *Resolver) RunRefusal(address string) string {
 	switch {
 	case !r.loaded:
 		return "who is set to No access could not be read yet; the next run will be checked again"
-	case r.snap.NoAccess[record]:
+	case r.snap.NoAccess[record], r.snap.NoRuns[record]:
 		return record + " is set to No access"
 	}
 	return ""
@@ -360,15 +419,24 @@ func (r *Resolver) AliasesOf(email string) []string {
 	return out
 }
 
-// Snapshot returns a copy of the state the resolver holds.
+// Snapshot returns a copy of the state the resolver holds, for a caller that
+// may change it: every map is there, before the first load too.
 func (r *Resolver) Snapshot() Snapshot {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return Snapshot{
-		Aliases: maps.Clone(r.snap.Aliases), Subjects: maps.Clone(r.snap.Subjects),
-		Primary: maps.Clone(r.snap.Primary), Assigned: maps.Clone(r.snap.Assigned),
-		Roles: maps.Clone(r.snap.Roles), NoAccess: maps.Clone(r.snap.NoAccess), Combine: r.snap.Combine,
+		Aliases: copied(r.snap.Aliases), Subjects: copied(r.snap.Subjects),
+		Primary: copied(r.snap.Primary), Assigned: copied(r.snap.Assigned),
+		Roles: copied(r.snap.Roles), NoAccess: copied(r.snap.NoAccess), Combine: r.snap.Combine,
+		Doubted: copied(r.snap.Doubted), NoAccessSubjects: copied(r.snap.NoAccessSubjects),
+		NoRuns: copied(r.snap.NoRuns),
 	}
+}
+
+func copied[V any](m map[string]V) map[string]V {
+	out := make(map[string]V, len(m))
+	maps.Copy(out, m)
+	return out
 }
 
 // Authenticator wraps a token chain: step one, then observe (the user
@@ -392,7 +460,7 @@ func (a *resolving) Authenticate(ctx context.Context) (*middleware.UserInfo, err
 		return info, err
 	}
 	info, record := a.r.Canonical(info)
-	if record && a.observe != nil {
+	if record && a.observe != nil && !a.r.refusedUnverified(info) {
 		a.observe(info)
 	}
 	return a.r.Assign(info), nil
@@ -400,14 +468,17 @@ func (a *resolving) Authenticate(ctx context.Context) (*middleware.UserInfo, err
 
 // ObserveLogin wraps the browser login callback: a verified alias is recorded
 // as the person it belongs to, and an alias refused is not recorded at all.
-func (r *Resolver) ObserveLogin(observe func(info *middleware.UserInfo, first, last string)) func(email, first, last, subject string, roles []string, verifiedEmail bool) {
-	return func(email, first, last, subject string, roles []string, verifiedEmail bool) {
+// verified is what the identity provider said of the address, nil for nothing.
+func (r *Resolver) ObserveLogin(observe func(info *middleware.UserInfo, first, last string)) func(email, first, last, subject string, roles []string, verified *bool) {
+	return func(email, first, last, subject string, roles []string, verified *bool) {
 		info := &middleware.UserInfo{
-			UserID: subject, Email: email, Roles: roles, AuthType: middleware.AuthTypeOIDC,
-			Claims: map[string]any{claimEmailVerified: verifiedEmail},
+			UserID: subject, Email: email, Roles: roles, AuthType: middleware.AuthTypeOIDC, Claims: map[string]any{},
+		}
+		if verified != nil {
+			info.Claims[claimEmailVerified] = *verified
 		}
 		info, record := r.Canonical(info)
-		if record && observe != nil {
+		if record && observe != nil && !r.refusedUnverified(info) {
 			observe(info, first, last)
 		}
 	}

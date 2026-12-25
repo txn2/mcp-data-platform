@@ -131,6 +131,8 @@ type Deps struct {
 	// specifically than its mount. Nil admits every caller; a caller it
 	// cannot identify is left to the content route, which refuses them.
 	Exports func(r *http.Request) bool
+	// Forms draws the card that stands for a form a document embeds (#2431).
+	Forms epformcard.Cards
 }
 
 // Handler serves the PDF routes.
@@ -175,7 +177,7 @@ func MountFor(mux *http.ServeMux, p *platform.Platform) {
 	// cross-origin and is refused without it.
 	New(Deps{
 		Routes: corshttp.Middleware(mux), Printer: renderer, Limiter: limiter,
-		Exports: ExportsFor(p),
+		Exports: ExportsFor(p), Forms: epformcard.For(p.DB(), p.Config().Portal.PublicBaseURL),
 	}).Mount(mux)
 }
 
@@ -472,7 +474,7 @@ func (h *Handler) page(doc []byte) headless.Page {
 		// An embedded form is drawn as a card, never loaded: its page names
 		// the deployment's public address and would run the form's script
 		// (#2431).
-		Substitute: epformcard.RenderedCard,
+		Substitute: h.deps.Forms.Rendered,
 		Ready:      Ready,
 		Width:      pageWidth,
 		Height:     pageHeight,

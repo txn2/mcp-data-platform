@@ -116,7 +116,7 @@ func fixture(t *testing.T, who *Identity) (*Handler, *fakeAttachments) {
 	h := New(Deps{
 		Store: &fakePromptStore{byID: map[string]*prompt.Prompt{
 			"p1": {ID: "p1", Name: "daily-report", Scope: prompt.ScopePersonal, OwnerEmail: ownerEmail},
-			"p2": {ID: "p2", Name: "team-sop", Scope: prompt.ScopePersona, Personas: []string{"analyst"}},
+			"p2": {ID: "p2", Name: "team-sop", Scope: prompt.ScopePersona, Personas: []string{"analyst"}, Enabled: true},
 		}},
 		Attachments: att,
 		Resources: &fakeResources{byID: map[string]*resource.Resource{
@@ -323,10 +323,19 @@ func TestListRefusesAnotherUsersPersonalPrompt(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), ownerEmail)
 }
 
-// TestListAllowsSharedPromptAndAdmin is the admission half: a shared prompt is
-// listable by anyone who can see it, and an admin sees any prompt's.
+// TestListAllowsSharedPromptAndAdmin is the admission half: a prompt of a
+// persona is listable by the people of it and by nobody else, one shared with a
+// person by them, and an admin sees any prompt's.
 func TestListAllowsSharedPromptAndAdmin(t *testing.T) {
-	h, att := fixture(t, &Identity{Sub: "sub-other", Email: "other@example.com"})
+	outside, _ := fixture(t, &Identity{Sub: "sub-out", Email: "out@example.com", Personas: []string{"finance"}})
+	assert.Equal(t, http.StatusNotFound, serve(t, outside, http.MethodGet, "/api/v1/portal/prompts/p2/attachments", "").Code)
+	outside.deps.SharedPromptIDs = func(_ context.Context, userID, _ string) ([]string, error) {
+		return map[string][]string{"sub-out": {"p1"}}[userID], nil
+	}
+	assert.Equal(t, http.StatusOK, serve(t, outside, http.MethodGet, "/api/v1/portal/prompts/p1/attachments", "").Code)
+	assert.Equal(t, http.StatusNotFound, serve(t, outside, http.MethodGet, "/api/v1/portal/prompts/p2/attachments", "").Code)
+
+	h, att := fixture(t, &Identity{Sub: "sub-other", Email: "other@example.com", Personas: []string{"analyst"}})
 	att.links["p2"] = []prompt.Attachment{{PromptID: "p2", ResourceID: "tpl"}}
 	rec := serve(t, h, http.MethodGet, "/api/v1/portal/prompts/p2/attachments", "")
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -491,7 +500,7 @@ func TestByResourceListsDependentPrompts(t *testing.T) {
 // scoped to the asker: someone else's personal prompt must not be disclosed by
 // this route.
 func TestByResourceHidesOtherUsersPersonalPrompts(t *testing.T) {
-	h, att := fixture(t, &Identity{Sub: "sub-other", Email: "other@example.com"})
+	h, att := fixture(t, &Identity{Sub: "sub-other", Email: "other@example.com", Personas: []string{"analyst"}})
 	att.byResource["tpl"] = []string{"p1", "p2"}
 
 	rec := serve(t, h, http.MethodGet, "/api/v1/portal/resources/tpl/prompts", "")

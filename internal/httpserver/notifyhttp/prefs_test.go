@@ -314,7 +314,7 @@ func TestPrefsAPI_ExposesNoSMTPDetail(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &fields); err != nil {
 		t.Fatal(err)
 	}
-	allowed := []string{"categories", "delivery_available", "inbox_retention_days"}
+	allowed := []string{"categories", "daily_at", "delivery_available", "inbox_retention_days"}
 	for key := range fields {
 		if !slices.Contains(allowed, key) {
 			t.Errorf("unexpected field %q in the non-admin preferences response", key)

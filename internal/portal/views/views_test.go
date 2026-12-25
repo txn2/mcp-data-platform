@@ -268,7 +268,7 @@ func TestStoreWrites(t *testing.T) {
 	assert.ErrorIs(t, s.Update(ctx, v), ErrNotFound)
 	assert.ErrorIs(t, s.Update(ctx, &View{ID: "x"}), ErrNameRequired)
 
-	mock.ExpectExec("UPDATE portal_views SET deleted_at").WithArgs(v.ID).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE portal_views SET deleted_at").WithArgs(v.ID, "").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Delete(ctx, v.ID))
 	mock.ExpectExec("UPDATE portal_views SET deleted_at").WillReturnError(errBoom)
 	assert.ErrorIs(t, s.Delete(ctx, v.ID), errBoom)

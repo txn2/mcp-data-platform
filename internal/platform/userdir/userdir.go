@@ -168,6 +168,14 @@ func (h *Handle) BindResourceFold(deps resource.Deps) {
 	h.subjects.BindResources(deps)
 }
 
+// OnKeysMoved installs what makes every replica read the API keys again after
+// some were bound to another address of their person.
+func (h *Handle) OnKeysMoved(fn func()) {
+	if h != nil {
+		h.subjects.OnKeysMoved(fn)
+	}
+}
+
 // Store returns the known-users directory store, or nil on a nil Handle (no
 // database configured).
 func (h *Handle) Store() user.Store {
@@ -220,9 +228,10 @@ func (h *Handle) ObserveAuthenticated(info *middleware.UserInfo) {
 // issued against their account authenticates as (#1759).
 //
 // A verified alias is recorded as the person it belongs to, and an alias
-// signed in unverified is not recorded at all (#2883).
-func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject string, roles []string, verified bool) {
-	return func(email, firstName, lastName, subject string, roles []string, verified bool) {
+// signed in unverified is not recorded at all (#2883). verified is what the
+// identity provider said of the address, nil when it says nothing.
+func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject string, roles []string, verified *bool) {
+	return func(email, firstName, lastName, subject string, roles []string, verified *bool) {
 		if h == nil || h.directory == nil {
 			return
 		}

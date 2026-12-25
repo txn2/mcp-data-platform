@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -18,7 +18,9 @@ type noPasswords struct{}
 
 func (noPasswords) PasswordsFor(context.Context, string) ([]whsource.Source, error) { return nil, nil }
 
-func (noPasswords) SetPassword(context.Context, string, string, string, time.Time) (whsource.Source, error) {
+func (noPasswords) TryPassword(context.Context, string, string) error { return nil }
+
+func (noPasswords) SetPassword(context.Context, string, whadmin.Entered) (whsource.Source, error) {
 	return whsource.Source{}, nil
 }
 

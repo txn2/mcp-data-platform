@@ -15,9 +15,17 @@ type BindRequest struct {
 	ScriptID  string
 	// IntervalSeconds is the timer; 0 keeps the current one or the default.
 	IntervalSeconds int
-	// Approve approves the script's latest version for handlers as the actor.
+	// Approve approves Version of the script for handlers as the actor. It is
+	// the version the actor read: another latest one is a basedon.NewerError.
 	Approve bool
+	Version int
 }
+
+// refusedError is an ErrInvalid whose text is a sentence for a person.
+type refusedError struct{ says string }
+
+func (e *refusedError) Error() string { return e.says }
+func (*refusedError) Unwrap() error   { return ErrInvalid }
 
 // NewRun is one integration run to queue.
 type NewRun struct {

@@ -40,7 +40,7 @@ var kindLinks = map[string]string{
 	notification.KindReviewQueue:            notification.PortalLink(guardBase, "/knowledge#review"),
 	notification.KindApprovalQueue:          notification.PortalLink(guardBase, "/approvals"),
 	notification.KindScriptRun:              scriptincident.RunPage(guardBase, "s1", "r1"),
-	notification.KindConnectionAuth:         notification.PortalLink(guardBase, connalert.Route),
+	notification.KindConnectionAuth:         notification.PortalLink(guardBase, connalert.Route+"/api/billing"),
 	notification.KindChannel:                notification.PortalLink(guardBase, "/admin/storage"),
 	notification.KindMessage:                notification.PortalLink(guardBase, "/assets/a1"),
 	notification.KindAlert:                  notification.PortalLink(guardBase, "/admin/webhooks"),
@@ -48,11 +48,14 @@ var kindLinks = map[string]string{
 	notification.KindAccessDecision:         notification.PortalLink(guardBase, "/collections/c1"),
 	notification.KindApprovalRequest:        approval.PortalLink(guardBase, "apr_1"),
 	notification.KindApprovalDecision:       approval.PortalLink(guardBase, "apr_1"),
+	notification.KindInsightDecision:        notification.PortalLink(guardBase, "/knowledge/insights/i1"),
 	notification.KindFeedbackReceived:       notification.PortalLink(guardBase, "/feedback#thread-th1"),
 	notification.KindVerificationExpiring:   guardBase + "/portal/assets/a1",
+	notification.KindAssetGone:              guardBase + "/portal/assets/a1",
 	notification.KindAddressAdded:           "",
 	notification.KindVendorLibraryUntrusted: guardBase + "/portal/automations/s1",
 	notification.KindThreadStatus:           threadLink(threadTargetInfo{link: notification.PortalLink(guardBase, "/prompts/p1")}, "th1"),
+	notification.KindValidationAnswer:       threadLink(threadTargetInfo{link: notification.PortalLink(guardBase, "/assets/a1")}, "th1"),
 	notification.KindValidationRequest:      threadLink(threadTargetInfo{link: notification.PortalLink(guardBase, "/feedback#thread-th1")}, "th1"),
 }
 
@@ -117,7 +120,7 @@ func declaredKinds(t *testing.T) []string {
 // recipient who reads no feedback thread is told about none.
 func TestEveryKindsLinkOpensForItsRecipient(t *testing.T) {
 	queue := &recordQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	InstallRecipientGuard(guardBase, guardLookup, guardChecker())
 	t.Cleanup(func() { notification.SetGuard(nil) })
@@ -184,7 +187,7 @@ func TestRecipientGuard_WithoutAResolverLeavesTheLink(t *testing.T) {
 // TestSetGuard_Nil removes the guard.
 func TestSetGuard_Nil(t *testing.T) {
 	queue := &recordQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	notification.SetGuard(func(context.Context, string, notification.Payload) (string, bool) { return "replaced", false })
 	notification.SetGuard(nil)

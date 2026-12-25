@@ -79,6 +79,12 @@ func (m *mockPromptStore) Update(_ context.Context, p *prompt.Prompt) error {
 	if m.updateErr != nil {
 		return m.updateErr
 	}
+	// A row is renamed, not added.
+	for name, was := range m.prompts {
+		if was.ID == p.ID {
+			delete(m.prompts, name)
+		}
+	}
 	m.prompts[p.Name] = p
 	return nil
 }
@@ -336,7 +342,7 @@ func TestPortalDeletePrompt_OwnPrompt(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, store.prompts, "my-prompt")
-	assert.Contains(t, registrar.unregistered, "my-prompt")
+	assert.Empty(t, registrar.unregistered, "a library prompt of the same name stays")
 }
 
 func TestPortalDeletePrompt_OtherUserDenied(t *testing.T) {
@@ -817,7 +823,9 @@ func (*mockVersionPromptStore) ApproveVersion(context.Context, string, int, stri
 	return nil, nil //nolint:nilnil // unused in these tests
 }
 
-func (*mockVersionPromptStore) RejectVersion(context.Context, string, int) error { return nil }
+func (*mockVersionPromptStore) RejectVersion(context.Context, string, int, string, string) error {
+	return nil
+}
 
 var _ prompt.VersionStore = (*mockVersionPromptStore)(nil)
 
@@ -860,10 +868,10 @@ func TestPortalUpdatePrompt_ApprovedSharedContentEditPends(t *testing.T) {
 	assert.Empty(t, registrar.unregistered)
 }
 
-// A gated content edit combined with a rename (a non-versioned change) is
-// rejected whole as a conflict.
-func TestPortalUpdatePrompt_MixedGatedEditConflicts(t *testing.T) {
-	h, store, _ := newVersionedPortalPromptHandler()
+// The text of an edit that also renames a library prompt waits for approval,
+// and the new name is in use at once.
+func TestPortalUpdatePrompt_MixedGatedEditAppliesTheRest(t *testing.T) {
+	h, store, registrar := newVersionedPortalPromptHandler()
 	store.prompts["g"] = &prompt.Prompt{
 		ID: "uuid-1", Name: "g", Content: "approved body", Scope: prompt.ScopePersona,
 		Personas: []string{"analyst"}, Status: prompt.StatusApproved, Enabled: true, Version: 1,
@@ -875,8 +883,10 @@ func TestPortalUpdatePrompt_MixedGatedEditConflicts(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Empty(t, store.draftContents)
+	assert.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, []string{"draft body"}, store.draftContents)
+	assert.Equal(t, []string{"g"}, registrar.unregistered)
+	assert.Equal(t, []string{"g-renamed"}, registrar.registered)
 }
 
 // System rows are read-only through the portal for every caller, including

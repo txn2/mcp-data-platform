@@ -11,6 +11,7 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
 )
 
@@ -70,7 +71,7 @@ func TestNew_WithDB(t *testing.T) {
 
 	h, err := New(Config{
 		DB: db, Encryptor: passthroughEncryptor{},
-		Branding: notifyrender.Branding{Name: "Test"}, DigestHourUTC: 13,
+		Branding: notifyrender.Branding{Name: "Test"}, Daily: notification.DailyAt{Hour: 13},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

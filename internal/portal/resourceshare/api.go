@@ -4,7 +4,6 @@ package resourceshare
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
@@ -154,13 +154,8 @@ type request struct {
 
 // authed authenticates the request and resolves the caller.
 func (s *Service) authed(w http.ResponseWriter, r *http.Request) (*resource.Claims, Caller, bool) {
-	claims, err := s.d.Claims(r)
-	if err != nil || claims == nil {
-		status := http.StatusUnauthorized
-		if errors.Is(err, resource.ErrForbidden) {
-			status = http.StatusForbidden
-		}
-		httpjson.WriteError(w, status, errAuth)
+	claims, ok := resource.Authenticate(w, r, s.d.Claims)
+	if !ok {
 		return nil, Caller{}, false
 	}
 	return claims, s.d.Caller(claims.Roles), true
@@ -214,13 +209,13 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) {
 // create handles POST /api/v1/resources/{id}/shares.
 //
 // @Summary      Share a file
-// @Description  Shares a managed resource with a person by address or with a persona, as viewer or editor (#2258). A viewer reads it, an editor also renames it and writes new versions; neither moves or deletes it. Someone who can change the file and whose persona allows sharing; a person of an external persona shares only their own upload, only with someone who has shared with them. The recipient is told unless notify is false.
+// @Description  Shares a managed resource with a person by address or with a persona, as viewer or editor (#2258). A viewer reads it, an editor also renames it and writes new versions; neither moves or deletes it. Someone who can change the file and whose persona allows sharing; a person of an external persona shares only their own upload, only with someone who has shared with them. The recipient is told unless notify is false. Someone who has a share already keeps it, with the permission asked for: outcome says created, changed (was is the permission before) or unchanged.
 // @Tags         Resources
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string        true  "Resource ID"
 // @Param        body  body  ShareRequest  true  "Who to share with"
-// @Success      201  {object}  portaldomain.Share
+// @Success      201  {object}  Granted
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -261,14 +256,45 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.d.Shares.Insert(r.Context(), &share); err != nil {
+	made, err := assetshare.Grant(r.Context(), ofFile{s.d.Shares, req.res.ID}, &share, in.Permission != "")
+	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to create share")
 		return
 	}
-	if in.Notify == nil || *in.Notify {
+	if made.Tells(share) && (in.Notify == nil || *in.Notify) {
 		s.notify(r.Context(), &share, req.res, in.Message)
 	}
-	httpjson.WriteJSON(w, http.StatusCreated, share)
+	httpjson.WriteJSON(w, http.StatusCreated, Granted{Share: share, Outcome: made.Outcome, Was: made.Was})
+}
+
+// Granted is a share as it stands, and what sharing did: created it, changed
+// what the recipient's share allows, from Was, or left it unchanged (#3349).
+type Granted struct {
+	portaldomain.Share
+	Outcome string                       `json:"outcome" example:"created" enums:"created,changed,unchanged"`
+	Was     portaldomain.SharePermission `json:"was,omitempty" example:"viewer"`
+}
+
+// ofFile is one file's shares in the form assetshare.Grant takes any item's.
+type ofFile struct {
+	Shares
+	id string
+}
+
+func (f ofFile) ListByAsset(ctx context.Context, _ string) ([]portaldomain.Share, error) {
+	return f.List(ctx, f.id)
+}
+
+func (f ofFile) ListByCollection(ctx context.Context, _ string) ([]portaldomain.Share, error) {
+	return f.ListByAsset(ctx, "")
+}
+
+func (f ofFile) ListByPrompt(ctx context.Context, _ string) ([]portaldomain.Share, error) {
+	return f.ListByAsset(ctx, "")
+}
+
+func (f ofFile) SetPermission(ctx context.Context, id string, perm portaldomain.SharePermission) error {
+	return f.Shares.SetPermission(ctx, f.id, id, perm)
 }
 
 // LinkShare makes the share a file posted to a channel is opened by: any
@@ -428,7 +454,7 @@ func (s *Service) standing(w http.ResponseWriter, r *http.Request, resourceID st
 // sharedWithMe handles GET /api/v1/resources/shared-with-me.
 //
 // @Summary      Files shared with me
-// @Description  The managed resources shared with the caller, directly or through their persona, each with the share that grants the most (#2258).
+// @Description  The managed resources shared with the caller, directly or through their persona, each with the share that grants the most (#2258). Which folder a file is in, scope, scope_id, path and uri, is empty unless the caller opens its library.
 // @Tags         Resources
 // @Produce      json
 // @Success      200  {object}  SharedList
@@ -457,7 +483,7 @@ func (s *Service) sharedWithMe(w http.ResponseWriter, r *http.Request) {
 			perm = string(portaldomain.PermissionViewer)
 		}
 		out.Resources = append(out.Resources, SharedResource{
-			Resource: *res, ShareID: ref.ShareID, SharedBy: ref.SharedBy, SharedAt: ref.SharedAt,
+			Resource: *res.ToldTo(*claims), ShareID: ref.ShareID, SharedBy: ref.SharedBy, SharedAt: ref.SharedAt,
 			Permission: perm, ViaPersona: ref.ViaPersona,
 		})
 	}

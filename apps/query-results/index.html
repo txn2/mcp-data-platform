@@ -3,767 +3,788 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Results</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <title>Rows of a query</title>
+    <script id="app-config" type="application/json">{}</script>
     <style>
+        /* shared-css: the same lines are in every tile; apps_test.go holds them together. */
+        /* The portal's colors, as ui/src/theme.css writes them. The program around
+           the tile overrides the ones it names itself: --color-*, --font-*. */
         :root {
-            --bg-color: #ffffff;
-            --text-color: #1a1a1a;
-            --text-muted: #6b7280;
-            --border-color: #e5e7eb;
-            --header-bg: #f9fafb;
-            --row-hover: #f3f4f6;
-            --accent-color: #3b82f6;
-            --accent-light: #eff6ff;
-            --warning-color: #f59e0b;
-            --chart-bg: #ffffff;
+            color-scheme: light;
+            --foreground: 215.0 18.8% 12.5%;
+            --muted-foreground: 211.4 10.8% 38.2%;
+            --card: 0.0 0.0% 100.0%;
+            --muted: 210.0 22.2% 92.9%;
+            --border: 212.7 16.4% 86.9%;
+            --input: 211.3 9.7% 53.5%;
+            --ring: 189.9 86.4% 28.8%;
+            --primary: 189.9 86.4% 28.8%;
+            --primary-foreground: 0.0 0.0% 100.0%;
+            --link: 188.0 87.6% 25.3%;
+            --selected: 189.5 48.7% 92.4%;
+            --warn-surface: 41.8 89.2% 92.7%;
+            --warn: 39.0 100.0% 26.3%;
+            --chart-1: 191.2 100.0% 31.4%;
         }
-
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg-color: #111827;
-                --text-color: #f9fafb;
-                --text-muted: #9ca3af;
-                --border-color: #374151;
-                --header-bg: #1f2937;
-                --row-hover: #1f2937;
-                --accent-light: #1e3a5f;
-                --chart-bg: #111827;
-            }
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --foreground: 213.3 20.0% 91.2%;
+            --muted-foreground: 212.7 13.1% 67.1%;
+            --card: 216.0 15.6% 12.5%;
+            --muted: 213.8 16.0% 19.6%;
+            --border: 214.7 15.4% 24.1%;
+            --input: 212.5 9.5% 50.6%;
+            --ring: 188.1 56.5% 51.4%;
+            --primary: 188.1 56.5% 51.4%;
+            --primary-foreground: 214.3 17.9% 7.6%;
+            --link: 187.6 61.8% 65.1%;
+            --selected: 191.7 43.9% 16.1%;
+            --warn-surface: 41.8 45.2% 14.3%;
+            --warn: 40.9 71.8% 59.6%;
+            --chart-1: 188.8 61.3% 43.5%;
         }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            font-size: 14px;
-            line-height: 1.5;
-            color: var(--text-color);
-            background: var(--bg-color);
-            padding: 20px;
+        :root {
+            --fg: var(--color-text-primary, hsl(var(--foreground)));
+            --mute: var(--color-text-secondary, hsl(var(--muted-foreground)));
+            --panel: var(--color-background-primary, hsl(var(--card)));
+            --chip: var(--color-background-secondary, hsl(var(--muted)));
+            --line: var(--color-border-tertiary, hsl(var(--border)));
+            --ctl: var(--color-border-primary, hsl(var(--input)));
+            --sans: var(--font-sans, "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif);
+            --mono: var(--font-mono, "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
         }
-
-        .container { max-width: 100%; }
-
-        /* Loading & Empty States */
-        .loading, .empty-state {
-            text-align: center;
-            padding: 60px 24px;
-            color: var(--text-muted);
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; background: transparent; color: var(--fg); font: 14px/1.5 var(--sans); -webkit-text-size-adjust: 100%; }
+        .tile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+        .tile p { margin: 0; }
+        [data-frame="host"] .tile { border: 0; }
+        [data-mode="fullscreen"] .tile { min-height: 100vh; border: 0; border-radius: 0; padding: 20px 24px; }
+        a, .text { color: hsl(var(--link)); }
+        :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+        [tabindex="-1"]:focus { outline: none; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--ctl); border-radius: 4px; background: var(--panel); color: var(--fg); font: 500 14px/1.4 var(--sans); text-decoration: none; cursor: pointer; }
+        .btn:hover { background: var(--chip); }
+        .btn.primary { border-color: hsl(var(--primary)); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+        .text { min-height: 28px; padding: 2px 8px; border: 0; border-radius: 4px; background: none; font: 500 14px/1.4 var(--sans); text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+        .text:hover { text-decoration: underline; }
+        .quiet { color: var(--mute); font-size: 13px; }
+        .mono { font-family: var(--mono); font-size: 13px; }
+        .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .state { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+        .state h2 { margin: 0; font-size: 16px; line-height: 1.4; }
+        .state > .icon { color: var(--mute); }
+        .bone { height: 14px; border-radius: 4px; background: var(--chip); animation: bone 1.4s ease-in-out infinite alternate; }
+        .bones { display: grid; gap: 12px; }
+        .bone:nth-child(odd) { width: 70%; }
+        .bone:first-of-type { width: 40%; height: 18px; }
+        @keyframes bone { to { opacity: .45; } }
+        details > summary { width: max-content; max-width: 100%; padding: 4px 0; color: hsl(var(--link)); cursor: pointer; }
+        .toast { position: absolute; z-index: 9; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 6px; background: var(--fg); color: var(--panel); font-size: 14px; overflow-wrap: anywhere; pointer-events: none; }
+        .toast:empty { display: none; }
+        @media (max-width: 599px) {
+            .tile { padding: 14px 12px; }
+            [data-mode="fullscreen"] .tile { padding: 14px 12px; }
+            .btn, .text { min-height: 44px; }
+            details > summary { padding: 12px 0; }
+            .quiet, .mono { font-size: 14px; }
         }
+        @media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+        /* end shared-css */
 
-        /* Primary: Chart Section (insight first) */
-        .chart-section {
-            margin-bottom: 24px;
-            padding: 20px;
-            background: var(--chart-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
+        .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+        .head h2 { margin: 0; font-size: 16px; line-height: 1.4; }
+        .gap { flex: 1; }
+        .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .find { position: relative; flex: 0 1 240px; min-width: 150px; }
+        .find .icon { position: absolute; left: 10px; top: 50%; margin-top: -8px; color: var(--mute); }
+        .find input { width: 100%; min-height: 36px; padding: 6px 10px 6px 34px; border: 1px solid var(--ctl); border-radius: 4px; background: var(--panel); color: var(--fg); font: 14px/1.4 var(--sans); }
+        .find input::placeholder { color: var(--mute); opacity: 1; }
+        .switch { display: inline-flex; border: 1px solid var(--ctl); border-radius: 4px; overflow: hidden; }
+        .switch button { min-height: 30px; padding: 0 10px; border: 0; background: var(--panel); color: var(--fg); font: 14px/1.4 var(--sans); cursor: pointer; }
+        .switch button + button { border-left: 1px solid var(--line); }
+        .switch [aria-pressed="true"] { background: hsl(var(--selected)); color: hsl(var(--link)); font-weight: 500; }
+        .switch button:focus-visible { outline-offset: -3px; }
+        .square { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--fg); cursor: pointer; }
+        .square:hover { background: var(--chip); }
+        .more { position: relative; }
+        .menu { position: absolute; z-index: 8; right: 0; top: calc(100% + 4px); display: grid; min-width: 210px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+        .menu button { min-height: 34px; padding: 6px 10px; border: 0; border-radius: 4px; background: none; color: var(--fg); font: 14px/1.4 var(--sans); text-align: left; cursor: pointer; }
+        .menu button:hover, .menu button:focus-visible { background: var(--chip); }
+        .note { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 10px; padding: 9px 11px; border-radius: 4px; background: hsl(var(--warn-surface)); color: hsl(var(--foreground)); }
+        .note .icon { margin-top: 3px; color: hsl(var(--warn)); }
+        .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+        .rows { overflow: auto; max-height: 500px; border: 1px solid var(--line); border-radius: 6px; }
+        [data-touch] .rows { max-height: none; }
+        [data-mode="fullscreen"] .rows { max-height: calc(100vh - 190px); }
+        table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+        thead th { position: sticky; top: 0; z-index: 2; padding: 0; background: var(--chip); text-align: left; white-space: nowrap; }
+        thead button { display: flex; gap: 4px; align-items: center; width: 100%; min-height: 36px; padding: 8px 12px; border: 0; background: none; color: var(--fg); font: 600 14px/1.4 var(--sans); cursor: pointer; }
+        .num { text-align: right; font-variant-numeric: tabular-nums; }
+        thead .num button { justify-content: flex-end; }
+        td, tbody th { min-width: 90px; padding: 7px 12px; border-top: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: top; }
+        td.num { text-align: right; }
+        tbody th { position: sticky; left: 0; z-index: 1; min-width: 150px; max-width: 260px; padding: 0; background: var(--panel); }
+        thead th:first-child { left: 0; z-index: 3; }
+        .open { display: flex; gap: 6px; align-items: flex-start; width: 100%; padding: 7px 12px 7px 8px; border: 0; background: none; color: var(--fg); font: 14px/1.5 var(--sans); text-align: left; cursor: pointer; }
+        .open .icon { margin-top: 3px; color: var(--mute); }
+        table button:focus-visible { outline-offset: -2px; }
+        .two { display: -webkit-box; max-width: 340px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+        .day { white-space: nowrap; }
+        td.num .two { display: block; max-width: none; margin-left: auto; overflow: visible; white-space: nowrap; }
+        tr.on > *, .whole td { background: hsl(var(--selected)); color: hsl(var(--foreground)); }
+        tr.on .open { color: inherit; }
+        .whole td { padding: 4px 12px 12px 28px; }
+        .whole dl { position: sticky; left: 28px; display: grid; gap: 4px; width: min(660px, calc(100vw - 90px)); margin: 0; }
+        .whole dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
+        .whole dt, .whole .quiet { color: hsl(var(--muted-foreground)); }
+        .whole dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+        .none { display: grid; gap: 10px; justify-items: start; padding: 14px 0; overflow-wrap: anywhere; }
+        .foot { padding-top: 8px; border-top: 1px solid var(--line); }
+        .foot p { margin: 4px 0; overflow-wrap: anywhere; }
+        pre { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--chip); white-space: pre-wrap; overflow-wrap: anywhere; }
+        .single { display: grid; gap: 2px; overflow-wrap: anywhere; }
+        .single h2 { margin: 0; font-size: 14px; font-weight: 400; color: var(--mute); }
+        .single b { font-size: 34px; line-height: 1.2; }
+        .picks { display: flex; flex-wrap: wrap; gap: 12px; }
+        .picks > div { display: grid; gap: 4px; width: 200px; }
+        .picks label, .picks .name { font-weight: 600; font-size: 13px; }
+        .picks p { padding: 7px 0; }
+        select { width: 100%; min-height: 36px; padding: 6px 8px; border: 1px solid var(--ctl); border-radius: 4px; background: var(--panel); color: var(--fg); font: 14px/1.4 var(--sans); }
+        .bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+        .bars li { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr) minmax(70px, max-content); gap: 12px; align-items: center; }
+        .bars b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+        .bars li > button { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+        .bars li > span:first-child { overflow-wrap: anywhere; }
+        .track { position: relative; height: 16px; }
+        .track i { position: absolute; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: hsl(var(--chart-1)); }
+        .track i.less { border-radius: 4px 0 0 4px; }
+        .track u { position: absolute; top: -3px; bottom: -3px; border-left: 1px solid var(--mute); }
+        .line { position: relative; height: 220px; margin: 8px 0; padding-left: 64px; }
+        .line:focus-visible { outline-offset: 12px; border-radius: 2px; }
+        .scale span { position: absolute; left: 0; width: 56px; color: var(--mute); font-size: 12px; text-align: right; transform: translateY(50%); }
+        .plot { position: relative; height: 100%; }
+        .plot i.at { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+        .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+        .plot path { fill: none; stroke: hsl(var(--chart-1)); stroke-width: 2; }
+        .plot i.dot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: hsl(var(--chart-1)); box-shadow: 0 0 0 2px var(--panel); }
+        .plot > div { position: absolute; top: 0; bottom: 0; transform: translateX(-50%); cursor: pointer; }
+        .ends { display: flex; justify-content: space-between; padding-left: 64px; }
+        @media (max-width: 599px) {
+            .find { order: 9; flex: 1 1 100%; }
+            .find input, .switch button, .menu button, select, thead button, .open { min-height: 44px; }
+            .square { width: 44px; height: 44px; }
+            .open { align-items: center; }
+            .open .icon { margin-top: 0; }
+            td { vertical-align: middle; }
+            tbody th { max-width: 170px; }
+            .whole td { padding-left: 12px; }
+            .whole dl { left: 12px; width: calc(100vw - 72px); }
+            .whole dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+            .scale span { width: 50px; font-size: 14px; }
+            .line, .ends { padding-left: 56px; }
+            .picks > div { width: 100%; }
+            .picks label, .picks .name { font-size: 14px; }
+            .bars li { grid-template-columns: minmax(0, 1fr) max-content; gap: 2px 10px; }
+            .bars li > button { min-height: 44px; }
+            .track { grid-column: 1 / -1; order: 3; }
         }
-
-        .chart-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-        }
-
-        .chart-title {
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text-color);
-        }
-
-        .chart-controls {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-        }
-
-        .chart-controls select {
-            padding: 6px 10px;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            font-size: 13px;
-            background: var(--bg-color);
-            color: var(--text-color);
-            cursor: pointer;
-        }
-
-        .chart-controls select:focus {
-            outline: none;
-            border-color: var(--accent-color);
-        }
-
-        .chart-container {
-            position: relative;
-            height: 300px;
-            width: 100%;
-        }
-
-        /* Secondary: Data Table */
-        .data-section {
-            margin-bottom: 16px;
-        }
-
-        .data-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-
-        .data-title {
-            font-size: 14px;
-            font-weight: 500;
-            color: var(--text-muted);
-        }
-
-        .data-actions {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-        }
-
-        .filter-input {
-            padding: 6px 12px;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            font-size: 13px;
-            background: var(--bg-color);
-            color: var(--text-color);
-            width: 180px;
-        }
-
-        .filter-input:focus {
-            outline: none;
-            border-color: var(--accent-color);
-        }
-
-        .filter-input::placeholder { color: var(--text-muted); }
-
-        .btn {
-            padding: 6px 12px;
-            border: 1px solid var(--border-color);
-            border-radius: 6px;
-            background: var(--bg-color);
-            color: var(--text-muted);
-            font-size: 13px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .btn:hover {
-            background: var(--header-bg);
-            color: var(--text-color);
-        }
-
-        .btn-icon {
-            padding: 6px 8px;
-        }
-
-        .table-container {
-            overflow-x: auto;
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-
-        th, td {
-            padding: 10px 14px;
-            text-align: left;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        th {
-            background: var(--header-bg);
-            font-weight: 600;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: var(--text-muted);
-            cursor: pointer;
-            user-select: none;
-            white-space: nowrap;
-        }
-
-        th:hover { background: var(--row-hover); color: var(--text-color); }
-
-        th .sort-indicator {
-            margin-left: 4px;
-            opacity: 0.4;
-            font-size: 10px;
-        }
-
-        th.sorted { color: var(--accent-color); }
-        th.sorted .sort-indicator { opacity: 1; }
-
-        tr:hover td { background: var(--row-hover); }
-        tr:last-child td { border-bottom: none; }
-
-        .null-value {
-            color: var(--text-muted);
-            font-style: italic;
-            font-size: 12px;
-        }
-
-        .number-value {
-            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
-            text-align: right;
-        }
-
-        /* Tertiary: Footer Stats (subtle, credibility) */
-        .footer-stats {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-top: 12px;
-            padding-top: 12px;
-            border-top: 1px solid var(--border-color);
-            font-size: 12px;
-            color: var(--text-muted);
-        }
-
-        .footer-stats .meta {
-            display: flex;
-            gap: 12px;
-        }
-
-        .footer-stats .meta span {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .truncation-warning {
-            color: var(--warning-color);
-        }
-
-        .query-id {
-            font-family: monospace;
-            font-size: 0.75rem;
-            color: var(--text-muted);
-            cursor: help;
-        }
-
-        .hidden { display: none !important; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div id="loading" class="loading">Loading...</div>
+<section class="tile" aria-label="Rows of a query"></section>
+<div class="toast" role="status" data-over></div>
+<script>
+    /* shared-js: the same lines are in every tile; apps_test.go holds them together. */
+    const FACTS = 'mcp-data-platform/tile';
+    const root = document.documentElement;
+    const host = { context: {}, caps: null };
+    const waiting = new Map();
+    let calls = 0;
 
-        <div id="content" class="hidden">
-            <!-- Primary: Chart (insight first) -->
-            <div id="chart-section" class="chart-section hidden">
-                <div class="chart-header">
-                    <div class="chart-title" id="chart-title">Overview</div>
-                    <div class="chart-controls">
-                        <select id="chart-type" title="Chart type">
-                            <option value="bar">Bar</option>
-                            <option value="line">Line</option>
-                            <option value="pie">Pie</option>
-                            <option value="doughnut">Doughnut</option>
-                        </select>
-                        <select id="chart-label" title="Labels"></select>
-                        <select id="chart-value" title="Values"></select>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="chart-canvas"></canvas>
-                </div>
-            </div>
+    const CFG = (() => {
+        try { return JSON.parse(document.getElementById('app-config').textContent) || {}; } catch { return {}; }
+    })();
 
-            <!-- Secondary: Data Table -->
-            <div class="data-section">
-                <div class="data-header">
-                    <div class="data-title" id="data-title">Data</div>
-                    <div class="data-actions">
-                        <input type="text" id="filter" class="filter-input" placeholder="Search...">
-                        <button id="btn-toggle-chart" class="btn" title="Toggle chart">Chart</button>
-                    </div>
-                </div>
-                <div class="table-container">
-                    <table>
-                        <thead id="table-head"></thead>
-                        <tbody id="table-body"></tbody>
-                    </table>
-                </div>
-            </div>
+    const post = (message) => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
 
-            <!-- Tertiary: Footer Stats (subtle credibility) -->
-            <div class="footer-stats">
-                <div class="meta" id="stats-meta"></div>
-                <div id="row-info"></div>
-            </div>
-        </div>
+    // ask sends a request and answers whether the program did it: false when it
+    // said no, null when it has said nothing after `wait`.
+    const ask = (method, params, wait = 3000) => new Promise((done) => {
+        const id = ++calls;
+        const late = wait && setTimeout(() => { waiting.delete(id); done(null); }, wait);
+        waiting.set(id, (reply) => { clearTimeout(late); done(reply); });
+        post({ id, method, params });
+    });
+    const refused = (reply) => !!reply && (!!reply.error || !!reply.result?.isError);
 
-        <div id="empty-state" class="empty-state hidden">
-            No results to display.
-        </div>
-    </div>
+    const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+    const webLink = (u) => /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+    const icon = (paths, size = 16) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+    const WARN = '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>';
+    const bones = (n, says) => `<div class="bones" role="status"><span class="sr">${says}</span>${'<div class="bone"></div>'.repeat(n)}</div>`;
+    const problem = (title, text, more = '') => `<div class="state">${icon(WARN, 22)}<h2 data-k="title" tabindex="-1">${esc(title)}</h2><p>${text}</p>${more}</div>`;
 
-    <script id="app-config" type="application/json">{}</script>
-
-    <script>
-        // Request ID counter
-        let requestId = 1;
-
-        function sendToHost(message) {
-            window.parent.postMessage(message, '*');
+    // draw replaces what the tile shows and keeps the focus and the scrolling
+    // where they were, by the data-k of the element.
+    const tile = document.querySelector('.tile');
+    const draw = (html, focus) => {
+        const at = focus || document.activeElement?.dataset?.k;
+        const scrolled = [...tile.querySelectorAll('[data-scroll]')].map((e) => [e.dataset.scroll, e.scrollLeft, e.scrollTop]);
+        tile.innerHTML = html;
+        for (const [k, left, top] of scrolled) {
+            const e = tile.querySelector(`[data-scroll="${k}"]`);
+            if (e) { e.scrollLeft = left; e.scrollTop = top; }
         }
+        if (at) { tile.querySelector(`[data-k="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); }
+        fit();
+    };
 
-        function handleMessage(msg) {
-            try {
-                if (!msg || typeof msg !== 'object') return;
+    // The tile is as high as what is in it. A program sizes the frame from the
+    // message (MCP Apps, ui/notifications/size-changed); one that reads the height
+    // of the document instead gets the same number, and not before there is
+    // something in it, because such a program keeps the first one it reads
+    // (#1043, #3539).
+    let sent = 0, filled = false, started = false;
+    const fit = () => {
+        if (!started) { return; }
+        if (host.context.displayMode === 'fullscreen') { root.style.height = ''; sent = 0; return; }
+        const base = tile.getBoundingClientRect().top + window.scrollY;
+        const low = [...document.querySelectorAll('[data-over]')].map((e) => e.getBoundingClientRect().bottom + window.scrollY + 8);
+        const pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+        const height = Math.ceil(Math.max(base + tile.offsetHeight + pad, ...low));
+        if (filled) { root.style.height = height + 'px'; }
+        if (height !== sent) { sent = height; post({ method: 'ui/notifications/size-changed', params: { height } }); }
+    };
 
-                if (msg.id && msg.result !== undefined) {
-                    if (msg.id === 1) {
-                        sendToHost({
-                            jsonrpc: '2.0',
-                            method: 'ui/notifications/initialized',
-                            params: {}
-                        });
-                    }
-                    return;
-                }
-
-                if (msg.method === 'ui/notifications/tool-result' && msg.params) {
-                    handleToolResult(msg.params);
-                }
-            } catch (e) {
-                // Silent error handling for message parsing
-            }
+    // take reads what the program says about itself: its colors and type, light
+    // or dark, how it shows the tile and what it lays over it.
+    const take = (context) => {
+        Object.assign(host.context, context);
+        const c = host.context;
+        const dark = c.theme ? c.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.dataset.mode = c.displayMode || 'inline';
+        root.dataset.frame = c.platform === 'mobile' ? 'host' : 'own';
+        for (const [name, value] of Object.entries(c.styles?.variables || {})) {
+            if (/^--(color|font)-[a-z0-9-]+$/.test(name) && value) { root.style.setProperty(name, value); }
         }
+        for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+            document.body.style['padding' + side] = (Number(c.safeAreaInsets?.[side.toLowerCase()]) || 0) + 'px';
+        }
+        fit();
+    };
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => take({}));
 
-        window.addEventListener('message', (event) => {
-            if (event.data) handleMessage(event.data);
+    const offers = (mode) => (host.context.availableDisplayModes || []).includes(mode);
+
+    // body is what a result holds, for a program that passes only its text on too.
+    const body = (result) => {
+        if (result.structuredContent) { return result.structuredContent; }
+        const text = (result.content || []).find((c) => c.type === 'text')?.text;
+        try { return JSON.parse(text); } catch { return null; }
+    };
+    const facts = (result) => result._meta?.[FACTS] || {};
+
+    // say shows one line below the element that was pressed.
+    const toast = document.querySelector('.toast');
+    let quiet;
+    const say = (text, by) => {
+        const to = by?.isConnected ? by : tile;
+        const box = to.getBoundingClientRect();
+        toast.textContent = text;
+        const room = root.clientWidth - toast.offsetWidth - 12;
+        toast.style.left = Math.max(12, Math.min(box.left, room)) + 'px';
+        toast.style.top = (to === tile ? box.top + 12 : box.bottom + 6) + window.scrollY + 'px';
+        fit();
+        clearTimeout(quiet);
+        quiet = setTimeout(() => { toast.textContent = ''; fit(); }, 6000);
+    };
+
+    // copy needs no permission in the older way, and the newer one may be shut
+    // off in a frame.
+    const copy = async (text) => {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.className = 'sr';
+        document.body.append(area);
+        const back = document.activeElement;
+        area.select();
+        let done = false;
+        try { done = document.execCommand('copy'); } catch { done = false; }
+        area.remove();
+        back?.focus?.({ preventScroll: true });
+        if (done) { return true; }
+        try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+    };
+
+    // write puts text into the person's message, or copies it where the program
+    // does not.
+    const write = async (text, by, what) => {
+        const reply = await ask('ui/message', { role: 'user', content: [{ type: 'text', text }] });
+        if (reply && !refused(reply)) { say(`${what} is in your message. Press Send there`, by); return; }
+        say(await copy(text) ? `${what} is copied. Paste it into your message` : `Write this to the assistant: ${text}`, by);
+    };
+
+    // Every link opens through the program, which may ask the person first. One
+    // that does not say it opens links gets a moment to answer.
+    document.addEventListener('click', async (e) => {
+        const link = e.target.closest?.('a[href]');
+        if (!link) { return; }
+        e.preventDefault();
+        const url = link.href;
+        if (host.caps?.openLinks) { await ask('ui/open-link', { url }, 0); return; }
+        const reply = await ask('ui/open-link', { url }, 300);
+        if (reply === null || refused(reply)) { window.open(url, '_blank', 'noopener'); }
+    });
+
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (e.source !== window.parent || !m || typeof m !== 'object') { return; }
+        if (m.id !== undefined && !m.method) {
+            const done = waiting.get(m.id);
+            waiting.delete(m.id);
+            done?.(m);
+            return;
+        }
+        const p = m.params || {};
+        if (m.method === 'ui/notifications/tool-result') { filled = true; onResult(p); }
+        if (m.method === 'ui/notifications/tool-input') { onInput(p.arguments || {}); }
+        if (m.method === 'ui/notifications/tool-cancelled') { filled = true; onStopped(); }
+        if (m.method === 'ui/notifications/host-context-changed') { take(p); onContext(); }
+        if (m.method === 'ui/resource-teardown' || m.method === 'ping') { post({ id: m.id, result: {} }); }
+    });
+
+    const start = async (name) => {
+        take({});
+        const reply = await ask('ui/initialize', {
+            protocolVersion: '2026-01-26',
+            appInfo: { name, version: '3.0.0' },
+            appCapabilities: { availableDisplayModes: MODES },
+        }, 0);
+        host.caps = reply.result?.hostCapabilities || null;
+        post({ method: 'ui/notifications/initialized', params: {} });
+        started = true;
+        take(reply.result?.hostContext || {});
+        onContext();
+        new ResizeObserver(fit).observe(tile);
+    };
+    /* end shared-js */
+
+    /* The rows of a query (#3540): as a table or drawn, with the query behind
+       them. Everything it shows came with the result; it asks for nothing. */
+    const MODES = ['inline', 'fullscreen'];
+    const MANY = 50, BARS = 30;
+    const ICONS = {
+        search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+        expand: '<path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/>',
+        shrink: '<path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/>',
+        dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+        up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+        down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+        right: '<path d="m9 18 6-6-6-6"/>',
+        below: '<path d="m6 9 6 6 6-6"/>',
+    };
+    // On a touch screen the conversation takes every upward stroke, so the table
+    // has no scrolling of its own there and shows fewer rows at a time.
+    const touch = matchMedia('(pointer: coarse)').matches;
+    if (touch) { root.dataset.touch = ''; }
+    const step = () => touch && host.context.displayMode !== 'fullscreen' ? 10 : MANY;
+
+    const s = {
+        data: null, state: 'load', query: {}, input: {}, find: '', sort: null, row: null, shown: 0,
+        view: 't', y: 0, x: 0, at: null, bar: null, menu: false, sql: false,
+    };
+
+    /* ---- values ---- */
+    const NUMBER = /^(tinyint|smallint|integer|int|bigint|real|double|decimal)/i;
+    // A number that names something is not one to add up or to group by thousands.
+    const NAME = /(^|_)(id|key|code|zip|zipcode|postcode|phone|year|sku|number|no)$/i;
+    const moment = (v) => /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(:\d\d)?)?/.exec(String(v));
+    const kindOf = (name, type, values) => {
+        if (NUMBER.test(type) && !(NAME.test(name) && !/^(real|double)/i.test(type))) { return 'n'; }
+        if (/^date$/i.test(type)) { return 'd'; }
+        if (/^timestamp/i.test(type)) { return values.every((v) => v === null || (moment(v)?.[2] || '00:00') === '00:00') ? 'd' : 's'; }
+        return 't';
+    };
+    const num = (n, most = 2, least = 0) => n.toLocaleString('en-US', { minimumFractionDigits: least, maximumFractionDigits: most });
+    const day = (v) => {
+        const m = moment(v);
+        return m ? new Date(m[1] + 'T12:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : String(v);
+    };
+    const clock = (v) => {
+        const m = moment(v);
+        return m?.[2] ? `${day(v)}, ${new Date(`2000-01-01T${m[2]}Z`).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })}` : day(v);
+    };
+    const plain = (v) => typeof v === 'boolean' ? (v ? 'Yes' : 'No') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    // digits is a number with every digit it came with.
+    const digits = (v) => {
+        const m = /^(-?)(\d+)(\.\d+)?$/.exec(String(v));
+        return m ? m[1] + m[2].replace(/\B(?=(\d{3})+$)/g, ',') + (m[3] || '') : String(v);
+    };
+    const whole = (v, c) => v === null ? 'empty' : c.kind === 'n' ? digits(v) : c.kind === 'd' ? day(v) : c.kind === 's' ? clock(v) : plain(v);
+    // parts is a number written out, as a whole number and how many of its last
+    // digits are decimals. JavaScript rounds a number of more than 15 digits, and
+    // an id or an amount with one digit changed is a wrong answer.
+    const parts = (v) => {
+        const m = /^(-?\d+)(?:\.(\d+))?$/.exec(String(v));
+        return m ? { all: BigInt(m[1] + (m[2] || '')), after: (m[2] || '').length } : null;
+    };
+    const together = (a, b) => {
+        const x = parts(a), y = parts(b);
+        if (!x || !y) { return null; }
+        const after = Math.max(x.after, y.after);
+        return [x.all * 10n ** BigInt(after - x.after), y.all * 10n ** BigInt(after - y.after), after];
+    };
+    const written = (all, after) => {
+        const t = String(all < 0n ? -all : all).padStart(after + 1, '0');
+        return (all < 0n ? '-' : '') + t.slice(0, t.length - after) + (after ? '.' + t.slice(-after) : '');
+    };
+    const order = (a, b) => {
+        const by = Number(a) - Number(b), both = by === 0 && together(a, b);
+        return !both ? by : both[0] < both[1] ? -1 : both[0] > both[1] ? 1 : 0;
+    };
+    const add = (a, b) => { const both = together(a, b); return both ? written(both[0] + both[1], both[2]) : Number(a) + Number(b); };
+    // figure is a number as the table shows it, with at most two decimals.
+    const figure = (v, c) => {
+        const most = Math.max(2, c.places), p = parts(v);
+        if (!p || String(v).replace(/\D/g, '').length < 16) { return num(Number(v), most, c.places); }
+        const cut = Math.max(0, p.after - most), one = 10n ** BigInt(cut), half = cut ? one / 2n : 0n;
+        const [whole, rest = ''] = written((p.all + (p.all < 0n ? -half : half)) / one, p.after - cut).split('.');
+        const end = rest.replace(/0+$/, '').padEnd(c.places, '0');
+        return digits(whole + (end ? '.' + end : ''));
+    };
+    const cell = (v, c) => v === null ? '<span class="quiet">empty</span>'
+        : c.kind === 'n' && Number.isFinite(Number(v)) ? figure(v, c) : esc(whole(v, c));
+    const title = (name) => { const t = String(name).replaceAll('_', ' ').trim() || 'Column'; return t[0].toUpperCase() + t.slice(1); };
+
+    /* ---- the result ---- */
+    const read = (d) => {
+        // The digits the server sent as text take the place of the rounded number.
+        const exact = s.query.exact || {};
+        const rows = (d.rows || []).map((r, i) => {
+            const own = { ...r };
+            for (const name of Object.keys(exact)) { if (exact[name][i]) { own[name] = exact[name][i]; } }
+            return own;
         });
-
-        sendToHost({
-            jsonrpc: '2.0',
-            id: requestId++,
-            method: 'ui/initialize',
-            params: {
-                protocolVersion: '2025-01-09',
-                appInfo: { name: 'Data Insights', version: '1.0.0' },
-                appCapabilities: {
-                    availableDisplayModes: ['inline', 'fullscreen', 'pip']
-                }
-            }
+        const cols = (d.columns || []).map((c) => {
+            const values = rows.map((r) => r[c.name] ?? null);
+            const kind = kindOf(c.name, c.type || '', values);
+            // The same number of decimals in a whole column, so the points stand
+            // below each other.
+            const places = kind === 'n' ? Math.min(2, Math.max(0, ...values.map((v) => v === null ? 0 : (String(v).split('.')[1] || '').replace(/0+$/, '').length))) : 0;
+            return { name: c.name, title: title(c.name), kind, places, number: NUMBER.test(c.type || '') };
         });
+        const stats = d.stats || {};
+        return {
+            cols, rows: rows.map((r) => cols.map((c) => r[c.name] ?? null)),
+            limit: stats.truncated ? stats.limit_applied || rows.length : 0,
+            held: d.result_truncated ? d.row_count || stats.row_count || 0 : 0,
+            took: stats.duration_ms,
+        };
+    };
+    const cut = () => s.data.limit > 0 || s.data.held > 0;
 
-        const configEl = document.getElementById('app-config');
-        const config = JSON.parse(configEl?.textContent || '{}');
-
-        let columns = [];
-        let rows = [];
-        let filteredRows = [];
-        let sortColumn = null;
-        let sortDirection = 'asc';
-        let chart = null;
-        let hasNumericData = false;
-
-        const loadingEl = document.getElementById('loading');
-        const contentEl = document.getElementById('content');
-        const emptyStateEl = document.getElementById('empty-state');
-        const chartSectionEl = document.getElementById('chart-section');
-        const chartTitleEl = document.getElementById('chart-title');
-        const dataTitleEl = document.getElementById('data-title');
-        const filterEl = document.getElementById('filter');
-        const tableHeadEl = document.getElementById('table-head');
-        const tableBodyEl = document.getElementById('table-body');
-        const statsMetaEl = document.getElementById('stats-meta');
-        const rowInfoEl = document.getElementById('row-info');
-        const chartTypeEl = document.getElementById('chart-type');
-        const chartLabelEl = document.getElementById('chart-label');
-        const chartValueEl = document.getElementById('chart-value');
-
-        function init() {
-            console.log('[MCP-APP] init() called, Chart.js loaded:', typeof Chart !== 'undefined');
-
-            if (config.defaultChartType) {
-                chartTypeEl.value = config.defaultChartType;
-            }
-
-            filterEl.addEventListener('input', handleFilter);
-            document.getElementById('btn-toggle-chart').addEventListener('click', toggleChart);
-            chartTypeEl.addEventListener('change', renderChart);
-            chartLabelEl.addEventListener('change', renderChart);
-            chartValueEl.addEventListener('change', renderChart);
-
-            if (window.queryResultData) {
-                handleToolResult({ content: [{ text: JSON.stringify(window.queryResultData) }] });
-            }
+    // found are the rows that have what is searched for, in the chosen order,
+    // each with its place in the result.
+    const found = () => {
+        const { cols, rows } = s.data, q = s.find.trim().toLowerCase();
+        let list = rows.map((r, i) => [r, i]);
+        if (q) {
+            list = list.filter(([r]) => r.some((v, j) => v !== null && (plain(v).toLowerCase().includes(q)
+                || whole(v, cols[j]).toLowerCase().includes(q) || (cols[j].kind === 'n' && cell(v, cols[j]).includes(q)))));
         }
-
-        function handleToolResult(result) {
-            try {
-                const text = result.content?.[0]?.text;
-                if (!text) {
-                    showEmpty();
-                    return;
-                }
-                const data = JSON.parse(text);
-                displayResults(data);
-            } catch (e) {
-                showEmpty();
-            }
-        }
-
-        function displayResults(data) {
-            loadingEl.classList.add('hidden');
-
-            if (!data.columns || !data.rows || data.rows.length === 0) {
-                showEmpty();
-                return;
-            }
-
-            columns = data.columns;
-            rows = data.rows;
-
-            const maxRows = config.maxTableRows || 1000;
-            if (rows.length > maxRows) {
-                rows = rows.slice(0, maxRows);
-            }
-
-            filteredRows = [...rows];
-
-            // Detect chartable data
-            const labelCol = findLabelColumn();
-            const valueCol = findValueColumn();
-            hasNumericData = labelCol && valueCol;
-
-            // Setup chart controls
-            setupChartControls();
-
-            // Update titles based on data
-            updateTitles();
-
-            renderTable();
-            renderStats(data.stats);
-
-            contentEl.classList.remove('hidden');
-
-            // Notify host of our preferred size
-            notifySizeChanged();
-        }
-
-        function notifySizeChanged() {
-            sendToHost({
-                jsonrpc: '2.0',
-                method: 'ui/notifications/size-changed',
-                params: {
-                    width: document.body.scrollWidth,
-                    height: document.body.scrollHeight
-                }
+        if (s.sort) {
+            const { by, down } = s.sort, { number } = cols[by];
+            list.sort(([a], [b]) => {
+                if (a[by] === null || b[by] === null) { return (a[by] === null) - (b[by] === null); }
+                const d = number ? order(a[by], b[by]) : plain(a[by]).localeCompare(plain(b[by]), 'en', { numeric: true });
+                return down ? -d : d;
             });
         }
+        return list;
+    };
 
-        function showEmpty() {
-            loadingEl.classList.add('hidden');
-            emptyStateEl.classList.remove('hidden');
+    /* ---- the table ---- */
+    const table = () => {
+        const { cols } = s.data, list = found(), shown = list.slice(0, s.shown);
+        if (!list.length) { return `<div class="none"><p><b>No row has “${esc(s.find.trim().slice(0, 60))}”.</b></p><button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button></div>`; }
+        const head = cols.map((c, j) => {
+            const on = s.sort?.by === j;
+            return `<th scope="col" class="${c.kind === 'n' ? 'num' : ''}"${on ? ` aria-sort="${s.sort.down ? 'descending' : 'ascending'}"` : ''}><button type="button" data-act="sort" data-v="${j}" data-k="sort${j}" title="Sort by ${esc(c.title)}">${esc(c.title)}${on ? icon(ICONS[s.sort.down ? 'down' : 'up'], 13) : ''}</button></th>`;
+        }).join('');
+        const rows = shown.map(([r, i]) => {
+            const on = s.row === i;
+            const cells = r.map((v, j) => j === 0
+                ? `<th scope="row"><button type="button" class="open" data-act="row" data-v="${i}" data-k="row${i}" aria-expanded="${on}">${icon(ICONS[on ? 'below' : 'right'], 14)}<span class="two">${cell(v, cols[j])}</span></button></th>`
+                : `<td class="${{ n: 'num', d: 'day', s: 'day' }[cols[j].kind] || ''}"><span class="two">${cell(v, cols[j])}</span></td>`).join('');
+            const all = on ? `<tr class="whole"><td colspan="${cols.length}"><dl>${r.map((v, j) => `<div><dt>${esc(cols[j].title)}</dt><dd>${v === null ? '<span class="quiet">empty</span>' : esc(whole(v, cols[j]))}</dd></div>`).join('')}</dl></td></tr>` : '';
+            return `<tr class="${on ? 'on' : ''}">${cells}</tr>${all}`;
+        }).join('');
+        const left = list.length - s.shown;
+        return `<div class="rows" tabindex="0" role="region" aria-label="Rows" data-scroll="rows" data-k="rows"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${left > 0
+            ? `<div class="tools"><button type="button" class="btn" data-act="more" data-k="more">Show ${Math.min(step(), left)} more rows</button><span class="quiet">${num(s.shown)} of ${num(list.length)} are in view.</span></div>` : ''}`;
+    };
+
+    /* ---- the chart ---- */
+    const repeats = (x) => { const seen = s.data.rows.map((r) => r[x]).filter((v) => v !== null).map(plain); return new Set(seen).size < seen.length; };
+    // A column may be added up when the server says so; any other is offered only
+    // where no name occurs twice, because then nothing is added.
+    const numbers = (x) => s.data.cols.map((c, j) => j).filter((j) => s.data.cols[j].kind === 'n' && ((s.query.sums || []).includes(s.data.cols[j].name) || !repeats(x)));
+    const labels = () => s.data.cols.map((c, j) => j).filter((j) => s.data.cols[j].kind !== 'n' && numbers(j).length);
+    const drawable = () => s.data.rows.length > 1 && labels().length > 0;
+
+    const settle = () => {
+        const xs = labels();
+        if (!xs.includes(s.x)) { s.x = xs[0]; }
+        const ys = numbers(s.x);
+        if (!ys.includes(s.y)) { s.y = ys[0]; }
+    };
+    const pick = (id, name, list, value) => list.length > 1
+        ? `<div><label for="${id}">${name}</label><select id="${id}" data-k="${id}">${list.map((j) => `<option value="${j}"${j === value ? ' selected' : ''}>${esc(s.data.cols[j].title)}</option>`).join('')}</select></div>`
+        : `<div><span class="name">${name}</span><p>${esc(s.data.cols[value].title)}</p></div>`;
+
+    // points are the values to draw, one for each name, and what was done to get
+    // them.
+    const points = () => {
+        const all = found().map(([r]) => r), used = all.filter((r) => r[s.y] !== null && r[s.x] !== null && Number.isFinite(Number(r[s.y])));
+        const byName = new Map();
+        for (const r of used) {
+            const key = plain(r[s.x]), old = byName.get(key);
+            if (old) { old.sum = add(old.sum, r[s.y]); } else { byName.set(key, { name: r[s.x], sum: r[s.y] }); }
         }
+        // The sum is what is read; the value is what places it in the picture.
+        return { list: [...byName.values()].map((p) => ({ ...p, value: Number(p.sum) })), added: byName.size < used.length, left: all.length - used.length };
+    };
+    const among = () => `the first ${num(s.data.rows.length)} rows`;
 
-        function findLabelColumn() {
-            // Find first non-numeric column for labels
-            return columns.find(col => {
-                const sampleVal = rows[0]?.[col.name];
-                return typeof sampleVal === 'string' || !isNumericType(col.type);
-            });
-        }
+    const chart = () => {
+        settle();
+        const { cols } = s.data, x = cols[s.x], y = cols[s.y], { list, added, left } = points();
+        if (!list.length) { return `<div class="none"><p><b>There is nothing to draw.</b></p>${s.find.trim() ? '<button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button>' : ''}</div>`; }
+        const same = x.kind === 'd' ? 'date' : x.kind === 's' ? 'time' : x.title.toLowerCase();
+        const notes = [
+            added ? `Rows with the same ${esc(same)} are added up${cut() ? `, from ${among()} only` : ''}.` : '',
+            left ? `${count(left, 'row has', 'rows have')} no value and ${left === 1 ? 'is' : 'are'} left out.` : '',
+        ];
+        const picks = `<div class="picks">${pick('y', 'Number', numbers(s.x), s.y)}${pick('x', 'For each', labels(), s.x)}</div>`;
+        return picks + (x.kind === 'd' || x.kind === 's' ? line(list, x, y, notes) : bars(list, x, y, notes));
+    };
 
-        function findValueColumn() {
-            // Find best numeric column for values (prefer non-ID columns)
-            const numericCols = columns.filter(col => {
-                const sampleVal = rows[0]?.[col.name];
-                return typeof sampleVal === 'number' || isNumericType(col.type);
-            });
-            // Prefer columns that aren't IDs
-            const nonIdCol = numericCols.find(col => {
-                const name = col.name.toLowerCase();
-                return name !== 'id' && !name.endsWith('_id');
-            });
-            return nonIdCol || numericCols[0];
-        }
+    const bars = (list, x, y, notes) => {
+        list.sort((a, b) => b.value - a.value);
+        const high = Math.max(0, ...list.map((p) => p.value)), low = Math.min(0, ...list.map((p) => p.value)), span = high - low || 1;
+        const share = (v) => (v / span * 100).toFixed(3);
+        const items = list.slice(0, BARS).map((p, i) => {
+            const words = esc(whole(p.name, x)), on = s.bar === i;
+            const name = words.length > 40 ? `<button type="button" data-act="bar" data-v="${i}" data-k="bar${i}" aria-expanded="${on}"><span class="${on ? '' : 'two'}">${words}</span></button>` : `<span>${words}</span>`;
+            return `<li>${name}<span class="track"><i class="${p.value < 0 ? 'less' : ''}" style="left:${share(Math.min(0, p.value) - low)}%;width:${share(Math.abs(p.value))}%"></i>${low < 0 ? `<u style="left:${share(-low)}%"></u>` : ''}</span><b>${cell(p.sum, y)}</b></li>`;
+        }).join('');
+        const which = list.length > BARS ? `The ${BARS} largest of ${num(list.length)}${cut() ? `, out of ${among()}` : ''}.` : 'Largest first.';
+        return `<ul class="bars" aria-label="${esc(y.title)} for each ${esc(x.title.toLowerCase())}">${items}</ul><p class="quiet">${[which, ...notes].filter(Boolean).join(' ')}</p>`;
+    };
 
-        function updateTitles() {
-            const valueCol = findValueColumn();
-            const labelCol = findLabelColumn();
+    // stepOf is the distance of the lines behind a chart: 1, 2 or 5 of some power
+    // of ten, at most four of them.
+    const stepOf = (most) => {
+        if (!(most > 0)) { return 1; }
+        const ten = 10 ** Math.floor(Math.log10(most / 3));
+        return ten * ([1, 2, 5, 10].find((m) => most / (ten * m) <= 4) || 10);
+    };
+    const inOrder = (list) => list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-            if (valueCol && labelCol) {
-                chartTitleEl.textContent = `${formatColumnName(valueCol.name)} by ${formatColumnName(labelCol.name)}`;
-            }
+    const line = (list, x, y, notes) => {
+        inOrder(list);
+        const n = list.length, values = list.map((p) => p.value), high = Math.max(0, ...values), low = Math.min(0, ...values);
+        const by = stepOf(Math.max(high, -low)), under = Math.ceil(-low / by), over = Math.max(1 - under, Math.ceil(high / by));
+        const marks = Array.from({ length: under + over + 1 }, (_, i) => Number(((i - under) * by).toPrecision(12)));
+        const top = marks[marks.length - 1], base = marks[0];
+        const left = (i) => n === 1 ? 50 : i / (n - 1) * 100, up = (v) => (v - base) / (top - base) * 100;
+        const at = s.at !== null && s.at < n ? s.at : null, word = x.kind === 'd' ? 'day' : 'time';
+        const said = at === null ? `${esc(y.title)} for each ${word}. Press a point, or use the arrow keys.` : `<b>${esc(whole(list[at].name, x))}:</b> ${cell(list[at].sum, y)}`;
+        const text = notes.filter(Boolean).join(' ');
+        return `<p role="status">${said}</p>
+            <div class="line" tabindex="0" role="slider" data-k="line" aria-label="${esc(y.title)} for each ${word}" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${(at ?? n - 1) + 1}" aria-valuetext="${at === null ? 'Nothing chosen' : `${esc(whole(list[at].name, x))}: ${cell(list[at].sum, y)}`}">
+            <div class="scale" aria-hidden="true">${marks.map((v) => `<span style="bottom:${up(v)}%">${num(v, 6)}</span>`).join('')}</div>
+            <div class="plot">${marks.map((v) => `<i class="at" style="bottom:${up(v)}%"></i>`).join('')}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${list.map((p, i) => `${i ? 'L' : 'M'}${left(i).toFixed(2)} ${(100 - up(p.value)).toFixed(2)}`).join('')}" vector-effect="non-scaling-stroke"/></svg>
+            ${at === null ? '' : `<i class="dot" style="left:${left(at)}%;bottom:${up(list[at].value)}%;margin:0 0 -5px -5px"></i>`}
+            ${list.map((_, i) => `<div data-act="point" data-v="${i}" style="left:${left(i)}%;width:${100 / n}%"></div>`).join('')}</div></div>
+            <div class="ends quiet" aria-hidden="true"><span>${esc(whole(list[0].name, x))}</span><span>${n > 1 ? esc(whole(list[n - 1].name, x)) : ''}</span></div>${text ? `<p class="quiet">${text}</p>` : ''}`;
+    };
 
-            dataTitleEl.textContent = `${rows.length} result${rows.length !== 1 ? 's' : ''}`;
-        }
+    /* ---- around it ---- */
+    const sqlOf = () => s.query.sql || s.input.sql || '';
+    const seconds = (ms) => { const n = ms / 1000; return n >= 100 ? num(n, 0) : num(Math.max(0.1, n), 1); };
+    const footer = () => {
+        const sql = sqlOf();
+        if (!sql) { return ''; }
+        const q = s.query, took = s.data?.took, conn = q.connection || s.input.connection;
+        const parts = [q.ran ? `on ${esc(q.ran)}` : '', conn ? `on the connection ${esc(conn)}` : ''].filter(Boolean).join(', ');
+        const time = took === undefined ? '' : `took ${seconds(took)} ${seconds(took) === '1' ? 'second' : 'seconds'}`;
+        const ran = parts ? `It ran ${parts}${time ? `, and ${time}` : ''}.` : time ? `It ${time}.` : '';
+        return `<footer class="foot"><details${s.sql ? ' open' : ''}><summary data-k="sql">The query</summary><pre class="mono" tabindex="0" role="region" aria-label="The query">${esc(sql)}</pre>${ran ? `<p class="quiet">${ran}</p>` : ''}</details></footer>`;
+    };
+    const SAVE = 'Save all rows of this query as an asset';
+    const saveButton = (words) => `<div><button type="button" class="btn" data-act="save" data-k="save">${words}</button></div>`;
 
-        function formatColumnName(name) {
-            // Convert snake_case or camelCase to Title Case
-            return name
-                .replace(/_/g, ' ')
-                .replace(/([a-z])([A-Z])/g, '$1 $2')
-                .replace(/\b\w/g, c => c.toUpperCase());
-        }
+    const note = () => {
+        if (!cut()) { return ''; }
+        const why = s.data.held ? `The query found ${num(s.data.held)}, and the assistant takes only the first ${num(s.data.rows.length)}.` : `The query stops at ${num(s.data.limit)}.`;
+        return `<div class="note">${icon(WARN)}<p><b>There are more rows.</b> ${why} Ask a narrower question, or save the rows as an asset.</p></div>${saveButton('Save the rows as an asset')}`;
+    };
 
-        function updateChartTitle() {
-            const labelCol = chartLabelEl.value;
-            const valueCol = chartValueEl.value;
-            if (labelCol && valueCol) {
-                chartTitleEl.textContent = `${formatColumnName(valueCol)} by ${formatColumnName(labelCol)}`;
-            }
-        }
+    const menu = () => {
+        const list = found(), copyWords = s.find.trim() ? 'Copy the rows found' : cut() ? `Copy the ${num(s.data.rows.length)} rows` : 'Copy the rows';
+        return `<div class="more"><button type="button" class="square" data-act="menu" data-k="menu" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="${s.menu}">${icon(ICONS.dots)}</button>${s.menu
+            ? `<div class="menu" role="menu" aria-label="More" data-over>${list.length ? `<button type="button" role="menuitem" data-act="copy" data-k="copy">${copyWords}</button>` : ''}<button type="button" role="menuitem" data-act="saveAll" data-k="saveAll">Save as an asset</button></div>` : ''}</div>`;
+    };
 
-        function renderStats(stats) {
-            if (!stats) {
-                statsMetaEl.innerHTML = '';
-                return;
-            }
+    const heading = () => {
+        const all = s.data.rows.length;
+        if (s.find.trim()) { return `${num(found().length)} of ${count(all, 'row')}`; }
+        return cut() ? `The first ${num(all)} rows` : count(all, 'row');
+    };
 
-            let html = '';
-            const rowCount = stats.row_count ?? stats.rowCount;
-            const durationMs = stats.duration_ms ?? stats.durationMs;
-            const queryId = stats.query_id ?? stats.queryId;
-            const truncated = stats.truncated;
+    const rowsPage = () => {
+        const full = host.context.displayMode === 'fullscreen', draws = drawable();
+        const kinds = draws ? `<div class="switch" role="group" aria-label="Show as">${[['t', 'Table'], ['c', 'Chart']].map(([v, l]) => `<button type="button" data-act="view" data-v="${v}" data-k="view${v}" aria-pressed="${s.view === v}">${l}</button>`).join('')}</div>` : '';
+        const wide = full || offers('fullscreen') ? `<button type="button" class="square" data-act="full" data-k="full" aria-label="${full ? 'Leave full screen' : 'Full screen'}" title="${full ? 'Leave full screen' : 'Full screen'}">${icon(ICONS[full ? 'shrink' : 'expand'])}</button>` : '';
+        const find = s.data.rows.length > 8 ? `<div class="find">${icon(ICONS.search, 15)}<input type="search" id="find" data-k="find" aria-label="Find in the rows" placeholder="Find in the rows" value="${esc(s.find)}"></div>` : '';
+        return `<header class="head"><h2 data-k="title" tabindex="-1" aria-live="polite">${heading()}</h2>${find}<span class="gap"></span><div class="tools">${kinds}${wide}${menu()}</div></header>
+            ${note()}<div class="main">${s.view === 'c' && draws ? chart() : table()}</div>${footer()}`;
+    };
 
-            if (durationMs !== undefined) {
-                const ms = Number(durationMs);
-                const formatted = ms < 1000 ? `${Math.round(ms)}ms` : `${(ms/1000).toFixed(1)}s`;
-                html += `<span>${formatted}</span>`;
-            }
+    const single = () => {
+        const c = s.data.cols[0], v = s.data.rows[0][0], exact = c.kind === 'n' && v !== null && cell(v, c) !== digits(v);
+        return `<div class="single"><h2 data-k="title" tabindex="-1">${esc(c.title)}</h2><b>${cell(v, c)}</b>${exact ? `<span class="quiet">Exactly ${esc(digits(v))}</span>` : ''}</div>${footer()}`;
+    };
 
-            if (queryId) {
-                html += `<span class="query-id" title="${queryId}">${queryId.substring(0, 20)}...</span>`;
-            }
+    const failure = () => {
+        const q = s.query, next = q.retry ? 'The assistant can try again.' : 'The assistant can correct it and try again.';
+        const text = s.state === 'stop' ? 'It was stopped. The assistant can run it again.' : q.reason ? `${esc(q.reason)} ${next}` : `The assistant has the reason. ${next.replace('The assistant', 'It')}`;
+        const id = q.query_id ? `<p class="quiet">Query id for an administrator: <span class="mono">${esc(q.query_id)}</span></p>` : '';
+        const sql = sqlOf();
+        return problem('The query failed', text) + (sql ? `<pre class="mono" tabindex="0" role="region" aria-label="The query">${esc(sql)}</pre>` : '') + id;
+    };
+    const RUN = 'Run the query again';
+    const unread = () => problem('The rows could not be shown', 'The query worked, and the assistant has the answer. Only this table is missing. Ask the assistant to run it again.',
+        '<button type="button" class="btn" data-act="run" data-k="run">Run it again</button>');
 
-            if (truncated) {
-                html += `<span class="truncation-warning">Results limited</span>`;
-            }
+    const html = () => {
+        if (s.state === 'load') { return bones(6, 'Loading the rows'); }
+        if (s.state === 'fail' || s.state === 'stop') { return failure(); }
+        if (s.state === 'bad') { return unread(); }
+        const { cols, rows } = s.data;
+        if (!rows.length) { return `<div class="state">${icon(ICONS.search, 22)}<h2 data-k="title" tabindex="-1">The query found nothing</h2><p>It worked, but no row fits. A day, a name or a filter in it may be wrong.</p></div>${footer()}`; }
+        return rows.length === 1 && cols.length === 1 ? single() : rowsPage();
+    };
+    const show = (focus) => draw(html(), focus);
 
-            statsMetaEl.innerHTML = html;
-            rowInfoEl.textContent = filteredRows.length === rows.length
-                ? `${rows.length} row${rows.length !== 1 ? 's' : ''}`
-                : `${filteredRows.length} of ${rows.length}`;
-        }
+    const onInput = (args) => { s.input = args; };
+    const onStopped = () => { if (!s.data) { s.state = 'stop'; show(); } };
+    const onContext = () => { if (!s.data || !s.shown) { return; } s.shown = Math.max(s.shown, step()); show(); };
+    const onResult = (result) => {
+        s.query = facts(result);
+        const d = body(result);
+        if (result.isError || d?.error) { s.state = 'fail'; show(); return; }
+        if (!Array.isArray(d?.columns) || (d.rows && !Array.isArray(d.rows))) { s.state = 'bad'; show(); return; }
+        s.data = read(d);
+        s.state = 'rows';
+        s.shown = step();
+        const sums = s.query.sums || [];
+        s.y = Math.max(0, s.data.cols.findIndex((c) => c.kind === 'n' && sums.includes(c.name)));
+        show();
+    };
 
-        function renderTable() {
-            let headerHtml = '<tr>';
-            for (const col of columns) {
-                const sorted = sortColumn === col.name;
-                const indicator = sorted ? (sortDirection === 'asc' ? '▲' : '▼') : '';
-                headerHtml += `<th class="${sorted ? 'sorted' : ''}" data-column="${col.name}">
-                    ${escapeHtml(col.name)}
-                    <span class="sort-indicator">${indicator}</span>
-                </th>`;
-            }
-            headerHtml += '</tr>';
-            tableHeadEl.innerHTML = headerHtml;
+    /* ---- what a person does ---- */
+    const again = () => { s.shown = step(); s.row = null; s.at = s.bar = null; };
+    const leave = async (mode) => {
+        const reply = await ask('ui/request-display-mode', { mode }, 0);
+        if (reply.result?.mode) { take({ displayMode: reply.result.mode }); }
+        show('full');
+    };
+    const send = async (text, by) => {
+        if (host.context.displayMode === 'fullscreen') { await leave('inline'); }
+        await write(text, by, 'The request');
+    };
+    // A value that a spreadsheet would run as a formula is copied as text.
+    const safe = (v) => { const t = v === null ? '' : plain(v).replace(/[\t\r\n]+/g, ' '); return /^[=+@]|^-(?![\d.])/.test(t) ? "'" + t : t; };
+    const acts = {
+        sort: (by) => {
+            const j = Number(by.dataset.v), on = s.sort?.by === j;
+            s.sort = { by: j, down: on ? !s.sort.down : s.data.cols[j].kind === 'n' };
+            s.shown = Math.min(s.shown, step());
+        },
+        row: (by) => { const i = Number(by.dataset.v); s.row = s.row === i ? null : i; },
+        more: () => { const next = found()[s.shown]; s.shown += step(); return next ? `row${next[1]}` : 'rows'; },
+        clear: () => { s.find = ''; again(); return 'find'; },
+        view: (by) => { s.view = by.dataset.v; },
+        bar: (by) => { const i = Number(by.dataset.v); s.bar = s.bar === i ? null : i; },
+        point: (by) => { s.at = Number(by.dataset.v); return 'line'; },
+        menu: () => { s.menu = !s.menu; return s.menu ? 'copy' : 'menu'; },
+        full: () => { leave(host.context.displayMode === 'fullscreen' ? 'inline' : 'fullscreen'); },
+        copy: async (by, menuButton) => {
+            const list = found().map(([r]) => r);
+            const text = [s.data.cols.map((c) => c.name), ...list].map((r) => r.map(safe).join('\t')).join('\n');
+            say(await copy(text) ? `${count(list.length, 'row')} copied, with the names of the columns` : 'The rows could not be copied here. Save them as an asset instead', menuButton());
+        },
+        save: (by) => { send(SAVE, by); },
+        saveAll: (by, menuButton) => { send(SAVE, menuButton()); },
+        run: (by) => { send(RUN, by); },
+    };
+    tile.addEventListener('click', (e) => {
+        const by = e.target.closest('[data-act]'), was = s.menu;
+        if (!by) { if (was) { s.menu = false; show(); } return; }
+        const act = by.dataset.act;
+        if (was && act !== 'menu') { s.menu = false; }
+        const focus = act === 'copy' || act === 'saveAll' ? 'menu' : null;
+        const next = focus ? null : acts[act](by);
+        show(focus || (typeof next === 'string' ? next : undefined));
+        if (focus) { acts[act](by, () => tile.querySelector('[data-k="menu"]')); }
+    });
+    tile.addEventListener('input', (e) => {
+        if (e.target.id !== 'find') { return; }
+        s.find = e.target.value;
+        again();
+        const caret = e.target.selectionStart;
+        show('find');
+        document.getElementById('find').setSelectionRange(caret, caret);
+    });
+    tile.addEventListener('change', (e) => {
+        if (e.target.id !== 'x' && e.target.id !== 'y') { return; }
+        s[e.target.id] = Number(e.target.value);
+        s.at = s.bar = null;
+        show(e.target.id);
+    });
+    tile.addEventListener('toggle', (e) => { if (e.target.closest('.foot')) { s.sql = e.target.open; fit(); } }, true);
 
-            tableHeadEl.querySelectorAll('th').forEach(th => {
-                th.addEventListener('click', () => handleSort(th.dataset.column));
-            });
+    const walk = (key) => {
+        const n = points().list.length;
+        if (key === 'Home') { return 0; }
+        if (key === 'End' || s.at === null) { return n - 1; }
+        return Math.max(0, Math.min(n - 1, s.at + (key === 'ArrowLeft' || key === 'ArrowDown' ? -1 : 1)));
+    };
+    const inMenu = (e) => {
+        const items = [...tile.querySelectorAll('[role="menuitem"]')], at = items.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') { items[(at + 1) % items.length].focus(); }
+        if (e.key === 'ArrowUp') { items[(at + items.length - 1) % items.length].focus(); }
+        if (e.key === 'Escape') { s.menu = false; show('menu'); }
+        if (e.key === 'Tab') { s.menu = false; setTimeout(show); return; }
+        if (/^(Arrow|Escape)/.test(e.key)) { e.preventDefault(); }
+    };
+    tile.addEventListener('keydown', (e) => {
+        if (s.menu) { inMenu(e); return; }
+        if (e.target.dataset?.k === 'line' && /^(Arrow|Home|End)/.test(e.key)) {
+            s.at = walk(e.key);
+            e.preventDefault();
+            show('line');
+        } else if (e.key === 'Escape' && host.context.displayMode === 'fullscreen') { leave('inline'); }
+    });
 
-            let bodyHtml = '';
-            for (const row of filteredRows) {
-                bodyHtml += '<tr>';
-                for (const col of columns) {
-                    const value = row[col.name];
-                    bodyHtml += `<td class="${getValueClass(value)}">${formatValue(value)}</td>`;
-                }
-                bodyHtml += '</tr>';
-            }
-            tableBodyEl.innerHTML = bodyHtml;
-
-            rowInfoEl.textContent = filteredRows.length === rows.length
-                ? `${rows.length} row${rows.length !== 1 ? 's' : ''}`
-                : `${filteredRows.length} of ${rows.length}`;
-        }
-
-        function handleSort(columnName) {
-            if (sortColumn === columnName) {
-                sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-            } else {
-                sortColumn = columnName;
-                sortDirection = 'asc';
-            }
-
-            filteredRows.sort((a, b) => {
-                let valA = a[columnName];
-                let valB = b[columnName];
-
-                if (valA === null || valA === undefined) return 1;
-                if (valB === null || valB === undefined) return -1;
-
-                if (typeof valA === 'number' && typeof valB === 'number') {
-                    return sortDirection === 'asc' ? valA - valB : valB - valA;
-                }
-
-                const strA = String(valA).toLowerCase();
-                const strB = String(valB).toLowerCase();
-                return sortDirection === 'asc' ? strA.localeCompare(strB) : strB.localeCompare(strA);
-            });
-
-            renderTable();
-        }
-
-        function handleFilter() {
-            const query = filterEl.value.toLowerCase().trim();
-
-            if (!query) {
-                filteredRows = [...rows];
-            } else {
-                filteredRows = rows.filter(row => {
-                    return columns.some(col => {
-                        const value = row[col.name];
-                        if (value === null || value === undefined) return false;
-                        return String(value).toLowerCase().includes(query);
-                    });
-                });
-            }
-
-            renderTable();
-            if (!chartSectionEl.classList.contains('hidden')) {
-                renderChart();
-            }
-            notifySizeChanged();
-        }
-
-        function setupChartControls() {
-            const labelCol = findLabelColumn();
-            const valueCol = findValueColumn();
-
-            chartLabelEl.innerHTML = columns.map(col =>
-                `<option value="${col.name}" ${col.name === labelCol?.name ? 'selected' : ''}>${escapeHtml(col.name)}</option>`
-            ).join('');
-
-            const numericCols = columns.filter(col => isNumericType(col.type) || typeof rows[0]?.[col.name] === 'number');
-            const valueCols = numericCols.length > 0 ? numericCols : columns;
-            chartValueEl.innerHTML = valueCols.map(col =>
-                `<option value="${col.name}" ${col.name === valueCol?.name ? 'selected' : ''}>${escapeHtml(col.name)}</option>`
-            ).join('');
-
-            chartLabelEl.addEventListener('change', updateChartTitle);
-            chartValueEl.addEventListener('change', updateChartTitle);
-        }
-
-        function toggleChart() {
-            if (chartSectionEl.classList.contains('hidden')) {
-                chartSectionEl.classList.remove('hidden');
-                if (!chart) renderChart();
-            } else {
-                chartSectionEl.classList.add('hidden');
-            }
-            // Notify host of size change after DOM update
-            setTimeout(notifySizeChanged, 50);
-        }
-
-        function renderChart() {
-            if (typeof Chart === 'undefined') {
-                return;
-            }
-
-            const labelCol = chartLabelEl.value;
-            const valueCol = chartValueEl.value;
-            const chartType = chartTypeEl.value;
-
-            const chartData = filteredRows.slice(0, 30);
-            const labels = chartData.map(row => String(row[labelCol] ?? 'N/A'));
-            const values = chartData.map(row => {
-                const val = row[valueCol];
-                return typeof val === 'number' ? val : parseFloat(val) || 0;
-            });
-
-            if (chart) chart.destroy();
-
-            const ctx = document.getElementById('chart-canvas').getContext('2d');
-            const isPie = chartType === 'pie' || chartType === 'doughnut';
-
-            chart = new Chart(ctx, {
-                type: chartType,
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        label: formatColumnName(valueCol),
-                        data: values,
-                        backgroundColor: isPie ? generateColors(values.length, 0.8) : 'rgba(59, 130, 246, 0.8)',
-                        borderColor: isPie ? generateColors(values.length, 1) : 'rgba(59, 130, 246, 1)',
-                        borderWidth: 1,
-                        borderRadius: isPie ? 0 : 4,
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: isPie, position: 'right' },
-                        tooltip: {
-                            callbacks: {
-                                label: (ctx) => `${ctx.label}: ${ctx.parsed.y?.toLocaleString() ?? ctx.parsed?.toLocaleString()}`
-                            }
-                        }
-                    },
-                    scales: isPie ? {} : {
-                        y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString() } },
-                        x: { ticks: { maxRotation: 45 } }
-                    }
-                }
-            });
-        }
-
-        function formatValue(value) {
-            if (value === null || value === undefined) {
-                return '<span class="null-value">—</span>';
-            }
-            if (typeof value === 'number') {
-                return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-            }
-            if (typeof value === 'boolean') {
-                return value ? 'Yes' : 'No';
-            }
-            return escapeHtml(String(value));
-        }
-
-        function getValueClass(value) {
-            if (typeof value === 'number') return 'number-value';
-            return '';
-        }
-
-        function isNumericType(type) {
-            if (!type) return false;
-            const t = type.toUpperCase();
-            return t.includes('INT') || t.includes('FLOAT') || t.includes('DOUBLE') ||
-                   t.includes('DECIMAL') || t.includes('NUMERIC') || t.includes('REAL');
-        }
-
-        function escapeHtml(str) {
-            const div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
-        }
-
-        function generateColors(count, alpha) {
-            const palette = [
-                [59, 130, 246],   // blue
-                [16, 185, 129],   // green
-                [245, 158, 11],   // amber
-                [239, 68, 68],    // red
-                [139, 92, 246],   // purple
-                [236, 72, 153],   // pink
-                [20, 184, 166],   // teal
-                [249, 115, 22],   // orange
-            ];
-            return Array.from({ length: count }, (_, i) => {
-                const [r, g, b] = palette[i % palette.length];
-                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-            });
-        }
-
-        init();
-    </script>
+    show();
+    start('Rows of a query');
+</script>
 </body>
 </html>

@@ -257,3 +257,13 @@ func TestCollectionFilterNeedsTheCollection_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"in-collection"}, ids(res), "once the collection is shared with the member")
 }
+
+func TestOwnerNames_RealDB(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.db.ExecContext(context.Background(), `INSERT INTO users (email, first_name, last_name, confirmed) VALUES ($1, 'Zoe', 'Lind', TRUE)
+		ON CONFLICT (email) DO UPDATE SET first_name = 'Zoe', last_name = 'Lind'`, ownerEmail)
+	require.NoError(t, err)
+	names, err := f.store.OwnerNames(context.Background(), []views.View{{OwnerEmail: ownerEmail}, {OwnerEmail: ownerEmail}, {OwnerEmail: "key@example.com"}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{ownerEmail: "Zoe Lind", "key@example.com": "key@example.com"}, names)
+}

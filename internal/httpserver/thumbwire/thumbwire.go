@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/contentviewer"
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epformcard"
 	"github.com/txn2/mcp-data-platform/internal/headless"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitepages"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
@@ -219,6 +220,7 @@ func assemble(p source, routes http.Handler, tileEntry string, page thumbworker.
 		Routes:           routes,
 		TileEntryURL:     tileEntry,
 		TileCSS:          contentviewer.CSS,
+		Forms:            epformcard.For(p.DB(), cfg.Portal.PublicBaseURL),
 		DSN:              cfg.Database.DSN,
 	}
 	if collections, ok := p.PortalCollectionStore().(thumbworker.CollectionWork); ok {

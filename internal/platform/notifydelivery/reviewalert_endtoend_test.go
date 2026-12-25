@@ -66,7 +66,7 @@ func (fixedAlertSettings) Set(context.Context, reviewalert.Settings, string) err
 // the database are substituted.
 func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, notification.DailyAt{Hour: 13})
 	defer enq.Close()
 
 	oldest := time.Now().AddDate(0, 0, -94)
@@ -111,14 +111,14 @@ func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 	if email.To != "ops@example.com" {
 		t.Errorf("To = %q", email.To)
 	}
-	if !strings.Contains(email.Subject, "12 insights awaiting review") {
+	if !strings.Contains(email.Subject, "12 insights wait for review") {
 		t.Errorf("Subject = %q", email.Subject)
 	}
 	// Every figure the acceptance criteria name, plus the way into the queue.
 	for _, want := range []string{
-		"12 insights awaiting review",
-		"The oldest has been waiting 94 days.",
-		"5 insights have been pending for 30 days or more.",
+		"12 insights wait for review",
+		"The oldest has waited for 94 days.",
+		"5 have waited for 30 days or more.",
 		"https://data.example.com/portal/knowledge#review",
 		"ACME Data Platform",
 	} {
@@ -141,7 +141,7 @@ func TestReviewQueueAlertToEmailEndToEnd(t *testing.T) {
 // reaches their Inbox (#2906).
 func TestReviewQueueAlertRespectsOptOutEndToEnd(t *testing.T) {
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(&offPrefs{off: "muted@example.com"}, queue, 13)
+	enq := notification.NewEnqueuer(&offPrefs{off: "muted@example.com"}, queue, notification.DailyAt{Hour: 13})
 	defer enq.Close()
 
 	oldest := time.Now().AddDate(0, 0, -94)

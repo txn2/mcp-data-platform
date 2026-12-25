@@ -2,12 +2,12 @@ package catalogapi
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 )
 
@@ -77,12 +77,53 @@ type DefinitionView struct {
 	// the page lists.
 	MoreUses bool `json:"more_uses"`
 	Writable bool `json:"writable"`
+	// Declared is false for a tag that is on tables and has no entry of its
+	// own. Changing it makes one.
+	Declared bool `json:"declared"`
+	// Versions are the versions of the name, the parent and each aspect
+	// somebody wrote. A save sends back the one it began from.
+	Versions map[string]catalogcuration.Version `json:"versions"`
+	// SameName are the others of the same name, a term's in its own group and in
+	// other ones, and Near are
+	// definitions written almost like this one, the most used first.
+	SameName []catalogcuration.Like `json:"same_name"`
+	Near     []catalogcuration.Like `json:"near"`
+	// TwiceAfterDelete are, of a group, the names that would be there twice
+	// after deleting it, since what is in it moves into the group around it.
+	TwiceAfterDelete []string `json:"twice_after_delete,omitempty" example:"Return"`
+	// RenamedUnseen is, of a tag, on how many tables and columns that the
+	// caller does not reach a rename changes it too.
+	RenamedUnseen int `json:"renamed_unseen,omitempty" example:"3"`
+}
+
+// describeDefinition adds the versions and what is called alike.
+func (h *Handler) describeDefinition(ctx context.Context, c *caller, view *DefinitionView) error {
+	view.Declared = view.ID != ""
+	if h.deps.Curation == nil {
+		return nil
+	}
+	versions, err := h.deps.Curation.Versions(ctx, view.Reference, false)
+	if err != nil {
+		return err
+	}
+	view.Versions = versions[view.Reference]
+	switch view.Kind {
+	case catalog.KindGlossaryNode:
+		view.TwiceAfterDelete, err = h.deps.Curation.TwiceWithout(ctx, view.ID)
+	case catalog.KindTag:
+		view.RenamedUnseen, err = h.deps.Curation.Beyond(ctx, view.Name, h.reach(c))
+	}
+	if err != nil {
+		return err
+	}
+	view.SameName, view.Near, err = h.deps.Curation.Alike(ctx, view.Kind, view.Name, view.Reference, h.reach(c))
+	return err
 }
 
 // getDefinition handles GET /api/v1/portal/catalog/definition.
 //
 // @Summary      Get a catalog definition
-// @Description  Returns a glossary term, glossary node, tag, domain or data product by reference (its key may be the id or the slug), the entries under a glossary node, and up to 100 datasets and columns carrying a term, tag or domain, without those on connections the caller's persona does not reach, which are counted instead; more_uses says more carry it than are listed.
+// @Description  Returns a glossary term, glossary node, tag, domain or data product by reference (its key may be the id or the slug), the entries under a glossary node, and up to 100 datasets and columns carrying a term, tag or domain, without those on connections the caller's persona does not reach, which are counted instead; more_uses says more carry it than are listed. Of a group, twice_after_delete has the names that would be there twice after deleting it. Of a tag, renamed_unseen says on how many tables and columns that the caller does not reach a rename changes it too: a tag is one thing for all of them.
 // @Tags         Data Catalog
 // @Produce      json
 // @Param        ref  query  string  true  "Definition reference, e.g. mcp:glossary_term:revenue"
@@ -102,9 +143,9 @@ func (h *Handler) getDefinition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	def, err := h.deps.Store.GetDefinition(ctx, ref)
+	def, err := h.definition(ctx, c, ref)
 	if err != nil {
-		writeStoreError(w, err, "definition")
+		writeStoreError(w, err, whatDefinition)
 		return
 	}
 	view := DefinitionView{Definition: def, Children: []catalog.DefinitionSummary{}, Uses: []catalog.Use{}, Writable: c.canWrite()}
@@ -115,21 +156,30 @@ func (h *Handler) getDefinition(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	uses, err := h.deps.Store.Uses(ctx, ref, usesLimit+1)
+	if err == nil || errors.Is(err, catalog.ErrNotFound) { // a tag without an entry: the uses list has them
+		err = h.describeDefinition(ctx, c, &view)
+	}
 	if err != nil {
-		writeStoreError(w, err, "definition")
+		writeStoreError(w, err, whatDefinition)
 		return
 	}
+	view.usedIn(c, uses)
+	httpjson.WriteJSON(w, http.StatusOK, view)
+}
+
+// usedIn puts the first uses into the view, and counts those the caller does
+// not reach.
+func (v *DefinitionView) usedIn(c *caller, uses []catalog.Use) {
 	if len(uses) > usesLimit {
-		uses, view.MoreUses = uses[:usesLimit], true
+		uses, v.MoreUses = uses[:usesLimit], true
 	}
 	for _, u := range uses {
 		if c.reaches(u.Dataset) {
-			view.Uses = append(view.Uses, u)
+			v.Uses = append(v.Uses, u)
 		} else {
-			view.UsesWithheld++
+			v.UsesWithheld++
 		}
 	}
-	httpjson.WriteJSON(w, http.StatusOK, view)
 }
 
 // DefinitionCreate is a definition to create.
@@ -144,7 +194,7 @@ type DefinitionCreate struct {
 // createDefinition handles POST /api/v1/portal/catalog/definitions.
 //
 // @Summary      Create a catalog definition
-// @Description  Creates a glossary term, glossary node, tag, domain or data product, with its description when one is given. A term or node may be placed under a glossary node. A definition of the same kind whose name gives the same slug already exists is refused with 409 naming it. Takes the apply_knowledge tool on the caller's persona.
+// @Description  Creates a glossary term, glossary node, tag, domain or data product, with its description when one is given. A term or node may be placed under a glossary node. A name that another definition of the kind has is refused with 409; two terms may have one name in two groups. Takes the apply_knowledge tool on the caller's persona.
 // @Tags         Data Catalog
 // @Accept       json
 // @Produce      json
@@ -165,24 +215,10 @@ func (h *Handler) createDefinition(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	if strings.TrimSpace(in.Name) == "" {
-		httpjson.WriteError(w, http.StatusBadRequest, "name is required")
-		return
-	}
 	ctx := r.Context()
-	if existing := h.existingDefinition(ctx, in.Kind, strings.TrimSpace(in.Name)); existing != nil {
-		httpjson.WriteError(w, http.StatusConflict, fmt.Sprintf(
-			"a %s named %q already exists (%s); open it to edit it", strings.ReplaceAll(string(in.Kind), "_", " "), existing.Name, existing.Reference))
-		return
-	}
-	def, err := h.deps.Store.PutDefinition(ctx, catalog.DefinitionInput{Kind: in.Kind, Name: strings.TrimSpace(in.Name), Parent: in.Parent})
-	if err == nil && strings.TrimSpace(in.Description) != "" {
-		value, _ := wirejson.Marshal(strings.TrimSpace(in.Description)) // a string always encodes
-		ref := catalog.KeyRef(def.Kind, def.ID)
-		if _, err = h.deps.Store.WriteAspect(ctx, ref, catalog.AspectDescription, value, c.user.Email); err == nil {
-			def, err = h.deps.Store.GetDefinition(ctx, ref)
-		}
-	}
+	def, err := h.deps.Curation.Create(ctx, catalogcuration.Create{
+		Kind: in.Kind, Name: in.Name, Parent: in.Parent, Description: strings.TrimSpace(in.Description), By: c.user.Email,
+	})
 	h.audit(ctx, c, "create_definition", map[string]any{"kind": string(in.Kind), "name": in.Name}, err)
 	if err != nil {
 		writeStoreError(w, err, "glossary node")
@@ -191,31 +227,14 @@ func (h *Handler) createDefinition(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusCreated, def)
 }
 
-// existingDefinition is the definition a create of this kind and name would
-// land on: the store keys a definition by kind and slug, and storing a second
-// one of the same slug updates the first, moving and renaming it. A create
-// never does that; the caller is told to edit the one that exists.
-func (h *Handler) existingDefinition(ctx context.Context, kind catalog.Kind, name string) *catalog.Definition {
-	key := name
-	if kind != catalog.KindTag {
-		key = catalog.Slug(name)
-	}
-	if key == "" {
-		return nil
-	}
-	def, err := h.deps.Store.GetDefinition(ctx, catalog.KeyRef(kind, key))
-	if err != nil {
-		return nil
-	}
-	return def
-}
-
 // deleteDefinition handles DELETE /api/v1/portal/catalog/definition.
 //
 // @Summary      Delete a catalog definition
-// @Description  Deletes a glossary term, glossary node, tag, domain or data product. A glossary node with entries under it, and a term, tag or domain a dataset or column carries, is refused with 409 naming what still uses it. Takes the apply_knowledge tool on the caller's persona.
+// @Description  Deletes a glossary term, glossary node, tag, domain or data product. With take_off it is first taken off every table and column that has it, what is in a group moves up into the group around it, and the answer has an undo id; a definition that is also on tables the caller's persona does not reach is refused with 409, and an administrator can delete it. Without take_off a glossary node with entries under it, and a term, tag or domain a dataset or column carries, is refused with 409 naming what still uses it. Takes the apply_knowledge tool on the caller's persona.
 // @Tags         Data Catalog
-// @Param        ref  query  string  true  "Definition reference"
+// @Param        ref       query  string  true   "Definition reference"
+// @Param        take_off  query  bool    false  "Also take it off where it is used"
+// @Success      200  {object}  Deleted  "With take_off"
 // @Success      204
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -233,10 +252,14 @@ func (h *Handler) deleteDefinition(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.URL.Query().Get("take_off") == "true" {
+		h.deleteEverywhere(w, r, c, ref)
+		return
+	}
 	err := h.deps.Store.DeleteDefinition(r.Context(), ref)
-	h.audit(r.Context(), c, "delete_definition", map[string]any{"reference": ref.String()}, err)
+	h.audit(r.Context(), c, "delete_definition", map[string]any{keyReference: ref.String()}, err)
 	if err != nil {
-		writeStoreError(w, err, "definition")
+		writeStoreError(w, err, whatDefinition)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -294,3 +294,28 @@ func TestBuildACallerWithNoAutomationsIsBriefedOnNone(t *testing.T) {
 	assert.Empty(t, digest.FailingAutomations)
 	assert.Equal(t, 1, marks.setCall, "nothing failed to load, so the watermark advances")
 }
+
+// The error of a run that a watch started is an administrator's to read, so
+// another owner is briefed that it failed and not with what.
+func TestBuildWithholdsTheErrorOfAWatch(t *testing.T) {
+	scripts := weatherWatch()
+	st := scripts.streaks["sc-weather"]
+	st.LastTrigger, st.LastCheckpoint = runstate.TriggerWatch, map[string]any{"guest": 4711}
+	scripts.streaks["sc-weather"] = st
+	h := testHandle(&fakeAssets{}, &fakeShares{}, &fakeThreads{}, &fakeMarks{mark: &testMark})
+	h.scripts = scripts
+
+	who := testCaller()
+	got := h.Build(context.Background(), who).FailingAutomations[0]
+	assert.Empty(t, got.Error+got.Cause)
+	assert.Nil(t, got.Checkpoint)
+	assert.False(t, got.Retryable)
+	assert.Contains(t, got.Withheld, "an administrator reads why it failed")
+	assert.Equal(t, "dpx_0de8", got.RunID)
+	assert.NotEmpty(t, got.FailedAt)
+
+	who.IsAdmin = true
+	got = h.Build(context.Background(), who).FailingAutomations[0]
+	assert.Contains(t, got.Error, "NWS returned 500")
+	assert.Empty(t, got.Withheld)
+}

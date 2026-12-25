@@ -21,10 +21,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/namesort"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -71,6 +74,13 @@ type Deps struct {
 	IsAdmin func(roles []string) bool
 	// Audit records each write; nil records none.
 	Audit audit.Logger
+	// Curation is the lists and the changes that reach further than one
+	// aspect.
+	Curation *catalogcuration.Store
+	// Steps keeps a deleted definition for a while, so it can be put back.
+	Steps *undo.Steps
+	// IsPerson reports whether an address is somebody's here; nil takes any.
+	IsPerson func(ctx context.Context, email string) bool
 }
 
 // LiveFinder finds the live entry of a table whose entry was retired, among
@@ -86,7 +96,11 @@ type Handler struct {
 
 // New returns the handler.
 func New(deps Deps) *Handler {
-	return &Handler{deps: deps}
+	h := &Handler{deps: deps}
+	if deps.Steps != nil {
+		deps.Steps.Register(undoDelete, undo.Route("DELETE", prefix+"/definition"), h.mayRestoreDefinition, h.restoreDefinition)
+	}
+	return h
 }
 
 // Register mounts the routes on the portal mux, behind the portal's own
@@ -103,6 +117,19 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+prefix+"/definitions", h.listDefinitions)
 	mux.HandleFunc("POST "+prefix+"/definitions", h.createDefinition)
 	mux.HandleFunc("GET "+prefix+"/definition", h.getDefinition)
+	mux.HandleFunc("PUT "+prefix+"/definition", h.editDefinition)
+	mux.HandleFunc("GET "+prefix+"/definitions/list", h.listItems)
+	mux.HandleFunc("GET "+prefix+"/definitions/name-available", h.nameAvailable)
+	mux.HandleFunc("GET "+prefix+"/definition/uses/list", h.listUses)
+	mux.HandleFunc("POST "+prefix+"/definition/uses", h.writeUses)
+	mux.HandleFunc("GET "+prefix+"/definition/history", h.definitionHistory)
+	mux.HandleFunc("POST "+prefix+"/definition/merge", h.mergeTags)
+	mux.HandleFunc("GET "+prefix+"/tables/list", h.listTables)
+	mux.HandleFunc("GET "+prefix+"/dataset/columns/list", h.listColumns)
+	mux.HandleFunc("GET "+prefix+"/suggestions", h.suggestions)
+	mux.HandleFunc("POST "+prefix+"/item", h.writeItem)
+	mux.HandleFunc("PUT "+prefix+"/aspects", h.writeAspects)
+	mux.HandleFunc("POST "+prefix+"/put-back", h.putBack)
 	mux.HandleFunc("DELETE "+prefix+"/definition", h.deleteDefinition)
 }
 
@@ -143,6 +170,19 @@ func (h *Handler) reader(w http.ResponseWriter, r *http.Request) (*caller, bool)
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 		return nil, false
 	}
+	c := h.callerOf(user)
+	if !c.canRead() {
+		httpjson.WriteError(w, http.StatusForbidden, "your persona does not include reading the catalog")
+		return nil, false
+	}
+	return c, true
+}
+
+// callerOf is what a person's persona grants, nil for nobody.
+func (h *Handler) callerOf(user *portal.User) *caller {
+	if user == nil {
+		return nil
+	}
 	admin := access.HasAnyRole(user.Roles, h.deps.AdminRoles)
 	if h.deps.IsAdmin != nil {
 		admin = h.deps.IsAdmin(user.Roles)
@@ -151,11 +191,7 @@ func (h *Handler) reader(w http.ResponseWriter, r *http.Request) (*caller, bool)
 	if h.deps.PersonaResolver != nil {
 		c.info = h.deps.PersonaResolver(user.Roles)
 	}
-	if !c.canRead() {
-		httpjson.WriteError(w, http.StatusForbidden, "your persona does not include reading the catalog")
-		return nil, false
-	}
-	return c, true
+	return c
 }
 
 // writer resolves the caller of a write, refusing one whose persona does not
@@ -231,13 +267,30 @@ func parseRef(w http.ResponseWriter, r *http.Request) (catalog.Ref, bool) {
 	return ref, true
 }
 
+// What a store error is about, in its answer.
+const (
+	whatDefinition = "definition"
+	whatEntity     = "entity"
+)
+
+// The fields a write's audit row names what was changed with.
+const (
+	keyReference = "reference"
+	keyAspect    = "aspect"
+)
+
 // writeStoreError maps a store error onto its status. A refusal the reader
 // can act on (a definition still in use, a rollback a later write superseded,
 // an edit made against a stale read) is a 409 saying what to do.
 func writeStoreError(w http.ResponseWriter, err error, what string) {
+	if basedon.Write(w, err) {
+		return
+	}
 	var inUse *catalog.InUseError
 	var conflict *catalog.ConflictError
 	switch {
+	case refusedCuration(err):
+		httpjson.WriteError(w, http.StatusConflict, sentence(err))
 	case errors.Is(err, catalog.ErrNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, what+" not found")
 	case errors.As(err, &inUse):
@@ -248,11 +301,31 @@ func writeStoreError(w http.ResponseWriter, err error, what string) {
 		httpjson.WriteError(w, http.StatusConflict, "this was changed since you read it; reload to see the change, then edit again")
 	case errors.Is(err, catalog.ErrInvalidRef), errors.Is(err, catalog.ErrInvalidAspect),
 		errors.Is(err, catalog.ErrAspectNotAllowed), errors.Is(err, catalog.ErrInvalidDefinition):
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		httpjson.WriteError(w, http.StatusBadRequest, sentence(err))
 	default:
 		slog.Error("portal catalog: store error", "what", what, "error", logsan.SanitizeForLog(err.Error()))
 		httpjson.WriteError(w, http.StatusInternalServerError, "reading or writing the catalog failed")
 	}
+}
+
+// refusedCuration reports whether err is a change the catalog as it is does not
+// allow, in words for the person who made it.
+func refusedCuration(err error) bool {
+	var taken *catalogcuration.TakenError
+	var loop catalogcuration.IntoItselfError
+	var hidden *catalogcuration.HiddenUsesError
+	var there *catalogcuration.AlreadyThereError
+	return errors.As(err, &taken) || errors.As(err, &loop) || errors.As(err, &hidden) || errors.As(err, &there) ||
+		errors.Is(err, undo.ErrChanged)
+}
+
+// sentence is an error without the name of its kind, which is for programs.
+func sentence(err error) string {
+	msg := err.Error()
+	for _, kind := range []error{catalog.ErrInvalidAspect, catalog.ErrInvalidDefinition, catalog.ErrInvalidRef} {
+		msg = strings.TrimSuffix(msg, ": "+kind.Error())
+	}
+	return msg
 }
 
 // decodeBody reads a JSON body into v, writing 400 when it does not decode.

@@ -19,7 +19,7 @@ import (
 // admin passes as the `connection` argument to the api gateway tools.
 const (
 	adminSelfConnectionName = "platform-admin"
-	adminSelfCatalogID      = "platform-admin"
+	adminSelfCatalogID      = apigatewaycatalog.AdminCatalogID
 	adminSelfSpecName       = "admin"
 	adminSelfCatalogVersion = "builtin"
 

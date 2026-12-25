@@ -275,6 +275,13 @@ func TestConsume_StopsOnStopContextAndErrStop(t *testing.T) {
 	assert.Equal(t, 1, n)
 }
 
+func TestSleep(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	assert.True(t, Sleep(ctx, time.Nanosecond))
+	cancel()
+	assert.False(t, Sleep(ctx, time.Hour), "it ends with the context")
+}
+
 func TestStopped(t *testing.T) {
 	stop := make(chan struct{})
 	ctx := context.Background()

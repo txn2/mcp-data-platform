@@ -83,8 +83,9 @@ func ManagePrompt(commands []string) any {
 				KeyDescription: "Prompt description",
 			},
 			fieldContent: map[string]any{
-				KeyType:        ValString,
-				KeyDescription: "Prompt content template. Use {arg_name} for argument placeholders.",
+				KeyType: ValString,
+				KeyDescription: "Prompt content template. Write {{name}} where the value of the argument name goes, and " +
+					"declare it in arguments. {name} is still accepted for a declared argument and is stored as {{name}}.",
 			},
 			"arguments": map[string]any{
 				KeyType: ValArray,

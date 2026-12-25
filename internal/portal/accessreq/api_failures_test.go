@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // brokenRequests is a store whose every call fails.
@@ -23,11 +24,17 @@ func (brokenRequests) Open(context.Context, Request) (*Request, bool, error) {
 	return nil, false, errDown
 }
 
-func (brokenRequests) ListForOwner(context.Context, string, string, string, bool) ([]Request, error) {
-	return nil, errDown
+func (brokenRequests) ListForOwner(context.Context, ListFilter) ([]Request, int, error) {
+	return nil, 0, errDown
 }
 
-func (brokenRequests) Decide(context.Context, string, Decision) error { return errDown }
+func (brokenRequests) Before(context.Context, string, string, string) (History, error) {
+	return History{}, errDown
+}
+
+func (brokenRequests) Change(context.Context, string, func(context.Context, undo.Execer, *Request) error) (*Request, error) {
+	return nil, errDown
+}
 
 // Every route refuses a caller with no session, and an item that does not
 // exist is not found.
@@ -61,12 +68,18 @@ func TestRoutesWhenTheStoreFails(t *testing.T) {
 	broken := newFixture()
 	broken.store.rows = f.store.rows
 	mux := http.NewServeMux()
-	Register(mux, func(h http.Handler) http.Handler { return h }, Deps{
-		Store:   brokenRequests{broken.store},
-		Resolve: func(context.Context, string, string) (Target, error) { return Target{OwnerID: "owner"}, nil },
+	pass := func(h http.Handler) http.Handler { return h }
+	Register(mux, pass, pass, Deps{
+		Store: brokenRequests{broken.store},
+		Steps: undo.New(nil),
+		Resolve: func(context.Context, string, string) (Target, error) {
+			return Target{OwnerEmail: "owner@example.com"}, nil
+		},
 		CanOpen: func(context.Context, *access.User, string, string) bool { return false },
+		CanEdit: func(context.Context, *access.User, string, string) bool { return false },
 		IsAdmin: func(*access.User) bool { return false },
-		Share: func(context.Context, string, string, string, string, string) (string, error) {
+		MayGive: func(context.Context, *access.User, string, string) bool { return true },
+		Share: func(context.Context, undo.Execer, *access.User, *Request) (string, error) {
 			return "", errDown
 		},
 	})
@@ -74,6 +87,7 @@ func TestRoutesWhenTheStoreFails(t *testing.T) {
 	for _, rt := range [][3]string{
 		{http.MethodPost, "/api/v1/portal/assets/a2/access-requests", ""},
 		{http.MethodGet, "/api/v1/portal/access-requests", ""},
+		{http.MethodGet, "/api/v1/portal/assets/a2/access-request", ""},
 		{http.MethodPost, "/api/v1/portal/access-requests/" + id + "/decline", ""},
 		{http.MethodPost, "/api/v1/portal/access-requests/" + id + "/approve", `{"permission":"viewer"}`},
 	} {

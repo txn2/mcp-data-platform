@@ -156,6 +156,22 @@ func (s *notifyingStore) Update(ctx context.Context, p *prompt.Prompt) error {
 	return nil
 }
 
+// ChangeRequest changes a prompt's request and notifies on success: an approval
+// serves the prompt to others. The attachment guard sees it as it will be.
+func (s *notifyingStore) ChangeRequest(ctx context.Context, id string, change func(p *prompt.Prompt) error) error {
+	err := prompt.ChangeRequest(ctx, s.Store, id, func(p *prompt.Prompt) error {
+		if err := change(p); err != nil {
+			return err
+		}
+		return s.checkAttachments(ctx, p)
+	})
+	if err != nil {
+		return err
+	}
+	s.notify()
+	return nil
+}
+
 // Delete removes a prompt by name and notifies on success.
 func (s *notifyingStore) Delete(ctx context.Context, name string) error {
 	if err := s.Store.Delete(ctx, name); err != nil {

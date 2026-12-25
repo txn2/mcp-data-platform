@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -21,6 +22,7 @@ const (
 	maxKnowledgePageSlugLen    = 120
 	maxKnowledgePageTags       = 20
 	maxKnowledgePageTagLen     = 50
+	maxKnowledgePageChangeLen  = 200
 
 	errKnowledgePageNotFoundMsg = "knowledge page not found"
 	errKnowledgePageForbidden   = "editing knowledge requires apply_knowledge access"
@@ -125,6 +127,34 @@ type knowledgePageDuplicateResponse struct {
 	Message          string                         `json:"message"`
 }
 
+// knowledgePageExists is the 409 body for a slug that another page has.
+type knowledgePageExists struct {
+	httpjson.ProblemDetail
+	// Page is the one that has it, absent when the caller may not open it.
+	Page *knowledgepage.DedupCandidate `json:"page,omitempty"`
+}
+
+// problemPageExists is the type of a refused slug.
+const problemPageExists = httpjson.ProblemTypePrefix + "page-exists"
+
+// writeSlugTaken refuses a slug that existing has, or, when that is nil, a page
+// the caller may not open, of which nothing more is said.
+func writeSlugTaken(w http.ResponseWriter, r *http.Request, slug string, existing *knowledgepage.Page) {
+	out := knowledgePageExists{ProblemDetail: httpjson.Problem(http.StatusConflict, fmt.Sprintf("the slug %q is taken; choose another one", slug))}
+	out.Type = problemPageExists
+	if existing != nil {
+		one := knowledgepage.CandidateOf(r.Context(), *existing, 0)
+		out.Page = &one
+		out.Detail = fmt.Sprintf("a knowledge page with slug %q already exists; update it instead", slug)
+		if existing.Builtin {
+			// It cannot be updated (#1390).
+			out.Detail = fmt.Sprintf("slug %q is a built-in platform documentation page and is read-only; "+
+				"hide it and create your own page, or pick another slug", slug)
+		}
+	}
+	httpjson.WriteProblem(w, http.StatusConflict, out)
+}
+
 // knowledgePageListResponse is the paginated list envelope.
 type knowledgePageListResponse struct {
 	Pages []knowledgepage.Page `json:"pages"`
@@ -140,7 +170,7 @@ type knowledgePageVersionsResponse struct {
 // createKnowledgePage handles POST /api/v1/portal/knowledge-pages (apply_knowledge access).
 //
 // @Summary      Create a knowledge page
-// @Description  Creates a canonical, org-shared knowledge page. Requires apply_knowledge access (the same authorization that applies captured insights).
+// @Description  Creates a canonical, org-shared knowledge page. Requires apply_knowledge access (the same authorization that applies captured insights). When pages that the caller may open say nearly the same, answers 409 with them in candidates: each with its title, who changed it and when, and whether the caller may change it; sent again with force_new the page is created all the same. Two pages may have the same title, but not the same slug: that answers 409 with a problem of the type page-exists and the other page, or without it when the caller may not open it.
 // @Tags         Knowledge
 // @Accept       json
 // @Produce      json
@@ -149,6 +179,7 @@ type knowledgePageVersionsResponse struct {
 // @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail
+// @Failure      409  {object}  knowledgePageDuplicateResponse
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -174,44 +205,8 @@ func (h *Handler) createKnowledgePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Exact-slug collision: a POST with a slug that already names a live page would
-	// otherwise hit the unique-slug index and surface as an opaque 500. Return a
-	// clear 409 pointing at the existing page so the caller updates it instead (the
-	// MCP apply path consolidates by slug; force_new cannot override a hard slug
-	// collision). #705.
-	if slug := strings.TrimSpace(req.Slug); slug != "" {
-		if existing, err := h.deps.KnowledgePageStore.GetBySlug(r.Context(), slug); err == nil && existing != nil && existing.DeletedAt == nil {
-			// "update it instead" would be a dead end on a builtin page — the
-			// update 403s — so that case names the way forward instead (#1390).
-			msg := fmt.Sprintf("a knowledge page with slug %q already exists; update it instead", slug)
-			if existing.Builtin {
-				msg = fmt.Sprintf("slug %q is a built-in platform documentation page and is read-only; "+
-					"hide it and create your own page, or pick another slug", slug)
-			}
-			writeError(w, http.StatusConflict, msg)
-			return
-		}
-	}
-
-	// Create-time duplicate gate (#705), shared with the MCP apply path: block a
-	// near-duplicate create and return the candidate pages, unless force_new is set.
-	if !req.ForceNew {
-		dup, err := h.knowledgePageDuplicates(r.Context(), req)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to check for duplicate knowledge pages")
-			return
-		}
-		if len(dup) > 0 {
-			writeJSON(w, http.StatusConflict, knowledgePageDuplicateResponse{
-				DuplicateBlocked: true,
-				Candidates:       dup,
-				Message: "A similar knowledge page already exists. Update an existing page instead of creating a duplicate: " +
-					"edit a candidate page (a candidate marked builtin is the platform's own read-only documentation " +
-					"and cannot be edited — hide it and write your own, or create alongside it), " +
-					"or resubmit with force_new to create a separate page anyway.",
-			})
-			return
-		}
+	if h.refusedAsExisting(w, r, req) {
+		return
 	}
 
 	page := knowledgepage.Page{
@@ -225,6 +220,10 @@ func (h *Handler) createKnowledgePage(w http.ResponseWriter, r *http.Request) {
 		CreatedEmail: user.Email,
 	}
 	if err := h.deps.KnowledgePageStore.Insert(r.Context(), page); err != nil {
+		if errors.Is(err, knowledgepage.ErrSlugTaken) {
+			writeSlugTaken(w, r, page.Slug, nil)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "failed to create knowledge page")
 		return
 	}
@@ -235,6 +234,40 @@ func (h *Handler) createKnowledgePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// refusedAsExisting answers a new page that is there already, and reports
+// whether it did.
+func (h *Handler) refusedAsExisting(w http.ResponseWriter, r *http.Request, req knowledgePageRequest) bool {
+	// force_new cannot override a slug that is taken (#705).
+	if slug := strings.TrimSpace(req.Slug); slug != "" {
+		if existing, err := h.deps.KnowledgePageStore.GetBySlug(r.Context(), slug); err == nil && existing != nil && existing.DeletedAt == nil {
+			writeSlugTaken(w, r, slug, existing)
+			return true
+		}
+	}
+
+	// Create-time duplicate gate (#705), shared with the MCP apply path: block a
+	// near-duplicate create and return the candidate pages, unless force_new is set.
+	if !req.ForceNew {
+		dup, err := h.knowledgePageDuplicates(r.Context(), req)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to check for duplicate knowledge pages")
+			return true
+		}
+		if len(dup) > 0 {
+			writeJSON(w, http.StatusConflict, knowledgePageDuplicateResponse{
+				DuplicateBlocked: true,
+				Candidates:       dup,
+				Message: "A similar knowledge page already exists. Update an existing page instead of creating a duplicate: " +
+					"edit a candidate page (a candidate marked builtin is the platform's own read-only documentation " +
+					"and cannot be edited — hide it and write your own, or create alongside it), " +
+					"or resubmit with force_new to create a separate page anyway.",
+			})
+			return true
+		}
+	}
+	return false
 }
 
 // knowledgePageDuplicates runs the create-time dedup probe (#705): it ranks
@@ -415,17 +448,19 @@ func (h *Handler) readKnowledgePage(ctx context.Context, key string) (*knowledge
 // updateKnowledgePage handles PUT /api/v1/portal/knowledge-pages/{id} (apply_knowledge access).
 //
 // @Summary      Update a knowledge page
-// @Description  Replaces a knowledge page's content and records a new version. Requires apply_knowledge access.
+// @Description  Replaces a knowledge page's content and records a new version. With If-Match, a page that somebody else saved since is left as it is, and the answer says who and when. Requires apply_knowledge access.
 // @Tags         Knowledge
 // @Accept       json
 // @Produce      json
-// @Param        id    path  string                true  "Knowledge page id"
+// @Param        id        path    string                true   "Knowledge page id"
+// @Param        If-Match  header  string                false  "The version the change began from"
 // @Param        page  body  knowledgePageRequest  true  "Knowledge page content"
 // @Success      200  {object}  knowledgepage.Page
 // @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail
 // @Failure      404  {object}  problemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -467,15 +502,7 @@ func (h *Handler) updateKnowledgePage(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue(kpIDParam)
 	if err := h.deps.KnowledgePageStore.Update(r.Context(), id, update); err != nil {
-		if errors.Is(err, knowledgepage.ErrNotFound) {
-			writeError(w, http.StatusNotFound, errKnowledgePageNotFoundMsg)
-			return
-		}
-		if errors.Is(err, knowledgepage.ErrBuiltinReadOnly) || errors.Is(err, knowledgepage.ErrProjectReadOnly) {
-			writeError(w, http.StatusForbidden, err.Error())
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "failed to update knowledge page")
+		writePageSaveError(w, err)
 		return
 	}
 	h.reconcileInlineRefs(r.Context(), id, req.Body)
@@ -485,6 +512,22 @@ func (h *Handler) updateKnowledgePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// writePageSaveError says why a page was not saved, and when somebody else
+// saved first (#3337), who and when.
+func writePageSaveError(w http.ResponseWriter, err error) {
+	switch {
+	case basedon.Write(w, err):
+	case errors.Is(err, knowledgepage.ErrNotFound):
+		writeError(w, http.StatusNotFound, errKnowledgePageNotFoundMsg)
+	case errors.Is(err, knowledgepage.ErrSlugTaken):
+		writeError(w, http.StatusConflict, knowledgepage.ErrSlugTaken.Error())
+	case errors.Is(err, knowledgepage.ErrBuiltinReadOnly), errors.Is(err, knowledgepage.ErrProjectReadOnly):
+		writeError(w, http.StatusForbidden, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "failed to update knowledge page")
+	}
 }
 
 // deleteKnowledgePage handles DELETE /api/v1/portal/knowledge-pages/{id} (apply_knowledge access).
@@ -570,6 +613,9 @@ func validateKnowledgePage(req knowledgePageRequest) string {
 	}
 	if utf8.RuneCountInString(req.Summary) > maxKnowledgePageSummaryLen {
 		return fmt.Sprintf("summary exceeds %d characters", maxKnowledgePageSummaryLen)
+	}
+	if utf8.RuneCountInString(req.ChangeSummary) > maxKnowledgePageChangeLen {
+		return fmt.Sprintf("what changed can have at most %d characters", maxKnowledgePageChangeLen)
 	}
 	if len(req.Body) > maxKnowledgePageBodyLen {
 		return fmt.Sprintf("body exceeds %d bytes", maxKnowledgePageBodyLen)

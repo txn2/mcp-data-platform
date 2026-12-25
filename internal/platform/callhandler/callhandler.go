@@ -304,19 +304,42 @@ type Call struct {
 
 // Matches reports whether h applies to c. It is the whole of what a call no
 // handler applies to pays.
-func (h *Handler) Matches(c *Call) bool {
-	if !h.Enabled || !ConnectionMatches(h.Connection, c.Connection) {
-		return false
+func (h *Handler) Matches(c *Call) bool { return h.Misses(c).Reason == "" }
+
+// The reasons a handler does not apply to a call.
+const (
+	MissesOff        = "off"
+	MissesConnection = "connection"
+	MissesPerson     = "person"
+	MissesOperation  = "operation"
+	MissesCondition  = "condition"
+)
+
+// Miss is why a handler does not apply to a call, no Reason when it does, and
+// the condition the call does not meet.
+type Miss struct {
+	Reason    string
+	Condition *Condition
+}
+
+// Misses is why h does not apply to c (#3464).
+func (h *Handler) Misses(c *Call) Miss {
+	switch {
+	case !h.Enabled:
+		return Miss{Reason: MissesOff}
+	case !ConnectionMatches(h.Connection, c.Connection):
+		return Miss{Reason: MissesConnection}
+	case !h.coversCaller(c):
+		return Miss{Reason: MissesPerson}
+	case !h.coversOperation(c):
+		return Miss{Reason: MissesOperation}
 	}
-	if !h.coversCaller(c) || !h.coversOperation(c) {
-		return false
-	}
-	for _, cond := range h.Conditions {
-		if !cond.holds(c) {
-			return false
+	for i := range h.Conditions {
+		if !h.Conditions[i].holds(c) {
+			return Miss{Reason: MissesCondition, Condition: &h.Conditions[i]}
 		}
 	}
-	return true
+	return Miss{}
 }
 
 // ConnectionMatches reports whether a handler's connection pattern applies

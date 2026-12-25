@@ -30,6 +30,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptadmit"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
@@ -52,7 +53,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/storedfile"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
+	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -116,11 +119,9 @@ func Wire(deps Deps) *scriptexec.Handle {
 		DataEvents: dataEvents(deps.DB),
 		// The subject a run's author authenticates as, so the run files
 		// managed resources where that person's own session does (#1677).
-		Subjects: deps.Subjects,
-		Access:   deps.Access,
-		Personas: notifyalert.Personas{Members: func(ctx context.Context, name string) []string {
-			return deps.Personas.Members(ctx, deps.Users, name)
-		}},
+		Subjects:              deps.Subjects,
+		Access:                deps.Access,
+		Personas:              personasOf(deps),
 		Metrics:               deps.Metrics,
 		Destinations:          deps.Destinations,
 		PortalURL:             deps.PortalURL,
@@ -136,7 +137,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		WorkerDisabled:        !deps.WorkerEnabled,
 		Ready:                 deps.Ready,
 		NotificationsDisabled: !deps.NotificationsEnabled,
-		DigestHourUTC:         deps.DigestHourUTC,
+		Daily:                 deps.Daily,
 	})
 	sites, err := wireSites(deps, endpoints)
 	if err != nil {
@@ -153,6 +154,7 @@ func Wire(deps Deps) *scriptexec.Handle {
 		// beside the draft limits (#1843).
 		RunLimits: runLimits(deps.Worker, deps.SQL),
 		Toolkits:  deps.Toolkits,
+		CallNames: connid.CallNamesOver(deps.Toolkits),
 		// What a draft's write barrier reads an api_invoke_endpoint call
 		// with, rather than refusing it (#1664), and the application
 		// environment a draft runs in (#3068).
@@ -425,7 +427,7 @@ type Deps struct {
 	Draft                scriptbgdraft.Config
 	WorkerEnabled        bool
 	NotificationsEnabled bool
-	DigestHourUTC        int
+	Daily                notification.DailyAt
 	PortalURL            string
 	Toolkits             *registry.Registry
 	// BindSiteContent hands manage_asset what answers a site reference.
@@ -498,4 +500,18 @@ func environments(db *sql.DB) appenv.Resolver {
 		return nil
 	}
 	return appstore.New(db)
+}
+
+// personasOf is who a persona a run-failure alert names reaches (#2909), by the
+// personas people hold now, and who has left (#3503).
+func personasOf(deps Deps) notifyalert.Personas {
+	resolver, _ := deps.Access.(*people.Resolver)
+	users := people.SignedIn(deps.Users, resolver)
+	out := notifyalert.Personas{Members: func(ctx context.Context, name string) []string {
+		return deps.Personas.Members(ctx, users, name)
+	}}
+	if resolver != nil {
+		out.Left = resolver.Left
+	}
+	return out
 }

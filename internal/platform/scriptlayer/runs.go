@@ -47,11 +47,7 @@ func (h *Handle) handleRuns(ctx context.Context, input manageScriptInput) (*mcp.
 	summaries := make([]map[string]any, 0, len(runs))
 	admin := h.isAdminPersona(ctx)
 	for i := range runs {
-		out := runview.Summary(sc, &runs[i])
-		if runstate.AdminsOnly(runs[i].Trigger) && !admin {
-			out = handlercmd.Withheld(out)
-		}
-		summaries = append(summaries, out)
+		summaries = append(summaries, handlercmd.Seen(runview.Summary(sc, &runs[i]), runs[i].Trigger, admin))
 	}
 	return jsonResult(map[string]any{
 		fieldName: sc.Name, fieldOwner: sc.OwnerEmail, "runs": summaries, fieldCount: len(summaries),
@@ -318,23 +314,6 @@ func stateFields(sc *script.Script, st *script.State, message string) map[string
 		out["message"] = message
 	}
 	return out
-}
-
-// liveState reads a script's state for a draft, or nil where this deployment
-// keeps none. Nil reads as {} inside the run, which is the state a script that
-// has never saved any would read on the platform too.
-func (h *Handle) liveState(ctx context.Context, sc *script.Script) map[string]any {
-	// A script that is not saved has never run, so it reads {} as one that has
-	// never saved any does.
-	if h.states == nil || sc.ID == "" {
-		return nil
-	}
-	st, err := h.states.GetState(ctx, sc.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "failed to read script state for a draft; the draft reads {}", fieldName, sc.Name, logKeyError, err)
-		return nil
-	}
-	return st.Value
 }
 
 // RunTaskPollInterval is how often a client following a run as a task is asked

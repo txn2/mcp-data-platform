@@ -124,72 +124,42 @@ type Store interface {
 	// columns the file there declares, and clears the failure of any earlier
 	// follow. It is the store half of a follow (#1536): the table was already
 	// moved by the DDL, and the row has to say what the table now reads.
-	// With moved.Token set it writes only while the registration still waits
-	// on that conversion, and is ErrNotFound once a later one took its place.
+	// It writes only over moved.Revision, and is a basedon.StaleError when
+	// somebody changed the registration since. With moved.Token set it writes
+	// only while the registration still waits on that conversion, and is
+	// ErrNotFound once a later one took its place.
 	Relocate(ctx context.Context, id string, moved Registration) error
-	// ClaimConversion makes the conversion named by token the one the
-	// registration waits on, at no bytes read of total; an earlier one stops
-	// at its next report. ReportConversion records how far that one is, or
-	// that it failed, and is false once the registration waits on it no more.
-	ClaimConversion(ctx context.Context, id, token string, total int64) error
+	// SetFollow records what the table does when its file changes, without
+	// touching the table (#3432), over c.Revision as Relocate does.
+	SetFollow(ctx context.Context, id string, c FollowChoice) error
+	// ClaimConversion makes the conversion named by c.Token the one the
+	// registration waits on, over c.Revision; an earlier one stops at its next
+	// report. ReportConversion records how far that one is, or that it failed,
+	// and is false once the registration waits on it no more.
+	ClaimConversion(ctx context.Context, id string, c Claim) error
 	ReportConversion(ctx context.Context, id string, c Conversion) (bool, error)
 	// RecordFollowFailure keeps why a follow did not move a registration, so
 	// a listing reports it behind the file with the reason.
 	RecordFollowFailure(ctx context.Context, id, reason string) error
 	Delete(ctx context.Context, id string) error
+	// DeleteAt is Delete over a revision, as Relocate writes.
+	DeleteAt(ctx context.Context, id string, revision int) error
 }
 
-// Filter narrows a cross-source listing.
-type Filter struct {
-	// AllConnections lifts the connection boundary, which is what an
-	// administrator gets.
-	//
-	// It is a flag rather than a nil Connections slice because the two states
-	// it separates are opposites and both are reachable: a persona granted no
-	// connection reaches nothing, and an administrator reaches everything.
-	// Reading one as the other would either hide every table from an operator
-	// or show every table to a persona that may query none of them.
-	AllConnections bool
-	// Connections is what the caller may see when AllConnections is not set.
-	Connections []string
-	// SourceKind limits the listing to KindResource or KindAsset. Empty spans
-	// both, which is the point of the listing.
-	SourceKind string
-	// SourceID limits the listing to the registrations of one source; it is
-	// read with SourceKind.
-	SourceID string
-	// Persona limits the listing to tables registered under a persona, which
-	// is the prefix every such table's name carries (#2136).
-	Persona string
-	// Query matches the qualified name -- catalog, schema and table -- without
-	// regard to case.
-	Query string
-	// Limit and Offset page the result. A Limit at or below zero takes
-	// DefaultListLimit, and one above MaxListLimit takes that: the caller of a
-	// listing does not get to ask for the whole table.
-	Limit  int
-	Offset int
-}
+// FollowChoice is what a table does when its file changes; see regrecord.
+type FollowChoice = regrecord.FollowChoice
 
-// The bounds a listing page is served within.
+// Claim is a conversion a registration waits on; see regrecord.
+type Claim = regrecord.Claim
+
+// Filter narrows a cross-source listing; see regrecord.
+type Filter = regrecord.Filter
+
+// The bounds a listing page is served within; see regrecord.
 const (
-	// DefaultListLimit is the page size a caller who names none gets.
-	DefaultListLimit = 50
-	// MaxListLimit is the largest page the store will build, whatever was
-	// asked for.
-	MaxListLimit = 200
+	DefaultListLimit = regrecord.DefaultListLimit
+	MaxListLimit     = regrecord.MaxListLimit
 )
-
-// EffectiveLimit is the page size a filter resolves to.
-func (f Filter) EffectiveLimit() int {
-	if f.Limit <= 0 {
-		return DefaultListLimit
-	}
-	if f.Limit > MaxListLimit {
-		return MaxListLimit
-	}
-	return f.Limit
-}
 
 // Errors the registrar returns. Every surface renders these, so the wording a
 // person sees comes from one place.

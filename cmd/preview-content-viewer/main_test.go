@@ -23,8 +23,8 @@ func TestNewHandler(t *testing.T) {
 			wantStrings: []string{
 				"Preview: markdown",
 				"text/markdown",
-				`id="content-data"`,
-				`id="content-root"`,
+				`id="shared-data"`,
+				`id="shared-page"`,
 			},
 		},
 		{

@@ -17,11 +17,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // --- PostgreSQL VersionStore ---
@@ -100,7 +105,7 @@ func (s *store) noteProducer(ctx context.Context, assetID string, version int) {
 // so the statement has text to check (TestCreateVersionNamesTheTruncationKeys).
 const updateAssetHeadSQL = `
 	UPDATE portal_assets
-	SET current_version = $1, s3_key = $2, content_type = $3, size_bytes = $4, updated_at = NOW(),
+	SET current_version = $1, s3_key = $2, content_type = $3, size_bytes = $4, updated_at = NOW(), updated_by = $7,
 	    metadata = CASE WHEN $6::jsonb = '{}'::jsonb
 	                    THEN metadata - '{truncated,limit_applied,limit_source,limit_unit}'::text[]
 	                    ELSE $6::jsonb END,
@@ -129,6 +134,9 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 	lockQuery := `SELECT current_version, max_versions FROM portal_assets WHERE id = $1 FOR UPDATE`
 	if err := tx.QueryRowContext(ctx, lockQuery, version.AssetID).Scan(&currentVersion, &maxVersions); err != nil {
 		return 0, pruneResult{}, fmt.Errorf("locking asset row: %w", err)
+	}
+	if err := s.unchanged(ctx, tx, version.AssetID, currentVersion); err != nil {
+		return 0, pruneResult{}, err
 	}
 	nextVersion := currentVersion + 1
 
@@ -159,7 +167,7 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 	// (thumbnail_version, migration 000122), so it stays behind rather than
 	// blank and the refresh queue can find it (#1431).
 	_, err = tx.ExecContext(ctx, updateAssetHeadSQL,
-		nextVersion, version.S3Key, version.ContentType, version.SizeBytes, version.AssetID, metadata,
+		nextVersion, version.S3Key, version.ContentType, version.SizeBytes, version.AssetID, metadata, savedat.Actor(ctx),
 	)
 	if err != nil {
 		return 0, pruneResult{}, fmt.Errorf("updating asset version: %w", err)
@@ -187,6 +195,29 @@ func (s *store) createVersionTx(ctx context.Context, version portaldomain.AssetV
 	return nextVersion, pruned, nil
 }
 
+// unchanged refuses new content written over a version its author never saw
+// (#3365). The base of the change is the number of the version it was opened
+// at, or the time the asset was last saved.
+func (*store) unchanged(ctx context.Context, tx *sql.Tx, id string, current int) error {
+	base, ok := basedon.Version(ctx)
+	if !ok {
+		return nil
+	}
+	if _, err := strconv.Atoi(base); err != nil {
+		return savedat.Hold(ctx, tx, savedat.Assets, id)
+	}
+	var by string
+	var at time.Time
+	err := tx.QueryRowContext(ctx, `SELECT created_by, created_at FROM portal_asset_versions WHERE asset_id = $1 AND version = $2`, id, current).Scan(&by, &at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("reading the newest version: %w", err)
+	}
+	if err := basedon.Check(ctx, strconv.Itoa(current), by, at); err != nil {
+		return fmt.Errorf("saving a version: %w", err)
+	}
+	return nil
+}
+
 // pruneResult is what a prune leaves for the caller to clean up once the
 // transaction has committed: the version rows removed, and every object key the
 // versions that survived still own. The second half is not an optimization --
@@ -206,6 +237,33 @@ func (s *store) effectiveCap(stored sql.NullInt64) int {
 		override = &n
 	}
 	return portaldomain.EffectiveMaxVersions(override, s.platformMaxVersions)
+}
+
+// prunable is which versions v of the asset a, the first argument, a prune up
+// to the second takes.
+const prunable = `
+		 WHERE v.asset_id = $1
+		   AND a.id = v.asset_id
+		   AND v.s3_key <> a.s3_key
+		   AND v.version <= $2
+		   AND v.version IS DISTINCT FROM a.published_version
+		   AND NOT EXISTS (SELECT 1 FROM application_release_pins p
+		                    WHERE p.kind = 'asset' AND p.part_id = v.asset_id AND p.version = v.version)
+		   AND NOT EXISTS (SELECT 1 FROM held_file_versions h
+		                    WHERE h.kind = 'asset' AND h.file_id = v.asset_id AND h.version = v.version)`
+
+// CountPruned is how many versions of an asset the next one saved deletes
+// when it keeps the newest keep (#3365).
+func CountPruned(ctx context.Context, db *sql.DB, assetID string, currentVersion, keep int) (int, error) {
+	next := currentVersion + 1
+	if keep <= portaldomain.MaxVersionsUnlimited || next <= keep {
+		return 0, nil
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM portal_asset_versions v, portal_assets a"+prunable, assetID, next-keep).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting versions past a limit: %w", err)
+	}
+	return n, nil
 }
 
 // prune deletes every version of an asset older than the newest keep, returning
@@ -232,16 +290,7 @@ func prune(ctx context.Context, tx *sql.Tx, assetID string, latestVersion, keep 
 	}
 	rows, err := tx.QueryContext(ctx, `
 		DELETE FROM portal_asset_versions v
-		 USING portal_assets a
-		 WHERE v.asset_id = $1
-		   AND a.id = v.asset_id
-		   AND v.s3_key <> a.s3_key
-		   AND v.version <= $2
-		   AND v.version IS DISTINCT FROM a.published_version
-		   AND NOT EXISTS (SELECT 1 FROM application_release_pins p
-		                    WHERE p.kind = 'asset' AND p.part_id = v.asset_id AND p.version = v.version)
-		   AND NOT EXISTS (SELECT 1 FROM held_file_versions h
-		                    WHERE h.kind = 'asset' AND h.file_id = v.asset_id AND h.version = v.version)
+		 USING portal_assets a`+prunable+`
 		RETURNING v.version, v.s3_bucket, v.s3_key`, assetID, latestVersion-keep)
 	if err != nil {
 		return pruneResult{}, fmt.Errorf("pruning asset versions: %w", err)

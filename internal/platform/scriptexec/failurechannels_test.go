@@ -56,7 +56,7 @@ func TestFailureChannels(t *testing.T) {
 	supplied := &fakePoster{}
 	assert.Same(t, supplied, failureChannels(Config{FailureChannels: supplied}, nil))
 	assert.Nil(t, failureChannels(Config{}, &fakeNotifier{}), "no enqueuer of its own, nothing to post through")
-	enq := notification.NewEnqueuer(nil, nil, 13)
+	enq := notification.NewEnqueuer(nil, nil, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	assert.Nil(t, failureChannels(Config{}, enq), "no database, no channels")
 }
@@ -65,7 +65,7 @@ func TestFailureChannels_BuiltOverTheDatabaseAndTheEnqueuer(t *testing.T) {
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	enq := notification.NewEnqueuer(nil, nil, 13)
+	enq := notification.NewEnqueuer(nil, nil, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	assert.NotNil(t, failureChannels(Config{DB: db}, enq))
 }

@@ -6,13 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // psq builds PostgreSQL statements.
@@ -267,7 +272,7 @@ func (s *Store) Create(ctx context.Context, v *View) error {
 		return fmt.Errorf("encoding view filters: %w", err)
 	}
 	v.ID = "view_" + uuid.NewString()
-	v.CreatedAt = s.now().UTC()
+	v.CreatedAt = s.now().UTC().Truncate(time.Microsecond)
 	v.UpdatedAt, v.Permission = v.CreatedAt, PermissionOwner
 	if _, err := s.db.ExecContext(ctx, insertSQL, v.ID, v.OwnerID, strings.ToLower(v.OwnerEmail), v.Name, v.Description,
 		filters, v.Sort, string(v.Layout), v.CreatedAt); err != nil {
@@ -277,7 +282,7 @@ func (s *Store) Create(ctx context.Context, v *View) error {
 }
 
 // updateSQL rewrites a view's definition.
-const updateSQL = `UPDATE portal_views SET name = $2, description = $3, filters = $4, sort = $5, layout = $6, updated_at = $7
+const updateSQL = `UPDATE portal_views SET name = $2, description = $3, filters = $4, sort = $5, layout = $6, updated_at = $7, updated_by = $8
 	WHERE id = $1 AND deleted_at IS NULL`
 
 // Update validates and stores a view's changed definition. The caller decides
@@ -290,21 +295,27 @@ func (s *Store) Update(ctx context.Context, v *View) error {
 	if err != nil {
 		return fmt.Errorf("encoding view filters: %w", err)
 	}
-	v.UpdatedAt = s.now().UTC()
-	res, err := s.db.ExecContext(ctx, updateSQL, v.ID, v.Name, v.Description, filters, v.Sort, string(v.Layout), v.UpdatedAt)
-	if err != nil {
-		return fmt.Errorf("saving the view: %w", err)
+	at := s.now().UTC().Truncate(time.Microsecond) // as the database keeps it
+	err = savedat.Save(ctx, s.db, savedat.Views, v.ID, func(on savedat.DB) error {
+		res, err := on.ExecContext(ctx, updateSQL, v.ID, v.Name, v.Description, filters, v.Sort, string(v.Layout), at, savedat.Actor(ctx))
+		if err != nil {
+			return fmt.Errorf("saving the view: %w", err)
+		}
+		return one(res)
+	})
+	if err == nil {
+		v.UpdatedAt = at
 	}
-	return one(res)
+	return err
 }
 
-// deleteSQL removes a view; its shares, favorites and opens stop naming
-// anything, since every read joins a live view.
-const deleteSQL = `UPDATE portal_views SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`
+// deleteSQL puts a view in Trash (#3358); its shares, favorites and opens stop
+// naming anything, since every read joins a live view.
+const deleteSQL = `UPDATE portal_views SET deleted_at = NOW(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL`
 
 // Delete removes a view. The caller decides the person may.
 func (s *Store) Delete(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, deleteSQL, id)
+	res, err := s.db.ExecContext(ctx, deleteSQL, id, savedat.Actor(ctx))
 	if err != nil {
 		return fmt.Errorf("deleting the view: %w", err)
 	}
@@ -322,7 +333,40 @@ func one(res sql.Result) error {
 	return nil
 }
 
-// listSharesSQL reads a view's active shares, oldest first.
+// ownerNamesSQL reads the name the pages show of each owner. It is put
+// together from fixed text alone: the addresses are the parameter $1.
+func ownerNamesSQL() string {
+	return "SELECT o.email, " + listquery.NameOf("o.email") + " FROM unnest($1::text[]) o(email)"
+}
+
+// OwnerNames is the name the pages show of the owner of each view, by the
+// address, which is the name of somebody the directory does not know.
+func (s *Store) OwnerNames(ctx context.Context, of []View) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range of {
+		out[v.OwnerEmail] = v.OwnerEmail
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, ownerNamesSQL(), pq.Array(slices.Collect(maps.Keys(out))))
+	if err != nil {
+		return nil, fmt.Errorf("reading the owners of views: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var email, name string
+		if err := rows.Scan(&email, &name); err != nil {
+			return nil, fmt.Errorf("reading the owners of views: %w", err)
+		}
+		out[email] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the owners of views: %w", err)
+	}
+	return out, nil
+}
+
 const listSharesSQL = `SELECT id, view_id, shared_with_user_id, shared_with_email, shared_with_persona, everyone,
 	permission, created_by, created_at FROM portal_view_shares
 	WHERE view_id = $1 AND revoked_at IS NULL ORDER BY created_at, id`

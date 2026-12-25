@@ -60,6 +60,8 @@ type Deps struct {
 	ConnectionVisible func(ctx context.Context, who project.Actor, name string) bool
 	// Person reports whether an address is someone in People.
 	Person func(ctx context.Context, email string) (bool, error)
+	// Left reports whether an address is a person whose access was taken away.
+	Left func(email string) bool
 	// Record keeps a change made in the portal in the audit log; the detail
 	// names groups and attributes, never a value.
 	Record func(ctx context.Context, who project.Actor, action string, detail map[string]any)
@@ -68,7 +70,7 @@ type Deps struct {
 // assemble is the attributes service over d.
 func assemble(d Deps) *attribute.Service {
 	return &attribute.Service{
-		Repo: attrstore.New(d.DB), Access: d.Rules, Secrets: d.Secrets, Person: d.Person,
+		Repo: attrstore.New(d.DB), Access: d.Rules, Secrets: d.Secrets, Person: d.Person, Left: d.Left,
 		ConnectionVisible: func(ctx context.Context, who attribute.Who, name string) bool {
 			return d.ConnectionVisible != nil && d.ConnectionVisible(ctx, project.Actor(who), name)
 		},
@@ -123,7 +125,7 @@ type Routes struct {
 // search.
 func Mount(mux *http.ServeMux, projects *project.Service, d Deps, r Routes) *work.Finder {
 	projects.Attributes = assemble(d)
-	finder := &work.Finder{Projects: projects, Attributes: projects.Attributes}
+	finder := &work.Finder{Projects: projects, Attributes: projects.Attributes, DB: d.DB}
 	(&attributehttp.API{
 		Attributes: projects.Attributes, Work: finder, Author: r.Author,
 		Actor: func(req *http.Request) (project.Actor, bool) { return r.Actor(req.Context()) },

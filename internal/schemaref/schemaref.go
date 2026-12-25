@@ -284,11 +284,11 @@ func strs(source string, each func(lit *syntax.Literal, value string), load func
 	})
 }
 
-// WithLoads is source with each load of a library in moved pointed at its
-// new version.
-func WithLoads(source string, moved map[string]int, loads []scriptlib.Ref) string {
+// WithLoads is source with each load of a library version in moved pointed at
+// the version that replaces it. A load of another version stays (#3584).
+func WithLoads(source string, moved map[scriptlib.Ref]int, loads []scriptlib.Ref) string {
 	for _, ref := range loads {
-		if v, ok := moved[ref.Name]; ok && v != ref.Version {
+		if v, ok := moved[ref]; ok && v != ref.Version {
 			source = strings.ReplaceAll(source, `"`+ref.String()+`"`, `"`+scriptlib.Ref{Name: ref.Name, Version: v}.String()+`"`)
 		}
 	}

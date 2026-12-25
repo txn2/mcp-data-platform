@@ -34,6 +34,7 @@ func (r *renames) Rename(_ context.Context, _ *script.Script, to string) error {
 	r.to = append(r.to, to)
 	return nil
 }
+func (*renames) WithSave(ctx context.Context, _ string) context.Context { return ctx }
 
 // TestUpdateRenameTo is #2875's manage_script update rename_to: sent alone,
 // by the owner or an administrator, through the renamer; refused with other

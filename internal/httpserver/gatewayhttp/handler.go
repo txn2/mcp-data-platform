@@ -139,8 +139,8 @@ type handler struct {
 // supplied via the URL path and overrides any value placed in the
 // body.
 type invokeRequest struct {
-	Method      string            `json:"method"`
-	Path        string            `json:"path"`
+	Method      string            `json:"method" validate:"required"`
+	Path        string            `json:"path" validate:"required"`
 	QueryParams map[string]any    `json:"query_params,omitempty"`
 	Headers     map[string]string `json:"headers,omitempty"`
 	Body        any               `json:"body,omitempty"`

@@ -286,7 +286,7 @@ func TestAlertChannels(t *testing.T) {
 // persona lookups supplied later, so a sender built at startup knows the
 // personas the registry holds when an alert is checked or sent.
 func TestSetPersonas(t *testing.T) {
-	enq := notification.NewEnqueuer(nil, nil, 13)
+	enq := notification.NewEnqueuer(nil, nil, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	h := &Handle{channels: &stubChannels{}, enqueuer: enq}
 	sender := h.AlertChannels()

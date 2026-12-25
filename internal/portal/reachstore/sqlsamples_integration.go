@@ -20,7 +20,9 @@ func SQLSamples() map[string]string {
 	perms, _, _ := BuildPermissions([]string{"a1"}, sampleReach())
 	ids, _, _ := psqlSelect("SELECT portal_assets.id FROM portal_assets WHERE ", sq.And(append(
 		[]sq.Sqlizer{AssetPredicate(sampleReach())}, NarrowPredicates(sampleReach(), sampleNarrow())...)))
+	prompts, _, _ := psqlSelect("SELECT prompts.id FROM prompts WHERE ", PromptPredicate(sampleReach()))
 	return map[string]string{
+		"PromptPredicate":  prompts,
 		"BuildStatusFacet": BuildStatusFacet(ids),
 		"BuildTagFacet":    BuildTagFacet(tags),
 		"BuildAuthorFacet": BuildAuthorFacet(authors),

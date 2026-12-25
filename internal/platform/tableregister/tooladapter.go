@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -268,7 +269,7 @@ func toolView(reg Registration, src Source) portaltoolkit.TableRegistration {
 		QueryTable:       reg.QualifiedName(),
 		Columns:          names,
 		ColumnTypes:      typed,
-		SampleSQL:        SampleJoinSQL(reg),
+		SampleSQL:        regrecord.SampleJoin(reg),
 		RegisteredBy:     reg.RegisteredBy,
 		Stale:            reg.IsStale(src.Bucket, src.HeadKey),
 		Follow:           reg.Follow,

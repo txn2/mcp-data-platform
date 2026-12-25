@@ -205,7 +205,7 @@ func assemble(t *testing.T) *assembled {
 		Directory: itDirectory{itOwner: {}, itPersona: {"analyst"}, itReplier: {"analyst"}, itOutside: {"other"}},
 	})
 	queue := &itRetractQueue{recordQueue: &recordQueue{}}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	store := newMemThreads()
 	notifier := NewPortalNotifier(enq, PortalStores{

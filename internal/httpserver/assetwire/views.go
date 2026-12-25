@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/internal/portal/viewsapi"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
@@ -19,8 +20,11 @@ import (
 // agent's run returns the rows the portal shows the same person.
 func viewsMount(deps *portal.Deps, p *platform.Platform) (store *views.Store, mount func(*http.ServeMux, *access.Checker)) {
 	store = views.New(p.DB())
+	list := assets(deps, p, store)
+	stars := library.New(p.DB(), nil)
 	runner := &views.Runner{
 		Assets: deps.AssetStore,
+		Listed: list.Run,
 		Embed: func(ctx context.Context, q string) []float32 {
 			return embedding.EmbedForSearch(ctx, deps.EmbeddingProvider, q)
 		},
@@ -34,6 +38,10 @@ func viewsMount(deps *portal.Deps, p *platform.Platform) (store *views.Store, mo
 		Store:  store,
 		Runner: runner,
 		Shares: deps.ShareStore,
+		Lists:  list,
+		Stars: func(ctx context.Context, user *access.User) (map[string]bool, error) {
+			return stars.Starred(ctx, library.UserKey(user.UserID, user.Email), library.KindView)
+		},
 		// A row a person only reads is listed at its published version (#2510).
 		Versions: deps.VersionStore,
 		// The personas a share may name are the ones an asset share may

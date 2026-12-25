@@ -174,6 +174,15 @@ func (s *Service) fileFor(ctx context.Context, ref string, c Caller) (scripteven
 	return f, nil
 }
 
+// File is the file ref names, for somebody who may run an automation for it
+// (#3413): what adding a data event for it would find, or refuse.
+func (s *Service) File(ctx context.Context, ref string, c Caller) (scriptevents.StoredFile, error) {
+	if s.Data == nil {
+		return scriptevents.StoredFile{}, errNoFiles
+	}
+	return s.fileFor(ctx, ref, c)
+}
+
 // maxApproverChars bounds one person or persona named.
 const maxApproverChars = 254
 

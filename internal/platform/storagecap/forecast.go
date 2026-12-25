@@ -61,6 +61,10 @@ type Forecast struct {
 	// when it is not growing or has no known capacity.
 	DaysLeft     *float64   `json:"days_left"`
 	ExhaustionAt *time.Time `json:"exhaustion_at"`
+	// FullAt7d and FullAt30d are when it is full at each of the two rates, nil
+	// for one that is not growing.
+	FullAt7d  *time.Time `json:"full_at_7d"`
+	FullAt30d *time.Time `json:"full_at_30d"`
 }
 
 // Project fits the store's growth over its history and, with its capacity,
@@ -93,13 +97,37 @@ func Project(points []Point, now, born time.Time) Forecast {
 	free := float64(*last.Total - last.Used)
 	days := math.Max(free, 0) / *rate
 	f.DaysLeft = &days
-	// A date past what a Duration holds (about 292 years) is no date: the
-	// conversion would overflow into the past.
-	if days*float64(day) < float64(math.MaxInt64) {
-		at := last.At.Add(time.Duration(days * float64(day)))
-		f.ExhaustionAt = &at
-	}
+	f.ExhaustionAt = fullAt(last, rate)
+	f.FullAt7d, f.FullAt30d = fullAt(last, f.Rate7d), fullAt(last, f.Rate30d)
 	return f
+}
+
+// fullAt is when a store is full at a rate, nil for one that does not grow. A
+// date past what a Duration holds (about 292 years) is no date: the conversion
+// would overflow into the past.
+func fullAt(last Point, rate *float64) *time.Time {
+	if rate == nil || *rate <= 0 {
+		return nil
+	}
+	left := math.Max(float64(*last.Total-last.Used), 0) / *rate * float64(day)
+	if left >= float64(math.MaxInt64) {
+		return nil
+	}
+	at := last.At.Add(time.Duration(left))
+	return &at
+}
+
+// daysToEarliest is how many days are left until the earlier of the two dates.
+func (f Forecast) daysToEarliest(now time.Time) *float64 {
+	at := f.FullAt7d
+	if at == nil || f.FullAt30d != nil && f.FullAt30d.Before(*at) {
+		at = f.FullAt30d
+	}
+	if at == nil {
+		return nil
+	}
+	left := at.Sub(now).Hours() / day.Hours()
+	return &left
 }
 
 // latest is the later of two times.

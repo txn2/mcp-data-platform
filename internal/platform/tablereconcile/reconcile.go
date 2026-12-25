@@ -21,11 +21,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/tablelist"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/srcdir"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -46,7 +50,7 @@ type Store interface {
 	List(ctx context.Context, f tableregister.Filter) ([]tableregister.Registration, int, error)
 	ByName(ctx context.Context, connection, catalog, schema, table string) (*tableregister.Registration, error)
 	Get(ctx context.Context, id string) (*tableregister.Registration, error)
-	Delete(ctx context.Context, id string) error
+	DeleteAt(ctx context.Context, id string, revision int) error
 }
 
 // Auditor records a repair. tableregister.Registrar satisfies it.
@@ -54,11 +58,19 @@ type Auditor interface {
 	AuditStatement(ctx context.Context, s tableregister.Statement)
 }
 
+// Names reads tables and the names of files. tablelist.Store satisfies it.
+type Names interface {
+	Rows(ctx context.Context, ids []string) (map[string]*tablelist.Row, error)
+	FileNames(ctx context.Context, files []tablelist.Source) (map[tablelist.Source]string, error)
+}
+
 // Deps is what a Reconciler acts through.
 type Deps struct {
 	Engine Engine
 	Store  Store
 	Audit  Auditor
+	// Names reads what people know tables and files by. Nil leaves the ids.
+	Names Names
 	// Locate reads a stored file by kind and id. Nil leaves only the
 	// managed-resources layout to prove an orphan by.
 	Locate tableregister.Locator
@@ -107,22 +119,88 @@ func (c *Reconciler) Reconcile(ctx context.Context, connection string) (*Reconci
 		Connection: connection, Catalog: target.Catalog, Schema: target.Schema, Truncated: truncated,
 		Orphans: []Orphan{}, Missing: []Missing{}, Drifted: []Drifted{},
 	}
-	present := make(map[string]bool, len(tables))
-	for _, t := range tables {
-		present[t.Name] = true
-	}
-	for _, r := range regs {
-		// A registration waiting on its first conversion has no table yet.
-		if !present[r.Table] && !truncated && r.Created() {
-			out.Missing = append(out.Missing, Missing{Registration: r, Provable: r.SourceKind != tableregister.KindWebhook})
-		}
+	if !truncated {
+		out.Missing = append(out.Missing, missing(tables, regs)...)
 	}
 	locations, err := c.locations(ctx, connection, target, tables, regs)
 	if err != nil {
 		return nil, err
 	}
 	c.classify(ctx, out, tables, regs, locations)
+	if err := c.describe(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// missing are the registrations whose table is not in the schema.
+func missing(tables []trino.SchemaTable, regs map[string]tableregister.Registration) []Missing {
+	present := make(map[string]bool, len(tables))
+	for _, t := range tables {
+		present[t.Name] = true
+	}
+	var out []Missing
+	for _, r := range regs {
+		// A registration waiting on its first conversion has no table yet.
+		if !present[r.Table] && r.Created() {
+			out = append(out, Missing{Registration: r, Provable: r.SourceKind != tableregister.KindWebhook})
+		}
+	}
+	return out
+}
+
+// describe adds what a person knows the found tables by: the names of their
+// files, who made them and the version they were made for (#3431).
+func (c *Reconciler) describe(ctx context.Context, out *Reconciliation) error {
+	if c.deps.Names == nil {
+		return nil
+	}
+	if err := c.describeTables(ctx, out); err != nil {
+		return err
+	}
+	return c.nameSources(ctx, out.Orphans)
+}
+
+func (c *Reconciler) describeTables(ctx context.Context, out *Reconciliation) error {
+	entries := make([]string, 0, len(out.Missing))
+	for _, m := range out.Missing {
+		entries = append(entries, m.Registration.ID)
+	}
+	for _, d := range out.Drifted {
+		entries = append(entries, d.Registration.ID)
+	}
+	rows, err := c.deps.Names.Rows(ctx, entries)
+	if err != nil {
+		return fmt.Errorf("naming the files of the tables: %w", err)
+	}
+	for i := range out.Missing {
+		out.Missing[i].Table = rows[out.Missing[i].Registration.ID]
+	}
+	for i := range out.Drifted {
+		out.Drifted[i].Table = rows[out.Drifted[i].Registration.ID]
+	}
+	return nil
+}
+
+// nameSources names the files that tables without a registration were made
+// from.
+func (c *Reconciler) nameSources(ctx context.Context, orphans []Orphan) error {
+	var files []*SourceRef
+	var keys []tablelist.Source
+	for _, o := range orphans {
+		if o.Source != nil {
+			files = append(files, o.Source)
+			keys = append(keys, tablelist.Source{Kind: o.Source.Kind, ID: o.Source.ID})
+		}
+	}
+	names, err := c.deps.Names.FileNames(ctx, keys)
+	if err != nil {
+		return fmt.Errorf("naming the files of the tables: %w", err)
+	}
+	for i, f := range files {
+		f.Name = names[keys[i]]
+	}
+	return nil
 }
 
 // registrations reads every registration on the connection's scratch schema,
@@ -298,6 +376,13 @@ func (c *Reconciler) Repair(
 	return out, nil
 }
 
+// unanswered is what a person reads when the connection or the database
+// failed. What it said goes to the log.
+func unanswered(ctx context.Context, doing string, err error) string {
+	slog.WarnContext(ctx, "scratch tables: "+doing+" failed", "error", logsan.SanitizeForLog(err.Error()))
+	return "The connection did not answer. Try again."
+}
+
 // dropOrphan drops a table with no registration whose location is a stored
 // file's directory, and returns why it did not when it did not.
 func (c *Reconciler) dropOrphan(
@@ -305,32 +390,32 @@ func (c *Reconciler) dropOrphan(
 ) string {
 	reg, err := c.deps.Store.ByName(ctx, connection, target.Catalog, target.Schema, table)
 	if err != nil {
-		return "the registrations could not be read: " + err.Error()
+		return unanswered(ctx, "reading the registrations", err)
 	}
 	if reg != nil {
-		return "a registration holds this table; unregister it instead"
+		return "It is in the list again. Someone made it from its file in the meantime."
 	}
 	location, found, err := c.deps.Engine.TableLocation(ctx, connection, target.Catalog, target.Schema, table)
 	switch {
 	case err != nil:
-		return "the table could not be read: " + err.Error()
+		return unanswered(ctx, "reading a leftover table", err)
 	case !found:
-		return "the table is already gone"
+		return "It was removed already."
 	case location == "":
-		return "a managed table, not one a registration makes; left alone"
+		return "It is a managed table, which the portal did not make from a file. It was left alone."
 	case c.sourceAt(ctx, location) == nil:
-		return "not the platform's: it reads " + srcdir.Describe(location) + "; left alone"
+		return "It was made outside this portal. It was left alone."
 	}
 	r := tableregister.Registration{
 		Connection: connection, Catalog: target.Catalog, Schema: target.Schema, Table: table, Location: location,
 	}
-	stmt := tableregister.DropTableStatement(r)
+	stmt := regrecord.DropDDL(r)
 	err = c.deps.Engine.Exec(ctx, connection, stmt)
 	c.deps.Audit.AuditStatement(ctx, tableregister.Statement{
 		Caller: caller, Registration: r, DDL: []string{stmt}, Source: auditSource, Err: err,
 	})
 	if err != nil {
-		return "the drop failed: " + err.Error()
+		return unanswered(ctx, "removing a leftover table", err)
 	}
 	return ""
 }
@@ -340,24 +425,27 @@ func (c *Reconciler) dropOrphan(
 func (c *Reconciler) forgetMissing(ctx context.Context, caller tableregister.Caller, connection, id string) string {
 	reg, err := c.deps.Store.Get(ctx, id)
 	if err != nil || reg == nil || reg.Connection != connection {
-		return "no registration " + id + " on " + connection
+		return "It is not in the list any more."
 	}
 	if reg.SourceKind == tableregister.KindWebhook {
-		return "a webhook source's table is removed by deleting the source"
+		return "It belongs to a webhook and goes away with it."
 	}
 	exists, err := c.deps.Engine.TableExists(ctx, connection, reg.Catalog, reg.Schema, reg.Table)
 	switch {
 	case err != nil:
-		return "the table could not be looked up: " + err.Error()
+		return unanswered(ctx, "looking up the table of an entry", err)
 	case exists:
-		return "the table exists; unregister it instead"
+		return "Its table exists again."
 	}
-	err = c.deps.Store.Delete(ctx, reg.ID)
+	err = c.deps.Store.DeleteAt(ctx, reg.ID, reg.Revision)
 	c.deps.Audit.AuditStatement(ctx, tableregister.Statement{
 		Caller: caller, Registration: *reg, Source: auditSource, Err: errors.Join(errTableGone, err),
 	})
+	if regrecord.Changed(err) {
+		return "It was changed in the meantime. It was left alone."
+	}
 	if err != nil {
-		return "the registration could not be removed: " + err.Error()
+		return unanswered(ctx, "removing an entry without a table", err)
 	}
 	return ""
 }

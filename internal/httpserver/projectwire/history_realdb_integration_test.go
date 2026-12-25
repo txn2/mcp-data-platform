@@ -100,7 +100,7 @@ func TestHistoryRealDB(t *testing.T) {
 	repo := projectstore.New(db)
 	require.NoError(t, repo.Insert(ctx, &project.Project{ID: "prj_a", Name: "Acme website", Status: project.StatusActive, CreatedBy: omar},
 		project.Member{ProjectID: "prj_a", Email: omar, Role: project.RoleLead, AddedBy: omar}))
-	_, err = repo.SetMember(ctx, project.Member{ProjectID: "prj_a", Email: priya, Role: project.RoleViewer, AddedBy: omar})
+	_, err = repo.SetMembers(ctx, []project.Member{{ProjectID: "prj_a", Email: priya, Role: project.RoleViewer, AddedBy: omar}})
 	require.NoError(t, err)
 
 	const each = 40

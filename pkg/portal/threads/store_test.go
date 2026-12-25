@@ -192,6 +192,8 @@ func TestThreadStoreAppendEvent(t *testing.T) {
 	live(mock)
 	mock.ExpectQuery("INSERT INTO portal_thread_events").WillReturnRows(eventCreatedRow())
 	mock.ExpectExec("UPDATE portal_threads SET updated_at").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE portal_threads t SET status").WithArgs("thr_1", "evt_2", ThreadStatusAnswered, ThreadStatusOpen, EventTypeComment).
+		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
 	got, err := store.AppendEvent(context.Background(), ThreadEvent{ID: "evt_2", ThreadID: "thr_1", EventType: EventTypeComment, AuthorID: "u1", AuthorEmail: "u1@example.com", Body: "reply"})

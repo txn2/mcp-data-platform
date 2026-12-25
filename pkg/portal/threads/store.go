@@ -383,6 +383,8 @@ type Signer struct {
 
 type postgresThreadStore struct {
 	db *sql.DB
+	// reader is whose changes are compared first; see ReadUpTo.
+	reader Reader
 }
 
 // NewPostgresThreadStore creates a PostgreSQL-backed thread store.
@@ -562,6 +564,32 @@ func (s *postgresThreadStore) ListEvents(ctx context.Context, threadID string) (
 	if err != nil {
 		return nil, fmt.Errorf("querying thread events: %w", err)
 	}
+	return eventsIn(rows)
+}
+
+// eventsOf reads the events of threads, oldest first.
+const eventsOf = `SELECT ` + eventSelectColumns + ` FROM portal_thread_events WHERE thread_id = ANY($1) ORDER BY created_at ASC, id ASC`
+
+// EventsOf is the events of many threads by their thread, each oldest first, in
+// one read: what ListEvents answers for one of them.
+func EventsOf(ctx context.Context, db *sql.DB, threadIDs []string) (map[string][]ThreadEvent, error) {
+	rows, err := db.QueryContext(ctx, eventsOf, pq.Array(threadIDs))
+	if err != nil {
+		return nil, fmt.Errorf("querying the events of threads: %w", err)
+	}
+	all, err := eventsIn(rows)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]ThreadEvent{}
+	for i := range all {
+		out[all[i].ThreadID] = append(out[all[i].ThreadID], all[i])
+	}
+	return out, nil
+}
+
+// eventsIn reads rows of events to their end and closes them.
+func eventsIn(rows *sql.Rows) ([]ThreadEvent, error) {
 	defer rows.Close() //nolint:errcheck // best-effort cleanup after read-only query
 
 	var events []ThreadEvent
@@ -587,11 +615,17 @@ func (s *postgresThreadStore) AppendEvent(ctx context.Context, e ThreadEvent) (*
 	if err := archivedwork.Thread(ctx, tx, e.ThreadID); err != nil {
 		return nil, err
 	}
+	if err := s.compareTx(ctx, tx, e.ThreadID); err != nil {
+		return nil, err
+	}
 
 	if err := insertEventTx(ctx, tx, &e); err != nil {
 		return nil, err
 	}
 	if err := touchThreadTx(ctx, tx, e.ThreadID); err != nil {
+		return nil, err
+	}
+	if err := answeredTx(ctx, tx, e.ThreadID, e.ID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -609,6 +643,9 @@ func (s *postgresThreadStore) UpdateThread(ctx context.Context, id string, u Thr
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 	if err := archivedwork.Thread(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := s.compareTx(ctx, tx, id); err != nil {
 		return err
 	}
 
@@ -757,6 +794,9 @@ func (s *postgresThreadStore) RequestValidation(ctx context.Context, id, actorID
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 	if err := archivedwork.Thread(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := s.compareTx(ctx, tx, id); err != nil {
 		return err
 	}
 

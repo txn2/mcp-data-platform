@@ -388,6 +388,7 @@ func TestCollectionAccess(t *testing.T) {
 		t.Run("view/"+tt.name, func(t *testing.T) {
 			c := New(Config{Shares: &fakeShareStore{collectionPerm: map[string]portaldomain.SharePermission{"c1": tt.perm}}})
 			assert.Equal(t, tt.want, c.CanViewCollection(context.Background(), colls["c1"], tt.user))
+			assert.Equal(t, tt.want, c.OpensCollection(context.Background(), colls["c1"], tt.user))
 		})
 	}
 
@@ -499,6 +500,17 @@ func TestCanManageEmail(t *testing.T) {
 	assert.False(t, c.CanManageEmail("", &User{Email: ""}),
 		"an unowned prompt is not owned by a caller with no address")
 	assert.True(t, c.CanManageEmail("", admin()), "an admin still manages an unowned prompt")
+}
+
+// TestAnAdministratorOpensEveryCollection: without a share, which is not said
+// to be one; nobody signed in opens none.
+func TestAnAdministratorOpensEveryCollection(t *testing.T) {
+	coll := &portaldomain.Collection{ID: "c1", OwnerID: "u-other"}
+	c := New(Config{Shares: &fakeShareStore{}, AdminRoles: []string{"boss"}})
+	admin := &User{UserID: "u-root", Roles: []string{"boss"}}
+	assert.True(t, c.OpensCollection(context.Background(), coll, admin))
+	assert.False(t, c.CanViewCollection(context.Background(), coll, admin))
+	assert.False(t, c.OpensCollection(context.Background(), coll, nil))
 }
 
 // TestCanEditCollection covers the collection-edit authority directly, over a
@@ -702,4 +714,10 @@ func TestExternalPersonaIsHeldToViewer(t *testing.T) {
 	internal := New(Config{Shares: shares, PortalPermissions: func([]string) persona.PortalAccess { return persona.PortalAccess{} }})
 	perm, _ = internal.AssetSharePermission(context.Background(), "a1", user)
 	assert.Equal(t, portaldomain.PermissionEditor, perm, "an internal person keeps the share's permission")
+}
+
+func TestToldIsWhatAPersonFromOutsideKnows(t *testing.T) {
+	assert.Equal(t, "jane@example.com", Told(false, "jane@example.com"), "whoever works here reads every address")
+	assert.Empty(t, Told(true, "jane@example.com", "ann@example.com", ""))
+	assert.Equal(t, "Jane@example.com", Told(true, "Jane@example.com", "ann@example.com", "jane@example.com"), "one the item names already")
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/scriptschema"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/script"
-	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -93,7 +92,7 @@ func (h *Handle) handleRunScript(ctx context.Context, input runScriptInput) (*mc
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	run, err := h.enqueueRun(ctx, sc, version, params)
+	run, err := h.enqueueRun(ctx, version, params)
 	if openErr := (*openrun.Error)(nil); errors.As(err, &openErr) {
 		return errorResult(openErr.Error()), nil, nil
 	}
@@ -129,7 +128,7 @@ func (h *Handle) currentVersion(ctx context.Context, sc *script.Script) (*script
 	}
 	number, err := h.handlers.RunVersion(ctx, sc)
 	if err != nil {
-		if !errors.Is(err, appenv.ErrNotReleased) {
+		if errors.Is(err, appenv.ErrRead) {
 			slog.ErrorContext(ctx, "failed to read a script's environment", fieldName, sc.Name, logKeyError, err)
 			return nil, errorResult("failed to read the script's environment")
 		}
@@ -159,19 +158,10 @@ func draftHint(sc *script.Script) string {
 }
 
 // enqueueRun mints the run identity and puts the run on the queue.
-//
-// The run id is minted before the row exists because it is also the run's
-// session id: the worker threads it onto the in-memory session the run drives,
-// so every audit row the run produces carries it and the id handed back here
-// identifies the whole run rather than just its queue entry.
-func (h *Handle) enqueueRun(ctx context.Context, sc *script.Script, version *script.Version, params map[string]any) (*script.Run, error) {
-	runID, err := pkgsession.GenerateScriptSessionID()
+func (h *Handle) enqueueRun(ctx context.Context, version *script.Version, params map[string]any) (*script.Run, error) {
+	run, err := runcontrol.NewRun(version, script.TriggerTool, resolveEmail(ctx), params)
 	if err != nil {
-		return nil, fmt.Errorf("minting a run id: %w", err)
-	}
-	run := &script.Run{
-		ID: runID, ScriptID: sc.ID, VersionID: version.ID, Version: version.Version,
-		Trigger: script.TriggerTool, Params: params, RequestedBy: resolveEmail(ctx),
+		return nil, fmt.Errorf("making the run: %w", err)
 	}
 	if err := h.runs.Enqueue(ctx, run); err != nil {
 		return nil, fmt.Errorf("enqueueing the run: %w", err)

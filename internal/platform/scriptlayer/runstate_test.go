@@ -1,7 +1,10 @@
 package scriptlayer
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +120,18 @@ func TestGet_ListsTheScriptsLiveRuns(t *testing.T) {
 	assert.Equal(t, live.ID, row["run_id"])
 	assert.Equal(t, runstate.LivenessUnresponsive, row["liveness"])
 	assert.Contains(t, row["message"], "stopped reporting")
+
+	// A watch's run holds another person's call, so its owner reads only that
+	// it is running.
+	live.Trigger, live.Progress = runstate.TriggerWatch, &script.RunProgress{Message: "guest 4711"}
+	for ctx, sees := range map[context.Context]bool{authorCtx(): false, adminCtx(): true} {
+		got = resultFields(t, call(t, h, ctx, manageScriptInput{Command: cmdGet, Name: "daily", OwnerEmail: "jane@example.com"}))
+		text, err := json.Marshal(got["live_runs"])
+		require.NoError(t, err)
+		assert.Contains(t, string(text), live.ID)
+		assert.Equal(t, sees, strings.Contains(string(text), "4711"))
+		assert.Equal(t, !sees, strings.Contains(string(text), "withheld"))
+	}
 
 	runs.listErr = errors.New("the run table is down")
 	got = resultFields(t, call(t, h, authorCtx(), manageScriptInput{Command: cmdGet, Name: "daily"}))

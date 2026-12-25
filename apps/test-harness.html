@@ -345,6 +345,18 @@
         var handleSeq = 0;
         var currentHandle = '';
 
+        // What the server adds for a tile alone (_meta, internal/platform/tilefacts).
+        var TILE_FACTS = {
+            'platform-info': {
+                connections: ['warehouse', 'orders'],
+                questions: ['How did the stores do last week?', 'Which products are low in stock?'],
+                people: {}
+            },
+            'query-results': {
+                sql: 'SELECT * FROM sales', connection: 'warehouse', ran: 'August 29 at 10:12 AM UTC', sums: []
+            }
+        };
+
         function mintHandle() {
             handleSeq++;
             currentHandle = 'sess_harness_' + handleSeq;
@@ -405,7 +417,9 @@
                     method: 'ui/notifications/tool-result',
                     params: {
                         toolName: cfg.toolName,
-                        content: [{ type: 'text', text: JSON.stringify(data) }]
+                        content: [{ type: 'text', text: JSON.stringify(data) }],
+                        structuredContent: data,
+                        _meta: { 'mcp-data-platform/tile': TILE_FACTS[app] }
                     }
                 };
                 appFrame.contentWindow.postMessage(message, '*');
@@ -483,15 +497,26 @@
             var m = e.data;
             if (!m || typeof m !== 'object') { return; }
 
-            // Respond to ui/initialize so the app proceeds past init
-            if (m.method === 'ui/initialize' && m.id !== undefined) {
-                e.source.postMessage({
-                    jsonrpc: '2.0',
-                    id: m.id,
-                    result: { protocolVersion: '2025-01-09' }
-                }, '*');
+            // Answer what a client answers, so an app proceeds past init and its
+            // links, messages and full screen can be tried.
+            var answer = {
+                'ui/initialize': {
+                    protocolVersion: '2026-01-26',
+                    hostCapabilities: { openLinks: {} },
+                    hostContext: { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] }
+                },
+                'ui/message': {},
+                'ui/open-link': {},
+                'ui/request-display-mode': { mode: m.params && m.params.mode }
+            }[m.method];
+            if (answer && m.id !== undefined) {
+                e.source.postMessage({ jsonrpc: '2.0', id: m.id, result: answer }, '*');
+                if (m.method !== 'ui/initialize') { log(m.method + ' ' + JSON.stringify(m.params), 'success'); }
                 return;
             }
+
+            // A client passes the result on as soon as the app is ready.
+            if (m.method === 'ui/notifications/initialized') { sendTestData(); return; }
 
             // Auto-respond to ui/call-tool with the current test data.
             if (m.method === 'ui/call-tool') {

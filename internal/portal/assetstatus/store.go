@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -51,7 +52,21 @@ type Event struct {
 type Change struct {
 	Status string
 	Note   string
-	Actor  string
+	// ReplacedBy is the asset to use instead of a deprecated one. Nil keeps
+	// what is there, for a caller that does not know of it.
+	ReplacedBy *string
+	Actor      string
+}
+
+// replacement is what the change makes of the asset to use instead.
+func (c Change) replacement(was string) string {
+	switch {
+	case c.Status != portaldomain.StatusDeprecated:
+		return ""
+	case c.ReplacedBy == nil:
+		return was
+	}
+	return strings.TrimSpace(*c.ReplacedBy)
 }
 
 // Normalize trims the change and validates it: a known status, a note within
@@ -62,7 +77,7 @@ func (c Change) Normalize() (Change, error) {
 	switch {
 	case !portaldomain.ValidStatus(c.Status):
 		return c, fmt.Errorf("status must be draft, published or deprecated: %w", ErrInvalid)
-	case len(c.Note) > portaldomain.MaxMarkNoteLen:
+	case utf8.RuneCountInString(c.Note) > portaldomain.MaxMarkNoteLen:
 		return c, fmt.Errorf("note is longer than %d characters: %w", portaldomain.MaxMarkNoteLen, ErrInvalid)
 	case strings.TrimSpace(c.Actor) == "":
 		return c, fmt.Errorf("no actor: %w", ErrInvalid)
@@ -104,33 +119,34 @@ func RecordEvent(ctx context.Context, ex Execer, assetID string, e Event) error 
 }
 
 const (
-	lockStatusSQL   = `SELECT status, note FROM portal_asset_status WHERE asset_id = $1 FOR UPDATE`
-	upsertStatusSQL = `INSERT INTO portal_asset_status (asset_id, status, note, set_by, set_at)
-	VALUES ($1, $2, $3, $4, NOW())
+	lockStatusSQL   = `SELECT status, note, replaced_by FROM portal_asset_status WHERE asset_id = $1 FOR UPDATE`
+	upsertStatusSQL = `INSERT INTO portal_asset_status (asset_id, status, note, set_by, set_at, replaced_by)
+	VALUES ($1, $2, $3, $4, NOW(), $5)
 	ON CONFLICT (asset_id) DO UPDATE SET status = EXCLUDED.status, note = EXCLUDED.note,
-		set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at`
+		set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at, replaced_by = EXCLUDED.replaced_by`
 	deleteStatusSQL = `DELETE FROM portal_asset_status WHERE asset_id = $1 RETURNING status`
 	historySQL      = `SELECT kind, from_value, to_value, note, actor, at FROM portal_asset_mark_events
 	WHERE asset_id = $1 ORDER BY at DESC, id DESC LIMIT $2`
 )
 
 // Set implements Store. Setting the status an asset already has with the same
-// note writes nothing.
+// note and the same asset to use instead writes nothing.
 func (p *Postgres) Set(ctx context.Context, assetID string, c Change) error {
 	c, err := c.Normalize()
 	if err != nil {
 		return err
 	}
 	return p.inTx(ctx, func(tx *sql.Tx) error {
-		var prev, prevNote string
-		err := tx.QueryRowContext(ctx, lockStatusSQL, assetID).Scan(&prev, &prevNote)
+		var prev, prevNote, was string
+		err := tx.QueryRowContext(ctx, lockStatusSQL, assetID).Scan(&prev, &prevNote, &was)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("reading status: %w", err)
 		}
-		if prev == c.Status && prevNote == c.Note {
+		instead := c.replacement(was)
+		if prev == c.Status && prevNote == c.Note && was == instead {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, upsertStatusSQL, assetID, c.Status, c.Note, c.Actor); err != nil {
+		if _, err := tx.ExecContext(ctx, upsertStatusSQL, assetID, c.Status, c.Note, c.Actor, instead); err != nil {
 			return fmt.Errorf("setting status: %w", err)
 		}
 		return RecordEvent(ctx, tx, assetID, Event{Kind: KindStatus, From: prev, To: c.Status, Note: c.Note, Actor: c.Actor})

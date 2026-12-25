@@ -66,7 +66,7 @@ const (
 // ChannelShareRequest shares an asset to a channel (#2241).
 type ChannelShareRequest struct {
 	// Channel is the channel's name, as the list reports it.
-	Channel string `json:"channel" example:"slack"`
+	Channel string `json:"channel" example:"slack" validate:"required"`
 	// Target is the chat channel of a slack or mattermost channel, one of
 	// the ids the list reports under the channel's targets. Empty posts to
 	// the channel's own.

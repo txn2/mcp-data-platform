@@ -24,7 +24,7 @@ func TestSendGuestLink(t *testing.T) {
 	}
 
 	link := "https://platform.example.com/portal/view/tok1/guest?otk=abc"
-	if err := h.SendGuestLink(context.Background(), "bob@example.com", link); err != nil {
+	if err := h.SendGuestLink(context.Background(), notifyrender.GuestLink{To: "bob@example.com", URL: link}); err != nil {
 		t.Fatalf("SendGuestLink: %v", err)
 	}
 	if len(sender.sent) != 1 || sender.sent[0].To != "bob@example.com" {
@@ -37,7 +37,7 @@ func TestSendGuestLink(t *testing.T) {
 
 func TestSendGuestLink_NilHandle(t *testing.T) {
 	var h *Handle
-	if err := h.SendGuestLink(context.Background(), "a@b.io", "https://x"); err == nil {
+	if err := h.SendGuestLink(context.Background(), notifyrender.GuestLink{To: "a@b.io", URL: "https://x"}); err == nil {
 		t.Error("nil handle SendGuestLink must error")
 	}
 }
@@ -56,7 +56,7 @@ func TestSendGuestLink_Refusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := &Handle{settings: tt.settings, renderer: testRenderer(t), sender: tt.sender}
-			if err := h.SendGuestLink(context.Background(), "a@b.io", "https://x"); err == nil {
+			if err := h.SendGuestLink(context.Background(), notifyrender.GuestLink{To: "a@b.io", URL: "https://x"}); err == nil {
 				t.Error("expected error")
 			}
 			if len(tt.sender.sent) != 0 {

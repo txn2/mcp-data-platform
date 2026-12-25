@@ -62,6 +62,7 @@ UNION ALL SELECT s3_key FROM portal_asset_versions WHERE COALESCE(s3_bucket, '')
 UNION ALL SELECT thumbnail_s3_key FROM portal_collections WHERE COALESCE(thumbnail_s3_key, '') <> ''
 UNION ALL SELECT s3_key FROM script_tiles WHERE COALESCE(s3_key, '') <> ''
 UNION ALL SELECT tile_key FROM site_tiles WHERE tile_key <> ''
+UNION ALL SELECT tile_key FROM site_release_pictures
 UNION ALL SELECT converted_key FROM table_registrations WHERE source_kind = 'asset' AND converted_key <> ''`
 
 	resourceRefsQuery = `SELECT s3_key FROM resources WHERE s3_key <> ''
@@ -108,6 +109,10 @@ type ScanResult struct {
 	// met, and candidates the orphans old enough to reclaim (reclaim.go).
 	purposeObjects map[string]int64
 	candidates     reclaimCandidates
+	// found is the files nothing uses and the entries without their file, and
+	// reclaimedKeys which of the files a reclaim deleted since.
+	found         findings
+	reclaimedKeys map[usageKey]map[string]bool
 }
 
 // Scanner lists every platform prefix and compares what it finds with the
@@ -136,6 +141,7 @@ func (s *Scanner) Scan(ctx context.Context) (ScanResult, error) {
 	res := ScanResult{
 		Usage: map[usageKey]usageDelta{}, Orphaned: map[string]int64{}, Dangling: map[string]int64{},
 		Reclaimed: map[string]int64{}, purposeObjects: map[string]int64{}, candidates: newReclaimCandidates(),
+		found: findings{}, reclaimedKeys: map[usageKey]map[string]bool{},
 	}
 	snapshot, err := readUsage(ctx, s.DB, snapshotQuery)
 	if err != nil {
@@ -174,6 +180,7 @@ func (s *Scanner) Scan(ctx context.Context) (ScanResult, error) {
 	for bucket, keys := range missing {
 		for _, key := range keys {
 			res.Dangling[refs[bucket].keys[key]]++
+			res.found.addMissing(bucket, refs[bucket].keys[key], key)
 		}
 	}
 	res.Duration = s.clock().Sub(start)
@@ -244,6 +251,7 @@ func (st walkState) count(bucket, purpose string, o s3adapter.WalkedObject) {
 		return
 	}
 	st.res.Orphaned[purpose]++
+	st.res.found.addUnused(bucket, purpose, o)
 	if isReclaimable(o, st.reclaimCutoff) {
 		st.res.candidates.add(candidate{bucket: bucket, key: o.Key, purpose: purpose, size: o.Size})
 	}
@@ -468,6 +476,9 @@ func (r ScanResult) Save(ctx context.Context, db *sql.DB) error {
 		if _, err := tx.ExecContext(ctx, setReconcileQuery, p, max(r.Orphaned[p]-r.Reclaimed[p], 0), r.Dangling[p], r.Reclaimed[p]); err != nil {
 			return fmt.Errorf("saving storage reconcile: %w", err)
 		}
+	}
+	if err := r.saveFindings(ctx, tx); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, setScanQuery, r.Duration.Seconds(), r.Objects); err != nil {
 		return fmt.Errorf("saving storage scan: %w", err)

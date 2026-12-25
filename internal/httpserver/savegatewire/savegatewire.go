@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/toolanswer"
 	"github.com/txn2/mcp-data-platform/internal/toolwrite/livewrite"
+	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -58,7 +59,7 @@ func Handlers(p *platform.Platform) *scripthandler.Service {
 	if e != nil {
 		commands = e.Commands
 	}
-	svc := scripthandler.New(p.DB(), commands, scriptstore.New(p.DB()), p.ToolkitRegistry())
+	svc := scripthandler.New(p.DB(), commands, scriptstore.New(p.DB()), connid.CallNamesOver(p.ToolkitRegistry()))
 	if svc != nil && e != nil && e.Approvals != nil {
 		svc.Approvals = e.Approvals
 		svc.Versions = scripthandler.ApprovalVersions{Approvals: e.Approvals}

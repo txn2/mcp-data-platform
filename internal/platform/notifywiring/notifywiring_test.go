@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
@@ -62,7 +63,7 @@ func newServer() *mcp.Server {
 
 func TestWire_RegistersTheTool(t *testing.T) {
 	server := newServer()
-	Wire(Deps{DB: testDB(t), Server: server, Enabled: true, DigestHourUTC: 13})
+	Wire(Deps{DB: testDB(t), Server: server, Enabled: true, Daily: notification.DailyAt{Hour: 13}})
 	if !registeredTools(t, server)["notify"] {
 		t.Error("notify was not registered on a database deployment with notifications on")
 	}

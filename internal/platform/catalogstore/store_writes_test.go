@@ -26,7 +26,7 @@ func expectWrite(mock sqlmock.Sqlmock, aspect string, current []byte, last int, 
 		rows.AddRow(current)
 	}
 	mock.ExpectQuery("SELECT value FROM catalog_aspects").WithArgs("d1", aspect).WillReturnRows(rows)
-	mock.ExpectQuery("MAX\\(version\\)").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(last))
+	mock.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(last, "", time.Time{}))
 	mock.ExpectExec("INSERT INTO catalog_aspects").
 		WithArgs("d1", aspect, value, last+1, "ana").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO catalog_aspect_history").
@@ -120,7 +120,7 @@ func TestRevertChangesRestoresWhatEachReplaced(t *testing.T) {
 	mock.ExpectExec("FOR UPDATE").WithArgs("d1").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value FROM catalog_aspects").
 		WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow([]byte(`"new"`)))
-	mock.ExpectQuery("MAX\\(version\\)").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(2))
+	mock.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(2, "", time.Time{}))
 	mock.ExpectExec("INSERT INTO catalog_aspects").
 		WithArgs("d1", "description", []byte(`"old"`), 3, "admin").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO catalog_aspect_history").

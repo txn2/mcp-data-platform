@@ -243,3 +243,19 @@ func TestPortalAuthenticatorServedInProcess(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &User{UserID: "script:s", Email: "owner@example.com", Roles: []string{"analyst"}, AuthType: "script", Claims: map[string]any{"team": "x"}}, user)
 }
+
+// TestRequirePortalAuth_ACredentialThatCouldNotBeCheckedIs503 asks for another
+// try: a client told 401 drops a key that is still good.
+func TestRequirePortalAuth_ACredentialThatCouldNotBeCheckedIs503(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusServiceUnavailable: fmt.Errorf("the account could not be read: %w", mw.ErrValidationUnavailable),
+		http.StatusUnauthorized:       errors.New("invalid API key"),
+	} {
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		r.Header.Set("X-API-Key", "test")
+		w := httptest.NewRecorder()
+		RequirePortalAuth(NewAuthenticator(&mockAuthenticator{err: err}))(http.NotFoundHandler()).ServeHTTP(w, r)
+		assert.Equal(t, want, w.Code)
+		assert.NotContains(t, w.Body.String(), "account could not be read")
+	}
+}

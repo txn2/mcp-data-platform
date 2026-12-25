@@ -40,13 +40,17 @@ const maxInsightTitle = 140
 // them: administrators, the only people the review queue's records are
 // served to today.
 func InsightSource(store InsightLister, isAdmin func([]string) bool) waiting.Source {
-	return waiting.From(waiting.KindInsight, func(r *http.Request, user *access.User) ([]waiting.Entry, error) {
+	return waiting.From(waiting.KindInsight, func(r *http.Request, user *access.User, most int) (waiting.Found, error) {
 		if !isAdmin(user.Roles) {
-			return nil, nil
+			return waiting.Found{}, nil
 		}
-		found, _, err := store.List(r.Context(), knowledgekit.InsightFilter{Status: knowledgekit.StatusPending, Limit: waiting.PerSource})
+		total := 0
+		found, err := waiting.Newest(most, knowledgekit.MaxLimit, func(limit, offset int) (page []knowledgekit.Insight, err error) {
+			page, total, err = store.List(r.Context(), knowledgekit.InsightFilter{Status: knowledgekit.StatusPending, Limit: limit, Offset: offset})
+			return page, err
+		})
 		if err != nil {
-			return nil, fmt.Errorf("listing insights awaiting review: %w", err)
+			return waiting.Found{}, fmt.Errorf("listing insights awaiting review: %w", err)
 		}
 		out := make([]waiting.Entry, 0, len(found))
 		for _, in := range found {
@@ -55,7 +59,7 @@ func InsightSource(store InsightLister, isAdmin func([]string) bool) waiting.Sou
 				AskedBy: in.CapturedBy, Since: in.CreatedAt, Link: reviewLink, Record: in,
 			})
 		}
-		return out, nil
+		return waiting.Found{Entries: out, Total: total}, nil
 	})
 }
 

@@ -79,6 +79,7 @@ type caller struct {
 	id    string
 	email string
 	key   string
+	admin bool
 }
 
 // callerOf resolves the digest identity from the request's platform context. It
@@ -88,7 +89,7 @@ func callerOf(pc *middleware.PlatformContext) (caller, bool) {
 	if pc == nil || pc.AuthType == middleware.AuthTypeAnonymous {
 		return caller{}, false
 	}
-	c := caller{id: pc.UserID, email: strings.TrimSpace(pc.UserEmail)}
+	c := caller{id: pc.UserID, email: strings.TrimSpace(pc.UserEmail), admin: pc.IsAdmin}
 	switch {
 	case c.email != "":
 		c.key = strings.ToLower(c.email)

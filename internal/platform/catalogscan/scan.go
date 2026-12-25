@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -85,20 +86,38 @@ type group struct {
 	waiting atomic.Int64
 }
 
-// Scan scans every connection of every source and returns what each did, in
-// source and connection order. Connections are read concurrently, and one
-// connection failing does not stop the others.
+// ConnectionName is a connection by its kind and its instance name.
+type ConnectionName struct {
+	Kind string `json:"connection_kind"`
+	Name string `json:"connection"`
+}
+
+// Connections are the connections that can be scanned.
+func (s *Scanner) Connections() []ConnectionName {
+	out := make([]ConnectionName, 0)
+	for _, src := range s.sources {
+		for _, c := range src.Connections() {
+			out = append(out, ConnectionName{Kind: src.Kind(), Name: c.Instance})
+		}
+	}
+	return out
+}
+
+// Scan scans the connections only names, or every connection when only is
+// nil, and returns what each did, in source and connection order. Connections
+// are read concurrently, and one connection failing does not stop the others.
+// One connection to an engine brings the others to it along.
 //
 // The connections to one engine mark what they no longer see once all of them
 // have been read. Marked as each was read, a table dropped from the engine was
 // removed on one connection and still live on another, and its live entry
 // answers for a removed one (package catalogcopies, #3039).
-func (s *Scanner) Scan(ctx context.Context) ([]Outcome, error) {
+func (s *Scanner) Scan(ctx context.Context, only []ConnectionName) ([]Outcome, error) {
 	set, err := s.settings.Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading catalog settings: %w", err)
 	}
-	jobs, groups := s.jobs()
+	jobs, groups := s.jobs(only)
 	var g errgroup.Group
 	g.SetLimit(scanConcurrency)
 	for i, j := range jobs {
@@ -118,9 +137,28 @@ func (s *Scanner) Scan(ctx context.Context) ([]Outcome, error) {
 	return out, nil
 }
 
-// jobs lists every connection of every source, and beside each the group it
-// is finished with.
-func (s *Scanner) jobs() ([]*job, []*group) {
+// jobs lists the connections to scan, and beside each the group it is
+// finished with.
+func (s *Scanner) jobs(only []ConnectionName) ([]*job, []*group) {
+	jobs, groups := s.grouped()
+	if only == nil {
+		return jobs, groups
+	}
+	wanted := map[*group]bool{}
+	for i, j := range jobs {
+		wanted[groups[i]] = wanted[groups[i]] || slices.Contains(only, ConnectionName{Kind: j.src.Kind(), Name: j.c.Instance})
+	}
+	someJobs, someGroups := make([]*job, 0, len(only)), make([]*group, 0, len(only))
+	for i, j := range jobs {
+		if wanted[groups[i]] {
+			someJobs, someGroups = append(someJobs, j), append(someGroups, groups[i])
+		}
+	}
+	return someJobs, someGroups
+}
+
+// grouped lists every connection of every source with its group.
+func (s *Scanner) grouped() ([]*job, []*group) {
 	jobs, groups := make([]*job, 0), make([]*group, 0)
 	engines := map[[2]string]*group{}
 	for _, src := range s.sources {
@@ -143,6 +181,9 @@ func (s *Scanner) jobs() ([]*job, []*group) {
 func (s *Scanner) read(ctx context.Context, j *job, skip Exclusions) {
 	j.outcome = Outcome{ConnectionKind: j.src.Kind(), Connection: j.c.Instance, StartedAt: s.now(), Unread: make([]Unread, 0)}
 	j.keep, j.unread = make([]string, 0), make([]string, 0)
+	if err := s.outcomes.RecordStart(ctx, ConnectionName{Kind: j.src.Kind(), Name: j.c.Instance}); err != nil {
+		slog.WarnContext(ctx, "catalog scan: recording a start failed", "connection", logsan.SanitizeForLog(j.c.Instance), "error", logsan.SanitizeForLog(err.Error()))
+	}
 	j.err = j.src.Datasets(ctx, j.c, skip, func(in catalog.DatasetInput) error {
 		if _, err := s.store.PutDataset(ctx, in); err != nil {
 			return fmt.Errorf("writing %s: %w", in.Ref, err)
@@ -187,40 +228,27 @@ func (s *Scanner) finish(ctx context.Context, jobs []*job) {
 // Exclusions are the dataset paths an operator excluded on one connection,
 // each a dotted prefix: "hive" excludes a Trino catalog, "hive.tmp" one
 // schema in it, "mutation" every GraphQL mutation.
-type Exclusions [][]string
+type Exclusions []string
 
-// ParseExclusions reads dotted entries into prefixes, ignoring blank ones.
+// ParseExclusions reads dotted entries, ignoring blank ones.
 func ParseExclusions(entries []string) Exclusions {
 	out := make(Exclusions, 0, len(entries))
 	for _, e := range entries {
-		e = strings.TrimSpace(e)
-		if e == "" {
-			continue
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
 		}
-		out = append(out, strings.Split(e, "."))
 	}
 	return out
 }
 
-// Excludes reports whether a dataset path starts with any excluded prefix.
+// Excludes reports whether a dataset path starts with any excluded prefix. A
+// prefix ends where a name does, and a name may itself have a dot, as an
+// operation pets.list has (#3454).
 func (x Exclusions) Excludes(path ...string) bool {
-	for _, prefix := range x {
-		if hasPrefix(path, prefix) {
+	for n := range path {
+		if slices.Contains(x, strings.Join(path[:n+1], ".")) {
 			return true
 		}
 	}
 	return false
-}
-
-// hasPrefix reports whether path begins with prefix, segment by segment.
-func hasPrefix(path, prefix []string) bool {
-	if len(prefix) > len(path) {
-		return false
-	}
-	for i, p := range prefix {
-		if path[i] != p {
-			return false
-		}
-	}
-	return true
 }

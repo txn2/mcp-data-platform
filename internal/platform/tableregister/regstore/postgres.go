@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/tablename"
-
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/tablename"
 
 	"github.com/lib/pq"
 )
@@ -34,7 +34,7 @@ func NewPostgresStore(db *sql.DB) tableregister.Store {
 const selectColumns = `id, source_kind, source_id, connection_name, catalog_name,
 	schema_name, table_name, location, columns, registered_by, registered_at, follow, repair, follow_error, format,
 	all_varchar, headerless, columns_given, converted_key, row_count, conversion_state, conversion_read_bytes,
-	conversion_total_bytes, conversion_error, conversion_at, conversion_token`
+	conversion_total_bytes, conversion_error, conversion_at, conversion_token, columns_asked, revision, changed_by, changed_at`
 
 // uniqueViolation is the PostgreSQL SQLSTATE for a unique-constraint breach.
 const uniqueViolation = "23505"
@@ -45,17 +45,22 @@ func (s *postgresStore) Insert(ctx context.Context, r tableregister.Registration
 	if err != nil {
 		return fmt.Errorf("encoding registration columns: %w", err)
 	}
+	asked, err := json.Marshal(nonNilColumns(r.Asked))
+	if err != nil {
+		return fmt.Errorf("encoding the columns asked for: %w", err)
+	}
 	const q = `INSERT INTO table_registrations
 		(id, source_kind, source_id, connection_name, catalog_name, schema_name,
 		 table_name, location, columns, registered_by, registered_at, follow, repair, format, all_varchar,
 		 headerless, columns_given, converted_key, row_count, conversion_state, conversion_total_bytes,
-		 conversion_token, conversion_at)
+		 conversion_token, conversion_at, columns_asked, revision, changed_by, changed_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-		 $21, CASE WHEN $19 = '' THEN NULL ELSE NOW() END)`
+		 $21, CASE WHEN $19 = '' THEN NULL ELSE NOW() END, $22,
+		 GREATEST($23, 1), $24, CASE WHEN $23 > 1 THEN NOW() END)`
 	_, err = s.db.ExecContext(ctx, q,
 		r.ID, r.SourceKind, r.SourceID, r.Connection, r.Catalog, r.Schema,
 		r.Table, r.Location, cols, r.RegisteredBy, r.Follow, r.Repair, r.FormatOrDefault(), r.AllVarchar,
-		r.Headerless, r.ColumnsGiven, r.ConvertedKey, r.Rows, r.State, r.TotalBytes, r.Token)
+		r.Headerless, r.ColumnsGiven, r.ConvertedKey, r.Rows, r.State, r.TotalBytes, r.Token, asked, r.Revision, r.ChangedBy)
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == uniqueViolation {
@@ -159,12 +164,23 @@ func (s *postgresStore) Delete(ctx context.Context, id string) error {
 	return oneRowOrNotFound(res)
 }
 
+// DeleteAt removes one registration unless somebody changed it since the
+// revision.
+func (s *postgresStore) DeleteAt(ctx context.Context, id string, revision int) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM table_registrations WHERE id = $1 AND revision = $2`, id, revision)
+	if err != nil {
+		return fmt.Errorf("deleting registration: %w", err)
+	}
+	return s.over(ctx, res, id, revision)
+}
+
 // Relocate moves a registration onto the directory a follow pointed its table
 // at, with the columns, the format and the converted file read from the file
 // there, and clears the record of any earlier follow that failed. A move a
 // conversion made (moved.Token set) is written only while the registration
 // still waits on that conversion: a later one took its place otherwise, and
-// the row is not found.
+// the row is not found. Any other move is written over the revision it was made
+// from, with what the table does when its file changes.
 func (s *postgresStore) Relocate(ctx context.Context, id string, moved tableregister.Registration) error {
 	cols, err := json.Marshal(nonNilColumns(moved.Columns))
 	if err != nil {
@@ -173,25 +189,49 @@ func (s *postgresStore) Relocate(ctx context.Context, id string, moved tableregi
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE table_registrations SET location = $2, columns = $3, format = $4, converted_key = $5, follow_error = '',
 		 row_count = $6, conversion_state = '', conversion_read_bytes = 0, conversion_total_bytes = 0,
-		 conversion_error = '', conversion_at = NULL, conversion_token = ''
-		 WHERE id = $1 AND ($7 = '' OR conversion_token = $7)`,
-		id, moved.Location, cols, moved.FormatOrDefault(), moved.ConvertedKey, moved.Rows, moved.Token)
+		 conversion_error = '', conversion_at = NULL, conversion_token = '',
+		 headerless = $8, columns_given = $9, all_varchar = $10, columns_asked = '[]',
+		 follow = CASE WHEN $7 = '' THEN $13 ELSE follow END, repair = CASE WHEN $7 = '' THEN $14 ELSE repair END,
+		 revision = revision + 1, changed_by = $11, changed_at = NOW()
+		 WHERE id = $1 AND CASE WHEN $7 = '' THEN revision = $12 ELSE conversion_token = $7 END`,
+		id, moved.Location, cols, moved.FormatOrDefault(), moved.ConvertedKey, moved.Rows, moved.Token,
+		moved.Headerless, moved.ColumnsGiven, moved.AllVarchar, moved.ChangedBy, moved.Revision, moved.Follow, moved.Repair)
 	if err != nil {
 		return fmt.Errorf("relocating registration: %w", err)
 	}
-	return oneRowOrNotFound(res)
+	if moved.Token != "" {
+		return oneRowOrNotFound(res)
+	}
+	return s.over(ctx, res, id, moved.Revision)
 }
 
-// ClaimConversion makes a conversion the one the registration waits on.
-func (s *postgresStore) ClaimConversion(ctx context.Context, id, token string, total int64) error {
+// SetFollow records what the table does when its file changes, and who said so.
+func (s *postgresStore) SetFollow(ctx context.Context, id string, c tableregister.FollowChoice) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE table_registrations SET follow = $2, repair = $3,
+		 revision = revision + 1, changed_by = $4, changed_at = NOW() WHERE id = $1 AND revision = $5`,
+		id, c.Follow, c.Repair, c.By, c.Revision)
+	if err != nil {
+		return fmt.Errorf("recording what a table does when its file changes: %w", err)
+	}
+	return s.over(ctx, res, id, c.Revision)
+}
+
+// ClaimConversion makes a conversion the one the registration waits on, and
+// records the change of the person who asked for it, if one did.
+func (s *postgresStore) ClaimConversion(ctx context.Context, id string, c tableregister.Claim) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE table_registrations SET conversion_state = 'converting', conversion_token = $2,
-		 conversion_read_bytes = 0, conversion_total_bytes = $3, conversion_error = '', conversion_at = NOW()
-		 WHERE id = $1`, id, token, total)
+		 conversion_read_bytes = 0, conversion_total_bytes = $3, conversion_error = '', conversion_at = NOW(),
+		 follow = CASE WHEN $4 = '' THEN follow ELSE $5 END, repair = CASE WHEN $4 = '' THEN repair ELSE $6 END,
+		 revision = CASE WHEN $4 = '' THEN revision ELSE revision + 1 END,
+		 changed_by = CASE WHEN $4 = '' THEN changed_by ELSE $4 END,
+		 changed_at = CASE WHEN $4 = '' THEN changed_at ELSE NOW() END
+		 WHERE id = $1 AND revision = $7`, id, c.Token, c.Total, c.By, c.Follow, c.Repair, c.Revision)
 	if err != nil {
 		return fmt.Errorf("claiming the conversion: %w", err)
 	}
-	return oneRowOrNotFound(res)
+	return s.over(ctx, res, id, c.Revision)
 }
 
 // ReportConversion records how far the conversion named by c.Token is, or that
@@ -222,6 +262,25 @@ func (s *postgresStore) RecordFollowFailure(ctx context.Context, id, reason stri
 	return oneRowOrNotFound(res)
 }
 
+// over reports a write over a revision that matched no row: the registration is
+// gone, or somebody changed it first.
+func (s *postgresStore) over(ctx context.Context, res sql.Result, id string, revision int) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("counting the registrations written: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	now, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	return &basedon.StaleError{
+		By: now.ChangedBy, At: now.ChangedAt, Asked: strconv.Itoa(revision), Current: strconv.Itoa(now.Revision),
+	}
+}
+
 // oneRowOrNotFound reports a write that matched no row as tableregister.ErrNotFound. Every
 // write here names one registration by id, and silence on an id that was never
 // there would read as success.
@@ -241,18 +300,22 @@ type rowScanner interface {
 
 func scanRow(sc rowScanner) (*tableregister.Registration, error) {
 	var (
-		reg  tableregister.Registration
-		cols []byte
-		at   sql.NullTime
+		reg         tableregister.Registration
+		cols, asked []byte
+		at, changed sql.NullTime
 	)
 	if err := sc.Scan(&reg.ID, &reg.SourceKind, &reg.SourceID, &reg.Connection,
 		&reg.Catalog, &reg.Schema, &reg.Table, &reg.Location, &cols,
 		&reg.RegisteredBy, &reg.RegisteredAt, &reg.Follow, &reg.Repair, &reg.FollowError, &reg.Format,
 		&reg.AllVarchar, &reg.Headerless, &reg.ColumnsGiven, &reg.ConvertedKey, &reg.Rows, &reg.State,
-		&reg.ReadBytes, &reg.TotalBytes, &reg.Error, &at, &reg.Token); err != nil {
+		&reg.ReadBytes, &reg.TotalBytes, &reg.Error, &at, &reg.Token,
+		&asked, &reg.Revision, &reg.ChangedBy, &changed); err != nil {
 		return nil, err
 	}
-	reg.At = at.Time
+	reg.At, reg.ChangedAt = at.Time, changed.Time
+	if err := json.Unmarshal(asked, &reg.Asked); err != nil {
+		return nil, fmt.Errorf("decoding the columns asked for: %w", err)
+	}
 	if len(cols) > 0 {
 		if err := json.Unmarshal(cols, &reg.Columns); err != nil {
 			return nil, fmt.Errorf("decoding registration columns: %w", err)

@@ -147,8 +147,8 @@ func TestStore_Update(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version").
 		WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-			AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, "", false))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+			AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, "", false, "ann", time.Now()))
 	mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnResult(sqlmock.NewResult(0, 1))
 	// The content edit drops the page's embedding chunks in the SAME transaction,
 	// so no vector computed from the old text survives the write (#1242).
@@ -238,8 +238,8 @@ func TestStore_ErrorPaths(t *testing.T) {
 		store := NewPostgresStore(db)
 		mock.ExpectBegin()
 		mock.ExpectQuery("SELECT title, summary, body, tags, current_version").WithArgs("kp1").
-			WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-				AddRow("Old", "", "b", []byte(`[]`), 1, false, "", false))
+			WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+				AddRow("Old", "", "b", []byte(`[]`), 1, false, "", false, "ann", time.Now()))
 		mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnError(errBoom)
 		mock.ExpectRollback()
 		title := "New"

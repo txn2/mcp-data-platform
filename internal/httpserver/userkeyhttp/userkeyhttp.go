@@ -22,6 +22,7 @@
 package userkeyhttp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,11 +30,13 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/internal/apikeyissue"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/apikeystore"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -41,6 +44,9 @@ import (
 
 // logKeyError is the structured-logging key for an error value.
 const logKeyError = "error"
+
+// errNoKey answers for a key that is not there or is not the caller's.
+const errNoKey = "This key does not exist."
 
 // maxKeysPerUser bounds how many keys one person may hold at once. It is not a
 // security boundary -- every one of them authenticates as the same person, so
@@ -50,11 +56,6 @@ const maxKeysPerUser = 25
 
 // maxNameLength bounds a key name. It is a label in a list, not a document.
 const maxNameLength = 60
-
-// namePrefix opens the stored name of every key a person issued for themselves.
-// It is the issuing core's, so the surface that composes such a name and the
-// one that refuses to let a key bound to nobody impersonate it agree.
-const namePrefix = apikeyissue.SelfIssuedPrefix
 
 // ErrNoSuchKey is what Revoke reports for a key the store does not hold. The
 // composition root translates the store's own sentinel into it, so this surface
@@ -85,6 +86,9 @@ type API struct {
 	// Refresh brings this replica's copy up to the store and tells the others,
 	// so a revoked key stops authenticating everywhere at once.
 	Refresh func(r *http.Request)
+	// Records reads what is stored of the keys: when each was made and last
+	// used (#3433).
+	Records func(ctx context.Context) ([]apikeystore.Record, error)
 	// Caller resolves the authenticated caller: the address they are known by,
 	// and how they authenticated. Both are needed -- the address says whose
 	// keys these are, and the auth type says whether they may manage keys at
@@ -95,6 +99,9 @@ type API struct {
 	// key is issued to: a bearer token is short-lived and may be held by an
 	// application, and a key it minted would outlive it. Nil issues none.
 	FromSession func(*http.Request) bool
+	// Confirm says of a key of the caller that they made it themselves. Nil
+	// confirms none.
+	Confirm func(r *http.Request, storedName string) error
 	// Verified reports whether the identity provider said the caller's
 	// address is verified. A key issued without that gains nothing assigned to
 	// the person in the platform, as their sign-in did not (#3561). Nil reads
@@ -118,6 +125,22 @@ type keyResponse struct {
 	Roles       []string   `json:"roles" example:"analyst"`
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 	Expired     bool       `json:"expired,omitempty" example:"false"`
+	// ByAdmin marks a key an administrator made for the caller, and OwnRoles
+	// one that has the roles it was given instead of the caller's.
+	ByAdmin  bool `json:"made_by_admin"`
+	OwnRoles bool `json:"own_roles"`
+	// Unconfirmed marks a key that works for nobody: it was made while the
+	// caller's address was not verified. They confirm it when they made it, and
+	// delete it otherwise.
+	Unconfirmed bool `json:"unconfirmed,omitempty"`
+	// SetIn is file for a key of the configuration, which only an
+	// administrator can take away.
+	SetIn      string     `json:"set_in" enums:"portal,file" example:"portal"`
+	MadeAt     *time.Time `json:"made_at,omitempty"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// UseKnownSince is from when uses are recorded, absent when that is all
+	// of the key's time. Without a last use it may have been used before.
+	UseKnownSince *time.Time `json:"use_known_since,omitempty"`
 }
 
 // listResponse wraps the caller's keys.
@@ -134,7 +157,7 @@ type listResponse struct {
 // route does not do -- and the decoder refuses an unknown field rather than
 // quietly ignoring one.
 type createRequest struct {
-	Name        string `json:"name" example:"chatgpt"`
+	Name        string `json:"name" example:"chatgpt" validate:"required"`
 	Description string `json:"description,omitempty" example:"ChatGPT desktop"`
 	// ExpiresIn ends the key after a Go duration (e.g. "720h"). Left out, the
 	// key lasts until its owner revokes it.
@@ -156,12 +179,59 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/portal/api-keys", a.list)
 	mux.HandleFunc("POST /api/v1/portal/api-keys", a.create)
 	mux.HandleFunc("DELETE /api/v1/portal/api-keys/{name}", a.revoke)
+	mux.HandleFunc("POST /api/v1/portal/api-keys/{name}/confirm", a.confirm)
+}
+
+// confirm handles POST /api/v1/portal/api-keys/{name}/confirm.
+//
+// @Summary      Confirm one of my API keys
+// @Description  Says that the calling user made the key themselves. A key that was made while their address was not verified works for nobody until then, and for them from now on. Only a signed-in portal session can confirm. Server-side self-scope: another person's key is not found.
+// @Tags         API Keys
+// @Produce      json
+// @Param        name  path  string  true  "The name the key was issued under"
+// @Success      200  {object}  map[string]string
+// @Failure      401  {object}  map[string]string
+// @Failure      403  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/api-keys/{name}/confirm [post]
+func (a *API) confirm(w http.ResponseWriter, r *http.Request) {
+	email := a.callerEmail(w, r)
+	if email == "" {
+		return
+	}
+	if a.FromSession == nil || !a.FromSession(r) {
+		writeError(w, http.StatusForbidden, "A key is confirmed in the portal, on Settings > API keys.")
+		return
+	}
+	a.syncKeys(r)
+	stored := a.find(email, strings.TrimSpace(r.PathValue("name")))
+	if stored == "" || a.Confirm == nil {
+		writeError(w, http.StatusNotFound, errNoKey)
+		return
+	}
+	err := a.Confirm(r, stored)
+	switch {
+	case errors.Is(err, ErrNoSuchKey):
+		writeError(w, http.StatusNotFound, errNoKey)
+		return
+	case err != nil:
+		slog.Warn("user api key: confirming failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, "The key could not be confirmed. Try again.")
+		return
+	}
+	if a.Refresh != nil {
+		a.Refresh(r)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "confirmed"})
 }
 
 // list handles GET /api/v1/portal/api-keys.
 //
 // @Summary      List my API keys
-// @Description  Returns the API keys the calling user has issued for themselves. Key values are never included; a value is readable only in the create response. Server-side self-scope: another person's keys are never listed.
+// @Description  Returns the API keys that work as the calling user, those an administrator made for them included, each with when it was made and last used (#3433). Key values are never included; a value is readable only in the create response. Server-side self-scope: another person's keys are never listed.
 // @Tags         API Keys
 // @Produce      json
 // @Success      200  {object}  listResponse
@@ -180,21 +250,58 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 	// list says so rather than "none" -- which would be the opposite of true
 	// for every key issued here.
 	owned := a.ownerRoles(r, email)
+	records, err := a.records(r.Context())
+	if err != nil {
+		slog.Warn("user api key: reading the key store failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, "Your keys could not be loaded. Try again.")
+		return
+	}
 	out := make([]keyResponse, 0, len(mine))
 	for _, k := range mine {
 		roles := k.Roles
 		if len(roles) == 0 {
 			roles = owned
 		}
-		out = append(out, keyResponse{
+		one := keyResponse{
 			Name:        label(k.Name, email),
 			Description: k.Description,
 			Roles:       roles,
 			ExpiresAt:   k.ExpiresAt,
 			Expired:     k.Expired,
-		})
+			ByAdmin:     !strings.HasPrefix(k.Name, storedName("", email)),
+			OwnRoles:    len(k.Roles) > 0,
+			SetIn:       "file",
+		}
+		if rec, stored := records[k.Name]; stored {
+			one.recorded(rec)
+		}
+		out = append(out, one)
 	}
 	writeJSON(w, http.StatusOK, listResponse{Keys: out, Total: len(out)})
+}
+
+// recorded adds what the store knows of a key.
+func (k *keyResponse) recorded(rec apikeystore.Record) {
+	k.Unconfirmed = rec.Unconfirmed
+	k.SetIn, k.MadeAt, k.LastUsedAt = "portal", &rec.CreatedAt, rec.LastUsedAt
+	if rec.UseKnownSince.After(rec.CreatedAt.Add(time.Minute)) {
+		k.UseKnownSince = &rec.UseKnownSince
+	}
+}
+
+func (a *API) records(ctx context.Context) (map[string]apikeystore.Record, error) {
+	if a.Records == nil {
+		return map[string]apikeystore.Record{}, nil
+	}
+	list, err := a.Records(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the stored keys: %w", err)
+	}
+	out := make(map[string]apikeystore.Record, len(list))
+	for _, rec := range list {
+		out[rec.Name] = rec
+	}
+	return out, nil
 }
 
 // create handles POST /api/v1/portal/api-keys.
@@ -222,7 +329,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	if a.FromSession == nil || !a.FromSession(r) {
 		writeError(w, http.StatusForbidden,
 			"API keys are issued from a signed-in portal session. This request authenticated with a bearer token, "+
-				"which cannot issue a key that would outlive it. Sign in to the portal and use Settings > API Keys.")
+				"which cannot issue a key that would outlive it. Sign in to the portal and use Settings > API keys.")
 		return
 	}
 	req, ok := decodeCreate(w, r)
@@ -245,15 +352,12 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if a.Settle != nil {
-		if err := a.Settle(r); err != nil {
-			slog.Warn("user api key: recording the caller before issuing failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-		}
-	}
+	a.settle(r)
 	issued, err := a.Issuer.Issue(r.Context(), apikeyissue.Request{
 		Name:        storedName(name, email),
 		Description: req.Description,
 		UserEmail:   email,
+		Self:        true,
 		ExpiresAt:   expiresAt,
 		CreatedBy:   email,
 
@@ -271,6 +375,16 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt:   expiresAt,
 		Warning:     "Store this key securely. It will not be shown again.",
 	})
+}
+
+// settle records the caller, who may not be known yet.
+func (a *API) settle(r *http.Request) {
+	if a.Settle == nil {
+		return
+	}
+	if err := a.Settle(r); err != nil {
+		slog.Warn("user api key: recording the caller before issuing failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // revoke handles DELETE /api/v1/portal/api-keys/{name}.
@@ -294,7 +408,7 @@ func (a *API) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(r.PathValue("name"))
 	if name == "" {
-		writeError(w, http.StatusNotFound, "no key by that name")
+		writeError(w, http.StatusNotFound, errNoKey)
 		return
 	}
 	if a.Revoke == nil {
@@ -304,12 +418,12 @@ func (a *API) revoke(w http.ResponseWriter, r *http.Request) {
 	a.syncKeys(r)
 	stored := a.find(email, name)
 	if stored == "" {
-		writeError(w, http.StatusNotFound, "no key by that name")
+		writeError(w, http.StatusNotFound, errNoKey)
 		return
 	}
 	if err := a.Revoke(r, stored); err != nil {
 		if errors.Is(err, ErrNoSuchKey) {
-			writeError(w, http.StatusNotFound, "no key by that name")
+			writeError(w, http.StatusNotFound, errNoKey)
 			return
 		}
 		slog.Warn("user api key: revoking failed", logKeyError, logsan.SanitizeForLog(err.Error()))
@@ -428,7 +542,7 @@ func (a *API) callerEmail(w http.ResponseWriter, r *http.Request) string {
 	if authType == middleware.AuthTypeAPIKey {
 		writeError(w, http.StatusForbidden,
 			"API keys are managed from a signed-in session. This request authenticated with an API key, "+
-				"which cannot issue, list or revoke keys. Sign in to the portal and use Settings > API Keys.")
+				"which cannot issue, list or revoke keys. Sign in to the portal and use Settings > API keys.")
 		return ""
 	}
 	return email
@@ -443,12 +557,8 @@ func issuedRoles(issued *apikeyissue.Issued) []string {
 	return issued.Person.Roles
 }
 
-// storedName is the deployment-unique name a person's key is stored under. Key
-// names are unique across the deployment, so two people naming a key "laptop"
-// must not collide, and neither may one person learn the other's name exists.
-func storedName(name, email string) string {
-	return namePrefix + email + ":" + name
-}
+// storedName is the deployment-unique name a person's key is stored under.
+func storedName(name, email string) string { return apikeyissue.SelfIssuedName(name, email) }
 
 // label is the part of a stored name its owner chose, or the stored name itself
 // when it is not one this surface composed.
@@ -469,7 +579,7 @@ func validName(w http.ResponseWriter, name string) (string, bool) {
 	case trimmed == "":
 		writeError(w, http.StatusBadRequest, "name is required")
 		return "", false
-	case len(trimmed) > maxNameLength:
+	case utf8.RuneCountInString(trimmed) > maxNameLength:
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("name must be %d characters or fewer", maxNameLength))
 		return "", false
 	case strings.ContainsAny(trimmed, ":/\\"):

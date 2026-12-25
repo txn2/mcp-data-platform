@@ -9,7 +9,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/user"
@@ -43,7 +42,7 @@ func (d directory) Get(ctx context.Context, email string) (*user.User, error) {
 		return nil, err
 	}
 	out := *u
-	out.Roles = d.roles(out)
+	out.Roles = d.resolver.RolesNow(out)
 	return &out, nil
 }
 
@@ -57,14 +56,6 @@ func (d directory) List(ctx context.Context, filter user.Filter) ([]user.User, i
 	listed := len(found)
 	found = slices.DeleteFunc(slices.Clone(found), func(u user.User) bool { return d.resolver.NoAccess(u.Email) })
 	return found, total - (listed - len(found)), nil
-}
-
-// roles are the ones the person would present if they signed in now.
-func (d directory) roles(u user.User) []string {
-	return d.resolver.Assign(&middleware.UserInfo{
-		Email: u.Email, Roles: u.Roles, AuthType: middleware.AuthTypeOIDC,
-		Claims: map[string]any{"email_verified": u.EmailVerified == nil || *u.EmailVerified},
-	}).Roles
 }
 
 // messagingOf reads a persona's Message people setting from the registry per

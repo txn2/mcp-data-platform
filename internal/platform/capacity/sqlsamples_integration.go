@@ -8,6 +8,7 @@ package capacity
 // is absent from the default build.
 func SQLSamples() map[string]string {
 	return map[string]string{
+		"setFindingsQuery":               setFindingsQuery,
 		"stillReferencedQuery/portal":    stillReferencedQuery(portalRefsQuery),
 		"stillReferencedQuery/resources": stillReferencedQuery(resourceRefsQuery),
 	}

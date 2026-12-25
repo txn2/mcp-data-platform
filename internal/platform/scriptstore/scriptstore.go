@@ -17,16 +17,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
-
-	"github.com/txn2/mcp-data-platform/internal/runexclusive"
-
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/saving"
+	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -153,7 +151,7 @@ func (s *Store) Create(ctx context.Context, sc *script.Script, author script.Aut
 			RETURNING id, created_at, updated_at, is_form`,
 			sc.Name, sc.DisplayName, sc.Description, sc.Category, sc.Source, paramsJSON,
 			sc.OwnerEmail, pq.Array(sc.Tags), sc.Enabled, sc.Status, sc.Library, pq.Array(sc.Loads), sc.Exclusive.Or(),
-			indexjobs.TextHash(scriptindex.Corpus(sc)), epform.DefinesSource(sc.Source))
+			saving.TextHash(sc), epform.DefinesSource(sc.Source))
 		if err := row.Scan(&sc.ID, &sc.CreatedAt, &sc.UpdatedAt, &sc.IsForm); err != nil {
 			return fmt.Errorf("insert script: %w", err)
 		}
@@ -184,10 +182,11 @@ func (s *Store) GetByID(ctx context.Context, id string) (*script.Script, error) 
 	return s.getOne(ctx, scriptSelect+` WHERE id = $1`, id)
 }
 
-// getOne runs a single-row script query, mapping no rows to nil, nil.
+// getOne runs a single-row script query, mapping no rows, and an id that no
+// script can have, to nil, nil.
 func (s *Store) getOne(ctx context.Context, query string, args ...any) (*script.Script, error) {
 	sc, err := scanScript(s.db.QueryRowContext(ctx, query, args...))
-	if errors.Is(err, sql.ErrNoRows) {
+	if e, ok := errors.AsType[*pq.Error](err); errors.Is(err, sql.ErrNoRows) || (ok && e.Code.Name() == "invalid_text_representation") {
 		return nil, nil //nolint:nilnil // Store contract: nil, nil means not found
 	}
 	if err != nil {
@@ -254,7 +253,7 @@ func updateTx(ctx context.Context, tx *sql.Tx, sc *script.Script) (bool, error) 
 		sc.ID, sc.Name, sc.DisplayName, sc.Description, sc.Category, sc.Source, paramsJSON,
 		sc.OwnerEmail, pq.Array(sc.Tags),
 		sc.Enabled, sc.Status, sc.SupersededBy, sc.DeprecatedAt, sc.Version,
-		indexjobs.TextHash(scriptindex.Corpus(sc)), pq.Array(scriptlib.LoadKeys(sc.Source)), sc.Exclusive.Or(), epform.DefinesSource(sc.Source),
+		saving.TextHash(sc), pq.Array(scriptlib.LoadKeys(sc.Source)), sc.Exclusive.Or(), epform.DefinesSource(sc.Source),
 		scriptlib.SourceIsLibrary(sc.Source)).Scan(&changed, &sc.Library)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("script %s not found", sc.ID)

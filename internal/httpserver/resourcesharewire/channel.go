@@ -49,9 +49,8 @@ type poster interface {
 // @Security     BearerAuth
 // @Router       /resources/{id}/channel-shares [post]
 func (s *Shares) postToChannel(w http.ResponseWriter, r *http.Request) {
-	claims, err := s.deps.Claims(r)
-	if err != nil || claims == nil {
-		httpjson.WriteError(w, http.StatusUnauthorized, "sign in to post to a channel")
+	claims, ok := resource.Authenticate(w, r, s.deps.Claims)
+	if !ok {
 		return
 	}
 	res, err := s.deps.Resources.Get(r.Context(), r.PathValue("id"))

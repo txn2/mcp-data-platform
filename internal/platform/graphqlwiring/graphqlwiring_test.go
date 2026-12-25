@@ -298,6 +298,10 @@ func (stubOAuthStore) Get(context.Context, connoauth.Key) (*connoauth.PersistedT
 func (stubOAuthStore) Set(context.Context, connoauth.PersistedToken) error      { return nil }
 func (stubOAuthStore) Delete(context.Context, connoauth.Key) error              { return nil }
 func (stubOAuthStore) List(context.Context) ([]connoauth.PersistedToken, error) { return nil, nil }
+func (stubOAuthStore) Replace(context.Context, connoauth.PersistedToken, *connoauth.PersistedToken) (bool, error) {
+	return true, nil
+}
+
 func (stubOAuthStore) Lock(context.Context, connoauth.Key) (func(), error) {
 	return func() {}, nil
 }

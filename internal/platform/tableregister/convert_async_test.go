@@ -59,10 +59,10 @@ func TestRegister_AReplacementKeepsTheTableUntilItsConversionIsDone(t *testing.T
 
 	close(block)
 	h.reg.jobs.Wait()
-	_, err = h.store.Get(context.Background(), first.ID)
-	require.ErrorIs(t, err, ErrNotFound, "replaced once the new table is in place")
+	assert.Equal(t, first.ID, second.ID, "a table made again from its file keeps its id (#3432)")
 	got, err := h.store.Get(context.Background(), second.ID)
 	require.NoError(t, err)
+	assert.NotEqual(t, first.ConvertedKey, got.ConvertedKey)
 	assert.Empty(t, got.State)
 	assert.NotContains(t, w.puts, first.ConvertedKey)
 }
@@ -93,7 +93,7 @@ func TestConverted_ANewerConversionTakesItsPlace(t *testing.T) {
 	h, w := convertHarness(t, []byte(bigCSV), 4)
 	res, err := registerWith(t, h, Request{})
 	require.NoError(t, err)
-	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, "newer", 1))
+	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, Claim{Token: "newer", Total: 1, Revision: 2}))
 	key := "artifacts/u1/asset_1/_tables/old/data.parquet"
 
 	conv, err := h.reg.converted(context.Background(), conversionRun{holder: res.ID, token: "older", prog: &convjob.Progress{}}, testSource(), fileread.Shape{}, key)
@@ -121,7 +121,7 @@ func TestReporter(t *testing.T) {
 	h, _ := convertHarness(t, []byte(bigCSV), 4)
 	res, err := registerWith(t, h, Request{})
 	require.NoError(t, err)
-	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, "tok", 10))
+	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, Claim{Token: "tok", Total: 10, Revision: 2}))
 	assert.True(t, h.reg.reporter(res.ID, "tok")(context.Background(), 4, 10))
 	got, err := h.store.Get(context.Background(), res.ID)
 	require.NoError(t, err)
@@ -188,8 +188,7 @@ func TestRegister_AgainOverAFailedConversion(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, again.State)
 	assert.True(t, again.Created())
-	_, err = h.store.Get(context.Background(), failedID)
-	require.ErrorIs(t, err, ErrNotFound, "the failed record is replaced")
+	assert.Equal(t, failedID, again.ID, "the failed record is completed under its id (#3432)")
 	all, err := h.store.BySource(context.Background(), KindAsset, "asset_1")
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
@@ -221,7 +220,7 @@ func TestMoveTable_ASupersededConversionLeavesTheNewerOnes(t *testing.T) {
 	require.NoError(t, err)
 	before, err := h.store.Get(context.Background(), res.ID)
 	require.NoError(t, err)
-	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, "newer", 1))
+	require.NoError(t, h.store.ClaimConversion(context.Background(), res.ID, Claim{Token: "newer", Total: 1, Revision: 2}))
 
 	reg := *before
 	reg.Token = "older"

@@ -134,7 +134,7 @@ func (v *fakeVersions) ApproveVersion(_ context.Context, promptID string, n int,
 	}, nil
 }
 
-func (v *fakeVersions) RejectVersion(_ context.Context, _ string, n int) error {
+func (v *fakeVersions) RejectVersion(_ context.Context, _ string, n int, _, _ string) error {
 	if v.rejectErr != nil {
 		return v.rejectErr
 	}

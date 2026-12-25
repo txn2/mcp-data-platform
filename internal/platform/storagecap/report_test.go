@@ -32,7 +32,7 @@ func TestFindings(t *testing.T) {
 	require.Len(t, got, 4)
 	assert.Equal(t, levelalert.Critical, byKey["storage:database:used"].Level)
 	assert.Equal(t, "Database is 95% full", byKey["storage:database:used"].Title)
-	assert.Contains(t, byKey["storage:database:used"].Body, "The critical threshold is 90%")
+	assert.Contains(t, byKey["storage:database:used"].Body, "The critical level is 90%")
 	assert.Equal(t, "https://p/portal/admin/storage", byKey["storage:database:used"].Link)
 	assert.Equal(t, levelalert.Warning, byKey["storage:bucket:portal:used"].Level)
 	assert.Equal(t, levelalert.Critical, byKey["storage:bucket:portal:exhaustion"].Level)

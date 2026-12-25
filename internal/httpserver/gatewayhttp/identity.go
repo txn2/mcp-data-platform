@@ -1,6 +1,7 @@
 package gatewayhttp
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -42,8 +43,8 @@ func (r identityResolver) ResolveIdentity(ctx context.Context) string {
 		return metricLabelUnknown
 	}
 	if info.AuthType == middleware.AuthTypeAPIKey {
-		if name := strings.TrimPrefix(info.UserID, apiKeyUserIDPrefix); name != "" && name != info.UserID {
-			return name
+		if name, own := strings.CutPrefix(info.UserID, apiKeyUserIDPrefix); own && name != "" {
+			return cmp.Or(info.APIKeyName, name)
 		}
 	}
 	return identityOIDC

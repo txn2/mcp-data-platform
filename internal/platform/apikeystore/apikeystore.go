@@ -15,8 +15,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/lastuse"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 )
 
@@ -28,8 +30,9 @@ var ErrExists = errors.New("api key already exists")
 
 // Definition represents a database-managed API key.
 type Definition struct {
-	Name        string     `json:"name"`
-	KeyHash     string     `json:"key_hash"`
+	Name    string `json:"name"`
+	KeyHash string `json:"key_hash"`
+	// Email is the contact: who to ask about the key, never who it acts for.
 	Email       string     `json:"email,omitempty"`
 	Description string     `json:"description,omitempty"`
 	Roles       []string   `json:"roles"`
@@ -50,6 +53,16 @@ type Definition struct {
 	// it is looked up by; empty for a key stored before digests existed that
 	// has not been used since. Never serialized.
 	KeyDigest string `json:"-"`
+	// ID is the key's own id, which no later key of its name has (#3421).
+	ID string `json:"-"`
+	// ActsAs is what a program's key acts as: its name, or for a name another
+	// key had before, one of its own. The database sets it.
+	ActsAs string `json:"-"`
+	// UserSubject is the user id of the person the key was made for.
+	UserSubject string `json:"-"`
+	// WasContact marks a key with a contact from before contacts had a place of
+	// their own, until an administrator has looked at it.
+	WasContact bool `json:"-"`
 }
 
 // Store manages API key persistence. It is the record of which
@@ -68,6 +81,8 @@ type Store interface {
 // PostgresStore implements Store backed by PostgreSQL.
 type PostgresStore struct {
 	db *sql.DB
+	// uses keeps the dates of last uses to one write a minute for each key.
+	uses lastuse.Noter
 }
 
 // NewPostgres creates a new PostgreSQL-backed API key store.
@@ -78,8 +93,8 @@ func NewPostgres(db *sql.DB) *PostgresStore {
 // List returns all API key definitions.
 func (s *PostgresStore) List(ctx context.Context) ([]Definition, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT name, key_hash, email, description, roles, expires_at, created_by, created_at, user_email, attributes,
-		        COALESCE(key_digest, ''), NOT address_verified
+		`SELECT name, key_hash, contact, description, roles, expires_at, created_by, created_at, user_email, attributes,
+		        COALESCE(key_digest, ''), NOT address_verified, id::text, acts_as, user_subject, was_contact
 		 FROM api_keys ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("listing api keys: %w", err)
@@ -108,13 +123,13 @@ func (s *PostgresStore) Create(ctx context.Context, def Definition) error {
 
 	result, err := s.db.ExecContext(ctx,
 		`INSERT INTO api_keys
-		 (name, key_hash, email, description, roles, expires_at, created_by, created_at, user_email, attributes, key_digest,
-		  address_verified)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, NULLIF($10, ''), $11)
+		 (name, key_hash, contact, description, roles, expires_at, created_by, created_at, user_email, attributes, key_digest,
+		  address_verified, user_subject)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8, $9, NULLIF($10, ''), $11, $12)
 		 ON CONFLICT (name) DO NOTHING`,
-		def.Name, def.KeyHash, def.Email, def.Description,
+		def.Name, def.KeyHash, contact(def.Email), def.Description,
 		roles, def.ExpiresAt, def.CreatedBy, def.UserEmail, attributes, def.KeyDigest,
-		!def.UnverifiedAddress,
+		!def.UnverifiedAddress, def.UserSubject,
 	)
 	if err != nil {
 		return fmt.Errorf("inserting api key: %w", err)
@@ -127,6 +142,14 @@ func (s *PostgresStore) Create(ctx context.Context, def Definition) error {
 		return ErrExists
 	}
 	return nil
+}
+
+// contact is who to ask about a key. The address a key acts under is nobody.
+func contact(email string) string {
+	if strings.HasSuffix(strings.ToLower(email), "@"+auth.SyntheticEmailDomain) {
+		return ""
+	}
+	return email
 }
 
 // HashedKeys returns every stored key in the form the authenticator holds.
@@ -170,6 +193,9 @@ func authKeys(defs []Definition) []auth.APIKey {
 	keys := make([]auth.APIKey, 0, len(defs))
 	for _, d := range defs {
 		keys = append(keys, auth.APIKey{
+			ID:          d.ID,
+			ActsAs:      d.ActsAs,
+			UserSubject: d.UserSubject,
 			KeyHash:     d.KeyHash,
 			Name:        d.Name,
 			Email:       d.Email,
@@ -217,7 +243,8 @@ func scanDefinition(rows *sql.Rows) (Definition, error) {
 	var roles, attributes []byte
 	var expiresAt sql.NullTime
 	if err := rows.Scan(&d.Name, &d.KeyHash, &d.Email, &d.Description,
-		&roles, &expiresAt, &d.CreatedBy, &d.CreatedAt, &d.UserEmail, &attributes, &d.KeyDigest, &d.UnverifiedAddress); err != nil {
+		&roles, &expiresAt, &d.CreatedBy, &d.CreatedAt, &d.UserEmail, &attributes, &d.KeyDigest, &d.UnverifiedAddress, &d.ID,
+		&d.ActsAs, &d.UserSubject, &d.WasContact); err != nil {
 		return d, fmt.Errorf("scanning api key: %w", err)
 	}
 	if err := json.Unmarshal(attributes, &d.Attributes); err != nil {

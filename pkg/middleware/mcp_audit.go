@@ -125,15 +125,18 @@ func MCPAuditMiddleware(logger AuditLogger, opts ...AuditOption) mcp.Middleware 
 			}
 
 			ctx, pc := ensurePlatformContext(ctx, req)
+			ctx, sent := auditredact.WithSecretNames(ctx)
 			startTime := time.Now()
 			write := func(pc *PlatformContext, result mcp.Result, err error) {
-				logAuditEvent(ctx, logger, withholdArguments(ctx, result, redactEvent(ctx, buildMCPAuditEvent(pc, auditCallInfo{
+				event := buildMCPAuditEvent(pc, auditCallInfo{
 					Request:   req,
 					Result:    result,
 					Err:       err,
 					StartTime: startTime,
 					Duration:  time.Since(startTime),
-				}, policy))))
+				}, policy)
+				event.Secrets = sent.List()
+				logAuditEvent(ctx, logger, withholdArguments(ctx, result, redactEvent(ctx, event)))
 			}
 
 			// A call answered with a task (#2009) is recorded when the work
@@ -345,6 +348,7 @@ func buildMCPAuditEvent(pc *PlatformContext, info auditCallInfo, policy auditPar
 		CallSite:              scriptCallSite(pc, info.Request),
 		Handlers:              pc.Handlers,
 		FeedbackPrompt:        pc.FeedbackPrompt,
+		KeyName:               pc.APIKeyName,
 	}
 }
 

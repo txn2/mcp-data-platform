@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 )
 
 func TestUnqualified(t *testing.T) {
@@ -53,8 +55,8 @@ func TestScript(t *testing.T) {
 	assert.Contains(t, out, `A = "SELECT * FROM invoices"`)
 	assert.Contains(t, out, "orders.append(Q)", "a Starlark name is code")
 	assert.Equal(t, "sql", loads[0].Name)
-	assert.Contains(t, WithLoads(out, map[string]int{"sql": 3}, loads), `load("lib:sql@3"`)
-	assert.Equal(t, out, WithLoads(out, map[string]int{"sql": 2}, loads), "a load at the version already is left")
+	assert.Contains(t, WithLoads(out, map[scriptlib.Ref]int{{Name: "sql", Version: 2}: 3}, loads), `load("lib:sql@3"`)
+	assert.Equal(t, out, WithLoads(out, map[scriptlib.Ref]int{{Name: "sql", Version: 1}: 3}, loads), "a load of another version is left")
 	same, none, _ := Script("def (:", []string{"orders"})
 	assert.Equal(t, "def (:", same)
 	assert.Zero(t, none)

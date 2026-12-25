@@ -8,6 +8,9 @@ import (
 
 // Source is what the import reads from DataHub.
 type Source interface {
+	// Check reports whether DataHub answers and takes the token, which it
+	// refuses with ErrToken.
+	Check(ctx context.Context) error
 	DatasetHeads(ctx context.Context) ([]DatasetHead, error)
 	Dataset(ctx context.Context, urn string) (*DatasetRecord, error)
 	Definitions(ctx context.Context) ([]Definition, error)

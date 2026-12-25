@@ -71,6 +71,7 @@ func TestDeleteDefinition(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectQuery("FROM catalog_entities").WillReturnRows(sqlmock.NewRows(resolveCols))
+	mock.ExpectQuery("FROM catalog_former_keys").WillReturnRows(sqlmock.NewRows([]string{"reference"}))
 	mock.ExpectRollback()
 	require.ErrorIs(t, s.DeleteDefinition(ctx, tag), catalog.ErrNotFound)
 

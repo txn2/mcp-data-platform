@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 func mockStore(t *testing.T) (*Store, sqlmock.Sqlmock) {
@@ -140,15 +141,16 @@ func TestStoreSharedWith(t *testing.T) {
 
 func TestStoreRevoke(t *testing.T) {
 	s, mock := mockStore(t)
-	mock.ExpectExec(revokeQuery).WithArgs("s1", "r1").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.Revoke(context.Background(), "r1", "s1"))
+	ctx := savedat.ActingAs(context.Background(), "lena@example.com")
+	mock.ExpectExec(revokeQuery).WithArgs("s1", "r1", "lena@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.Revoke(ctx, "r1", "s1"))
 
 	// A share already revoked, or on another resource, is not found.
-	mock.ExpectExec(revokeQuery).WithArgs("s2", "r1").WillReturnResult(sqlmock.NewResult(0, 0))
-	assert.ErrorIs(t, s.Revoke(context.Background(), "r1", "s2"), ErrNotFound)
+	mock.ExpectExec(revokeQuery).WithArgs("s2", "r1", "lena@example.com").WillReturnResult(sqlmock.NewResult(0, 0))
+	assert.ErrorIs(t, s.Revoke(ctx, "r1", "s2"), ErrNotFound)
 
-	mock.ExpectExec(revokeQuery).WithArgs("s3", "r1").WillReturnError(errDown)
-	assert.ErrorIs(t, s.Revoke(context.Background(), "r1", "s3"), errDown)
+	mock.ExpectExec(revokeQuery).WithArgs("s3", "r1", "lena@example.com").WillReturnError(errDown)
+	assert.ErrorIs(t, s.Revoke(ctx, "r1", "s3"), errDown)
 }
 
 func TestStoreSetPermission(t *testing.T) {

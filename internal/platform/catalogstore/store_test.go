@@ -267,6 +267,7 @@ func TestGetDefinitionFailures(t *testing.T) {
 	assert.ErrorIs(t, err, catalog.ErrInvalidRef)
 
 	mock.ExpectQuery("LEFT JOIN").WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	mock.ExpectQuery("FROM catalog_former_keys").WillReturnRows(sqlmock.NewRows([]string{"reference"}))
 	_, err = s.GetDefinition(ctx, catalog.KeyRef(catalog.KindDomain, "x"))
 	assert.ErrorIs(t, err, catalog.ErrNotFound)
 
@@ -295,7 +296,7 @@ func TestWriteAspect(t *testing.T) {
 	mock.ExpectExec("FOR UPDATE").WithArgs("d1").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value FROM catalog_aspects").WithArgs("d1", "description").
 		WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow([]byte(`"old"`)))
-	mock.ExpectQuery("MAX\\(version\\)").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(4))
+	mock.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(4, "", time.Time{}))
 	mock.ExpectExec("INSERT INTO catalog_aspects").
 		WithArgs("d1", "description", []byte(`"new"`), 5, "ana").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO catalog_aspect_history").
@@ -317,7 +318,7 @@ func TestWriteAspectClears(t *testing.T) {
 	expectResolveDataset(mock)
 	mock.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value FROM catalog_aspects").WillReturnRows(sqlmock.NewRows([]string{"value"}))
-	mock.ExpectQuery("MAX\\(version\\)").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(0))
+	mock.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(0, "", time.Time{}))
 	mock.ExpectExec("DELETE FROM catalog_aspects").WithArgs("d1", "tags").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery("INSERT INTO catalog_aspect_history").
 		WithArgs("d1", "tags", 1, nil, nil, "ana", nil).
@@ -362,14 +363,14 @@ func TestWriteAspectFailures(t *testing.T) {
 			lead(m)
 			m.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery("SELECT value").WillReturnRows(sqlmock.NewRows([]string{"value"}))
-			m.ExpectQuery("MAX").WillReturnError(errDB)
+			m.ExpectQuery("SELECT version, written_by").WillReturnError(errDB)
 			m.ExpectRollback()
 		},
 		"write": func(m sqlmock.Sqlmock) {
 			lead(m)
 			m.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery("SELECT value").WillReturnRows(sqlmock.NewRows([]string{"value"}))
-			m.ExpectQuery("MAX").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(0))
+			m.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(0, "", time.Time{}))
 			m.ExpectExec("INSERT INTO catalog_aspects").WillReturnError(errDB)
 			m.ExpectRollback()
 		},
@@ -377,7 +378,7 @@ func TestWriteAspectFailures(t *testing.T) {
 			lead(m)
 			m.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery("SELECT value").WillReturnRows(sqlmock.NewRows([]string{"value"}))
-			m.ExpectQuery("MAX").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(0))
+			m.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(0, "", time.Time{}))
 			m.ExpectExec("INSERT INTO catalog_aspects").WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectQuery("INSERT INTO catalog_aspect_history").WillReturnError(errDB)
 			m.ExpectRollback()
@@ -452,7 +453,7 @@ func TestRollback(t *testing.T) {
 			AddRow("description", []byte(`"old"`), "d1", "dataset", dsRef.String()))
 	mock.ExpectExec("FOR UPDATE").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT value").WillReturnRows(sqlmock.NewRows([]string{"value"}).AddRow([]byte(`"new"`)))
-	mock.ExpectQuery("MAX").WillReturnRows(sqlmock.NewRows([]string{"v"}).AddRow(2))
+	mock.ExpectQuery("SELECT version, written_by").WillReturnRows(sqlmock.NewRows([]string{"v", "by", "at"}).AddRow(2, "", time.Time{}))
 	mock.ExpectExec("INSERT INTO catalog_aspects").WithArgs("d1", "description", []byte(`"old"`), 3, "admin").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO catalog_aspect_history").

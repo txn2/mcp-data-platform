@@ -23,7 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/admin/webhookapi"
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
@@ -103,7 +102,9 @@ type Webhooks struct {
 	// alertDeps is what the alert evaluation reads, kept until
 	// EnableAlerts names where it posts; alerts is the evaluation (#2149).
 	alertDeps whalert.Deps
-	alerts    *whalert.Service
+	// facts is what the administrators' list of sources is read from (#3490).
+	facts  *whstore.Store
+	alerts *whalert.Service
 	// files saves a form's files as managed resources (#2333).
 	files *formFiles
 	// bindings listens for changes to which scripts name a source and drops
@@ -112,17 +113,30 @@ type Webhooks struct {
 }
 
 // EnableAlerts builds the webhook alert evaluation (#2149), posting through
-// sender and linking to the portal under base. Called before Start; a nil
+// sender, linking to the portal under base and saying its times in zone. Called before Start; a nil
 // Webhooks does nothing.
-func (w *Webhooks) EnableAlerts(sender levelalert.Sender, base string) {
+func (w *Webhooks) EnableAlerts(sender levelalert.Sender, base string, zone *time.Location) {
 	if w == nil {
 		return
 	}
 	d := w.alertDeps
-	d.Engine = levelalert.New(levelalert.NewPostgresStore(d.DB), sender)
+	d.Engine = levelalert.New(levelalert.NewPostgresStore(d.DB), sender).In(zone)
 	d.BaseURL = strings.TrimRight(base, "/")
 	d.Interval = alertInterval()
 	w.alerts = whalert.New(d)
+}
+
+// AlertState is what the levels of the webhook alerts are about now, false
+// where the platform receives no webhooks (#3515).
+func (w *Webhooks) AlertState(ctx context.Context) (whalert.State, bool, error) {
+	if w == nil || w.alerts == nil {
+		return whalert.State{}, false, nil
+	}
+	state, err := w.alerts.State(ctx)
+	if err != nil {
+		return whalert.State{}, false, fmt.Errorf("the webhook alerts: %w", err)
+	}
+	return state, true, nil
 }
 
 // EnvAlertInterval overrides how often the webhook alerts are evaluated
@@ -304,7 +318,7 @@ func assemble(pt parts) (*Webhooks, error) {
 		w.imap = whimap.New(whimap.Config{
 			Sources: sources, Objects: pt.objects, Bucket: pt.bucket, Recorder: windows,
 			RawWindows: rawWindows{tables: pt.tables}, Marks: whimap.NewMarks(db), Files: pt.resources,
-			Rejections: windows, Metrics: pt.metrics,
+			Rejections: windows, Metrics: pt.metrics, Counts: windows,
 			Lock: imapLock(db), Replica: pt.replica, Logger: slog.Default(),
 			Repair:  &whimap.Repairer{Library: pt.resources, Events: w.compactor, Store: whimap.NewRepairs(db)},
 			Rereads: rereadStore(db), Events: w.compactor,
@@ -315,7 +329,7 @@ func assemble(pt parts) (*Webhooks, error) {
 				Writer: "pg-" + pt.replica, Logger: slog.Default(),
 			})
 			w.pg = whpg.New(whpg.Config{
-				Sources: sources, Database: pt.appdb, Writer: w.pgWriter, Rejections: windows,
+				Sources: sources, Database: pt.appdb, Writer: w.pgWriter, Rejections: windows, Counts: windows,
 				States: whpgstate.New(db), Lock: pgLock(db), Replica: pt.replica, Logger: slog.Default(),
 			})
 		}
@@ -328,6 +342,7 @@ func assemble(pt parts) (*Webhooks, error) {
 	if grace <= 0 {
 		grace = compactor.DefaultGrace
 	}
+	w.facts = windows
 	w.alertDeps = whalert.Deps{
 		DB: db, Settings: whalert.NewSettingsStore(db), Reader: windows, Sources: sources, Grace: grace,
 	}
@@ -552,17 +567,4 @@ func passwordConfig(svc whpassword.Service, logger middleware.AuditLogger) whpas
 			return ""
 		},
 	}
-}
-
-// MountAdmin registers the webhook source routes behind the admin API's
-// authentication, when there are webhooks and the admin API is enabled.
-func (w *Webhooks) MountAdmin(
-	mux *http.ServeMux, p *platform.Platform,
-	auth func(*platform.Platform) func(http.Handler) http.Handler, author func(*http.Request) string,
-) {
-	if w == nil || p == nil || !p.Config().Admin.IsEnabled() {
-		return
-	}
-	webhookapi.Register(mux, auth(p), webhookapi.Config{Service: w.Service, Author: author, Audit: p.Audit().Logger()})
-	slog.Info("Webhook source admin API enabled on /api/v1/admin/webhooks/sources and /api/v1/admin/webhooks/status")
 }

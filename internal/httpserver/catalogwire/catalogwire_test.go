@@ -148,7 +148,10 @@ func TestBuildMountsAndRuns(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "the routes stay off when the admin API is")
 
 	c.admin = true
+	mock.MatchExpectationsInOrder(false)
 	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value"}))
+	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(sqlmock.NewRows([]string{"started_at", "finished_at", "requested_at"}))
+	mock.ExpectQuery("FROM catalog_scan_work").WillReturnRows(sqlmock.NewRows([]string{"kind", "name", "everything", "started"}))
 	c.MountAdmin(mux, func(*platform.Platform) func(http.Handler) http.Handler {
 		return func(h http.Handler) http.Handler { return h }
 	}, nil)

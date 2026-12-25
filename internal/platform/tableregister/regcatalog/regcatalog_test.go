@@ -156,6 +156,8 @@ func (m *memStore) Get(_ context.Context, id string) (*tableregister.Registratio
 	return &r, nil
 }
 
+func (m *memStore) DeleteAt(ctx context.Context, id string, _ int) error { return m.Delete(ctx, id) }
+
 func (m *memStore) Delete(_ context.Context, id string) error {
 	if m.deleteErr != nil {
 		return m.deleteErr

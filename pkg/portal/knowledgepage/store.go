@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
@@ -139,6 +142,20 @@ type Store interface {
 // live page.
 var ErrNotFound = errors.New("knowledge page not found")
 
+// ErrSlugTaken is returned by Insert and Update when another live page has the
+// slug, which may be one that the caller cannot open.
+var ErrSlugTaken = errors.New("another knowledge page has this slug already; choose another one")
+
+// slugIndex keeps two live pages from having one slug.
+const slugIndex = "idx_portal_knowledge_pages_slug"
+
+func asSlugTaken(err error) error {
+	if pg, ok := errors.AsType[*pq.Error](err); ok && pg.Constraint == slugIndex {
+		return ErrSlugTaken
+	}
+	return err
+}
+
 // ErrBuiltinReadOnly is returned by Update for a page carrying the builtin
 // marker: its content is the platform's own documentation, owned by the
 // release and reconciled at startup, so an edit would be overwritten by the
@@ -257,7 +274,7 @@ func (s *postgresStore) Insert(ctx context.Context, page Page) error {
 		page.ID, nullableSlug(page.Slug), page.Title, page.Summary, page.Body, tags,
 		page.CreatedBy, page.CreatedEmail, page.CreatedBy, page.ProjectID, page.ParentPageID,
 	); err != nil {
-		return fmt.Errorf("inserting knowledge page: %w", err)
+		return fmt.Errorf("inserting knowledge page: %w", asSlugTaken(err))
 	}
 
 	if err := insertPageVersion(ctx, tx.Tx, pageVersionRow{
@@ -401,11 +418,14 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates Update) e
 	if locked.work {
 		return ErrWorkPage
 	}
-	if !canChangeProjectPage(ctx, locked.project) {
+	if !MayChange(ctx, locked.project) {
 		return ErrProjectReadOnly
 	}
 	if updates.BaseVersion != 0 && updates.BaseVersion != locked.version {
 		return ErrVersionMoved
+	}
+	if err := basedon.Check(ctx, strconv.Itoa(locked.version), locked.by, locked.at); err != nil {
+		return err
 	}
 	cur := locked.content
 	indexedChanged, err := cur.merge(updates)
@@ -446,17 +466,20 @@ type lockedPage struct {
 	builtin bool
 	project string
 	work    bool
+	// by and at are who made the version, and when.
+	by string
+	at time.Time
 }
 
 // lockPageContent locks the live page row FOR UPDATE and returns its current
 // content, version, and builtin marker. Returns ErrNotFound when the page is
 // missing or already deleted.
 func lockPageContent(ctx context.Context, tx *sql.Tx, id string) (lockedPage, error) {
-	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin, COALESCE(project_id, ''), work_kind IS NOT NULL
+	const lockQuery = `SELECT title, summary, body, tags, current_version, builtin, COALESCE(project_id, ''), work_kind IS NOT NULL, updated_by, updated_at
 		FROM portal_knowledge_pages WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`
 	var lp lockedPage
 	err := tx.QueryRowContext(ctx, lockQuery, id).Scan(
-		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin, &lp.project, &lp.work)
+		&lp.content.title, &lp.content.summary, &lp.content.body, &lp.content.tagsJSON, &lp.version, &lp.builtin, &lp.project, &lp.work, &lp.by, &lp.at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return lp, ErrNotFound
 	}
@@ -501,7 +524,7 @@ func applyPageUpdate(ctx context.Context, tx *sql.Tx, u pageUpdateRow) error {
 		return fmt.Errorf("building update query: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil { // #nosec G701 -- builder-generated query
-		return fmt.Errorf("updating knowledge page: %w", err)
+		return fmt.Errorf("updating knowledge page: %w", asSlugTaken(err))
 	}
 	if !u.indexedChanged {
 		return nil
@@ -573,7 +596,7 @@ func (s *postgresStore) SoftDelete(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("reading knowledge page: %w", err)
 	}
-	if !canChangeProjectPage(ctx, projectID) {
+	if !MayChange(ctx, projectID) {
 		return ErrProjectReadOnly
 	}
 	if work {
@@ -597,23 +620,38 @@ func (s *postgresStore) SoftDelete(ctx context.Context, id string) error {
 	return nil
 }
 
-// ListVersions returns a page's version history (newest first) and the total count.
+// versionsOf narrows qb to a page's versions, none for a page the caller may
+// not read: an earlier text is no more open than the page is.
+func versionsOf(ctx context.Context, qb sq.SelectBuilder, pageID string) sq.SelectBuilder {
+	qb = qb.From("portal_knowledge_page_versions").Where(sq.Eq{"page_id": pageID})
+	if readable := ReadableJoined(ctx, "portal_knowledge_page_versions.page_id"); readable != nil {
+		qb = qb.Where(readable)
+	}
+	return qb
+}
+
+// notDeleted leaves out the versions of a deleted page.
+const notDeleted = "EXISTS (SELECT 1 FROM portal_knowledge_pages live WHERE live.id = page_id AND live.deleted_at IS NULL)"
+
+// ListVersions returns a page's version history (newest first) and the total
+// count, nothing of a deleted page.
 func (s *postgresStore) ListVersions(ctx context.Context, pageID string, limit, offset int) ([]Version, int, error) {
+	query, args, err := versionsOf(ctx, psq.Select("COUNT(*)"), pageID).Where(notDeleted).ToSql()
+	if err != nil {
+		return nil, 0, fmt.Errorf("building versions count: %w", err)
+	}
 	var total int
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM portal_knowledge_page_versions WHERE page_id = $1`, pageID).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting knowledge page versions: %w", err)
 	}
 
-	qb := psq.Select("id, page_id, version, title, summary, body, tags, created_by, change_summary, created_at").
-		From("portal_knowledge_page_versions").
-		Where(sq.Eq{"page_id": pageID}).
-		OrderBy("version DESC").
+	qb := versionsOf(ctx, psq.Select("id, page_id, version, title, summary, body, tags, created_by, change_summary, created_at"), pageID).
+		Where(notDeleted).OrderBy("version DESC").
 		Limit(uint64(clampSearchLimit(limit))) // #nosec G115 -- clampSearchLimit bounds to [1, MaxHonoredLimit]
 	if offset > 0 {
 		qb = qb.Offset(uint64(offset)) // #nosec G115 -- offset guarded > 0
 	}
-	query, args, err := qb.ToSql()
+	query, args, err = qb.ToSql()
 	if err != nil {
 		return nil, 0, fmt.Errorf("building versions query: %w", err)
 	}
@@ -639,9 +677,8 @@ func (s *postgresStore) ListVersions(ctx context.Context, pageID string, limit, 
 
 // GetVersion returns a single historical version of a page.
 func (s *postgresStore) GetVersion(ctx context.Context, pageID string, version int) (*Version, error) {
-	query, args, err := psq.Select("id, page_id, version, title, summary, body, tags, created_by, change_summary, created_at").
-		From("portal_knowledge_page_versions").
-		Where(sq.Eq{"page_id": pageID, "version": version}).ToSql()
+	query, args, err := versionsOf(ctx, psq.Select("id, page_id, version, title, summary, body, tags, created_by, change_summary, created_at"), pageID).
+		Where(sq.Eq{"version": version}).ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("building get-version query: %w", err)
 	}

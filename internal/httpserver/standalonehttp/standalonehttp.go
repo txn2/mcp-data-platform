@@ -59,6 +59,7 @@ type Route struct {
 var Routes = []Route{
 	{Pattern: "GET /api/v1/portal/assets/{id}/standalone", Content: "/api/v1/portal/assets/{id}/content"},
 	{Pattern: "GET /api/v1/portal/assets/{id}/versions/{version}/standalone", Content: "/api/v1/portal/assets/{id}/versions/{version}/content"},
+	{Pattern: "GET /api/v1/portal/assets/{id}/standalone/check", Content: "/api/v1/portal/assets/{id}/content"},
 	{Pattern: "GET /portal/view/{token}/standalone", Content: "/portal/view/{token}/content", Public: true},
 	{Pattern: "GET /portal/view/{token}/items/{assetId}/standalone", Content: "/portal/view/{token}/items/{assetId}/content", Public: true},
 }
@@ -204,8 +205,11 @@ func (h *Handler) route(rt Route) http.Handler {
 			return
 		}
 		serveDoc := h.serve
-		if strings.Contains(rt.Pattern, "{version}") {
+		switch {
+		case strings.Contains(rt.Pattern, "{version}"):
 			serveDoc = h.serveVersion
+		case strings.HasSuffix(rt.Pattern, "/check"):
+			serveDoc = h.check
 		}
 		serveDoc(w, r, contentPath(rt.Content, r))
 	})
@@ -286,6 +290,57 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, content *url.URL
 // @Router       /portal/assets/{id}/versions/{version}/standalone [get]
 func (h *Handler) serveVersion(w http.ResponseWriter, r *http.Request, content *url.URL) {
 	h.serve(w, r, content)
+}
+
+// Check is what a download of the standalone file would come to.
+type Check struct {
+	// Works is whether the file opens without the platform.
+	Works bool `json:"works" example:"false"`
+	// Error is platform_data, build_failed or not_a_page, empty when it works.
+	Error string `json:"error,omitempty" enums:"platform_data,build_failed,not_a_page" example:"platform_data"`
+	// Reasons are the sentences the portal shows.
+	Reasons []string `json:"reasons"`
+}
+
+// check says what a download would come to, before it is started (#3363).
+//
+// @Summary      Whether an asset works as a downloaded file
+// @Description  Whether the file of GET /portal/assets/{id}/standalone would work without the platform, so that a page can say so before the download. error is platform_data when the asset reads the platform's data while it is open, with the reasons, build_failed when a JSX asset does not build, and not_a_page for a type that is downloaded as it is stored. Files on other hosts are not read.
+// @Tags         Portal
+// @Produce      json
+// @Param        id  path  string  true  "Asset ID"
+// @Success      200  {object}  standalonehttp.Check
+// @Failure      401  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/assets/{id}/standalone/check [get]
+func (h *Handler) check(w http.ResponseWriter, r *http.Request, content *url.URL) {
+	doc, ok := h.readDocument(w, r, content)
+	if !ok {
+		return
+	}
+	_, _, err := standalone.Build(r.Context(), standalone.Input{
+		Document: doc.body, ContentType: doc.contentType, Title: doc.title(),
+		Origin: referenceOrigin(r, h.deps.PublicBaseURL), Own: ownFetcher{routes: h.deps.Routes}, External: externalFetcher{}, Limits: h.deps.Limits,
+	})
+	out := Check{Works: err == nil, Reasons: []string{}}
+	var data *standalone.PlatformDataError
+	var build *standalone.BuildError
+	switch {
+	case err == nil:
+	case errors.As(err, &data):
+		out.Error, out.Reasons = "platform_data", data.Reasons
+	case errors.As(err, &build):
+		out.Error, out.Reasons = "build_failed", build.Messages
+	case errors.Is(err, standalone.ErrUnsupported):
+		out.Error = "not_a_page"
+	default:
+		refuseBuild(w, r, err)
+		return
+	}
+	w.Header().Set(headerContentType, "application/json")
+	_ = wirejson.Encode(w, out)
 }
 
 // Refusal is a 409 or 422 answer's body.

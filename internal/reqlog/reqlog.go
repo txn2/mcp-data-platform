@@ -49,3 +49,9 @@ func Failed(r *http.Request, msg string, err error, attrs ...any) bool {
 	slog.ErrorContext(r.Context(), msg, args...) // #nosec G706 -- every value is sanitized by the caller or here
 	return false
 }
+
+// FailedAt is Failed naming the path that was asked for, for a message several
+// routes share.
+func FailedAt(r *http.Request, msg string, err error) bool {
+	return Failed(r, msg, err, "path", logsan.SanitizeForLog(r.URL.Path))
+}

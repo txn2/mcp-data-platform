@@ -80,6 +80,11 @@ func (d *DataHub) list(ctx context.Context, query, entityType string) ([]string,
 	}
 }
 
+// Check asks for one definition, which takes the rights the import needs.
+func (d *DataHub) Check(ctx context.Context) error {
+	return d.gql.Execute(ctx, liveQuery, map[string]any{"types": []string{"TAG"}, "start": 0, "count": 1}, nil)
+}
+
 // DatasetHeads lists every dataset, removed ones included, saying which are
 // removed.
 func (d *DataHub) DatasetHeads(ctx context.Context) ([]DatasetHead, error) {

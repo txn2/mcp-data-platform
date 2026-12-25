@@ -450,24 +450,20 @@ func TestWriteAspectRefusals(t *testing.T) {
 	}
 }
 
+// define stores a definition as one made before the test.
+func (f *fixture) define(t *testing.T, kind catalog.Kind, name, parent string) string {
+	t.Helper()
+	def, err := f.store.PutDefinition(t.Context(), catalog.DefinitionInput{Kind: kind, Name: name, Parent: parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return def.Reference
+}
+
 func TestDefinitions(t *testing.T) {
 	f := newFixture(t)
-	status, node := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions",
-		map[string]any{"kind": "glossary_node", "name": "Finance"})
-	if status != http.StatusCreated {
-		t.Fatalf("create node: %d %v", status, node)
-	}
-	status, term := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions",
-		map[string]any{"kind": "glossary_term", "name": "Revenue", "parent": node["reference"], "description": " Money in. "})
-	if status != http.StatusCreated {
-		t.Fatalf("create term: %d %v", status, term)
-	}
-	if a, _ := term["aspects"].(map[string]any); a["description"] != "Money in." {
-		t.Fatalf("term created without its description: %v", term)
-	}
-	if status, _ := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions", map[string]any{"kind": "tag", "name": " "}); status != http.StatusBadRequest {
-		t.Fatalf("a blank name answered %d", status)
-	}
+	node := f.define(t, catalog.KindGlossaryNode, "Finance", "")
+	ref := f.define(t, catalog.KindGlossaryTerm, "Revenue", node)
 
 	_, roots := f.do(t, roleReader, http.MethodGet, prefix+"/definitions?roots=true&kind=glossary_node&kind=glossary_term", nil)
 	if results, _ := roots["results"].([]any); len(results) != 1 || headOf(results)["name"] != "Finance" {
@@ -475,7 +471,6 @@ func TestDefinitions(t *testing.T) {
 	}
 
 	// Two columns carry the term, one on a connection the reader does not reach.
-	ref := str(term["reference"])
 	for _, col := range []catalog.Ref{catalog.ColumnRef(f.ds, "amount"), catalog.ColumnRef(f.other, "id")} {
 		if _, err := f.store.WriteAspect(t.Context(), col, catalog.AspectGlossaryTerms, json.RawMessage(`["`+ref+`"]`), "x"); err != nil {
 			t.Fatal(err)
@@ -485,7 +480,7 @@ func TestDefinitions(t *testing.T) {
 	if uses, _ := view["uses"].([]any); len(uses) != 1 || view["uses_withheld"] != float64(1) || isTrue(view["writable"]) {
 		t.Fatalf("term view: %v", view)
 	}
-	_, nodeView := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(str(node["reference"])), nil)
+	_, nodeView := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(node), nil)
 	if children, _ := nodeView["children"].([]any); len(children) != 1 {
 		t.Fatalf("node view: %v", nodeView)
 	}
@@ -499,8 +494,8 @@ func TestDefinitions(t *testing.T) {
 	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q("mcp:domain:none"), nil); status != http.StatusNotFound {
 		t.Fatalf("a missing definition answered %d", status)
 	}
-	_, tag := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions", map[string]any{"kind": "tag", "name": "spare"})
-	if status, _ := f.do(t, roleCurator, http.MethodDelete, prefix+"/definition?ref="+q(str(tag["reference"])), nil); status != http.StatusNoContent {
+	tag := f.define(t, catalog.KindTag, "spare", "")
+	if status, _ := f.do(t, roleCurator, http.MethodDelete, prefix+"/definition?ref="+q(tag), nil); status != http.StatusNoContent {
 		t.Fatalf("deleting an unused tag answered %d", status)
 	}
 }
@@ -522,18 +517,18 @@ func TestDatasetNamesItsDomain(t *testing.T) {
 
 func TestDefinitionReadsReportStoreFailures(t *testing.T) {
 	f := newFixture(t)
-	_, node := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions", map[string]any{"kind": "glossary_node", "name": "Finance"})
-	_, tag := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions", map[string]any{"kind": "tag", "name": "pii"})
+	node := f.define(t, catalog.KindGlossaryNode, "Finance", "")
+	tag := f.define(t, catalog.KindTag, "pii", "")
 
 	f.store.failList = true
 	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definitions", nil); status != http.StatusInternalServerError {
 		t.Errorf("a failed listing answered %d", status)
 	}
-	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(str(node["reference"])), nil); status != http.StatusInternalServerError {
+	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(node), nil); status != http.StatusInternalServerError {
 		t.Errorf("a node whose entries failed to list answered %d", status)
 	}
 	f.store.failList, f.store.failUses = false, true
-	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(str(tag["reference"])), nil); status != http.StatusInternalServerError {
+	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(tag), nil); status != http.StatusInternalServerError {
 		t.Errorf("a tag whose uses failed to read answered %d", status)
 	}
 	if status, _ := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref=nope", nil); status != http.StatusBadRequest {
@@ -592,41 +587,16 @@ func TestWriteAspectRefusesAnEditMadeFromAStaleRead(t *testing.T) {
 	}
 }
 
-// The store keys a definition by kind and slug, and storing a second of the
-// same slug updates the first; a create never does that to an entry someone
-// else filed, so it is refused naming the one that exists.
-func TestCreateDefinitionRefusesAnExistingName(t *testing.T) {
-	f := newFixture(t)
-	status, first := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions",
-		map[string]any{"kind": "glossary_term", "name": "Net Revenue", "description": "Kept."})
-	if status != http.StatusCreated {
-		t.Fatalf("first create: %d %v", status, first)
-	}
-	status, out := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions",
-		map[string]any{"kind": "glossary_term", "name": "net revenue", "description": "Replaced?"})
-	if status != http.StatusConflict || !strings.Contains(str(out["detail"]), str(first["reference"])) {
-		t.Fatalf("a create of an existing name: %d %v", status, out)
-	}
-	_, view := f.do(t, roleReader, http.MethodGet, prefix+"/definition?ref="+q(str(first["reference"])), nil)
-	if a, _ := view["aspects"].(map[string]any); a["description"] != "Kept." {
-		t.Fatalf("the existing term was changed: %v", view)
-	}
-	if status, _ := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions",
-		map[string]any{"kind": "tag", "name": "pii", "parent": "mcp:glossary_node:n"}); status != http.StatusBadRequest {
-		t.Fatalf("a tag with a parent answered %d, want 400", status)
-	}
-}
-
 func TestDefinitionSaysWhenMoreCarryItThanAreListed(t *testing.T) {
 	f := newFixture(t)
-	_, tag := f.do(t, roleCurator, http.MethodPost, prefix+"/definitions", map[string]any{"kind": "tag", "name": "wide"})
+	tag := f.define(t, catalog.KindTag, "wide", "")
 	for i := range usesLimit + 1 {
 		ref := f.store.AddDataset("acme", fmt.Sprintf("hive.wide.t%03d", i))
 		if _, err := f.store.WriteAspect(t.Context(), ref, catalog.AspectTags, json.RawMessage(`["wide"]`), "x"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, view := f.do(t, roleAdmin, http.MethodGet, prefix+"/definition?ref="+q(str(tag["reference"])), nil)
+	_, view := f.do(t, roleAdmin, http.MethodGet, prefix+"/definition?ref="+q(tag), nil)
 	if uses, _ := view["uses"].([]any); len(uses) != usesLimit || !isTrue(view["more_uses"]) {
 		t.Fatalf("%d uses listed, more_uses %v", len(uses), view["more_uses"])
 	}

@@ -80,7 +80,7 @@ const ordersRef = "mcp:dataset:(trino,warehouse,hive.sales.orders)"
 func sourcesResolver() *items {
 	it := resolver()
 	last := time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
-	it.webhooks = summaries{"orders-hook": {Name: "orders-hook", Input: whsource.InputIMAP, Enabled: true, EventsLastDay: 42, LastEventAt: &last}}
+	it.webhooks = summaries{"orders-hook": {Name: "orders-hook", Input: whsource.InputIMAP, Enabled: true, EventsLastDay: 42, LastEventAt: &last, EveryMinutes: 60}}
 	it.handlers = handlerList{
 		{Kind: scripthandler.KindWebhook, Type: scripthandler.KindWebhook, ScriptID: "s1", ScriptName: "file-orders", Target: "orders-hook"},
 		{Kind: scripthandler.KindWatch, Type: scripthandler.KindWatch, ScriptID: "s1", ScriptName: "file-orders", Target: "finance list_invoices"},
@@ -107,6 +107,7 @@ func TestItems_WebhookSourceSummary(t *testing.T) {
 	assert.Equal(t, whsource.HealthHealthy, got.Facts["status"])
 	assert.Equal(t, int64(42), got.Facts["events_last_day"])
 	assert.Equal(t, []string{"file-orders"}, got.Facts["automations"])
+	assert.Equal(t, "one file for each hour, with every message that came in, and the files attached to them", got.Facts["keeps"])
 
 	got, ok = it.one(ctx, project.Actor{Admin: true}, project.KindWebhookSource, "orders-hook")
 	require.True(t, ok)
@@ -117,6 +118,12 @@ func TestItems_WebhookSourceSummary(t *testing.T) {
 
 	assert.Len(t, it.webhookSources(ctx, project.Actor{Admin: true}), 1)
 	assert.Empty(t, it.webhookSources(ctx, member), "nobody but an administrator picks a source to link")
+}
+
+// TestWhatASourceKeepsInWords (#3326).
+func TestWhatASourceKeepsInWords(t *testing.T) {
+	assert.Equal(t, "one file for every 15 minutes, with every event that came in", keeps(&whsource.Summary{Input: whsource.InputHTTP, EveryMinutes: 15}))
+	assert.Equal(t, "one file for each hour, with every form that was sent", keeps(&whsource.Summary{Input: whsource.InputForm, EveryMinutes: 60}))
 }
 
 // A source's files are named only to a reader of the library they are kept in.

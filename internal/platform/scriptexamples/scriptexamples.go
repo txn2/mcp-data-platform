@@ -39,7 +39,7 @@ func (e Example) Fields() map[string]any {
 		f["template"], f["vendor"] = true, e.Vendor
 		f["message"] = "This is a template " + e.Vendor + " publishes, not a stored script, and it cannot be run. " +
 			"Copy it into create under a name of your own (the copy is checked like any script you save and runs as you), " +
-			"or use it from Automations > Templates in the portal."
+			"or start from it in the portal (Automations, New automation, A template)."
 	}
 	return f
 }

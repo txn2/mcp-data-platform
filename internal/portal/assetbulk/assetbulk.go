@@ -19,29 +19,32 @@
 package assetbulk
 
 import (
-	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
-	"sync"
 
-	"golang.org/x/sync/errgroup"
-
+	"github.com/txn2/mcp-data-platform/internal/bulkroute"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/itembulk"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // MaxAssets is the most assets one bulk request acts on.
-const MaxAssets = 500
+const MaxAssets = bulkroute.MaxItems
 
 // ReasonHidden is the reason an asset the caller cannot open, or that does not
 // exist, is skipped for. One sentence for both, whichever is true.
-const ReasonHidden = "not found or no access"
+const ReasonHidden = bulkroute.ReasonHidden
 
 // The actions a bulk request names.
 const (
@@ -52,20 +55,22 @@ const (
 	ActionClearStatus     = "clear_status"
 	ActionShare           = "share"
 	ActionDelete          = "delete"
+	ActionAddToProject    = "add_to_project"
 )
 
 // Path is the bulk route.
 const Path = "/api/v1/portal/assets/bulk"
 
-// workers bounds how many assets one request acts on at once.
-const workers = 8
+// The routes of one asset and one collection.
+const (
+	assetsPath      = "/api/v1/portal/assets/"
+	collectionsPath = "/api/v1/portal/collections/"
+)
+
+const kindAsset = "asset"
 
 // maxBody bounds a bulk request body: 500 ids and the action's arguments.
 const maxBody = 256 << 10
-
-// maxAnswer bounds what is read of one in-process answer: only a refusal's
-// sentence is used.
-const maxAnswer = 16 << 10
 
 // Refusals the route answers with.
 const (
@@ -77,10 +82,10 @@ const (
 // Request is a bulk action.
 type Request struct {
 	// Action is add_tags, remove_tags, add_to_collection, set_status,
-	// clear_status, share or delete.
-	Action string `json:"action" example:"add_tags"`
+	// clear_status, share, add_to_project or delete.
+	Action string `json:"action" example:"add_tags" validate:"required"`
 	// AssetIDs are the assets to act on, at most 500.
-	AssetIDs []string `json:"asset_ids"`
+	AssetIDs []string `json:"asset_ids" validate:"required"`
 	// Tags are added or removed (add_tags, remove_tags).
 	Tags []string `json:"tags,omitempty" example:"finance"`
 	// CollectionID and SectionID name where add_to_collection files the
@@ -90,18 +95,19 @@ type Request struct {
 	// Status and Note are what set_status sets.
 	Status string `json:"status,omitempty" example:"deprecated"`
 	Note   string `json:"note,omitempty"`
+	// ReplacedBy is the id of the asset set_status deprecated names to use
+	// instead (#3356).
+	ReplacedBy string `json:"replaced_by,omitempty"`
 	// Share is who share shares with. A bulk share sends no email.
 	Share *ShareSpec `json:"share,omitempty"`
+	// Shares are several recipients, at most 50, in place of share (#3354).
+	Shares []ShareSpec `json:"shares,omitempty"`
+	// ProjectIDs are where add_to_project puts the assets, at most 50.
+	ProjectIDs []string `json:"project_ids,omitempty"`
 }
 
 // ShareSpec names one recipient: a person by address or id, or a persona.
-type ShareSpec struct {
-	SharedWithEmail   string `json:"shared_with_email,omitempty" example:"colleague@example.com"`
-	SharedWithUserID  string `json:"shared_with_user_id,omitempty"`
-	SharedWithPersona string `json:"shared_with_persona,omitempty" example:"finance"`
-	// Permission is viewer (the default) or editor.
-	Permission string `json:"permission,omitempty" example:"viewer"`
-}
+type ShareSpec = itembulk.ShareSpec
 
 // Skipped is one asset the action was not applied to, and why.
 type Skipped struct {
@@ -115,33 +121,53 @@ type Result struct {
 	Requested int       `json:"requested"`
 	Applied   []string  `json:"applied"`
 	Skipped   []Skipped `json:"skipped"`
+	// Undo takes the action back within ten minutes, through POST
+	// /portal/undo/{id}. A delete has none: Trash gives the assets back.
+	Undo *undo.Ticket `json:"undo,omitempty"`
+}
+
+// Config is what the bulk route works with.
+type Config struct {
+	Assets portaldomain.AssetStore
+	DB     *sql.DB
+	// Steps keeps how an action is taken back.
+	Steps *undo.Steps
+	// Projects serves the routes of projects to the same callers.
+	Projects http.Handler
 }
 
 // API serves the bulk route.
 type API struct {
+	cfg    Config
 	routes http.Handler
-	assets portaldomain.AssetStore
 	access *access.Checker
+	// undo gives assets their tags and status back, and added takes back what
+	// was added to them.
+	undo, added bulkroute.Undoer
 }
 
 // Mount returns the hook pkg/portal registers the bulk route through. The
 // route acts on each asset through the mux it is registered on.
-func Mount(assets portaldomain.AssetStore) func(*http.ServeMux, *access.Checker) {
+func Mount(cfg Config) func(*http.ServeMux, *access.Checker) {
 	return func(mux *http.ServeMux, checker *access.Checker) {
-		mux.HandleFunc("POST "+Path, New(mux, assets, checker).bulk)
+		mux.HandleFunc("POST "+Path, New(mux, cfg, checker).bulk)
 	}
 }
 
 // New builds the API over routes, the handler single-asset requests are
 // served by.
-func New(routes http.Handler, assets portaldomain.AssetStore, checker *access.Checker) *API {
-	return &API{routes: routes, assets: assets, access: checker}
+func New(routes http.Handler, cfg Config, checker *access.Checker) *API {
+	a := &API{cfg: cfg, access: checker, routes: itembulk.Routes(routes, cfg.Projects)}
+	a.undo = bulkroute.Undoer{Steps: cfg.Steps, DB: cfg.DB, Kind: "bulk.asset", Path: Path, Routes: a.routes, Now: a.now}
+	a.undo.Register()
+	a.added = itembulk.Added(kindAsset, Path, cfg.Steps, cfg.DB, a.routes)
+	return a
 }
 
 // bulk handles POST /api/v1/portal/assets/bulk.
 //
 // @Summary      Act on several assets at once
-// @Description  Applies one action to up to 500 assets in one request (#2507): add_tags or remove_tags (tags), add_to_collection (collection_id, optional section_id), set_status (status, optional note) or clear_status, share with one person or persona (share; a bulk share sends no email), or delete (to the trash). Each asset is acted on through its own single-asset route with the caller's identity, so each is authorized by that route's rule, and nothing changes on an asset the caller may not act on. applied lists the assets acted on; skipped lists the rest with the reason, which is "not found or no access" for an asset that does not exist or the caller cannot open, and the single route's refusal otherwise.
+// @Description  Applies one action to up to 500 assets in one request (#2507): add_tags or remove_tags (tags), add_to_collection (collection_id, optional section_id), set_status (status, optional note and replaced_by) or clear_status, share with one person or persona (share) or several (shares; a bulk share sends no email), add_to_project (project_ids), or delete (to the trash). Each asset is acted on through its own single-asset route with the caller's identity, so each is authorized by that route's rule, and nothing changes on an asset the caller may not act on. applied lists the assets acted on; skipped lists the rest with the reason, which is "not found or no access" for an asset that does not exist or the caller cannot open, and the single route's refusal otherwise. undo.id takes every action but a delete back for ten minutes (#3354).
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -168,24 +194,12 @@ func (a *API) bulk(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, a.Apply(r.Context(), user, req))
+	httpjson.WriteJSON(w, http.StatusOK, a.Apply(r, user, req))
 }
 
 // Distinct trims the ids and drops blanks and repeats, keeping the first
 // occurrence's order.
-func Distinct(ids []string) []string {
-	out := make([]string, 0, len(ids))
-	seen := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
-}
+func Distinct(ids []string) []string { return itembulk.Distinct(ids) }
 
 // Validate checks the request names a known action, its arguments and between
 // one and MaxAssets assets.
@@ -198,7 +212,7 @@ func (req Request) Validate() error {
 	}
 	check, ok := argChecks[req.Action]
 	if !ok {
-		return fmt.Errorf("unknown action %q: use add_tags, remove_tags, add_to_collection, set_status, clear_status, share or delete", req.Action)
+		return fmt.Errorf("unknown action %q: use add_tags, remove_tags, add_to_collection, set_status, clear_status, share, add_to_project or delete", req.Action)
 	}
 	return check(req)
 }
@@ -210,6 +224,7 @@ var argChecks = map[string]func(Request) error{
 	ActionAddToCollection: needArg(func(r Request) string { return r.CollectionID }, "add_to_collection needs collection_id"),
 	ActionSetStatus:       needArg(func(r Request) string { return r.Status }, "set_status needs status"),
 	ActionShare:           needRecipient,
+	ActionAddToProject:    func(r Request) error { return itembulk.CheckProjects(r.ProjectIDs) },
 	ActionClearStatus:     func(Request) error { return nil },
 	ActionDelete:          func(Request) error { return nil },
 }
@@ -230,102 +245,104 @@ func needArg(field func(Request) string, msg string) func(Request) error {
 	}
 }
 
-func needRecipient(r Request) error {
-	if r.Share == nil || r.Share.recipients() != 1 {
-		return errors.New("share needs exactly one of share.shared_with_email, shared_with_user_id or shared_with_persona")
+func needRecipient(r Request) error { return itembulk.CheckShares(r.recipients()) }
+
+// recipients are who share shares with.
+func (req Request) recipients() []ShareSpec {
+	if req.Share == nil {
+		return req.Shares
 	}
-	return nil
+	return append([]ShareSpec{*req.Share}, req.Shares...)
 }
 
-func (s *ShareSpec) recipients() int {
-	n := 0
-	for _, v := range []string{s.SharedWithEmail, s.SharedWithUserID, s.SharedWithPersona} {
-		if strings.TrimSpace(v) != "" {
-			n++
-		}
-	}
-	return n
-}
-
-// Apply acts on every asset the request names and reports each one.
-func (a *API) Apply(ctx context.Context, user *access.User, req Request) Result {
+// Apply acts as user on every asset the request names and reports each one.
+func (a *API) Apply(r *http.Request, user *access.User, req Request) Result {
 	// Every single-asset route reads the caller from the context it is served
 	// with: this is the identity each item is authorized as.
-	ctx = access.ContextWithUser(ctx, user)
-	reasons := make([]string, len(req.AssetIDs))
-	var g errgroup.Group
-	g.SetLimit(workers)
-	var mu sync.Mutex
-	for i, id := range req.AssetIDs {
-		g.Go(func() error {
-			reason := a.applyOne(ctx, user, req, id)
-			mu.Lock()
-			reasons[i] = reason
-			mu.Unlock()
-			return nil
-		})
+	r = r.WithContext(access.ContextWithUser(r.Context(), user))
+	ctx := r.Context()
+	was, err := a.read(ctx, req)
+	if err != nil {
+		slog.WarnContext(ctx, "a bulk action cannot be undone", "error", logsan.SanitizeForLog(err.Error()))
 	}
-	_ = g.Wait() // every item reports its own outcome; none returns an error
+	reasons, backs := itembulk.Run(r, a.routes, req.AssetIDs,
+		func(id string) []bulkroute.Call { return req.calls(id, was) },
+		func(id string, done bulkroute.Call, answer []byte) []bulkroute.Call {
+			return was.back(req, id, done, answer)
+		})
 	out := Result{Action: req.Action, Requested: len(req.AssetIDs), Applied: []string{}, Skipped: []Skipped{}}
 	for i, id := range req.AssetIDs {
 		if reasons[i] == "" {
 			out.Applied = append(out.Applied, id)
 			continue
 		}
-		out.Skipped = append(out.Skipped, Skipped{AssetID: id, Reason: reasons[i]})
+		out.Skipped = append(out.Skipped, Skipped{AssetID: id, Reason: a.reason(ctx, user, id, reasons[i])})
+	}
+	if err == nil {
+		out.Undo = a.undoerOf(req.Action).Keep(ctx, user.Email, backs)
 	}
 	return out
 }
 
-// call is one in-process request to a single-asset route.
-type call struct {
-	method, path string
-	body         any
+func (a *API) undoerOf(action string) bulkroute.Undoer {
+	switch action {
+	case ActionShare, ActionAddToCollection, ActionAddToProject:
+		return a.added
+	default:
+		return a.undo
+	}
 }
 
-// applyOne acts on one asset, returning "" when it was applied and the reason
-// it was skipped otherwise.
-func (a *API) applyOne(ctx context.Context, user *access.User, req Request, id string) string {
-	c, ok := a.callFor(ctx, req, id)
-	if !ok {
-		return ReasonHidden
-	}
-	status, answer := a.serve(ctx, c)
-	if status >= http.StatusOK && status < http.StatusMultipleChoices {
-		return ""
-	}
-	return a.reason(ctx, user, id, status, answer)
-}
-
-// callFor is the single-asset request that applies req to one asset. A tag
-// change needs the asset's current tags; an asset that cannot be read reports
-// false, and is skipped as hidden without any route being asked.
-func (a *API) callFor(ctx context.Context, req Request, id string) (call, bool) {
-	assetPath := "/api/v1/portal/assets/" + id
+// calls are the single-asset requests that apply req to one asset: one for
+// each recipient and each project, one otherwise, and none for
+// an asset whose tags change and that is not there.
+func (req Request) calls(id string, was *earlier) []bulkroute.Call {
+	assetPath := assetsPath + url.PathEscape(id)
 	switch req.Action {
 	case ActionAddTags, ActionRemoveTags:
-		asset, err := a.assets.Get(ctx, id)
-		if err != nil || asset == nil {
-			return call{}, false
+		tags, found := was.tags[id]
+		if !found {
+			return nil
 		}
-		return call{http.MethodPut, assetPath, map[string]any{"tags": Retagged(asset.Tags, req.Tags, req.Action == ActionAddTags)}}, true
+		return []bulkroute.Call{{
+			Method: http.MethodPut, Path: assetPath,
+			Body: map[string]any{"tags": Retagged(tags, req.Tags, req.Action == ActionAddTags)},
+		}}
 	case ActionAddToCollection:
-		return call{
-			http.MethodPost, "/api/v1/portal/collections/" + req.CollectionID + "/items",
-			map[string]string{"asset_id": id, "section_id": req.SectionID},
-		}, true
+		return []bulkroute.Call{{
+			Method: http.MethodPost, Path: collectionsPath + url.PathEscape(req.CollectionID) + "/items",
+			Body: map[string]string{"asset_id": id, "section_id": req.SectionID},
+		}}
+	case ActionAddToProject:
+		return itembulk.Link(kindAsset, id, req.ProjectIDs)
 	case ActionSetStatus:
-		return call{http.MethodPut, assetPath + "/status", map[string]string{"status": req.Status, "note": req.Note}}, true
+		return []bulkroute.Call{{Method: http.MethodPut, Path: assetPath + "/status", Body: statusOf(req.Status, req.Note, req.ReplacedBy)}}
 	case ActionClearStatus:
-		return call{http.MethodDelete, assetPath + "/status", nil}, true
+		return []bulkroute.Call{{Method: http.MethodDelete, Path: assetPath + "/status"}}
 	case ActionShare:
-		return call{http.MethodPost, assetPath + "/shares", map[string]any{
-			"shared_with_email": req.Share.SharedWithEmail, "shared_with_user_id": req.Share.SharedWithUserID,
-			"shared_with_persona": req.Share.SharedWithPersona, "permission": req.Share.Permission, "notify": false,
-		}}, true
+		return itembulk.Share(assetPath, req.recipients())
 	default: // ActionDelete; Validate admits nothing else
-		return call{http.MethodDelete, assetPath, nil}, true
+		return []bulkroute.Call{{Method: http.MethodDelete, Path: assetPath}}
 	}
+}
+
+// reason is why a refused asset was skipped: ReasonHidden unless the caller
+// can open the asset, the route's own refusal when they can.
+func (a *API) reason(ctx context.Context, user *access.User, id, refusal string) string {
+	if refusal == bulkroute.ReasonHidden || !a.canOpen(ctx, user, id) {
+		return ReasonHidden
+	}
+	return refusal
+}
+
+// canOpen reports whether the caller can open a live asset: the rule every
+// portal read applies.
+func (a *API) canOpen(ctx context.Context, user *access.User, id string) bool {
+	asset, err := a.cfg.Assets.Get(ctx, id)
+	if err != nil || asset == nil || asset.DeletedAt != nil {
+		return false
+	}
+	return a.access.CanManageAsset(asset, user) || a.access.CanViewAsset(ctx, id, asset, user)
 }
 
 // Retagged is current with tags added or removed. Tags compare without case:
@@ -352,82 +369,4 @@ func Retagged(current, tags []string, add bool) []string {
 		}
 	}
 	return out
-}
-
-// serve answers one single-asset request in process, with the caller's
-// identity carried on ctx.
-func (a *API) serve(ctx context.Context, c call) (status int, answer []byte) {
-	var sent bytes.Buffer
-	if c.body != nil {
-		if err := json.NewEncoder(&sent).Encode(c.body); err != nil {
-			return http.StatusInternalServerError, nil
-		}
-	}
-	r, err := http.NewRequestWithContext(ctx, c.method, c.path, &sent)
-	if err != nil {
-		return http.StatusInternalServerError, nil
-	}
-	r.Header.Set("Content-Type", "application/json")
-	rec := &recorder{header: http.Header{}}
-	a.routes.ServeHTTP(rec, r)
-	return rec.statusCode(), rec.body.Bytes()
-}
-
-// reason is why a refused asset was skipped: ReasonHidden unless the caller
-// can open the asset, the route's own refusal when they can.
-func (a *API) reason(ctx context.Context, user *access.User, id string, status int, answer []byte) string {
-	if status == http.StatusNotFound || status == http.StatusGone || !a.canOpen(ctx, user, id) {
-		return ReasonHidden
-	}
-	var p httpjson.ProblemDetail
-	if json.Unmarshal(answer, &p) == nil && strings.TrimSpace(p.Detail) != "" {
-		return p.Detail
-	}
-	return strings.ToLower(http.StatusText(status))
-}
-
-// canOpen reports whether the caller can open a live asset: the rule every
-// portal read applies.
-func (a *API) canOpen(ctx context.Context, user *access.User, id string) bool {
-	asset, err := a.assets.Get(ctx, id)
-	if err != nil || asset == nil || asset.DeletedAt != nil {
-		return false
-	}
-	return a.access.CanViewAsset(ctx, id, asset, user)
-}
-
-// recorder captures one in-process answer: its status and the start of its
-// body.
-type recorder struct {
-	header http.Header
-	status int
-	body   bytes.Buffer
-}
-
-// Header implements http.ResponseWriter.
-func (r *recorder) Header() http.Header { return r.header }
-
-// WriteHeader implements http.ResponseWriter: the first status written wins.
-func (r *recorder) WriteHeader(status int) {
-	if r.status == 0 {
-		r.status = status
-	}
-}
-
-// Write implements http.ResponseWriter, keeping at most maxAnswer bytes.
-func (r *recorder) Write(p []byte) (int, error) {
-	if r.status == 0 {
-		r.status = http.StatusOK
-	}
-	if room := maxAnswer - r.body.Len(); room > 0 {
-		_, _ = r.body.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (r *recorder) statusCode() int {
-	if r.status == 0 {
-		return http.StatusOK
-	}
-	return r.status
 }

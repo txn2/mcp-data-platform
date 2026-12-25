@@ -73,9 +73,9 @@ type Config struct {
 	// draft run resolves platform.export names against exactly as a platform
 	// run does.
 	Destinations []script.Destination
-	// Toolkits is the live toolkit registry a save checks declared answers,
-	// passthrough connections and handlers against.
-	Toolkits livewrite.ToolkitLister
+	// Toolkits is the live toolkit registry a save checks its source against.
+	Toolkits  livewrite.ToolkitLister
+	CallNames func(string) (string, bool) // connid.CallNamesOver
 	// Classifier is what a draft's write barrier decides with
 	// (livewrite.Classifier); no draft runs without one.
 	Classifier *toolwrite.Classifier
@@ -243,7 +243,7 @@ func New(cfg Config) *Handle {
 	if h.endpoints != nil {
 		commands = h.endpoints.Commands
 	}
-	if h.handlers = scripthandler.New(cfg.DB, commands, h.store, cfg.Toolkits); h.handlers != nil {
+	if h.handlers = scripthandler.New(cfg.DB, commands, h.store, cfg.CallNames); h.handlers != nil {
 		h.gate.Handlers = h.handlers.Check
 		h.gate.HandlersSaved = h.handlers.VersionSaved
 		if h.endpoints != nil && h.endpoints.Approvals != nil {

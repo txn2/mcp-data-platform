@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
@@ -280,6 +282,16 @@ func TestKnowledgePage_UpdateNotFound(t *testing.T) {
 	}
 }
 
+// Somebody who saves a page that was saved since they opened it is told by whom
+// and when, and not that it failed (#3337).
+func TestKnowledgePage_UpdateSavedSince(t *testing.T) {
+	store := &mockKnowledgePageStore{updateErr: &basedon.StaleError{By: "ben@example.com"}}
+	rec := doKP(newKnowledgePageHandler(store, kpAdmin), "PUT", "/api/v1/portal/knowledge-pages/kp1", `{"title":"B"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"changed_by":"ben@example.com"`) {
+		t.Errorf("a stale save = %d %s, want 409 with who saved", rec.Code, rec.Body)
+	}
+}
+
 // A create aimed at a built-in page's slug must not be told to "update it
 // instead" — that update 403s — so the 409 names the way forward (#1390).
 func TestKnowledgePage_CreateOnBuiltinSlugNamesTheWayForward(t *testing.T) {
@@ -472,6 +484,53 @@ func TestKnowledgePage_CreateBlocksNearDuplicate(t *testing.T) {
 	}
 	if store.inserted != nil {
 		t.Error("blocked create must not write a page")
+	}
+}
+
+// The refusal of a page that is there already says enough about the other one
+// to choose, and nothing about one that the caller may not open.
+func TestKnowledgePage_TheRefusalSaysWhoChangedTheOther(t *testing.T) {
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	other := knowledgepage.Page{ID: "kp_existing", Slug: "returns", Title: "Returns", UpdatedBy: "dana@example.com", UpdatedAt: at}
+	shipped := knowledgepage.Page{ID: "kp_shipped", Title: "Returns", UpdatedBy: "platform", Builtin: true}
+	store := &mockKnowledgePageStore{page: &other, scored: []knowledgepage.ScoredPage{{Page: other, Score: 0.93}, {Page: shipped, Score: 0.9}}}
+	h := newGuardedKnowledgePageHandler(store, kpAdmin, 0.82)
+
+	var similar knowledgePageDuplicateResponse
+	rec := doKP(h, "POST", "/api/v1/portal/knowledge-pages", `{"title":"Returns","body":"How."}`)
+	if err := json.Unmarshal(rec.Body.Bytes(), &similar); err != nil || rec.Code != http.StatusConflict || len(similar.Candidates) != 2 {
+		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+	}
+	if c := similar.Candidates[0]; c.UpdatedBy != "dana@example.com" || !c.UpdatedAt.Equal(at) || !c.CanOpen || !c.CanChange {
+		t.Errorf("a page of a person: %+v", c)
+	}
+	if c := similar.Candidates[1]; c.UpdatedBy != "" || !c.CanOpen || c.CanChange {
+		t.Errorf("a page that comes with the platform: %+v", c)
+	}
+
+	const taken = `{"title":"Returns","slug":"returns","body":"How.","force_new":true}`
+	var exists knowledgePageExists
+	rec = doKP(h, "POST", "/api/v1/portal/knowledge-pages", taken)
+	if err := json.Unmarshal(rec.Body.Bytes(), &exists); err != nil || rec.Code != http.StatusConflict || exists.Type != problemPageExists {
+		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+	}
+	if exists.Page == nil || exists.Page.ID != "kp_existing" || exists.Page.UpdatedBy != "dana@example.com" {
+		t.Errorf("the other page: %+v", exists.Page)
+	}
+
+	hidden := &mockKnowledgePageStore{insertErr: fmt.Errorf("inserting knowledge page: %w", knowledgepage.ErrSlugTaken)}
+	h = newGuardedKnowledgePageHandler(hidden, kpAdmin, 0)
+	exists = knowledgePageExists{}
+	rec = doKP(h, "POST", "/api/v1/portal/knowledge-pages", taken)
+	if err := json.Unmarshal(rec.Body.Bytes(), &exists); err != nil || rec.Code != http.StatusConflict {
+		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+	}
+	if exists.Page != nil || exists.Detail != `the slug "returns" is taken; choose another one` {
+		t.Errorf("it says more than that the slug is taken: %s", rec.Body.String())
+	}
+	hidden.updateErr = knowledgepage.ErrSlugTaken
+	if rec = doKP(h, "PUT", "/api/v1/portal/knowledge-pages/kp_mine", taken); rec.Code != http.StatusConflict {
+		t.Errorf("a change to a slug that is taken = %d", rec.Code)
 	}
 }
 

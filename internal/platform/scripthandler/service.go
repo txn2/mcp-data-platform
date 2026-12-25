@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/automation/handlerfacts"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -22,8 +23,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
-	"github.com/txn2/mcp-data-platform/pkg/connid"
-	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -132,15 +131,9 @@ type Service struct {
 	// whose parameters the schedule's arguments must fit and an event gives
 	// no value; nil leaves them unchecked.
 	Saved schedulefire.Versions
-}
-
-// CallNamesOver is the CallNames of the live toolkits kits holds: the
-// resolver every construction of the service sets (#2649).
-func CallNamesOver(kits interface{ All() []registry.Toolkit }) func(name string) (string, bool) {
-	if kits == nil {
-		return nil
-	}
-	return func(name string) (string, bool) { return connid.NewResolver(kits.All(), nil).CallName(name) }
+	// Facts reads what each handler did, and checks the version a change of
+	// one began from (#3409); nil reads and checks nothing.
+	Facts *handlerfacts.Reader
 }
 
 // CallName is the name the calls of the connection name names carry, the one
@@ -155,18 +148,17 @@ func (s *Service) CallName(name string) string {
 }
 
 // New is the service over the platform's database, nil without one: there
-// is nowhere to keep a handler. kits is the live toolkit registry a
-// tool-call handler's connection name is resolved against (#2649); nil takes
-// every name as its calls' own.
-func New(db *sql.DB, endpoints *epcmd.Handler, scripts Scripts, kits interface{ All() []registry.Toolkit }) *Service {
+// is nowhere to keep a handler. callNames is what CallNames says, of the live
+// toolkits (connid.CallNamesOver).
+func New(db *sql.DB, endpoints *epcmd.Handler, scripts Scripts, callNames func(name string) (string, bool)) *Service {
 	if db == nil {
 		return nil
 	}
 	s := &Service{
 		View: View{DB: db}, Scripts: scripts, Endpoints: endpoints,
 		Schedules: scriptstore.New(db), Webhooks: scriptevents.NewStore(db), Data: scriptevents.NewStore(db), Now: time.Now,
-		Calls: callhandler.NewStore(db), CallNames: CallNamesOver(kits),
-		Environments: appstore.New(db), Saved: scriptstore.New(db),
+		Calls: callhandler.NewStore(db), CallNames: callNames,
+		Environments: appstore.New(db), Saved: scriptstore.New(db), Facts: &handlerfacts.Reader{DB: db},
 	}
 	if rule := sourcerule.NewRule(db, scripts.GetByID); rule != nil {
 		s.Sources, s.SourceList = rule, whsource.NewStore(db, nil)
@@ -189,6 +181,9 @@ type SetRequest struct {
 	Cron     string
 	Timezone string
 	Args     map[string]any
+	// EndsOn is the last day a schedule fires, empty for no end: nil keeps a
+	// handler's (#3410).
+	EndsOn *string
 	// EventSource is a webhook handler's.
 	EventSource string
 	// File is the file a data event handler watches, by its reference or a
@@ -201,10 +196,18 @@ type SetRequest struct {
 	// new one runs in the last.
 	Environment string
 	// Call is a tool-call handler's match and settings (Args are its
-	// script's parameters); Approve approves the script's latest version
-	// for handlers as the administrator setting it.
+	// script's parameters); Approve approves Version of the script for
+	// handlers as the administrator setting it.
 	Call    callhandler.Patch
 	Approve bool
+	// Version is the one whose code was read, for Approve and for a form an
+	// administrator opens to callers with no session: another latest one is a
+	// basedon.NewerError. Both need it, a form only when none is approved.
+	Version int
+	// Unapproved sets an endpoint that opens a form no version of which is
+	// approved, and leaves the approval to be asked for: an application's
+	// import (#3584). The form answers nobody without a session until then.
+	Unapproved bool
 }
 
 // mayAct refuses a caller who is neither the script's owner nor an
@@ -617,6 +620,20 @@ func (s *Service) RunVersion(ctx context.Context, sc *script.Script) (int, error
 		return sc.RunVersion(), nil
 	}
 	return appenv.RunVersionIn(ctx, s.Environments, sc, "")
+}
+
+// ServedVersion is the version an address of sc serves: the one its
+// application's last environment runs or, while no release there holds sc, the
+// one sc itself names, so an address can be set before the first promotion.
+func (s *Service) ServedVersion(ctx context.Context, sc *script.Script) (int, error) {
+	version, err := s.RunVersion(ctx, sc)
+	if err != nil && !errors.Is(err, appenv.ErrRead) {
+		version, err = sc.RunVersion(), nil
+	}
+	if err != nil {
+		return 0, storeErr(err)
+	}
+	return version, nil
 }
 
 // environmentLister lists the environments of the application holding a

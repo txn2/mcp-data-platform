@@ -93,3 +93,16 @@ func TestFailed_ANilErrorIsLoggedEmpty(t *testing.T) {
 		t.Errorf("record = %v", rec)
 	}
 }
+
+func TestFailedAt_ThePathIsNamedAndSanitizedForTheLog(t *testing.T) {
+	buf := captureLog(t)
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x%0AFORGED", http.NoBody)
+	if gone := FailedAt(r, "a list could not be read", errors.New("boom")); gone {
+		t.Error("the caller is still waiting")
+	}
+	rec := record(t, buf)
+	got, _ := rec["path"].(string)
+	if bytes.ContainsAny([]byte(got), "\n\r") || !bytes.HasPrefix([]byte(got), []byte("/x")) || rec["error"] != "boom" {
+		t.Errorf("record = %v; want the path on one line and the error", rec)
+	}
+}

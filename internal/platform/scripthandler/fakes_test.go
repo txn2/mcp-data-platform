@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
@@ -588,6 +589,10 @@ type versions struct {
 func (v *versions) Source(_ context.Context, sc *script.Script, version int) (string, bool) {
 	src, ok := v.sources[sc.ID][version]
 	return src, ok
+}
+
+func (*versions) Looked(_ context.Context, sc *script.Script, version int) error {
+	return basedon.Current(version, basedon.NewerError{Of: sc.Name, Current: sc.Version})
 }
 
 func (v *versions) ApproveFor(_ context.Context, c Caller, sc *script.Script, version int) error {

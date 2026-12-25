@@ -66,6 +66,9 @@ func TestPromptStateMachine(t *testing.T) {
 		{prompt.StatusApproved, prompt.StatusDeprecated},
 		{prompt.StatusApproved, prompt.StatusSuperseded},
 		{prompt.StatusDeprecated, prompt.StatusSuperseded},
+		// Out of use is a decision that can be taken back (#3451).
+		{prompt.StatusDeprecated, prompt.StatusApproved},
+		{prompt.StatusSuperseded, prompt.StatusApproved},
 	} {
 		assert.NoError(t, prompt.ValidateStatusTransition(e[0], e[1]), "%s->%s should be allowed", e[0], e[1])
 	}
@@ -73,7 +76,7 @@ func TestPromptStateMachine(t *testing.T) {
 	for _, e := range [][2]string{
 		{prompt.StatusDraft, prompt.StatusDeprecated},
 		{prompt.StatusApproved, prompt.StatusDraft},
-		{prompt.StatusSuperseded, prompt.StatusApproved},
+		{prompt.StatusSuperseded, prompt.StatusDraft},
 	} {
 		assert.Error(t, prompt.ValidateStatusTransition(e[0], e[1]), "%s->%s should be rejected", e[0], e[1])
 	}

@@ -54,8 +54,8 @@ type Config struct {
 	Encryptor smtp.StringEncryptor
 	// Branding is the deployment identity emails render with.
 	Branding notifyrender.Branding
-	// DigestHourUTC is the UTC hour daily digests are scheduled for.
-	DigestHourUTC int
+	// Daily is when daily digests are scheduled for.
+	Daily notification.DailyAt
 	// InboxRetention is how long a notification addressed to a person is
 	// kept in their Inbox (#2906). Zero is 90 days.
 	InboxRetention time.Duration
@@ -88,7 +88,7 @@ type listenerControl interface {
 // Handle owns the running substrate.
 type Handle struct {
 	settings smtp.SettingsStore
-	prefs    notification.PrefsStore
+	prefs    *notifyprefs.PostgresStore
 	queue    notification.QueueStore
 	// history is the same PostgreSQL queue store narrowed to its read
 	// contract, held separately so the accessor cannot hand a caller the
@@ -130,6 +130,7 @@ func New(cfg Config) (*Handle, error) {
 	if err != nil {
 		return nil, fmt.Errorf("building notification renderer: %w", err)
 	}
+	renderer.SetDirectory(directory(cfg.DB))
 	if cfg.UnsubscribeURL != nil {
 		renderer.SetUnsubscribeURLFn(cfg.UnsubscribeURL)
 	}
@@ -151,7 +152,7 @@ func New(cfg Config) (*Handle, error) {
 	if cfg.ChannelUpstream != nil {
 		h.channelSenders = notifypost.NewSenders(cfg.ChannelUpstream, cfg.Branding.Name)
 	}
-	h.enqueuer = notification.NewEnqueuer(h.prefs, h.queue, cfg.DigestHourUTC)
+	h.enqueuer = notification.NewEnqueuer(h.prefs, h.queue, cfg.Daily)
 	h.worker = notifyworker.New(notifyworker.Config{
 		Queue:          h.queue,
 		InboxRetention: cfg.InboxRetention,
@@ -162,6 +163,7 @@ func New(cfg Config) (*Handle, error) {
 		ChannelSenders: h.channelSenders,
 		Attachments:    cfg.Attachments,
 		Address:        mailbox(cfg.DB),
+		KeepAddress:    queue.KeepAddress,
 		PurgeEvery:     PurgeInterval(os.Getenv(EnvPurgeInterval)),
 	})
 	if cfg.DSN != "" {
@@ -284,13 +286,22 @@ func PurgeInterval(raw string) time.Duration {
 	return d
 }
 
+// Choices is the same store as Prefs, as the page behind an email's
+// unsubscribe link changes it (#3533). It is nil without a database.
+func (h *Handle) Choices() *notifyprefs.PostgresStore {
+	if h == nil {
+		return nil
+	}
+	return h.prefs
+}
+
 // SendGuestLink delivers a one-time view link email directly through the
 // sender (#1001). The send is transactional: the recipient requested it from
 // a share landing page, so it bypasses the queue (no digest deferral) and
 // the preference gate (an opted-out recipient still gets the link they asked
 // for). It uses the same stored SMTP settings and deliverability gate as
 // every other send.
-func (h *Handle) SendGuestLink(ctx context.Context, to, link string) error {
+func (h *Handle) SendGuestLink(ctx context.Context, link notifyrender.GuestLink) error {
 	if h == nil {
 		return errors.New("notifications unavailable: no database configured")
 	}
@@ -298,12 +309,12 @@ func (h *Handle) SendGuestLink(ctx context.Context, to, link string) error {
 	if err != nil {
 		return err
 	}
-	email, err := h.renderer.RenderGuestLink(to, link)
+	email, err := h.renderer.RenderGuestLink(link)
 	if err != nil {
 		return fmt.Errorf("rendering guest link email: %w", err)
 	}
 	if err := h.sender.Send(ctx, *settings, *email); err != nil {
-		slog.ErrorContext(ctx, "notification: guest link send failed", logKeyError, err)
+		slog.ErrorContext(ctx, "notification: guest link send failed", logKeyError, notifysend.LogText(err))
 		return err
 	}
 	return nil
@@ -328,10 +339,9 @@ func (h *Handle) smtpSettings(ctx context.Context) (*smtp.Settings, error) {
 // SendTest delivers a test email to the given recipient using the currently
 // stored SMTP settings, so an admin can verify the configuration end to end.
 //
-// The admin API answers a failed test with fixed text that does not vary with
-// the failure mode (#1072), so this log is the only place the underlying error
-// survives. Every failure below is therefore recorded, with the host and port
-// that produced it.
+// The admin API answers a failed test with the kind of failure (#3504), so this
+// log is the only place what the mail server said survives. Every failure below
+// is therefore recorded, with the host and port that produced it.
 func (h *Handle) SendTest(ctx context.Context, to string) error {
 	if h == nil {
 		return errors.New("notifications unavailable: no database configured")
@@ -354,7 +364,7 @@ func (h *Handle) SendTest(ctx context.Context, to string) error {
 			"recipient", to,
 			"smtp_host", logsan.SanitizeForLog(settings.Host),
 			"smtp_port", settings.Port,
-			logKeyError, err)
+			logKeyError, notifysend.LogText(err))
 		return err
 	}
 	return nil

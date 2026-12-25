@@ -23,7 +23,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"net/url"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // Link lifetimes and issue caps. The one-time link is deliberately short-lived
@@ -36,8 +39,9 @@ const (
 	LinkTTL = 15 * time.Minute
 	// GuestSessionTTL caps the signed lifetime of a guest session cookie.
 	GuestSessionTTL = 12 * time.Hour
-	// maxLinksPerWindow is the per-share issue cap inside linkCapWindow, so
-	// the request endpoint cannot be used to mailbomb the recipient.
+	// maxLinksPerWindow is how often a link can be asked for inside
+	// linkCapWindow, for one share, so the request endpoint cannot be used to
+	// mailbomb the recipient.
 	maxLinksPerWindow = 5
 	// linkCapWindow is the sliding window the per-share cap counts within.
 	linkCapWindow = time.Hour
@@ -66,6 +70,10 @@ type ShareInfo struct {
 	ID string
 	// Token is the share's public viewer token (the {token} path segment).
 	Token string
+	// AssetID and CollectionID are what it shares, one of them set.
+	AssetID, CollectionID string
+	// SharedBy is the address of whoever shared it, which no page shows.
+	SharedBy string
 	// RecipientEmail is the stored shared_with_email; empty for link shares.
 	// It is the only address a one-time link is ever sent to.
 	RecipientEmail string
@@ -76,6 +84,21 @@ type ShareInfo struct {
 	// issues no links and admits no guests.
 	Revoked bool
 	Expired bool
+	// ExpiresAt is when it ends or ended, and HideExpiration keeps that off
+	// the page.
+	ExpiresAt      *time.Time
+	HideExpiration bool
+}
+
+// item reports whether the share is of something access can be asked for.
+func (s ShareInfo) item() bool { return s.AssetID != "" || s.CollectionID != "" }
+
+// portalPath is the item in the portal.
+func (s ShareInfo) portalPath() string {
+	if s.CollectionID != "" {
+		return "/portal/collections/" + url.PathEscape(s.CollectionID)
+	}
+	return "/portal/assets/" + url.PathEscape(s.AssetID)
 }
 
 // Live reports whether the share can still be opened by anyone.
@@ -88,7 +111,17 @@ type Resolver func(ctx context.Context, token string) (ShareInfo, bool)
 // LinkMailer delivers one one-time-link email. The send is transactional
 // (the recipient asked for it), so implementations must deliver directly
 // rather than through the notification queue and its digest deferral.
-type LinkMailer func(ctx context.Context, to, link string) error
+type LinkMailer func(ctx context.Context, link GuestLink) error
+
+// GuestLink is one one-time link on its way to Share.RecipientEmail.
+type GuestLink struct {
+	Share ShareInfo
+	URL   string
+	// Until is when it stops working.
+	Until time.Time
+	// Again is true when another was asked for within the hour.
+	Again bool
+}
 
 // Config carries the dependencies for New. Links, SendLink, SessionKey, and
 // BaseURL are each individually optional: when any of them is absent the
@@ -110,14 +143,13 @@ type Config struct {
 	// SecureCookie marks the guest cookie HTTPS-only. It should match the
 	// browser-session cookie's setting.
 	SecureCookie bool
-	// Brand is the chrome the landing pages render with.
-	Brand Brand
-	// OptOutStatus reports whether an address has opted out of notification
-	// emails (#1022). nil omits the landing page's opt-out notice.
-	OptOutStatus func(ctx context.Context, email string) (bool, error)
-	// Resubscribe re-enables notification delivery for an address (#1022).
-	// nil omits the landing page's opt-back-in action.
-	Resubscribe func(ctx context.Context, email string) error
+	// Site is who the pages are from.
+	Site pageframe.Deployment
+	// NameOf is a person's name in the directory, "" for one without. nil
+	// names nobody.
+	NameOf func(ctx context.Context, email string) string
+	// Requests asks for access from the page. nil offers no asking.
+	Requests Requests
 	// AccountHolder reports whether an address has an external account
 	// (#2092). Such a recipient signs in to the portal, or is refused, and is
 	// never sent a guest link. nil treats no address as one.
@@ -133,9 +165,9 @@ type Service struct {
 	guestKey     []byte
 	baseURL      string
 	secureCookie bool
-	brand        Brand
-	optOutStatus func(ctx context.Context, email string) (bool, error)
-	resubscribe  func(ctx context.Context, email string) error
+	site         pageframe.Deployment
+	nameOf       func(ctx context.Context, email string) string
+	requests     Requests
 	accountOf    func(ctx context.Context, email string) bool
 	now          func() time.Time
 }
@@ -149,9 +181,9 @@ func New(cfg Config) *Service {
 		send:         cfg.SendLink,
 		baseURL:      cfg.BaseURL,
 		secureCookie: cfg.SecureCookie,
-		brand:        cfg.Brand,
-		optOutStatus: cfg.OptOutStatus,
-		resubscribe:  cfg.Resubscribe,
+		site:         cfg.Site,
+		nameOf:       cfg.NameOf,
+		requests:     cfg.Requests,
 		accountOf:    cfg.AccountHolder,
 		now:          time.Now,
 	}

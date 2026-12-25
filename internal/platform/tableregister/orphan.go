@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/srcdir"
 )
 
@@ -40,7 +41,7 @@ func (r *Registrar) settleCreate(ctx context.Context, a attempt, ddl, ran []stri
 // createFailed reports whether the statement that failed is the registration's
 // CREATE TABLE: the first of ddl that is not among ran.
 func createFailed(a attempt, ddl, ran []string) bool {
-	return len(ran) < len(ddl) && ddl[len(ran)] == createTableStatement(a.p.reg)
+	return len(ran) < len(ddl) && ddl[len(ran)] == regrecord.CreateDDL(a.p.reg)
 }
 
 // adoptOrphan replaces a table no registration records when it reads this
@@ -59,7 +60,7 @@ func (r *Registrar) adoptOrphan(ctx context.Context, a attempt, ddl, ran []strin
 		return ddl, ran, refusedf("%s already exists in the scratch schema and no registration holds it; "+
 			"it reads %s, not this file; choose another table name", reg.QualifiedName(), srcdir.Describe(location))
 	}
-	retry := []string{DropTableStatement(reg), createTableStatement(reg)}
+	retry := []string{regrecord.DropDDL(reg), regrecord.CreateDDL(reg)}
 	more, err := r.runDDL(ctx, a.req.Connection, retry)
 	return append(ddl, retry...), append(ran, more...), err
 }
@@ -82,7 +83,7 @@ func (r *Registrar) dropAbandoned(ctx context.Context, a attempt, ddl, ran []str
 	if err == nil && (!found || !ownsLocation(a.p.src, location)) {
 		return
 	}
-	stmt := DropTableStatement(reg)
+	stmt := regrecord.DropDDL(reg)
 	if err == nil {
 		err = r.deps.Trino.Exec(ctx, a.req.Connection, stmt)
 		r.audit(ctx, auditRecord{

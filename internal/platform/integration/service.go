@@ -104,12 +104,39 @@ func (s *Service) Bind(ctx context.Context, a Actor, req BindRequest) (*Binding,
 	if err != nil {
 		return nil, err
 	}
+	sc, err := s.chosen(ctx, spec, req)
+	if err != nil {
+		return nil, err
+	}
+	interval, err := s.interval(ctx, spec.Name, req.IntervalSeconds)
+	if err != nil {
+		return nil, err
+	}
+	if req.Approve {
+		if err := s.Approvals.ApproveForHandlers(ctx, approval.Actor{Email: a.Email, Roles: a.Roles, Admin: a.Admin}, sc, req.Version); err != nil {
+			return nil, fmt.Errorf("approving version %d of %s: %w", req.Version, sc.Name, err)
+		}
+	}
+	return s.Store.Bind(ctx, spec.Name, sc.ID, interval, a.Email)
+}
+
+// chosen is the script a request names, refused when the version of it that
+// would run cannot serve the operation.
+func (s *Service) chosen(ctx context.Context, spec Spec, req BindRequest) (*script.Script, error) {
 	sc, err := s.Scripts.GetByID(ctx, req.ScriptID)
-	if err != nil || sc == nil {
+	if sc == nil && (err == nil || errors.Is(err, script.ErrNotFound)) {
 		return nil, fmt.Errorf("no script %q: %w", req.ScriptID, ErrInvalid)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the chosen script: %w", err)
 	}
 	if sc.Library {
 		return nil, fmt.Errorf("script %s is a library, which never runs: %w", sc.Name, ErrInvalid)
+	}
+	if req.Approve {
+		if err := s.asRead(ctx, sc, req.Version); err != nil {
+			return nil, err
+		}
 	}
 	version, source := s.runSource(ctx, sc, req.Approve)
 	if version == 0 {
@@ -118,16 +145,22 @@ func (s *Service) Bind(ctx context.Context, a Actor, req BindRequest) (*Binding,
 	if err := spec.CheckFor(source); err != nil {
 		return nil, fmt.Errorf("version %d of script %s cannot serve %s: %w: %w", version, sc.Name, spec.Label, err, ErrInvalid)
 	}
-	interval, err := s.interval(ctx, spec.Name, req.IntervalSeconds)
-	if err != nil {
-		return nil, err
+	return sc, nil
+}
+
+// asRead refuses an approval that does not name the latest version (#3522):
+// one saved since the administrator read the code has not been read. A version
+// saved after this is not approved either, as the approval is of the number.
+func (s *Service) asRead(ctx context.Context, sc *script.Script, version int) error {
+	switch {
+	case version <= 0:
+		return &refusedError{"An approval needs the version whose code was read, in version. Nothing was approved or changed."}
+	case version > sc.Version:
+		return &refusedError{fmt.Sprintf("%s has no version %d. Nothing was approved or changed.", sc.Name, version)}
+	case version == sc.Version:
+		return nil
 	}
-	if req.Approve {
-		if err := s.Approvals.ApproveForHandlers(ctx, approval.Actor{Email: a.Email, Roles: a.Roles, Admin: a.Admin}, sc, 0); err != nil {
-			return nil, fmt.Errorf("approving version %d of %s: %w", sc.Version, sc.Name, err)
-		}
-	}
-	return s.Store.Bind(ctx, spec.Name, sc.ID, interval, a.Email)
+	return approval.Looked(ctx, s.Scripts, sc, version)
 }
 
 // runSource is the version an operation's runs of sc execute and its source:
@@ -259,9 +292,10 @@ func (s *Service) Overview(ctx context.Context) ([]Overview, error) {
 // overviewOf is one operation as the settings page shows it.
 func (s *Service) overviewOf(ctx context.Context, spec Spec) (Overview, error) {
 	o := Overview{Spec: spec, Counts: map[string]int{}, Items: []StoredItem{}}
+	var now []Item
 	if src := s.Sources[spec.Name]; src != nil {
 		if items, err := src.Items(ctx); err == nil {
-			o.Total = len(items)
+			now, o.Total = items, len(items)
 		}
 	}
 	b, err := s.Store.Binding(ctx, spec.Name)
@@ -274,14 +308,19 @@ func (s *Service) overviewOf(ctx context.Context, spec Spec) (Overview, error) {
 	if err != nil {
 		return o, err
 	}
+	handed := map[string]bool{}
 	for _, it := range items {
 		if !it.Removing {
+			handed[it.Key] = true
 			o.Counts[it.Status]++
 			o.Items = append(o.Items, it)
 		}
 	}
-	if pending := o.Total - len(o.Items); pending > 0 {
-		o.Counts[StatusPending] += pending
+	for _, it := range now {
+		if !handed[it.Key] {
+			o.Counts[StatusPending]++
+			o.Items = append(o.Items, StoredItem{Key: it.Key, Entry: it.Entry, Status: StatusPending})
+		}
 	}
 	return o, nil
 }
@@ -530,52 +569,4 @@ func logFailure(ctx context.Context, err error) {
 	if err != nil {
 		slog.WarnContext(ctx, "integrations: a pass failed; the next one tries again", "error", logsan.SanitizeForLog(err.Error()))
 	}
-}
-
-// maxCandidatesLooked bounds the scripts read for the picker, and
-// maxCandidates the ones it lists.
-const (
-	maxCandidatesLooked = 500
-	maxCandidates       = 50
-)
-
-// scriptLister is the script store's listing.
-type scriptLister interface {
-	List(ctx context.Context, f script.ListFilter) ([]script.Script, error)
-}
-
-// Candidates is the scripts an administrator may choose for an operation,
-// matching search.
-func (s *Service) Candidates(ctx context.Context, a Actor, op, search string) ([]Candidate, error) {
-	spec, err := adminSpec(a, op)
-	if err != nil {
-		return nil, err
-	}
-	out := []Candidate{}
-	lister, ok := s.Scripts.(scriptLister)
-	if !ok {
-		return out, nil
-	}
-	notLibrary := false
-	all, err := lister.List(ctx, script.ListFilter{Search: search, Library: &notLibrary, Limit: maxCandidatesLooked})
-	if err != nil {
-		return nil, fmt.Errorf("listing scripts: %w", err)
-	}
-	for i := range all {
-		sc := &all[i]
-		if spec.CheckFor(sc.Source) != nil {
-			continue
-		}
-		c := Candidate{ID: sc.ID, Name: sc.Name, OwnerEmail: sc.OwnerEmail, Version: sc.Version}
-		if runAs, ok := s.Approvals.HandlerRunAs(ctx, sc.ID); ok {
-			c.Running, c.ApprovedBy = runAs.Version, runAs.Approver
-			v, src := s.runSource(ctx, sc, false)
-			c.RunningServes = v != 0 && spec.CheckFor(src) == nil
-		}
-		out = append(out, c)
-		if len(out) == maxCandidates {
-			break
-		}
-	}
-	return out, nil
 }

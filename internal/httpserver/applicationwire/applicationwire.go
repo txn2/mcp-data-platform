@@ -10,7 +10,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apphttp"
+	"github.com/txn2/mcp-data-platform/internal/application/apppages"
 	"github.com/txn2/mcp-data-platform/internal/application/apprunrole"
+	"github.com/txn2/mcp-data-platform/internal/application/appsecretpage"
+	"github.com/txn2/mcp-data-platform/internal/application/appsignin"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/appwire"
@@ -23,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -56,7 +60,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 	if e := p.Endpoints(); e != nil {
 		commands = e.Commands
 	}
-	d.Handlers = scripthandler.New(p.DB(), commands, scriptstore.New(p.DB()), p.ToolkitRegistry())
+	d.Handlers = scripthandler.New(p.DB(), commands, scriptstore.New(p.DB()), connid.CallNamesOver(p.ToolkitRegistry()))
 	// The site service manage_application reads, so a site part added here
 	// is checked, listed, pinned and released as it is there (#2613).
 	if e := p.Endpoints(); e != nil && e.Sites != nil {
@@ -88,6 +92,9 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 	register(mux, wrap, d, routes{
 		isAdmin: isAdmin, audit: p.Audit().Logger(), databases: src.choices,
 		viewAsset: assetViewer(p.PortalShareStore()), endpoints: endpointsOf(p), secrets: secretsOf(p.Endpoints()),
+		reaches:   reaches(lister, func(roles []string) string { return personaOf(p, roles) }),
+		origins:   originsOf(p.Endpoints()),
+		personaOf: func(roles []string) string { return personaOf(p, roles) },
 	})
 }
 
@@ -153,6 +160,9 @@ type routes struct {
 	viewAsset appsvc.AssetViewer
 	endpoints func(context.Context, *application.Application) map[string][]epaddr.Endpoint
 	secrets   apphttp.Secrets
+	reaches   func(context.Context, application.Actor) []string
+	personaOf func(roles []string) string
+	origins   func(ctx context.Context, a *application.Application, env string) []string
 }
 
 // assetViewer reports whether the portal caller on ctx opens an asset, by
@@ -188,8 +198,15 @@ func register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, d appwir
 	if svc == nil {
 		return
 	}
-	apphttp.Register(mux, wrap, apphttp.Config{
-		Service: svc, Bundles: appwire.Bundler(svc, d), Actor: Actor(r.isAdmin), Audit: r.audit, Databases: r.databases,
+	actor := Actor(r.isAdmin)
+	jobs := jobsOf(d, actor)
+	jobs.Mount(mux, wrap, administrator(actor))
+	apppages.Mount(mux, wrap, pagesOf(svc, d, r))
+	appsignin.Mount(mux, wrap, signInOf(svc, d, r))
+	appsecretpage.Mount(mux, wrap, secretsPageOf(d, r))
+	long := func(h http.Handler) http.Handler { return wrap(jobs.Async(h)) }
+	apphttp.Register(mux, long, apphttp.Config{
+		Service: svc, Bundles: appwire.Bundler(svc, d), Actor: actor, Audit: r.audit, Databases: r.databases,
 		ViewAsset: r.viewAsset, Endpoints: r.endpoints, Renamer: appwire.Renamer(svc, d), Secrets: r.secrets,
 	})
 }

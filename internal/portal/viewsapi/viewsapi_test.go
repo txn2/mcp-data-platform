@@ -85,6 +85,14 @@ func (f *fakeStore) List(_ context.Context, r *portaldomain.Reach) ([]views.View
 	return out, f.err
 }
 
+func (*fakeStore) OwnerNames(_ context.Context, of []views.View) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range of {
+		out[v.OwnerEmail] = v.OwnerEmail
+	}
+	return out, nil
+}
+
 func (f *fakeStore) Get(_ context.Context, r *portaldomain.Reach, id string) (*views.View, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -176,6 +184,25 @@ type vanishingStore struct{ *fakeStore }
 
 func (vanishingStore) Update(context.Context, *views.View) error { return views.ErrNotFound }
 
+// plainLists reads a view as its owner does.
+type plainLists struct{}
+
+func (plainLists) Requests(_ context.Context, _ *portaldomain.Reach, all []*views.View) ([]views.ListRequest, error) {
+	out := make([]views.ListRequest, len(all))
+	for i, v := range all {
+		out[i] = v.Request()
+	}
+	return out, nil
+}
+
+func (plainLists) Prepare(_ context.Context, _ *portaldomain.Reach, v *views.View) error {
+	return v.Validate()
+}
+
+func noStars(context.Context, *access.User) (map[string]bool, error) {
+	return map[string]bool{"v1": true}, nil
+}
+
 func newServer(t *testing.T, store *fakeStore, assets *fakeAssets, cfg Config) *http.ServeMux {
 	t.Helper()
 	checker := access.New(access.Config{
@@ -185,6 +212,7 @@ func newServer(t *testing.T, store *fakeStore, assets *fakeAssets, cfg Config) *
 		},
 	})
 	cfg.Store, cfg.Runner, cfg.Shares = store, &views.Runner{Assets: assets}, fakeShares{}
+	cfg.Lists, cfg.Stars = plainLists{}, noStars
 	mux := http.NewServeMux()
 	Mount(cfg)(mux, checker)
 	return mux
@@ -280,7 +308,7 @@ func TestUpdate(t *testing.T) {
 	// A view deleted between the read and the write reads as not found.
 	vanishing := &vanishingStore{newStore()}
 	mux = http.NewServeMux()
-	Mount(Config{Store: vanishing, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}})(mux, access.New(access.Config{}))
+	Mount(Config{Store: vanishing, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}, Lists: plainLists{}, Stars: noStars})(mux, access.New(access.Config{}))
 	assert.Equal(t, http.StatusNotFound, call(mux, owner, http.MethodPatch, "/api/v1/portal/views/v1", `{}`).Code)
 }
 
@@ -323,7 +351,7 @@ func TestOwnerOnlyActions(t *testing.T) {
 	store.err = nil
 	failing := &failingStore{store}
 	mux = http.NewServeMux()
-	Mount(Config{Store: failing, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}})(mux, access.New(access.Config{}))
+	Mount(Config{Store: failing, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}, Lists: plainLists{}, Stars: noStars})(mux, access.New(access.Config{}))
 	assert.Equal(t, http.StatusInternalServerError, call(mux, owner, http.MethodDelete, "/api/v1/portal/views/v1", "").Code)
 	assert.Equal(t, http.StatusInternalServerError, call(mux, owner, http.MethodGet, "/api/v1/portal/views/v1/shares", "").Code)
 	assert.Equal(t, http.StatusInternalServerError, call(mux, owner, http.MethodDelete, "/api/v1/portal/views/v1/shares/s1", "").Code)
@@ -331,7 +359,7 @@ func TestOwnerOnlyActions(t *testing.T) {
 	// A view already gone when the delete lands is deleted all the same.
 	gone := &goneStore{store}
 	mux = http.NewServeMux()
-	Mount(Config{Store: gone, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}})(mux, access.New(access.Config{}))
+	Mount(Config{Store: gone, Runner: &views.Runner{Assets: &fakeAssets{}}, Shares: fakeShares{}, Lists: plainLists{}, Stars: noStars})(mux, access.New(access.Config{}))
 	assert.Equal(t, http.StatusNoContent, call(mux, owner, http.MethodDelete, "/api/v1/portal/views/v1", "").Code)
 	// A canceled request writes nothing.
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", http.NoBody)
@@ -386,4 +414,46 @@ func TestRun(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, call(mux, &access.User{UserID: "u7"}, http.MethodGet, "/api/v1/portal/views/v1/run", "").Code)
 	assets.err = errBoom
 	assert.Equal(t, http.StatusInternalServerError, call(mux, viewer, http.MethodGet, "/api/v1/portal/views/v1/run", "").Code)
+}
+
+// The list of views is searched, narrowed and counted for its reader, and each
+// view is the request for the asset list it stands for (#3358).
+func TestTheListOfViews(t *testing.T) {
+	store := newStore()
+	store.views["v2"] = &views.View{ID: "v2", OwnerID: "u3", OwnerEmail: "carol@example.com", Name: "Hers", Layout: views.LayoutTable}
+	mux := newServer(t, store, &fakeAssets{}, Config{})
+	made := call(mux, owner, http.MethodPost, "/api/v1/portal/views",
+		`{"name":"Weekly","layout":"table","list":{"q":"stores","filters":{"status":["published","draft"],"every_tag":["weekly"],"kind":["csv"]},"sort":"-size"}}`)
+	require.Equal(t, http.StatusCreated, made.Code, made.Body.String())
+	var v views.View
+	require.NoError(t, json.Unmarshal(made.Body.Bytes(), &v))
+	assert.Equal(t, []string{"weekly"}, v.Filters.Tags, "what a field of a view holds stays there, for an agent and the release before")
+	assert.Equal(t, "size_bytes:desc", v.Sort)
+	assert.Equal(t, map[string][]string{"status": {"published", "draft"}, "every_tag": {"weekly"}, "kind": {"csv"}}, v.List.Filters)
+	assert.Equal(t, "-size", v.List.Sort)
+	assert.Equal(t, "stores", v.List.Query)
+
+	var page Page
+	read := func(user *access.User, query string) {
+		t.Helper()
+		rec := call(mux, user, http.MethodGet, "/api/v1/portal/views/list?"+query, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		page = Page{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	}
+	read(owner, "sort=name")
+	require.Len(t, page.Items, 2, "carol's view is not there")
+	assert.Equal(t, 2, page.All)
+	assert.True(t, page.Items[0].Starred && page.Items[0].Mine)
+	assert.NotNil(t, page.Items[0].SharedWith)
+	assert.NotNil(t, page.Items[0].List)
+	read(owner, "q=week&f.layout=table")
+	assert.Equal(t, 1, page.Total)
+	read(owner, "f.starred=yes")
+	assert.Equal(t, "Finance", page.Items[0].Name)
+	read(editor, "f.scope=shared")
+	require.Len(t, page.Items, 1)
+	assert.Nil(t, page.Items[0].SharedWith, "who else it is shared with is its owner's to know")
+	assert.Equal(t, http.StatusBadRequest, call(mux, owner, http.MethodGet, "/api/v1/portal/views/list?f.color=red", "").Code)
+	assert.Equal(t, http.StatusUnauthorized, call(mux, nil, http.MethodGet, "/api/v1/portal/views/list", "").Code)
 }

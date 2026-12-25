@@ -124,7 +124,7 @@ func bridgeUnderTest(t *testing.T, stores PortalStores, baseURL string) (*Portal
 func bridgeWithPrefs(t *testing.T, stores PortalStores, baseURL string, prefs notification.PrefsStore) (*PortalNotifier, *recordQueue) {
 	t.Helper()
 	queue := &recordQueue{}
-	enq := notification.NewEnqueuer(prefs, queue, 13)
+	enq := notification.NewEnqueuer(prefs, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	return NewPortalNotifier(enq, stores, baseURL), queue
 }
@@ -866,5 +866,32 @@ func TestNotifyShare_APersonaShareTellsEachMemberOnce(t *testing.T) {
 		if r.Payload.Persona != "Finance" || r.Category != notification.CategoryShare {
 			t.Errorf("%s row = %+v; want a share naming the persona", r.Recipient, r.Payload)
 		}
+	}
+}
+
+// A share's email says what it allows and how much a collection holds, and a
+// comment's what kind of thing it is about and whose (#3538).
+func TestNotificationsNameTheItem(t *testing.T) {
+	coll := &portal.Collection{ID: "c1", Name: "Store reports", OwnerEmail: "o@b.io", Sections: []portal.CollectionSection{
+		{Items: []portal.CollectionItem{{AssetID: "a1"}, {AssetID: "a2"}}}, {Items: []portal.CollectionItem{{AssetID: "a3"}, {}}},
+	}}
+	n, queue := bridgeUnderTest(t, PortalStores{Collections: &fakeCollections{coll: coll}}, "https://x.io")
+	n.NotifyShare(context.Background(), &portal.Share{Token: "tok", CreatedBy: "o@b.io", SharedWithEmail: "r@b.io", Permission: portal.PermissionEditor},
+		portal.ShareEvent{Kind: notification.KindCollection, ItemID: "c1", ItemTitle: "Store reports"})
+	n.NotifyThreadEvent(context.Background(), &portal.Thread{ID: "t1", CollectionID: "c1", TargetType: "collection", Kind: portal.ThreadKindComment}, "r@b.io", "Look", nil)
+	rows := queue.snapshot()
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	share, comment := rows[0].Payload, rows[1].Payload
+	if share.Access != "editor" || share.Assets != 3 || share.About == nil || share.About.ID != "c1" {
+		t.Errorf("share = %+v", share)
+	}
+	if comment.About == nil || *comment.About != (notification.About{Kind: "collection", ID: "c1", Owner: "o@b.io"}) {
+		t.Errorf("comment about %+v", comment.About)
+	}
+	n.stores.Collections = &fakeCollections{err: errors.New("down")}
+	if got := n.assetsIn(context.Background(), portal.ShareEvent{Kind: notification.KindCollection, ItemID: "c1"}); got != 0 {
+		t.Errorf("an unreadable collection counted %d", got)
 	}
 }

@@ -14,9 +14,11 @@
 package accessgate
 
 import (
+	"cmp"
 	_ "embed"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/buildinfo"
@@ -131,15 +133,20 @@ func (g *Gate) Require(next http.Handler) http.Handler {
 				"roles", logsan.SanitizeForLog(strings.Join(user.Roles, ",")),
 				"path", logsan.SanitizeForLog(r.URL.Path),
 			)
-			g.Deny(w, r, user.Email)
+			g.Deny(w, r, cmp.Or(user.UnverifiedEmail, user.Email))
 			return
 		}
 		perms := info.Portal.Resolve(info.Tools)
-		if g.isAdmin != nil && g.isAdmin(user.Roles) {
+		admin := g.isAdmin != nil && g.isAdmin(user.Roles)
+		if admin {
 			perms = persona.FullPortalAccess()
 		}
 		if area := portalperm.Refused(perms, r.Method, r.URL.Path); area != "" {
-			denyArea(w, area)
+			deny(w, problemDetail{Detail: areaDenial(area), Area: area})
+			return
+		}
+		if tool := portalperm.Tool(r.Method, r.URL.Path); tool != "" && !admin && !slices.Contains(info.Tools, tool) {
+			deny(w, problemDetail{Detail: "Your persona does not let you create or change automations. It needs the tool " + tool + ".", Tool: tool})
 			return
 		}
 		// A share addressed to a persona is matched against the persona the
@@ -172,18 +179,13 @@ func areaDenial(area string) string {
 	return "Your persona does not include " + strings.ReplaceAll(area, "_", " ") + " in the portal."
 }
 
-// denyArea is the 403 for a route of a portal area the caller's persona does
-// not include (#2225), in the Problem Details body the portal's errors use.
-func denyArea(w http.ResponseWriter, area string) {
+// deny is the 403 for a route the caller's persona does not include (#2225), in
+// the Problem Details body the portal's errors use.
+func deny(w http.ResponseWriter, why problemDetail) {
+	why.Type, why.Title, why.Status = "about:blank", http.StatusText(http.StatusForbidden), http.StatusForbidden
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(http.StatusForbidden)
-	_ = wirejson.Encode(w, problemDetail{
-		Type:   "about:blank",
-		Title:  http.StatusText(http.StatusForbidden),
-		Status: http.StatusForbidden,
-		Detail: areaDenial(area),
-		Area:   area,
-	})
+	_ = wirejson.Encode(w, why)
 }
 
 // problemDetail is the RFC 9457 body the portal's own handlers return, extended
@@ -198,6 +200,9 @@ type problemDetail struct {
 	// Area is the portal area a refusal names (#2225), absent when the
 	// caller has no persona at all.
 	Area string `json:"area,omitempty"`
+	// Tool is the tool the persona lacks, for a refusal that is for want of
+	// one.
+	Tool string `json:"tool,omitempty"`
 }
 
 // Deny writes the 403. A top-level browser navigation gets the branded page so

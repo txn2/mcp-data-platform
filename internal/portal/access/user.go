@@ -1,6 +1,10 @@
 package access
 
-import "context"
+import (
+	"context"
+
+	"github.com/txn2/mcp-data-platform/internal/savedat"
+)
 
 // contextKey is a private type for portal context keys.
 type contextKey string
@@ -22,12 +26,18 @@ type User struct {
 	// actually arrived with, and FromCookie alone cannot tell an API key from a
 	// bearer token.
 	AuthType string
+	// UnverifiedEmail is the address the identity provider stated and has not
+	// verified. It stands for nobody: Email is then one the platform made for
+	// this person alone, and only a sentence to them shows this one.
+	UnverifiedEmail string
 	// Claims are the claims the authenticator reported, an API key's
 	// attributes among them (#1846). A browser session carries none.
 	Claims map[string]any
 	// APIKeyName is the name of the API key the request carried, empty for a
 	// browser session and every other credential (#2259).
 	APIKeyName string
+	// APIKeyID is that key's id, empty for one of the configuration file.
+	APIKeyID string
 }
 
 // GetUser returns the User from context, or nil if not set.
@@ -41,5 +51,8 @@ func GetUser(ctx context.Context) *User {
 // every permission check, so the parent package and every handler seam read the
 // identity the portal authenticator wrote rather than each keying its own copy.
 func ContextWithUser(ctx context.Context, user *User) context.Context {
+	if user != nil {
+		ctx = savedat.ActingAs(ctx, user.Email) // who changed what the request writes
+	}
 	return context.WithValue(ctx, portalUserKey, user)
 }

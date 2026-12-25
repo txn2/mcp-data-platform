@@ -316,3 +316,24 @@ func TestCreateCollection_WithAsset(t *testing.T) {
 		assert.Nil(t, cs.setSections)
 	})
 }
+
+// TestAnAdministratorReadsEveryCollection: the record opens for an
+// administrator without a share as the page does (#3361), and names no share.
+func TestAnAdministratorReadsEveryCollection(t *testing.T) {
+	coll := baseCollection()
+	coll.OwnerID = "other-user"
+	colls := &collHandlerMockCollStore{getColl: coll}
+	shares := &mockCollectionShareStore{collPermErr: errors.New("no share")}
+	const path = "/api/v1/portal/collections/coll-1"
+	admin := newAppendHandler(&mockAssetStore{}, shares, colls, &User{UserID: "root", Roles: []string{"admin"}})
+	w := doJSON(admin, http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, w.Code)
+	var got getCollectionResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.False(t, got.IsOwner)
+	assert.True(t, got.CanManage)
+	assert.Empty(t, got.SharePermission)
+	assert.NotEqual(t, http.StatusForbidden, doJSON(admin, http.MethodGet, path+"/thumbnail", "").Code)
+	stranger := newAppendHandler(&mockAssetStore{}, shares, colls, testUser)
+	assert.Equal(t, http.StatusForbidden, doJSON(stranger, http.MethodGet, path, "").Code)
+}

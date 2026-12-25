@@ -185,34 +185,38 @@ func (h *Handler) WaitingSources() []waiting.Source {
 	}
 }
 
-func (h *Handler) waitingResolution(r *http.Request, user *access.User) ([]waiting.Entry, error) {
+func (h *Handler) waitingResolution(r *http.Request, user *access.User, most int) (waiting.Found, error) {
 	if !portalperm.Admits(r.Context(), http.MethodGet, worklistPractitionerRoute) {
-		return nil, nil
+		return waiting.Found{}, nil
 	}
 	filter, scoped, err := h.practitionerFilter(r.Context(), user)
 	if err != nil {
-		return nil, fmt.Errorf("resolving what you own or edit: %w", err)
+		return waiting.Found{}, fmt.Errorf("resolving what you own or edit: %w", err)
 	}
 	if !scoped {
-		return nil, nil
+		return waiting.Found{}, nil
 	}
-	return h.waitingThreads(r.Context(), filter, waiting.KindFeedback)
+	return h.waitingThreads(r.Context(), filter, waiting.KindFeedback, most)
 }
 
-func (h *Handler) waitingValidation(r *http.Request, user *access.User) ([]waiting.Entry, error) {
+func (h *Handler) waitingValidation(r *http.Request, user *access.User, most int) (waiting.Found, error) {
 	if !portalperm.Admits(r.Context(), http.MethodGet, worklistSMERoute) {
-		return nil, nil
+		return waiting.Found{}, nil
 	}
-	return h.waitingThreads(r.Context(), h.smeFilter(user), waiting.KindValidation)
+	return h.waitingThreads(r.Context(), h.smeFilter(user), waiting.KindValidation, most)
 }
 
 // waitingThreads lists filter's threads as entries of kind, each labeled with
 // its target as the Worklist labels it.
-func (h *Handler) waitingThreads(ctx context.Context, filter threads.ThreadFilter, kind string) ([]waiting.Entry, error) {
-	filter.Limit = waiting.PerSource
-	found, _, err := h.cfg.Threads.ListThreads(ctx, filter)
+func (h *Handler) waitingThreads(ctx context.Context, filter threads.ThreadFilter, kind string, most int) (waiting.Found, error) {
+	total := 0
+	found, err := waiting.Newest(most, threads.MaxThreadLimit, func(limit, offset int) (page []threads.ThreadWithMeta, err error) {
+		filter.Limit, filter.Offset = limit, offset
+		page, total, err = h.cfg.Threads.ListThreads(ctx, filter)
+		return page, err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("listing threads: %w", err)
+		return waiting.Found{}, fmt.Errorf("listing threads: %w", err)
 	}
 	items := h.labelActivityThreads(ctx, found)
 	out := make([]waiting.Entry, 0, len(items))
@@ -229,10 +233,10 @@ func (h *Handler) waitingThreads(ctx context.Context, filter threads.ThreadFilte
 		out = append(out, waiting.Entry{
 			Kind: kind, ID: it.ID, Title: cmp.Or(it.Title, it.FirstMessage), AskedBy: askedBy,
 			About: &waiting.About{Type: it.TargetType, ID: it.TargetID(), Title: it.TargetLabel},
-			Since: since, Link: threadLinkPrefix + it.ID, Record: it,
+			Since: since, Link: threadLinkPrefix + it.ID, Record: it, Thread: it.ID,
 		})
 	}
-	return out, nil
+	return waiting.Found{Entries: out, Total: total}, nil
 }
 
 // firstSet is the first time that is set.

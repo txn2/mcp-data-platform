@@ -105,7 +105,7 @@ func TestPublished_AShareLinkServesThePublishedVersion(t *testing.T) {
 	h.deps.ShareStore = &mockShareStore{getByTokenRes: &Share{
 		AccessMode: AccessModePublic, ID: "s1", AssetID: "a1", Token: "tok1", NoticeText: defaultNoticeText,
 	}}
-	w := publishedGet(h, "/portal/view/tok1")
+	w := publishedGet(NewHandler(h.deps, nil), "/portal/view/tok1")
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "k3", s3.getKey)
 }

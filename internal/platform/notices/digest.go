@@ -22,7 +22,10 @@
 // without a portal simply carries no notices.
 package notices
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Digest is one caller's session-start briefing: feedback left on work they own
 // and artifacts newly shared with them, both bounded to what has arrived since
@@ -128,6 +131,21 @@ func (d *Digest) Notices() *Digest {
 		return nil
 	}
 	return d
+}
+
+// Sharers are the addresses of the people who shared something, each once, for
+// a tile that names them (#3539).
+func (d *Digest) Sharers() []string {
+	if d == nil {
+		return nil
+	}
+	var out []string
+	for _, s := range d.NewShares {
+		if s.SharedBy != "" && !slices.Contains(out, s.SharedBy) {
+			out = append(out, s.SharedBy)
+		}
+	}
+	return out
 }
 
 // Failing returns the failing automations and how many there are, and answers

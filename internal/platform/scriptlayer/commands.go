@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptexamples"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/handlercmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/listanswer"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/runview"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptpending"
@@ -74,7 +75,7 @@ func (h *Handle) handleCreate(ctx context.Context, input manageScriptInput) (*mc
 		slog.ErrorContext(ctx, "failed to create script", fieldName, input.Name, logKeyError, err)
 		return errorResult("failed to create script"), nil, nil
 	}
-	h.keepRecordings(ctx, sc)
+	h.gate.Saved(ctx, sc, h.saveCaller(ctx), 0)
 	h.dropPending(ctx, sc.Name)
 	out := map[string]any{
 		fieldStatus: "created", "id": sc.ID, fieldName: sc.Name, fieldVersion: sc.Version,
@@ -121,12 +122,6 @@ func (h *Handle) saveCaller(ctx context.Context) scriptsave.Caller {
 	return caller
 }
 
-// keepRecordings keeps the recordings the saved source's tests name past the
-// retention sweep. A failure is logged: the save landed.
-func (h *Handle) keepRecordings(ctx context.Context, sc *script.Script) {
-	h.gate.Saved(ctx, sc, h.saveCaller(ctx))
-}
-
 // addDescriptionNotice attaches the non-blocking signal that a description has
 // outgrown the script it documents. It is advisory in the response for the same
 // reason it is advisory in the domain: the write already succeeded, and this is
@@ -166,6 +161,10 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 	if err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
+	base := 0 // the version whole new code sent here says it replaces
+	if input.Source != "" {
+		base = input.BaseVersion
+	}
 	if input.Source == "" && (input.UserAgreed || input.ChangeSummary != "") {
 		p, errResult := h.resume(ctx, existing, &input)
 		if errResult != nil {
@@ -184,7 +183,7 @@ func (h *Handle) handleUpdate(ctx context.Context, input manageScriptInput) (*mc
 	if gated != nil {
 		drafted.GateNotes(extra, input.Source, *gated)
 	}
-	return h.persist(ctx, &before, existing, extra, attributes)
+	return h.persist(ctx, edited{before: &before, after: existing, extra: extra, base: base, attributes: attributes})
 }
 
 // applyUpdates mutates the script in place from the sent fields, then validates
@@ -273,21 +272,30 @@ func (h *Handle) applyStatus(ctx context.Context, sc *script.Script, input manag
 	return nil
 }
 
-// persist lands an edit through script.ApplyEdit and reports the outcome. extra
-// carries command-specific fields (a patch report) into the response, and
+// edited is a script before and after an edit. extra carries command-specific
+// fields (a patch report) into the response, base is Gate.Saved's, and
 // attributes, when given, writes the attributes checked before the edit.
-func (h *Handle) persist(ctx context.Context, before, after *script.Script, extra map[string]any, attributes func(context.Context) error) (*mcp.CallToolResult, any, error) {
+type edited struct {
+	before, after *script.Script
+	extra         map[string]any
+	base          int
+	attributes    func(context.Context) error
+}
+
+// persist lands an edit through script.ApplyEdit and reports the outcome.
+func (h *Handle) persist(ctx context.Context, e edited) (*mcp.CallToolResult, any, error) {
+	after := e.after
 	err := script.ApplyEdit(ctx, h.store, script.Edit{
-		Before: before, After: after, Author: callerAuthor(ctx),
+		Before: e.before, After: after, Author: callerAuthor(ctx),
 	})
 	if err != nil {
 		return editError(err), nil, nil
 	}
 	out := map[string]any{fieldName: after.Name, fieldVersion: after.Version}
-	maps.Copy(out, extra)
-	h.landed(ctx, before, after, out)
-	if attributes != nil {
-		if err := attributes(ctx); err != nil {
+	maps.Copy(out, e.extra)
+	h.landed(ctx, e.before, after, e.base, out)
+	if e.attributes != nil {
+		if err := e.attributes(ctx); err != nil {
 			return errorResult(err.Error()), nil, nil
 		}
 		out["attributes"] = linkfilter.HeldBy(ctx, linkfilter.KindAutomation, after.ID)
@@ -298,9 +306,11 @@ func (h *Handle) persist(ctx context.Context, before, after *script.Script, extr
 
 // landed is what a saved edit does after its version is written, whether it
 // was saved alone or with others (#3200), and what out says of it.
-func (h *Handle) landed(ctx context.Context, before, after *script.Script, out map[string]any) {
+func (h *Handle) landed(ctx context.Context, before, after *script.Script, base int, out map[string]any) {
 	if after.Source != before.Source {
-		h.keepRecordings(ctx, after)
+		if did := h.gate.Saved(ctx, after, h.saveCaller(ctx), base); did != nil {
+			out["handler_approval"] = did
+		}
 		h.dropChange(ctx, after)
 		if h.partFindings != nil {
 			if found := h.partFindings(ctx, after.ID, before.Version); len(found) > 0 {
@@ -435,7 +445,7 @@ func (h *Handle) liveRuns(ctx context.Context, sc *script.Script) []map[string]a
 		if msg := runview.Liveness(&runs[i], time.Now()); msg != "" {
 			summary[fieldMessage] = msg
 		}
-		out = append(out, summary)
+		out = append(out, handlercmd.Seen(summary, runs[i].Trigger, h.isAdminPersona(ctx)))
 	}
 	return out
 }

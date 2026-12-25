@@ -111,10 +111,16 @@ func TestPurge_RealDB_RemovesOnlyWhatWasDeletedBeforeTheCutoff(t *testing.T) {
 	exec(t, db, `INSERT INTO portal_knowledge_pages (id, title, deleted_at, builtin) VALUES
 		('page_expired', 'old', $1, FALSE), ('page_builtin_hidden', 'hidden', $1, TRUE), ('page_live', 'live', NULL, FALSE)`, old)
 
+	exec(t, db, `INSERT INTO portal_views (id, owner_id, owner_email, name, deleted_at) VALUES
+		('view_expired', 'u', 'u@example.com', 'old', $1), ('view_recent', 'u', 'u@example.com', 'recent', $2), ('view_live', 'u', 'u@example.com', 'live', NULL)`, old, recent)
+	exec(t, db, `INSERT INTO portal_favorites (user_id, target_type, target_id) VALUES ('u', 'view', 'view_expired'), ('u', 'view', 'view_live')`)
+
 	objects := &recordedDeletes{}
 	res, err := NewPurger(db, objects, "portal-assets").Purge(context.Background(), now.AddDate(0, 0, -30))
 	require.NoError(t, err)
-	assert.Equal(t, PurgeResult{Assets: 1, Collections: 1, Threads: 1, KnowledgePages: 1}, res)
+	assert.Equal(t, PurgeResult{Assets: 1, Collections: 1, Views: 1, Threads: 1, KnowledgePages: 1}, res)
+	assert.Equal(t, 2, count(t, db, `SELECT COUNT(*) FROM portal_views WHERE id IN ('view_recent', 'view_live')`))
+	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM portal_favorites WHERE target_type = 'view'`))
 
 	assert.Equal(t, 0, count(t, db, `SELECT COUNT(*) FROM portal_assets WHERE id = 'asset_expired'`))
 	assert.Equal(t, 2, count(t, db, `SELECT COUNT(*) FROM portal_assets WHERE id IN ('asset_recent', 'asset_live')`))
@@ -201,4 +207,30 @@ func TestPurge_RealDB_ALegacyRowWithAnEmptyBucketIsPurged(t *testing.T) {
 	for _, k := range objects.keys {
 		assert.True(t, strings.HasPrefix(k, "portal-assets/"), "a delete outside the portal bucket: %s", k)
 	}
+}
+
+// Each item a person removes for good is told of once, by the name and owner it
+// had; one that is not in Trash is not.
+func TestPurgeOne_RealDB_TellsOfEachItemRemoved(t *testing.T) {
+	db := testdb.New(t)
+	now := time.Now().UTC()
+	seedAsset(t, db, "a1", &now)
+	seedAsset(t, db, "stuck", &now)
+	seedAsset(t, db, "live", nil)
+	exec(t, db, `INSERT INTO portal_collections (id, owner_id, name, deleted_at) VALUES ('c1', 'u', 'Pack', NOW()), ('open', 'u', 'Open', NULL)`)
+	var told []Item
+	p := NewPurger(db, &recordedDeletes{fail: map[string]bool{"artifacts/u/stuck/v2/content.html": true}}, "b").
+		OnPurged(func(ctx context.Context, it Item) {
+			require.NoError(t, ctx.Err())
+			told = append(told, it)
+		})
+	ctx := context.Background()
+	require.NoError(t, p.PurgeAsset(ctx, "a1"))
+	require.NoError(t, p.PurgeCollection(ctx, "c1"))
+	for _, id := range []string{"a1", "live", "none"} {
+		require.ErrorIs(t, p.PurgeAsset(ctx, id), ErrNotInTrash)
+	}
+	require.ErrorIs(t, p.PurgeCollection(ctx, "open"), ErrNotInTrash)
+	require.ErrorIs(t, p.PurgeAsset(ctx, "stuck"), ErrObjectsKept)
+	assert.Equal(t, []Item{{KindAsset, "a1", "a1", "u@example.com"}, {KindCollection, "c1", "Pack", "u"}}, told)
 }

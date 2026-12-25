@@ -109,6 +109,7 @@ func (s *Store) PutSchema(ctx context.Context, schema graphqlkit.StoredSchema) e
 	                  source      = EXCLUDED.source,
 	                  fetched_at  = EXCLUDED.fetched_at,
 	                  read_error  = EXCLUDED.read_error,
+	                  uploaded_by = '',
 	                  updated_at  = NOW()`
 	if _, err := s.db.ExecContext(ctx, q,
 		schema.Connection, schema.Hash, gz, schema.Source, schema.FetchedAt, schema.ReadError); err != nil {
@@ -142,6 +143,26 @@ func (s *Store) DeleteSchema(ctx context.Context, connection string) error {
 	if _, err := s.db.ExecContext(ctx,
 		`DELETE FROM graphql_connection_schemas WHERE connection = $1`, connection); err != nil {
 		return fmt.Errorf("graphqlstore: deleting schema: %w", err)
+	}
+	return nil
+}
+
+// UploadedBy is who uploaded the schema a connection uses, "" for one that was
+// read from the API or a catalog.
+func (s *Store) UploadedBy(ctx context.Context, connection string) (string, error) {
+	var by string
+	err := s.db.QueryRowContext(ctx, `SELECT uploaded_by FROM graphql_connection_schemas WHERE connection = $1`, connection).Scan(&by)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("graphqlstore: reading who uploaded the schema: %w", err)
+	}
+	return by, nil
+}
+
+// SetUploadedBy names who uploaded the schema with this hash.
+func (s *Store) SetUploadedBy(ctx context.Context, connection, hash, by string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE graphql_connection_schemas SET uploaded_by = $3 WHERE connection = $1 AND schema_hash = $2 AND source = 'upload'`,
+		connection, hash, by); err != nil {
+		return fmt.Errorf("graphqlstore: recording who uploaded the schema: %w", err)
 	}
 	return nil
 }

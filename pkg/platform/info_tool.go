@@ -9,8 +9,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgelayer"
 	"github.com/txn2/mcp-data-platform/internal/platform/notices"
+	"github.com/txn2/mcp-data-platform/internal/platform/tilefacts"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolargs"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
@@ -318,7 +320,22 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 			&mcp.TextContent{Text: string(data)},
 		},
 		StructuredContent: info,
+		Meta:              infoTile(ctx, p, personaName(persona), digest.Sharers()),
 	}, nil, nil
+}
+
+// infoTile is what the platform's tile shows beside the answer (#3539), nil
+// where no tile is set up for it.
+func infoTile(ctx context.Context, p *Platform, persona string, sharers []string) mcp.Meta {
+	if p.mcpAppsRegistry == nil || p.mcpAppsRegistry.GetForTool(defaultInitTool) == nil {
+		return nil
+	}
+	return tilefacts.Sources{
+		Connections: connreach.New(connreach.Deps{Toolkits: p.toolkitRegistry, Personas: p.personaRegistry, Stored: StoredConnections(p)}),
+		Prompts:     p.prompts.Store(),
+		Help:        p.config.Portal.SupportContact,
+		Names:       tilefacts.NamesIn(p.db),
+	}.For(ctx, persona, sharers)
 }
 
 // personaName returns the persona's name, or "" when no persona applies.

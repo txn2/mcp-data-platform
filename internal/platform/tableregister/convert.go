@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/tablecsv"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/convjob"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/fileread"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 )
 
 // DefaultMaxConvertBytes bounds the file a conversion to Parquet reads,
@@ -32,9 +33,27 @@ func csvColumns(shape fileread.Shape, record []string) ([]Column, error) {
 // is returned as it came.
 func csvRefusal(err error) error {
 	if refusal, ok := errors.AsType[*fileread.RefusalError](err); ok {
-		return refusedf("%s", refusal.Error())
+		return &refused{refusal: refusal}
 	}
 	return err
+}
+
+// refused is a refusal of the file or of how it was asked to be read.
+type refused struct{ refusal *fileread.RefusalError }
+
+func (e *refused) Error() string { return e.refusal.Error() }
+
+// Is makes a refusal ErrRefused to its callers.
+func (*refused) Is(target error) bool { return target == ErrRefused }
+func (e *refused) Unwrap() error      { return e.refusal }
+
+// PlaceOf is the line and the column of the value a refusal is about, zero and
+// empty for any other error (#3432).
+func PlaceOf(err error) (line int, column string) {
+	if refusal, ok := errors.AsType[*fileread.RefusalError](err); ok {
+		return refusal.Line, refusal.Column
+	}
+	return 0, ""
 }
 
 // readRefusal makes a fileread refusal a registration refusal, and a read the
@@ -103,7 +122,9 @@ func (r *Registrar) startRegistration(ctx context.Context, a attempt) (*Result, 
 	var err error
 	if p.existing != nil {
 		holder = p.existing.ID
-		err = r.deps.Store.ClaimConversion(ctx, holder, p.reg.Token, p.reg.TotalBytes)
+		err = r.deps.Store.ClaimConversion(ctx, holder, Claim{
+			Token: p.reg.Token, Total: p.reg.TotalBytes, Revision: p.existing.Revision,
+		})
 	} else {
 		err = r.deps.Store.Insert(ctx, p.reg)
 	}
@@ -132,6 +153,9 @@ func (r *Registrar) finishRegistration(ctx context.Context, a attempt, holder st
 	}
 	if err == nil {
 		p.reg.Columns, p.reg.Rows, p.reg.Conversion = conv.Columns, conv.Rows, Conversion{}
+		if a.held {
+			p.reg.Token = token // completed only while it still waits on this one
+		}
 		if _, err = r.createTable(ctx, a); err == nil {
 			if p.existing != nil && p.existing.ConvertedKey != key {
 				r.removeConverted(ctx, p.existing.SourceKind, p.existing.Location, p.existing.ConvertedKey)
@@ -204,19 +228,31 @@ func (r *Registrar) failConversion(ctx context.Context, id, token string, cause 
 // startFollow starts the conversion a following registration's new version
 // needs (#3147), which takes the place of any it was waiting on.
 func (r *Registrar) startFollow(ctx context.Context, reg Registration, target followHead, outcome FollowOutcome) FollowOutcome {
-	token, err := r.newID()
-	if err == nil {
-		err = r.deps.Store.ClaimConversion(ctx, reg.ID, token, target.size)
-	}
-	if err != nil {
+	if err := r.startConversion(ctx, reg, target, outcome); err != nil {
 		return r.followFailed(ctx, reg, outcome, err)
 	}
-	job := outcome
-	r.jobs.Go(ctx, r.reporter(reg.ID, token), func(ctx context.Context, prog *convjob.Progress) {
-		r.finishFollow(ctx, reg, target, job, conversionRun{holder: reg.ID, token: token, prog: prog})
-	})
 	outcome.Converting = true
 	return outcome
+}
+
+// startConversion records that the registration waits on the conversion of its
+// target and starts it.
+func (r *Registrar) startConversion(ctx context.Context, reg Registration, target followHead, outcome FollowOutcome) error {
+	token, err := r.newID()
+	if err == nil {
+		c := Claim{Token: token, Total: target.size, Revision: reg.Revision}
+		if target.as != nil {
+			c.Follow, c.Repair, c.By = target.as.Follow, target.as.Repair, target.actor.Email
+		}
+		err = r.deps.Store.ClaimConversion(ctx, reg.ID, c)
+	}
+	if err != nil {
+		return err
+	}
+	r.jobs.Go(ctx, r.reporter(reg.ID, token), func(ctx context.Context, prog *convjob.Progress) {
+		r.finishFollow(ctx, reg, target, outcome, conversionRun{holder: reg.ID, token: token, prog: prog})
+	})
+	return nil
 }
 
 // finishFollow converts a following registration's new version and moves its
@@ -232,7 +268,7 @@ func (r *Registrar) finishFollow(
 	if err == nil {
 		reg.Token = run.token
 		target.columns, target.rows = conv.Columns, conv.Rows
-		outcome.ColumnsChanged = !sameColumns(reg.Columns, target.columns)
+		outcome.ColumnsChanged = !regrecord.SameColumns(reg.Columns, target.columns)
 		outcome.ColumnChanges = tablecsv.ColumnChanges(reg.Columns, target.columns)
 		if outcome, _ = r.moveTable(ctx, reg, target, outcome); outcome.Followed {
 			return
@@ -253,27 +289,29 @@ func (r *Registrar) record(ctx context.Context, a attempt) error {
 	return r.deps.Store.Insert(ctx, a.p.reg)
 }
 
-// superseded reports a record write refused because a later conversion took
-// the registration's place while this one ran its DDL. The table is put back
-// on what the record says, so it never reads the older conversion, and the
-// later conversion's own move follows.
-func (r *Registrar) superseded(ctx context.Context, err error, moved Registration) bool {
-	if moved.Token == "" || !errors.Is(err, ErrNotFound) {
-		return false
-	}
-	cur, getErr := r.deps.Store.Get(ctx, moved.ID)
-	if getErr != nil || cur == nil {
-		return true
-	}
-	// A first registration still waiting on its conversion has no table to put
-	// back yet: that conversion makes it.
-	if len(cur.Columns) > 0 {
-		if _, ddlErr := r.runDDL(ctx, cur.Connection, BuildDDL(*cur, true)); ddlErr != nil {
-			slog.WarnContext(ctx, "table registration: a table could not be put back on its record",
-				"registration", logsan.SanitizeForLog(cur.ID), logFieldError, logsan.SanitizeForLog(ddlErr.Error()))
+// putBack makes a table as the record of its name says, after the statements of
+// a change ran whose record another change kept from being written, so it never
+// reads what nobody recorded. Without a record the table goes.
+func (r *Registrar) putBack(ctx context.Context, changed Registration) {
+	ctx, cancel := cleanupContext(ctx)
+	defer cancel()
+	cur, err := r.deps.Store.ByName(ctx, changed.Connection, changed.Catalog, changed.Schema, changed.Table)
+	ddl := []string{regrecord.DropDDL(changed)}
+	if cur != nil {
+		// A first registration still waiting on its conversion has no table to
+		// put back yet: that conversion makes it.
+		if len(cur.Columns) == 0 {
+			return
 		}
+		ddl = regrecord.BuildDDL(*cur, true)
 	}
-	return true
+	if err == nil {
+		_, err = r.runDDL(ctx, changed.Connection, ddl)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "table registration: a table could not be put back on its record",
+			"registration", logsan.SanitizeForLog(changed.ID), logFieldError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // removeConverted deletes a converted file, best-effort: a file left behind is

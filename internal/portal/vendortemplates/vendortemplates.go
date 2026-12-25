@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -41,6 +42,10 @@ type Caller struct {
 
 // UseRequest is a copy of a template into an automation of the person's own.
 type UseRequest struct {
+	// DisplayName is the name people read. Name is the name in code and links,
+	// made from the display name when it is left out.
+	DisplayName string `json:"display_name,omitempty" example:"Embed support tickets"`
+
 	Name       string `json:"name" example:"embed_support_tickets"`
 	Connection string `json:"connection" example:"vectorline-prod"`
 }
@@ -51,6 +56,7 @@ type Adoption struct {
 	Template    apiknowledge.VendorAutomation
 	Caller      Caller
 	Name        string
+	DisplayName string
 	Connection  string
 	Connections []string
 }
@@ -72,6 +78,11 @@ type Config struct {
 	// Adopt saves a copy through the save gate: the script, or the gate's
 	// refusal.
 	Adopt func(ctx context.Context, a Adoption) (*script.Script, string, error)
+	// Usable is every connection the person can use.
+	Usable func(ctx context.Context, roles []string) []connreach.Connection
+	// CodeName is the free name in code for an automation owner calls
+	// display, or why display is refused.
+	CodeName func(ctx context.Context, owner, display string) (name, refusal string, err error)
 	// Loads is the library versions a script's current source loads, as
 	// "<name>@<version>".
 	Loads func(ctx context.Context, scriptID string) ([]string, error)
@@ -159,12 +170,13 @@ type Detail struct {
 	Flow        scriptflow.Graph `json:"flow"`
 	Outside     []string         `json:"outside"`
 	Connections []string         `json:"connections"`
+	About
 }
 
 // get handles GET /api/v1/portal/vendor-templates/{catalog}/{name}.
 //
 // @Summary      Get a vendor template
-// @Description  One template you may copy: its source and parameters, its Flow diagram, the ids of the steps that reach outside its catalog (a statement, or an API call on another connection), and the catalog's connections you reach. A template of a catalog you do not see answers 404.
+// @Description  One template you may copy: its source and parameters, its Flow diagram, each step named in plain words (step_names), the ids of the steps that reach outside its catalog (a statement, an API call on another connection, or a message), the systems those steps use with the ones you cannot use (systems), and the catalog's connections you reach with their descriptions. A template of a catalog you do not see answers 404.
 // @Tags         Scripts
 // @Produce      json
 // @Param        catalog  path  string  true  "Catalog ID"
@@ -187,18 +199,21 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, Detail{
 		Catalog: a.Catalog, Vendor: h.vendor(r.Context(), a.Catalog), Name: a.Name, Description: a.Description, Version: a.Version,
 		Source: a.Source, Params: a.Params, Flow: flow, Outside: Outside(flow, conns), Connections: conns,
+		About: h.about(r.Context(), c, flow, conns),
 	})
 }
 
 // Outside is the ids of the steps of flow that reach outside the catalog: a
-// statement, or an API call naming a connection not among catalogConns. An
+// statement, a message, or an API call naming a connection not among
+// catalogConns. An
 // API call whose connection the source computes is the template's catalog
 // connection parameter, filled from catalogConns.
 func Outside(flow scriptflow.Graph, catalogConns []string) []string {
 	out := []string{}
 	for _, n := range flow.Nodes {
 		switch {
-		case n.Data != nil, n.Kind == scriptflow.KindQuery, n.Kind == scriptflow.KindWrite, n.Kind == scriptflow.KindTransaction:
+		case n.Data != nil, n.Kind == scriptflow.KindQuery, n.Kind == scriptflow.KindWrite, n.Kind == scriptflow.KindTransaction,
+			n.Kind == scriptflow.KindNotify, n.Kind == scriptflow.KindPublish:
 			// A statement on a query engine or a database, however it is
 			// called: platform.query and trino_query alike.
 			out = append(out, n.ID)
@@ -243,7 +258,7 @@ type Used struct {
 // use handles POST /api/v1/portal/vendor-templates/{catalog}/{name}/use.
 //
 // @Summary      Copy a vendor template into an automation
-// @Description  Saves a copy of the template as an automation you own, through the same save gate as any automation you save; it runs as you. Its catalog connection parameter offers only the catalog's connections you reach, set to the one you choose. The gate's refusal answers 422 with its reason.
+// @Description  Saves a copy of the template as an automation you own, through the same save gate as any automation you save; it runs as you. display_name is the name people read, and name the one in code and links: send either, and a name left out is made from the display name. Its catalog connection parameter offers only the catalog's connections you reach, set to the one you choose. The gate's refusal answers 422 with its reason.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
@@ -252,6 +267,7 @@ type Used struct {
 // @Param        body     body  UseRequest  true  "The copy"
 // @Success      201  {object}  Used
 // @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      422  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
@@ -273,7 +289,9 @@ func (h *handler) use(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
+	if !h.named(w, r, c, &req) {
+		return
+	}
 	if err := script.ValidateName(req.Name); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -282,7 +300,7 @@ func (h *handler) use(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "choose one of this catalog's connections you reach")
 		return
 	}
-	sc, refusal, err := h.cfg.Adopt(r.Context(), Adoption{Template: *a, Caller: c, Name: req.Name, Connection: req.Connection, Connections: conns})
+	sc, refusal, err := h.cfg.Adopt(r.Context(), Adoption{Template: *a, Caller: c, Name: req.Name, DisplayName: req.DisplayName, Connection: req.Connection, Connections: conns})
 	switch {
 	case err != nil:
 		h.fail(r.Context(), w, err)

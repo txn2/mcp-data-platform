@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
@@ -63,6 +64,14 @@ func (p *pinStore) Publish(_ context.Context, id string, version int, _ string) 
 	}
 	a.PublishedVersion = version
 	return version, nil
+}
+
+func (p *pinStore) PublishLatest(ctx context.Context, id string, looked int, actor string) (int, error) {
+	a := p.assets.rows[id]
+	if err := basedon.Current(looked, basedon.NewerError{Of: a.Name, Current: a.CurrentVersion}); err != nil {
+		return 0, err
+	}
+	return p.Publish(ctx, id, a.CurrentVersion, actor)
 }
 
 func (p *pinStore) Unpublish(_ context.Context, id, _ string) (bool, error) {
@@ -213,4 +222,23 @@ func TestRoutes_AReadBackFailureIsAServerError(t *testing.T) {
 	Mount(&Service{Store: store}, assets)(mux, access.New(access.Config{Assets: assets, Shares: &fakeShares{}}))
 	rec := call(mux, http.MethodPut, pinPath, ownerEmail, `{"version":3}`)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
+}
+
+// Publishing the newest version may say which one was looked at (#3584).
+func TestRoutes_PublishLatestSaysWhichWasLookedAt(t *testing.T) {
+	const latest = pinPath + "/latest"
+	f := apiFixture()
+	rec := call(f.mux, http.MethodPost, latest, ownerEmail, `{"version":4}`)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Q3 report has version 5 now, and you looked at version 4.")
+	assert.Contains(t, rec.Body.String(), `"latest_version":5`)
+	assert.Zero(t, f.assets.rows["a1"].PublishedVersion)
+	for _, body := range []string{`{"version":-1}`, `{"version":"x"}`} {
+		assert.Equal(t, http.StatusBadRequest, call(f.mux, http.MethodPost, latest, ownerEmail, body).Code, body)
+	}
+	for _, body := range []string{`{"version":5}`, ``, `{}`} {
+		f.assets.rows["a1"].PublishedVersion = 0
+		assert.Less(t, call(f.mux, http.MethodPost, latest, ownerEmail, body).Code, 300, body)
+		assert.Equal(t, 5, f.assets.rows["a1"].PublishedVersion, body)
+	}
 }

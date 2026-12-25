@@ -1,17 +1,16 @@
 package assetbulk
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalnoop"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // assets is an asset store holding a fixed set.
@@ -32,6 +32,30 @@ func (a assets) Get(_ context.Context, id string) (*portaldomain.Asset, error) {
 		return row, nil
 	}
 	return nil, errors.New("not found")
+}
+
+func (a assets) GetByIDs(_ context.Context, ids []string) (map[string]*portaldomain.Asset, error) {
+	out := map[string]*portaldomain.Asset{}
+	for _, id := range ids {
+		if row, ok := a.rows[id]; ok {
+			out[id] = row
+		}
+	}
+	return out, nil
+}
+
+// config is a route whose steps cannot be kept, so an action stands without
+// an undo; the undo itself runs on a database in internal/httpserver/assetwire.
+func config(t *testing.T, store assets) Config {
+	t.Helper()
+	db, _, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	return Config{Assets: store, DB: db, Steps: undo.New(db)}
+}
+
+func asked() *http.Request {
+	return httptest.NewRequestWithContext(context.Background(), http.MethodPost, Path, http.NoBody)
 }
 
 // routes records the single-asset requests served and answers them the way
@@ -95,12 +119,12 @@ func newAPI(t *testing.T) (*API, *routes, *access.User) {
 	store, user := fixture()
 	rt := &routes{owner: "u1"}
 	checker := access.New(access.Config{Assets: store, Shares: portalnoop.NewShareStore()})
-	return New(rt.handler(store), store, checker), rt, user
+	return New(rt.handler(store), config(t, store), checker), rt, user
 }
 
 func TestApply_AddTagsMergesWithoutCaseAndSkipsHidden(t *testing.T) {
 	api, rt, user := newAPI(t)
-	res := api.Apply(context.Background(), user, Request{Action: ActionAddTags, AssetIDs: []string{"mine1", "mine2", "theirs", "gone"}, Tags: []string{"finance", "board"}})
+	res := api.Apply(asked(), user, Request{Action: ActionAddTags, AssetIDs: []string{"mine1", "mine2", "theirs", "gone"}, Tags: []string{"finance", "board"}})
 	assert.Equal(t, 4, res.Requested)
 	assert.Equal(t, []string{"mine1", "mine2"}, res.Applied)
 	require.Len(t, res.Skipped, 2)
@@ -117,8 +141,8 @@ func TestApply_ViewableButRefusedReportsTheRoutesSentence(t *testing.T) {
 	store.rows["shared"] = &portaldomain.Asset{ID: "shared", OwnerID: "u2", OwnerEmail: "bob@example.com"}
 	rt := &routes{}
 	checker := access.New(access.Config{Assets: store, Shares: sharedWithAnn{ShareStore: portalnoop.NewShareStore()}})
-	api := New(rt.handler(store), store, checker)
-	res := api.Apply(context.Background(), user, Request{
+	api := New(rt.handler(store), config(t, store), checker)
+	res := api.Apply(asked(), user, Request{
 		Action: ActionShare, AssetIDs: []string{"mine1", "shared"},
 		Share: &ShareSpec{SharedWithEmail: "carol@example.com"},
 	})
@@ -151,7 +175,7 @@ func TestApply_EveryActionUsesItsSingleRoute(t *testing.T) {
 		t.Run(tc.req.Action, func(t *testing.T) {
 			api, rt, user := newAPI(t)
 			tc.req.AssetIDs = []string{"mine1"}
-			res := api.Apply(context.Background(), user, tc.req)
+			res := api.Apply(asked(), user, tc.req)
 			assert.Equal(t, []string{"mine1"}, res.Applied)
 			assert.Equal(t, []string{tc.want}, rt.served)
 		})
@@ -183,6 +207,9 @@ func TestValidate(t *testing.T) {
 		{Action: ActionSetStatus, AssetIDs: ids},
 		{Action: ActionShare, AssetIDs: ids},
 		{Action: ActionShare, AssetIDs: ids, Share: &ShareSpec{SharedWithEmail: "a@x", SharedWithPersona: "p"}},
+		{Action: ActionShare, AssetIDs: ids, Shares: []ShareSpec{{SharedWithEmail: "a@x"}, {}}},
+		{Action: ActionShare, AssetIDs: ids, Shares: make([]ShareSpec, 51)},
+		{Action: ActionAddToProject, AssetIDs: ids},
 	}
 	for _, r := range bad {
 		assert.Error(t, r.Validate(), "%+v", r.Action)
@@ -192,6 +219,8 @@ func TestValidate(t *testing.T) {
 		{Action: ActionClearStatus, AssetIDs: ids},
 		{Action: ActionShare, AssetIDs: ids, Share: &ShareSpec{SharedWithPersona: "finance"}},
 		{Action: ActionAddTags, AssetIDs: ids, Tags: []string{"t"}},
+		{Action: ActionShare, AssetIDs: ids, Shares: []ShareSpec{{SharedWithPersona: "finance"}, {SharedWithEmail: "a@example.com"}}},
+		{Action: ActionAddToProject, AssetIDs: ids, ProjectIDs: []string{"p"}},
 	}
 	for _, r := range good {
 		assert.NoError(t, r.Validate(), "%+v", r.Action)
@@ -204,7 +233,7 @@ func TestBulkRoute(t *testing.T) {
 	store, user := fixture()
 	rt := &routes{}
 	mux := rt.handler(store)
-	Mount(store)(mux, access.New(access.Config{Assets: store, Shares: portalnoop.NewShareStore()}))
+	Mount(config(t, store))(mux, access.New(access.Config{Assets: store, Shares: portalnoop.NewShareStore()}))
 
 	do := func(body string, u *access.User) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, Path, strings.NewReader(body))
@@ -229,38 +258,4 @@ func TestBulkRoute(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, do(`not json`, user).Code)
 	assert.Equal(t, http.StatusBadRequest, do(`{"action":"delete","asset_ids":[]}`, user).Code)
 	assert.Equal(t, http.StatusBadRequest, do(`{"action":"delete","asset_ids":"mine1"}`, user).Code, "a string is not a list of ids")
-}
-
-func TestRecorder(t *testing.T) {
-	r := &recorder{header: http.Header{}}
-	assert.Equal(t, http.StatusOK, r.statusCode())
-	_, _ = r.Write(bytes.Repeat([]byte("x"), maxAnswer+10))
-	assert.Equal(t, maxAnswer, r.body.Len(), "only the start of an answer is kept")
-	r.WriteHeader(http.StatusTeapot)
-	assert.Equal(t, http.StatusOK, r.statusCode(), "the first status stands")
-	r.Header().Set("X", "y")
-	assert.Equal(t, "y", r.header.Get("X"))
-}
-
-func TestReason_FallsBackToStatusText(t *testing.T) {
-	api, _, user := newAPI(t)
-	assert.Equal(t, "conflict", api.reason(context.Background(), user, "mine1", http.StatusConflict, []byte("not json")))
-	assert.Equal(t, ReasonHidden, api.reason(context.Background(), user, "mine1", http.StatusGone, nil))
-}
-
-func TestServe_PassesIdentityAndBody(t *testing.T) {
-	var got string
-	mux := http.NewServeMux()
-	mux.HandleFunc("PUT /x", func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		got = access.GetUser(r.Context()).UserID + " " + strings.TrimSpace(string(b))
-		w.WriteHeader(http.StatusAccepted)
-	})
-	api := New(mux, assets{}, nil)
-	ctx := access.ContextWithUser(context.Background(), &access.User{UserID: "u9"})
-	status, _ := api.serve(ctx, call{http.MethodPut, "/x", map[string]int{"n": 1}})
-	assert.Equal(t, http.StatusAccepted, status)
-	assert.Equal(t, `u9 {"n":1}`, got)
-	status, _ = api.serve(ctx, call{http.MethodPut, "/x", func() {}})
-	assert.Equal(t, http.StatusInternalServerError, status, "a body that cannot be encoded is not sent")
 }

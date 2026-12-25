@@ -227,11 +227,17 @@ func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 	contextJSON, _ := json.Marshal(def.Context)
 	portalJSON, _ := json.Marshal(def.Portal)
 
-	_, err := s.db.ExecContext(ctx, savePersona,
-		def.Name, def.DisplayName, def.Description,
-		roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON,
-		def.Priority, def.CreatedBy, def.ServiceAccount, portalJSON, def.AllowSharing, def.External, def.MessagePeople,
-	)
+	err := configlog.Based(ctx, s.db, configlog.KindPersona, def.Name, func(on configlog.DB) error {
+		_, err := on.ExecContext(ctx, savePersona,
+			def.Name, def.DisplayName, def.Description,
+			roles, toolsAllow, toolsDeny, connsAllow, connsDeny, apiRoutes, contextJSON,
+			def.Priority, def.CreatedBy, def.ServiceAccount, portalJSON, def.AllowSharing, def.External, def.MessagePeople,
+		)
+		if err != nil {
+			return fmt.Errorf("writing: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("upserting persona definition: %w", err)
 	}
@@ -241,16 +247,22 @@ func (s *PostgresStore) Set(ctx context.Context, def Definition) error {
 // Delete removes a persona definition by name and records it, by the author
 // configlog.WithAuthor named.
 func (s *PostgresStore) Delete(ctx context.Context, name string) error {
-	result, err := s.db.ExecContext(ctx, deletePersona, name, configlog.Author(ctx))
+	err := configlog.Based(ctx, s.db, configlog.KindPersona, name, func(on configlog.DB) error {
+		result, err := on.ExecContext(ctx, deletePersona, name, configlog.Author(ctx))
+		if err != nil {
+			return fmt.Errorf("deleting: %w", err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("checking the result: %w", err)
+		}
+		if affected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("deleting persona definition: %w", err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("checking delete result: %w", err)
-	}
-	if affected == 0 {
-		return ErrNotFound
 	}
 	return nil
 }
@@ -288,33 +300,30 @@ type jsonFields struct {
 
 // unmarshalJSON deserializes JSONB columns into the Definition.
 func unmarshalJSON(d *Definition, f jsonFields) error {
-	if err := json.Unmarshal(f.roles, &d.Roles); err != nil {
-		return fmt.Errorf("unmarshaling roles: %w", err)
-	}
-	if err := json.Unmarshal(f.toolsAllow, &d.ToolsAllow); err != nil {
-		return fmt.Errorf("unmarshaling tools_allow: %w", err)
-	}
-	if err := json.Unmarshal(f.toolsDeny, &d.ToolsDeny); err != nil {
-		return fmt.Errorf("unmarshaling tools_deny: %w", err)
-	}
-	if err := json.Unmarshal(f.connsAllow, &d.ConnsAllow); err != nil {
-		return fmt.Errorf("unmarshaling connections_allow: %w", err)
-	}
-	if err := json.Unmarshal(f.connsDeny, &d.ConnsDeny); err != nil {
-		return fmt.Errorf("unmarshaling connections_deny: %w", err)
-	}
-	if len(f.apiRoutes) > 0 {
-		if err := json.Unmarshal(f.apiRoutes, &d.APIRoutes); err != nil {
-			return fmt.Errorf("unmarshaling api_routes: %w", err)
+	for _, c := range []struct {
+		name string
+		raw  []byte
+		into any
+		// may be empty, in a row from before the column.
+		optional bool
+	}{
+		{"roles", f.roles, &d.Roles, false},
+		{"tools_allow", f.toolsAllow, &d.ToolsAllow, false},
+		{"tools_deny", f.toolsDeny, &d.ToolsDeny, false},
+		{"connections_allow", f.connsAllow, &d.ConnsAllow, false},
+		{"connections_deny", f.connsDeny, &d.ConnsDeny, false},
+		{"api_routes", f.apiRoutes, &d.APIRoutes, true},
+		{"portal", f.portal, &d.Portal, true},
+	} {
+		if c.optional && len(c.raw) == 0 {
+			continue
+		}
+		if err := json.Unmarshal(c.raw, c.into); err != nil {
+			return fmt.Errorf("unmarshaling %s: %w", c.name, err)
 		}
 	}
 	if len(f.contextJSON) > 0 {
 		_ = json.Unmarshal(f.contextJSON, &d.Context) // best-effort
-	}
-	if len(f.portal) > 0 {
-		if err := json.Unmarshal(f.portal, &d.Portal); err != nil {
-			return fmt.Errorf("unmarshaling portal: %w", err)
-		}
 	}
 	return nil
 }

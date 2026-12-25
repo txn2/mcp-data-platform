@@ -34,6 +34,10 @@ func (m siteManagers) PermissionsOf(_ context.Context, a sitesvc.Actor, st *site
 	return sitesvc.Permissions{Manage: a.Admin || named}, nil
 }
 
+func (siteManagers) See(ctx context.Context, a sitesvc.Actor, st *site.Site) (*sitesvc.Seen, error) {
+	return resolver().siteRule.See(ctx, a, st)
+}
+
 func (siteManagers) OpenableEnvironments(_ context.Context, _ sitesvc.Actor, st *site.Site) ([]site.Environment, error) {
 	if st.Name == "unread" {
 		return nil, errGone

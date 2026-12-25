@@ -63,7 +63,7 @@ func TestDraftExports(t *testing.T) {
 // the engine and the worker take (#1843).
 func TestRunLimits_AndAdmission(t *testing.T) {
 	cfg := scriptadmit.Config{
-		Concurrency: "3", RunTimeout: 20 * time.Minute, MaxSteps: 9, MaxQueryRows: 11,
+		Concurrency: "3", RunTimeout: 20 * time.Minute, MaxSteps: 9, MaxQueryRows: 11, MaxRunMemory: "unlimited",
 	}
 	assert.Equal(t, scriptrun.PlatformLimits{Timeout: 20 * time.Minute, MaxSteps: 9, MaxRows: 11, MaxStatementTimeout: 90 * time.Second},
 		runLimits(cfg, scriptstmt.Config{MaxTimeoutSeconds: 90}))

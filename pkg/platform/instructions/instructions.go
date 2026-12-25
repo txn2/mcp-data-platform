@@ -83,12 +83,36 @@ func Build(accessibleTools []string) string {
 	return strings.Join(lines, "\n")
 }
 
+// Rule is one line of the baseline.
+type Rule struct {
+	// Tool is the one the rule is about. An assistant reads only the rules of
+	// tools its persona may use.
+	Tool string `json:"tool" example:"search"`
+	// Short says it in one sentence, for a person, and Text is what the
+	// assistant reads.
+	Short string `json:"short" example:"Use again what exists, before making something new."`
+	Text  string `json:"text"`
+}
+
+// Rules are the lines of the baseline for a set of tools, in their order.
+func Rules(accessibleTools []string) []Rule {
+	has, out := toolSet(accessibleTools), []Rule{}
+	for _, c := range capabilities {
+		if has[c.tool] {
+			out = append(out, Rule{Tool: c.tool, Short: c.short, Text: c.line(has)})
+		}
+	}
+	return out
+}
+
 // capability is one line of the index: the tool that must be reachable for the
 // line to appear, and the line itself. Holding them together is what keeps a
 // line from naming a tool its own gate does not check.
 type capability struct {
 	tool string
-	line func(has map[string]bool) string
+	// short is the line in one sentence, for a person.
+	short string
+	line  func(has map[string]bool) string
 }
 
 // capabilities is the index, in the order an agent meets them: discover, reuse
@@ -96,59 +120,59 @@ type capability struct {
 // script, record what was learned, promote it, and the two judgments that are
 // made while composing rather than at a tool call.
 var capabilities = []capability{
-	{tool: toolSearch, line: func(map[string]bool) string {
+	{tool: toolSearch, short: "Search first. One search covers data, pages, files, prompts, automations and connections.", line: func(map[string]bool) string {
 		return "Discover before you act. `search` is the one way in: one query covers the data " +
 			"catalog and its governance, context documents, knowledge pages, memory, insights, " +
 			"feedback, assets, uploads, prompts, scripts, recorded calls, API endpoints and " +
 			"connections. Do not assume a backend or stop at the first result."
 	}},
-	{tool: toolSearch, line: func(has map[string]bool) string { return reuseBullet(has[toolFetch]) }},
-	{tool: toolManagePrompt, line: func(map[string]bool) string {
+	{tool: toolSearch, short: "Use again what exists, before making something new.", line: func(has map[string]bool) string { return reuseBullet(has[toolFetch]) }},
+	{tool: toolManagePrompt, short: "What people call a report or a procedure is a prompt. Find it by its name.", line: func(map[string]bool) string {
 		return "Named procedures are prompts. Resolve what the user names -- a report, a " +
 			"procedure, a recurring task -- with `manage_prompt` command `use`, which takes the " +
 			"name as given. Resolve rather than enumerate."
 	}},
-	{tool: toolManageScript, line: func(map[string]bool) string {
+	{tool: toolManageScript, short: "Work that repeats becomes an automation.", line: func(map[string]bool) string {
 		return "Automations are scripts. Explore with the query tools; once the logic is " +
 			"settled and will repeat, or the user asks for an automation or scheduled work, " +
 			"build it with `manage_script` (command `help` first), and `handler_set` when it " +
 			"should run on its own, so it is re-run rather than re-derived."
 	}},
-	{tool: toolManageApp, line: func(map[string]bool) string {
+	{tool: toolManageApp, short: "What belongs together is an application: its automations, endpoints, forms and assets.", line: func(map[string]bool) string {
 		return "A system built on the platform (an application database schema, scripts with their " +
 			"endpoints and forms, webhook sources, portal assets) is grouped and released with " +
 			"`manage_application`; read the platform-applications knowledge page before building one, and " +
 			"mcp:knowledge_page:platform-application-environments before anything about its dev, prod or other environments. " +
 			"A released script runs its release's version, so a saved change goes live at the next release."
 	}},
-	{tool: toolMemoryCapture, line: func(map[string]bool) string {
+	{tool: toolMemoryCapture, short: "Note what was learned about the data, but never the data itself.", line: func(map[string]bool) string {
 		return "Capture facts about the data, never the data: knowledge reaches personas that " +
 			"cannot query every source. When a statement is worth running again, name its " +
 			"`call_id` as an `mcp:call:<id>` in `memory_capture` `sources`, even when its answer " +
 			"only went into the conversation; never record totals, counts, shares, rankings or " +
 			"row values (a stable divisor, code or threshold is fine)."
 	}},
-	{tool: toolMemoryManage, line: func(map[string]bool) string {
+	{tool: toolMemoryManage, short: "Correct a memory that proved wrong, or forget it.", line: func(map[string]bool) string {
 		return "A memory you relied on that proved wrong or outdated: fix it with `memory_manage` command `update`, or retire it with `forget`."
 	}},
-	{tool: toolApplyKnowledge, line: func(map[string]bool) string {
+	{tool: toolApplyKnowledge, short: "Put what holds into the catalog or on a Knowledge page.", line: func(map[string]bool) string {
 		return "Promote what holds. `apply_knowledge` drives the review queue captures enter: " +
 			"action `bulk_review` with `itemize:true` lists it, a dataset-specific fact promotes " +
 			"to the catalog entity it is about (`mcp:dataset:...`) and broader domain knowledge " +
 			"to a knowledge page."
 	}},
-	{tool: toolSaveAsset, line: func(map[string]bool) string {
+	{tool: toolSaveAsset, short: "Save every result as an asset, not as a local file.", line: func(map[string]bool) string {
 		return "Output is an asset, whatever the user calls it: make it with `save_asset`, " +
 			"never a local file, an install, a bucket, or your client's artifact or canvas, which " +
 			"others cannot reach. A PowerPoint is a presentation, a report " +
 			"Markdown or HTML, a spreadsheet CSV; name what you make when it differs."
 	}},
-	{tool: toolSaveAsset, line: func(map[string]bool) string {
+	{tool: toolSaveAsset, short: "Name a file in a document, do not copy it into the document.", line: func(map[string]bool) string {
 		return "Name a file, do not carry it. When a document you save needs a logo, an image, or " +
 			"a data table already in the platform, write its reference where the content loads it " +
 			"and declare it in `references` on `save_asset`. A reference is not a link."
 	}},
-	{tool: toolTrinoQuery, line: readBeforeQuery},
+	{tool: toolTrinoQuery, short: "Read the columns of a table before a query names one.", line: readBeforeQuery},
 }
 
 // readBeforeQuery is the SQL line: the schema gate's order taught before the

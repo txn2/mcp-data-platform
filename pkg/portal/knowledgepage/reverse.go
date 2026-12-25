@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/pkg/catalog"
 )
 
 // PageRef identifies a knowledge page that references an entity. It is the result
@@ -71,6 +73,9 @@ func reverseLookupFilter(ref EntityRef) (where string, args []any) {
 		return "r.connection_kind = $1 AND r.connection_name = $2", connArgs(ref)
 	case RefTargetCatalog:
 		copies := otherCopies(ref.EntityURN)
+		if parsed, err := catalog.ParseRef(ref.EntityURN); err == nil && parsed.Connection == "" {
+			return "(r.entity_urn = $1 OR r.entity_urn IN (" + selectOtherNames + "))", []any{ref.EntityURN}
+		}
 		if len(copies) == 0 {
 			return "r.entity_urn = $1", []any{ref.EntityURN}
 		}
@@ -86,6 +91,13 @@ func reverseLookupFilter(ref EntityRef) (where string, args []any) {
 		return "", nil
 	}
 }
+
+// selectOtherNames is every other way a page may name a definition: by its key,
+// and by the keys and references it had before it was renamed or merged (#3344).
+const selectOtherNames = `SELECT 'mcp:' || e.kind || ':' || e.slug FROM catalog_entities e WHERE e.reference = $1 AND e.slug <> ''
+			UNION ALL
+			SELECT unnest(ARRAY[f.reference, 'mcp:' || f.kind || ':' || f.key]) FROM catalog_former_keys f
+			JOIN catalog_entities e ON e.id = f.entity_id WHERE e.reference = $1`
 
 // selectRetiredCopies keeps, of the references a table or column would have on
 // the engine's other connections, those whose entry is retired. A column is
@@ -103,19 +115,21 @@ func connArgs(ref EntityRef) []any {
 }
 
 // ListPagesReferencing returns the live knowledge pages that reference the given
-// target entity, the reverse of ListEntityRefs. The query is indexed per target
-// type (migration 000074).
+// target entity, the reverse of ListEntityRefs, as far as the caller may read
+// them. The query is indexed per target type (migration 000074).
 func (s *postgresStore) ListPagesReferencing(ctx context.Context, ref EntityRef) ([]PageRef, error) {
 	where, args := reverseLookupFilter(ref)
 	if where == "" {
 		return nil, nil
 	}
-	// #nosec G202 -- `where` is a fixed literal clause from reverseLookupFilter;
-	// the target values are bound as query parameters via args, not concatenated.
+	readable, scope := vendorPredicate(ctx, len(args)+1)
+	args = append(args, scope...)
+	// #nosec G202 -- `where` and `readable` are fixed literal clauses; the target
+	// values are bound as query parameters via args, not concatenated.
 	query := `SELECT DISTINCT p.id, p.slug, p.title
 		FROM knowledge_page_entity_refs r
 		JOIN portal_knowledge_pages p ON p.id = r.page_id
-		WHERE ` + where + ` AND p.deleted_at IS NULL
+		WHERE ` + where + ` AND p.deleted_at IS NULL` + readable + `
 		ORDER BY p.title`
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

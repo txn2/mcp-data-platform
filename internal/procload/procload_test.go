@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"runtime/debug"
 	"testing"
 	"time"
 
@@ -21,6 +22,9 @@ func files(m map[string]string) readFile {
 }
 
 func TestMemoryLimit(t *testing.T) {
+	// A GOMEMLIMIT of the run is a limit too.
+	of := debug.SetMemoryLimit(math.MaxInt64)
+	t.Cleanup(func() { debug.SetMemoryLimit(of) })
 	cases := map[string]struct {
 		files map[string]string
 		want  int64

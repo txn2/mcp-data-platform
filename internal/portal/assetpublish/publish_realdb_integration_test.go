@@ -5,12 +5,14 @@ package assetpublish
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
@@ -84,4 +86,40 @@ func TestPublish_RealDB_PublishesRecordsAndStops(t *testing.T) {
 
 	_, err = store.Publish(ctx, "asset_missing", 1, "x")
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+// The version that was looked at is published or none is (#3584): one saved
+// before, or at the same moment, is not published in its place.
+func TestPublishLatest_RealDB_OnlyTheVersionThatWasLookedAt(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	store := New(db)
+	id := seedVersions(t, db, 2)
+
+	save := func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE portal_assets SET current_version = 3 WHERE id = $1`, id)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO portal_asset_versions
+			(id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes, created_by, change_summary)
+			VALUES ($1, $2, 3, 'k', 'portal-assets', 'text/markdown', 1, 'dana@example.com', '')`, uuid.New().String(), id)
+		return err
+	}
+	err := testdb.Meanwhile(t, db, save, func() error {
+		_, err := store.PublishLatest(ctx, id, 2, "owner@example.com")
+		return err
+	})
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, []any{"Report", 2, 3, "dana@example.com"}, []any{newer.Of, newer.Asked, newer.Current, newer.By})
+	assert.False(t, newer.At.IsZero())
+	assert.Zero(t, publishedOf(t, db, id), "nothing was published")
+
+	got, err := store.PublishLatest(ctx, id, 3, "owner@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, 3, got)
+	got, err = store.PublishLatest(ctx, id, 0, "owner@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, 3, got, "a caller that does not say publishes the newest")
 }

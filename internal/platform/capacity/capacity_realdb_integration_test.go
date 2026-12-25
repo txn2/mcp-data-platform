@@ -70,6 +70,11 @@ func TestScan_RealDB(t *testing.T) {
 	assert.Equal(t, int64(1), res.Dangling[observability.StoragePurposeResources])
 	assert.Equal(t, int64(1), res.Orphaned[observability.StoragePurposePortalAssets])
 	require.NoError(t, res.Save(ctx, db))
+	var unused, missing string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT unused || unused_files::text, missing || missing_files::text
+		FROM storage_findings WHERE bucket = 'r' AND purpose = 'resources'`).Scan(&unused, &missing))
+	assert.Contains(t, unused, "resources/global/global/stray/h.csv")
+	assert.Equal(t, `1[{"key": "resources/global/global/res_gone/g.csv"}]`, missing)
 
 	r := NewRecorder(testLayout)
 	r.RecordObject("r", "resources/global/global/new/n.csv", 1, 100)

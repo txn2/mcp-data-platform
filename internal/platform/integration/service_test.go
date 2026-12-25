@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -206,12 +207,12 @@ func (f *fakeApprovals) HandlerRunAs(_ context.Context, id string) (approval.Run
 	return r, ok
 }
 
-func (f *fakeApprovals) ApproveForHandlers(_ context.Context, a approval.Actor, sc *script.Script, _ int) error {
+func (f *fakeApprovals) ApproveForHandlers(_ context.Context, a approval.Actor, sc *script.Script, version int) error {
 	if !a.Admin {
 		return errors.New("not admin")
 	}
 	f.approved = append(f.approved, sc.ID)
-	f.runAs[sc.ID] = approval.RunAs{Version: sc.Version, Approver: a.Email, Roles: a.Roles}
+	f.runAs[sc.ID] = approval.RunAs{Version: version, Approver: a.Email, Roles: a.Roles}
 	return nil
 }
 
@@ -265,17 +266,17 @@ func TestBind(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnknown)
 	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "missing"})
 	require.ErrorIs(t, err, ErrInvalid)
-	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "lib", Approve: true})
+	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "lib", Approve: true, Version: 1})
 	require.ErrorContains(t, err, "library")
 	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1"})
 	require.ErrorContains(t, err, "approved for handlers")
-	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "bad", Approve: true})
+	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "bad", Approve: true, Version: 2})
 	require.ErrorIs(t, err, ErrInvalid)
 	require.ErrorContains(t, err, "route(req)")
-	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, IntervalSeconds: 5})
+	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: 7, IntervalSeconds: 5})
 	require.ErrorContains(t, err, "interval_seconds")
 
-	b, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true})
+	b, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: 7})
 	require.NoError(t, err)
 	assert.Equal(t, DefaultInterval, b.IntervalSeconds)
 	assert.True(t, b.RetryRequested)
@@ -300,6 +301,29 @@ func TestBind(t *testing.T) {
 	require.ErrorIs(t, svc.Retry(ctx, OpSiteRouting), ErrNotBound)
 }
 
+// An approval is of the version that was read (#3522): without its number, or
+// with another one saved since, nothing is approved and nothing is chosen.
+func TestBind_ApprovesTheVersionThatWasRead(t *testing.T) {
+	w, ctx := fixture(), context.Background()
+	bind := func(version int) error {
+		_, err := w.svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: version})
+		return err
+	}
+	for _, version := range []int{0, -1, 8} {
+		err := bind(version)
+		require.ErrorIs(t, err, ErrInvalid)
+		require.ErrorContains(t, err, "Nothing was approved or changed.")
+	}
+	newer, ok := errors.AsType[*basedon.NewerError](bind(6))
+	require.True(t, ok)
+	assert.Equal(t, []int{6, 7}, []int{newer.Asked, newer.Current})
+	assert.Empty(t, w.apr.approved)
+	assert.Empty(t, w.mem.bindings)
+
+	require.NoError(t, bind(7))
+	assert.Equal(t, 7, w.apr.runAs["s1"].Version)
+}
+
 // TestPass pins #2659's criteria 3 to 9 on the service: a bind runs the
 // script with every host; a change runs it with the difference; a change
 // while a run is in flight folds into the next run; a failure marks every
@@ -316,7 +340,7 @@ func TestPass(t *testing.T) {
 	require.NoError(t, svc.Pass(ctx), "nothing bound, nothing runs")
 	assert.Empty(t, mem.started)
 
-	_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true})
+	_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: 7})
 	require.NoError(t, err)
 	require.NoError(t, svc.Pass(ctx))
 	require.Len(t, mem.started, 1)
@@ -414,7 +438,7 @@ func TestPass_AChangedEntry(t *testing.T) {
 		return map[string]any{"hostname": "a.example.com", "kind": "domain", "primary": primary, "mode": mode, "weight": 1}
 	}
 	src.items = []Item{{Key: "a.example.com", Entry: entry(false, "serve")}, host("b.example.com"), host("c.example.com")}
-	_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true})
+	_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: 7})
 	require.NoError(t, err)
 	require.NoError(t, svc.Pass(ctx))
 	ready := map[string]any{}
@@ -519,7 +543,7 @@ func TestOverviewAndCandidates(t *testing.T) {
 	assert.Nil(t, out[0].Binding)
 	assert.Equal(t, 2, out[0].Total)
 
-	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true})
+	_, err = svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: "s1", Approve: true, Version: 7})
 	require.NoError(t, err)
 	mem.items[OpSiteRouting] = map[string]StoredItem{
 		"a.example.com": {Key: "a.example.com", Status: StatusReady},
@@ -530,9 +554,11 @@ func TestOverviewAndCandidates(t *testing.T) {
 	assert.Equal(t, "ingress-routes", out[0].ScriptName)
 	assert.Equal(t, 7, out[0].Running)
 	assert.Equal(t, map[string]int{StatusReady: 1, StatusPending: 1}, out[0].Counts)
-	assert.Len(t, out[0].Items, 1)
+	require.Len(t, out[0].Items, 2, "one the script was not handed yet is listed too")
+	assert.Equal(t, StatusPending, out[0].Items[1].Status)
+	assert.NotEmpty(t, out[0].Items[1].Entry)
 
-	cands, err := svc.Candidates(ctx, admin, OpSiteRouting, "")
+	cands, misfits, err := svc.Candidates(ctx, admin, OpSiteRouting, "")
 	require.NoError(t, err)
 	names := make([]string, 0, len(cands))
 	for _, c := range cands {
@@ -540,13 +566,23 @@ func TestOverviewAndCandidates(t *testing.T) {
 	}
 	assert.Contains(t, names, "ingress-routes")
 	assert.NotContains(t, names, "report", "a script without route(req) is not offered")
+	require.NotEmpty(t, misfits)
+	assert.Equal(t, "report", misfits[0].Name)
+	assert.Equal(t, MisfitNotWritten, misfits[0].Kind)
+	assert.Equal(t, "It is not written for site addresses.", misfits[0].Reason)
+	spec, _ := SpecOf(OpSiteRouting)
+	kind, says := spec.misfit(spec.CheckFor("def main():\n    x = (\n"))
+	assert.Equal(t, MisfitCodeError, kind)
+	assert.Regexp(t, `^Its code has an error on line \d+\.$`, says)
+	kind, says = spec.misfit(spec.CheckFor("INTEGRATION = \"site_routing\"\n\ndef route():\n    pass\n"))
+	assert.Equal(t, MisfitNotWritten, kind, "it says what it is for and has no route(req): %s", says)
 	assert.True(t, cands[0].RunningServes || cands[len(cands)-1].RunningServes)
-	_, err = svc.Candidates(ctx, Actor{}, OpSiteRouting, "")
+	_, _, err = svc.Candidates(ctx, Actor{}, OpSiteRouting, "")
 	require.ErrorIs(t, err, ErrNotAllowed)
 	delete(apr.runAs, "s1")
 
 	svc.Scripts = struct{ Scripts }{fakeScripts{}}
-	cands, err = svc.Candidates(ctx, admin, OpSiteRouting, "")
+	cands, _, err = svc.Candidates(ctx, admin, OpSiteRouting, "")
 	require.NoError(t, err)
 	assert.Empty(t, cands, "a store that cannot list offers none")
 
@@ -584,4 +620,20 @@ func TestRetryFailed(t *testing.T) {
 	now = now.Add(RetryInterval)
 	require.NoError(t, svc.RetryFailed(ctx, OpSiteRouting, []string{"a.example.com", "b.example.com"}))
 	assert.True(t, mem.bindings[OpSiteRouting].RetryRequested)
+}
+
+// brokenScripts is a database that does not answer.
+type brokenScripts struct{ fakeScripts }
+
+func (brokenScripts) GetByID(context.Context, string) (*script.Script, error) {
+	return nil, errors.New("connection refused")
+}
+
+// A script that could not be read is a failure to try again, not a wrong choice.
+func TestBind_WhenTheScriptCannotBeRead(t *testing.T) {
+	svc := &Service{Scripts: brokenScripts{}}
+	_, err := svc.Bind(t.Context(), Actor{Email: "admin@example.com", Admin: true}, BindRequest{Operation: OpSiteRouting, ScriptID: "s1"})
+	if err == nil || errors.Is(err, ErrInvalid) {
+		t.Fatalf("got %v", err)
+	}
 }

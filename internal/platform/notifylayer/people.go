@@ -145,7 +145,7 @@ func (h *Handle) mayMessage(ctx context.Context, c caller) (sender, error) {
 	}
 	if !c.unrestricted && (h.cfg.MessagingAllowed == nil || !h.cfg.MessagingAllowed(c.persona)) {
 		return sender{}, errors.New("messaging people is not available to your persona; " +
-			"an administrator turns on Message people for it under Admin > Personas")
+			"an administrator turns on Messages to people for it under Admin > Personas")
 	}
 	return h.senderOf(ctx, c)
 }

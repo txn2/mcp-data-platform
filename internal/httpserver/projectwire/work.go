@@ -7,9 +7,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/workarchive"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
 	"github.com/txn2/mcp-data-platform/internal/project/worksearch"
+	"github.com/txn2/mcp-data-platform/internal/project/workundo"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -29,6 +32,16 @@ func work(p *platform.Platform, svc *project.Service, reg *persona.Registry, isA
 		Actor: func(c knowledge.Caller) project.Actor { return callerActor(c, reg) },
 	})
 	return w
+}
+
+// workUndo is what takes back work made or archived in the portal a moment ago
+// (#3318), registered with steps.
+func workUndo(w *workitem.Service, svc *project.Service, steps *undo.Steps, caller func(context.Context) (project.Actor, bool)) (*workundo.Service, *workarchive.Undo) {
+	made := &workundo.Service{DB: w.DB, Projects: svc, Steps: steps, Actor: caller}
+	made.Register()
+	archived := &workarchive.Undo{Steps: steps, Actor: caller}
+	archived.Register(&workarchive.Service{DB: w.DB, Work: w})
+	return made, archived
 }
 
 // teamJudge decides whether a person who is not the caller can open a project.

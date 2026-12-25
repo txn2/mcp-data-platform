@@ -136,12 +136,12 @@ type manageScriptInput struct {
 	// DiscardPending drops a patch's pending change (#2919).
 	DiscardPending bool `json:"discard_pending,omitempty"`
 
-	// Cron and Timezone carry a schedule handler's cadence. Args carries the
-	// schedule's bound parameter values — the same vocabulary run_draft binds,
-	// which is why it is the same argument, with the addition that a schedule's
-	// values may contain the ${fire_date} token.
-	Cron     string `json:"cron,omitempty"`
-	Timezone string `json:"timezone,omitempty"`
+	// Cron, Timezone and EndsOn (#3410) carry a schedule handler's cadence,
+	// and Args its parameter values, as run_draft takes them, where a day may
+	// be the ${fire_date} token.
+	Cron     string  `json:"cron,omitempty"`
+	Timezone string  `json:"timezone,omitempty"`
+	EndsOn   *string `json:"ends_on,omitempty"`
 
 	// RunID names one run for get_run, and RunStatus filters the runs listing.
 	// RunStatus is separate from Status because the two are different

@@ -8,12 +8,15 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
+	"github.com/txn2/mcp-data-platform/internal/automation/autocreate"
+	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/vendortemplates"
+	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -51,7 +54,7 @@ func (f *Feature) adopt(ctx context.Context, a vendortemplates.Adoption) (*scrip
 		return nil, res.Refusal, nil
 	}
 	sc := &script.Script{
-		Name: a.Name, Description: a.Template.Description, OwnerEmail: a.Caller.Email, Enabled: true,
+		Name: a.Name, DisplayName: a.DisplayName, Description: a.Template.Description, OwnerEmail: a.Caller.Email, Enabled: true,
 		Status: script.StatusActive, Tags: []string{},
 		Params: vendortemplates.Narrowed(a.Template.Params, a.Connection, a.Connections),
 	}
@@ -131,7 +134,7 @@ func (f *Feature) keep(ctx context.Context, sc *script.Script, recs carriedRecor
 			return fmt.Errorf("storing recording %s: %w", id, err)
 		}
 	}
-	f.gate.Saved(ctx, sc, caller)
+	f.gate.Saved(ctx, sc, caller, 0)
 	return nil
 }
 
@@ -161,10 +164,30 @@ func (f *Feature) MountPortal(mux *http.ServeMux, wrap func(http.Handler) http.H
 		Vendor:    f.vendorName,
 		Reach:     func(_ context.Context, roles []string, catalog string) []string { return f.reach(roles, catalog) },
 		Knowledge: f.store,
+		Usable:    f.usable,
+		CodeName:  f.codeName,
 		Adopt:     f.adopt,
 		Loads:     f.loads,
 		Trusted:   func(_ context.Context, catalog string) bool { return len(f.trusted(context.Background())[catalog]) > 0 },
 	})
+}
+
+// usable is every connection somebody with the roles can use.
+func (f *Feature) usable(ctx context.Context, roles []string) []connreach.Connection {
+	return connreach.New(connreach.Deps{Toolkits: f.p.ToolkitRegistry(), Personas: f.personas, Stored: platform.StoredConnections(f.p)}).
+		ForRoles(ctx, roles, f.p.Config().Admin.Persona)
+}
+
+// codeName is the free name in code for a copy, or why its name is refused.
+func (f *Feature) codeName(ctx context.Context, owner, display string) (name, refusal string, err error) {
+	name, err = autocreate.Names{DB: f.p.DB()}.Free(ctx, owner, display)
+	if refused, ok := errors.AsType[*autocreate.RefusedError](err); ok {
+		return "", refused.Msg, nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("choosing the name in code: %w", err)
+	}
+	return name, "", nil
 }
 
 // loads is the vendor library versions a script's current source loads.

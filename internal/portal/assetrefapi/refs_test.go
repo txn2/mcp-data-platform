@@ -111,6 +111,37 @@ func TestListRefsViewerCannotEdit(t *testing.T) {
 	assert.False(t, body.CanEdit)
 }
 
+// Which folder a file is in is told to those who open its library. The address
+// holds it too, so that is told to those who edit the asset, whose content has
+// it, and to nobody else.
+func TestListRefsKeepsTheFolder(t *testing.T) {
+	h := newHarness()
+	h.resources.byID[chartID].Path = "close"
+	h.blobs.byKey[assetKey] = []byte("<img src=\"" + chartURI + "\">")
+	h.declare(assetID, chartRef())
+	row := func(u *access.User) refView {
+		rec := h.do(t, u, http.MethodGet, refsPath(assetID), "")
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := decode[listResponse](t, rec)
+		require.Len(t, body.Data, 1)
+		require.Len(t, body.Data[0].Occurrences, 1)
+		assert.Equal(t, "Revenue chart", body.Data[0].DisplayName)
+		return body.Data[0]
+	}
+	h.shares.shareWith(assetID, readerMail, portaldomain.PermissionViewer)
+	got := row(reader())
+	assert.Equal(t, []string{"", "", "", "", ""}, []string{got.Path, got.Scope, got.ScopeID, got.URI, got.Occurrences[0].Snippet})
+
+	got = row(owner())
+	assert.Equal(t, []string{"", "", "", chartURI}, []string{got.Path, got.Scope, got.ScopeID, got.URI})
+	assert.Contains(t, got.Occurrences[0].Snippet, chartURI)
+
+	finance := reader()
+	finance.Roles = []string{"persona:finance"}
+	got = row(finance)
+	assert.Equal(t, []string{"close", "persona", "finance", chartURI}, []string{got.Path, got.Scope, got.ScopeID, got.URI})
+}
+
 // An editor on a shared asset may change its references, on the same authority
 // that lets them change its content.
 func TestListRefsSharedEditorCanEdit(t *testing.T) {

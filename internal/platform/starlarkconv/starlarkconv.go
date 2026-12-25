@@ -29,6 +29,16 @@ const maxConvertDepth = 32
 // every integer exactly, so a whole-looking number above it stays a float.
 const exactIntFloatLimit = 1 << 53
 
+// Object reads a JSON object for a script: a whole number past 2^53 keeps
+// every digit (#3540).
+func Object(data []byte) (map[string]any, error) {
+	m, err := jsonnum.Unmarshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("reading an object for a script: %w", err)
+	}
+	return m, nil
+}
+
 // ToStarlark converts a decoded-JSON Go value into a Starlark value.
 //
 // Map keys are visited in SORTED order, which is load-bearing rather than

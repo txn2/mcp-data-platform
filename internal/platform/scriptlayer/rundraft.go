@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcewrite"
+	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptfind"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlayer/drafted"
@@ -251,7 +252,7 @@ func (h *Handle) handleRunDraft(ctx context.Context, input manageScriptInput) (*
 			// The live state, so the draft reads what a platform run created now
 			// would read. Nothing is written back: what the draft would have saved
 			// is reported beside the outputs it would have written.
-			State: h.liveState(ctx, sc),
+			State: runcontrol.LiveState(ctx, h.states, sc),
 			Identity: scriptdraft.Identity{
 				UserID: pc.UserID, Email: pc.UserEmail, Claims: pc.UserClaims,
 				Roles: pc.Roles, AuthType: pc.AuthType, Resources: new(resourcewrite.CallerClaims(ctx)),

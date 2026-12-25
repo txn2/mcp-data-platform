@@ -3,8 +3,11 @@
 package catalogimport
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +42,7 @@ func TestStore_Runs_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	report := newReport()
 	report.Datasets.Imported = 3
-	require.NoError(t, s.finish(ctx, first.ID, report, ""))
+	require.NoError(t, s.finish(ctx, first.ID, report, "", ""))
 	time.Sleep(10 * time.Millisecond)
 	second, err := s.begin(ctx, "http://datahub-b:8080", "bo")
 	require.NoError(t, err)
@@ -98,6 +101,8 @@ func TestRunner_OneAtATime_RealDB(t *testing.T) {
 
 // blockingSource holds the import until release is closed.
 type blockingSource struct{ release chan struct{} }
+
+func (*blockingSource) Check(context.Context) error { return nil }
 
 func (b *blockingSource) DatasetHeads(context.Context) ([]DatasetHead, error) {
 	<-b.release
@@ -212,7 +217,7 @@ func TestImport_RealDB(t *testing.T) {
 	}
 	fx := fixture()
 	src := fx.src
-	report, err := New(cat, NewStore(db), Options{}).Run(ctx, src, NewRewriter(db))
+	report, err := New(cat, NewStore(db), Options{}).Run(ctx, src, NewRewriter(db), noStep)
 	require.NoError(t, err)
 	assert.Equal(t, 2, report.Datasets.Imported)
 
@@ -281,8 +286,54 @@ func TestRunner_ImportOnUpgrade_RealDB(t *testing.T) {
 // failingSource cannot list DataHub's datasets.
 type failingSource struct{}
 
+func (failingSource) Check(context.Context) error { return nil }
+
 func (failingSource) DatasetHeads(context.Context) ([]DatasetHead, error) {
 	return nil, errBoom
 }
 func (failingSource) Dataset(context.Context, string) (*DatasetRecord, error) { return nil, nil }
 func (failingSource) Definitions(context.Context) ([]Definition, error)       { return nil, nil }
+
+// refusingSource names its address in what it fails with, as a client does.
+type refusingSource struct {
+	blockingSource
+	address string
+}
+
+func (r *refusingSource) DatasetHeads(context.Context) ([]DatasetHead, error) {
+	return nil, fmt.Errorf("Post %q: refused", r.address)
+}
+
+// The log and the stored failure have the address of a DataHub without its
+// account and its query.
+func TestRunner_LogsNoSecretOfAnAddress_RealDB(t *testing.T) {
+	const address = "https://ana:hunter2@datahub.example.com/gms?token=t0ps3cret"
+	var logged bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
+	db := testdb.New(t)
+	opens := false
+	rn := NewRunner(db, New(catalogstore.New(db), NewStore(db), Options{}), nil, func(url, _ string) (Source, error) {
+		if !opens {
+			return nil, fmt.Errorf("the address %s cannot be used", url)
+		}
+		return &refusingSource{address: url}, nil
+	})
+	rn.Configure(&SourceConfig{URL: address, Token: "token"})
+	rn.ImportOnUpgrade(t.Context())
+	opens = true
+	rn.ImportOnUpgrade(t.Context())
+	rn.wg.Wait()
+	rn.Stop()
+	runs, err := rn.Runs(t.Context(), 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Contains(t, runs[0].Error, "https://datahub.example.com/gms")
+	for _, says := range []string{"starting the import from DataHub failed", "importing DataHub into the platform catalog", "catalog import failed"} {
+		assert.Contains(t, logged.String(), says)
+	}
+	for _, secret := range []string{"hunter2", "t0ps3cret"} {
+		assert.NotContains(t, logged.String()+runs[0].Error, secret)
+	}
+}

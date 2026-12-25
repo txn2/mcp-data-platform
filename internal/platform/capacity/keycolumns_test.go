@@ -18,6 +18,7 @@ import (
 //
 // A read-only table.
 var notObjectKeys = map[string]string{
+	"api_key":         "the name of the key that made a call",
 	"idempotency_key": "a caller's retry token",
 	"item_key":        "an integration item's identity within its operation",
 	"state_key":       "an alert condition's identity",

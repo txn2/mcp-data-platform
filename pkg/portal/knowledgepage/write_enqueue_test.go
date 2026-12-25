@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -108,8 +109,8 @@ func TestStoreUpdateEnqueuesOnlyWhenIndexedTextMoves(t *testing.T) {
 			mock.ExpectBegin()
 			mock.ExpectQuery("SELECT title, summary, body, tags, current_version").
 				WithArgs("kp1").
-				WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-					AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, "", false))
+				WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+					AddRow("Old", "olds", "oldbody", []byte(`["a"]`), 1, false, "", false, "ann", time.Now()))
 			mock.ExpectExec("UPDATE portal_knowledge_pages").WillReturnResult(sqlmock.NewResult(0, 1))
 			if tc.dropsChunks {
 				mock.ExpectExec("DELETE FROM portal_knowledge_page_embedding_chunks").

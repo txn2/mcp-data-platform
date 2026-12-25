@@ -31,7 +31,17 @@ func (noSources) Create(context.Context, whsource.Source) error { return nil }
 func (noSources) Update(context.Context, whsource.Source) (time.Time, error) {
 	return time.Time{}, nil
 }
-func (noSources) Delete(context.Context, string) error { return nil }
+
+func (noSources) SetEnabled(context.Context, string, bool) (time.Time, error) {
+	return time.Time{}, nil
+}
+
+func (noSources) Reminded(context.Context, string, time.Time, time.Duration) (bool, error) {
+	return false, nil
+}
+func (noSources) NotReminded(context.Context, string) error               { return nil }
+func (noSources) LastReminded(context.Context, string) (time.Time, error) { return time.Time{}, nil }
+func (noSources) Delete(context.Context, string) error                    { return nil }
 
 type formRunner struct{ c *epcollect.Collector }
 

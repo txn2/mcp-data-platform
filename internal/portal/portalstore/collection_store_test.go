@@ -16,6 +16,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // --- CollectionStore tests ---
@@ -315,7 +316,7 @@ func TestPostgresCollectionStoreUpdate(t *testing.T) {
 	store := NewPostgresCollectionStore(db, nil)
 
 	mock.ExpectExec("UPDATE portal_collections SET name").
-		WithArgs("New Name", "New Description", sqlmock.AnyArg(), "coll1").
+		WithArgs("New Name", "New Description", sqlmock.AnyArg(), "coll1", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.Update(context.Background(), "coll1", "New Name", "New Description")
@@ -331,7 +332,7 @@ func TestPostgresCollectionStoreUpdateNotFound(t *testing.T) {
 	store := NewPostgresCollectionStore(db, nil)
 
 	mock.ExpectExec("UPDATE portal_collections SET name").
-		WithArgs("Name", "Desc", sqlmock.AnyArg(), "missing").
+		WithArgs("Name", "Desc", sqlmock.AnyArg(), "missing", "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	err = store.Update(context.Background(), "missing", "Name", "Desc")
@@ -348,7 +349,7 @@ func TestPostgresCollectionStoreUpdateConfig(t *testing.T) {
 	store := NewPostgresCollectionStore(db, nil)
 
 	mock.ExpectExec("UPDATE portal_collections SET config").
-		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), "coll1").
+		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), "coll1", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = store.UpdateConfig(context.Background(), "coll1", portaldomain.CollectionConfig{ThumbnailSize: "small"})
@@ -364,10 +365,10 @@ func TestPostgresCollectionStoreSoftDelete(t *testing.T) {
 	store := NewPostgresCollectionStore(db, nil)
 
 	mock.ExpectExec("UPDATE portal_collections SET deleted_at").
-		WithArgs(sqlmock.AnyArg(), "coll1").
+		WithArgs(sqlmock.AnyArg(), "coll1", "ann@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err = store.SoftDelete(context.Background(), "coll1")
+	err = store.SoftDelete(savedat.ActingAs(context.Background(), " Ann@Example.com"), "coll1")
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -380,7 +381,7 @@ func TestPostgresCollectionStoreSoftDeleteNotFound(t *testing.T) {
 	store := NewPostgresCollectionStore(db, nil)
 
 	mock.ExpectExec("UPDATE portal_collections SET deleted_at").
-		WithArgs(sqlmock.AnyArg(), "missing").
+		WithArgs(sqlmock.AnyArg(), "missing", "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	err = store.SoftDelete(context.Background(), "missing")
@@ -455,7 +456,7 @@ func TestPostgresCollectionStoreSetSections(t *testing.T) {
 	// Refresh sections_text, clear the embedding, and touch updated_at. The
 	// first arg is the denormalized section text (titles + descriptions).
 	mock.ExpectExec("UPDATE portal_collections\\s+SET sections_text").
-		WithArgs("Section A First Section B Second", sqlmock.AnyArg(), "coll1").
+		WithArgs("Section A First Section B Second", sqlmock.AnyArg(), "coll1", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	mock.ExpectCommit()

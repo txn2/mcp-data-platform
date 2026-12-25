@@ -18,8 +18,9 @@
 // an http.ResponseWriter, returns an MCP tool result, or builds its text block
 // may not call encoding/json's Marshal, MarshalIndent or NewEncoder.
 //
-// Blank reads the other direction: whether an argument sent as an object or as
-// a string of JSON names nothing.
+// Read and Blank go the other direction: Read decodes one document with every
+// digit of its integers, and Blank says whether an argument sent as an object or
+// as a string of JSON names nothing.
 package wirejson
 
 import (

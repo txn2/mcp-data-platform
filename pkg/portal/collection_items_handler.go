@@ -23,7 +23,7 @@ const maxCollectionTargets = 100
 
 // appendItemRequest is the body of POST /collections/{id}/items.
 type appendItemRequest struct {
-	AssetID string `json:"asset_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	AssetID string `json:"asset_id" example:"550e8400-e29b-41d4-a716-446655440000" validate:"required"`
 	// SectionID names the section to add to. Empty adds to the last section,
 	// or to a new untitled section when the collection has none.
 	SectionID string `json:"section_id,omitempty" example:"sec_01HK7R9C"`

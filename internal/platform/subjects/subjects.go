@@ -60,6 +60,13 @@ type Store interface {
 	// A credential that authenticates AS somebody resolves through this, so a
 	// key can never decide who somebody is.
 	LookupPerson(ctx context.Context, address string) (string, error)
+	// Withdraw takes back that address stands for subject, whose identity
+	// provider now states it as not verified, and notes it beside own, the
+	// address they have instead. A key made for them is bound to own. moved reports whether a key was.
+	Withdraw(ctx context.Context, address, subject, own string) (moved bool, err error)
+	// Regain is the opposite, for a subject whose address is stated as verified
+	// again: a key bound to the address they had instead is bound to theirs.
+	Regain(ctx context.Context, address, subject string) (moved bool, err error)
 }
 
 // Book is the recorded pairs plus the fold they enable. It is nil-safe: a
@@ -73,6 +80,8 @@ type Book struct {
 
 	foldMu sync.RWMutex
 	fold   *resource.Deps
+	// keysMoved is told that keys are bound to another address now.
+	keysMoved func()
 }
 
 // New builds a Book over store.
@@ -98,6 +107,51 @@ func (b *Book) BindResources(deps resource.Deps) {
 		return
 	}
 	b.fold = &deps
+}
+
+// OnKeysMoved installs what makes every replica read the keys again after some
+// were bound to another address. Until then a key moved is refused.
+func (b *Book) OnKeysMoved(fn func()) {
+	if b == nil {
+		return
+	}
+	b.foldMu.Lock()
+	defer b.foldMu.Unlock()
+	b.keysMoved = fn
+}
+
+// saysVerified reads the claim, which providers send as a word too.
+func saysVerified(claim any) bool {
+	if word, ok := claim.(string); ok {
+		return word == "true"
+	}
+	yes, _ := claim.(bool)
+	return yes
+}
+
+// settleKeys binds the keys of a person to the address they have now, after
+// what their identity provider says of their own has changed.
+func (b *Book) settleKeys(ctx context.Context, info *middleware.UserInfo, own string) {
+	var moved bool
+	var err error
+	switch stated := normalize(info.UnverifiedEmail); {
+	case info.AuthType == middleware.AuthTypeAPIKey:
+		return
+	case stated != "":
+		moved, err = b.store.Withdraw(ctx, stated, info.UserID, own)
+	case saysVerified(info.Claims["email_verified"]):
+		moved, err = b.store.Regain(ctx, own, info.UserID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "identity subjects: noting whether an address is verified failed", "error", logsan.SanitizeForLog(err.Error()))
+		return
+	}
+	b.foldMu.RLock()
+	tell := b.keysMoved
+	b.foldMu.RUnlock()
+	if moved && tell != nil {
+		tell()
+	}
 }
 
 // Observe records the pair an authenticated person presents and folds their
@@ -126,6 +180,7 @@ func (b *Book) Observe(info *middleware.UserInfo) {
 			slog.Warn("identity subjects: recording failed", "error", logsan.SanitizeForLog(err.Error()))
 			return
 		}
+		b.settleKeys(ctx, info, key)
 		b.foldInto(ctx, address, info.UserID)
 	}()
 }

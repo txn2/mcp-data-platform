@@ -113,7 +113,7 @@ func redactVersionsForViewer(versions []prompt.Version) []prompt.Version {
 		case prompt.VersionStatusApplied:
 			out = append(out, v)
 		case prompt.VersionStatusDraft:
-			v.DisplayName, v.Description, v.Content = "", "", ""
+			v.DisplayName, v.Description, v.Content, v.Note = "", "", "", ""
 			v.Arguments, v.Tags = []prompt.Argument{}, []string{}
 			out = append(out, v)
 		}

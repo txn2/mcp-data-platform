@@ -3,18 +3,13 @@ package httpserver
 // This file isolates the composition-root mount functions whose bodies can
 // only run against a live Postgres: they early-return unless the platform has
 // constructed its portal/resource stores or a versioning-capable prompt store,
-// which requires a real database connection (ping-gated in platform.New). The project confines all real-DB
-// tests to the //go:build integration suite (run via `make test-realdb`), and
-// that suite produces no coverage profile, so these lines can never appear
-// covered in the unit-test coverage.out the patch-coverage gate reads. They are
-// exercised by the RealDB integration tests in dbmounts_realdb_integration_test.go
-// and, like cmd/dev-mcp-mock, are excluded from the coverage gates in
-// scripts/patch-coverage.sh and codecov.yml. The unit-testable helpers they call
-// (portalRateLimitResolver, portalBrandName, wirePortalOptionalDeps,
-// buildResourceClaims, buildPersonaResolver, catalogRegistrar) stay in
-// mounts.go where their coverage is measured normally.
+// which requires a real database connection (ping-gated in platform.New).
+// dbmounts_realdb_integration_test.go runs them (make test-realdb), and its
+// coverage counts beside the unit tests'. The helpers they call that need no
+// database stay in mounts.go.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -22,6 +17,8 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tablewire"
+	"github.com/txn2/mcp-data-platform/internal/listviews"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
@@ -29,26 +26,32 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/collectionsweepwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/siteportalwire"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/applicationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/assetwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attachhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/embedwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/feedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formpublishwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/guestwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/homewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/insightpageshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/integrationwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/knowledgewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mentionhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/promptwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelevel"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcesharewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/savegatewire"
@@ -66,8 +69,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgebuiltin"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceaudit"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcedownload"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourceupload"
 	"github.com/txn2/mcp-data-platform/internal/platform/runlooked"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
@@ -77,10 +82,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
+	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
-	"github.com/txn2/mcp-data-platform/pkg/browsersession"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
@@ -89,12 +97,20 @@ import (
 	portaltoolkit "github.com/txn2/mcp-data-platform/pkg/toolkits/portal"
 )
 
+// portalParts is what the server built before the portal API and the API uses.
+type portalParts struct {
+	notify   *notifydelivery.Handle
+	webhooks *webhookwire.Webhooks
+	steps    *undo.Steps
+	// uiAvailable reports whether this binary carries a frontend build, so the
+	// portal application is actually served at /portal/. Passed in rather than
+	// read here for the same reason mountPortalUI takes it: it is a property of
+	// the build, and a test needs to state it.
+	uiAvailable bool
+}
+
 // mountPortalAPI registers the portal REST API on the mux if portal is enabled.
-// uiAvailable reports whether this binary carries a frontend build, so the
-// portal application is actually served at /portal/. Passed in rather than read
-// here for the same reason mountPortalUI takes it: it is a property of the
-// build, and a test needs to state it.
-func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydelivery.Handle, uiAvailable bool, webhooks *webhookwire.Webhooks) error {
+func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts) error {
 	if p == nil || portalDisabled(p) {
 		return nil
 	}
@@ -128,12 +144,13 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	// to is the admin persona. Every portal surface below asks it.
 	isAdmin := p.PersonaRegistry().AdminRule(p.Config().Admin.Persona)
 
+	notify, steps := built.notify, built.steps
 	brandName := portalBrandName(p)
 	embeds := embedwire.New(p.DB(), p.Config().Portal.Embeds)
 	embedwire.Mount(mux, embeds, p.DB(), adminAuthIfEnabled(p), adminEmail)
-	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail)
-	resourcelimitwire.Mount(mux, p, adminAuthIfEnabled(p), adminEmail)                                                                  // upload, zip and extract limits (#3153, #3572)
-	scriptbgdraft.RegisterSettings(mux, adminAuthIfEnabled(p), scriptbgdraft.NewSettings(p.DB(), p.Config().Scripts.Draft), adminEmail) // draft limits by persona (#3246)
+	filescan.RegisterSettings(mux, adminAuthIfEnabled(p), filescan.New(p.DB(), p.Config().FileScan), adminEmail, adminchange.Trail{Audit: p.Audit().Logger()})
+	resourcelimitwire.Mount(mux, p, adminAuthIfEnabled(p), adminEmail)                                                                                    // upload, zip and extract limits (#3153, #3572)
+	scriptbgdraft.RegisterSettings(mux, adminAuthIfEnabled(p), scriptbgdraft.NewSettings(p.DB(), p.Config().Scripts.Draft), adminEmail, personaExists(p)) // draft limits by persona (#3246)
 
 	deps := portal.Deps{
 		AssetStore:                  p.PortalAssetStore(),
@@ -167,45 +184,40 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 		EmbedHosts: embeds.Hosts,
 		// What produced an asset or a managed resource (#1569), and the lookup
 		// that says whether a script producer still exists.
-		Producers:           producedby.NewPostgres(p.DB()),
-		ScriptNames:         portalScriptNames(p.DB()),
-		ScriptRefs:          portalScriptRefs(p.DB()),
-		RateLimit:           portal.RateLimitConfig{RequestsPerMinute: rl.RequestsPerMinute, BurstSize: rl.BurstSize},
-		MaxRefs:             p.Config().Portal.AssetRefs.Resolved(),
-		RateLimitResolver:   rlResolver,
-		OIDCEnabled:         p.BrowserSessionFlow() != nil,
-		AdminRoles:          adminRoles,
-		AdminRule:           isAdmin,
-		Authenticator:       portalAuth,
-		PromptStore:         p.PromptStore(),
-		PromptRegistrar:     p,
-		PromptInfoProvider:  p,
-		BrandName:           brandName,
-		BrandLogoHTML:       p.BrandLogoHTML(),
-		BrandURL:            p.BrandURL(),
-		ImplementorName:     p.Config().Portal.Implementor.Name,
-		ImplementorLogoHTML: p.ImplementorLogoHTML(),
-		ImplementorURL:      p.Config().Portal.Implementor.URL,
+		Producers:          producedby.NewPostgres(p.DB()),
+		ScriptNames:        portalScriptNames(p.DB()),
+		ScriptRefs:         portalScriptRefs(p.DB()),
+		RateLimit:          portal.RateLimitConfig{RequestsPerMinute: rl.RequestsPerMinute, BurstSize: rl.BurstSize},
+		MaxRefs:            p.Config().Portal.AssetRefs.Resolved(),
+		RateLimitResolver:  rlResolver,
+		OIDCEnabled:        p.BrowserSessionFlow() != nil,
+		AdminRoles:         adminRoles,
+		AdminRule:          isAdmin,
+		Authenticator:      portalAuth,
+		PromptStore:        p.PromptStore(),
+		PromptRegistrar:    p,
+		PromptInfoProvider: p,
 	}
 	// A deleted asset must not leave a table serving its file (#1327), and a
 	// new version of one moves the tables that follow it (#1536).
-	hooks := tableSourceHooks(p)
+	hooks := tablewire.HooksOf(p)
 	deps.OnAssetDeleted = hooks.AssetDeleted
 	deps.OnAssetRevised = hooks.AssetRevised
 
 	// The notifier, the feedback routes and the guest path ask whether an
 	// address is an external person's (#2290).
-	personashare.Wire(&deps, p.PersonaRegistry(), p.UserStore())
+	personashare.Wire(&deps, p.PersonaRegistry(), people.Directory(p.UserStore(), p.BoundPrincipals()))
 
 	userkeywire.Wire(&deps, p)
 	peoplewire.MountSelf(&deps, p) // #2883: your addresses, where notifications go
-	assetwire.Wire(&deps, p)
+	assetwire.Wire(&deps, p, assetwire.Shared{Claims: resourceClaimsExtractor(p), Undo: steps, Projects: mux})
+	knowledgewire.Wire(&deps, p, knowledgewire.Shared{Undo: steps, Lists: mux, Claims: resourceClaimsExtractor(p)}, notify) // the Knowledge pages (#3333 to #3341)
 
 	// Signed content URLs (#1848) are keyed off the browser-session signing
 	// key, as the guest and unsubscribe links are; without it they are off.
 	deps.ContentURLKey = contentURLKey(p)
 
-	wirePortalOptionalDeps(&deps, p)
+	wirePortalOptionalDeps(&deps, p, steps)
 
 	// What is waiting on the person (#2907): each feature below adds its
 	// source as it is mounted, and the portal handler serves the list.
@@ -214,6 +226,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	// Who a mention and a reply reach (#2512), after the persona resolver.
 	reach := feedbackwire.Wire(&deps, feedbackwire.Sources{
 		Directory: p.UserStore(), Audit: p.Audit().Logger(), HasDatabase: p.DB() != nil,
+		Undo: feedbackapi.Undo{Steps: steps, DB: p.DB()},
 	})
 	general := notifywire.WirePortalNotifications(&deps, p, notify, mentionhttp.Audience(p.DB()), reach)
 	collectionsweepwire.Wire(p, reach, deps.ShareStore) // items owners cannot open, swept (#2752)
@@ -221,7 +234,11 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	// Guest access path for email shares (#1001): branded denial pages plus
 	// one-time view links for recipients without an account. The share store
 	// is present on this path (checked at the top of this function).
-	deps.ShareGuest = newShareGuestService(p, notify, p.PortalShareStore(), p.DB(), deps.ExternalAddress)
+	requests, _ := accessreqwire.Asking(p, notify)
+	deps.ShareGuest = guestwire.Service(p, guestwire.Deps{
+		Name: brandName, Notify: notify, Shares: p.PortalShareStore(), Assets: p.PortalAssetStore(), Collections: p.PortalCollectionStore(),
+		DB: p.DB(), External: deps.ExternalAddress, Requests: requests,
+	})
 
 	// Authentication proves identity; the gate decides access. Every
 	// authenticated portal route runs through both, so an account the IdP will
@@ -231,10 +248,11 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	// Whether a signed-in reader of a share link would actually be served the
 	// portal application, which is what the share viewer asks before sending
 	// one there instead of rendering the public page (#1473).
-	deps.PortalAppAdmits = portalAppAdmitter(p, uiAvailable)
+	deps.PortalAppAdmits = portalAppAdmitter(p, built.uiAvailable)
 
-	deps.SitesRegistrar = siteportalwire.Registrar(p, deps.PersonaResolver, notify) // #2559
-	wrap := portalAuthChain(portalAuth, portalAccessGate(p, deps.PersonaResolver))
+	deps.SitesRegistrar = siteportalwire.Registrar(p, deps.PersonaResolver, notify, steps) // #2559
+	gate := portalAccessGate(p, deps.PersonaResolver)
+	wrap := portalAuthChain(portalAuth, gate)
 
 	handler := portal.NewHandler(deps, wrap)
 	mux.Handle("/api/v1/portal/", handler)
@@ -250,26 +268,44 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	// It is registered from the assetrefs constant so the mount and the URL
 	// the rewrite emits cannot drift apart.
 	mux.Handle(assetrefs.PathPrefix, handler)
-	mountPromptVersionPortalAPI(mux, p, wrap, isAdmin)
+	mountPromptVersionPortalAPI(mux, p, wrap, isAdmin, steps)
 	mountScriptPortalAPI(mux, p, wrap, isAdmin)
 	applicationwire.Mount(mux, p, wrap, isAdmin, savegatewire.Gate(p)) // applications (#2411, #2412)
-	webhooks.MountPortal(mux, p, wrap)                                 // mailbox passwords (#3129)
+	built.webhooks.MountPortal(mux, p, wrap)                           // mailbox passwords (#3129)
 	knowledge := deps.AccessChecker()
 	projectwire.Mount(mux, p, projectwire.Deps{ // projects (#2892)
 		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail,
 		WritesKnowledge: func(roles []string) bool { return knowledge.CanWriteKnowledge(&portal.User{Roles: roles}) },
+		Steps:           steps,
 	})
 	// The operation browser a caller reads before composing a gateway call
-	// (#1478). Read-only: it names operations and invokes none.
+	// (#1478), and the pages of operations, which can send one (#3425).
+	apis := apiwire.Pages(p)
 	apiwire.Mount(mux, wrap, apiwire.Deps{
 		Toolkits: p.ToolkitRegistry(), Personas: p.PersonaRegistry(),
 		Resolver: deps.PersonaResolver, IsAdmin: isAdmin, Stored: platform.StoredConnections(p),
+		Pages: apis, AdminWrap: adminAuthIfEnabled(p),
 	})
 	mountMentionAPI(mux, p, wrap, isAdmin, reach)
-	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), deps.PersonaResolver, isAdmin) // #2337
-	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p))                                            // #3042
+	steps.Mount(mux, undo.Portal{
+		SignedIn: portal.RequirePortalAuth(portalAuth), Gate: gate.Require, Who: portalEmail,
+		Record: adminchange.Trail{Audit: p.Audit().Logger()}.Undone(portalPerson(deps.PersonaResolver)),
+	})
+	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                           // a person's own views of the lists (#3584)
+	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{ // #2337
+		Shown: knowledgewire.ShownChanges(&deps, p), Resolver: deps.PersonaResolver, IsAdmin: isAdmin,
+	})
+	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p)) // #3042
 	accessreqwire.Mount(mux, p, accessreqwire.Deps{
 		Wrap: wrap, IsAdmin: isAdmin, Notify: notify, AdminWrap: adminAuthIfEnabled(p), Author: adminEmail, Waiting: deps.Waiting,
+		SignedIn: portal.RequirePortalAuth(portalAuth), Steps: steps,
+		Portal: func(u *portal.User) (persona.PortalAccess, bool) {
+			return knowledge.Portal(u), deps.PersonaResolver(u.Roles) != nil
+		},
+	})
+	homewire.Mount(mux, p, homewire.Deps{ // Home, Inbox and Activity (#3305 to #3314)
+		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), Steps: steps, Notify: notify, Promoter: deps.CallPromoter,
+		Threads: p.PortalThreadStore(), Reach: reach, Waiting: deps.Waiting, APIs: apis,
 	})
 	generalfeedbackwire.Mount(mux, general, wrap, adminAuthIfEnabled(p), adminEmail)
 	// What agents report the platform could not do for them (#2820): bound to
@@ -282,10 +318,42 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, notify *notifydeli
 	formpublishwire.Mount(mux, p, formpublishwire.Deps{Wrap: wrap, IsAdmin: isAdmin, Notify: notify, Waiting: deps.Waiting})
 	// Table registration serves both the portal's assets and the managed
 	// resources API, so it is mounted once here rather than beside each.
-	mountTableAPI(mux, p, wrap, isAdmin)
-	wireTableToolRegistrar(p, isAdmin)
+	tablewire.Mount(mux, p, wrap, isAdmin, deps.PersonaResolver)
+	tablewire.BindTool(p)
 	slog.Info("Portal API enabled on /api/v1/portal/ (persona required)")
 	return nil
+}
+
+// undoSteps is the one keeper of changes that can be taken back.
+func undoSteps(p *platform.Platform) *undo.Steps {
+	if p == nil {
+		return undo.New(nil)
+	}
+	return undo.New(p.DB())
+}
+
+// portalPerson is the id and the persona of who asks a portal route.
+func portalPerson(resolve portal.PersonaResolver) func(context.Context) (id, personaName string) {
+	return func(ctx context.Context) (id, personaName string) {
+		u := portal.GetUser(ctx)
+		if u == nil {
+			return "", ""
+		}
+		if info := resolve(u.Roles); info != nil {
+			personaName = info.Name
+		}
+		return u.UserID, personaName
+	}
+}
+
+// portalEmail is who asks a portal route: the address their changes are
+// recorded under, or their id where they have none.
+func portalEmail(r *http.Request) string {
+	u := portal.GetUser(r.Context())
+	if u == nil {
+		return ""
+	}
+	return cmp.Or(u.Email, u.UserID)
 }
 
 // mountPromptVersionAdminAPI registers the admin prompt-version routes when
@@ -317,6 +385,7 @@ func mountScriptAdminAPI(mux *http.ServeMux, p *platform.Platform, prefix string
 	deps.AdminEmail = adminEmail
 	scripts := scripthttp.New(deps)
 	scripts.RegisterAdmin(mux, prefix, buildAdminAuth(p))
+	automationwire.Admin(mux, prefix, buildAdminAuth(p), p)
 	// A version drawn as a diagram (#1906), read through the same lookup.
 	flowhttp.ForAdmin(scripts, deps).RegisterAdmin(mux, prefix, buildAdminAuth(p))
 	// Integrations: the script each operation calls (#2659).
@@ -362,8 +431,7 @@ func mountScriptPortalAPI(mux *http.ServeMux, p *platform.Platform, portalWrap f
 	// A persona without Automations is refused by the persona gate, which
 	// decides every portal area from one route table (#2225).
 	wrap := portalWrap
-	scripts := scripthttp.New(deps)
-	scripts.RegisterPortal(mux, wrap)
+	scripts := automationwire.Portal(mux, wrap, p, deps)
 	// A version drawn as a diagram (#1906) and a run drawn on it (#1907).
 	flowhttp.ForPortal(scripts, deps, p.Audit().Reader(), thumbwire.ScriptTiles(p)).RegisterPortal(mux, wrap)
 	// What a run posted to notification channels (#1723).
@@ -373,7 +441,7 @@ func mountScriptPortalAPI(mux *http.ServeMux, p *platform.Platform, portalWrap f
 	// The webhook source it runs for (#2332), and how its event runs stand.
 	eventshttp.ForPortal(scripts, eventshttp.ConfigFor(p.DB(), p.Config().Scripts.Events.MaxQueued)).Register(mux, wrap)
 	// Renaming it (#2875), the owner's and an administrator's.
-	renamehttp.ForPortal(scriptwiring.ScriptRenamer(p.DB(), p.Endpoints(), p.Audit().Logger(), nil), deps.PortalUser).Register(mux, wrap)
+	renamehttp.ForPortal(scriptwiring.ScriptRenamer(p.DB(), p.Endpoints(), p.Audit().Logger(), nil), scripts, deps.PortalUser).Register(mux, wrap)
 	// The templates an API catalog's vendor publishes, and a script's vendor libraries (#2880).
 	apiknowledgewire.For(p, nil).MountPortal(mux, wrap)
 }
@@ -428,7 +496,7 @@ func scriptDeps(p *platform.Platform) (scripthttp.Deps, bool) {
 // have no signing key or the portal no public address.
 func mountDownloadLinks(mux *http.ServeMux, p *platform.Platform) *resourcedownload.Service {
 	s := resourcedownload.New(resourcedownload.Options{
-		Master: browserSessionSigningKey(p), Base: p.Config().Portal.PublicBaseURL,
+		Master: guestwire.SigningKey(p), Base: p.Config().Portal.PublicBaseURL,
 		Store: p.ResourceStore(), Objects: p.ResourceS3Client(), Bucket: p.Config().Resources.Managed.S3Bucket,
 		Uses: resourcedownload.NewUses(p.DB()), ZipLinks: resourcedownload.NewZipLinks(p.DB()),
 		ZipMaxBytes: resourcelimitwire.Of(p).ZipMaxBytes,
@@ -450,7 +518,7 @@ func mountDownloadLinks(mux *http.ServeMux, p *platform.Platform) *resourcedownl
 // contentURLKey derives the signed-content-URL key, nil where browser sessions
 // have no signing key.
 func contentURLKey(p *platform.Platform) []byte {
-	master := browserSessionSigningKey(p)
+	master := guestwire.SigningKey(p)
 	if master == nil {
 		return nil
 	}
@@ -460,7 +528,7 @@ func contentURLKey(p *platform.Platform) []byte {
 // mountPromptVersionPortalAPI registers the portal prompt-version routes.
 // Called from mountPortalAPI with the portal's assembled auth middleware and
 // admin roles.
-func mountPromptVersionPortalAPI(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) http.Handler, isAdmin func([]string) bool) {
+func mountPromptVersionPortalAPI(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) http.Handler, isAdmin func([]string) bool, steps *undo.Steps) {
 	deps, ok := promptVersionDeps(p)
 	if !ok {
 		return
@@ -472,9 +540,19 @@ func mountPromptVersionPortalAPI(mux *http.ServeMux, p *platform.Platform, wrap 
 		resolver = buildPersonaResolver(pr, p.ToolkitRegistry())
 	}
 	deps.PortalUser = portalIdentityResolver(isAdmin, resolver)
+	claims := portalAttachmentIdentity(p.PersonaRegistry(), p.Config().Admin.Persona)
+	if pages := promptwire.Mount(mux, p, promptwire.Deps{ // the pages of prompts (#3426 to #3429, #3451)
+		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), Personas: resolver, IsAdmin: isAdmin, Steps: steps,
+		Claims: claims, AdminClaims: adminAttachmentIdentity(p.PersonaRegistry(), p.Config().Admin.Persona),
+	}); pages != nil {
+		deps.VisibleCounts = pages.VisibleCounts
+	}
 	versionhttp.New(deps).RegisterPortal(mux, wrap)
-	attachhttp.New(promptAttachmentDeps(p, portalAttachmentIdentity(p.PersonaRegistry(), p.Config().Admin.Persona))).
-		Register(mux, "/api/v1/portal", wrap)
+	files := promptAttachmentDeps(p, claims)
+	if deps.SharedPromptIDs != nil {
+		files.SharedPromptIDs = deps.SharedPromptIDs
+	}
+	attachhttp.New(files).Register(mux, "/api/v1/portal", wrap)
 }
 
 // promptVersionDeps assembles the surface-independent handler dependencies,
@@ -527,7 +605,7 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 
 	// A deleted resource must not leave a table serving its file (#1327), and
 	// a revision of one moves the tables that follow it (#1536).
-	hooks := tableSourceHooks(p)
+	hooks := tablewire.HooksOf(p)
 	deps := resource.Deps{
 		Store:       p.ResourceStore(),
 		S3Client:    p.ResourceS3Client(),
@@ -547,6 +625,9 @@ func mountResourcesAPI(mux *http.ServeMux, p *platform.Platform, notify *notifyd
 		Producers:   producedby.NewPostgres(p.DB()),
 		IndexPolicy: p.Config().Resources.Index.Resolver(), // when the uploader does not say (#2111)
 		OnSites:     siteportalwire.OnSites(p),             // the sites that make a page of it (#3253)
+	}
+	if bin := resourcetrash.New(p.DB(), deps.S3Client, deps.S3Bucket); bin != nil {
+		deps.Trash = bin // a deleted file stays for 30 days (#3349)
 	}
 	if downloads != nil {
 		deps.DownloadLink = func(res *resource.Resource, expires string) (string, time.Time, error) {
@@ -619,13 +700,7 @@ func resourceClaimsExtractor(p *platform.Platform) func(*http.Request) (*resourc
 	return func(r *http.Request) (*resource.Claims, error) {
 		user, err := portalAuth.Authenticate(r)
 		if err != nil {
-			// Surface a CSRF rejection as resource.ErrForbidden so the handler
-			// responds 403 (recoverable) instead of 401 (force-logout), matching
-			// the admin/portal surfaces.
-			if errors.Is(err, browsersession.ErrCSRFInvalid) {
-				return nil, resource.ErrForbidden
-			}
-			return nil, errors.New("authentication required")
+			return nil, resourcelevel.SignIn(err)
 		}
 		if user == nil {
 			return nil, errors.New("authentication required")
@@ -634,6 +709,8 @@ func resourceClaimsExtractor(p *platform.Platform) func(*http.Request) (*resourc
 		if err != nil {
 			return nil, err
 		}
+		// What the request changes is recorded as this person's.
+		*r = *r.WithContext(savedat.ActingAs(r.Context(), user.Email))
 		return resourcelevel.Apply(r.Context(), claims, pr, r.Method)
 	}
 }
@@ -655,6 +732,21 @@ func mountMentionAPI(mux *http.ServeMux, p *platform.Platform, wrap func(http.Ha
 	}
 	if us := p.UserStore(); us != nil {
 		deps.Directory = us
+		if names, ok := us.(mentionhttp.NameReader); ok {
+			deps.Names = names
+		}
 	}
 	mentionhttp.New(deps).Register(mux, wrap)
+}
+
+// personaExists reports whether a persona is one of the platform's.
+func personaExists(p *platform.Platform) func(name string) bool {
+	return func(name string) bool {
+		reg := p.PersonaRegistry()
+		if reg == nil {
+			return false
+		}
+		_, ok := reg.Get(name)
+		return ok
+	}
 }

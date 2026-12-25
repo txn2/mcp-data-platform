@@ -2,12 +2,16 @@ package people
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
@@ -45,6 +49,9 @@ type RefusalError struct {
 
 func (r *RefusalError) Error() string { return r.Message }
 
+// Refusal is what the person is told.
+func (r *RefusalError) Refusal() string { return r.Message }
+
 // Backend is the storage the service and the admin API read and write; the
 // Postgres Store implements it.
 type Backend interface {
@@ -58,6 +65,8 @@ type Backend interface {
 	RemoveAlias(ctx context.Context, alias, email string) (bool, error)
 	SetPrimary(ctx context.Context, email, address string) error
 	AddPerson(ctx context.Context, p NewPerson) (Seen, error)
+	AddPeople(ctx context.Context, all []NewPerson) (Adding, error)
+	DropAdded(ctx context.Context, was []Access) ([]string, error)
 	SetNotifyTo(ctx context.Context, email, address string) error
 	Directory(ctx context.Context, email string) ([]Entry, error)
 	Addresses(ctx context.Context, email string) ([]Address, error)
@@ -65,6 +74,8 @@ type Backend interface {
 	AssignedPersonas(ctx context.Context, email string) ([]AssignedPersona, error)
 	AddRole(ctx context.Context, email, role, by string) (bool, error)
 	RemoveRole(ctx context.Context, email, role string) (bool, error)
+	Access(ctx context.Context, emails []string) ([]Access, error)
+	PutAccess(ctx context.Context, before, next []Access) error
 }
 
 var _ Backend = (*Store)(nil)
@@ -82,6 +93,12 @@ type Service struct {
 	// this replica's registry does not hold yet: one created on another
 	// replica moments ago. Nil reads the registry alone.
 	Stored func(ctx context.Context, name string) (*persona.Persona, bool)
+	// Current brings a copy of the personas up to the store every replica
+	// shares. Nil keeps what this replica holds.
+	Current func(ctx context.Context, reg *persona.Registry)
+	// Hold keeps other replicas from changing who may administer until it is
+	// released. Nil is one replica.
+	Hold func(ctx context.Context) (release func(), err error)
 }
 
 // AssignPersonas makes personas the ones assigned to email, added to what
@@ -98,15 +115,9 @@ func (s *Service) AssignPersonas(ctx context.Context, email string, personas []s
 	if err != nil {
 		return err
 	}
-	if err := s.keepsAnAdmin(ctx, email, func(p Person) []string {
-		return s.holding(p, names, s.Resolver.Roles(email))
-	}); err != nil {
-		return err
-	}
-	if err := s.Store.SetPersonas(ctx, email, names, by); err != nil {
-		return err
-	}
-	return s.reload(ctx)
+	return s.ofPerson(ctx, email, func(snap *Snapshot) { snap.Assigned[email] = names }, func(ctx context.Context) error {
+		return s.Store.SetPersonas(ctx, email, names, by)
+	})
 }
 
 // NewPerson is someone added before their first sign-in: their address and
@@ -137,7 +148,7 @@ func (s *Service) AddPerson(ctx context.Context, p NewPerson) error {
 	if err != nil {
 		return err
 	}
-	if seen.Person || seen.Alias || seen.Primary {
+	if seen.Here() {
 		return &RefusalError{
 			Code: RefusedAddressSeen, Seen: &seen,
 			Message: "this address already signs in as someone; open their page instead",
@@ -164,33 +175,44 @@ func (s *Service) ChooseNotifyTo(ctx context.Context, email, address string) err
 // keep what their identity provider roles grant.
 func (s *Service) ReturnToIdentityProvider(ctx context.Context, email string) error {
 	email = normalize(email)
-	if err := s.keepsAnAdmin(ctx, email, func(p Person) []string {
-		return s.holding(p, nil, s.Resolver.Roles(email))
-	}); err != nil {
-		return err
-	}
-	if err := s.Store.ClearPersonas(ctx, email); err != nil {
-		return err
-	}
-	return s.reload(ctx)
+	return s.ofPerson(ctx, email, func(snap *Snapshot) { delete(snap.Assigned, email) }, func(ctx context.Context) error {
+		return s.Store.ClearPersonas(ctx, email)
+	})
 }
 
 // SetNoAccess sets or clears No access on email.
 func (s *Service) SetNoAccess(ctx context.Context, email string, on bool, by string) error {
 	email = normalize(email)
-	if on {
-		if err := s.keepsAnAdmin(ctx, email, func(Person) []string { return nil }); err != nil {
-			return err
+	return s.ofPerson(ctx, email, func(snap *Snapshot) { snap.NoAccess[email] = on }, func(ctx context.Context) error {
+		found, err := s.Store.SetNoAccess(ctx, email, on, by)
+		if err == nil && !found {
+			err = ErrNoPerson
 		}
-	}
-	found, err := s.Store.SetNoAccess(ctx, email, on, by)
+		return err
+	})
+}
+
+// Delete removes a person with remove, unless nobody could administer after.
+func (s *Service) Delete(ctx context.Context, email string, remove func(ctx context.Context) error) error {
+	return s.KeepAnAdmin(ctx, Change{Gone: normalize(email)}, remove)
+}
+
+// ofPerson makes a change to the person at email that is there and can be
+// made without leaving nobody to administer.
+func (s *Service) ofPerson(ctx context.Context, email string, change func(*Snapshot), write func(ctx context.Context) error) error {
+	found, err := s.Store.Exists(ctx, email)
 	if err != nil {
 		return err
 	}
 	if !found {
 		return ErrNoPerson
 	}
-	return s.reload(ctx)
+	return s.KeepAnAdmin(ctx, Change{People: change}, func(ctx context.Context) error {
+		if err := s.checkVersion(ctx, email); err != nil {
+			return err
+		}
+		return write(ctx)
+	})
 }
 
 // AddAlias adds an address to the person at email, and what is addressed to
@@ -203,14 +225,23 @@ func (s *Service) AddAlias(ctx context.Context, email, alias, by string) (AliasM
 	if err != nil {
 		return AliasMoves{}, err
 	}
-	check, err := s.Store.AddAlias(ctx, address, email, by)
-	if err != nil {
+	if _, err := s.CheckAlias(ctx, email, address); err != nil {
 		return AliasMoves{}, err
 	}
-	if refusal := aliasRefusal(check, email); refusal != nil {
-		return AliasMoves{}, refusal
-	}
-	return check.Moves, s.reload(ctx)
+	var moves AliasMoves
+	// An entry made for the address goes, with the personas assigned to it.
+	err = s.KeepAnAdmin(ctx, Change{Gone: address}, func(ctx context.Context) error {
+		check, err := s.Store.AddAlias(ctx, address, email, by)
+		if err != nil {
+			return err
+		}
+		if refusal := aliasRefusal(check, email); refusal != nil {
+			return refusal
+		}
+		moves = check.Moves
+		return nil
+	})
+	return moves, err
 }
 
 // CheckAlias is what adding alias to the person at email would do: the
@@ -364,50 +395,29 @@ func (s *Service) holding(p Person, assigned, roles []string) []string {
 	return personaNames(s.Registry.HeldForRoles(presented(p.Roles, !p.Unverified, assigned, roles)))
 }
 
-// keepsAnAdmin refuses a change that leaves no person reaching the
-// administrator persona. after is what the person at email would hold.
-func (s *Service) keepsAnAdmin(ctx context.Context, email string, after func(Person) []string) error {
-	if s.AdminPersona == "" {
-		return nil
+// Version is what an administrator's change of the person at email is based
+// on: what is assigned to them.
+func (s *Service) Version(email string) string {
+	snap := s.Resolver.Snapshot()
+	email = normalize(email)
+	sum := sha256.New()
+	for _, list := range [][]string{snap.Assigned[email], snap.Roles[email]} {
+		_, _ = fmt.Fprintf(sum, "%q", slices.Sorted(slices.Values(list)))
 	}
-	people, err := s.Store.People(ctx)
-	if err != nil {
-		return err
-	}
-	target, others := s.splitAdmins(people, email)
-	if target == nil {
-		return ErrNoPerson
-	}
-	if others {
-		return nil
-	}
-	now, _ := s.Effective(*target)
-	if slices.Contains(now, s.AdminPersona) && !slices.Contains(after(*target), s.AdminPersona) {
-		name := s.AdminPersona
-		if p, ok := s.Registry.Get(name); ok {
-			name = displayName(p)
-		}
-		return &RefusalError{
-			Code:    RefusedLastAdmin,
-			Message: fmt.Sprintf("this is the only person who can reach %s; give %s to someone else first", name, name),
-		}
-	}
-	return nil
+	_, _ = fmt.Fprint(sum, snap.NoAccess[email], snap.Primary[email])
+	return hex.EncodeToString(sum.Sum(nil))[:versionLength]
 }
 
-// splitAdmins finds email among people and reports whether anyone else
-// holds the administrator persona.
-func (s *Service) splitAdmins(people []Person, email string) (target *Person, others bool) {
-	for i := range people {
-		if people[i].Email == email {
-			target = &people[i]
-			continue
-		}
-		if held, _ := s.Effective(people[i]); slices.Contains(held, s.AdminPersona) {
-			others = true
-		}
+// versionLength is how much of the sum tells two states of a person apart.
+const versionLength = 16
+
+// checkVersion refuses a change based on what was assigned before somebody
+// else changed it.
+func (s *Service) checkVersion(ctx context.Context, email string) error {
+	if err := basedon.Check(ctx, s.Version(email), "", time.Time{}); err != nil {
+		return fmt.Errorf("changing a person's access: %w", err)
 	}
-	return target, others
+	return nil
 }
 
 func (s *Service) exists(ctx context.Context, email string) bool {
@@ -472,13 +482,11 @@ func (s *Service) AddRole(ctx context.Context, email, role, by string) error {
 	if err != nil {
 		return err
 	}
-	if !s.exists(ctx, email) {
-		return ErrNoPerson
-	}
-	if _, err := s.Store.AddRole(ctx, email, role, by); err != nil {
-		return err
-	}
-	return s.reload(ctx)
+	return s.ofPerson(ctx, email, func(snap *Snapshot) { snap.Roles[email] = append(slices.Clone(snap.Roles[email]), role) },
+		func(ctx context.Context) error {
+			_, err := s.Store.AddRole(ctx, email, role, by)
+			return err
+		})
 }
 
 // RemoveRole takes an assigned role from the person at email. It is refused
@@ -492,23 +500,12 @@ func (s *Service) RemoveRole(ctx context.Context, email, role string) error {
 		}
 		return &RefusalError{Code: RefusedRoleNotHeld, Message: fmt.Sprintf("%s was not assigned %q in the platform", email, role)}
 	}
-	if err := s.keepsAnAdmin(ctx, email, func(p Person) []string { return s.heldWithout(p, role) }); err != nil {
+	return s.ofPerson(ctx, email, func(snap *Snapshot) {
+		snap.Roles[email] = slices.DeleteFunc(slices.Clone(snap.Roles[email]), func(r string) bool { return r == role })
+	}, func(ctx context.Context) error {
+		_, err := s.Store.RemoveRole(ctx, email, role)
 		return err
-	}
-	if _, err := s.Store.RemoveRole(ctx, email, role); err != nil {
-		return err
-	}
-	return s.reload(ctx)
-}
-
-// heldWithout is the personas the person would hold without the assigned
-// role.
-func (s *Service) heldWithout(p Person, role string) []string {
-	if s.Resolver.NoAccess(p.Email) {
-		return []string{}
-	}
-	rest := slices.DeleteFunc(s.Resolver.Roles(p.Email), func(r string) bool { return r == role })
-	return s.holding(p, s.Resolver.Assigned(p.Email), rest)
+	})
 }
 
 // RoleReach is what assigning a role to a person would change in the

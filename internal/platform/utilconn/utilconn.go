@@ -34,7 +34,7 @@ const (
 	// store (#1902).
 	ConnectionName = "util"
 	connectionName = ConnectionName
-	catalogID      = "util"
+	catalogID      = catalog.UtilityCatalogID
 	specName       = "util"
 	catalogVersion = "builtin"
 

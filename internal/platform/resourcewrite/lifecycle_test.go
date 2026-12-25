@@ -219,7 +219,11 @@ func TestDeleteRemovesTheRecordTheContentAndTheVersionBlobs(t *testing.T) {
 }
 
 // deleteLog records the deletes audited.
-type deleteLog struct{ events []*resource.Resource }
+type deleteLog struct{ events, purged []*resource.Resource }
+
+func (d *deleteLog) RecordPurge(_ context.Context, res *resource.Resource, _ resource.Claims) {
+	d.purged = append(d.purged, res)
+}
 
 func (d *deleteLog) RecordDelete(_ context.Context, res *resource.Resource, _ resource.Claims) {
 	d.events = append(d.events, res)
@@ -283,4 +287,49 @@ func TestDeleteSurvivesAnUnreadableVersionTrail(t *testing.T) {
 	require.NoError(t, err, "an unreadable trail must not make a resource undeletable")
 	_, err = f.writer.Get(t.Context(), created.ID, analyst())
 	require.ErrorIs(t, err, resourcewrite.ErrNoSuchResource)
+}
+
+// bin is a Trash of one file, which one person may delete for good.
+type bin struct {
+	held *resource.Resource
+	may  string
+	err  error
+}
+
+func (*bin) Put(context.Context, *resource.Resource, resource.Claims) error { return nil }
+
+func (b *bin) Erase(_ context.Context, id string, by resource.Claims) (*resource.Resource, bool, error) {
+	if b.held == nil || b.held.ID != id || by.Sub != b.may {
+		return nil, false, nil
+	}
+	return b.held, true, b.err
+}
+
+// TestPurge: a file in Trash deleted for good is audited, one that is not
+// there or not the caller's is neither, and a failure is said and not audited.
+func TestPurge(t *testing.T) {
+	log := &deleteLog{}
+	b := &bin{held: &resource.Resource{ID: "r1"}, may: "ann"}
+	f := newFixture(t)
+	w := resourcewrite.New(resourcewrite.Deps{Store: f.store, Blobs: f.blobs, Trash: b, Deletes: log})
+
+	_, there, err := w.Purge(t.Context(), "r1", resource.Claims{Sub: "bob"})
+	require.NoError(t, err)
+	assert.False(t, there)
+	assert.Empty(t, log.purged)
+
+	gone, there, err := w.Purge(t.Context(), "r1", resource.Claims{Sub: "ann"})
+	require.NoError(t, err)
+	assert.True(t, there)
+	assert.Equal(t, "r1", gone.ID)
+	require.Len(t, log.purged, 1)
+
+	b.err = errors.New("bucket unreachable")
+	_, _, err = w.Purge(t.Context(), "r1", resource.Claims{Sub: "ann"})
+	require.ErrorContains(t, err, "bucket unreachable")
+	assert.Len(t, log.purged, 1, "what was not deleted is not recorded as deleted")
+
+	_, there, err = f.writer.Purge(t.Context(), "r1", resource.Claims{Sub: "ann"})
+	require.NoError(t, err)
+	assert.False(t, there, "a deployment with no Trash has nothing in it")
 }

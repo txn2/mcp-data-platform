@@ -5,9 +5,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
+
+// fieldEndsOn is the last day of a schedule, in an answer and a request.
+const fieldEndsOn = "ends_on"
 
 // errNoSchedules is a deployment that cannot store a schedule.
 var errNoSchedules = fmt.Errorf("this deployment cannot store schedules: %w", ErrInvalid)
@@ -26,7 +30,7 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	}
 	prev := heldSchedule(held, req.Handler)
 	sched, err := script.BuildSchedule(sc, prev, script.ScheduleRequest{
-		CronSpec: req.Cron, Timezone: req.Timezone, Params: req.Args, Actor: req.Email,
+		CronSpec: req.Cron, Timezone: req.Timezone, Params: req.Args, Actor: req.Email, EndsOn: req.EndsOn,
 	}, s.Now())
 	if err != nil {
 		return nil, invalid(err)
@@ -40,7 +44,7 @@ func (s *Service) setSchedule(ctx context.Context, req SetRequest) (map[string]a
 	case prev != nil:
 		sched.Environment = prev.Environment
 	}
-	if err := checkHeld(sc, held, prev, sched); err != nil {
+	if err := checkHeld(sc, held, prev, sched, s.Now()); err != nil {
 		return nil, err
 	}
 	if err := s.Schedules.SetSchedule(ctx, sched); err != nil {
@@ -65,7 +69,7 @@ func (s *Service) moveSchedule(ctx context.Context, sc *script.Script, id, env, 
 	}
 	sched := *prev
 	sched.Environment, sched.UpdatedBy = env, by
-	if err := checkHeld(sc, held, prev, &sched); err != nil {
+	if err := checkHeld(sc, held, prev, &sched, s.Now()); err != nil {
 		return err
 	}
 	if err := s.Schedules.SetSchedule(ctx, &sched); err != nil {
@@ -91,8 +95,8 @@ func heldSchedule(held []script.Schedule, id string) *script.Schedule {
 // on a script that holds the most schedules a script may, or one that sched
 // would fire with. A change that leaves prev firing when it did is no new
 // repeat, so a script holding one from before the rule may still edit it
-// (#3223).
-func checkHeld(sc *script.Script, held []script.Schedule, prev, sched *script.Schedule) error {
+// (#3223). One whose last day is over fires no more, so nothing repeats it.
+func checkHeld(sc *script.Script, held []script.Schedule, prev, sched *script.Schedule, now time.Time) error {
 	switch {
 	case prev == nil && len(held) >= MaxPerKind:
 		return fmt.Errorf("script %s already has %d schedule handlers, the most a script may hold: %w", sc.Name, len(held), ErrNotAllowed)
@@ -100,7 +104,7 @@ func checkHeld(sc *script.Script, held []script.Schedule, prev, sched *script.Sc
 		return nil
 	}
 	for i := range held {
-		if h := &held[i]; h.ID != sched.ID && firesWith(h, sched) {
+		if h := &held[i]; h.ID != sched.ID && !h.Ended(now) && firesWith(h, sched) {
 			return invalid(fmt.Errorf("the script already runs on this schedule: handler %s, %s in %s, %s. A second one would run it twice each time",
 				h.ID, h.CronSpec, h.Timezone, environmentName(h.Environment)))
 		}
@@ -193,6 +197,9 @@ func scheduleFields(sc *script.Script, sched *script.Schedule) map[string]any {
 		"missed_fires": sched.MissedFires,
 		fieldCreatedBy: sched.CreatedBy,
 	}
+	if sched.EndsOn != "" {
+		out[fieldEndsOn] = sched.EndsOn
+	}
 	if sched.Environment != "" {
 		out[fieldEnvironment] = sched.Environment
 	}
@@ -221,6 +228,9 @@ func orEmptyArgs(m map[string]any) map[string]any {
 func (s *Service) scheduleNote(ctx context.Context, sc *script.Script, sched *script.Schedule) string {
 	if refused := script.RefuseRun(sc); refused != nil {
 		return "The schedule is saved, but nothing will execute this script: " + refused.Error() + "."
+	}
+	if sched.Ended(s.Now()) {
+		return "The schedule is saved, but its last day is over, so it starts nothing any more. Give it a later last day, or none."
 	}
 	if !sched.Enabled {
 		return "The schedule is saved and disabled; enable it with command=handler_enable."

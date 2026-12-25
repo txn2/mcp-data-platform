@@ -1,5 +1,6 @@
 // Package runcontrol is what a caller that does not execute a managed-script
-// run does to it: wait for it to finish, and ask it to stop (#1845, #1847).
+// run does to it: make it, wait for it to finish, and ask it to stop (#1845,
+// #1847), and what a draft reads of the live one.
 //
 // Both run_script and the portal's run route hold a request open for a run a
 // worker executes somewhere else, and both let the person who can read a run
@@ -15,6 +16,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
+	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 )
 
 // MaxWaitSeconds caps how long a request holds open for a run to finish, on
@@ -27,6 +29,21 @@ const MaxWaitSeconds = 300
 // finishes, not before it starts; holding a LISTEN connection per waiting
 // request would buy at most this interval and cost a connection each.
 const PollEvery = 300 * time.Millisecond
+
+// NewRun is a run of version that is not queued yet. Its id is minted here
+// because it is also the run's session id: the worker threads it onto the
+// session the run drives, so every audit row the run produces carries it, and
+// the id handed back identifies the whole run rather than a queue entry.
+func NewRun(version *script.Version, trigger, requestedBy string, params map[string]any) (*script.Run, error) {
+	id, err := pkgsession.GenerateScriptSessionID()
+	if err != nil {
+		return nil, fmt.Errorf("minting a run id: %w", err)
+	}
+	return &script.Run{
+		ID: id, ScriptID: version.ScriptID, VersionID: version.ID, Version: version.Version,
+		Trigger: trigger, Params: params, RequestedBy: requestedBy,
+	}, nil
+}
 
 // CancelOutcome is what a cancel request did, as the surfaces that take one
 // report it (#1847).

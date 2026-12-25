@@ -17,8 +17,8 @@ const (
 )
 
 var apikeyColumns = []string{
-	"name", "key_hash", "email", "description", "roles", "expires_at", "created_by", "created_at",
-	"user_email", "attributes", "key_digest", "address_verified",
+	"name", "key_hash", "contact", "description", "roles", "expires_at", "created_by", "created_at",
+	"user_email", "attributes", "key_digest", "address_verified", "id", "acts_as", "user_subject", "was_contact",
 }
 
 func newTestAPIKeyStore(t *testing.T) (*PostgresStore, sqlmock.Sqlmock) {
@@ -44,11 +44,11 @@ func TestPostgresAPIKeyStoreList(t *testing.T) {
 
 	rows := sqlmock.NewRows(apikeyColumns).
 		AddRow("admin-key", "$2a$10$hash1", "admin@example.com", "Admin key",
-			[]byte(`["admin"]`), exp, "creator@example.com", now, "", []byte(`{"tenant":"acme"}`), "d1", true).
+			[]byte(`["admin"]`), exp, "creator@example.com", now, "", []byte(`{"tenant":"acme"}`), "d1", true, "id-1", "", "", false).
 		AddRow("readonly-key", "$2a$10$hash2", "readonly@example.com", "Read-only key",
-			[]byte(`["viewer"]`), nil, "creator@example.com", now, "", []byte(`{}`), "", true)
+			[]byte(`["viewer"]`), nil, "creator@example.com", now, "", []byte(`{}`), "", true, "id-2", "", "", false)
 
-	mock.ExpectQuery("SELECT name, key_hash, email, description, roles, expires_at, created_by, created_at").
+	mock.ExpectQuery("SELECT name, key_hash, contact, description, roles, expires_at, created_by, created_at").
 		WillReturnRows(rows)
 
 	defs, err := store.List(context.Background())
@@ -57,6 +57,7 @@ func TestPostgresAPIKeyStoreList(t *testing.T) {
 
 	assert.Equal(t, "admin-key", defs[0].Name)
 	assert.Equal(t, "$2a$10$hash1", defs[0].KeyHash)
+	assert.Equal(t, "id-1", authKeys(defs)[0].ID)
 	assert.Equal(t, "admin@example.com", defs[0].Email)
 	assert.Equal(t, "Admin key", defs[0].Description)
 	assert.Equal(t, []string{"admin"}, defs[0].Roles)
@@ -78,7 +79,7 @@ func TestPostgresAPIKeyStoreList(t *testing.T) {
 func TestPostgresAPIKeyStoreList_QueryError(t *testing.T) {
 	store, mock := newTestAPIKeyStore(t)
 
-	mock.ExpectQuery("SELECT name, key_hash, email, description, roles, expires_at, created_by, created_at").
+	mock.ExpectQuery("SELECT name, key_hash, contact, description, roles, expires_at, created_by, created_at").
 		WillReturnError(errors.New("db error"))
 
 	defs, err := store.List(context.Background())
@@ -96,7 +97,7 @@ func TestPostgresAPIKeyStoreList_ScanError(t *testing.T) {
 	store, mock := newTestAPIKeyStore(t)
 
 	rows := sqlmock.NewRows(apikeyColumns).
-		AddRow("bad", "hash", "email", "desc", "not-json", nil, "admin", time.Now(), "", []byte(`{}`), "", true)
+		AddRow("bad", "hash", "email", "desc", "not-json", nil, "admin", time.Now(), "", []byte(`{}`), "", true, "id-2", "", "", false)
 
 	mock.ExpectQuery("SELECT .+ FROM api_keys").WillReturnRows(rows)
 
@@ -129,7 +130,7 @@ func TestPostgresAPIKeyStoreCreate(t *testing.T) {
 		WithArgs(
 			def.Name, def.KeyHash, def.Email, def.Description,
 			[]byte(`["admin","viewer"]`),
-			def.ExpiresAt, def.CreatedBy, def.UserEmail, []byte(`{}`), def.KeyDigest, true,
+			def.ExpiresAt, def.CreatedBy, def.UserEmail, []byte(`{}`), def.KeyDigest, true, "",
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -214,7 +215,7 @@ func TestPostgresAPIKeyStoreHashedKeys(t *testing.T) {
 	exp := time.Now().Add(time.Hour).UTC()
 	mock.ExpectQuery("SELECT name, key_hash").
 		WillReturnRows(sqlmock.NewRows(apikeyColumns).
-			AddRow("ci", "$2a$10$hash", "ci@example.com", "pipeline", []byte(`["analyst"]`), exp, "admin@example.com", time.Now(), "analyst@example.com", []byte(`{}`), "dg", true))
+			AddRow("ci", "$2a$10$hash", "ci@example.com", "pipeline", []byte(`["analyst"]`), exp, "admin@example.com", time.Now(), "analyst@example.com", []byte(`{}`), "dg", true, "id-1", "", "", false))
 
 	keys, err := store.HashedKeys(context.Background())
 	require.NoError(t, err)

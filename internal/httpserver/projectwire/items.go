@@ -3,24 +3,28 @@ package projectwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
-	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	pagelist "github.com/txn2/mcp-data-platform/internal/portal/pages"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectpages"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -49,6 +53,31 @@ func forProject(ctx context.Context, projectID string) context.Context {
 func authorizedFor(ctx context.Context) string {
 	id, _ := ctx.Value(authorizedProject{}).(string)
 	return id
+}
+
+// ownPages is the pages of projects as their Knowledge tab reads and changes
+// them (#3323), nil without a knowledge store.
+func ownPages(p *platform.Platform, svc *project.Service, steps *undo.Steps, caller func(context.Context) (project.Actor, bool)) *projectpages.Service {
+	store := p.PortalKnowledgePageStore()
+	if store == nil {
+		return nil
+	}
+	out := &projectpages.Service{
+		DB: p.DB(), Projects: svc, Store: store, Steps: steps, Actor: caller, Within: forProject,
+		Revisions: func(ctx context.Context, page string, limit, skip int) ([]projectpages.Revision, int, error) {
+			list, total, err := (&pagelist.Store{DB: p.DB(), Pages: store}).Versions(ctx, page, limit, skip)
+			if err != nil {
+				return nil, 0, fmt.Errorf("read the versions of a page: %w", err)
+			}
+			out := make([]projectpages.Revision, len(list))
+			for i, v := range list {
+				out[i] = projectpages.Revision(v)
+			}
+			return out, total, nil
+		},
+	}
+	out.Register()
+	return out
 }
 
 // Create adds a page owned by projectID.
@@ -135,11 +164,12 @@ type items struct {
 		Get(ctx context.Context, id string) (*resource.Resource, error)
 	}
 	checker checker
-	// siteRule says who manages a site; writesKnowledge and changesProject,
+	// siteRule says who manages a site and what of it anyone else knows; writesKnowledge and changesProject,
 	// who edits a knowledge page (#3157).
 	siteRule interface {
 		PermissionsOf(ctx context.Context, actor sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error)
 		OpenableEnvironments(ctx context.Context, actor sitesvc.Actor, st *site.Site) ([]site.Environment, error)
+		See(ctx context.Context, actor sitesvc.Actor, st *site.Site) (*sitesvc.Seen, error)
 	}
 	writesKnowledge func(roles []string) bool
 	changesProject  func(ctx context.Context, actor project.Actor, projectID string) bool
@@ -286,8 +316,9 @@ func (i *items) assetItem(ctx context.Context, actor project.Actor, a *portaldom
 	if a.DeletedAt != nil || (!actor.Admin && !i.checker.CanViewAsset(ctx, a.ID, a, user(actor))) {
 		return project.Item{}, false
 	}
+	version, _ := i.checker.VersionReach(ctx, a, user(actor))
 	return project.Item{Name: a.Name, Path: "/portal/assets/" + a.ID, Facts: map[string]any{
-		"type": a.ContentType, factOwner: a.OwnerEmail, factUpdatedAt: a.UpdatedAt, factDescription: a.Description,
+		"type": a.ContentType, "version": version, factOwner: a.OwnerEmail, factUpdatedAt: a.UpdatedAt, factDescription: a.Description,
 	}}, true
 }
 
@@ -326,7 +357,7 @@ func (i *items) prompt(ctx context.Context, actor project.Actor, name string) (p
 		display = pr.Name
 	}
 	return project.Item{Name: display, Path: "/portal/prompts/" + pr.Name, Facts: map[string]any{
-		factOwner: pr.OwnerEmail, factDescription: pr.Description, "scope": pr.Scope,
+		factOwner: pr.OwnerEmail, factDescription: pr.Description, factScope: pr.Scope, factUpdatedAt: pr.UpdatedAt,
 	}}, true
 }
 
@@ -379,7 +410,7 @@ func (i *items) application(ctx context.Context, name string) (project.Item, boo
 		return project.Item{}, false
 	}
 	return project.Item{Name: a.Name, Path: "/portal/applications/" + a.Name, Facts: map[string]any{
-		factOwner: a.OwnerEmail, factDescription: a.Description, "release": a.CurrentRelease,
+		factOwner: a.OwnerEmail, factDescription: a.Description, "release": a.CurrentRelease, factUpdatedAt: a.UpdatedAt,
 	}}, true
 }
 
@@ -398,7 +429,7 @@ func automationItem(s *script.Script) project.Item {
 		name = s.Name
 	}
 	return project.Item{Name: name, Path: "/portal/automations/" + s.ID, Facts: map[string]any{
-		factOwner: s.OwnerEmail, factDescription: s.Description,
+		factOwner: s.OwnerEmail, factDescription: s.Description, factUpdatedAt: s.UpdatedAt,
 	}}
 }
 
@@ -406,29 +437,25 @@ func automationItem(s *script.Script) project.Item {
 // one public environment, or a grant to their address or persona.
 func (i *items) site(ctx context.Context, actor project.Actor, name string) (project.Item, bool) {
 	st := i.siteByName(ctx, name)
-	if st == nil || !i.opensSite(ctx, actor, st) {
+	if st == nil {
 		return project.Item{}, false
 	}
+	seen, err := i.siteRule.See(ctx, siteActor(ctx, actor), st)
+	if err != nil {
+		return project.Item{}, false
+	}
+	envs := make([]string, 0, len(seen.Site.Environments))
+	for _, e := range seen.Site.Environments {
+		envs = append(envs, e.Name)
+	}
+	slices.Sort(envs)
 	return project.Item{Name: st.Name, Path: "/portal/sites/" + st.Name, Facts: map[string]any{
-		factOwner: st.OwnerEmail, factDescription: st.Description, "environments": strconv.Itoa(len(st.Environments)), factUpdatedAt: st.UpdatedAt,
+		factOwner: st.OwnerEmail, factDescription: st.Description, factUpdatedAt: st.UpdatedAt,
+		"environments": strconv.Itoa(len(envs)), "environment_names": envs,
+		// Who manages it says what the team may do with it, and only who owns it
+		// lets the team manage it (#3317).
+		"manages": seen.Perms.Manage, "owns": seen.Perms.Own,
 	}}, true
-}
-
-// opensSite reports whether any of st's environments opens for actor.
-func (i *items) opensSite(ctx context.Context, actor project.Actor, st *site.Site) bool {
-	if actor.Admin || strings.EqualFold(st.OwnerEmail, actor.Email) {
-		return true
-	}
-	persona := strings.Join(actor.Personas, personaname.Separator)
-	for _, e := range st.Environments {
-		if e.AnswersAnyone() {
-			return true
-		}
-		if a, err := i.sites.SiteAccess(ctx, st.ID, e.Name, actor.Email, persona); err == nil && (a.ByEmail || a.ByPersona) {
-			return true
-		}
-	}
-	return false
 }
 
 // connection: one the actor's personas reach, by its kind and name
@@ -437,7 +464,7 @@ func (i *items) connection(ctx context.Context, actor project.Actor, id string) 
 	kind, name := project.SplitConnectionID(id)
 	for _, c := range i.reach(ctx, actor) {
 		if c.Name == name && (kind == "" || c.Kind == kind) {
-			return project.Item{Name: c.Name, Path: "/portal/apis", Facts: map[string]any{"kind": c.Kind, factDescription: c.Description}}, true
+			return project.Item{Name: c.Name, Path: "/portal/apis", Facts: map[string]any{factKind: c.Kind, factDescription: c.Description}}, true
 		}
 	}
 	return project.Item{}, false
@@ -455,7 +482,7 @@ func (i *items) secret(ctx context.Context, actor project.Actor, name string) (p
 		return project.Item{}, false
 	}
 	return project.Item{Name: s.Name, Path: "/portal/admin/secrets/" + urlSegment(s.Name), Facts: map[string]any{
-		"kind": s.Kind, factDescription: s.Description, "updated_by": s.UpdatedBy, factUpdatedAt: s.UpdatedAt,
+		factKind: s.Kind, factDescription: s.Description, "updated_by": s.UpdatedBy, factUpdatedAt: s.UpdatedAt,
 	}}, true
 }
 
@@ -466,7 +493,7 @@ func (i *items) connections(ctx context.Context, actor project.Actor) []project.
 	for _, c := range conns {
 		out = append(out, project.Item{
 			Kind: project.KindConnection, ID: c.Name, Name: c.Name, Path: "/portal/apis",
-			Facts: map[string]any{"kind": c.Kind, factDescription: c.Description},
+			Facts: map[string]any{factKind: c.Kind, factDescription: c.Description},
 		})
 	}
 	return out
@@ -496,8 +523,8 @@ func resourceItem(actor project.Actor, r *resource.Resource) (project.Item, bool
 		name = r.Filename
 	}
 	return project.Item{Name: name, Path: "/portal/resources/" + url.PathEscape(r.ID), Facts: map[string]any{
-		"scope": string(r.Scope), "scope_id": r.ScopeID, factPath: pathSep + r.Path, "type": r.MIMEType,
-		factOwner: r.UploaderEmail, factUpdatedAt: r.UpdatedAt,
+		factScope: string(r.Scope), "scope_id": r.ScopeID, factPath: pathSep + r.Path, "type": r.MIMEType,
+		factOwner: r.UploaderEmail, factUpdatedAt: r.UpdatedAt, "size_bytes": r.SizeBytes,
 	}}, true
 }
 
@@ -508,7 +535,7 @@ func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
 	if resource.ValidateScope(lib.Scope, lib.ScopeID) != nil {
 		return project.Item{}, false
 	}
-	claims := resource.Claims{Email: actor.Email, Personas: actor.Personas, IsAdmin: actor.Admin}
+	claims := resource.Claims{Email: actor.Email, Personas: actor.Personas, Roles: actor.Roles, IsAdmin: actor.Admin, Sub: actor.Subject}
 	if !resource.CanSeeLibrary(claims, lib) {
 		return project.Item{}, false
 	}
@@ -516,7 +543,7 @@ func resourceFolder(actor project.Actor, id string) (project.Item, bool) {
 	if name == "" {
 		name = string(lib.Scope) + " " + lib.ScopeID
 	}
-	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{"scope": string(lib.Scope), "scope_id": lib.ScopeID, factPath: pathSep + path}}, true
+	return project.Item{Name: name, Path: libraryPath(actor, lib, path), Facts: map[string]any{factScope: string(lib.Scope), "scope_id": lib.ScopeID, factPath: pathSep + path}}, true
 }
 
 // folderOf is the library and the path a resource folder's id names.
@@ -570,5 +597,7 @@ const (
 	factDescription = "description"
 	factUpdatedAt   = "updated_at"
 	factPath        = "path"
+	factScope       = "scope"
+	factKind        = "kind"
 	pathSep         = "/"
 )

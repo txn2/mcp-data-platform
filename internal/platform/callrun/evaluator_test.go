@@ -417,3 +417,36 @@ func TestARefusalStandsWhenItsCountsCannotBeDropped(t *testing.T) {
 	assert.Equal(t, VerdictDenied, v.Outcome)
 	assert.Equal(t, []string{"evt-1"}, w.released)
 }
+
+// A trial runs code that no handler has yet, counts and records nothing, and
+// holds none of the slots of real calls.
+func TestTrial(t *testing.T) {
+	w := newWorld()
+	w.unapproved["c"], w.unapproved["m"] = true, true
+	c := w.add("c", callhandler.KindPolicy, countSrc, func(h *callhandler.Handler) { h.ItemsPath = "subscribers" })
+	m := w.add("m", callhandler.KindTransform, "def transform(_call, result):\n    return {\"phone\": \"***\" + result[\"phone\"][-2:]}\n",
+		func(h *callhandler.Handler) { h.OnFailure = callhandler.FailOriginal })
+	e := w.evaluator(t)
+	e.slots = make(chan struct{})
+	c.ID, m.ID = "", ""
+	as := approval.RunAs{Version: 1, Approver: "sam@example.com", Roles: []string{"admin"}}
+
+	v, failed := e.Trial(c, as).Policy(t.Context(), sample())
+	assert.Empty(t, failed)
+	assert.Equal(t, VerdictHeld, v.Outcome)
+	assert.Equal(t, "5 items", v.Asks[0].Summary)
+	assert.Empty(t, w.counts)
+
+	out, err := e.Trial(m, as).Transform(t.Context(), sample(), map[string]any{"phone": "3125550142"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"phone": "***42"}, out)
+	_, err = e.Trial(m, as).Transform(t.Context(), sample(), map[string]any{})
+	require.ErrorContains(t, err, "phone", "the failure is told, though the handler would hide it")
+
+	c.OnFailure = callhandler.FailDeny
+	w.versions["c"].Source = raiseSrc
+	v, failed = e.Trial(c, as).Policy(t.Context(), sample())
+	assert.Equal(t, VerdictDenied, v.Outcome)
+	assert.Contains(t, failed, "cannot decide")
+	assert.Empty(t, w.failures)
+}

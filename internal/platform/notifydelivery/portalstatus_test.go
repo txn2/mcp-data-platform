@@ -146,31 +146,57 @@ func TestHandlePortalNotifier_CarriesTheWithdrawer(t *testing.T) {
 	assert.NotNil(t, h.PortalNotifier(PortalStores{}, "").withdraw)
 }
 
-// TestNotifyValidationRequest tells the author, at once, that they are asked
-// to validate; an internal thread asks no external account, and the actor
-// asking themselves tells nobody.
-func TestNotifyValidationRequest(t *testing.T) {
-	n, queue := bridgeUnderTest(t, messageStores(nil, nil), "https://x.io")
-	n.NotifyValidationRequest(context.Background(), statusThread(""), "owner@b.io")
+// TestNotifyValidation tells the author that they are asked, and the person
+// who asked what was answered; a request and a yes wait until they can no
+// longer be undone, a no does not. An internal thread asks no external
+// account, and nobody is told of their own.
+func TestNotifyValidation(t *testing.T) {
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	notice := func(thread *threads.Thread, by, status string) threads.StatusNotice {
+		return threads.StatusNotice{Thread: thread, EventID: "evt_1", ActorEmail: by, Status: status, At: at}
+	}
+	ctx := context.Background()
+	both := fakeReach{"owner@b.io": true, "author@b.io": true}
+	n, queue := bridgeUnderTest(t, messageStores(nil, both), "https://x.io")
+	n.NotifyValidationRequest(ctx, notice(statusThread(""), "owner@b.io", ""))
+	n.NotifyValidationAnswer(ctx, notice(statusThread(""), "author@b.io", threads.ValidationStateValidated), "owner@b.io", "")
+	n.NotifyValidationAnswer(ctx, notice(statusThread(""), "author@b.io", threads.ValidationStateDisputed), "owner@b.io", "March is still missing")
 	rows := queue.snapshot()
-	require.Len(t, rows, 1)
-	assert.Equal(t, "author@b.io", rows[0].Recipient)
-	assert.Equal(t, notification.KindValidationRequest, rows[0].Payload.Kind)
-	assert.Equal(t, notification.CategoryComment, rows[0].Category)
-	assert.Equal(t, "Report", rows[0].Payload.ItemTitle)
-	assert.Equal(t, "owner@b.io", rows[0].Payload.Actor)
-	assert.NotEmpty(t, rows[0].Payload.Link)
-	assert.True(t, rows[0].VisibleAt.IsZero(), "a validation request is shown at once")
+	require.Len(t, rows, 3)
+	for i, want := range []struct {
+		to, kind, status string
+		at               time.Time
+	}{
+		{"author@b.io", notification.KindValidationRequest, "", at.Add(threads.StatusUndoWindow)},
+		{"owner@b.io", notification.KindValidationAnswer, threads.ValidationStateValidated, at.Add(threads.StatusUndoWindow)},
+		{"owner@b.io", notification.KindValidationAnswer, threads.ValidationStateDisputed, time.Time{}},
+	} {
+		assert.Equal(t, want.to, rows[i].Recipient)
+		assert.Equal(t, want.kind, rows[i].Payload.Kind)
+		assert.Equal(t, want.status, rows[i].Payload.Status)
+		assert.Equal(t, want.at, rows[i].VisibleAt)
+		assert.Equal(t, notification.CategoryComment, rows[i].Category)
+		assert.Equal(t, "Report", rows[i].Payload.ItemTitle)
+		assert.Equal(t, "evt_1", rows[i].Payload.EventID, "the id an undo withdraws it by")
+		assert.NotEmpty(t, rows[i].Payload.Link)
+	}
+	assert.Equal(t, "March is still missing", rows[2].Payload.Message)
 
-	stores := messageStores(nil, nil)
+	stores := messageStores(nil, both)
 	stores.External = func(context.Context, string) bool { return true }
 	n, queue = bridgeUnderTest(t, stores, "https://x.io")
-	n.NotifyValidationRequest(context.Background(), statusThread("internal"), "owner@b.io")
+	n.NotifyValidationRequest(ctx, notice(statusThread("internal"), "owner@b.io", ""))
 	assert.Empty(t, queue.snapshot(), "an external author of an internal thread is not asked")
 
-	n, queue = bridgeUnderTest(t, messageStores(nil, nil), "https://x.io")
-	n.NotifyValidationRequest(context.Background(), nil, "owner@b.io")
-	n.NotifyValidationRequest(context.Background(), statusThread(""), "author@b.io")
+	n, queue = bridgeUnderTest(t, messageStores(nil, fakeReach{"author@b.io": true}), "https://x.io")
+	n.NotifyValidationAnswer(ctx, notice(statusThread(""), "author@b.io", threads.ValidationStateDisputed), "owner@b.io", "still missing")
+	assert.Empty(t, queue.snapshot(), "whoever asked is told of what they can open now")
+
+	n, queue = bridgeUnderTest(t, messageStores(nil, both), "https://x.io")
+	n.NotifyValidationRequest(ctx, notice(nil, "owner@b.io", ""))
+	n.NotifyValidationAnswer(ctx, notice(nil, "owner@b.io", ""), "a@b.io", "")
+	n.NotifyValidationAnswer(ctx, notice(statusThread(""), "author@b.io", ""), "", "")
+	n.NotifyValidationRequest(ctx, notice(statusThread(""), "author@b.io", ""))
 	assert.Empty(t, queue.snapshot())
 }
 

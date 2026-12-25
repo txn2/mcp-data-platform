@@ -3,6 +3,7 @@ package projectwire
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -90,6 +92,19 @@ func (s siteStore) SiteAccess(_ context.Context, _, env, email, _ string) (*site
 	return &site.Access{ByEmail: s.granted[env+"/"+email]}, nil
 }
 
+// siteRules reads the sites of siteStore for the rule itself; nobody holds a
+// level by a grant.
+type siteRules struct {
+	site.Store
+	sites siteStore
+}
+
+func (s siteRules) SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error) {
+	return s.sites.SiteAccess(ctx, siteID, env, email, persona)
+}
+
+func (siteRules) HeldLevel(context.Context, string, string) (string, error) { return "", nil }
+
 type connLister []connreach.Connection
 
 func (l connLister) ForPersona(context.Context, string, bool) []connreach.Connection { return l }
@@ -133,8 +148,17 @@ const (
 )
 
 func resolver() *items {
+	sites := siteStore{
+		byID: byID[site.Site]{
+			"public":   {ID: "st1", Name: "public", OwnerEmail: omar, Environments: []site.Environment{{Name: "prod", PublicDomains: []string{"www.example.com"}}}},
+			"private":  {ID: "st2", Name: "private", OwnerEmail: omar, Environments: []site.Environment{{Name: "live"}, {Name: "stage"}}},
+			"halfread": {ID: "st3", Name: "halfread", OwnerEmail: omar, Environments: []site.Environment{{Name: "broken"}, {Name: "stage"}}},
+		},
+		granted: map[string]bool{"stage/" + priya: true},
+	}
 	return &items{
-		assets: assetStore{byID[portaldomain.Asset]{"a1": {ID: "a1", Name: "Q3 report", OwnerEmail: omar, ContentType: "text/html"}}},
+		siteRule: &sitesvc.Service{Store: siteRules{sites: sites}},
+		assets:   assetStore{byID[portaldomain.Asset]{"a1": {ID: "a1", Name: "Q3 report", OwnerEmail: omar, ContentType: "text/html"}}},
 		collections: collectionStore{byID[portaldomain.Collection]{
 			"c1": {ID: "c1", Name: "Launch", OwnerEmail: omar},
 		}},
@@ -149,15 +173,27 @@ func resolver() *items {
 			"s1": {ID: "s1", Name: "nightly", DisplayName: "Nightly load"},
 			"s2": {ID: "s2", Name: "plain"},
 		}},
-		sites: siteStore{
-			byID: byID[site.Site]{
-				"public":  {ID: "st1", Name: "public", OwnerEmail: omar, Environments: []site.Environment{{Name: "prod", PublicDomains: []string{"www.example.com"}}}},
-				"private": {ID: "st2", Name: "private", OwnerEmail: omar, Environments: []site.Environment{{Name: "broken"}, {Name: "stage"}}},
-			},
-			granted: map[string]bool{"stage/" + priya: true},
-		},
+		sites:   sites,
 		conns:   connLister{{Name: "warehouse", Kind: "trino", Description: "The warehouse"}},
 		checker: viewers{priya + "/a1": true, priya + "/c1": true, priya + "/weekly": true, priya + "/mine": true},
+	}
+}
+
+// TestResolveASiteAsTheReaderKnowsIt: its environments, by name and count, are
+// those the reader can open.
+func TestResolveASiteAsTheReaderKnowsIt(t *testing.T) {
+	r := resolver()
+	for who, want := range map[string][]string{omar: {"live", "stage"}, priya: {"stage"}} {
+		it, ok := r.site(context.Background(), project.Actor{Email: who}, "private")
+		require.True(t, ok, who)
+		assert.Equal(t, want, it.Facts["environment_names"], who)
+		assert.Equal(t, strconv.Itoa(len(want)), it.Facts["environments"], who)
+		// Omar owns it, and Priya only opens a part of it (#3317).
+		assert.Equal(t, []any{who == omar, who == omar}, []any{it.Facts["manages"], it.Facts["owns"]}, who)
+	}
+	for _, name := range []string{"private", "halfread", "gone"} {
+		_, ok := r.site(context.Background(), project.Actor{Email: "dana@example.com"}, name)
+		assert.False(t, ok, name)
 	}
 }
 

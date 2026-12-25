@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 )
 
 // JSON Schema words the fragments are written in.
@@ -139,9 +140,12 @@ type CallSettings struct {
 	Order      *int                     `json:"order,omitempty"`
 	Plan       *bool                    `json:"plan,omitempty"`
 	PlanMargin *int                     `json:"plan_margin,omitempty"`
-	// Approve approves the script's latest version for handlers as the
+	// Approve approves Version of the script for handlers as the
 	// administrator setting the handler.
 	Approve bool `json:"approve,omitempty"`
+	// Version is the version whose code was read, for Approve and for opening
+	// a form to callers with no session.
+	Version int `json:"version,omitempty"`
 
 	// The call handler_test reads: the tool, its arguments as the caller
 	// would send them, who calls (a person or a persona), when, and for a
@@ -233,8 +237,11 @@ func callProperties() map[string]any {
 		"protected": withDescription(stringList, "For a transform: the columns (catalog.schema.table.column) or JSON paths "+
 			"(body.card.number) it protects. A covered caller may select a protected column as it is; any other use is refused."),
 		"order": map[string]any{keyType: valInteger, keyDescription: "For a transform: where it runs among the connection's transforms, lowest first."},
-		"approve": map[string]any{keyType: valBoolean, keyDescription: "For handler_set by an administrator: approve the script's latest " +
-			"version for handlers, as you. A handler runs the highest approved version, with the roles of who approved it."},
+		"approve": map[string]any{keyType: valBoolean, keyDescription: "For handler_set by an administrator: approve version, the one " +
+			"whose code you read, for handlers, as you. A handler runs the highest approved version, with the roles of who approved it."},
+		"version": map[string]any{keyType: valInteger, "minimum": 1, keyDescription: "For handler_set by an administrator, with approve or with an auth_mode " +
+			"that opens a form to callers with no session: the version whose code you read, which is approved. When a newer one was saved since, nothing is " +
+			"approved or changed and the answer names both. approve needs it, and opening a form does while no version of it is approved."},
 		"tool": map[string]any{keyType: valString, keyDescription: forTest + "the tool the call would be made with."},
 		"arguments": map[string]any{keyType: valObject, keyDescription: forTest + "the call's arguments as the caller would " +
 			"send them (a body may be an object or a string of JSON)."},
@@ -268,6 +275,15 @@ func RunTest(ctx context.Context, admin bool, t Tester, connection string, s Cal
 		return nil, err.Error()
 	}
 	return out, ""
+}
+
+// Seen is a run that trigger started as its owner lists it: withheld when only
+// an administrator reads it.
+func Seen(out map[string]any, trigger string, admin bool) map[string]any {
+	if runstate.AdminsOnly(trigger) && !admin {
+		return Withheld(out)
+	}
+	return out
 }
 
 // Withheld is a watch's run as its owner, who is not an administrator, lists

@@ -7,6 +7,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpg"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpgstate"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
@@ -89,6 +90,26 @@ func (d sourceDatabase) Check(ctx context.Context, src whsource.Source) error {
 // Listener implements whadmin.Database.
 func (d sourceDatabase) Listener(ctx context.Context, source string) (whpgstate.State, error) {
 	return d.states.Get(ctx, source)
+}
+
+// Tables implements whadmin.Database.
+func (d sourceDatabase) Tables(ctx context.Context, connection string) (tables []whoutbox.Table, more bool, err error) {
+	db, _ := d.appdb().(pgDatabase)
+	if db.Toolkit == nil {
+		return nil, false, errNoAppDB
+	}
+	return whoutbox.List(ctx, db.Toolkit, connection)
+}
+
+// Waiting implements whadmin.Database: the rows in the outbox src reads.
+func (d sourceDatabase) Waiting(ctx context.Context, src whsource.Source) (whadmin.OutboxWaiting, error) {
+	db, _ := d.appdb().(pgDatabase)
+	if db.Toolkit == nil {
+		return whadmin.OutboxWaiting{}, errNoAppDB
+	}
+	p := src.Config.Postgres
+	got, err := whoutbox.Count(ctx, db.Toolkit, p.Connection, []string{p.Table})
+	return got[p.Table], err
 }
 
 // adminDatabase is the admin side of the postgres input, nil when the

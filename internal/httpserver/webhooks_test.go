@@ -5,17 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/accesswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
 
-	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/corshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/webhookwire"
-	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -57,33 +54,14 @@ func TestWebhookMountsWithoutPlatform(t *testing.T) {
 	(*webhookwire.Webhooks)(nil).MountAdmin(http.NewServeMux(), nil, buildAdminAuth, adminEmail)
 }
 
-// TestWebhookSourceRefs names a webhook table's source in the Scratch Tables
-// listing, and leaves out one that is gone so the listing reports it missing.
-func TestWebhookSourceRefs(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-	cols := []string{"name", "enabled", "auth", "config", "connection_name", "created_by", "created_at", "updated_at"}
-	mock.ExpectQuery(`FROM webhook_sources WHERE name`).WithArgs("esp").WillReturnRows(
-		sqlmock.NewRows(cols).AddRow("esp", true, []byte(`{}`), []byte(`{}`), "scratch", "", time.Now(), time.Now()))
-	mock.ExpectQuery(`FROM webhook_sources WHERE name`).WithArgs("gone").WillReturnRows(sqlmock.NewRows(cols))
-
-	refs := webhookSourceRefs(context.Background(), whsource.NewStore(db, nil), []string{"esp", "gone"})
-	require.Contains(t, refs, "esp")
-	assert.Equal(t, "esp", refs["esp"].Name)
-	assert.Contains(t, refs["esp"].Description, "/hooks/esp")
-	assert.False(t, refs["esp"].CanModify, "a source's table is removed with the source")
-	assert.NotContains(t, refs, "gone")
-}
-
 // TestSecretAdminAPIMountsOnlyWithADatabase: a secret is a database row, so
 // with no platform or no database the routes are not mounted.
 func TestSecretAdminAPIMountsOnlyWithADatabase(t *testing.T) {
 	mux := http.NewServeMux()
-	adminwire.MountDatabaseAPIs(mux, nil, buildAdminAuth, adminEmail)
+	accesswire.Mount(mux, nil, buildAdminAuth, adminEmail, nil)
 	p := newTestPlatform(t, &platform.Config{Server: platform.ServerConfig{Name: "test"}, Admin: platform.AdminConfig{Enabled: new(true), Persona: "admin"}})
 	defer func() { _ = p.Close() }()
-	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth, adminEmail)
+	accesswire.Mount(mux, p, buildAdminAuth, adminEmail, nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/secrets", http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
@@ -94,10 +72,10 @@ func TestSecretAdminAPIMountsOnlyWithADatabase(t *testing.T) {
 // platform or no database the routes are not mounted.
 func TestResourceIndexAdminAPIMountsOnlyWithADatabase(t *testing.T) {
 	mux := http.NewServeMux()
-	adminwire.MountDatabaseAPIs(mux, nil, buildAdminAuth, adminEmail)
+	adminwire.MountDatabaseAPIs(mux, nil, buildAdminAuth)
 	p := newTestPlatform(t, &platform.Config{Server: platform.ServerConfig{Name: "test"}, Admin: platform.AdminConfig{Enabled: new(true), Persona: "admin"}})
 	defer func() { _ = p.Close() }()
-	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth, adminEmail)
+	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/resources/index", http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)

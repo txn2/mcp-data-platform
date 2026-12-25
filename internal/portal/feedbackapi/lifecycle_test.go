@@ -27,6 +27,7 @@ type statusNotifier struct {
 	withdrawn []string
 	asked     []*threads.Thread
 	askedBy   []string
+	answers   []answered
 }
 
 func (n *statusNotifier) NotifyThreadStatus(_ context.Context, sn threads.StatusNotice) threads.StatusTold {
@@ -38,9 +39,18 @@ func (n *statusNotifier) WithdrawThreadStatus(_ context.Context, eventID string)
 	n.withdrawn = append(n.withdrawn, eventID)
 }
 
-func (n *statusNotifier) NotifyValidationRequest(_ context.Context, thread *threads.Thread, actorEmail string) {
-	n.asked = append(n.asked, thread)
-	n.askedBy = append(n.askedBy, actorEmail)
+func (n *statusNotifier) NotifyValidationRequest(_ context.Context, sn threads.StatusNotice) {
+	n.asked = append(n.asked, sn.Thread)
+	n.askedBy = append(n.askedBy, sn.ActorEmail)
+}
+
+func (n *statusNotifier) NotifyValidationAnswer(_ context.Context, sn threads.StatusNotice, to, reason string) {
+	n.answers = append(n.answers, answered{sn, to, reason})
+}
+
+type answered struct {
+	threads.StatusNotice
+	to, reason string
 }
 
 // applyingStore applies a PATCH's status and a validation request to the
@@ -172,6 +182,32 @@ func TestUpdateThread_TellsWhoTheStatusChangeReaches(t *testing.T) {
 	at, err := time.Parse(time.RFC3339Nano, atText)
 	require.NoError(t, err)
 	assert.WithinDuration(t, sn.At.Add(threads.StatusUndoWindow), at, time.Second)
+}
+
+// Each change that names what the caller read last is compared by the store,
+// and a refused one answers with what was written and tells nobody.
+func TestAChangeSomebodyElseWasFasterThan(t *testing.T) {
+	refused := &threads.OvertakenError{Last: threads.ThreadEvent{ID: "evt_8", Body: "done already"}, Newest: "evt_9", Status: threads.ThreadStatusAnswered}
+	for _, call := range []struct{ method, path, body string }{
+		{http.MethodPatch, threadPath, `{"status":"resolved","after":"evt_1"}`},
+		{http.MethodPost, threadPath + "/events", `{"body":"me too","after":"evt_1"}`},
+		{http.MethodPost, threadPath + "/validation-request?after=evt_1", `null`},
+	} {
+		s := newLifecycleServer(t, ownerUser, assetThread(), true, nil)
+		s.store.updateErr, s.store.appendErr, s.store.validateErr = refused, refused, refused
+		rec := doThreadReq(t, s.h, call.method, call.path, json.RawMessage(call.body))
+		require.Equal(t, http.StatusConflict, rec.Code, "%s %s", call.path, rec.Body.String())
+		body := decodeBody(t, rec.Body.Bytes())
+		assert.Equal(t, "evt_9", body["newest"], call.path)
+		assert.Equal(t, threads.ThreadStatusAnswered, body["thread_status"], call.path)
+		event, ok := body["event"].(map[string]any)
+		require.True(t, ok, call.path)
+		assert.Equal(t, "done already", event["body"], call.path)
+		assert.Equal(t, "evt_1", s.store.reader.After, call.path)
+		assert.Equal(t, ownerUser.Email, s.store.reader.Email, call.path)
+		assert.Empty(t, s.notifier.notices)
+		assert.Empty(t, s.notifier.asked)
+	}
 }
 
 // TestUpdateThread_NoticeOnlyForAStatusChange: a PATCH that leaves the status

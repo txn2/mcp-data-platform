@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbehavior"
@@ -69,9 +70,10 @@ type Gate struct {
 	// source, "" when they could (#2441): an endpoint's needs handle(req), a
 	// form's form_spec(req) and form_submit(req, values). Nil checks nothing.
 	Handlers func(ctx context.Context, sc *script.Script, source string) string
-	// HandlersSaved is told of every landed save, with who saved it: a
-	// tool-call handler's version is approved or waits for approval there.
-	HandlersSaved func(ctx context.Context, sc *script.Script, caller Caller)
+	// HandlersSaved is told of every landed save, with who saved it and the
+	// base Saved takes: a tool-call handler's version is approved or waits
+	// for approval there. It answers which, nil for a script holding none.
+	HandlersSaved func(ctx context.Context, sc *script.Script, caller Caller, base int) *HandlerSave
 	// Shared reads the sources a save is compared with for functions a
 	// library or another script already defines (#2273); nil compares none.
 	Shared scriptshare.Sources
@@ -127,6 +129,9 @@ type Request struct {
 	AllShared bool
 }
 
+// MaxSummary is the most characters of a save's ChangeSummary (#3418).
+const MaxSummary = 500
+
 // Result is what the gate made of a save.
 type Result struct {
 	// Lint is the formatter's and the lint's result; Lint.Source is what a
@@ -143,6 +148,9 @@ type Result struct {
 	NotCompared []string                    `json:"not_compared,omitempty"`
 	// Refusal is why the save is refused, empty when it goes through.
 	Refusal string `json:"refusal,omitempty"`
+	// Others is the refusals that neither the lint nor the tests give, each a
+	// sentence of Refusal.
+	Others []string `json:"-"`
 	// ChangeNeeded is true when the refusal is only that a behavior change
 	// needs a summary and the person's agreement.
 	ChangeNeeded bool `json:"change_needed,omitempty"`
@@ -193,6 +201,12 @@ func (r Result) Refused() bool { return r.Refusal != "" }
 // Check puts one save through every gate. A refusal lists each one that could
 // be evaluated and refused (#2919), so an author fixes them in one edit.
 func (g *Gate) Check(ctx context.Context, req Request) Result {
+	if n := utf8.RuneCountInString(strings.TrimSpace(req.ChangeSummary)); n > MaxSummary {
+		return Result{
+			Differences: []scriptbehavior.Difference{}, Replayed: []string{}, SharedCode: []scriptshare.Match{},
+			Refusal: fmt.Sprintf("“What is different” (change_summary) can have at most %d characters, and this has %d.", MaxSummary, n),
+		}
+	}
 	res := Result{Differences: []scriptbehavior.Difference{}, Replayed: []string{}, SharedCode: []scriptshare.Match{}}
 	res.Lint = scriptlint.CheckEdit(req.Source, savedSource(req))
 	source := res.Lint.Source
@@ -203,6 +217,12 @@ func (g *Gate) Check(ctx context.Context, req Request) Result {
 		}
 		return why != ""
 	}
+	other := func(why string) bool {
+		if why != "" {
+			res.Others = append(res.Others, why)
+		}
+		return refuse(why)
+	}
 	if len(res.Lint.Refused) > 0 {
 		refuse(scriptlint.Detail(res.Lint.Refused))
 	}
@@ -210,11 +230,11 @@ func (g *Gate) Check(ctx context.Context, req Request) Result {
 		res.Lint.Findings = append(res.Lint.Findings, warn...)
 		res.Lint.Warnings = append(res.Lint.Warnings, warn...)
 	}
-	refuse(g.checkSchemas(ctx, req, source))
-	refuse(g.checkHandlers(ctx, req, source))
-	refuse(checkLibraryReach(ctx, req, source))
-	unloadable := refuse(g.checkLibraries(ctx, req, source))
-	unloadable = refuse(g.pinResources(ctx, req, source, &res)) || unloadable
+	other(g.checkSchemas(ctx, req, source))
+	other(g.checkHandlers(ctx, req, source))
+	other(checkLibraryReach(ctx, req, source))
+	unloadable := other(g.checkLibraries(ctx, req, source))
+	unloadable = other(g.pinResources(ctx, req, source, &res)) || unloadable
 	// A source whose loads are refused cannot be executed, so neither its
 	// tests nor what it does differently can be evaluated.
 	if !unloadable {
@@ -276,6 +296,16 @@ func (g *Gate) checkHandlers(ctx context.Context, req Request, source string) st
 		return ""
 	}
 	return g.Handlers(ctx, req.Existing, source)
+}
+
+// Tests runs the tests of the request's source, whether or not a save of it
+// would go through (#3406).
+func (g *Gate) Tests(ctx context.Context, req Request) (*scripttest.Report, error) {
+	report, err := scripttest.Run(ctx, g.testRequest(req, req.Source))
+	if err != nil {
+		return nil, fmt.Errorf("running the tests: %w", err)
+	}
+	return report, nil
 }
 
 // checkTests runs the new source's tests and returns why they refuse the
@@ -488,15 +518,41 @@ func Readable(m scriptrec.Meta, existing *script.Script, caller Caller) bool {
 // Saved is what a landed save does after the version is written, on every
 // surface that saves: the recordings its tests name are kept, and the
 // version's handlers are told (a tool-call handler's script saved by someone
-// who is not an administrator waits for one's approval, #2436). A failure is
-// logged: the save landed.
-func (g *Gate) Saved(ctx context.Context, sc *script.Script, caller Caller) {
+// who is not an administrator waits for one's approval, #2436), which it
+// answers. base is the version a save of whole new code named as the one it
+// replaces, 0 for any other save. A failure is logged: the save landed.
+func (g *Gate) Saved(ctx context.Context, sc *script.Script, caller Caller, base int) *HandlerSave {
 	if err := g.Keep(ctx, sc, caller.Email); err != nil {
 		slog.WarnContext(ctx, "failed to keep the recordings a script's tests name", "script", sc.Name, "error", logsan.SanitizeForLog(err.Error()))
 	}
-	if g.HandlersSaved != nil && sc != nil {
-		g.HandlersSaved(ctx, sc, caller)
+	if g.HandlersSaved == nil || sc == nil {
+		return nil
 	}
+	return g.HandlersSaved(ctx, sc, caller, base)
+}
+
+// HandlerSave is what a save did to the version a script's tool-call handlers
+// run.
+type HandlerSave struct {
+	// Approved is whether the save approved the version it made.
+	Approved bool `json:"approved" example:"false"`
+	Version  int  `json:"version" example:"6"`
+	// RunningVersion is the version the handlers run now, left out when they
+	// run nothing.
+	RunningVersion int `json:"running_version,omitempty" example:"4"`
+	// Request is the approval request the version waits on.
+	Request string `json:"request,omitempty" example:"apr_a1b2c3d4"`
+	// Unapproved is the code by other people that kept an administrator's save
+	// from approving the version.
+	Unapproved []UnapprovedCode `json:"unapproved,omitempty"`
+	Message    string           `json:"message" example:"Version 6 waits for an administrator's approval for the script's tool-call handlers; they run version 4 until then."`
+}
+
+// UnapprovedCode is code nobody approved: the version that first had it and
+// that version's author.
+type UnapprovedCode struct {
+	Version int    `json:"version" example:"5"`
+	By      string `json:"by" example:"jane@example.com"`
 }
 
 // Keep marks the recordings the saved source's tests name, so the retention

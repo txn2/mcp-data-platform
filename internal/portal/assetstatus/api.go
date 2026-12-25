@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -18,6 +19,7 @@ const (
 	errNoEdit       = "only the owner or an editor can change this asset's status"
 	errBadBody      = "invalid request body"
 	errStore        = "the status could not be saved"
+	errReplacement  = "The asset to use instead was not found. Choose another asset."
 	errHistory      = "the history could not be read"
 )
 
@@ -31,8 +33,14 @@ type Gate struct {
 	Access *access.Checker
 }
 
+// opens reports whether the caller may read the asset: who can open it, and an
+// administrator, as on its other routes.
+func (g Gate) opens(ctx context.Context, id string, asset *portaldomain.Asset, user *access.User) bool {
+	return g.Access.CanManageAsset(asset, user) || g.Access.CanViewAsset(ctx, id, asset, user)
+}
+
 // Resolve reads the asset and checks the caller may view it, or edit it when
-// edit is set. It writes the refusal itself and returns nil: 401 with no
+// edit is set. An administrator may do both with every asset. It writes the refusal itself and returns nil: 401 with no
 // caller, 404 for an asset that does not exist or the caller cannot open (one
 // answer, so an id the caller cannot open learns nothing), 403 when the caller
 // can open it but not edit it.
@@ -44,7 +52,7 @@ func (g Gate) Resolve(w http.ResponseWriter, r *http.Request, edit bool, noEdit 
 	}
 	id := r.PathValue("id")
 	asset, err := g.Assets.Get(r.Context(), id)
-	if err != nil || asset == nil || asset.DeletedAt != nil || !g.Access.CanViewAsset(r.Context(), id, asset, user) {
+	if err != nil || asset == nil || asset.DeletedAt != nil || !g.opens(r.Context(), id, asset, user) {
 		httpjson.WriteError(w, http.StatusNotFound, errNotFound)
 		return nil, nil
 	}
@@ -83,9 +91,12 @@ func Mount(store Store, assets portaldomain.AssetStore) func(*http.ServeMux, *ac
 // statusRequest is the body of a status change.
 type statusRequest struct {
 	// Status is draft, published or deprecated.
-	Status string `json:"status" example:"deprecated"`
+	Status string `json:"status" example:"deprecated" validate:"required"`
 	// Note is shown with the status; a deprecated asset shows it to readers.
 	Note string `json:"note,omitempty" example:"Replaced by the Q4 report"`
+	// ReplacedBy is the id of the asset to use instead of a deprecated one,
+	// empty for none. Left out, what is there stays.
+	ReplacedBy *string `json:"replaced_by,omitempty" example:"asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"`
 }
 
 // historyResponse is an asset's recorded status and verification changes.
@@ -96,7 +107,7 @@ type historyResponse struct {
 // setStatus sets an asset's status.
 //
 // @Summary      Set an asset's status
-// @Description  Sets an asset's status to draft, published or deprecated, with an optional note a deprecated asset shows its readers (#2502). The status is informational and changes no access. The owner and editors may set it.
+// @Description  Sets an asset's status to draft, published or deprecated, with an optional note a deprecated asset shows its readers (#2502) and the asset to use instead, which the caller must be able to open (#3363). The status is informational and changes no access. The owner, editors and administrators may set it.
 // @Tags         Portal
 // @Accept       json
 // @Produce      json
@@ -121,17 +132,31 @@ func (a *API) setStatus(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, errBadBody)
 		return
 	}
-	err := a.store.Set(r.Context(), asset.ID, Change{Status: req.Status, Note: req.Note, Actor: Actor(user)})
+	if req.ReplacedBy != nil && !a.canReplace(r.Context(), user, asset.ID, strings.TrimSpace(*req.ReplacedBy)) {
+		httpjson.WriteError(w, http.StatusBadRequest, errReplacement)
+		return
+	}
+	err := a.store.Set(r.Context(), asset.ID, Change{Status: req.Status, Note: req.Note, ReplacedBy: req.ReplacedBy, Actor: Actor(user)})
 	if !answer(w, err) {
 		return
 	}
 	a.writeAsset(r.Context(), w, asset.ID)
 }
 
+// canReplace reports whether the asset named by id can be used instead of
+// another: none, or a different one the caller can open.
+func (a *API) canReplace(ctx context.Context, user *access.User, of, id string) bool {
+	if id == "" {
+		return true
+	}
+	other, err := a.gate.Assets.Get(ctx, id)
+	return id != of && err == nil && other != nil && other.DeletedAt == nil && a.gate.opens(ctx, id, other, user)
+}
+
 // clearStatus removes an asset's status.
 //
 // @Summary      Clear an asset's status
-// @Description  Removes an asset's status, so it has none (#2502). The owner and editors may clear it.
+// @Description  Removes an asset's status, so it has none (#2502). The owner, editors and administrators may clear it.
 // @Tags         Portal
 // @Produce      json
 // @Param        id  path  string  true  "Asset ID"
@@ -158,7 +183,7 @@ func (a *API) clearStatus(w http.ResponseWriter, r *http.Request) {
 // history lists an asset's status and verification changes.
 //
 // @Summary      List an asset's status and verification changes
-// @Description  Every change to an asset's status or Verified badge, newest first: who, when, from and to (#2502, #2503). Anyone who can open the asset may read it.
+// @Description  Every change to an asset's status or Verified badge, newest first: who, when, from and to (#2502, #2503). Anyone who can open the asset may read it, and an administrator.
 // @Tags         Portal
 // @Produce      json
 // @Param        id  path  string  true  "Asset ID"

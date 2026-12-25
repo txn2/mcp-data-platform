@@ -33,7 +33,7 @@ func TestNew(t *testing.T) {
 			t.Error("nil handle Directory() should be nil")
 		}
 		h.ObserveAuthenticated(&middleware.UserInfo{AuthType: "oidc", Email: "a@b.io"}) // no panic
-		h.ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)                 // no panic
+		h.ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, nil)                  // no panic
 	})
 
 	t.Run("database builds store and directory", func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 		fake := newFakeUserStore()
 		h := handleWith(fake)
 
-		h.ObserveBrowserLogin()("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, true)
+		h.ObserveBrowserLogin()("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, new(true))
 
 		select {
 		case <-fake.signal:
@@ -174,7 +174,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 	})
 
 	t.Run("nil directory is safe", func(_ *testing.T) {
-		(&Handle{}).ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)
+		(&Handle{}).ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, nil)
 	})
 }
 
@@ -203,6 +203,12 @@ func (f *fakeSubjectStore) Record(_ context.Context, address, subject string, fr
 	f.signal <- struct{}{}
 	return nil
 }
+
+func (*fakeSubjectStore) Withdraw(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func (*fakeSubjectStore) Regain(context.Context, string, string) (bool, error) { return false, nil }
 
 func (f *fakeSubjectStore) Lookup(_ context.Context, address string) (string, error) {
 	f.mu.Lock()
@@ -288,6 +294,12 @@ func (g *getUserStore) Get(_ context.Context, email string) (*user.User, error) 
 type lookupErrStore struct{}
 
 func (lookupErrStore) Record(context.Context, string, string, bool) error { return nil }
+
+func (lookupErrStore) Withdraw(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func (lookupErrStore) Regain(context.Context, string, string) (bool, error) { return false, nil }
 
 func (lookupErrStore) Lookup(context.Context, string) (string, error) {
 	return "", errors.New("database unavailable")
@@ -443,7 +455,7 @@ func TestSignIn_RecordsTheProvidersWord(t *testing.T) {
 	fake := newFakeUserStore()
 	h := handleWith(fake)
 	for _, verified := range []bool{true, false} {
-		h.ObserveBrowserLogin()("dana@example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, verified)
+		h.ObserveBrowserLogin()("dana@example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, new(verified))
 		select {
 		case <-fake.signal:
 		case <-time.After(2 * time.Second):

@@ -40,10 +40,13 @@ type AutomationNotice struct {
 	RunID string `json:"run_id"`
 	// Cause is why it failed (script, upstream, transient, memory, ...), and
 	// Retryable whether running it again is expected to succeed.
-	Cause     string `json:"cause"`
+	Cause     string `json:"cause,omitempty"`
 	Retryable bool   `json:"retryable"`
-	// Error is the failure's last line, which names what went wrong.
-	Error string `json:"error,omitempty"`
+	// Error is the failure's last line, which names what went wrong. It, the
+	// cause and the checkpoint are left out, and Withheld says so, when only an
+	// administrator reads the run.
+	Error    string `json:"error,omitempty"`
+	Withheld string `json:"withheld,omitempty"`
 	// Checkpoint is the state the failed run committed from its last
 	// platform.checkpoint, absent when it committed none (#2003): it failed
 	// after checkpointing through this.
@@ -94,7 +97,12 @@ func (h *Handle) failingAutomations(ctx context.Context, c caller, since time.Ti
 		if !ok || st.Failed == 0 {
 			continue
 		}
-		out = append(out, automationNotice(sc, st, o.scheduled[sc.ID], since))
+		n := automationNotice(sc, st, o.scheduled[sc.ID], since)
+		if runstate.AdminsOnly(st.LastTrigger) && !c.admin {
+			n.Cause, n.Retryable, n.Error, n.Checkpoint = "", false, "", nil
+			n.Withheld = "a watch or an integration started the run: an administrator reads why it failed"
+		}
+		out = append(out, n)
 	}
 	slices.SortStableFunc(out, func(a, b AutomationNotice) int { return cmp.Compare(b.FailedAt, a.FailedAt) })
 	total := len(out)

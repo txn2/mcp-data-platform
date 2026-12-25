@@ -110,20 +110,22 @@ func TestBuildItemsJoinsUnderTheReach(t *testing.T) {
 func TestRecentsAndFavorites(t *testing.T) {
 	s, mock := newMock(t)
 	at := time.Date(2026, 11, 19, 1, 0, 0, 0, time.UTC)
-	cols := []string{"kind", "id", "name", "content_type", "owner_email", "at", "updated_at"}
+	cols := []string{"kind", "id", "name", "content_type", "owner_email", "at", "updated_at", "assets"}
 	changed := at.Add(-48 * time.Hour)
 	// The request's reach names the caller's own scope; recents widen it to
 	// everything the caller can open, shares included.
 	mock.ExpectQuery(`FROM portal_opens e .*portal_shares ps`).
 		WillReturnRows(sqlmock.NewRows(cols).
-			AddRow("asset", "a1", "Report", "text/html", "o@example.com", at, changed).
-			AddRow("collection", "c1", "Finance", "", "o@example.com", at.Add(-time.Hour), changed))
+			AddRow("asset", "a1", "Report", "text/html", "o@example.com", at, changed, nil).
+			AddRow("collection", "c1", "Finance", "", "o@example.com", at.Add(-time.Hour), changed, 9))
 	items, err := s.Recents(context.Background(), "u1", reach(), 0)
 	require.NoError(t, err)
 	require.Len(t, items, 2)
 	assert.Equal(t, Item{Kind: KindAsset, ID: "a1", Name: "Report", ContentType: "text/html", OwnerEmail: "o@example.com", At: at, UpdatedAt: changed}, items[0],
 		"each item names whose it is and when it last changed (#2734)")
 	assert.Equal(t, KindCollection, items[1].Kind)
+	require.NotNil(t, items[1].Assets)
+	assert.Equal(t, 9, *items[1].Assets)
 
 	mock.ExpectQuery(regexp.QuoteMeta("FROM portal_favorites e")).WillReturnRows(sqlmock.NewRows(cols))
 	items, err = s.Favorites(context.Background(), "u1", reach(), 3)
@@ -254,6 +256,10 @@ func (f *fakeGrouper) Groups(_ context.Context, q assetsimilar.GroupsQuery) ([]a
 	return f.groups, f.err
 }
 
+func (*fakeGrouper) Looked(context.Context, assetsimilar.GroupsQuery) (assets, compared int, err error) {
+	return 2400, 2000, nil
+}
+
 func twoGroups() []assetsimilar.Group {
 	t0 := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
 	return []assetsimilar.Group{
@@ -277,8 +283,8 @@ func TestDuplicatesLeavesOutDismissedGroups(t *testing.T) {
 	s := New(db, g)
 
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT a.id, COALESCE(st.status, ''), COALESCE(o.opens, 0)")).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "status", "opens"}).
-			AddRow("a1", "published", 41).AddRow("a2", "", 2))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "status", "opens", "verified"}).
+			AddRow("a1", "published", 41, true).AddRow("a2", "", 2, false))
 	dismissedDigest := Digest([]DuplicateMember{{ID: "b1", Version: 2}, {ID: "b2", Version: 1}})
 	mock.ExpectQuery("FROM portal_duplicate_dismissals").
 		WillReturnRows(sqlmock.NewRows([]string{"group_digest"}).AddRow(dismissedDigest))
@@ -290,6 +296,7 @@ func TestDuplicatesLeavesOutDismissedGroups(t *testing.T) {
 	assert.Equal(t, 96, groups[0].Similarity)
 	assert.Equal(t, "published", groups[0].Members[0].Status)
 	assert.Equal(t, int64(41), groups[0].Members[0].Opens)
+	assert.True(t, groups[0].Members[0].Verified)
 	require.NotNil(t, g.asked.Owner)
 	assert.Equal(t, owner, *g.asked.Owner)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -318,7 +325,7 @@ func TestDuplicatesFailures(t *testing.T) {
 	_, err = New(db, &fakeGrouper{groups: twoGroups()}).Duplicates(context.Background(), "u1", Scope{})
 	require.ErrorIs(t, err, errBoom)
 
-	mock.ExpectQuery("SELECT a.id").WillReturnRows(sqlmock.NewRows([]string{"id", "status", "opens"}))
+	mock.ExpectQuery("SELECT a.id").WillReturnRows(sqlmock.NewRows([]string{"id", "status", "opens", "verified"}))
 	mock.ExpectQuery("FROM portal_duplicate_dismissals").WillReturnError(errBoom)
 	_, err = New(db, &fakeGrouper{groups: twoGroups()}).Duplicates(context.Background(), "u1", Scope{})
 	require.ErrorIs(t, err, errBoom)

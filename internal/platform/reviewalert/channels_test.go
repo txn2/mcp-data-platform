@@ -44,7 +44,7 @@ func TestCheck_ACrossedQueuePostsToTheChannelsUnderTheQueuesKey(t *testing.T) {
 	now := time.Date(2026, 7, 30, 10, 0, 0, 0, time.UTC)
 	oldest := now.AddDate(0, 0, -94)
 	queue := &captureQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	settings := Settings{Enabled: true, OldestPendingDays: 30, CooldownHours: 24, Recipients: notification.Routing{Channels: []string{"ops"}}}
 	checker := New(Config{
@@ -90,7 +90,7 @@ func TestCheck_APersonaIsToldThroughItsMembers(t *testing.T) {
 	now := time.Date(2026, 7, 30, 10, 0, 0, 0, time.UTC)
 	oldest := now.AddDate(0, 0, -94)
 	queue := &captureQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	settings := Settings{
 		Enabled: true, OldestPendingDays: 30, CooldownHours: 24,

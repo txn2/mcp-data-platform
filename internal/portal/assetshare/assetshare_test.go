@@ -157,7 +157,78 @@ func TestGrant(t *testing.T) {
 	m.err = errors.New("down")
 	_, err = Grant(ctx, m, &s, true)
 	require.Error(t, err)
-	require.Error(t, SetPermission(ctx, m, s, editor))
+	require.Error(t, SetPermission(ctx, m, &s, editor))
+}
+
+// A share somebody got by signing in on a link ends with the link, so naming
+// them makes one of their own beside it, and a lowered permission lowers both.
+func TestGrantBesideALinksShare(t *testing.T) {
+	ctx := context.Background()
+	ofLink := func(perm portaldomain.SharePermission) portaldomain.Share {
+		s := to("l", "lee@example.com", perm)
+		s.Origin = portaldomain.OriginPublicLinkLogin
+		return s
+	}
+	for _, tc := range []struct {
+		held, ask portaldomain.SharePermission
+		stated    bool
+		own, link portaldomain.SharePermission
+	}{
+		{viewer, editor, true, editor, viewer},
+		{viewer, viewer, true, viewer, viewer},
+		{editor, viewer, true, viewer, viewer},
+		{editor, viewer, false, editor, editor},
+	} {
+		m := &memShares{rows: []portaldomain.Share{ofLink(tc.held)}}
+		s := to("n", "lee@example.com", tc.ask)
+		r, err := Grant(ctx, m, &s, tc.stated)
+		require.NoError(t, err)
+		assert.Equal(t, Result{Outcome: Created}, r, "%+v", tc)
+		require.Len(t, m.rows, 2, "%+v", tc)
+		assert.Equal(t, "n", s.ID)
+		assert.Equal(t, []portaldomain.SharePermission{tc.link, tc.own}, []portaldomain.SharePermission{m.rows[0].Permission, m.rows[1].Permission}, "%+v", tc)
+
+		again := to("n2", "lee@example.com", tc.own)
+		r, err = Grant(ctx, m, &again, true)
+		require.NoError(t, err)
+		assert.Equal(t, Unchanged, r.Outcome, "%+v", tc)
+		assert.Equal(t, "n", again.ID, "the share they were given stands")
+	}
+
+	svc, m, _ := build(ofLink(viewer))
+	s := to("e", "lee@example.com", viewer)
+	r, err := svc.Grant(ctx, RoleEditor, &s, true)
+	require.NoError(t, err)
+	assert.Equal(t, Created, r.Outcome)
+	assert.Len(t, m.rows, 2)
+
+	m = &memShares{rows: []portaldomain.Share{ofLink(viewer)}}
+	s = m.rows[0]
+	require.NoError(t, SetPermission(ctx, m, &s, editor))
+	require.Len(t, m.rows, 2)
+	assert.Equal(t, m.rows[1], s, "what they may do is chosen for them, not for the link")
+	assert.Equal(t, editor, s.Permission)
+	assert.NotEqual(t, portaldomain.OriginPublicLinkLogin, s.Origin)
+	m.err = errors.New("down")
+	s = ofLink(viewer)
+	require.Error(t, SetPermission(ctx, m, &s, editor))
+	s.SharedWithEmail = "nobody"
+	require.Error(t, SetPermission(ctx, m, &s, editor))
+}
+
+// Letting somebody edit by the share they were given leaves the one from a link
+// a viewer's, so taking theirs away ends the editing; letting them only view
+// lowers both.
+func TestSetPermissionBesideALinksShare(t *testing.T) {
+	link, own := to("l", "lee@example.com", viewer), to("n", "lee@example.com", viewer)
+	link.Origin = portaldomain.OriginPublicLinkLogin
+	m := &memShares{rows: []portaldomain.Share{link, own}}
+	require.NoError(t, SetPermission(context.Background(), m, &m.rows[1], editor))
+	assert.Equal(t, []portaldomain.SharePermission{viewer, editor}, []portaldomain.SharePermission{m.rows[0].Permission, m.rows[1].Permission})
+
+	m.rows[0].Permission = editor
+	require.NoError(t, SetPermission(context.Background(), m, &m.rows[1], viewer))
+	assert.Equal(t, []portaldomain.SharePermission{viewer, viewer}, []portaldomain.SharePermission{m.rows[0].Permission, m.rows[1].Permission})
 }
 
 func TestSetPermissionChangesDuplicates(t *testing.T) {
@@ -168,7 +239,7 @@ func TestSetPermissionChangesDuplicates(t *testing.T) {
 			s.AssetID, s.CollectionID, s.PromptID = target.AssetID, target.CollectionID, target.PromptID
 			m.rows = append(m.rows, s)
 		}
-		require.NoError(t, SetPermission(context.Background(), m, m.rows[0], viewer))
+		require.NoError(t, SetPermission(context.Background(), m, &m.rows[0], viewer))
 		assert.Equal(t, viewer, m.rows[0].Permission)
 		assert.Equal(t, viewer, m.rows[1].Permission)
 	}

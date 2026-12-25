@@ -111,3 +111,18 @@ func TestForPersona_ListsByName(t *testing.T) {
 	}
 	assert.Equal(t, []string{"alpha", "Beta", "conn-2", "conn-10"}, got)
 }
+
+// TestForRoles_IsWhatTheRolesPersonaReaches: everything for an administrator,
+// nothing for roles no persona has.
+func TestForRoles_IsWhatTheRolesPersonaReaches(t *testing.T) {
+	l := connreach.New(fixture(t))
+	got := l.ForRoles(t.Context(), []string{"dp_analyst"}, "")
+	require.Len(t, got, 1)
+	assert.Equal(t, "warehouse", got[0].Name)
+	assert.Empty(t, l.ForRoles(t.Context(), []string{"dp_unknown"}, ""))
+	assert.Empty(t, l.ForRoles(t.Context(), nil, ""))
+
+	deps := fixture(t)
+	require.NoError(t, deps.Personas.Register(&persona.Persona{Name: "admin", Roles: []string{"dp_admin"}}))
+	assert.Len(t, connreach.New(deps).ForRoles(t.Context(), []string{"dp_admin"}, "admin"), 2)
+}

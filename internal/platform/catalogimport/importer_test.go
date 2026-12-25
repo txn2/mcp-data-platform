@@ -14,13 +14,18 @@ import (
 )
 
 // fakeSource is a DataHub held in memory.
+func noStep(Progress) {}
+
 type fakeSource struct {
+	check   error
 	heads   []DatasetHead
 	records map[string]*DatasetRecord
 	defs    []Definition
 	err     error
 	reads   map[string]int
 }
+
+func (f *fakeSource) Check(context.Context) error { return f.check }
 
 func (f *fakeSource) DatasetHeads(context.Context) ([]DatasetHead, error) { return f.heads, f.err }
 func (f *fakeSource) Definitions(context.Context) ([]Definition, error)   { return f.defs, nil }
@@ -116,7 +121,7 @@ func TestImportCarriesCurationAndFillsFromRemovedRecords(t *testing.T) {
 	fx := fixture()
 	cat, orders, users, src := fx.cat, fx.orders, fx.users, fx.src
 	mapping := memMapping{}
-	report, err := New(cat, mapping, Options{}).Run(context.Background(), src, nil)
+	report, err := New(cat, mapping, Options{}).Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 
 	a := cat.Aspects(orders)
@@ -159,7 +164,7 @@ func TestImportAgainKeepsPlatformCuration(t *testing.T) {
 	cat, orders, src := fx.cat, fx.orders, fx.src
 	mapping := memMapping{}
 	im := New(cat, mapping, Options{})
-	_, err := im.Run(context.Background(), src, nil)
+	_, err := im.Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 
 	_, err = cat.WriteAspect(context.Background(), orders, catalog.AspectDescription,
@@ -168,7 +173,7 @@ func TestImportAgainKeepsPlatformCuration(t *testing.T) {
 	src.records[ordersURN].Aspects.Description = "Changed in DataHub."
 	src.records[ordersURN].Aspects.Tags = []string{"pii", "finance"}
 
-	report, err := im.Run(context.Background(), src, nil)
+	report, err := im.Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 	a := cat.Aspects(orders)
 	assert.Equal(t, "Written in the platform.", a.Description)
@@ -189,7 +194,7 @@ func TestImportSeparatesDefinitionsThatShareAName(t *testing.T) {
 		{URN: "urn:li:glossaryTerm:b", Kind: catalog.KindGlossaryTerm, Name: "Revenue"},
 	}
 	mapping := memMapping{}
-	_, err := New(cat, mapping, Options{}).Run(context.Background(), src, nil)
+	_, err := New(cat, mapping, Options{}).Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 	assert.NotEqual(t, mapping["urn:li:glossaryTerm:a"], mapping["urn:li:glossaryTerm:b"])
 	_, err = cat.GetDefinition(context.Background(), catalog.KeyRef(catalog.KindGlossaryTerm, "revenue-b"))
@@ -243,13 +248,13 @@ func TestImportFailures(t *testing.T) {
 	fx := fixture()
 	cat, src := fx.cat, fx.src
 	src.err = errors.New("DataHub down")
-	_, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil)
+	_, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil, noStep)
 	require.ErrorContains(t, err, "DataHub down")
 
 	fx = fixture()
 	cat, src = fx.cat, fx.src
 	delete(src.records, usersURN)
-	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil)
+	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err, "an unreadable record is reported, not fatal")
 	assert.Equal(t, 1, countPrefix(report, ReasonUnreadable))
 }
@@ -270,13 +275,13 @@ func TestRunRewritesAfterImporting(t *testing.T) {
 	fx := fixture()
 	cat, orders, src := fx.cat, fx.orders, fx.src
 	rw := &spyRewrite{}
-	_, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, rw)
+	_, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, rw, noStep)
 	require.NoError(t, err)
 	require.NotNil(t, rw.resolve)
 	assert.Equal(t, orders.String(), rw.resolve(ordersURN))
 
 	rw.err = errors.New("rewrite failed")
-	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, rw)
+	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, rw, noStep)
 	require.ErrorContains(t, err, "rewrite failed")
 	assert.NotNil(t, report, "the import's report is kept when the rewrite fails")
 }
@@ -305,7 +310,7 @@ func TestImportFromOnlyARemovedRecord(t *testing.T) {
 	fx := fixture()
 	cat, orders, src := fx.cat, fx.orders, fx.src
 	src.heads = []DatasetHead{{URN: ordersRemovedURN, Removed: true}}
-	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil)
+	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.Datasets.FromRemoved)
 	assert.Equal(t, "An old description the live record replaces.", cat.Aspects(orders).Description)
@@ -321,7 +326,7 @@ func TestImportBreaksAParentCycle(t *testing.T) {
 		{URN: "urn:li:glossaryNode:a", Kind: catalog.KindGlossaryNode, Name: "A", Parent: "urn:li:glossaryNode:b"},
 		{URN: "urn:li:glossaryNode:b", Kind: catalog.KindGlossaryNode, Name: "B", Parent: "urn:li:glossaryNode:a"},
 	}
-	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil)
+	report, err := New(cat, memMapping{}, Options{}).Run(context.Background(), src, nil, noStep)
 	require.NoError(t, err)
 	assert.Equal(t, 2, report.Definitions["glossary_node"])
 }
@@ -330,7 +335,7 @@ func TestImportBreaksAParentCycle(t *testing.T) {
 func TestImportStopsWhenTheMappingCannotBeWritten(t *testing.T) {
 	fx := fixture()
 	cat, src := fx.cat, fx.src
-	_, err := New(cat, recordFails{memMapping{}}, Options{}).Run(context.Background(), src, nil)
+	_, err := New(cat, recordFails{memMapping{}}, Options{}).Run(context.Background(), src, nil, noStep)
 	assert.ErrorIs(t, err, errBoom)
 }
 

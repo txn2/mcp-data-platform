@@ -111,7 +111,7 @@ func TestAdd_WritesAndAudits(t *testing.T) {
 
 func TestRemove(t *testing.T) {
 	mux, mock, log := routes(t)
-	mock.ExpectQuery("UPDATE portal_shares SET revoked").WithArgs("fg_1").WillReturnRows(sqlmock.NewRows(grantRow).
+	mock.ExpectQuery("UPDATE portal_shares SET revoked").WithArgs("fg_1", "").WillReturnRows(sqlmock.NewRows(grantRow).
 		AddRow("fg_1", "reports", "jane@example.com", "", "admin@example.com", time.Now()))
 	rec := send(mux, http.MethodDelete, basePath+"/fg_1", "")
 	require.Equal(t, http.StatusOK, rec.Code)

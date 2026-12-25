@@ -185,3 +185,18 @@ func ProtocolVersion(req *mcp.CallToolRequest) string {
 	}
 	return ""
 }
+
+type wholeToolListKey struct{}
+
+// WithWholeToolList is ctx for a session opened inside this process whose
+// tools/list leaves nothing out and replaces no description. No request can
+// carry it.
+func WithWholeToolList(ctx context.Context) context.Context {
+	return context.WithValue(ctx, wholeToolListKey{}, true)
+}
+
+// WholeToolList reports whether ctx is one of WithWholeToolList.
+func WholeToolList(ctx context.Context) bool {
+	whole, _ := ctx.Value(wholeToolListKey{}).(bool)
+	return whole
+}

@@ -94,7 +94,11 @@ func readError(err error) error {
 	case errors.As(err, &parseErr):
 		return refusef("line %d of the file could not be read as CSV: %s", parseErr.Line, parseErr.Err.Error())
 	case errors.As(err, &row):
-		return refusef("%s", row.Error())
+		out := &RefusalError{msg: row.Error(), Line: row.line}
+		if value, ok := errors.AsType[*tableparquet.ValueError](err); ok {
+			out.Column = value.Column
+		}
+		return out
 	}
 	return err
 }
@@ -162,7 +166,7 @@ func writeRecord(w *tableparquet.StreamWriter, cols []tabletype.Column, record [
 	for i, c := range cols {
 		v, err := csvValue(c.Type, record[i])
 		if err != nil {
-			return fmt.Errorf("column %q: %w", c.Name, err)
+			return &tableparquet.ValueError{Column: c.Name, Err: err}
 		}
 		values[i] = v
 	}

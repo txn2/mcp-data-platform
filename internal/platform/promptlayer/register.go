@@ -221,6 +221,16 @@ func (h *Handle) registerPromptWithCategory(server *mcp.Server, spec PromptSpec,
 	h.promptInfosMu.Unlock()
 }
 
+// filled is a prompt's text with the given values. A prompt of the
+// configuration file takes both ways of writing a value, as its author may
+// have used either; a stored one takes {{name}} (#3429).
+func filled(pr *prompt.Prompt, args map[string]string) string {
+	if pr.Source == prompt.SourceSystem {
+		return substituteArgs(pr.Content, args)
+	}
+	return prompt.Fill(pr.Content, args)
+}
+
 // substituteArgs replaces both {name} and {{name}} placeholders with values
 // from args. Double-brace is processed first so that a {{name}} placeholder
 // is not accidentally consumed by a {name} replacement of a substring. Keys are
@@ -741,7 +751,7 @@ func (h *Handle) personaPrompt(ctx context.Context, personas []string, name stri
 // Shared by every serving path so personal and global/persona prompts render
 // identically.
 func renderPrompt(pr *prompt.Prompt, args map[string]string) *mcp.GetPromptResult {
-	return buildPromptResult(substituteArgs(pr.Content, args))
+	return buildPromptResult(filled(pr, args))
 }
 
 // RegisterRuntimePrompt records a prompt's metadata at runtime. Called after

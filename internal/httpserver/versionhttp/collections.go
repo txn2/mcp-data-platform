@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 )
 
@@ -41,6 +43,7 @@ func (h *Handler) registerPortalCollections(mux *http.ServeMux, wrap func(http.H
 		return
 	}
 	mux.Handle("GET /api/v1/portal/prompt-collections", wrap(h.portalHandler(h.portalListCollections)))
+	mux.Handle("GET /api/v1/portal/prompt-collections/name-available", wrap(h.portalHandler(h.collectionNameAvailable)))
 	mux.Handle("POST /api/v1/portal/prompt-collections", wrap(h.portalHandler(h.portalCreateCollection)))
 	mux.Handle("PUT /api/v1/portal/prompt-collections/{id}", wrap(h.portalHandler(h.portalUpdateCollection)))
 	mux.Handle("DELETE /api/v1/portal/prompt-collections/{id}", wrap(h.portalHandler(h.portalDeleteCollection)))
@@ -55,7 +58,7 @@ type collectionListResponse struct {
 
 // collectionRequest is the create/update request body.
 type collectionRequest struct {
-	Name        string `json:"name" example:"Sales Reporting"`
+	Name        string `json:"name" example:"Sales Reporting" validate:"required"`
 	Description string `json:"description" example:"Weekly and daily sales SOPs"`
 }
 
@@ -90,7 +93,7 @@ func (h *Handler) listCollections(w http.ResponseWriter, r *http.Request) {
 // portalListCollections returns the org-visible collection listing.
 //
 // @Summary      List prompt collections (portal)
-// @Description  Returns every prompt collection with its member prompt count, ordered by name.
+// @Description  Returns every prompt collection, ordered by name, with the number of its prompts that the caller sees (#3426).
 // @Tags         Prompts
 // @Produce      json
 // @Success      200  {object}  collectionListResponse
@@ -100,7 +103,63 @@ func (h *Handler) listCollections(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/prompt-collections [get]
 func (h *Handler) portalListCollections(w http.ResponseWriter, r *http.Request, _ *PortalIdentity) {
-	h.listCollections(w, r)
+	cols, err := h.deps.Collections.ListCollections(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list collections")
+		return
+	}
+	if h.deps.VisibleCounts != nil {
+		seen, err := h.deps.VisibleCounts(r)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to count the prompts of the collections")
+			return
+		}
+		for i := range cols {
+			cols[i].PromptCount = seen[cols[i].ID]
+		}
+	}
+	writeJSON(w, http.StatusOK, collectionListResponse{Data: cols, Total: len(cols)})
+}
+
+// nameAvailable is whether a name is free.
+type nameAvailable struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty" example:"There is a collection with this name. Choose another one."`
+}
+
+// collectionNameAvailable says whether a collection can have a name, by the
+// rules of the save: what it may hold, and no other collection with it.
+//
+// @Summary      Whether a name is free for a prompt collection
+// @Description  Collections are visible to everyone who signs in, so this tells nothing the list does not (#3426).
+// @Tags         Prompts
+// @Produce      json
+// @Param        name  query  string  true   "Name"
+// @Param        id    query  string  false  "The collection that is changed"
+// @Success      200  {object}  nameAvailable
+// @Failure      401  {object}  map[string]string
+// @Failure      500  {object}  map[string]string
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/prompt-collections/name-available [get]
+func (h *Handler) collectionNameAvailable(w http.ResponseWriter, r *http.Request, _ *PortalIdentity) {
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if err := prompt.ValidateCollectionName(name); err != nil {
+		writeJSON(w, http.StatusOK, nameAvailable{Reason: err.Error()})
+		return
+	}
+	cols, err := h.deps.Collections.ListCollections(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list collections")
+		return
+	}
+	out := nameAvailable{Available: true}
+	for _, c := range cols {
+		if strings.EqualFold(c.Name, name) && c.ID != r.URL.Query().Get("id") {
+			out = nameAvailable{Reason: "There is a collection with this name. Choose another one."}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // createCollection validates the request body and persists a new collection
@@ -170,8 +229,9 @@ func (h *Handler) updateCollection(w http.ResponseWriter, r *http.Request, col *
 		writeCollectionWriteError(w, err, "failed to update collection")
 		return
 	}
-	col.Name = req.Name
-	col.Description = req.Description
+	if fresh, err := h.deps.Collections.GetCollection(r.Context(), col.ID); err == nil && fresh != nil {
+		col = fresh
+	}
 	writeJSON(w, http.StatusOK, col)
 }
 
@@ -411,8 +471,11 @@ func (h *Handler) loadOwnedCollection(w http.ResponseWriter, r *http.Request, us
 }
 
 // writeCollectionWriteError maps a collection write failure: a name collision
-// surfaces as 409, anything else is a 500 with a generic message.
+// surfaces as 409 and so does one somebody changed since, anything else is a 500 with a generic message.
 func writeCollectionWriteError(w http.ResponseWriter, err error, public string) {
+	if basedon.Write(w, err) {
+		return
+	}
 	if errors.Is(err, prompt.ErrCollectionExists) {
 		writeError(w, http.StatusConflict, err.Error())
 		return

@@ -73,7 +73,7 @@ func (p *Platform) WireAPIGatewayEmbedJobsFromDB() {
 		ModelName:     embedding.ModelName(p.embeddingProv),
 		LeaseDuration: lease,
 		BatchSize:     batch,
-		BatchBytes:    p.embedJobsBatchBytes(),
+		BatchBytes:    embedJobsBatchBytes(p.config),
 		Workers:       p.config.APIGateway.EmbedJobs.Workers,
 		RetentionDays: p.config.APIGateway.EmbedJobs.retentionDays(),
 		FailedRetentionDays: retention.Days(p.config.APIGateway.EmbedJobs.FailedRetentionDays,
@@ -143,11 +143,11 @@ func (p *Platform) indexJobsPreconditions() bool {
 // input cap, so a request holds the server for about one full-size input or
 // several short ones, and a search that preempts it loses at most that.
 // Negative sends whole count-bounded batches, as before.
-func (p *Platform) embedJobsBatchBytes() int {
-	if b := p.config.APIGateway.EmbedJobs.BatchBytes; b != 0 {
+func embedJobsBatchBytes(c *Config) int {
+	if b := c.APIGateway.EmbedJobs.BatchBytes; b != 0 {
 		return b
 	}
-	if b := p.config.Memory.Embedding.Ollama.MaxInputBytes; b > 0 {
+	if b := c.Memory.Embedding.Ollama.MaxInputBytes; b > 0 {
 		return b
 	}
 	return embedding.DefaultMaxInputBytes

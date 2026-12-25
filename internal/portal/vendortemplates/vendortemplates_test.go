@@ -89,6 +89,12 @@ func newEnv() *env {
 			}
 			return &script.Script{ID: "s1", Name: a.Name, Version: 1}, "", nil
 		},
+		CodeName: func(_ context.Context, _, display string) (string, string, error) {
+			if display == "Taken" {
+				return "", "An automation with this name exists. Choose another name.", nil
+			}
+			return strings.ReplaceAll(strings.ToLower(display), " ", "-"), "", nil
+		},
 		Loads: func(context.Context, string) ([]string, error) {
 			return e.loads, e.loadsErr
 		},
@@ -146,8 +152,9 @@ func TestOutside(t *testing.T) {
 		{ID: "f", Kind: scriptflow.KindQuery},
 		{ID: "g", Kind: scriptflow.KindWrite},
 		{ID: "h", Kind: scriptflow.KindTool},
+		{ID: "i", Kind: scriptflow.KindNotify},
 	}}
-	assert.Equal(t, []string{"c", "d", "f", "g"}, Outside(flow, []string{"vl-prod"}))
+	assert.Equal(t, []string{"c", "d", "f", "g", "i"}, Outside(flow, []string{"vl-prod"}))
 
 	// A trino_query through platform.call is a statement outside the catalog.
 	derived := scriptflow.Derive("def main():\n    \"\"\"Reads.\"\"\"\n    platform.call(\"trino_query\", {\"sql\": \"SELECT 1\", \"purpose\": \"p\"})\n")

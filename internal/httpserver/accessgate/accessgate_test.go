@@ -391,3 +391,34 @@ func TestDeny_EscapesWhatThePageIsGiven(t *testing.T) {
 		t.Errorf("escaped values on the page = %d, want the address and both names", n)
 	}
 }
+
+// Creating and changing automations in the portal asks for the tool that does it;
+// reading and running them does not. An administrator does everything.
+func TestRequire_ChangingAutomationsNeedsTheTool(t *testing.T) {
+	resolve := func(roles []string) *portal.PersonaInfo {
+		info := &portal.PersonaInfo{Name: roles[0]}
+		if roles[0] == "builder" {
+			info.Tools = []string{portalperm.ToolManageScript}
+		}
+		return info
+	}
+	gate := accessgate.New(resolve, accessgate.Brand{}).WithAdmin(func(roles []string) bool { return roles[0] == "admin" })
+	send := func(role, method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(t.Context(), method, path, http.NoBody)
+		rec := httptest.NewRecorder()
+		gate.Require(&reached{}).ServeHTTP(rec, r.WithContext(portal.ContextWithUser(r.Context(), &portal.User{UserID: role, Roles: []string{role}})))
+		return rec
+	}
+	for role, want := range map[string]int{"reader": http.StatusForbidden, "builder": http.StatusOK, "admin": http.StatusOK} {
+		if got := send(role, http.MethodPost, "/api/v1/portal/scripts").Code; got != want {
+			t.Errorf("%s creates: %d, want %d", role, got, want)
+		}
+		if got := send(role, http.MethodPost, "/api/v1/portal/scripts/s1/runs").Code; got != http.StatusOK {
+			t.Errorf("%s runs: %d", role, got)
+		}
+	}
+	var why struct{ Detail, Tool string }
+	if err := json.Unmarshal(send("reader", http.MethodPut, "/api/v1/portal/scripts/s1/source").Body.Bytes(), &why); err != nil || why.Tool != "manage_script" || why.Detail == "" {
+		t.Errorf("the refusal says %+v, %v", why, err)
+	}
+}

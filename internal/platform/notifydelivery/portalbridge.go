@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -178,6 +179,9 @@ func (n *PortalNotifier) NotifyShare(ctx context.Context, share *portal.Share, e
 		Actor:     share.CreatedBy,
 		Message:   shareMessage(share, ev),
 		Link:      link,
+		About:     &notification.About{Kind: ev.Kind, ID: ev.ItemID, Owner: share.CreatedBy},
+		Access:    string(share.Permission),
+		Assets:    n.assetsIn(ctx, ev),
 	}
 	if len(ev.Members) > 0 {
 		// A persona's members, as one fan-out (#2906).
@@ -192,10 +196,39 @@ func (n *PortalNotifier) NotifyShare(ctx context.Context, share *portal.Share, e
 	}
 }
 
-// AccessNotice is one email about a request for access (#2090): To is who is
-// told, Actor who acted, Message the requester's note or the answer.
+// assetsIn is how many assets a shared collection holds, zero for anything
+// else and where it cannot be read.
+func (n *PortalNotifier) assetsIn(ctx context.Context, ev portal.ShareEvent) int {
+	if ev.Kind != notification.KindCollection || n.stores.Collections == nil {
+		return 0
+	}
+	coll, err := n.stores.Collections.Get(ctx, ev.ItemID)
+	if err != nil || coll == nil {
+		return 0
+	}
+	count := 0
+	for _, section := range coll.Sections {
+		for _, item := range section.Items {
+			if item.AssetID != "" {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+// AccessNotice is one email about a request (#2090, #2437): To is who is
+// told, Actor who acted, Message what that person wrote.
 type AccessNotice struct {
 	To, Actor, ItemTitle, ItemID, Message, Link string
+	// Kind and Owner are the item's, empty where the request is not for one.
+	Kind, Owner string
+	// Access is viewer or editor: what is asked for, or was given.
+	Access string
+	// Status is how the request was answered, empty while it waits, and
+	// Until is when it ends without an answer.
+	Status string
+	Until  time.Time
 }
 
 // NotifyAccessRequest tells an item's owner that someone asked for access to
@@ -247,6 +280,10 @@ func (n *PortalNotifier) enqueue(ctx context.Context, kind string, a AccessNotic
 func (n *PortalNotifier) enqueueKind(ctx context.Context, kind string, a AccessNotice, what string) {
 	p := notification.Payload{
 		Kind: kind, ItemID: a.ItemID, ItemTitle: a.ItemTitle, Actor: a.Actor, Message: a.Message, Link: a.Link,
+		Access: a.Access, Status: a.Status, Until: a.Until,
+	}
+	if a.Kind != "" {
+		p.About = &notification.About{Kind: a.Kind, ID: a.ItemID, Owner: a.Owner}
 	}
 	if _, err := n.enq.Notify(ctx, a.To, notification.CategoryApproval, p); err != nil {
 		slog.WarnContext(ctx, "notification: enqueue failed", "what", what, // #nosec G706 -- structured slog call; error sanitized
@@ -310,6 +347,7 @@ func (n *PortalNotifier) NotifyThreadMessage(ctx context.Context, msg threads.Me
 		Message:   notification.Snippet(msg.Body),
 		Link:      threadLink(target, thread.ID),
 		EventID:   msg.EventID,
+		About:     target.about(),
 	}
 
 	// An event whose author has no resolvable address cannot be shown not to
@@ -413,7 +451,7 @@ func (n *PortalNotifier) openedGeneral(ctx context.Context, msg threads.MessageN
 		return
 	}
 	if _, err := n.enq.Notify(ctx, msg.ActorEmail, notification.CategoryComment, notification.Payload{
-		Kind: notification.KindFeedbackReceived, ItemID: msg.Thread.ID, ItemTitle: payload.ItemTitle, Link: payload.Link,
+		Kind: notification.KindFeedbackReceived, ItemID: msg.Thread.ID, ItemTitle: payload.ItemTitle, Link: payload.Link, About: payload.About,
 	}); err != nil {
 		slog.WarnContext(ctx, "notification: acknowledging a General feedback post failed", // #nosec G706 -- structured slog call; error sanitized
 			logKeyError, logsan.SanitizeForLog(err.Error()))
@@ -564,6 +602,16 @@ type threadTargetInfo struct {
 	title string
 	link  string
 	owner string
+	// kind and id name the item, empty for a General thread.
+	kind, id string
+}
+
+// about names the item for the email, nil for a General thread.
+func (t threadTargetInfo) about() *notification.About {
+	if t.kind == "" {
+		return nil
+	}
+	return &notification.About{Kind: t.kind, ID: t.id, Owner: t.owner}
 }
 
 // threadTarget resolves the thread's target title, portal deep link, and
@@ -622,6 +670,7 @@ func (n *PortalNotifier) assetTarget(ctx context.Context, id string) *threadTarg
 		title: asset.Name,
 		link:  notification.PortalLink(n.baseURL, "/assets/"+asset.ID),
 		owner: asset.OwnerEmail,
+		kind:  notification.KindAsset, id: asset.ID,
 	}
 }
 
@@ -635,6 +684,7 @@ func (n *PortalNotifier) collectionTarget(ctx context.Context, id string) *threa
 		title: coll.Name,
 		link:  notification.PortalLink(n.baseURL, "/collections/"+coll.ID),
 		owner: coll.OwnerEmail,
+		kind:  notification.KindCollection, id: coll.ID,
 	}
 }
 
@@ -648,6 +698,7 @@ func (n *PortalNotifier) promptTarget(ctx context.Context, id string) *threadTar
 		title: pr.DisplayName,
 		link:  notification.PortalLink(n.baseURL, "/prompts/"+pr.ID),
 		owner: pr.OwnerEmail,
+		kind:  notification.KindPrompt, id: pr.ID,
 	}
 }
 
@@ -664,6 +715,7 @@ func (n *PortalNotifier) knowledgePageTarget(ctx context.Context, id string) *th
 		title: page.Title,
 		link:  notification.PortalLink(n.baseURL, "/knowledge/pages/"+page.ID),
 		owner: page.CreatedEmail,
+		kind:  "knowledge_page", id: page.ID,
 	}
 }
 

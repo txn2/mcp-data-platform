@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/saving"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -207,13 +208,51 @@ func loads(source, library string) bool {
 // Rename renames the script and moves the files it created to its new
 // principal, in one transaction.
 func (s *PostgresStore) Rename(ctx context.Context, sc *script.Script, to string) error {
-	renamed := *sc
-	renamed.Name = to
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("renaming the script: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := rename(ctx, tx, sc, to); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("renaming the script: %w", err)
+	}
+	return nil
+}
+
+// conflictError is a rename that is refused within a save, which the save
+// answers as a conflict of versions.
+type conflictError struct{ refused error }
+
+// Error implements the error interface.
+func (e *conflictError) Error() string {
+	return script.ErrVersionConflict.Error() + ": " + e.refused.Error()
+}
+
+// Unwrap makes it both the conflict and the refusal.
+func (e *conflictError) Unwrap() []error { return []error{script.ErrVersionConflict, e.refused} }
+
+// WithSave is ctx whose save of a script also renames it to to, in the save's
+// transaction. A name taken meanwhile fails the save as a conflict.
+func (*PostgresStore) WithSave(ctx context.Context, to string) context.Context {
+	return saving.With(ctx, func(ctx context.Context, tx *sql.Tx, saved *script.Script) error {
+		err := rename(ctx, tx, saved, to)
+		if _, refused := errors.AsType[*RefusedError](err); refused {
+			return &conflictError{err}
+		}
+		if err != nil {
+			return err
+		}
+		saved.Name = to
+		return nil
+	})
+}
+
+func rename(ctx context.Context, tx *sql.Tx, sc *script.Script, to string) error {
+	renamed := *sc
+	renamed.Name = to
 	res, err := tx.ExecContext(ctx, renameStmt, sc.ID, sc.Name, to, indexjobs.TextHash(scriptindex.Corpus(&renamed)))
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code == pgUniqueViolation {
@@ -230,9 +269,6 @@ func (s *PostgresStore) Rename(ctx context.Context, sc *script.Script, to string
 	}
 	if _, err := tx.ExecContext(ctx, moveCollectionsStmt, sc.ID, sc.Principal(), renamed.Principal()); err != nil {
 		return fmt.Errorf("moving the script's collections to its new name: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("renaming the script: %w", err)
 	}
 	return nil
 }

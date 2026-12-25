@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // recipientAt1 is the predicate a share names the caller by: their user id
@@ -47,7 +48,7 @@ const (
 	listQuery = `SELECT id, created_by, COALESCE(shared_with_user_id, ''), COALESCE(shared_with_email, ''),
 		shared_with_persona, permission, origin, access_mode, posted_to, created_at
 		FROM portal_shares WHERE resource_id = $1 AND ` + active + ` ORDER BY created_at DESC`
-	revokeQuery = `UPDATE portal_shares SET revoked = TRUE WHERE id = $1 AND resource_id = $2 AND revoked = FALSE`
+	revokeQuery = `UPDATE portal_shares SET revoked = TRUE, revoked_at = NOW(), revoked_by = $3 WHERE id = $1 AND resource_id = $2 AND revoked = FALSE`
 	// permissionSetQuery changes a standing share's permission (#2291).
 	permissionSetQuery = `UPDATE portal_shares SET permission = $3 WHERE id = $1 AND resource_id = $2 AND revoked = FALSE`
 )
@@ -188,7 +189,7 @@ func (s *Store) SetPermission(ctx context.Context, resourceID, shareID string, p
 }
 
 func (s *Store) Revoke(ctx context.Context, resourceID, shareID string) error {
-	res, err := s.db.ExecContext(ctx, revokeQuery, shareID, resourceID)
+	res, err := s.db.ExecContext(ctx, revokeQuery, shareID, resourceID, savedat.Actor(ctx))
 	if err != nil {
 		return fmt.Errorf("revoking resource share: %w", err)
 	}

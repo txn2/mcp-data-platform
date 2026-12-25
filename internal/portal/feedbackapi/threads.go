@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
 
@@ -63,6 +64,9 @@ type appendEventRequest struct {
 	Body          string `json:"body"`
 	Rating        *int   `json:"rating"`
 	ParentEventID string `json:"parent_event_id"`
+	// After is the newest event the writer has read. When somebody else wrote
+	// or changed something since, nothing is written and 409 says what.
+	After string `json:"after" example:"evt_01HK7R8Z"`
 }
 
 type updateThreadRequest struct {
@@ -72,6 +76,8 @@ type updateThreadRequest struct {
 	// Visibility makes the thread internal or shared (#2227); recorded on its
 	// timeline. A person of an external persona cannot change it.
 	Visibility *string `json:"visibility" example:"shared"`
+	// After is the newest event the caller has read, as for a message.
+	After string `json:"after" example:"evt_01HK7R8Z"`
 }
 
 // --- handlers ---
@@ -149,7 +155,7 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 // createThread handles POST /api/v1/portal/threads.
 //
 // @Summary      Create a feedback thread
-// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The MCP tool manage_feedback opens a thread through this route with action=create.
+// @Description  Opens a new feedback thread (and its first event) on an asset, collection, prompt, knowledge page, or the standalone channel. Anyone who can view the target may open one; the standalone channel and knowledge pages are open to every signed-in person. The author is the caller. kind is comment, question, correction, rating, approval, rejection or suggestion; visibility is internal (the default, the organization's own people) or shared (everyone who can open the target, external people included), and a thread a person of an external persona opens is shared whatever it says. The text is at most 2,000 characters. The MCP tool manage_feedback opens a thread through this route with action=create.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -181,6 +187,9 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validThreadTarget(req.TargetType, req.AssetID, req.CollectionID, req.PromptID, req.KnowledgePageID) {
 		httpjson.WriteError(w, http.StatusBadRequest, errThreadScope)
+		return
+	}
+	if tooLong(w, "message", req.Body) {
 		return
 	}
 	if !h.canAccessThreadTarget(w, r, user, threadTarget{req.TargetType, req.AssetID, req.CollectionID, req.PromptID, req.KnowledgePageID}) {
@@ -349,16 +358,23 @@ func (h *Handler) getThreadChain(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, resp)
 }
 
+// appendedEvent is a message as it was stored, and the status it left the
+// thread with.
+type appendedEvent struct {
+	*threads.ThreadEvent
+	ThreadStatus string `json:"thread_status" example:"answered"`
+}
+
 // appendThreadEvent handles POST /api/v1/portal/threads/{id}/events.
 //
 // @Summary      Add a thread event
-// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread.
+// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 2,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string              true  "Thread ID"
 // @Param        body  body  appendEventRequest  true  "Event to append"
-// @Success      201  {object}  threads.ThreadEvent
+// @Success      201  {object}  appendedEvent
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
@@ -387,9 +403,12 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid event_type")
 		return
 	}
+	if tooLong(w, "message", req.Body) {
+		return
+	}
 
 	mentions := h.resolveMentions(r.Context(), thread, req.Body, user.Email)
-	created, err := h.cfg.Threads.AppendEvent(r.Context(), stampMentions(threads.ThreadEvent{
+	created, err := h.readUpTo(user, req.After).AppendEvent(r.Context(), stampMentions(threads.ThreadEvent{
 		ID:            threads.NewThreadID("evt"),
 		ThreadID:      thread.ID,
 		EventType:     eventType,
@@ -406,13 +425,17 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
 		Thread: thread, EventID: created.ID, ActorEmail: user.Email, Body: req.Body, Mentioned: mentions,
 	})
-	httpjson.WriteJSON(w, http.StatusCreated, created)
+	out := appendedEvent{ThreadEvent: created, ThreadStatus: thread.Status}
+	if now, err := h.cfg.Threads.GetThread(r.Context(), thread.ID); err == nil && now != nil {
+		out.ThreadStatus = now.Status
+	}
+	httpjson.WriteJSON(w, http.StatusCreated, out)
 }
 
 // updateThread handles PATCH /api/v1/portal/threads/{id} (status/resolution).
 //
 // @Summary      Update a feedback thread
-// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
+// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -471,7 +494,7 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 	if changed {
 		update.StatusEventID = threads.NewThreadID("evt")
 	}
-	err := h.cfg.Threads.UpdateThread(r.Context(), thread.ID, update, user.UserID, user.Email)
+	err := h.readUpTo(user, req.After).UpdateThread(r.Context(), thread.ID, update, user.UserID, user.Email)
 	if changed {
 		h.auditThread(r, user, "status", map[string]any{
 			auditKeyThread: thread.ID, "old_status": thread.Status, "new_status": *req.Status,
@@ -490,18 +513,25 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 	resp := threadUpdateResponse{Thread: updated}
 	if changed {
 		resp.StatusNotice = h.tellStatus(r.Context(), user, updated, update.StatusEventID)
+		resp.Undo = h.keepUndo(r.Context(), user, undoChange, deletedOf(thread, update.StatusEventID))
 	}
 	httpjson.WriteJSON(w, http.StatusOK, resp)
+}
+
+// deleteThreadResponse reports a deleted thread, and how to bring it back.
+type deleteThreadResponse struct {
+	Status string       `json:"status" example:"deleted"`
+	Undo   *undo.Ticket `json:"undo,omitempty"`
 }
 
 // deleteThread handles DELETE /api/v1/portal/threads/{id}.
 //
 // @Summary      Delete a feedback thread
-// @Description  Soft-deletes a thread. Allowed for the thread author, target owner, or an admin.
+// @Description  Deletes a thread with its messages. Allowed for the thread author, target owner, or an admin. The answer's undo brings it back within 10 minutes, for whoever deleted it.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id  path  string  true  "Thread ID"
-// @Success      200  {object}  map[string]string
+// @Success      200  {object}  deleteThreadResponse
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -511,15 +541,16 @@ func (h *Handler) updateThread(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/threads/{id} [delete]
 func (h *Handler) deleteThread(w http.ResponseWriter, r *http.Request) {
-	_, thread := h.loadThreadForModerate(w, r)
+	user, thread := h.loadThreadForModerate(w, r)
 	if thread == nil {
 		return
 	}
+	ticket := h.keepUndo(r.Context(), user, undoThread, deleted{Thread: thread.ID, TargetType: thread.TargetType, TargetID: thread.TargetID(), Mine: thread.AuthorID == user.UserID})
 	if err := h.cfg.Threads.SoftDeleteThread(r.Context(), thread.ID); err != nil {
 		failWrite(w, err, "failed to delete thread")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": statusDeleted})
+	httpjson.WriteJSON(w, http.StatusOK, deleteThreadResponse{Status: statusDeleted, Undo: ticket})
 }
 
 // threadCounts handles GET /api/v1/portal/threads/counts, returning the number
@@ -603,6 +634,10 @@ func splitIDs(raw string) []string {
 // of an archived work item is refused with why (#3575), and anything else
 // failed as msg says.
 func failWrite(w http.ResponseWriter, err error, msg string) {
+	if o, ok := errors.AsType[*threads.OvertakenError](err); ok {
+		writeOvertaken(w, o)
+		return
+	}
 	if errors.Is(err, threads.ErrArchived) {
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 		return

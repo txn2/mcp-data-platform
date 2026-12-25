@@ -399,11 +399,10 @@ func (h *Handler) patchShare(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := assetshare.SetPermission(r.Context(), h.cfg.Shares, *share, perm); err != nil {
+	if err := assetshare.SetPermission(r.Context(), h.cfg.Shares, share, perm); err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, errStore)
 		return
 	}
-	share.Permission = perm
 	httpjson.WriteJSON(w, http.StatusOK, share)
 }
 

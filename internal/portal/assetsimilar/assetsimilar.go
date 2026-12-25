@@ -13,6 +13,7 @@
 package assetsimilar
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -143,6 +144,33 @@ type GroupsQuery struct {
 // where it is recorded, the lowercased address where it is not.
 const ownerKey = "COALESCE(NULLIF(owner_id, ''), LOWER(owner_email))"
 
+// owned holds a statement over portal_assets to the assets q is about.
+func (q GroupsQuery) owned(b sq.SelectBuilder) sq.SelectBuilder {
+	switch {
+	case q.Owner == nil:
+		return b
+	case !q.Owner.Identified():
+		return b.Where("FALSE")
+	}
+	return b.Where(reachstore.OwnerPredicate(*q.Owner))
+}
+
+// Looked is how many live assets q is about and how many of them Groups
+// compares: the newest, up to its bound, that have been indexed.
+func (s *Store) Looked(ctx context.Context, q GroupsQuery) (assets, compared int, err error) {
+	if s == nil || s.db == nil {
+		return 0, 0, nil
+	}
+	query, args, err := q.owned(psq.Select("COUNT(*)", "COUNT(embedding)").From("portal_assets").Where("deleted_at IS NULL")).ToSql()
+	if err != nil {
+		return 0, 0, fmt.Errorf("building the count of assets: %w", err)
+	}
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&assets, &compared); err != nil {
+		return 0, 0, fmt.Errorf("counting assets to compare: %w", err)
+	}
+	return assets, min(compared, cmp.Or(q.MaxAssets, defaultMaxAssets)), nil
+}
+
 // BuildPairs renders the Groups statement: every pair of one owner's live,
 // embedded assets at least NearDuplicate similar, over the newest MaxAssets.
 func BuildPairs(q GroupsQuery) (query string, args []any, err error) {
@@ -150,20 +178,13 @@ func BuildPairs(q GroupsQuery) (query string, args []any, err error) {
 	if maxAssets <= 0 {
 		maxAssets = defaultMaxAssets
 	}
-	cand := psq.Select("id", "name", "owner_id", "owner_email", "current_version", "updated_at", "embedding",
+	cand := q.owned(psq.Select("id", "name", "owner_id", "owner_email", "current_version", "updated_at", "embedding",
 		ownerKey+" AS owner_key").
 		From("portal_assets").
 		Where("deleted_at IS NULL").
 		Where("embedding IS NOT NULL").
 		OrderBy("updated_at DESC", "id").
-		Limit(uint64(maxAssets)) // #nosec G115 -- maxAssets is positive
-	if q.Owner != nil {
-		if !q.Owner.Identified() {
-			cand = cand.Where("FALSE")
-		} else {
-			cand = cand.Where(reachstore.OwnerPredicate(*q.Owner))
-		}
-	}
+		Limit(uint64(maxAssets))) // #nosec G115 -- maxAssets is positive
 	candSQL, candArgs, err := cand.ToSql()
 	if err != nil {
 		return "", nil, fmt.Errorf("building candidate statement: %w", err)

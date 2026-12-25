@@ -12,15 +12,20 @@
 package scripthandler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler/scriptfind"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 // The kinds of handler.
@@ -102,7 +107,7 @@ var kinds = []Kind{
 	{
 		Name:     KindSchedule,
 		Contract: "main()",
-		Settings: []string{"cron", "timezone", settingArgs},
+		Settings: []string{"cron", "timezone", settingArgs, fieldEndsOn},
 		Creator:  "the script's owner or an administrator",
 	},
 	{
@@ -199,3 +204,172 @@ func CheckTypes(types []string) error {
 
 // isForm reports whether a source defines a form.
 func isForm(source string) bool { return epform.DefinesSource(source) }
+
+// handlerScriptsListed is the most scripts HandlerScripts names.
+const handlerScriptsListed = 50
+
+// HandlerScriptChoice is one script a tool-call handler of a kind can run.
+type HandlerScriptChoice struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	// Description is its first line.
+	Description string `json:"description" example:"Refunds over a limit need an approval"`
+	OwnerEmail  string `json:"owner_email"`
+	// Projects are the names of the caller's projects that hold it.
+	Projects []string `json:"projects" example:"Customer service"`
+	// Version is the latest version, which defines the kind's entry.
+	Version int `json:"version"`
+	// Running is the version approved for handlers, 0 for none, and
+	// RunningDefines whether it defines the entry too.
+	Running        int  `json:"running_version"`
+	RunningDefines bool `json:"running_defines"`
+	// Parameters are the values its code asks for.
+	Parameters []script.Param `json:"parameters"`
+	// Full is that it holds the most handlers of the kind a script may.
+	Full bool `json:"full"`
+}
+
+// HandlerScripts is what the Add handler dialog lists for a kind (#2650).
+type HandlerScripts struct {
+	Kind    string                `json:"kind"`
+	Entry   string                `json:"entry"`
+	Scripts []HandlerScriptChoice `json:"scripts"`
+	// More says that more than the ones listed fit the search.
+	More bool `json:"more"`
+	// Others are found by the search and are not written for the kind (#3463).
+	Others []HandlerScriptChoice `json:"others"`
+	// Looked is how many scripts were read to find them.
+	Looked int `json:"looked"`
+}
+
+// mainEntry is what a watch calls.
+const mainEntry = "main()"
+
+// entryNames are what each tool-call kind calls, as the dialog names it.
+var entryNames = map[string]string{
+	KindPolicy: "decide(call)", KindTransform: "transform(call, result)", KindWatch: mainEntry,
+}
+
+// maxScriptsLooked bounds the scripts read to find the ones a kind can run.
+const maxScriptsLooked = 1000
+
+// HandlerScripts is the scripts a policy, transform or watch can be bound to:
+// those that run (not libraries) whose latest version defines the kind's
+// entry, at most 50, with the version each would run as handlers, and apart
+// from them the ones that match and do not. Every word of search is in the
+// name, the first line, the owner or a project. An administrator's.
+func (s *Service) HandlerScripts(ctx context.Context, kind, search string, c Caller) (HandlerScripts, error) {
+	if !c.Admin {
+		return HandlerScripts{}, errCallAdmin(kind)
+	}
+	k, ok := KindOf(kind)
+	if !ok || k.Check == nil || !callhandler.IsKind(kind) {
+		return HandlerScripts{}, fmt.Errorf("kind %q is not a tool-call handler: one of policy, transform, watch: %w", kind, ErrInvalid)
+	}
+	out := HandlerScripts{Kind: kind, Entry: entryNames[kind], Scripts: []HandlerScriptChoice{}, Others: []HandlerScriptChoice{}}
+	lister, ok := s.Scripts.(interface {
+		List(ctx context.Context, f script.ListFilter) ([]script.Script, error)
+	})
+	if !ok {
+		return out, nil
+	}
+	notLibrary := false
+	all, err := lister.List(ctx, script.ListFilter{Library: &notLibrary, Limit: maxScriptsLooked})
+	if err != nil {
+		return HandlerScripts{}, storeErr(err)
+	}
+	out.Looked = len(all)
+	all, projects, err := scriptfind.Matching(ctx, all, search)
+	if err != nil {
+		return HandlerScripts{}, storeErr(err)
+	}
+	held, err := s.heldBy(ctx, kind)
+	if err != nil {
+		return HandlerScripts{}, err
+	}
+	s.sort(ctx, &out, all, k, projects)
+	for i := range out.Scripts {
+		out.Scripts[i].Full = held[out.Scripts[i].ID] >= MaxPerKind
+	}
+	return out, nil
+}
+
+// sort puts the scripts the kind can run apart from the others.
+func (s *Service) sort(ctx context.Context, out *HandlerScripts, all []script.Script, k Kind, projects map[string][]string) {
+	var fitting []*script.Script
+	for i := range all {
+		switch {
+		case k.Check(all[i].Source) == nil:
+			fitting = append(fitting, &all[i])
+		case len(out.Others) < handlerScriptsListed:
+			out.Others = append(out.Others, plainChoice(&all[i], projects))
+		}
+	}
+	if len(fitting) > handlerScriptsListed {
+		fitting, out.More = fitting[:handlerScriptsListed], true
+	}
+	out.Scripts = s.choices(ctx, fitting, k, projects)
+}
+
+// heldBy counts the handlers of a kind each script holds.
+func (s *Service) heldBy(ctx context.Context, kind string) (map[string]int, error) {
+	store, ok := s.Calls.(ConnectionStore)
+	if s.Calls == nil || !ok {
+		return map[string]int{}, nil
+	}
+	all, err := store.All(ctx)
+	if err != nil {
+		return nil, storeErr(err)
+	}
+	out := map[string]int{}
+	for _, h := range all {
+		if h.Kind == kind {
+			out[h.ScriptID]++
+		}
+	}
+	return out, nil
+}
+
+func plainChoice(sc *script.Script, projects map[string][]string) HandlerScriptChoice {
+	out := HandlerScriptChoice{
+		ID: sc.ID, Name: sc.Name, DisplayName: sc.DisplayName, Description: scriptfind.FirstLine(sc.Description), OwnerEmail: sc.OwnerEmail,
+		Version: sc.Version, Projects: projects[sc.ID], Parameters: sc.Params,
+	}
+	if out.Projects == nil {
+		out.Projects = []string{}
+	}
+	if out.Parameters == nil {
+		out.Parameters = []script.Param{}
+	}
+	return out
+}
+
+// choices is each script as the dialog offers it for k: its latest version, the
+// one approved for handlers, and whether that one defines k's entry too.
+func (s *Service) choices(ctx context.Context, all []*script.Script, k Kind, projects map[string][]string) []HandlerScriptChoice {
+	out := make([]HandlerScriptChoice, len(all))
+	var g errgroup.Group
+	g.SetLimit(rowsAtOnce)
+	for i, sc := range all {
+		g.Go(func() error {
+			out[i] = plainChoice(sc, projects)
+			s.approvedOf(ctx, sc, k, &out[i])
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return out
+}
+
+func (s *Service) approvedOf(ctx context.Context, sc *script.Script, k Kind, choice *HandlerScriptChoice) {
+	if s.Versions == nil {
+		return
+	}
+	choice.Running, _, _ = s.Versions.State(ctx, sc)
+	choice.RunningDefines = choice.Running == sc.Version
+	if choice.Running > 0 && choice.Running != sc.Version {
+		src, ok := s.Versions.Source(ctx, sc, choice.Running)
+		choice.RunningDefines = ok && k.Check(src) == nil
+	}
+}

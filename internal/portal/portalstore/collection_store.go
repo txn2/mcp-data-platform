@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 )
 
@@ -462,8 +463,8 @@ func (o oneRow) write(ctx context.Context, db execer, query string, args ...any)
 func updateText(ctx context.Context, db execer, id, name, description string) error {
 	return oneRow{"updating collection", errCollStoreNotFound}.write(ctx, db, `UPDATE portal_collections
 		SET name = $1, description = $2, updated_at = $3,
-		    embedding = NULL, embedding_model = '', embedding_text_hash = NULL
-		WHERE id = $4 AND deleted_at IS NULL`, name, description, time.Now(), id)
+		    embedding = NULL, embedding_model = '', embedding_text_hash = NULL, updated_by = $5
+		WHERE id = $4 AND deleted_at IS NULL`, name, description, time.Now(), id, savedat.Actor(ctx))
 }
 
 func updateConfig(ctx context.Context, db execer, id string, config portaldomain.CollectionConfig) error {
@@ -472,11 +473,11 @@ func updateConfig(ctx context.Context, db execer, id string, config portaldomain
 		return fmt.Errorf("marshaling config: %w", err)
 	}
 	return oneRow{"updating config", errCollStoreNotFound}.write(ctx, db,
-		`UPDATE portal_collections SET config = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL`, configJSON, time.Now(), id)
+		`UPDATE portal_collections SET config = $1, updated_at = $2, updated_by = $4 WHERE id = $3 AND deleted_at IS NULL`, configJSON, time.Now(), id, savedat.Actor(ctx))
 }
 
 func (s *postgresCollectionStore) Update(ctx context.Context, id, name, description string) error { //nolint:revive // interface impl
-	if err := updateText(ctx, s.db, id, name, description); err != nil {
+	if err := savedat.Save(ctx, s.db, savedat.Collections, id, func(on savedat.DB) error { return updateText(ctx, on, id, name, description) }); err != nil {
 		return err
 	}
 	s.index.NotifyWrite(ctx, id)
@@ -484,12 +485,12 @@ func (s *postgresCollectionStore) Update(ctx context.Context, id, name, descript
 }
 
 func (s *postgresCollectionStore) UpdateConfig(ctx context.Context, id string, config portaldomain.CollectionConfig) error { //nolint:revive // interface impl
-	return updateConfig(ctx, s.db, id, config)
+	return savedat.Save(ctx, s.db, savedat.Collections, id, func(on savedat.DB) error { return updateConfig(ctx, on, id, config) })
 }
 
 func (s *postgresCollectionStore) SoftDelete(ctx context.Context, id string) error { //nolint:revive // interface impl
 	return oneRow{"soft-deleting collection", errCollStoreNotFoundDel}.write(ctx, s.db,
-		`UPDATE portal_collections SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL`, time.Now(), id)
+		`UPDATE portal_collections SET deleted_at = $1, updated_at = $1, deleted_by = $3 WHERE id = $2 AND deleted_at IS NULL`, time.Now(), id, savedat.Actor(ctx))
 }
 
 func (s *postgresCollectionStore) SetSections(ctx context.Context, collectionID string, sections []portaldomain.CollectionSection) error { //nolint:revive // interface impl
@@ -527,6 +528,9 @@ func (s *postgresCollectionStore) inTx(ctx context.Context, id string, write fun
 	}
 	defer tx.Rollback() //nolint:errcheck // committed below on success
 
+	if err := savedat.Hold(ctx, tx, savedat.Collections, id); err != nil {
+		return err
+	}
 	if err := write(tx); err != nil {
 		return err
 	}
@@ -575,9 +579,9 @@ func (*postgresCollectionStore) replaceSections(ctx context.Context, tx *sql.Tx,
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE portal_collections
 		    SET sections_text = $1, embedding = NULL, embedding_model = '',
-		        embedding_text_hash = NULL, updated_at = $2
+		        embedding_text_hash = NULL, updated_at = $2, updated_by = $4
 		  WHERE id = $3`,
-		portaldomain.SectionsText(sections), time.Now(), collectionID); err != nil {
+		portaldomain.SectionsText(sections), time.Now(), collectionID, savedat.Actor(ctx)); err != nil {
 		return fmt.Errorf("updating collection sections_text: %w", err)
 	}
 

@@ -93,13 +93,7 @@ semantic: {provider: noop}
 query: {provider: noop}
 auth:
   browser_session: {enabled: true, signing_key: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}
-  api_keys:
-    enabled: true
-    keys:
-      - {key: key-sam, name: sam, email: sam@example.com, roles: [analyst]}
-      - {key: key-dana, name: dana, email: dana@example.com, roles: [operations]}
-      - {key: key-kim, name: kim, email: kim@example.com, roles: [analyst]}
-      - {key: key-root, name: root, email: root@example.com, roles: [admin]}
+  oidc: {enabled: true, issuer: %q, client_id: platform, client_secret: s, audience: platform, role_claim_path: roles}
 personas:
   admin: {display_name: Administrator, roles: [admin], tools: {allow: ["*"]}, connections: {allow: ["*"]}}
   analyst: {display_name: Analyst, roles: [analyst], tools: {allow: ["*"]}, connections: {allow: ["*"]}}
@@ -142,7 +136,14 @@ func deploy(t *testing.T) *deployment {
 	db, dsn := testdb.NewWithDSN(t)
 	objects := httptest.NewServer(&objectStore{objs: map[string][]byte{}})
 	t.Cleanup(objects.Close)
-	cfg, err := platform.LoadConfigFromBytes(fmt.Appendf(nil, eventsConfig, dsn, objects.URL))
+	// An approver is a person, and a key is not one (#3486).
+	issuer, tokens := signIns{
+		"sam":  signedIn("sub-sam", "sam@example.com", "analyst", true),
+		"dana": signedIn("sub-dana", "dana@example.com", "operations", true),
+		"kim":  signedIn("sub-kim", "kim@example.com", "analyst", true),
+		"root": signedIn("sub-root", "root@example.com", "admin", true),
+	}.tokens(t)
+	cfg, err := platform.LoadConfigFromBytes(fmt.Appendf(nil, eventsConfig, dsn, issuer, objects.URL))
 	require.NoError(t, err)
 	p, err := platform.New(platform.WithConfig(cfg))
 	require.NoError(t, err)
@@ -167,7 +168,7 @@ func deploy(t *testing.T) *deployment {
 		_ = res.Body.Close()
 		return res.StatusCode == http.StatusOK
 	}, 20*time.Second, 50*time.Millisecond)
-	d.sam, d.dana, d.kim, d.root = d.person("key-sam"), d.person("key-dana"), d.person("key-kim"), d.person("key-root")
+	d.sam, d.dana, d.kim, d.root = d.person(tokens["sam"]), d.person(tokens["dana"]), d.person(tokens["kim"]), d.person(tokens["root"])
 	return d
 }
 

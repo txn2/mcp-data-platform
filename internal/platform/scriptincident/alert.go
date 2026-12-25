@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -40,6 +41,24 @@ type Poster interface {
 	Post(ctx context.Context, key string, p notification.Payload, told []string) (int, error)
 }
 
+// ScheduleReader reads one schedule.
+type ScheduleReader interface {
+	ScheduleByID(ctx context.Context, id string) (*script.Schedule, error)
+}
+
+// nextRun is when a schedule starts its next run, the zero time for one that is
+// paused, gone or cannot be read.
+func (a Alerter) nextRun(ctx context.Context, scheduleID string) time.Time {
+	if a.Schedules == nil || scheduleID == "" {
+		return time.Time{}
+	}
+	sched, err := a.Schedules.ScheduleByID(ctx, scheduleID)
+	if err != nil || sched == nil || !sched.Enabled {
+		return time.Time{}
+	}
+	return sched.NextRunAt
+}
+
 // Alerter tells a script's owner and the operator's channels what a finished
 // run means for the script's incident. Store nil tells every failure and no
 // recovery; Notifier or Channels nil skips that half.
@@ -48,6 +67,23 @@ type Alerter struct {
 	Notifier  Notifier
 	Channels  Poster
 	PortalURL string
+	// Schedules says when a schedule starts its next run; nil says nothing
+	// about it.
+	Schedules ScheduleReader
+}
+
+// facts are when a run started, what file it was for, and when the automation
+// runs next, for the email (#3538).
+func (a Alerter) facts(ctx context.Context, run *script.Run) *notification.RunFacts {
+	out := &notification.RunFacts{StartedAt: run.CreatedAt}
+	if run.StartedAt != nil {
+		out.StartedAt = *run.StartedAt
+	}
+	out.NextAt = a.nextRun(ctx, run.ScheduleID)
+	if run.Trigger == runstate.TriggerData {
+		out.File, _ = run.Data["name"].(string)
+	}
+	return out
 }
 
 // Failed tells of a failed scheduled run when it opens the incident; one
@@ -86,6 +122,7 @@ func (a Alerter) Failed(ctx context.Context, run *script.Run, sc *script.Script,
 		// whether further failures are held is whether it says so.
 		Trigger: run.Trigger,
 		Held:    held,
+		Run:     a.facts(writeCtx, run),
 	}
 	a.mailOwner(writeCtx, ctx, run, sc, payload)
 	a.post(writeCtx, ctx, run, sc, payload)
@@ -135,6 +172,7 @@ func (a Alerter) Succeeded(ctx context.Context, run *script.Run, sc *script.Scri
 		Link:      RunPage(a.PortalURL, sc.ID, run.ID),
 		Actor:     sc.Principal(),
 		Trigger:   run.Trigger,
+		Run:       a.facts(writeCtx, run),
 		Recovery: &notification.ScriptRecovery{
 			FailedRuns:   in.FailedRuns,
 			FailingSince: in.OpenedAt,

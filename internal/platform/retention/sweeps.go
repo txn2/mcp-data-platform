@@ -9,6 +9,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/botcheck"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprefusal"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epsent"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/platform/assetbucket"
@@ -29,6 +30,17 @@ type Config struct {
 	Portal                                  bool
 	DeletedDays, ArchivedDays, ProducerDays int
 	Every                                   time.Duration
+	// Cleaned is told what a pass removed from Trash; nil is nobody.
+	Cleaned Cleaned
+}
+
+// Cleaned is told how many items of each kind a pass removed from Trash.
+type Cleaned func(ctx context.Context, removed map[string]int)
+
+func (c Cleaned) tell(ctx context.Context, removed map[string]int) {
+	if c != nil {
+		c(ctx, removed)
+	}
 }
 
 // Assemble builds the loop over every sweep cfg turns on. It is nil without
@@ -43,7 +55,7 @@ func Assemble(cfg Config) *Loop {
 		// from that bucket in the same pass.
 		sweeps = append(sweeps, AssetBucket(cfg.DB, cfg.Bucket)...)
 		sweeps = append(sweeps, AssetSources(cfg.DB)...)
-		sweeps = append(sweeps, PortalDeleted(portalpurge.NewPurger(cfg.DB, cfg.Objects, cfg.Bucket), cfg.DeletedDays)...)
+		sweeps = append(sweeps, PortalDeleted(portalpurge.NewPurger(cfg.DB, cfg.Objects, cfg.Bucket), cfg.DeletedDays, cfg.Cleaned)...)
 	}
 	sweeps = append(sweeps, MemoryArchived(cfg.DB, cfg.ArchivedDays)...)
 	sweeps = append(sweeps, OrphanedProducers(cfg.DB, cfg.ProducerDays)...)
@@ -51,6 +63,7 @@ func Assemble(cfg Config) *Loop {
 	sweeps = append(sweeps, ExpiredCallTasks(cfg.DB)...)
 	sweeps = append(sweeps, EndpointFailures(cfg.DB)...)
 	sweeps = append(sweeps, EndpointRefusals(cfg.DB)...)
+	sweeps = append(sweeps, FormSends(cfg.DB)...)
 	sweeps = append(sweeps, BotCheckAnswers(cfg.DB)...)
 	sweeps = append(sweeps, ScriptTokenUses(cfg.DB)...)
 	sweeps = append(sweeps, FeedbackPrompts(cfg.DB)...)
@@ -73,6 +86,8 @@ const (
 	lockCollectionItems   int64 = 4713210111
 	lockAssetSources      int64 = 4713210112
 	lockFeedbackPrompts   int64 = 4713210113
+	lockFilesDeleted      int64 = 4713210114
+	lockFormSends         int64 = 4713210118
 )
 
 // FeedbackPrompts is the sweep that deletes the feedback prompt records
@@ -106,13 +121,32 @@ func CollectionItems(remove func(ctx context.Context) (int64, error)) []Sweep {
 
 // PortalDeleted is the sweep that purges portal items deleted more than days
 // ago, with their objects. Nothing when days is 0.
-func PortalDeleted(p *portalpurge.Purger, days int) []Sweep {
+func PortalDeleted(p *portalpurge.Purger, days int, cleaned Cleaned) []Sweep {
 	if p == nil || days <= 0 {
 		return nil
 	}
 	return []Sweep{{Name: "portal_deleted", LockKey: lockPortalDeleted, Run: func(ctx context.Context) (int64, error) {
 		res, err := p.Purge(ctx, cutoff(days))
+		cleaned.tell(ctx, map[string]int{"assets": res.Assets, "collections": res.Collections, "views": res.Views, "threads": res.Threads, "knowledge_pages": res.KnowledgePages})
 		return int64(res.Total()), err
+	}}}
+}
+
+// FileTrash removes for good the files deleted before a time.
+type FileTrash interface {
+	Sweep(ctx context.Context, before time.Time) (int64, error)
+}
+
+// FilesDeleted is the sweep that removes the files deleted more than days ago,
+// with their stored content (#3349). Nothing when days is 0.
+func FilesDeleted(files FileTrash, days int, cleaned Cleaned) []Sweep {
+	if days <= 0 {
+		return nil
+	}
+	return []Sweep{{Name: "files_deleted", LockKey: lockFilesDeleted, Run: func(ctx context.Context) (int64, error) {
+		n, err := files.Sweep(ctx, cutoff(days))
+		cleaned.tell(ctx, map[string]int{"files": int(n)})
+		return n, err
 	}}}
 }
 
@@ -206,6 +240,12 @@ func EndpointFailures(db *sql.DB) []Sweep {
 	return []Sweep{{Name: "endpoint_failures", LockKey: lockEndpointFailures, Run: func(ctx context.Context) (int64, error) {
 		return store.SweepFailures(ctx, time.Now().UTC().Add(-epbinding.FailureRetention))
 	}}}
+}
+
+// FormSends is the sweep that deletes the sendings of forms (#3534) that are
+// no longer recognized.
+func FormSends(db *sql.DB) []Sweep {
+	return []Sweep{{Name: "form_sends", LockKey: lockFormSends, Run: epsent.New(db).Sweep}}
 }
 
 // EndpointRefusals is the sweep that deletes the counts of requests an

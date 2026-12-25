@@ -1,21 +1,19 @@
 package httpserver
 
 import (
-	"context"
 	"net/http"
-	"strings"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
-	"github.com/txn2/mcp-data-platform/pkg/toolkits/gateway/enrichment"
 )
 
 // newToolkitPlatform builds a memory-backed platform with live trino and
@@ -48,132 +46,12 @@ func newToolkitPlatform(t *testing.T) *platform.Platform {
 	})
 }
 
-// TestBuildTrinoQueryFunc asserts the closure's error contract. Both failure
-// paths return an error, so the observable contract is WHICH stage the failure
-// is attributed to: an unknown connection never reaches the query, and must be
-// reported as a manager fault rather than as a query fault. Callers surface
-// these strings, so conflating them would misdirect an operator to the query
-// engine when the real fault is a missing connection name.
-func TestBuildTrinoQueryFunc(t *testing.T) {
-	p := newToolkitPlatform(t)
-	defer func() { _ = p.Close() }()
-
-	exec := buildTrinoQueryFunc(p)
-	if exec == nil {
-		t.Fatal("expected non-nil TrinoQueryFunc with a trino toolkit registered")
-	}
-
-	t.Run("unknown connection is a manager fault", func(t *testing.T) {
-		rows, err := exec(context.Background(), "missing", "SELECT 1")
-		if err == nil {
-			t.Fatal("expected an error for an unregistered connection name")
-		}
-		if !strings.Contains(err.Error(), "resolving trino connection:") {
-			t.Errorf("error %q missing the connection-lookup stage prefix", err.Error())
-		}
-		if strings.Contains(err.Error(), "trino query:") {
-			t.Errorf("error %q attributes a connection-lookup failure to the query stage", err.Error())
-		}
-		if rows != nil {
-			t.Errorf("expected nil rows on error, got %v", rows)
-		}
-	})
-
-	t.Run("resolved connection reaches the query stage", func(t *testing.T) {
-		// The host is unroutable, so the query fails — but it fails AFTER the
-		// manager resolved "primary", which is what distinguishes this branch.
-		// The Trino client retries an unreachable coordinator for two minutes;
-		// the deadline ends the attempt, which is all this subtest needs.
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		rows, err := exec(ctx, "primary", "SELECT 1")
-		if err == nil {
-			t.Fatal("expected an error against an unreachable trino host")
-		}
-		if !strings.Contains(err.Error(), "trino query:") {
-			t.Errorf("error %q missing the 'trino query:' stage prefix, so the manager lookup did not succeed", err.Error())
-		}
-		if rows != nil {
-			t.Errorf("expected nil rows on error, got %v", rows)
-		}
-	})
-}
-
-// TestBuildTrinoQueryFunc_NoToolkit covers the nil return when no trino toolkit
-// is registered.
-func TestBuildTrinoQueryFunc_NoToolkit(t *testing.T) {
-	p := newTestPlatform(t, &platform.Config{
-		Server:   platform.ServerConfig{Name: "test"},
-		Semantic: platform.SemanticConfig{Provider: "noop"},
-		Query:    platform.QueryConfig{Provider: "noop"},
-	})
-	defer func() { _ = p.Close() }()
-	if buildTrinoQueryFunc(p) != nil {
-		t.Error("expected nil TrinoQueryFunc without a trino toolkit")
-	}
-}
-
-// TestRegisterEnrichmentSources asserts that a live trino toolkit lands in the
-// registry under the name enrichment rules reference it by. Registering under
-// any other name makes every rule that names the source fail at evaluation time
-// with "source not registered". The catalog source needs a database, which this
-// platform has none of.
-func TestRegisterEnrichmentSources(t *testing.T) {
-	p := newToolkitPlatform(t)
-	defer func() { _ = p.Close() }()
-
-	reg := enrichment.NewSourceRegistry()
-	registerEnrichmentSources(p, reg)
-
-	for _, name := range []string{enrichment.SourceTrino} {
-		src, ok := reg.Get(name)
-		if !ok {
-			t.Errorf("source %q not registered; rules naming it would fail at evaluation", name)
-			continue
-		}
-		if src.Name() != name {
-			t.Errorf("source registered under %q reports Name() = %q", name, src.Name())
-		}
-	}
-}
-
-// TestRegisterEnrichmentSources_NoToolkits asserts the documented behavior when
-// the toolkits are absent: no source is registered, rather than a source that
-// fails on dispatch.
-func TestRegisterEnrichmentSources_NoToolkits(t *testing.T) {
-	p := newTestPlatform(t, &platform.Config{
-		Server:   platform.ServerConfig{Name: "test"},
-		Semantic: platform.SemanticConfig{Provider: "noop"},
-		Query:    platform.QueryConfig{Provider: "noop"},
-	})
-	defer func() { _ = p.Close() }()
-
-	reg := enrichment.NewSourceRegistry()
-	registerEnrichmentSources(p, reg)
-
-	for _, name := range []string{enrichment.SourceTrino, enrichment.SourceCatalog} {
-		if _, ok := reg.Get(name); ok {
-			t.Errorf("source %q registered without its toolkit", name)
-		}
-	}
-}
-
-// TestWireEnrichmentEngine_NoStore covers the nil return when no enrichment
-// store is available (memory mode).
-func TestWireEnrichmentEngine_NoStore(t *testing.T) {
-	p := newToolkitPlatform(t)
-	defer func() { _ = p.Close() }()
-	if wireEnrichmentEngine(p) != nil {
-		t.Error("expected nil engine without an enrichment store")
-	}
-}
-
 // TestBuildOAuthKindHandlers covers the api-gateway switch arm.
 func TestBuildOAuthKindHandlers(t *testing.T) {
 	p := newToolkitPlatform(t)
 	defer func() { _ = p.Close() }()
 
-	handlers := buildOAuthKindHandlers(p)
+	handlers := connectionwire.OAuthKinds(p)
 	if len(handlers) == 0 {
 		t.Error("expected at least the api-gateway OAuth kind handler")
 	}
@@ -184,7 +62,7 @@ func TestBuildOAuthKindHandlers(t *testing.T) {
 func TestStartConnOAuthRefresher_NoStore(t *testing.T) {
 	p := newToolkitPlatform(t)
 	defer func() { _ = p.Close() }()
-	startConnOAuthRefresher(p) // no ConnOAuthStore → early return, must not panic
+	connectionwire.StartRefresher(p) // no ConnOAuthStore → early return, must not panic
 }
 
 // TestBuildPersonaResolver exercises the resolver closure for both a matched
@@ -200,6 +78,13 @@ func TestBuildPersonaResolver(t *testing.T) {
 	}
 	if info := resolve([]string{"dp_analyst"}); info == nil || info.Name != "analyst" {
 		t.Errorf("expected analyst persona info, got %+v", info)
+	}
+	if info := resolve([]string{"dp_analyst"}); info == nil || slices.Contains(info.Tools, "manage_script") {
+		t.Errorf("a persona without the tool: %+v", info)
+	}
+	_ = pr.Register(&persona.Persona{Name: "builder", Roles: []string{"dp_builder"}, Tools: persona.ToolRules{Allow: []string{"manage_*"}}})
+	if info := resolve([]string{"dp_builder"}); info == nil || !slices.Contains(info.Tools, "manage_script") {
+		t.Errorf("a persona with the tool: %+v", info)
 	}
 	if info := resolve([]string{"dp_unknown"}); info != nil {
 		t.Errorf("expected nil for unmatched roles, got %+v", info)
@@ -238,7 +123,7 @@ func TestWirePortalOptionalDeps(t *testing.T) {
 	defer func() { _ = p.Close() }()
 
 	var deps portal.Deps
-	wirePortalOptionalDeps(&deps, p)
+	wirePortalOptionalDeps(&deps, p, nil)
 	if deps.PersonaResolver == nil {
 		t.Error("expected a persona resolver to be wired from the persona registry")
 	}

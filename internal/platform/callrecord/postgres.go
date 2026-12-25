@@ -11,6 +11,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 
 	"github.com/txn2/mcp-data-platform/internal/requestbody"
+	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
@@ -55,6 +56,9 @@ type PostgresStore struct {
 	// kickRetry is how long an asked-for sweep that found the lock held waits
 	// before asking again.
 	kickRetry time.Duration
+	// deciding is held by the one decision this replica makes at a time: it
+	// keeps a connection while its statements use others.
+	deciding chan struct{}
 
 	// top holds the latest count of who wrote the catalog, so the admin page
 	// can show it on every refresh without grouping the whole table each time.
@@ -69,6 +73,7 @@ func NewPostgresStore(db *sql.DB, cfg Config) *PostgresStore {
 		excluded:      NewExclusion(cfg.ExcludePersonas).WithServiceAccounts(cfg.ServiceAccounts),
 		kick:          make(chan struct{}, 1),
 		kickRetry:     time.Minute,
+		deciding:      make(chan struct{}, 1),
 	}
 }
 
@@ -408,7 +413,7 @@ func applyFilters(qb sq.SelectBuilder, f Filter) sq.SelectBuilder {
 		})
 	}
 	if f.PromotableOnly {
-		qb = qb.Where(sq.Eq{"r.promoted_urn": "", "r.rejected_at": nil})
+		qb = qb.Where(sq.Eq{"r.promoted_urn": "", "r.rejected_at": nil}).Where(sq.NotEq{"r.kind": KindGraphQL})
 	}
 	return successFilter(qb, f)
 }
@@ -735,7 +740,7 @@ func (s *PostgresStore) one(ctx context.Context, id sq.Sqlizer, userID string) (
 	if err != nil {
 		return nil, err
 	}
-	artifacts, err := s.artifacts(ctx, rec.EventID)
+	artifacts, err := s.artifacts(ctx, &rec, userID == "")
 	if err != nil {
 		return nil, err
 	}
@@ -748,7 +753,8 @@ func (s *PostgresStore) one(ctx context.Context, id sq.Sqlizer, userID string) (
 // Both halves read the artifact's own record of its sources, which is the same
 // evidence the outcome is derived from — including the naming rule, so a record
 // can never list an artifact that did not put it there and read `ran` at the
-// same time.
+// same time. Anybody's memory can name a call, so of those only the ones its
+// reader may open are listed.
 //
 // #nosec G202 -- the only thing concatenated is this package's own naming rule;
 // every value the statement compares is bound as a parameter.
@@ -766,13 +772,15 @@ var artifactQuery = `
 		SELECT 'capture' AS kind, m.id AS id, left(m.content, 120) AS name, m.created_at AS created_at
 		FROM memory_records m
 		WHERE m.metadata @> jsonb_build_object('sources', jsonb_build_array($2::text || $1::text))
+		  AND ($4::boolean OR ` + memory.ReadableSQL("$3::text") + `)
 	) x
 	ORDER BY created_at ASC
 	LIMIT 50`
 
-// artifacts returns what was built from one call.
-func (s *PostgresStore) artifacts(ctx context.Context, eventID string) ([]Artifact, error) {
-	rows, err := s.db.QueryContext(ctx, artifactQuery, eventID, callReferencePrefix())
+// artifacts returns what was built from one call. Its reader is the person who
+// made it, unless everyones is set, for the administrators.
+func (s *PostgresStore) artifacts(ctx context.Context, rec *Record, everyones bool) ([]Artifact, error) {
+	rows, err := s.db.QueryContext(ctx, artifactQuery, rec.EventID, callReferencePrefix(), rec.UserEmail, everyones)
 	if err != nil {
 		return nil, fmt.Errorf("querying call record artifacts: %w", err)
 	}

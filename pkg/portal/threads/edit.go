@@ -195,6 +195,9 @@ func (s *postgresThreadStore) DeleteEvent(ctx context.Context, threadID, eventID
 			return false, fmt.Errorf("deleting the thread: %w", err)
 		}
 	}
+	if err := unansweredTx(ctx, tx, threadID); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf(errCommitTx, err)
 	}

@@ -6,10 +6,9 @@ import "strings"
 // platform's three other content layers, in the wording every surface uses.
 //
 // It is the single source of truth for that wording. The agent-facing note
-// below embeds it, the portal renders it from ui/src/lib/positioning.ts, and
-// docs/concepts/content-model.md and docs/portal/resources.md quote it;
-// TestResourcePositioningIsVerbatim
-// fails when any of those copies drifts from this constant.
+// below embeds it, and docs/concepts/content-model.md and
+// docs/portal/resources.md quote it; TestResourcePositioningIsVerbatim fails
+// when one of those copies drifts from this constant.
 const ResourcePositioning = "Resources are human-uploaded inputs an agent uses as-is: report templates, " +
 	"brand files, data dictionaries, sample payloads, and reference documents. Assets are AI-generated " +
 	"outputs. Knowledge pages are curated facts to search and synthesize. Memory is per-user recall. " +

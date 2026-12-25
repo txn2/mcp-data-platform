@@ -131,10 +131,10 @@ func TestApplyWalksWarningCriticalResolved(t *testing.T) {
 		"webhook:spool_age:a:warning:1000", "webhook:spool_age:a:warning:1000",
 		"webhook:spool_age:a:critical:1120", "webhook:spool_age:a:resolved:1120",
 	}, keys(sender.sent), "an episode repeats under one key; a new level is a new key")
-	assert.Equal(t, "WARNING: spool age on a", sender.sent[0].title)
-	assert.Equal(t, "CRITICAL: spool age on a", sender.sent[2].title)
+	assert.Equal(t, "Warning: spool age on a", sender.sent[0].title)
+	assert.Equal(t, "Critical: spool age on a", sender.sent[2].title)
 	assert.Equal(t, "Resolved: spool age on a", sender.sent[3].title)
-	assert.Contains(t, sender.sent[3].body, "Was critical since")
+	assert.Contains(t, sender.sent[3].body, "This critical alert began on January 1 at 12:18 AM UTC. It is over.")
 	assert.Empty(t, store.rows)
 }
 
@@ -277,7 +277,7 @@ func TestApplyPassSaysHowAConditionEnded(t *testing.T) {
 	assert.Contains(t, got["No longer checked: gone"].body, "Webhook source gone was deleted")
 	assert.Equal(t, "gone:unchecked:1000", got["No longer checked: gone"].key)
 	require.Contains(t, got, "No longer alerting: fixed", "the settings were saved after it began, so it is not called resolved")
-	assert.Contains(t, got["No longer alerting: fixed"].body, "a threshold raised, a rule turned off")
+	assert.Contains(t, got["No longer alerting: fixed"].body, "it no longer meets them. It may be as it was before.")
 	assert.Empty(t, store.rows, "every ended condition is forgotten")
 
 	_, err = e.Apply(ctx, "webhook", ch, []Finding{f("again")})
@@ -315,7 +315,7 @@ func TestPeopleAreToldOfChangesNotOfEveryPass(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Len(t, sender.sent, 6, "the channel hears every pass and the end")
-	assert.Equal(t, []string{"WARNING: database 80% used", "CRITICAL: database 80% used", "Resolved: database 80% used"}, sender.told,
+	assert.Equal(t, []string{"Warning: database 80% used", "Critical: database 80% used", "Resolved: database 80% used"}, sender.told,
 		"a person is told when it began, when its level changed and when it ended")
 
 	channelsOnly := &fakeSender{}

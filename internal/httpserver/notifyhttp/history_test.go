@@ -253,7 +253,7 @@ func TestHistoryItem_AMessageKeepsItsOtherRecipientsToItsSender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.Automation != "weekly-report" || item.Subject != "Dana Reyes sent you Weekly" || item.Excerpt != "Up 6%." {
+	if item.Automation != "weekly-report" || item.Subject != "Dana Reyes sent you “Weekly”" || item.Excerpt != "Up 6%." {
 		t.Errorf("item = %+v", item)
 	}
 	if strings.Contains(string(raw), "lee@example.com") || strings.Contains(string(raw), "given") {

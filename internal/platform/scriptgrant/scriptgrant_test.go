@@ -93,7 +93,7 @@ func TestPostgresAddRemove(t *testing.T) {
 	s, mock := newStore(t)
 	g := Grant{ScriptID: scriptID, Kind: KindRole, Principal: "dp_reports", GrantedBy: "jane@example.com"}
 	mock.ExpectExec(regexp.QuoteMeta("ON CONFLICT (script_id, principal_kind, principal) DO NOTHING")).
-		WithArgs(scriptID, KindRole, "dp_reports", "jane@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+		WithArgs(pq.Array([]string{scriptID}), pq.Array([]string{KindRole}), pq.Array([]string{"dp_reports"}), pq.Array([]string{"jane@example.com"})).WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Add(context.Background(), g))
 
 	mock.ExpectExec("DELETE FROM script_grants").WithArgs(scriptID, KindRole, "dp_reports").
@@ -111,16 +111,16 @@ func TestPostgresAddRemove(t *testing.T) {
 
 func TestPostgresAllowsAndGranted(t *testing.T) {
 	s, mock := newStore(t)
-	c := Caller{UserID: "apikey:reporting-app", Persona: "analyst", Roles: []string{"dp_reports"}}
+	c := Caller{UserID: "apikey:reporting-app", KeyID: "k-1", Persona: "analyst", Roles: []string{"dp_reports"}}
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT EXISTS")).
-		WithArgs(scriptID, "analyst", pq.Array([]string{"dp_reports"}), "reporting-app").
+		WithArgs(scriptID, "analyst", pq.Array([]string{"dp_reports"}), "reporting-app", "k-1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	ok, err := s.Allows(context.Background(), scriptID, c)
 	require.NoError(t, err)
 	assert.True(t, ok)
 
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT DISTINCT script_id::text")).
-		WithArgs("analyst", pq.Array([]string{"dp_reports"}), "reporting-app", maxGrantedScripts).
+		WithArgs("analyst", pq.Array([]string{"dp_reports"}), "reporting-app", "k-1", maxGrantedScripts).
 		WillReturnRows(sqlmock.NewRows([]string{"script_id"}).AddRow(scriptID))
 	ids, err := s.GrantedScriptIDs(context.Background(), c)
 	require.NoError(t, err)

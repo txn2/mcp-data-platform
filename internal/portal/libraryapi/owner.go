@@ -52,13 +52,19 @@ type DismissRequest struct {
 // scope reads whose rows an owner listing covers. everyone=true is an
 // administrator's alone; anyone else asking is refused.
 func (a *API) scope(w http.ResponseWriter, r *http.Request) (*access.User, library.Scope, bool) {
+	return ScopeOf(w, r, a.access)
+}
+
+// ScopeOf is whose items a request asks for: the caller's own, or with
+// everyone=true, for an administrator, every owner's. It writes the refusal.
+func ScopeOf(w http.ResponseWriter, r *http.Request, checker *access.Checker) (*access.User, library.Scope, bool) {
 	user := access.GetUser(r.Context())
 	if user == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
 		return nil, library.Scope{}, false
 	}
 	everyone, _ := strconv.ParseBool(r.URL.Query().Get("everyone"))
-	if everyone && !a.access.IsAdmin(user) {
+	if everyone && !checker.IsAdmin(user) {
 		httpjson.WriteError(w, http.StatusForbidden, errEveryone)
 		return nil, library.Scope{}, false
 	}
@@ -105,17 +111,22 @@ func (a *API) trash(w http.ResponseWriter, r *http.Request) {
 // restore handles POST /api/v1/portal/trash/{kind}/{id}/restore.
 //
 // @Summary      Restore from the trash
-// @Description  Takes a deleted asset or collection out of the trash with its versions, shares and collection memberships (#2509). Its owner or an administrator only; anyone else, and an item not in the trash, gets 404.
+// @Description  Takes a deleted item out of Trash with its versions, shares and collection memberships (#2509). An asset, a collection or a view: its owner or an administrator (#3358). A file (kind resource): who could change it where it was, back to the address it had, or 409 while another file is there (#3349). Anyone else, and an item not in Trash, gets 404.
 // @Tags         Library
 // @Produce      json
-// @Param        kind  path  string  true  "asset or collection"
+// @Param        kind  path  string  true  "asset, collection, view or resource"
 // @Param        id    path  string  true  "Item id"
 // @Success      200  {object}  statusResponse
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/trash/{kind}/{id}/restore [post]
 func (a *API) restore(w http.ResponseWriter, r *http.Request) {
+	if held := a.cfg.Held[library.Kind(r.PathValue("kind"))]; held != nil {
+		a.answerHeld(w, r, held.Restore, "restored")
+		return
+	}
 	kind, id, ok := a.trashed(w, r)
 	if !ok {
 		return
@@ -134,10 +145,10 @@ func (a *API) restore(w http.ResponseWriter, r *http.Request) {
 // purge handles DELETE /api/v1/portal/trash/{kind}/{id}.
 //
 // @Summary      Delete permanently
-// @Description  Removes a deleted asset or collection for good now, with its versions, stored files, shares and comments, as the retention sweep would after the grace period (#2509). Its owner or an administrator only; anyone else, and an item not in the trash, gets 404.
+// @Description  Removes a deleted asset, collection, view or file for good now, with its versions, stored files, shares and comments, as the retention sweep would after the grace period (#2509). Who may restore it may remove it; anyone else, and an item not in Trash, gets 404.
 // @Tags         Library
 // @Produce      json
-// @Param        kind  path  string  true  "asset or collection"
+// @Param        kind  path  string  true  "asset, collection, view or resource"
 // @Param        id    path  string  true  "Item id"
 // @Success      200  {object}  statusResponse
 // @Failure      404  {object}  httpjson.ProblemDetail
@@ -146,6 +157,10 @@ func (a *API) restore(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/trash/{kind}/{id} [delete]
 func (a *API) purge(w http.ResponseWriter, r *http.Request) {
+	if held := a.cfg.Held[library.Kind(r.PathValue("kind"))]; held != nil {
+		a.answerHeld(w, r, held.Purge, "purged")
+		return
+	}
 	if a.cfg.Purger == nil {
 		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment purges deleted items only on its retention schedule")
 		return
@@ -168,6 +183,26 @@ func (a *API) purge(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, errWrite, err)
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, statusResponse{Status: "purged"})
+	}
+}
+
+// answerHeld restores or removes an item of a kind Held names.
+func (*API) answerHeld(w http.ResponseWriter, r *http.Request, do func(*http.Request, string) error, done string) {
+	if access.GetUser(r.Context()) == nil {
+		httpjson.WriteError(w, http.StatusUnauthorized, errAuthRequired)
+		return
+	}
+	err := do(r, r.PathValue("id"))
+	conflict, refused := errors.AsType[*ConflictError](err)
+	switch {
+	case err == nil:
+		httpjson.WriteJSON(w, http.StatusOK, statusResponse{Status: done})
+	case refused:
+		httpjson.WriteError(w, http.StatusConflict, conflict.Error())
+	case errors.Is(err, library.ErrNotDeleted):
+		httpjson.WriteError(w, http.StatusNotFound, errNotFound)
+	default:
+		fail(w, r, errWrite, err)
 	}
 }
 

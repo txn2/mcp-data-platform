@@ -104,8 +104,8 @@ func transferScriptTx(ctx context.Context, tx *sql.Tx, req script.TransferReques
 	}
 	if _, err := updateTx(ctx, tx, sc); err != nil {
 		if isUniqueViolation(err) {
-			return nil, fmt.Errorf("a script named %q already belongs to %s: %w",
-				sc.Name, sc.OwnerEmail, script.ErrNameTaken)
+			return nil, fmt.Errorf("the new owner %s already has an automation with the name %q in code; rename one of the two first: %w",
+				sc.OwnerEmail, sc.Name, script.ErrNameTaken)
 		}
 		return nil, err
 	}

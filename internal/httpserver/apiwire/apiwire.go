@@ -14,6 +14,9 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/txn2/mcp-data-platform/internal/apibrowse"
+	"github.com/txn2/mcp-data-platform/internal/apidocs"
+	"github.com/txn2/mcp-data-platform/internal/apireference"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apishttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/pkg/connview"
@@ -22,6 +25,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	apigatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
+	graphqlkit "github.com/txn2/mcp-data-platform/pkg/toolkits/graphql"
 )
 
 // Deps are what the browser needs to answer for one caller. The registries are
@@ -46,6 +50,11 @@ type Deps struct {
 	// Nil lists what this process serves, which in a multi-replica deployment
 	// is a different answer per replica (#1757).
 	Stored connview.StoreLister
+	// Pages serves the pages of operations (#3424, #3425): what it runs calls
+	// with and where it reads catalogs. AdminWrap is nil without the
+	// administration.
+	Pages     *apibrowse.API
+	AdminWrap func(http.Handler) http.Handler
 }
 
 // Mount registers the browser's routes on mux behind the portal's own
@@ -64,12 +73,114 @@ func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, deps Deps) 
 	if lister == nil {
 		return
 	}
+	apireference.Mount(mux, wrap, apidocs.SwaggerJSON) // the portal's own routes (#3460)
 	apishttp.New(apishttp.Deps{
 		Caller:      callerResolver(deps),
 		Connections: connectionEnumerator(lister),
 		Locate:      browserLocator(deps.Toolkits),
 		Elevate:     elevate,
 	}).Register(mux, wrap)
+	if deps.Pages != nil {
+		pagesFor(deps, lister).Mount(mux, wrap, deps.AdminWrap)
+	}
+}
+
+// pagesFor is the pages of operations over what a caller reaches.
+func pagesFor(deps Deps, lister *connreach.Lister) *apibrowse.API {
+	caller, enumerate, out := callerResolver(deps), connectionEnumerator(lister), deps.Pages
+	out.Reach = func(r *http.Request) (context.Context, []apibrowse.Connection, bool) {
+		c := caller(r)
+		if c == nil {
+			return nil, nil, false
+		}
+		conns := []apibrowse.Connection{}
+		for _, conn := range enumerate(r.Context(), c) {
+			if conn.Kind == apigatewaykit.Kind || conn.Kind == graphqlkit.Kind {
+				conns = append(conns, apibrowse.Connection{Name: conn.Name, Kind: conn.Kind, Description: conn.Description})
+			}
+		}
+		return elevate(r.Context(), c), conns, true
+	}
+	out.Open = func(ctx context.Context, c apibrowse.Connection) (apibrowse.Reader, bool) {
+		if kit := serving[*graphqlkit.Toolkit](ctx, deps.Toolkits, graphqlkit.Kind, c); kit != nil {
+			return apibrowse.GraphQL{Kit: kit, Name: c.Name}, true
+		}
+		if kit := serving[*apigatewaykit.Toolkit](ctx, deps.Toolkits, apigatewaykit.Kind, c); kit != nil {
+			return apibrowse.REST{Kit: kit, Name: c.Name}, true
+		}
+		return nil, false
+	}
+	out.Fill = func(ctx context.Context, c *apibrowse.Connection) bool { return fill(ctx, deps.Toolkits, c) }
+	out.Whole = func(ctx context.Context, c *apibrowse.Connection) (context.Context, apibrowse.Reader, bool) {
+		return whole(ctx, deps, out.Catalogs, c)
+	}
+	return out
+}
+
+// whole reads what a connection describes without the rules of a persona: the
+// schema a GraphQL connection holds, and the catalog of an API. An API without
+// a catalog has them in its settings, and is read as the administrators' persona.
+func whole(ctx context.Context, deps Deps, catalogs *apibrowse.Catalogs, c *apibrowse.Connection) (context.Context, apibrowse.Reader, bool) {
+	toolkits := deps.Toolkits
+	ctx = elevate(ctx, &apishttp.Caller{Roles: deps.AdminRoles, IsAdmin: true})
+	if !fill(ctx, toolkits, c) {
+		return nil, nil, false
+	}
+	if kit := serving[*graphqlkit.Toolkit](ctx, toolkits, graphqlkit.Kind, *c); kit != nil {
+		held, err := kit.Held(ctx, c.Name)
+		if err != nil || held.Schema == nil {
+			return ctx, apibrowse.None{}, err == nil
+		}
+		return ctx, apibrowse.OfSchema(held), true
+	}
+	kit := serving[*apigatewaykit.Toolkit](ctx, toolkits, apigatewaykit.Kind, *c)
+	if kit == nil {
+		return nil, nil, false
+	}
+	if id := kit.CatalogOf(ctx, c.Name); id != "" && catalogs != nil {
+		if r, err := catalogs.Open(ctx, id); err == nil {
+			return ctx, r, true
+		}
+	}
+	return ctx, apibrowse.REST{Kit: kit, Name: c.Name}, true
+}
+
+// serving is the live toolkit of a kind that serves c, nil when c is of
+// another kind or none does.
+func serving[T interface {
+	comparable
+	ServesConnection(ctx context.Context, name string) bool
+}](ctx context.Context, toolkits *registry.Registry, kind string, c apibrowse.Connection) (none T) {
+	if c.Kind != kind {
+		return none
+	}
+	for _, tk := range toolkits.GetByKind(kind) {
+		if kit, ok := tk.(T); ok && kit.ServesConnection(ctx, c.Name) {
+			return kit
+		}
+	}
+	return none
+}
+
+func fill(ctx context.Context, toolkits *registry.Registry, c *apibrowse.Connection) bool {
+	if kit := serving[*graphqlkit.Toolkit](ctx, toolkits, graphqlkit.Kind, *c); kit != nil {
+		b, err := kit.Browse(ctx, c.Name)
+		if err != nil {
+			return false
+		}
+		c.URL, c.Listed, c.Operations = b.Endpoint, b.Schema != nil, len(b.Operations)
+		return true
+	}
+	kit := serving[*apigatewaykit.Toolkit](ctx, toolkits, apigatewaykit.Kind, *c)
+	if kit == nil {
+		return false
+	}
+	b, err := kit.BrowseConnection(ctx, c.Name)
+	if err != nil {
+		return false
+	}
+	c.URL, c.Listed, c.Operations = b.BaseURL, b.CatalogID != "", b.OperationCount
+	return true
 }
 
 // callerResolver turns the portal user the auth chain left on the context into

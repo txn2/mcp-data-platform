@@ -296,8 +296,32 @@ func (r *Recorder) RecordDelete(ctx context.Context, res *resource.Resource, by 
 	if r == nil || res == nil {
 		return
 	}
-	if err := r.logger.Log(ctx, deleteEvent(ctx, res, by, r.now())); err != nil {
-		slog.WarnContext(ctx, "resource delete audit: write failed", logKeyError, logsan.SanitizeForLog(err.Error()),
+	r.record(ctx, res, deleteEvent(ctx, res, by, r.now()))
+}
+
+// RecordRestore audits a file taken out of Trash (#3349): filed back in its
+// library, so it is an event of the kind a move is.
+func (r *Recorder) RecordRestore(ctx context.Context, res *resource.Resource, by resource.Claims) {
+	r.recordTrash(ctx, res, by, "resource_restore", audit.EventTypeResourceMove)
+}
+
+// RecordPurge audits a file in Trash removed for good by a person.
+func (r *Recorder) RecordPurge(ctx context.Context, res *resource.Resource, by resource.Claims) {
+	r.recordTrash(ctx, res, by, "resource_purge", audit.EventTypeResourceDelete)
+}
+
+func (r *Recorder) recordTrash(ctx context.Context, res *resource.Resource, by resource.Claims, name string, kind audit.EventType) {
+	if r == nil || res == nil {
+		return
+	}
+	ev := deleteEvent(ctx, res, by, r.now())
+	ev.ToolName, ev.EventKind = name, string(kind)
+	r.record(ctx, res, ev)
+}
+
+func (r *Recorder) record(ctx context.Context, res *resource.Resource, ev middleware.AuditEvent) {
+	if err := r.logger.Log(ctx, ev); err != nil {
+		slog.WarnContext(ctx, "resource audit: write failed", logKeyError, logsan.SanitizeForLog(err.Error()),
 			paramResourceID, res.ID) // #nosec G706 -- server-generated ID
 	}
 }

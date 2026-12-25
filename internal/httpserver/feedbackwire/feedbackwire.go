@@ -10,6 +10,7 @@
 package feedbackwire
 
 import (
+	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -27,6 +28,8 @@ type Sources struct {
 	// HasDatabase says mentions are available: they are recorded on thread
 	// events, which need one.
 	HasDatabase bool
+	// Undo brings back a deleted thread or message (#3307).
+	Undo feedbackapi.Undo
 }
 
 // Wire builds the decision, hands it to the mention resolver the feedback
@@ -56,6 +59,7 @@ func Wire(deps *portal.Deps, src Sources) *threadreach.Reach {
 			return ""
 		}
 	}
+	deps.FeedbackUndo = src.Undo
 	reach := threadreach.New(cfg)
 	deps.KnownPerson = reach.KnownPerson
 	if src.HasDatabase {

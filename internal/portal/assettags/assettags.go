@@ -12,17 +12,15 @@ package assettags
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
-	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // Limits on a listing.
@@ -85,7 +83,10 @@ func BuildList(q Query) (query string, args []any, err error) {
 }
 
 // Store reads and rewrites tags over portal_assets.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db    *sql.DB
+	steps *undo.Steps
+}
 
 // New builds a Store over db.
 func New(db *sql.DB) *Store { return &Store{db: db} }
@@ -133,82 +134,4 @@ func spellingsOf(spellings pq.StringArray, counts pq.Int64Array) []Spelling {
 		}
 	}
 	return out
-}
-
-// Retag is one rename or merge: every asset carrying any spelling of a source
-// tag, or a spelling of the target other than the target itself, carries the
-// target instead, once.
-type Retag struct {
-	Sources []string
-	Target  string
-}
-
-// Normalize trims the request and checks it: a target that is a valid tag,
-// and at least one source.
-func (r Retag) Normalize() (Retag, error) {
-	r.Target = strings.TrimSpace(r.Target)
-	if r.Target == "" {
-		return r, errors.New("the new tag is required")
-	}
-	if len([]rune(r.Target)) > MaxTagLength {
-		return r, fmt.Errorf("a tag is at most %d characters", MaxTagLength)
-	}
-	sources := make([]string, 0, len(r.Sources))
-	for _, src := range r.Sources {
-		if src = strings.TrimSpace(src); src != "" {
-			sources = append(sources, src)
-		}
-	}
-	if len(sources) == 0 {
-		return r, errors.New("name the tag to rename or merge")
-	}
-	r.Sources = sources
-	return r, nil
-}
-
-// matchSet is every lowercased spelling the retag rewrites: the sources and
-// the target's other spellings.
-func (r Retag) matchSet() []string {
-	set := []string{strings.ToLower(r.Target)}
-	for _, src := range r.Sources {
-		if l := strings.ToLower(src); !slices.Contains(set, l) {
-			set = append(set, l)
-		}
-	}
-	return set
-}
-
-// retagSQL rewrites each affected asset's tags in place, keeping their order
-// and carrying the target once. Deleted assets are rewritten too, so a
-// restored asset does not bring a merged spelling back. The embedding is
-// dropped because the indexed text (name, description, tags) changed; the
-// reconciler embeds it again off the request path.
-const retagSQL = `UPDATE portal_assets SET tags = (
-	SELECT COALESCE(jsonb_agg(d.v ORDER BY d.ord), '[]'::jsonb) FROM (
-		SELECT r.v, MIN(r.ord) AS ord FROM (
-			SELECT CASE WHEN LOWER(e.v) = ANY($1) THEN $2 ELSE e.v END AS v, e.ord
-			FROM jsonb_array_elements_text(portal_assets.tags) WITH ORDINALITY AS e(v, ord)
-		) r GROUP BY r.v
-	) d
-), embedding = NULL, embedding_model = '', embedding_text_hash = NULL, updated_at = $3
-WHERE jsonb_typeof(portal_assets.tags) = 'array' AND EXISTS (
-	SELECT 1 FROM jsonb_array_elements_text(portal_assets.tags) AS x(v)
-	WHERE LOWER(x.v) = ANY($1) AND x.v <> $2
-)`
-
-// Apply runs one rename or merge and returns how many assets it moved.
-func (s *Store) Apply(ctx context.Context, r Retag, now time.Time) (int64, error) {
-	r, err := r.Normalize()
-	if err != nil {
-		return 0, err
-	}
-	res, err := s.db.ExecContext(ctx, retagSQL, pq.Array(r.matchSet()), r.Target, now)
-	if err != nil {
-		return 0, fmt.Errorf("rewriting tags: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("counting rewritten assets: %w", err)
-	}
-	return n, nil
 }

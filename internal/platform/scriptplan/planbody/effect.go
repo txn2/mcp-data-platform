@@ -28,7 +28,7 @@ import (
 const (
 	KindCall     = "call"
 	KindDatabase = "database"
-	kindOutput   = "output"
+	kindOutput   = approval.GroupOutput
 	kindMessage  = "message"
 	kindState    = "state"
 	KindOther    = "other"

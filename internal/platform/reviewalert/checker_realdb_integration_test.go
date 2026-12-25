@@ -42,7 +42,7 @@ func TestCheckerAgainstRealDB(t *testing.T) {
 	}, "admin@example.com"))
 
 	queue := notifyqueue.NewPostgresStore(db)
-	enq := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), queue, 13)
+	enq := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 
 	checker := New(Config{
@@ -133,7 +133,7 @@ func TestCheckerAgainstRealDB_UnderThreshold(t *testing.T) {
 	}, "admin@example.com"))
 
 	queue := notifyqueue.NewPostgresStore(db)
-	enq := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), queue, 13)
+	enq := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 
 	checker := New(Config{

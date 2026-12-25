@@ -13,7 +13,6 @@ package externalfiles
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -67,16 +66,21 @@ func (s *Service) Bind(base resource.ClaimsExtractor) resource.ClaimsExtractor {
 		if err != nil || claims == nil {
 			return claims, err
 		}
-		level := s.Level(claims)
-		if level == persona.PortalNone {
-			return claims, nil
-		}
-		claims.ExternalFolder = s.folderCheck(r.Context())
-		claims.ManageExternalFiles = level == persona.PortalManage
+		s.Reach(r.Context(), claims)
 		return claims, nil
 	}
 	s.claims = bound
 	return bound
+}
+
+// Reach gives claims the external people's folders their level reaches.
+func (s *Service) Reach(ctx context.Context, claims *resource.Claims) {
+	level := s.Level(claims)
+	if level == persona.PortalNone {
+		return
+	}
+	claims.ExternalFolder = s.folderCheck(ctx)
+	claims.ManageExternalFiles = level == persona.PortalManage
 }
 
 // folderCheck reports whether a user library belongs to an external person,
@@ -171,13 +175,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 // @Security     BearerAuth
 // @Router       /resources/external-folders [get]
 func (s *Service) list(w http.ResponseWriter, r *http.Request) {
-	claims, err := s.claims(r)
-	if err != nil || claims == nil {
-		status := http.StatusUnauthorized
-		if errors.Is(err, resource.ErrForbidden) {
-			status = http.StatusForbidden
-		}
-		httpjson.WriteError(w, status, "authentication required")
+	claims, ok := resource.Authenticate(w, r, s.claims)
+	if !ok {
 		return
 	}
 	level := s.Level(claims)

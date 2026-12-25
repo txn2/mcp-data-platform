@@ -123,7 +123,10 @@ func TestStore_BrowseOneLevelAtATime_RealDB(t *testing.T) {
 	ctx := context.Background()
 	s := New(testdb.New(t))
 	for _, path := range [][]string{
-		{"hive", "sales", "orders"}, {"hive", "sales", "order.lines"}, {"hive", "hr", "staff"}, {"iceberg", "ops", "runs"},
+		{"hive", "sales", "orders"},
+		{"hive", "sales", "order.lines"},
+		{"hive", "hr", "staff"},
+		{"iceberg", "ops", "runs"},
 		{"hive", "sales.v2", "t"},
 	} {
 		_, err := s.PutDataset(ctx, catalog.DatasetInput{Ref: catalog.DatasetRef("trino", "warehouse", path...), Type: catalog.DatasetTable})

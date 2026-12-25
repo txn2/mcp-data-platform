@@ -57,9 +57,9 @@ func (h *Handle) handleHandlerSet(ctx context.Context, input manageScriptInput) 
 	req := scripthandler.SetRequest{
 		Caller: h.caller(ctx), Script: sc, Kind: input.Kind, Handler: input.Handler,
 		Endpoint: input.Input, TimeoutSeconds: input.TimeoutSeconds,
-		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args, Environment: input.Environment,
+		Cron: input.Cron, Timezone: input.Timezone, Args: input.Args, EndsOn: input.EndsOn, Environment: input.Environment,
 		File: input.File, Approvers: input.Approvers,
-		Call: input.Patch(input.Connection), Approve: input.Approve,
+		Call: input.Patch(input.Connection), Approve: input.Approve, Version: input.Version,
 	}
 	if input.EventSource != nil {
 		req.EventSource = *input.EventSource
@@ -212,7 +212,7 @@ func (h *Handle) handleHandlerCall(ctx context.Context, input manageScriptInput)
 		req.Path = *input.Path
 	}
 	if pc := middleware.GetPlatformContext(ctx); pc != nil {
-		req.Person = epcall.Person{UserID: pc.UserID, Email: pc.UserEmail, AuthType: pc.AuthType, APIKey: pc.APIKeyName, Roles: pc.Roles}
+		req.Person = epcall.Person{UserID: pc.UserID, Email: pc.UserEmail, AuthType: pc.AuthType, APIKey: pc.APIKeyName, APIKeyID: pc.APIKeyID, Roles: pc.Roles}
 	}
 	out, refusal := h.endpoints.Calls.Answer(ctx, req)
 	if refusal != "" {

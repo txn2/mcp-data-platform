@@ -2,6 +2,7 @@ package feedbackapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -55,7 +56,7 @@ var (
 // the Worklist's filter, each entry naming its thread, its item, who wrote
 // it and when it last moved, linked where the Inbox opens the thread.
 func TestWaitingResolution_IsTheNeedsResolutionList(t *testing.T) {
-	store := &mockThreadStore{listResult: []threads.ThreadWithMeta{{
+	store := &mockThreadStore{listTotal: 1, listResult: []threads.ThreadWithMeta{{
 		ID: "thr_1", TargetType: portaldomain.TargetTypeAsset, AssetID: "asset_owned", AuthorEmail: "lee@example.com",
 		RequiresResolution: true, CreatedAt: created,
 		LastEventAt: lastMsg, FirstMessage: "The totals are off by one.",
@@ -66,7 +67,7 @@ func TestWaitingResolution_IsTheNeedsResolutionList(t *testing.T) {
 	}
 	h := waitingHandler(store, assets, nil)
 
-	got, err := sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner)
+	got, err := entriesOf(sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	e := got[0]
@@ -83,23 +84,23 @@ func TestWaitingResolution_IsTheNeedsResolutionList(t *testing.T) {
 	assert.Equal(t, threads.ThreadStatusOpen, f.Status)
 	require.NotNil(t, f.RequiresResolution)
 	assert.True(t, *f.RequiresResolution)
-	assert.Equal(t, waiting.PerSource, f.Limit)
+	assert.Equal(t, threads.MaxThreadLimit, f.Limit)
 }
 
 // TestWaitingResolution_NothingToActOnIsNotAnUnscopedQuery holds the
 // Worklist's guard: a person who owns and edits nothing and is not on the
 // General list is not handed every thread.
 func TestWaitingResolution_NothingToActOnIsNotAnUnscopedQuery(t *testing.T) {
-	store := &mockThreadStore{listResult: []threads.ThreadWithMeta{{ID: "someone_elses"}}}
+	store := &mockThreadStore{listTotal: 1, listResult: []threads.ThreadWithMeta{{ID: "someone_elses"}}}
 	h := waitingHandler(store, &mockAssetStore{}, nil)
-	got, err := sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner)
+	got, err := entriesOf(sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.Equal(t, threads.ThreadFilter{}, store.lastListFilter, "the store was not asked")
 
 	// On the General list, General threads are theirs to handle.
 	h = waitingHandler(store, &mockAssetStore{}, []string{" U1@example.com "})
-	_, err = sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner)
+	_, err = sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit)
 	require.NoError(t, err)
 	assert.True(t, store.lastListFilter.IncludeStandalone)
 }
@@ -109,13 +110,13 @@ func TestWaitingResolution_NothingToActOnIsNotAnUnscopedQuery(t *testing.T) {
 // the request.
 func TestWaitingValidation_IsTheAwaitingValidationList(t *testing.T) {
 	asked2 := created.Add(72 * time.Hour)
-	store := &mockThreadStore{listResult: []threads.ThreadWithMeta{{
+	store := &mockThreadStore{listTotal: 1, listResult: []threads.ThreadWithMeta{{
 		ID: "thr_2", Title: "Totals", TargetType: portaldomain.TargetTypeAsset, AssetID: "a1", AuthorEmail: "u1@example.com",
 		ValidationState: threads.ValidationStatePending, CreatedAt: created, UpdatedAt: asked2,
 		LastEventAt: lastMsg,
 	}}}
 	h := waitingHandler(store, &mockAssetStore{}, nil)
-	got, err := sourceOf(t, h, waiting.KindValidation).Waiting(asked(persona.FullPortalAccess()), owner)
+	got, err := entriesOf(sourceOf(t, h, waiting.KindValidation).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "Totals", got[0].Title)
@@ -134,12 +135,12 @@ func TestWaitingSources_FollowTheFeedbackArea(t *testing.T) {
 	store := &mockThreadStore{}
 	h := waitingHandler(store, &mockAssetStore{listRes: []portaldomain.Asset{{ID: "a1", OwnerID: "u1"}}}, nil)
 	for _, kind := range []string{waiting.KindFeedback, waiting.KindValidation} {
-		got, err := sourceOf(t, h, kind).Waiting(asked(noFeedback), owner)
+		got, err := entriesOf(sourceOf(t, h, kind).Waiting(asked(noFeedback), owner, waiting.DefaultLimit))
 		require.NoError(t, err)
 		assert.Empty(t, got, kind)
 	}
 	// A request the gate never admitted admits nothing either.
-	got, err := sourceOf(t, h, waiting.KindValidation).Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), owner)
+	got, err := entriesOf(sourceOf(t, h, waiting.KindValidation).Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), owner, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.Equal(t, threads.ThreadFilter{}, store.lastListFilter)
@@ -149,11 +150,11 @@ func TestWaitingSources_FollowTheFeedbackArea(t *testing.T) {
 // deployment without threads adds no source.
 func TestWaitingSources_Failures(t *testing.T) {
 	h := waitingHandler(&mockThreadStore{listErr: assert.AnError}, &mockAssetStore{}, nil)
-	_, err := sourceOf(t, h, waiting.KindValidation).Waiting(asked(persona.FullPortalAccess()), owner)
+	_, err := sourceOf(t, h, waiting.KindValidation).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit)
 	require.Error(t, err)
 
 	h = waitingHandler(&mockThreadStore{}, &mockAssetStore{listErr: assert.AnError}, nil)
-	_, err = sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner)
+	_, err = sourceOf(t, h, waiting.KindFeedback).Waiting(asked(persona.FullPortalAccess()), owner, waiting.DefaultLimit)
 	require.Error(t, err)
 
 	assert.Nil(t, New(Config{}).WaitingSources())
@@ -189,4 +190,12 @@ func TestFeedbackActivity_KnowledgePagesFollowTheirArea(t *testing.T) {
 	store := recent(noPages)
 	assert.False(t, store.lastListFilter.IncludeKnowledgePages)
 	assert.Equal(t, threads.ThreadFilter{}, store.lastListFilter, "nothing else to list: the store was not asked")
+}
+
+// entriesOf is what a source lists, once its number was checked against it.
+func entriesOf(found waiting.Found, err error) ([]waiting.Entry, error) {
+	if err == nil && found.Total != len(found.Entries) {
+		return nil, fmt.Errorf("a source lists %d entries and counts %d", len(found.Entries), found.Total)
+	}
+	return found.Entries, err
 }

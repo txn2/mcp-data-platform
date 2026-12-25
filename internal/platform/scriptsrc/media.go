@@ -36,7 +36,7 @@ func (r *Reader) CheckFolder(ctx context.Context, lib resource.ScopeFilter, fold
 	if fs, ok := r.store.(resource.FolderStore); ok {
 		exists, err := fs.FolderExists(ctx, lib, folder)
 		if err != nil {
-			return fmt.Errorf("reading folder %s: %w", folder, err)
+			return fmt.Errorf(errFolder, folder, err)
 		}
 		if exists {
 			return nil
@@ -44,12 +44,44 @@ func (r *Reader) CheckFolder(ctx context.Context, lib resource.ScopeFilter, fold
 	}
 	page, _, err := r.store.List(ctx, resource.Filter{Scopes: []resource.ScopeFilter{lib}, Path: folder, Limit: 1})
 	if err != nil {
-		return fmt.Errorf("reading folder %s: %w", folder, err)
+		return fmt.Errorf(errFolder, folder, err)
 	}
 	if len(page) == 0 {
 		return fmt.Errorf("folder %s: %w", folder, ErrNotFound)
 	}
 	return nil
+}
+
+// Look is how many files a folder has, with the names of the first few. It is
+// ErrClosed for a library the caller cannot open, and ErrNotFound for a folder
+// that is not there.
+func (r *Reader) Look(ctx context.Context, lib resource.ScopeFilter, folder string, claims resource.Claims, names int) (first []string, total int, err error) {
+	if !resource.CanSeeLibrary(claims, lib) {
+		return nil, 0, ErrClosed
+	}
+	folder = strings.Trim(folder, pathSep)
+	page, total, err := r.store.List(ctx, resource.Filter{Scopes: []resource.ScopeFilter{lib}, Path: folder, Limit: names, Sort: resource.SortName})
+	if err != nil {
+		return nil, 0, fmt.Errorf(errFolder, folder, err)
+	}
+	for i := range page {
+		first = append(first, page[i].Filename)
+	}
+	if total > 0 {
+		return first, total, nil
+	}
+	fs, ok := r.store.(resource.FolderStore)
+	if !ok {
+		return nil, 0, ErrNotFound
+	}
+	exists, err := fs.FolderExists(ctx, lib, folder)
+	if err != nil {
+		return nil, 0, fmt.Errorf(errFolder, folder, err)
+	}
+	if !exists {
+		return nil, 0, ErrNotFound
+	}
+	return nil, 0, nil
 }
 
 // AtPath is the file at tail ("folder/sub/name.jpg") in one library, nil when

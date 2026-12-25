@@ -7,21 +7,21 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogapi"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogcopies"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // PortalRegistrar returns the route registrar for the portal catalog (#1921).
-func PortalRegistrar(p *platform.Platform, store catalog.Store, resolver portal.PersonaResolver, isAdmin func([]string) bool) func(*http.ServeMux) {
-	var auditLogger audit.Logger
-	if s := p.Audit().Store(); s != nil {
-		auditLogger = s
-	}
+// steps keeps deleted definitions, so they can be put back (#3344).
+func PortalRegistrar(p *platform.Platform, store catalog.Store, resolver portal.PersonaResolver, isAdmin func([]string) bool, steps *undo.Steps) func(*http.ServeMux) {
 	docs, _ := store.(catalogapi.Store)
 	handler := catalogapi.New(catalogapi.Deps{
 		Store:           docs,
@@ -29,9 +29,32 @@ func PortalRegistrar(p *platform.Platform, store catalog.Store, resolver portal.
 		Connections:     func() []catalogapi.Connection { return Connections(p.ToolkitRegistry()) },
 		PersonaResolver: resolver,
 		IsAdmin:         isAdmin,
-		Audit:           auditLogger,
+		Audit:           auditLogger(p),
+		Curation:        catalogcuration.New(p.DB()),
+		Steps:           steps,
+		IsPerson:        isPerson(p.UserStore()),
 	})
 	return handler.Register
+}
+
+// auditLogger is the audit log, nil without one.
+func auditLogger(p *platform.Platform) audit.Logger {
+	var out audit.Logger
+	if p != nil && p.Audit().Store() != nil {
+		out = p.Audit().Store()
+	}
+	return out
+}
+
+// isPerson looks an address up among the people here, nil without a directory.
+func isPerson(users user.Store) func(context.Context, string) bool {
+	if users == nil {
+		return nil
+	}
+	return func(ctx context.Context, email string) bool {
+		_, err := users.Get(ctx, email)
+		return err == nil
+	}
 }
 
 // catalogKinds are the connection kinds the catalog scan reads datasets from.

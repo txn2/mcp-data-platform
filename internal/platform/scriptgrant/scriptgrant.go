@@ -30,11 +30,10 @@ const (
 	KindPersona = "persona"
 	KindRole    = "role"
 	KindAPIKey  = "api_key"
+	// KindDeletedKey names an API key that was deleted. It admits nobody and
+	// cannot be granted; it is listed so that the owner can take it out (#3421).
+	KindDeletedKey = "deleted_key"
 )
-
-// apiKeyUserPrefix is how an API key's caller is identified (pkg/auth): the
-// key's name after it is what an api_key grant names.
-const apiKeyUserPrefix = "apikey:"
 
 // maxPrincipalLen bounds a principal name.
 const maxPrincipalLen = 200
@@ -63,10 +62,18 @@ func (g Grant) Validate() error {
 
 // Caller is who is asking, in the terms a grant names.
 type Caller struct {
-	UserID  string
+	UserID string
+	// KeyID is the id of the stored API key the caller signed in with, empty
+	// for a key of the configuration file.
+	KeyID   string
 	Persona string
 	Roles   []string
 }
+
+// apiKeyUserPrefix is how the caller of an API key is identified (pkg/auth). A
+// key of the configuration file has its name after it, and a grant names that;
+// a stored key is known by its id.
+const apiKeyUserPrefix = "apikey:"
 
 // apiKeyName is the name of the API key the caller authenticated with, or ""
 // for a caller who did not use one.
@@ -82,8 +89,9 @@ func (c Caller) apiKeyName() string {
 type Store interface {
 	// List returns a script's grants, oldest first.
 	List(ctx context.Context, scriptID string) ([]Grant, error)
-	// Add records a grant; granting what is already granted changes nothing.
-	Add(ctx context.Context, g Grant) error
+	// Add records grants, all or none; granting what is already granted
+	// changes nothing.
+	Add(ctx context.Context, grants ...Grant) error
 	// Remove withdraws a grant, reporting whether there was one.
 	Remove(ctx context.Context, g Grant) (bool, error)
 	// Allows reports whether any grant on the script names the caller.

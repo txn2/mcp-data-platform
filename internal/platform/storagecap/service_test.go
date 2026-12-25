@@ -60,8 +60,8 @@ func expectReadings(mock sqlmock.Sqlmock, dbBytes int64) {
 	mock.ExpectQuery(`SELECT pg_database_size\(current_database\(\)\)`).
 		WillReturnRows(sqlmock.NewRows([]string{"size"}).AddRow(dbBytes))
 	mock.ExpectQuery(`FROM pg_class c JOIN pg_namespace`).
-		WillReturnRows(sqlmock.NewRows([]string{"relname", "index", "bytes", "rows"}).
-			AddRow("audit_logs", false, int64(600), int64(10)).AddRow("idx_x", true, int64(50), int64(0)))
+		WillReturnRows(sqlmock.NewRows([]string{"relname", "index", "table", "bytes", "rows"}).
+			AddRow("audit_logs", false, "audit_logs", int64(600), int64(10)).AddRow("idx_x", true, "scripts", int64(50), int64(0)))
 	mock.ExpectQuery(`FROM storage_usage ORDER BY bucket, purpose`).
 		WillReturnRows(sqlmock.NewRows([]string{"bucket", "purpose", "bytes", "objects", "listed_at"}).
 			AddRow("portal", "portal_assets", int64(70), int64(7), now).
@@ -78,6 +78,12 @@ func expectReadings(mock sqlmock.Sqlmock, dbBytes int64) {
 	mock.ExpectQuery(`SELECT store, min\(sampled_at\) FROM storage_samples GROUP BY store`).
 		WithArgs(now.Add(-DefaultHistoryDays*day + day)).
 		WillReturnRows(sqlmock.NewRows([]string{"store", "first"}).AddRow("database", now.Add(-10*day)))
+}
+
+// expectFound queues what the last listing found, which the page reads.
+func expectFound(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`FROM storage_findings`).
+		WillReturnRows(sqlmock.NewRows([]string{"bucket", "purpose", "unused", "missing"}).AddRow("portal", "portal_assets", int64(37), int64(2)))
 }
 
 // recentQ is the check a pass makes for a sample another replica took.
@@ -165,6 +171,7 @@ func TestReportShape(t *testing.T) {
 	rig := newSvc(t, &fakeSettings{}, nil)
 	svc, mock := rig.svc, rig.mock
 	expectReadings(mock, 950)
+	expectFound(mock)
 	r, err := svc.Report(ctx)
 	require.NoError(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -176,6 +183,11 @@ func TestReportShape(t *testing.T) {
 	assert.True(t, r.Database.Tables[1].Index)
 	require.Len(t, r.Buckets, 2)
 	assert.Nil(t, r.Buckets[1].ListedAt)
+	assert.Equal(t, int64(37), *r.Buckets[0].Unused)
+	assert.Equal(t, int64(2), *r.Buckets[0].Missing)
+	assert.Nil(t, r.Buckets[1].Unused, "previews were not compared")
+	assert.Equal(t, "The record of events", r.Database.Tables[0].Holds)
+	assert.Equal(t, "Automations", r.Database.Tables[1].Holds, "an index is for what its table is for")
 	require.NotNil(t, r.LastScan)
 	assert.Equal(t, int64(8), r.LastScan.Objects)
 	assert.Nil(t, r.SeaweedFS, "no cluster is named")
@@ -203,6 +215,7 @@ func TestReportClusterFailureIsShownNotFatal(t *testing.T) {
 	svc, mock := rig.svc, rig.mock
 	svc.d.HTTP = &http.Client{Timeout: time.Second}
 	expectReadings(mock, 1)
+	expectFound(mock)
 	r, err := svc.Report(ctx)
 	require.NoError(t, err)
 	require.NotNil(t, r.SeaweedFS)
@@ -256,7 +269,7 @@ func expectStep(mock sqlmock.Sqlmock, j int) {
 	case 0:
 		mock.ExpectQuery(`pg_database_size`).WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow(int64(1)))
 	case 1:
-		mock.ExpectQuery(`FROM pg_class`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d"}))
+		mock.ExpectQuery(`FROM pg_class`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e"}))
 	case 2:
 		mock.ExpectQuery(`FROM storage_usage`).WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c", "d", "e"}))
 	case 3:
@@ -398,6 +411,7 @@ func TestABucketOnTheClusterGrowsIntoItsFreeSpace(t *testing.T) {
 	svc.d.OnSeaweedFS = func(_ context.Context, bucket string) bool { return bucket == "portal" }
 	svc.d.EnvBudgets = nil
 	expectReadings(mock, 1)
+	expectFound(mock)
 	r, err := svc.Report(context.Background())
 	require.NoError(t, err)
 	stores := map[string]StoreView{}

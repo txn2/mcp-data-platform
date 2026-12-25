@@ -224,7 +224,7 @@ func TestFormFiles(t *testing.T) {
 	assert.Equal(t, resource.BuildURI("mcp", resource.ScopePersona, "admin", folder, "logo.png"), files.FileURI(contactForm, f))
 	assert.True(t, strings.HasPrefix(folder, whimap.AttachmentsFolder(contactForm.Name)+"/"), "removed with the source")
 
-	_, id, err := files.PutFile(ctx, contactForm, f)
+	saved, err := files.PutFile(ctx, contactForm, f)
 	require.NoError(t, err)
 	require.Len(t, w.created, 1)
 	got := w.created[0]
@@ -234,11 +234,11 @@ func TestFormFiles(t *testing.T) {
 	assert.Equal(t, []string{"webhook", "form", "form-contact"}, got.Tags)
 	assert.Contains(t, got.Description, "the form contact")
 
-	require.NoError(t, files.DeleteFile(ctx, id))
+	require.NoError(t, files.DeleteFile(ctx, saved.ID))
 	assert.Empty(t, w.rows)
 
 	w.err["create"] = errBoom
-	_, _, err = files.PutFile(ctx, contactForm, f)
+	_, err = files.PutFile(ctx, contactForm, f)
 	require.ErrorIs(t, err, errBoom)
 }
 
@@ -254,7 +254,7 @@ func TestPutFile_HoldsTheUploadLimitInForce(t *testing.T) {
 	var tooLarge *resource.UploadLimitError
 	require.ErrorAs(t, err, &tooLarge)
 	assert.Contains(t, err.Error(), "Admin > Settings > Resources")
-	_, _, err = formFiles{r: h}.PutFile(ctx, contactForm, epcollect.File{EventID: "e", Field: "f", Name: "a.txt", Data: []byte("four")})
+	_, err = formFiles{r: h}.PutFile(ctx, contactForm, epcollect.File{EventID: "e", Field: "f", Name: "a.txt", Data: []byte("four")})
 	require.ErrorAs(t, err, &tooLarge)
 	assert.Empty(t, w.created)
 
@@ -262,4 +262,66 @@ func TestPutFile_HoldsTheUploadLimitInForce(t *testing.T) {
 	_, _, err = h.PutFile(ctx, inbox, mail)
 	require.NoError(t, err)
 	assert.Len(t, w.created, 1)
+}
+
+// strictIndex finds what the writer made, whose Create refuses an address that
+// is taken, as the resource store does.
+type strictIndex struct {
+	fakeByURI
+	held map[string]*resource.Resource
+}
+
+func (s strictIndex) GetByURI(_ context.Context, uri string) (*resource.Resource, error) {
+	if r := s.held[uri]; r != nil {
+		return r, nil
+	}
+	return nil, sql.ErrNoRows
+}
+
+type strictWriter struct {
+	*fakeWriter
+	held map[string]*resource.Resource
+}
+
+func (s strictWriter) Create(ctx context.Context, in resource.NewResource, c resource.Claims) (*resource.Resource, error) {
+	uri := resource.BuildURI("mcp", in.Scope, in.ScopeID, in.Path, in.Filename)
+	if s.held[uri] != nil {
+		return nil, fmt.Errorf("the address %s is taken", uri)
+	}
+	res, err := s.fakeWriter.Create(ctx, in, c)
+	if err == nil {
+		res.ID, res.URI = in.Filename, uri
+		s.held[uri], s.rows[res.ID] = res, res
+	}
+	return res, err
+}
+
+// TestFormFile_SentAgainIsFoundThere (#3584): the files of answers sent again
+// are at the same address, where a try that a server's stop ended left them.
+func TestFormFile_SentAgainIsFoundThere(t *testing.T) {
+	h, w := newWindowResources(fakeByURI{})
+	held := map[string]*resource.Resource{}
+	h.uriScheme, h.byURI, h.w = "mcp", strictIndex{held: held}, strictWriter{w, held}
+	h.content = func(context.Context, *resource.Resource) ([]byte, error) { return []byte("photo"), nil }
+	files := formFiles{h}
+	form := whsource.Source{Name: "form-claims", Config: whsource.Config{Persona: "analyst"}}
+	file := epcollect.File{EventID: "ev1", Field: "photo", Name: "a.png", ContentType: "image/png", Data: []byte("photo"), At: time.Unix(1_800_000_000, 0)}
+
+	first, err := files.PutFile(ctx, form, file)
+	require.NoError(t, err)
+	assert.Equal(t, files.FileURI(form, file), first.URI)
+	assert.True(t, first.Created)
+	held[first.URI].SizeBytes = int64(len(file.Data))
+	again, err := files.PutFile(ctx, form, file)
+	require.NoError(t, err, "the address is taken by the first try")
+	assert.Equal(t, epcollect.SavedFile{URI: first.URI, ID: first.ID}, again, "it is found, not made")
+	assert.Len(t, w.created, 1)
+	assert.Empty(t, w.revised, "the same bytes write nothing")
+
+	file.Data = []byte("cut off")
+	again, err = files.PutFile(ctx, form, file)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
+	assert.False(t, again.Created, "the resource was there")
+	assert.Len(t, w.revised, 1, "a file that is not the one sent is replaced")
 }

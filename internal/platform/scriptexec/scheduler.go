@@ -202,7 +202,7 @@ func (s *scheduler) pass(ctx context.Context) error {
 // unique index answers "already materialized" and the pass moves on. The
 // reverse order would lose the fire outright.
 func (s *scheduler) materialize(ctx context.Context, sched *script.Schedule, now time.Time) {
-	cronSpec, err := script.ParseCron(sched.CronSpec, sched.Timezone)
+	cronSpec, err := sched.Cron()
 	if err != nil {
 		s.refuseCadence(ctx, sched, err)
 		return

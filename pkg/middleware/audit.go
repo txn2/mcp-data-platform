@@ -72,6 +72,11 @@ type AuditEvent struct {
 	// keep_call_arguments is off (#3183): Parameters says what was called and
 	// not what was sent.
 	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty"`
+	// KeyName is the name of the API key the caller used, "" for any other
+	// sign-in (#3486), and Secrets the names of the stored secrets the call
+	// sent, never a value (#3489).
+	KeyName string   `json:"api_key,omitempty"`
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 // NoopAuditLogger discards all audit events.

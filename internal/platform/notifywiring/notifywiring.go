@@ -72,8 +72,8 @@ type Deps struct {
 	// connections are found in, for listing a bot's channels (#2241). nil
 	// lists none.
 	Toolkits *registry.Registry
-	// DigestHourUTC is the hour a daily channel's bulletin is scheduled for.
-	DigestHourUTC int
+	// Daily is when a daily channel's bulletin is scheduled for.
+	Daily notification.DailyAt
 	// Users is the user directory a message to people names them from, and
 	// People who each one is when they sign in (#3044). A nil Users refuses
 	// every message to people.
@@ -104,7 +104,7 @@ func Wire(deps Deps) {
 		Enqueuer: notification.NewEnqueuer(
 			notifyprefs.NewPostgresStore(deps.DB),
 			notifyqueue.NewPostgresStore(deps.DB),
-			deps.DigestHourUTC),
+			deps.Daily),
 		Scope:          connscope.New(connscope.Deps{Registry: deps.Personas}),
 		Assets:         assetReaderOf(deps),
 		Outputs:        notifylayer.NewScriptOutputs(deps.DB),

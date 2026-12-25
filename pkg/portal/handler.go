@@ -26,11 +26,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetshare"
 	"github.com/txn2/mcp-data-platform/internal/portal/contenturl"
+	"github.com/txn2/mcp-data-platform/internal/portal/embedhosts"
 	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/producerapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachapi"
 	"github.com/txn2/mcp-data-platform/internal/portal/sharelink"
+	"github.com/txn2/mcp-data-platform/internal/portal/shareview"
 	"github.com/txn2/mcp-data-platform/internal/portal/viewerlimit"
 	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
@@ -52,6 +54,7 @@ import (
 // Common error messages, path value keys, and query parameter names.
 const (
 	errAuthRequired        = "authentication required"
+	errOwnAddressRequired  = "a user identity with an email address is required to read your own records"
 	errSearchScopeRequired = "a user identity (email) is required to scope search results"
 	errAssetNotFound       = "asset not found"
 	errAssetDeleted        = "asset has been deleted"
@@ -279,24 +282,11 @@ type Deps struct {
 	MentionResolver MentionResolver
 	// AuditLogger records a feedback message edited or deleted (#2514).
 	AuditLogger middleware.AuditLogger
+	// FeedbackUndo brings back a deleted thread or message (#3307).
+	FeedbackUndo feedbackapi.Undo
 	// Authenticator resolves a logged-in user from a public (unauthenticated)
-	// request so the public viewer can auto-promote a signed-in viewer to a
-	// derived share. Optional; nil disables auto-promote.
+	// request, for the shared links. Optional; nil reads everyone as anonymous.
 	Authenticator *Authenticator
-	// Platform brand (far right of public viewer header)
-	BrandName string // display name (default: "MCP Data Platform")
-	// BrandLogoHTML is the header logo as markup: an <img> element sourced at
-	// the configured logo URL, or an inline <svg> an MCP App config named.
-	// Empty renders the bundled default icon.
-	BrandLogoHTML string
-	BrandURL      string // link URL (e.g., "https://plexara.io"); empty = no link
-
-	// Implementor brand (far left of public viewer header, optional)
-	ImplementorName string // display name (e.g., "ACME Corp"); empty = hidden
-	// ImplementorLogoHTML is the logo as markup, on the same terms as
-	// BrandLogoHTML; empty = hidden.
-	ImplementorLogoHTML string
-	ImplementorURL      string // link URL; empty = no link
 
 	// Notifier receives share and thread trigger events (issue #631). nil
 	// disables email notifications; implementations log their own failures
@@ -508,6 +498,7 @@ func (h *Handler) feedbackConfig() feedbackapi.Config {
 		ExternalAddress: h.deps.ExternalAddress,
 		GeneralPeople:   h.deps.GeneralFeedbackPeople,
 		Audit:           h.deps.AuditLogger,
+		Undo:            h.deps.FeedbackUndo,
 	}
 	if h.deps.PersonaResolver != nil {
 		cfg.PersonaName = func(roles []string) string {
@@ -707,62 +698,78 @@ func (h *Handler) registerRoutes() {
 	}
 
 	// Public routes: rate limited, then gated on the share's access mode.
-	// publicChain is the only way a handler reaches this mux, so no route can
-	// serve a token the gate would refuse (#999).
+	// shareview.Pages.Register gates every one of its routes (#999).
 	// A signed content URL carries its own authority and expiry (#1848): it is
 	// rate limited like share content and takes no session.
 	if h.contentURLsReady() {
 		h.mux.HandleFunc("GET /api/v1/portal/assets/{id}/content-url", h.mintContentURL)
 		h.publicMux.Handle("GET /api/v1/portal/content/{token}", h.contentLimiter.Middleware(http.HandlerFunc(h.serveSignedContent)))
 	}
-	h.publicMux.Handle("GET /portal/view/{token}", h.publicChain(h.publicView))
-	h.publicMux.Handle("GET /portal/view/{token}/content", h.contentChain(h.publicAssetContent))
-	h.publicMux.Handle("GET /portal/view/{token}/thumbnail", h.publicChain(h.publicAssetThumbnail))
-	h.publicMux.Handle("GET /portal/view/{token}/collection-thumbnail", h.publicChain(h.publicCollectionThumbnail))
-	h.publicMux.Handle("GET /portal/view/{token}/items/{assetId}/content",
-		h.contentChain(h.publicCollectionItemContent))
-	h.publicMux.Handle("GET /portal/view/{token}/items/{assetId}/thumbnail", h.publicChain(h.publicCollectionItemThumbnail))
-	h.publicMux.Handle("GET /portal/view/{token}/items/{assetId}/view", h.publicChain(h.publicCollectionItemView))
+	h.sharePages().Register(h.publicMux, h.rateLimiter.Middleware, h.contentLimiter.Middleware)
 
 	// Asset resource references (#1474): rate limited, and outside every gate,
 	// because the token in the path is the authorization.
 	h.registerRefRoutes()
+}
 
-	// Guest link routes (#1001): rate limited but outside the access gate,
-	// since their whole audience is callers the gate refuses.
-	if h.deps.ShareGuest != nil {
-		h.publicMux.Handle("POST /portal/view/{token}/request-link",
-			h.rateLimiter.Middleware(http.HandlerFunc(h.deps.ShareGuest.HandleRequestLink)))
-		h.publicMux.Handle("GET /portal/view/{token}/guest",
-			h.rateLimiter.Middleware(http.HandlerFunc(h.deps.ShareGuest.HandleClaim)))
-		h.publicMux.Handle("POST /portal/view/{token}/resubscribe",
-			h.rateLimiter.Middleware(http.HandlerFunc(h.deps.ShareGuest.HandleResubscribe)))
+// sharePages serves the shared links.
+func (h *Handler) sharePages() *shareview.Pages {
+	return shareview.New(shareview.Deps{
+		Assets: h.deps.AssetStore, Versions: h.deps.VersionStore, Collections: h.deps.CollectionStore, Shares: h.deps.ShareStore,
+		Objects: h.deps.S3Client, Bucket: h.deps.S3Bucket, Viewer: h.signedIn, FormToken: h.formToken, Persona: h.personaName, Admits: h.deps.PortalAppAdmits,
+		Guest: h.deps.ShareGuest, Refs: h.serveRefs, EmbedHosts: h.embedHosts, BaseURL: h.deps.PublicBaseURL,
+	})
+}
+
+// signedIn is who is signed in on a request to a page that needs no sign-in,
+// nil for nobody.
+func (h *Handler) signedIn(r *http.Request) *User {
+	if h.deps.Authenticator == nil {
+		return nil
 	}
+	user, err := h.deps.Authenticator.Authenticate(r)
+	if err != nil {
+		return nil
+	}
+	return user
 }
 
-// publicChain wraps a share-viewer handler in the rate limiter and the share
-// access gate, rate limiting outermost so a flood is shed before it costs a
-// share lookup.
-func (h *Handler) publicChain(fn http.HandlerFunc) http.Handler {
-	return h.rateLimiter.Middleware(h.publicShareGate(fn))
+// formToken is what a form on such a page carries for someone signed in by
+// cookie (shareguest.Person.FormToken).
+func (h *Handler) formToken(userID string) string {
+	if h.deps.Authenticator == nil {
+		return ""
+	}
+	return h.deps.Authenticator.IssueCSRF(userID)
 }
 
-// contentChain is publicChain for the routes that serve a file's bytes, on the
-// budget one page view of a range-reading viewer needs.
-func (h *Handler) contentChain(fn http.HandlerFunc) http.Handler {
-	return h.contentLimiter.Middleware(h.publicShareGate(fn))
+// embedHosts is the embed hosts list in force (#2069).
+func (h *Handler) embedHosts(r *http.Request) []string {
+	return embedhosts.From(r.Context(), h.deps.EmbedHosts)
+}
+
+// serveVersionRange answers one recorded version's binary content by range,
+// and reports whether it did.
+func (h *Handler) serveVersionRange(w http.ResponseWriter, r *http.Request, name string, v *AssetVersion) bool {
+	opts := blobserve.Options{Name: name, ContentType: v.ContentType, ModTime: v.CreatedAt}
+	return shareview.ServeRanged(w, r, opts, blobserve.Object{Store: h.deps.S3Client, Bucket: v.S3Bucket, Key: v.S3Key})
 }
 
 // --- Me handler ---
 
 // meResponse is returned by GET /api/v1/portal/me.
 type meResponse struct {
-	UserID  string   `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
-	Email   string   `json:"email,omitempty" example:"analyst@example.com"`
-	Roles   []string `json:"roles" example:"analyst,data_engineer"`
-	IsAdmin bool     `json:"is_admin" example:"false"`
-	Persona string   `json:"persona,omitempty" example:"analyst"`
-	Tools   []string `json:"tools,omitempty" example:"trino_query,search"`
+	UserID string `json:"user_id" example:"550e8400-e29b-41d4-a716-446655440000"`
+	Email  string `json:"email,omitempty" example:"analyst@example.com"`
+	// UnverifiedEmail is the address the identity provider stated and has not
+	// verified, left out otherwise. Nothing that belongs to that address, or is
+	// shared with it, is open to the caller until it is verified, and email is
+	// one the platform made for them.
+	UnverifiedEmail string   `json:"unverified_email,omitempty" example:"analyst@example.com"`
+	Roles           []string `json:"roles" example:"analyst,data_engineer"`
+	IsAdmin         bool     `json:"is_admin" example:"false"`
+	Persona         string   `json:"persona,omitempty" example:"analyst"`
+	Tools           []string `json:"tools,omitempty" example:"trino_query,search"`
 	// CSRFToken is set only for cookie sessions; the SPA echoes it in the
 	// X-CSRF-Token header on mutations. API-key clients are exempt.
 	CSRFToken string `json:"csrf_token,omitempty"`
@@ -817,10 +824,13 @@ func (h *Handler) getMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := meResponse{
-		UserID:         user.UserID,
-		Email:          user.Email,
-		Roles:          user.Roles,
-		IsAdmin:        h.access.IsAdmin(user),
+		UserID:  user.UserID,
+		Email:   user.Email,
+		Roles:   user.Roles,
+		IsAdmin: h.access.IsAdmin(user),
+
+		UnverifiedEmail: user.UnverifiedEmail,
+
 		MaxUploadBytes: h.maxUploadBytes(r.Context()),
 		Portal:         h.access.Portal(user),
 		Sharing:        h.sharingAllowed(user),
@@ -1089,8 +1099,9 @@ func (h *Handler) getAssetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A byte range of binary content is read by range: see serveAssetRange.
-	if h.serveRangeOf(w, r, asset) {
+	// Binary content is read by range (#1833, #2395).
+	opts := blobserve.Options{Name: asset.Name, ContentType: asset.ContentType, ModTime: asset.UpdatedAt}
+	if shareview.ServeRanged(w, r, opts, blobserve.Object{Store: h.deps.S3Client, Bucket: asset.S3Bucket, Key: asset.S3Key}) {
 		return
 	}
 
@@ -1122,7 +1133,7 @@ func (h *Handler) getAssetContent(w http.ResponseWriter, r *http.Request) {
 // @Accept       octet-stream
 // @Produce      json
 // @Param        id                path    string  true   "Asset ID"
-// @Param        X-Change-Summary  header  string  false  "Change summary for the new version"
+// @Param        X-Change-Summary  header  string  false  "What changed, at most 500 characters; for letters beyond Latin-1, UTF-8” and the text percent-encoded"
 // @Param        body              body    []byte  true   "Raw file content"
 // @Success      200  {object}  statusResponse
 // @Failure      400  {object}  problemDetail
@@ -1484,7 +1495,7 @@ type updateAssetRequest struct {
 // @Produce      json
 // @Param        id    path  string              true  "Asset ID"
 // @Param        body  body  updateAssetRequest  true  "Fields to update"
-// @Success      200  {object}  statusResponse
+// @Success      200  {object}  savedAsset
 // @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail
@@ -1552,7 +1563,31 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, statusResponse{Status: statusUpdated})
+	h.writeSavedAsset(w, r, id)
+}
+
+// savedAsset answers a change of what an asset is called: what is stored now,
+// and the version the next change is based on (#3365).
+type savedAsset struct {
+	Status      string    `json:"status" example:"updated"`
+	Name        string    `json:"name" example:"Weekly sales by store"`
+	Description string    `json:"description"`
+	Tags        []string  `json:"tags"`
+	MaxVersions *int      `json:"max_versions"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// writeSavedAsset reads a changed asset back. The change is stored by then, so
+// a failed read answers it without what is stored.
+func (h *Handler) writeSavedAsset(w http.ResponseWriter, r *http.Request, id string) {
+	asset, err := h.deps.AssetStore.Get(r.Context(), id)
+	if err != nil || asset == nil {
+		writeJSON(w, http.StatusOK, statusResponse{Status: statusUpdated})
+		return
+	}
+	writeJSON(w, http.StatusOK, savedAsset{
+		Status: statusUpdated, Name: asset.Name, Description: asset.Description, Tags: asset.Tags, MaxVersions: asset.MaxVersions, UpdatedAt: asset.UpdatedAt,
+	})
 }
 
 // deleteAsset handles DELETE /api/v1/portal/assets/{id}.
@@ -2394,6 +2429,21 @@ func parseTimeParam(q url.Values, key string) *time.Time {
 
 // --- Knowledge handlers ---
 
+// ownAddress is the address that the caller's own records are kept under, or
+// answers why there is none: without it a list would be everybody's.
+func ownAddress(w http.ResponseWriter, r *http.Request) (string, bool) {
+	user := GetUser(r.Context())
+	switch {
+	case user == nil:
+		writeError(w, http.StatusUnauthorized, errAuthRequired)
+	case user.Email == "":
+		writeError(w, http.StatusForbidden, errOwnAddressRequired)
+	default:
+		return user.Email, true
+	}
+	return "", false
+}
+
 // listMyInsights handles GET /api/v1/portal/knowledge/insights.
 //
 // @Summary      List my insights
@@ -2406,14 +2456,14 @@ func parseTimeParam(q url.Values, key string) *time.Time {
 // @Param        offset    query  integer  false  "Offset for pagination (default: 0)"
 // @Success      200  {object}  paginatedResponse
 // @Failure      401  {object}  problemDetail
+// @Failure      403  {object}  problemDetail
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/knowledge/insights [get]
 func (h *Handler) listMyInsights(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
+	email, ok := ownAddress(w, r)
+	if !ok {
 		return
 	}
 
@@ -2421,7 +2471,7 @@ func (h *Handler) listMyInsights(w http.ResponseWriter, r *http.Request) {
 	filter := knowledge.InsightFilter{
 		// Insights are owned by email (see capture_insight and the 000031
 		// migration), matching how memories are scoped below.
-		CapturedBy: user.Email,
+		CapturedBy: email,
 		Status:     q.Get("status"),
 		Category:   q.Get("category"),
 		Limit:      intParam(r, paramLimit, knowledge.DefaultLimit),
@@ -2451,20 +2501,20 @@ func (h *Handler) listMyInsights(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Success      200  {object}  knowledge.InsightStats
 // @Failure      401  {object}  problemDetail
+// @Failure      403  {object}  problemDetail
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/knowledge/insights/stats [get]
 func (h *Handler) getMyInsightStats(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
+	email, ok := ownAddress(w, r)
+	if !ok {
 		return
 	}
 
 	stats, err := h.deps.InsightStore.Stats(r.Context(), knowledge.InsightFilter{
 		// Owned by email, consistent with listMyInsights and capture_insight.
-		CapturedBy: user.Email,
+		CapturedBy: email,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to query insight stats")
@@ -2498,20 +2548,20 @@ type memoryStatsResponse struct {
 // @Param        offset     query  integer  false  "Offset for pagination (default: 0)"
 // @Success      200  {object}  paginatedResponse
 // @Failure      401  {object}  problemDetail
+// @Failure      403  {object}  problemDetail
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/memory/records [get]
 func (h *Handler) listMyMemories(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
+	email, ok := ownAddress(w, r)
+	if !ok {
 		return
 	}
 
 	q := r.URL.Query()
 	filter := memory.Filter{
-		CreatedBy: user.Email,
+		CreatedBy: email,
 		Dimension: q.Get("dimension"),
 		SinkClass: q.Get("sink_class"),
 		Category:  q.Get("category"),
@@ -2544,20 +2594,20 @@ func (h *Handler) listMyMemories(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Success      200  {object}  memoryStatsResponse
 // @Failure      401  {object}  problemDetail
+// @Failure      403  {object}  problemDetail
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/memory/records/stats [get]
 func (h *Handler) getMyMemoryStats(w http.ResponseWriter, r *http.Request) {
-	user := GetUser(r.Context())
-	if user == nil {
-		writeError(w, http.StatusUnauthorized, errAuthRequired)
+	email, ok := ownAddress(w, r)
+	if !ok {
 		return
 	}
 
 	// Fetch all records for the user across all pages to build accurate stats.
 	filter := memory.Filter{
-		CreatedBy: user.Email,
+		CreatedBy: email,
 		Limit:     memory.MaxLimit,
 	}
 
@@ -2813,17 +2863,9 @@ func sortParams(r *http.Request) (sortBy, sortDir string) {
 	return q.Get(paramSort), strings.ToUpper(q.Get(paramDir))
 }
 
-// changeSummaryFromHeader reads the X-Change-Summary header from the request.
-// If the header is empty or whitespace-only, it returns the provided fallback.
-// The result is truncated to MaxChangeSummaryLength characters.
+// changeSummaryFromHeader is what the request says about its change.
 func changeSummaryFromHeader(r *http.Request, fallback string) string {
-	if s := strings.TrimSpace(r.Header.Get("X-Change-Summary")); s != "" {
-		if len(s) > MaxChangeSummaryLength {
-			return s[:MaxChangeSummaryLength]
-		}
-		return s
-	}
-	return fallback
+	return portaldomain.ChangeSummaryOf(r.Header.Get("X-Change-Summary"), fallback)
 }
 
 // GenerateShareToken generates a cryptographically random hex token for share
@@ -2874,11 +2916,14 @@ func (h *Handler) canEditAsset(w http.ResponseWriter, r *http.Request, assetID s
 // copyAsset handles POST /api/v1/portal/assets/{id}/copy.
 //
 // @Summary      Copy asset
-// @Description  Creates an independent copy of a shared asset in the current user's My Assets.
+// @Description  Creates an independent copy of a shared asset in the current user's My Assets. The body is optional and names the copy; without one it has the name of the asset and "(copy)".
 // @Tags         Assets
+// @Accept       json
 // @Produce      json
-// @Param        id  path  string  true  "Asset ID to copy"
+// @Param        id    path  string       true   "Asset ID to copy"
+// @Param        body  body  copyRequest  false  "What the copy is called"
 // @Success      201  {object}  Asset
+// @Failure      400  {object}  problemDetail
 // @Failure      401  {object}  problemDetail
 // @Failure      403  {object}  problemDetail
 // @Failure      404  {object}  problemDetail
@@ -2927,7 +2972,11 @@ func (h *Handler) copyAsset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read source content")
 		return
 	}
-	newAsset, copyErr := h.performAssetCopy(r.Context(), asset, user)
+	name, ok := copyName(w, r, asset.Name)
+	if !ok {
+		return
+	}
+	newAsset, copyErr := h.performAssetCopy(r.Context(), asset, user, name)
 	if copyErr != nil {
 		writeError(w, copyErr.code, copyErr.msg)
 		return
@@ -2942,7 +2991,37 @@ func (h *Handler) copyAsset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, newAsset)
 }
 
-func (h *Handler) performAssetCopy(ctx context.Context, asset *Asset, user *User) (*Asset, *httpError) {
+// copyRequest is the body of a copy, which may be left out.
+type copyRequest struct {
+	// Name is what the copy is called; without one, the name and "(copy)".
+	Name string `json:"name,omitempty" example:"Weekly sales, my notes"`
+}
+
+// copyName is the name the request gives the copy of an asset called of. It
+// writes the refusal of one that cannot be used.
+func copyName(w http.ResponseWriter, r *http.Request, of string) (string, bool) {
+	const mark = " (copy)"
+	var req copyRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCopyBody)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return "", false
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		letters := []rune(of)
+		return string(letters[:min(len(letters), portaldomain.MaxNameLength-len(mark))]) + mark, true
+	}
+	if err := ValidateAssetName(name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return "", false
+	}
+	return name, true
+}
+
+// maxCopyBody bounds the body of a copy.
+const maxCopyBody = 16 << 10
+
+func (h *Handler) performAssetCopy(ctx context.Context, asset *Asset, user *User, name string) (*Asset, *httpError) {
 	data, contentType, err := h.deps.S3Client.GetObject(ctx, asset.S3Bucket, asset.S3Key)
 	if err != nil {
 		return nil, &httpError{http.StatusInternalServerError, "failed to read source content"}
@@ -2959,7 +3038,7 @@ func (h *Handler) performAssetCopy(ctx context.Context, asset *Asset, user *User
 		ID:          newID,
 		OwnerID:     user.UserID,
 		OwnerEmail:  user.Email,
-		Name:        asset.Name + " (copy)",
+		Name:        name,
 		Description: asset.Description,
 		ContentType: asset.ContentType,
 		S3Bucket:    h.deps.S3Bucket,
@@ -2995,10 +3074,10 @@ func (h *Handler) performAssetCopy(ctx context.Context, asset *Asset, user *User
 
 // createAssetRequest is the request body for creating an asset from inline content.
 type createAssetRequest struct {
-	Name        string   `json:"name" example:"My Prompt"`
+	Name        string   `json:"name" example:"My Prompt" validate:"required"`
 	Description string   `json:"description,omitempty" example:"Saved from prompt library"`
-	ContentType string   `json:"content_type" example:"text/markdown"`
-	Content     string   `json:"content" example:"# Prompt content"`
+	ContentType string   `json:"content_type" example:"text/markdown" validate:"required"`
+	Content     string   `json:"content" example:"# Prompt content" validate:"required"`
 	Tags        []string `json:"tags,omitempty"`
 }
 

@@ -38,24 +38,33 @@ func (r Result) Tells(share portaldomain.Share) bool {
 	return r.Outcome == Created || r.Outcome == Changed && share.Permission == portaldomain.PermissionEditor
 }
 
-// Grant stores an item's share, or, for a person or persona already holding
+// Grant stores an item's share, or, for a person or persona already given
 // one, changes the permission of what they hold (#2947): there is one share a
 // recipient, and a lowered permission takes effect. share becomes the one that
 // stands. stated says the permission was asked for rather than defaulted,
-// which is what lowers one.
+// which is what lowers one. A share somebody got by signing in on a link ends
+// with that link, so it is not one they were given: it is lowered with the
+// rest, and never stands for the one made here.
 func Grant(ctx context.Context, shares Grants, share *portaldomain.Share, stated bool) (Result, error) {
-	held, err := heldBy(ctx, shares, *share)
+	all, err := heldBy(ctx, shares, *share)
 	if err != nil {
 		return Result{}, err
 	}
+	want := share.Permission
+	if !stated && len(all) > 0 {
+		want = highest(all)
+	}
+	held, ofLinks := given(all)
+	if want == portaldomain.PermissionViewer {
+		if err := setAll(ctx, shares, ofLinks, want); err != nil {
+			return Result{}, err
+		}
+	}
 	if len(held) == 0 {
+		share.Permission = want
 		return Result{Outcome: Created}, insert(ctx, shares, share)
 	}
-	out := Result{Outcome: Unchanged, Was: highest(held)}
-	want := share.Permission
-	if !stated {
-		want = out.Was
-	}
+	out := Result{Outcome: Unchanged, Was: highest(all)}
 	if err := setAll(ctx, shares, held, want); err != nil {
 		return Result{}, err
 	}
@@ -75,18 +84,52 @@ func Grant(ctx context.Context, shares Grants, share *portaldomain.Share, stated
 	return Result{Outcome: Created}, insert(ctx, shares, share)
 }
 
+// given parts the shares a recipient was given from those they got by signing
+// in on a link.
+func given(all []portaldomain.Share) (byName, ofLinks []portaldomain.Share) {
+	for _, s := range all {
+		if s.Origin == portaldomain.OriginPublicLinkLogin {
+			ofLinks = append(ofLinks, s)
+		} else {
+			byName = append(byName, s)
+		}
+	}
+	return byName, ofLinks
+}
+
 // SetPermission changes a share's permission, and that of every other live
-// share its recipient holds of the same item.
-func SetPermission(ctx context.Context, shares Grants, share portaldomain.Share, perm portaldomain.SharePermission) error {
-	held, err := heldBy(ctx, shares, share)
+// share its recipient was given of the same item. One they got by signing in on
+// a link is lowered with them and never raised, as in Grant: the page shows one
+// permission a person, and taking the named share away ends what it gave.
+// Choosing it for somebody who came by a link gives them a share of their own,
+// which share then is.
+func SetPermission(ctx context.Context, shares Grants, share *portaldomain.Share, perm portaldomain.SharePermission) error {
+	if share.Origin == portaldomain.OriginPublicLinkLogin && share.SharedWithEmail != "" {
+		own, err := portaldomain.BuildShare(portaldomain.ShareTarget{AssetID: share.AssetID, CollectionID: share.CollectionID, PromptID: share.PromptID},
+			share.CreatedBy, portaldomain.ShareSpec{RecipientEmail: share.SharedWithEmail, Permission: string(perm)})
+		if err != nil {
+			return fmt.Errorf("changing a share: %w", err)
+		}
+		if _, err := Grant(ctx, shares, &own, true); err != nil {
+			return err
+		}
+		*share = own
+		return nil
+	}
+	held, err := heldBy(ctx, shares, *share)
 	if err != nil {
 		return err
 	}
-	for _, h := range append(held, share) {
+	change, ofLinks := given(held)
+	if perm == portaldomain.PermissionViewer {
+		change = append(change, ofLinks...)
+	}
+	for _, h := range append(change, *share) {
 		if err := shares.SetPermission(ctx, h.ID, perm); err != nil {
 			return fmt.Errorf("changing a share: %w", err)
 		}
 	}
+	share.Permission = perm
 	return nil
 }
 

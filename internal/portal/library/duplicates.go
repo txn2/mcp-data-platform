@@ -20,6 +20,7 @@ import (
 // closeness save_asset's similar_assets reports, in one implementation
 // (internal/portal/assetsimilar).
 type Grouper interface {
+	Looked(ctx context.Context, q assetsimilar.GroupsQuery) (assets, compared int, err error)
 	Groups(ctx context.Context, q assetsimilar.GroupsQuery) ([]assetsimilar.Group, error)
 }
 
@@ -32,6 +33,7 @@ type DuplicateMember struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 	Status     string    `json:"status,omitempty" example:"published"`
 	Opens      int64     `json:"opens" example:"41"`
+	Verified   bool      `json:"verified,omitempty"`
 }
 
 // DuplicateGroup is a set of one owner's assets whose content is nearly the
@@ -47,48 +49,109 @@ type DuplicateGroup struct {
 // Duplicates lists the groups of near-identical assets in scope that the
 // person has not dismissed, the most alike first, members newest first.
 func (s *Store) Duplicates(ctx context.Context, userID string, scope Scope) ([]DuplicateGroup, error) {
-	if s.groups == nil {
-		return []DuplicateGroup{}, nil
+	shown, _, err := s.grouped(ctx, userID, scope)
+	return shown, err
+}
+
+func (scope Scope) groups() assetsimilar.GroupsQuery {
+	if scope.Everyone {
+		return assetsimilar.GroupsQuery{}
 	}
-	q := assetsimilar.GroupsQuery{}
-	if !scope.Everyone {
-		owner := scope.Owner
-		q.Owner = &owner
-	}
-	found, err := s.groups.Groups(ctx, q)
+	owner := scope.Owner
+	return assetsimilar.GroupsQuery{Owner: &owner}
+}
+
+// Copies is a page of duplicate groups and what was compared for them (#3356).
+type Copies struct {
+	Groups []DuplicateGroup `json:"groups"`
+	// Total is how many groups there are, and Members how many assets they
+	// hold.
+	Total   int `json:"total" example:"5"`
+	Members int `json:"members" example:"13"`
+	// Dismissed is how many groups the caller marked as not duplicates.
+	Dismissed int `json:"dismissed" example:"1"`
+	// Assets is how many assets there are, and Compared how many of them were
+	// compared: the newest 2,000 that are indexed.
+	Assets   int `json:"assets" example:"2400"`
+	Compared int `json:"compared" example:"2000"`
+	Page     int `json:"page" example:"1"`
+	PerPage  int `json:"per_page" example:"20"`
+}
+
+// CopiesPage is which page of the groups is asked for: of those the person
+// marked as not duplicates when Dismissed.
+type CopiesPage struct {
+	Dismissed     bool
+	Page, PerPage int
+}
+
+// Copies is a page of the groups in scope.
+func (s *Store) Copies(ctx context.Context, userID string, scope Scope, p CopiesPage) (*Copies, error) {
+	shown, off, err := s.grouped(ctx, userID, scope)
 	if err != nil {
-		return nil, fmt.Errorf("finding possible duplicates: %w", err)
+		return nil, err
+	}
+	out := &Copies{Dismissed: len(off), Page: p.Page, PerPage: p.PerPage}
+	if s.groups != nil {
+		if out.Assets, out.Compared, err = s.groups.Looked(ctx, scope.groups()); err != nil {
+			return nil, fmt.Errorf("counting what was compared: %w", err)
+		}
+	}
+	if p.Dismissed {
+		shown = off
+	}
+	out.Total = len(shown)
+	for _, g := range shown {
+		out.Members += len(g.Members)
+	}
+	from := min((p.Page-1)*p.PerPage, len(shown))
+	out.Groups = shown[from:min(from+p.PerPage, len(shown))]
+	return out, nil
+}
+
+// grouped is the groups in scope, and those of them the person dismissed.
+func (s *Store) grouped(ctx context.Context, userID string, scope Scope) (shown, off []DuplicateGroup, err error) {
+	shown, off = []DuplicateGroup{}, []DuplicateGroup{}
+	if s.groups == nil {
+		return shown, off, nil
+	}
+	found, err := s.groups.Groups(ctx, scope.groups())
+	if err != nil {
+		return nil, nil, fmt.Errorf("finding possible duplicates: %w", err)
 	}
 	if len(found) == 0 {
-		return []DuplicateGroup{}, nil
+		return shown, off, nil
 	}
 	extra, err := s.memberCounts(ctx, found)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	groups := assemble(found, extra)
 	dismissed, err := s.dismissed(ctx, userID, groups)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]DuplicateGroup, 0, len(groups))
 	for _, g := range groups {
-		if !dismissed[g.Digest] {
-			out = append(out, g)
+		if dismissed[g.Digest] {
+			off = append(off, g)
+		} else {
+			shown = append(shown, g)
 		}
 	}
-	return out, nil
+	return shown, off, nil
 }
 
 // memberExtra is what a group member carries beyond what the closeness
 // query reads: its status and its opens.
 type memberExtra struct {
-	status string
-	opens  int64
+	status   string
+	opens    int64
+	verified bool
 }
 
 const memberCountsQuery = `
-	SELECT a.id, COALESCE(st.status, ''), COALESCE(o.opens, 0)
+	SELECT a.id, COALESCE(st.status, ''), COALESCE(o.opens, 0),
+	       EXISTS (SELECT 1 FROM portal_asset_verifications v WHERE v.asset_id = a.id AND (v.expires_at IS NULL OR v.expires_at > NOW()))
 	  FROM portal_assets a
 	  LEFT JOIN ` + openTotals + `
 	  LEFT JOIN portal_asset_status st ON st.asset_id = a.id
@@ -111,7 +174,7 @@ func (s *Store) memberCounts(ctx context.Context, groups []assetsimilar.Group) (
 	for rows.Next() {
 		var id string
 		var e memberExtra
-		if err := rows.Scan(&id, &e.status, &e.opens); err != nil {
+		if err := rows.Scan(&id, &e.status, &e.opens, &e.verified); err != nil {
 			return nil, fmt.Errorf("scanning a duplicate member: %w", err)
 		}
 		out[id] = e
@@ -132,7 +195,7 @@ func assemble(found []assetsimilar.Group, extra map[string]memberExtra) []Duplic
 			e := extra[m.AssetID]
 			g.Members = append(g.Members, DuplicateMember{
 				ID: m.AssetID, Name: m.Name, OwnerEmail: m.OwnerEmail, Version: m.CurrentVersion,
-				UpdatedAt: m.UpdatedAt, Status: e.status, Opens: e.opens,
+				UpdatedAt: m.UpdatedAt, Status: e.status, Opens: e.opens, Verified: e.verified,
 			})
 		}
 		if len(g.Members) < 2 {

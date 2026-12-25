@@ -157,13 +157,13 @@ type OperationSource struct {
 	kind   string
 	typ    catalog.DatasetType
 	reader OperationReader
-	docs   catalog.DocumentStore
+	docs   DocumentKeeper
 }
 
 // KeepDocuments has the source keep each connection's schema documents in the
 // catalog, linked from the datasets read from them (#1918). A nil store keeps
 // none.
-func (s *OperationSource) KeepDocuments(store catalog.DocumentStore) *OperationSource {
+func (s *OperationSource) KeepDocuments(store DocumentKeeper) *OperationSource {
 	s.docs = store
 	return s
 }
@@ -226,9 +226,12 @@ func (s *OperationSource) keptDocuments(ctx context.Context, c Connection) map[s
 			"kind", s.kind, "connection", c.Instance, "error", logsan.SanitizeForLog(err.Error()))
 		return kept
 	}
+	found := make([]string, 0, len(docs))
 	for _, d := range docs {
+		found = append(found, d.Filename)
 		_, _, err := s.docs.PutDocument(ctx, catalog.DocumentInput{
 			ConnectionKind: s.kind, Connection: c.Instance, Filename: d.Filename, MIMEType: d.MIMEType, Content: d.Content,
+			MadeFrom: d.MadeFrom, APICatalog: d.APICatalog,
 		})
 		if err != nil {
 			slog.WarnContext(ctx, "catalog scan: keeping a schema document failed",
@@ -237,6 +240,10 @@ func (s *OperationSource) keptDocuments(ctx context.Context, c Connection) map[s
 			continue
 		}
 		kept[d.Key] = d.Filename
+	}
+	if err := s.docs.MarkDocuments(ctx, s.kind, c.Instance, found); err != nil {
+		slog.WarnContext(ctx, "catalog scan: marking the schema documents that are gone failed",
+			"kind", s.kind, "connection", c.Instance, "error", logsan.SanitizeForLog(err.Error()))
 	}
 	return kept
 }

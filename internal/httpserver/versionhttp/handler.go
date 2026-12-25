@@ -57,6 +57,9 @@ type Deps struct {
 	// the caller, so their usage is as visible as the prompts themselves.
 	// Optional: nil when the deployment has no portal share store.
 	SharedPromptIDs func(ctx context.Context, userID, email string) ([]string, error)
+	// VisibleCounts is how many prompts of each collection the portal caller
+	// sees, in place of all there are (#3426).
+	VisibleCounts func(r *http.Request) (map[string]int, error)
 }
 
 // Handler serves the prompt version and usage routes.
@@ -247,7 +250,7 @@ func (h *Handler) rejectVersion(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.deps.Versions.RejectVersion(r.Context(), pr.ID, n); err != nil {
+	if err := h.deps.Versions.RejectVersion(r.Context(), pr.ID, n, h.deps.AdminEmail(r), ""); err != nil {
 		writeVersionWriteError(w, err, "failed to reject version")
 		return
 	}

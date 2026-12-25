@@ -415,7 +415,7 @@ func TestSink_FindGapsAndCoverage(t *testing.T) {
 	store, mock := newDB(t)
 	sink := NewSink(store, "model-a")
 
-	mock.ExpectQuery("SELECT id FROM resources\\s+WHERE index_policy <> 'none'\\s+AND \\(embedding IS NULL OR embedding_model IS DISTINCT FROM \\$1 OR content_indexed_at IS NULL\\)").
+	mock.ExpectQuery("SELECT id FROM resources\\s+WHERE index_policy <> 'none' AND deleted_at IS NULL\\s+AND \\(embedding IS NULL OR embedding_model IS DISTINCT FROM \\$1 OR content_indexed_at IS NULL\\)").
 		WithArgs("model-a").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("res_1").AddRow("res_2"))
 	gaps, err := sink.FindGaps(context.Background())

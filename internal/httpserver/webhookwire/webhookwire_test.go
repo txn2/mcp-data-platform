@@ -180,7 +180,7 @@ func (f *fakeWriter) Get(_ context.Context, id string, _ resource.Claims) (*reso
 	return r, nil
 }
 
-func (f *fakeWriter) Delete(_ context.Context, id string, _ resource.Claims) (*resource.Resource, error) {
+func (f *fakeWriter) Erase(_ context.Context, id string, _ resource.Claims) (*resource.Resource, error) {
 	if err := f.err["delete"]; err != nil {
 		return nil, err
 	}

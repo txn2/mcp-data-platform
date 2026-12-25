@@ -64,3 +64,12 @@ func (s *Section[T]) Set(ctx context.Context, v T, author string) error {
 	}
 	return nil
 }
+
+// Change stores what change makes of the stored value, found false before any
+// is written. Nobody else's change of the section comes between the two.
+func (s *Section[T]) Change(ctx context.Context, author string, change func(stored T, found bool) (T, error)) error {
+	if err := configlog.ChangeSection(ctx, s.db, s.name, author, change); err != nil {
+		return fmt.Errorf("changing settings %s: %w", s.name, err)
+	}
+	return nil
+}

@@ -21,9 +21,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
 
@@ -129,7 +131,7 @@ func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.Handler) http.Handle
 
 // registerRequest is the body of a register call.
 type registerRequest struct {
-	Connection string `json:"connection"`
+	Connection string `json:"connection" validate:"required"`
 	// TableName is optional; empty derives one from the filename.
 	TableName string `json:"table_name,omitempty"`
 	// Repair asks for a corrected version of the file to be saved and
@@ -186,7 +188,7 @@ func viewOf(reg tableregister.Registration, src tableregister.Source) registrati
 	view := registrationView{
 		Registration:     reg,
 		QueryTable:       reg.QualifiedName(),
-		SampleSQL:        tableregister.SampleJoinSQL(reg),
+		SampleSQL:        regrecord.SampleJoin(reg),
 		Stale:            reg.IsStale(src.Bucket, src.HeadKey),
 		Converted:        reg.ConvertedKey != "",
 		ConvertedBecause: reg.ConvertedBecause(src.HeadKey),
@@ -248,7 +250,7 @@ func (h *Handler) registerTable(w http.ResponseWriter, r *http.Request, subject 
 		Columns:    req.Columns,
 	})
 	if err != nil {
-		refuse(w, "registering a table", err)
+		Refuse(w, "registering a table", err)
 		return
 	}
 	// The source the registration was built over, not the one that was
@@ -273,7 +275,7 @@ func (h *Handler) unregisterTable(w http.ResponseWriter, r *http.Request, subjec
 		return
 	}
 	if err := h.deps.Registrar.Unregister(r.Context(), caller, r.PathValue("regID"), "portal"); err != nil {
-		refuse(w, "dropping a registered table", err)
+		Refuse(w, "dropping a registered table", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -465,13 +467,16 @@ func (h *Handler) callerOf(user *portal.User) tableregister.Caller {
 	return tableregister.Caller{UserID: user.UserID, Email: user.Email, Roles: user.Roles}
 }
 
-// refuse answers a registrar error: the status that describes it, the detail a
+// Refuse answers a registrar error: the status that describes it, the detail a
 // caller can act on, and -- for the two answers a surface does something about
 // -- a problem type naming it. Either status can carry one: a file that needs
 // correcting first is a 4xx, and a file that was corrected before the
 // registration failed is a 4xx or a 5xx depending on what failed. action names
 // what was being attempted, for the log line a platform failure leaves behind.
-func refuse(w http.ResponseWriter, action string, err error) {
+func Refuse(w http.ResponseWriter, action string, err error) {
+	if basedon.Write(w, err) {
+		return
+	}
 	status := statusFor(err)
 	if status == http.StatusInternalServerError {
 		slog.Warn(action+" failed", "error", logsan.SanitizeForLog(err.Error()))

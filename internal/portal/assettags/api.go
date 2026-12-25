@@ -24,10 +24,11 @@ const (
 	mergePath  = "/api/v1/admin/tags/merge"
 )
 
-// The audit record's tool names for the two administrator actions.
+// The audit record's tool names for the administrator actions.
 const (
 	ToolRename = "admin_tags_rename"
 	ToolMerge  = "admin_tags_merge"
+	ToolRemove = "admin_tags_remove"
 )
 
 // maxBody bounds a rename or merge request.
@@ -49,7 +50,9 @@ type Lister interface {
 // Rewriter is what the administrator routes read and write.
 type Rewriter interface {
 	Lister
-	Apply(ctx context.Context, r Retag, now time.Time) (int64, error)
+	All(ctx context.Context) ([]Tag, error)
+	Together(ctx context.Context, tags []string) (int, error)
+	Apply(ctx context.Context, r Retag, now time.Time) (RetagResult, error)
 }
 
 // MountPortal returns the hook pkg/portal registers the portal tag route
@@ -121,6 +124,9 @@ func RegisterAdmin(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg
 	}
 	a := &admin{cfg: cfg}
 	mux.Handle("GET "+adminPath, wrap(http.HandlerFunc(a.list)))
+	mux.Handle("GET "+adminPath+"/list", wrap(http.HandlerFunc(a.listAll)))
+	mux.Handle("POST "+adminPath+"/count", wrap(http.HandlerFunc(a.together)))
+	mux.Handle("POST "+adminPath+"/remove", wrap(http.HandlerFunc(a.remove)))
 	mux.Handle("POST "+renamePath, wrap(http.HandlerFunc(a.rename)))
 	mux.Handle("POST "+mergePath, wrap(http.HandlerFunc(a.merge)))
 }
@@ -151,7 +157,7 @@ func (a *admin) list(w http.ResponseWriter, r *http.Request) {
 // rename handles POST /api/v1/admin/tags/rename.
 //
 // @Summary      Rename a tag
-// @Description  Rewrites one tag on every asset that carries it, in any spelling, to the new name, keeping each asset's tag order and carrying the new name once (#2508). moved is how many assets changed. Recorded in the audit log.
+// @Description  Rewrites one tag on every asset that carries it, in any spelling, to the new name, keeping each asset's tag order and carrying the new name once (#2508). Renaming a tag to its own name writes it that one way everywhere. moved is how many assets changed, and undo.id takes the change back for ten minutes. Recorded in the audit log.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -174,7 +180,7 @@ func (a *admin) rename(w http.ResponseWriter, r *http.Request) {
 // merge handles POST /api/v1/admin/tags/merge.
 //
 // @Summary      Merge tags
-// @Description  Rewrites every tag named in from, in any spelling, and every other spelling of into, to into, on every asset that carries one, keeping each asset's tag order and carrying into once (#2508). moved is how many assets changed. Recorded in the audit log.
+// @Description  Rewrites every tag named in from, in any spelling, and every other spelling of into, to into, on every asset that carries one, keeping each asset's tag order and carrying into once (#2508). moved is how many assets changed, and undo.id takes the change back for ten minutes. Recorded in the audit log.
 // @Tags         Assets
 // @Accept       json
 // @Produce      json
@@ -195,34 +201,33 @@ func (a *admin) merge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *admin) retag(w http.ResponseWriter, r *http.Request, tool string, req Retag) {
+	if a.cfg.Author != nil {
+		req.By = a.cfg.Author(r)
+	}
 	req, err := req.Normalize()
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	moved, err := a.cfg.Store.Apply(r.Context(), req, a.cfg.Now())
-	a.record(r, tool, req, moved, err)
+	out, err := a.cfg.Store.Apply(r.Context(), req, a.cfg.Now())
+	a.record(r, tool, req, out.Moved, err)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, errRewrite)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, RetagResult{Tag: req.Target, Moved: moved})
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
-// record audits one rename or merge. Best-effort: a failed write is warned
+// record audits one change of tags. Best-effort: a failed write is warned
 // and the change stands.
 func (a *admin) record(r *http.Request, tool string, req Retag, moved int64, opErr error) {
 	if a.cfg.Audit == nil {
 		return
 	}
-	actor := ""
-	if a.cfg.Author != nil {
-		actor = a.cfg.Author(r)
-	}
 	ev := middleware.AuditEvent{
 		ID: audit.NewEventID(), Timestamp: a.cfg.Now().UTC(), ToolName: tool, ToolkitKind: "portal",
 		Source: "admin", Transport: "http", EventKind: string(audit.EventTypeAdmin),
-		Authorized: true, Success: opErr == nil, UserID: actor, UserEmail: actor,
+		Authorized: true, Success: opErr == nil, UserID: req.By, UserEmail: req.By,
 		Parameters: map[string]any{"from": req.Sources, "into": req.Target, "moved": moved},
 	}
 	if opErr != nil {

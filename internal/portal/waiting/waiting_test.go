@@ -18,11 +18,11 @@ import (
 var t0 = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 
 func fixed(kind string, entries ...Entry) Source {
-	return From(kind, func(*http.Request, *access.User) ([]Entry, error) { return entries, nil })
+	return From(kind, func(*http.Request, *access.User, int) (Found, error) { return Found{entries, len(entries)}, nil })
 }
 
 func failing(kind string) Source {
-	return From(kind, func(*http.Request, *access.User) ([]Entry, error) { return nil, errors.New("down") })
+	return From(kind, func(*http.Request, *access.User, int) (Found, error) { return Found{}, errors.New("down") })
 }
 
 func get(t *testing.T, s *Service, user *access.User, query string) (*httptest.ResponseRecorder, Result) {
@@ -108,17 +108,35 @@ func TestList_PagesAndBounds(t *testing.T) {
 	assert.Equal(t, DefaultLimit, res.Limit)
 }
 
-// TestList_ASourceIsCapped holds PerSource: a deployment-wide queue does not
-// make the list unbounded.
-func TestList_ASourceIsCapped(t *testing.T) {
-	entries := make([]Entry, PerSource+7)
-	for i := range entries {
-		entries[i] = Entry{Kind: KindInsight, ID: fmt.Sprintf("i%03d", i), Since: t0}
-	}
+// TestList_CountsEveryKindBeyondThePage holds the numbers (#3306): a source
+// is asked for no more entries than the page needs and still counts them all,
+// and one kind's entries are listed without changing the numbers.
+func TestList_CountsEveryKindBeyondThePage(t *testing.T) {
+	var asked int
 	s := New()
-	s.Add(fixed(KindInsight, entries...))
-	entriesGot, _ := s.List(httptest.NewRequestWithContext(t.Context(), http.MethodGet, Route, http.NoBody), lee)
-	assert.Len(t, entriesGot, PerSource)
+	s.Add(
+		From(KindInsight, func(_ *http.Request, _ *access.User, most int) (Found, error) {
+			asked = most
+			out := Found{Total: 240}
+			for i := range most {
+				out.Entries = append(out.Entries, Entry{Kind: KindInsight, ID: fmt.Sprintf("i%03d", i), Since: t0})
+			}
+			return out, nil
+		}),
+		fixed(KindMention, Entry{Kind: KindMention, ID: "9", Since: t0.Add(-time.Hour)}),
+		fixed(KindFeedback),
+	)
+	_, res := get(t, s, lee, "?limit=50&offset=200")
+	assert.Equal(t, 250, asked)
+	assert.Equal(t, 241, res.Total)
+	assert.Equal(t, map[string]int{KindInsight: 240, KindMention: 1}, res.Kinds)
+	require.NotEmpty(t, res.Data)
+	assert.Equal(t, "i200", res.Data[0].ID)
+
+	_, res = get(t, s, lee, "?kind=mention")
+	require.Len(t, res.Data, 1)
+	assert.Equal(t, KindMention, res.Data[0].Kind)
+	assert.Equal(t, 241, res.Total)
 }
 
 // TestServe_RefusesASignedOutCaller answers 401 with no user on the request.
@@ -143,13 +161,36 @@ func TestNilService(t *testing.T) {
 func TestList_EachSourceIsHandedTheCaller(t *testing.T) {
 	var seen string
 	s := New()
-	s.Add(From(KindMention, func(_ *http.Request, u *access.User) ([]Entry, error) {
+	s.Add(From(KindMention, func(_ *http.Request, u *access.User, _ int) (Found, error) {
 		seen = u.Email
-		return nil, nil
+		return Found{}, nil
 	}))
 	rec, res := get(t, s, lee, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "lee@example.com", seen)
 	assert.Equal(t, []Entry{}, res.Data)
 	assert.Equal(t, KindMention, s.sources[0].Kind())
+}
+
+// TestAPageIsServedWithoutItsConversations: a page whose conversations cannot
+// be read still lists what waits, and only the entries of the page are read.
+func TestAPageIsServedWithoutItsConversations(t *testing.T) {
+	s := New()
+	s.Add(fixed(KindMention, Entry{Kind: KindMention, ID: "1", Since: t0, Thread: "a"}, Entry{Kind: KindMention, ID: "2", Since: t0.Add(-time.Hour), Thread: "b"}))
+	asked := 0
+	s.Describe(func(_ *http.Request, u *access.User, entries []Entry) error {
+		asked += len(entries)
+		assert.Equal(t, lee, u)
+		entries[0].Conversation = map[string]string{"said": "hello"}
+		return nil
+	})
+	_, res := get(t, s, lee, "?limit=1")
+	require.Len(t, res.Data, 1)
+	assert.Equal(t, 1, asked)
+	assert.Equal(t, map[string]any{"said": "hello"}, res.Data[0].Conversation)
+	s.Describe(func(*http.Request, *access.User, []Entry) error { return errors.New("down") })
+	rec, res := get(t, s, lee, "")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Len(t, res.Data, 2)
+	(*Service)(nil).Describe(nil)
 }

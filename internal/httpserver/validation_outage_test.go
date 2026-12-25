@@ -73,6 +73,10 @@ func outageServer(t *testing.T, authenticator middleware.Authenticator) (*httpte
 		authenticator, outagePersonaAuthorizer(t), nil,
 		middleware.ToolCallConfig{Transport: transportHTTP, AdminPersona: "admin"},
 	))
+	server.AddReceivingMiddleware(middleware.MCPToolVisibilityMiddleware(middleware.ToolVisibilityConfig{
+		Authenticator:           authenticator,
+		IsToolAllowedForPersona: func(context.Context, []string, string) bool { return true },
+	}))
 
 	streamHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
 	handler := httpauth.MCPAuthGateway(authenticator, "https://mcp.test/.well-known/oauth-protected-resource")(streamHandler)
@@ -119,6 +123,11 @@ func TestStreamableHTTP_ValidationUnavailable_EdgePassesThroughProtocolRefuses(t
 		t.Fatalf(fmtConnectFailed, err)
 	}
 	defer func() { _ = session.Close() }()
+
+	// A list has no result to carry the refusal, so it is the request's error.
+	if listed, err := session.ListTools(ctx, nil); err == nil || !strings.Contains(err.Error(), "authentication temporarily unavailable") {
+		t.Errorf("tools/list = %+v, %v; want it refused as not checkable now", listed, err)
+	}
 
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{
 		Name:      "echo",

@@ -325,6 +325,9 @@ func catalogEntityArgs(reference string) []any {
 // idempotent and race-safe (a concurrent duplicate is a no-op, not an error) and
 // re-running a failed promotion is safe.
 func (s *postgresStore) AddEntityRefs(ctx context.Context, pageID string, refs []EntityRef) error {
+	if err := s.mayCite(ctx, pageID); err != nil {
+		return err
+	}
 	refs, err := liveCitations(ctx, s.db, refs)
 	if err != nil {
 		return err
@@ -338,6 +341,26 @@ func (s *postgresStore) AddEntityRefs(ctx context.Context, pageID string, refs [
 		if err := insertEntityRef(ctx, s.db, pageID, ref); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// mayCite refuses a change of the references of a project's page to who only
+// reads the project, as a change of its text is refused. A caller who changes
+// every project's pages costs no read.
+func (s *postgresStore) mayCite(ctx context.Context, pageID string) error {
+	if projectAccessFor(ctx).All {
+		return nil
+	}
+	var projectID string
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(project_id, '') FROM portal_knowledge_pages WHERE id = $1`, pageID).Scan(&projectID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("reading the page of the references: %w", err)
+	case !MayChange(ctx, projectID):
+		return ErrProjectReadOnly
 	}
 	return nil
 }
@@ -382,6 +405,9 @@ func (s *postgresStore) ReplaceEntityRefsBySource(ctx context.Context, pageID, s
 // non-empty) and inserts refs, in one transaction. The inserted rows are stamped
 // with source when provided.
 func (s *postgresStore) replaceRefs(ctx context.Context, pageID, source string, refs []EntityRef) error {
+	if err := s.mayCite(ctx, pageID); err != nil {
+		return err
+	}
 	refs, err := liveCitations(ctx, s.db, refs) // before the transaction, which holds a connection
 	if err != nil {
 		return err

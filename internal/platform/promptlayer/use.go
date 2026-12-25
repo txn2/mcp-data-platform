@@ -364,7 +364,7 @@ func promptUseResult(pr *prompt.Prompt, args map[string]string,
 		fieldStatus:  "resolved",
 		"prompt":     promptProvenance(pr),
 		"arguments":  pr.Arguments,
-		fieldContent: substituteArgs(pr.Content, args),
+		fieldContent: filled(pr, args),
 	}
 	if missing := missingRequiredArgs(pr.Arguments, args); len(missing) > 0 {
 		resp["missing_required_arguments"] = missing
