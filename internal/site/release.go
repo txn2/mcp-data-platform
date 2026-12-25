@@ -54,6 +54,14 @@ const (
 	TreeRender = "render"
 )
 
+// ForViewers is r to someone who does not manage the site: where it came
+// from and every name of a file or a page it holds are the managers' to know.
+func (r *Release) ForViewers() *Release {
+	c := *r
+	c.Source, c.Files, c.Redirects, c.Headers = "", nil, []Redirect{}, []HeaderRule{}
+	return &c
+}
+
 // Redirect is one rule of a release's redirect map. From ending in "/*"
 // matches the path and everything beneath it, and ":splat" in To is what the
 // "*" matched.
@@ -660,16 +668,27 @@ const MaxFind = 200
 // ErrFindTooLong refuses a find text past MaxFind characters.
 var ErrFindTooLong = fmt.Errorf("find: at most %d characters", MaxFind)
 
+// ReleaseSearch is which releases of a site are asked for. Files searches the
+// paths of files too, which is for people who manage the site.
+type ReleaseSearch struct {
+	Find, Environment string
+	Files             bool
+}
+
 // FindReleases narrows rels, newest first as listed, to those Store.FindReleases
-// matches for text: a note, or a path of a file the release wrote, holding it,
-// ignoring case (#2895). An empty text keeps every release.
-func FindReleases(ctx context.Context, store Store, siteID, text string, rels []Release) ([]Release, error) {
-	text = strings.TrimSpace(text)
+// matches for q.Find: a note, or with q.Files a path of a file the release
+// wrote, holding it, ignoring case (#2895). An empty text keeps every release.
+func FindReleases(ctx context.Context, store Store, siteID string, q ReleaseSearch, rels []Release) ([]Release, error) {
+	text := strings.TrimSpace(q.Find)
 	if text == "" {
 		return rels, nil
 	}
 	if utf8.RuneCountInString(text) > MaxFind {
 		return nil, ErrFindTooLong
+	}
+	if !q.Files {
+		text = strings.ToLower(text)
+		return slices.DeleteFunc(rels, func(rel Release) bool { return !strings.Contains(strings.ToLower(rel.Note), text) }), nil
 	}
 	numbers, err := store.FindReleases(ctx, siteID, text)
 	if err != nil {
@@ -749,18 +768,23 @@ func ParseReleasePage(offset, limit string) (o, l int, err error) {
 	return o, l, err
 }
 
-// MatchingReleases is every release of the site, newest first, that find
-// keeps (see FindReleases) and, when env is named, that env has served: a move
-// put it into env or took it out.
-func MatchingReleases(ctx context.Context, store Store, siteID, find, env string) ([]Release, error) {
+// EveryMove asks Deployments for all of an environment's moves: a release
+// counts as served however long ago that was.
+const EveryMove = 1_000_000
+
+// MatchingReleases is every release of the site, newest first, that
+// q.Find keeps (see FindReleases) and, when q names an environment, that it has
+// served: a move put it there or took it out.
+func MatchingReleases(ctx context.Context, store Store, siteID string, q ReleaseSearch) ([]Release, error) {
+	env := q.Environment
 	rels, err := store.Releases(ctx, siteID)
 	if err != nil {
 		return nil, fmt.Errorf("listing releases: %w", err)
 	}
-	if rels, err = FindReleases(ctx, store, siteID, find, rels); err != nil || env == "" {
+	if rels, err = FindReleases(ctx, store, siteID, q, rels); err != nil || env == "" {
 		return rels, err
 	}
-	moves, err := store.Deployments(ctx, siteID, env, 0)
+	moves, err := store.Deployments(ctx, siteID, env, EveryMove)
 	if err != nil {
 		return nil, fmt.Errorf("listing %s's moves: %w", env, err)
 	}

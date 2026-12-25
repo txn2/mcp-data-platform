@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
 )
 
 // RenameEnvironment renames an environment between dev and prod (#2630),
@@ -46,9 +47,13 @@ func (s *Store) RenameEnvironment(ctx context.Context, siteID, from, to, actor s
 		}{
 			{`DELETE FROM site_tiles WHERE site_id = $1 AND environment = $3 AND $2 <> $3`, []any{siteID, from, to}},
 			{`UPDATE site_tiles SET environment = $3 WHERE site_id = $1 AND environment = $2`, []any{siteID, from, to}},
+			{`DELETE FROM site_release_pictures WHERE site_id = $1 AND environment = $3 AND $2 <> $3`, []any{siteID, from, to}},
+			{`UPDATE site_release_pictures SET environment = $3 WHERE site_id = $1 AND environment = $2`, []any{siteID, from, to}},
 			{`UPDATE site_domains SET environment = $3 WHERE site_id = $1 AND environment = $2`, []any{siteID, from, to}},
 			{`UPDATE site_deployments SET environment = $3 WHERE site_id = $1 AND environment = $2 AND removed_at IS NULL`, []any{siteID, from, to}},
+			{`UPDATE site_changes SET environments = array_replace(environments, $2, $3) WHERE site_id = $1 AND $2 = ANY(environments)`, []any{siteID, from, to}},
 			{`UPDATE site_jobs SET environment = $3 WHERE site_id = $1 AND environment = $2`, []any{siteID, from, to}},
+			{`UPDATE site_captures SET environment = $3 WHERE site_id = $1 AND environment = $2`, []any{siteID, from, to}},
 			{`UPDATE sites SET main_environment = $3, updated_at = NOW() WHERE id = $1 AND main_environment = $2`, []any{siteID, from, to}},
 			{`UPDATE site_grants SET environments = array_replace(environments, $2, $3) WHERE site_id = $1 AND $2 = ANY(environments)`, []any{siteID, from, to}},
 			{`UPDATE application_parts SET part_id = $2 WHERE kind = 'site' AND part_id = $1`, []any{oldPart, newPart}},
@@ -129,6 +134,7 @@ func afterRemoval(ctx context.Context, tx *sql.Tx, siteID, name string) error {
 		`UPDATE site_grants SET environments = array_remove(environments, $2) WHERE site_id = $1 AND $2 = ANY(environments)`,
 		`UPDATE site_deployments SET removed_at = NOW() WHERE site_id = $1 AND environment = $2 AND removed_at IS NULL`,
 		`DELETE FROM site_tiles WHERE site_id = $1 AND environment = $2`,
+		`DELETE FROM site_release_pictures WHERE site_id = $1 AND environment = $2`,
 		`UPDATE site_environments e SET position = o.n - 1
 		   FROM (SELECT name, ROW_NUMBER() OVER (ORDER BY position, name) AS n FROM site_environments WHERE site_id = $1) o
 		  WHERE e.site_id = $1 AND e.name = o.name AND $2 <> ''`,
@@ -150,7 +156,7 @@ func attached(ctx context.Context, tx *sql.Tx, r removal) error {
 	if err := tx.QueryRowContext(ctx, `
 		SELECT (SELECT COUNT(*) FROM site_domains WHERE site_id = $1 AND environment = $2),
 		       (SELECT COUNT(*) FROM application_parts WHERE kind = 'site' AND part_id = $3),
-		       (SELECT COUNT(*) FROM site_jobs WHERE site_id = $1 AND environment = $2 AND status = 'running')`,
+		       (SELECT COUNT(*) FROM site_jobs WHERE site_id = $1 AND environment = $2 AND status = 'running' AND `+jobstore.OfSite+`)`,
 		r.siteID, r.name, r.siteName+"/"+r.name).Scan(&domains, &parts, &jobs); err != nil {
 		return fmt.Errorf("read what the environment holds: %w", err)
 	}

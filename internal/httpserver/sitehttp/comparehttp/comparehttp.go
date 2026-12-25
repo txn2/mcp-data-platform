@@ -20,7 +20,7 @@ const route = "GET /api/v1/portal/sites/{site}/compare"
 
 // Files compares two releases by path alone: sitesvc.Service.
 type Files interface {
-	Compare(ctx context.Context, ref string, from, to int) (*sitesvc.Comparison, error)
+	Compare(ctx context.Context, actor sitesvc.Actor, ref string, from, to int) (*sitesvc.Comparison, error)
 }
 
 // Pages compares what two sides serve: sitecompare.Service.
@@ -49,19 +49,20 @@ func Register(mux *http.ServeMux, d Deps) {
 // files handles GET /api/v1/portal/sites/{site}/compare.
 //
 // @Summary      Compare two releases
-// @Description  The files changed, added and removed and the redirects added and removed by moving from one release to another, read from each release's file digests.
+// @Description  The files changed, added and removed and the redirects added and removed by moving from one release to another, read from each release's file digests. For the people who manage the site.
 // @Tags         Sites
 // @Produce      json
 // @Param        site  path      string  true   "Site name or id"
 // @Param        from  query     int     false  "The release served now; 0 or absent for none"
 // @Param        to    query     int     true   "The release that would be served"
 // @Success      200   {object}  sitesvc.Comparison
+// @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/sites/{site}/compare [get]
 func (d Deps) files(w http.ResponseWriter, r *http.Request) {
-	_, r, ok := d.Who(w, r)
+	actor, r, ok := d.Who(w, r)
 	if !ok {
 		return
 	}
@@ -76,7 +77,7 @@ func (d Deps) files(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "from: a release number")
 		return
 	}
-	out, err := d.Files.Compare(r.Context(), r.PathValue("site"), from, to)
+	out, err := d.Files.Compare(r.Context(), actor, r.PathValue("site"), from, to)
 	d.answer(w, r, out, err)
 }
 

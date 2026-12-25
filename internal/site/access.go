@@ -92,3 +92,12 @@ func (e *Environment) FoldersOpen() Opens {
 	}
 	return Opens{Environment: e.Name, OpenTo: strings.Join(append(who, "at its private addresses "+private), "; ")}
 }
+
+// Reach is what the store knows about one person and one whole site, for a
+// list of them (#3378).
+type Reach struct {
+	// Level is the level they hold, "" for none.
+	Level string
+	// Access is each environment's, by its name.
+	Access map[string]*Access
+}

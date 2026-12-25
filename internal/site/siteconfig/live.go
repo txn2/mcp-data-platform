@@ -3,6 +3,8 @@ package siteconfig
 import (
 	"sync/atomic"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
 // SettingsSection is the platform_settings section the portal saves.
@@ -44,6 +46,9 @@ type Settings struct {
 	// (#3137); nil keeps what is in force and [] clears it. Read back, it is
 	// always a list.
 	DomainAddresses []string `json:"domain_addresses" example:"198.51.100.20,2001:db8::20"`
+	// DomainTarget is the name the CNAME record of a site domain points at
+	// (#3397). Left out of a save it keeps what is in force, and "" clears it.
+	DomainTarget *string `json:"domain_target,omitempty" example:"edge.example.net"`
 }
 
 // Settings is the config's run-time values, every bound at its default when
@@ -59,20 +64,21 @@ func (c Config) Settings() Settings {
 		ReleasesKeep: &keep, ReleasesMode: l.Releases.SweepMode(),
 		TrafficEnabled: &traffic, TrafficMinuteHours: &minuteHours, TrafficHourDays: &hourDays,
 		IdentityPrivateCIDRs: append([]string{}, c.Identity.AllowPrivateCIDRs...),
-		DNSInstructions:      c.shownDNS(),
+		DNSInstructions:      shown(c.DNSInstructions),
 		DomainAddresses:      append([]string{}, c.DomainAddresses...),
+		DomainTarget:         shown(c.DomainTarget),
 	}
 }
 
 // day is how long hour rows' retention is counted in.
 const day = 24 * time.Hour
 
-// shownDNS is the DNS instructions in force, nil for none.
-func (c Config) shownDNS() *string {
-	if c.DNSInstructions == "" {
+// shown is a text setting in force, nil for none.
+func shown(text string) *string {
+	if text == "" {
 		return nil
 	}
-	return &c.DNSInstructions
+	return &text
 }
 
 // With is the config with saved settings over it.
@@ -109,6 +115,9 @@ func (c Config) With(s Settings) Config {
 func (c Config) withDNS(s Settings) Config {
 	if s.DNSInstructions != nil {
 		c.DNSInstructions = *s.DNSInstructions
+	}
+	if s.DomainTarget != nil {
+		c.DomainTarget = site.NormalizeHost(*s.DomainTarget)
 	}
 	if s.DomainAddresses != nil {
 		c.DomainAddresses = append([]string{}, s.DomainAddresses...)

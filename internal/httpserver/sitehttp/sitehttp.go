@@ -14,9 +14,15 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/adminhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/sitepeople"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitepages"
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/accessreq"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecards"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
@@ -36,6 +42,7 @@ const (
 // Layer is the assembled serving layer; a nil one passes everything through.
 type Layer struct {
 	gateway *sitegw.Gateway
+	access  *sitegw.Access
 	runtime *sitewire.Runtime
 	// watcher tells the gateway what changed (#2965); nil where nothing does.
 	watcher *sitewatch.Watcher
@@ -60,20 +67,30 @@ func Build(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 		mux.HandleFunc("GET /pages/handoff", deps.Pages.Handoff)
 	}
 	mux.HandleFunc("GET /sites/handoff", deps.Access.Handoff)
+	mux.HandleFunc("GET /sites/signout", deps.Access.SignOut)
 	gateway := sitegw.New(deps)
 	rt.Service.Invalidate = rt.Certificates.Checking(gateway.Invalidate)
 	// A path check decides each path by the gateway's own routing (#3150).
 	rt.Paths.Router = gateway.Router
 	rt.Service.External, rt.Service.PersonaExists = sitepeople.Checks(p.PersonaRegistry(), p.UserStore)
 	rt.Service.SignedIn = sitepeople.SignedIn(p.UserStore)
-	layer := &Layer{gateway: gateway, runtime: rt, watcher: sitewatch.New(p.Config().Database.DSN, deps.Routes, deps.MediaChanges)}
+	layer := &Layer{gateway: gateway, access: deps.Access, runtime: rt, watcher: sitewatch.New(p.Config().Database.DSN, deps.Routes, deps.MediaChanges)}
 	if rt.ContentPages != nil {
 		layer.watcher.OnChange = rt.ContentPages.Wake
 	}
 	if p.Config().Admin.IsEnabled() {
-		(&adminAPI{rt: rt, author: author}).mount(mux, adminAuth())
+		adminhttp.Register(mux, adminAuth(), adminhttp.Deps{Runtime: rt, Author: author, Fail: fail})
 	}
 	return layer, nil
+}
+
+// DomainAddresses are the IP addresses the domains of sites point to, as
+// saved.
+func (l *Layer) DomainAddresses() []string {
+	if l == nil {
+		return nil
+	}
+	return l.runtime.Live.Get().DomainAddresses
 }
 
 // schemeHTTPS is the scheme an origin that answers over TLS is written with.
@@ -99,6 +116,7 @@ func gatewayDeps(p *platform.Platform, rt *sitewire.Runtime) (sitegw.Deps, error
 		Store: rt.Store, Objects: objects, Bucket: p.Config().Portal.S3Bucket, Config: rt.Config, Live: rt.Live, PortalHost: rt.Service.PortalHost,
 		Access: accessOver(p, rt, portal), Metrics: p.Metrics(), Media: rt.Media, Secure: portal.Scheme == schemeHTTPS,
 		Traffic: rt.Traffic, Routes: &sitecache.Changes{}, MediaChanges: &sitecache.Changes{},
+		Cards: &sitecards.Pages{From: outsidebrand.Elsewhere(p), PortalURL: p.Config().Portal.PublicBaseURL},
 	}
 	if p.Endpoints().Handler != nil {
 		deps.Pages = sitepages.Over(p, rt, portal)
@@ -106,6 +124,7 @@ func gatewayDeps(p *platform.Platform, rt *sitewire.Runtime) (sitegw.Deps, error
 	// An application environment's own sign-in on its site environments'
 	// hosts and its page origin (#2878).
 	if id := p.Endpoints().Identity; id != nil {
+		id.From = deps.Cards.From
 		deps.Identity = id
 		if deps.Pages != nil {
 			deps.Pages.Identity = id
@@ -153,7 +172,7 @@ func accessOver(p *platform.Platform, rt *sitewire.Runtime, portal *url.URL) *si
 			}
 			v.Name = sitepeople.DisplayName(r.Context(), p.UserStore(), info.Email)
 			verified, stated := info.Claims[browsersession.ClaimEmailVerified].(bool)
-			v.EmailUnverified = stated && !verified
+			v.EmailUnverified, v.Stated = stated && !verified, info.UnverifiedEmail
 			return v, nil
 		}
 	}
@@ -165,7 +184,32 @@ func (l *Layer) Wrap(next http.Handler) http.Handler {
 	if l == nil {
 		return next
 	}
-	return l.gateway.Wrap(next)
+	return l.gateway.Wrap(l.access.AfterSignOut(next))
+}
+
+// AskThrough lets a page that refuses somebody offer to ask the site's owner
+// for access (#3535), through the portal's own requests; ok is false on a
+// deployment without them. It is called before the layer serves.
+func (l *Layer) AskThrough(d accessreq.Deps, ok bool) {
+	if l == nil || !ok {
+		return
+	}
+	l.access.Asks = &sitegw.Asks{
+		Before: func(ctx context.Context, siteID, userID string) (sitecards.Asked, error) {
+			h, err := d.BeforeSite(ctx, siteID, userID)
+			if err != nil {
+				return sitecards.Asked{}, err
+			}
+			out := sitecards.Asked{TooOften: h.Today >= accessreq.MaxPerDay}
+			if h.Pending != nil {
+				out.Since = &h.Pending.CreatedAt
+			}
+			return out, nil
+		},
+		Ask: func(ctx context.Context, siteID, env string, v epform.Viewer, message string) error {
+			return d.AskSite(ctx, &access.User{UserID: v.UserID, Email: v.Email, Roles: v.Roles}, siteID, env, message)
+		},
+	}
 }
 
 // Start begins the handoff sweep, the reading of saved settings, the release
@@ -240,7 +284,7 @@ func (l *Layer) trafficFlusher() *sitetraffic.Flusher {
 		return nil
 	}
 	return &sitetraffic.Flusher{
-		Tally: rt.Traffic, Store: rt.TrafficStore, Instance: l.instance,
+		Tally: rt.Traffic, Store: rt.TrafficStore, Instance: l.instance, Beat: rt.TrafficStore.Beat,
 		Enabled: func() bool { return rt.Live.Get().Traffic.IsEnabled() },
 	}
 }

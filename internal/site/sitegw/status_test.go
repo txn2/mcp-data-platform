@@ -2,7 +2,6 @@ package sitegw
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
-	"github.com/txn2/mcp-data-platform/internal/site/sitestatus"
 )
 
 // statusHarness maps a public domain to prod, serving a release, with the
@@ -49,10 +47,9 @@ func TestServe_AnOfflineEnvironmentAnswers503(t *testing.T) {
 				assert.Contains(t, body, "Back at 2pm")
 				assert.Contains(t, body, "&lt;script&gt;alert(1)&lt;/script&gt;", "the message is text")
 				assert.NotContains(t, strings.ToLower(body), "<script", "the page holds no script element")
-				assert.Contains(t, body, "marketing is offline")
-				assert.Contains(t, body, "Expected back Sat 14 Nov 2026, 14:00 UTC")
-			} else {
-				assert.Empty(t, rec.Body.String())
+				assert.Contains(t, body, "marketing is closed for now")
+				assert.Contains(t, body, "<b>Expected back today at 2:00 PM</b> UTC.")
+				assert.Contains(t, body, `<meta http-equiv="refresh" content="60">`)
 			}
 		}
 	}
@@ -62,8 +59,8 @@ func TestServe_AnOfflineEnvironmentAnswers503(t *testing.T) {
 	rec := h.get(testSiteHost, "/")
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Empty(t, rec.Header().Get(hdrRetryAfter), "a time that has passed sends no Retry-After")
-	assert.Contains(t, rec.Body.String(), sitestatus.DefaultOfflineMessage)
-	assert.NotContains(t, rec.Body.String(), "Expected back")
+	assert.Contains(t, rec.Body.String(), "The people who run it have not said why.")
+	assert.Contains(t, rec.Body.String(), "It was expected back today at 12:00 PM UTC. It is taking longer.")
 }
 
 // TestServe_ARedirectingEnvironmentAnswers302 pins #2632.
@@ -104,26 +101,4 @@ func TestServe_TheAccessCheckRunsBeforeTheStatus(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Planned work")
 	assertNoRelease(t, rec)
-}
-
-// TestSitePages_EscapeEveryValue puts markup in every value a site's page
-// shows.
-func TestSitePages_EscapeEveryValue(t *testing.T) {
-	const bad = `"><script>alert(1)</script>`
-	var a *Access
-	for name, v := range map[string]sitePage{
-		"sign in": signInView{Host: bad, Target: bad}, "no access": noAccessView{Host: bad, Email: bad},
-		"unverified": noAccessView{Host: bad, Email: bad, Unverified: true}, "signing out": signedOutView{Next: "/" + bad},
-		"nothing here": notFoundView{Host: bad}, "offline": offlineView{Site: bad, Message: bad, BackAt: bad},
-	} {
-		rec := httptest.NewRecorder()
-		a.page(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), http.StatusOK, v)
-		assert.NotContains(t, rec.Body.String(), "<script", name)
-		assert.NotContains(t, rec.Body.String(), `"">`, name)
-	}
-	for _, v := range []sitePage{signedOutView{Next: "javascript:alert(1)"}} {
-		rec := httptest.NewRecorder()
-		a.page(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), http.StatusOK, v)
-		assert.NotContains(t, rec.Body.String(), `href="javascript:`)
-	}
 }

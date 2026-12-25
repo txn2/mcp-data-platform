@@ -140,7 +140,7 @@ func TestGrantedSiteIDs(t *testing.T) {
 
 	mock.ExpectQuery(q("SELECT DISTINCT site_id FROM site_grants")).WillReturnRows(sqlmock.NewRows([]string{"site_id", "extra"}).AddRow("x", "y"))
 	_, err = s.GrantedSiteIDs(ctx, "a@example.com", "")
-	require.ErrorContains(t, err, "read granted site")
+	require.ErrorContains(t, err, "list granted sites")
 
 	mock.ExpectQuery(q("SELECT DISTINCT site_id FROM site_grants")).
 		WillReturnRows(sqlmock.NewRows([]string{"site_id"}).AddRow("x").RowError(0, errDown))

@@ -129,10 +129,10 @@ func TestPrunedReleases_AreNeverReachedAgain(t *testing.T) {
 	})
 	t.Run("a comparison with one is refused, naming no environment", func(t *testing.T) {
 		svc, _ := setup(t)
-		_, err := svc.Compare(ctx, "marketing", 2, 4)
+		_, err := svc.Compare(ctx, owner, "marketing", 2, 4)
 		require.ErrorIs(t, err, site.ErrPruned)
 		assert.EqualError(t, err, "release 2 was removed by the release limit, so it cannot be compared")
-		_, err = svc.Compare(ctx, "marketing", 1, 2)
+		_, err = svc.Compare(ctx, owner, "marketing", 1, 2)
 		require.ErrorIs(t, err, site.ErrPruned)
 		assert.NotContains(t, err.Error(), "stage", "Compare answers anyone who finds the site; its environments are the managers'")
 	})

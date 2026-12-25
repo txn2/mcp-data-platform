@@ -17,9 +17,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
-	"github.com/txn2/mcp-data-platform/internal/site/sitefs"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 )
@@ -32,17 +32,17 @@ const (
 )
 
 // renderedBasis fills in what a rendered release adds to a basis.
-func (s *Service) renderedBasis(ctx context.Context, siteID string, rel *site.Release, output []site.File) (*basis, error) {
+func (s *Service) renderedBasis(ctx context.Context, siteID string, rel *site.Release, output []site.File) (*releasefiles.Basis, error) {
 	source, err := s.Store.Tree(ctx, rel.ID, site.TreeSource)
 	if err != nil {
 		return nil, err
 	}
-	b := newBasis(rel, source)
-	b.output = output
+	b := releasefiles.NewBasis(rel, source)
+	b.Output = output
 	for _, f := range output {
-		b.noteDigest(f)
+		b.NoteDigest(f)
 	}
-	if b.index, err = s.readIndex(ctx, siteID, rel); err != nil {
+	if b.Index, err = s.readIndex(ctx, siteID, rel); err != nil {
 		return nil, err
 	}
 	return b, nil
@@ -90,16 +90,16 @@ type builtTrees struct {
 
 // fill writes the trees onto a release: only what differs from the parent when
 // the release can amend it, and the whole of each tree otherwise.
-func (t *builtTrees) fill(rel *site.Release, base *basis, derived bool) {
+func (t *builtTrees) fill(rel *site.Release, base *releasefiles.Basis, derived bool) {
 	rel.Files = t.output
 	if t.rendered {
 		rel.SourceFiles = t.source
 	}
-	if !derived || base.release == nil || base.release.ManifestDepth+1 >= maxManifestDepth || base.release.Rendered != t.rendered {
+	if !derived || base.Release == nil || base.Release.ManifestDepth+1 >= maxManifestDepth || base.Release.Rendered != t.rendered {
 		return
 	}
-	rel.ManifestParent, rel.ManifestDepth = base.release.ID, base.release.ManifestDepth+1
-	rel.Files, rel.Removed = sitetree.Delta(base.output, t.output)
+	rel.ManifestParent, rel.ManifestDepth = base.Release.ID, base.Release.ManifestDepth+1
+	rel.Files, rel.Removed = sitetree.Delta(base.Output, t.output)
 	if t.rendered {
 		rel.SourceFiles, rel.SourceRemoved = t.stored, t.removed
 	}
@@ -111,9 +111,9 @@ func (s *Service) buildTrees(ctx context.Context, p publication) (*builtTrees, e
 	if err != nil {
 		return nil, err
 	}
-	whole := append(slices.Clone(p.built.kept), stored...)
-	trees := &builtTrees{source: whole, stored: stored, removed: p.built.removed, output: whole}
-	fsys := s.treeFS(ctx, p.st.ID, whole, p.built.inputs)
+	whole := append(slices.Clone(p.built.Kept), stored...)
+	trees := &builtTrees{source: whole, stored: stored, removed: p.built.Removed, output: whole}
+	fsys := s.treeFS(ctx, p.st.ID, whole, p.built.Inputs)
 	if !siterender.Active(fsys) {
 		return trees, nil
 	}
@@ -132,16 +132,16 @@ func (s *Service) buildTrees(ctx context.Context, p publication) (*builtTrees, e
 // preview answers a dry run: the same render, storing nothing, with the
 // target's content records on a site with content folders (#3094).
 func (s *Service) preview(ctx context.Context, p publication) (*Published, error) {
-	whole := previewSource(p.built)
+	whole := p.built.Source()
 	out := &Published{
 		Env: p.env.Name, Address: s.Address(ctx, p.st, p.env.Name),
-		Rules: site.RulesOf(p.built.data.Redirects, p.built.data.Headers, p.base.release),
+		Rules: site.RulesOf(p.built.Data.Redirects, p.built.Data.Headers, p.base.Release),
 	}
-	if p.base.release != nil { // none before an environment's first publish (#2817)
-		out.Release = p.base.release.WithoutFiles()
+	if p.base.Release != nil { // none before an environment's first publish (#2817)
+		out.Release = p.base.Release.WithoutFiles()
 	}
-	t := ReleaseTrees{Redirects: p.built.data.Redirects, Source: whole, Output: whole, Meta: p.meta, Unstored: p.built.inputs}
-	if fsys := s.treeFS(ctx, p.st.ID, whole, p.built.inputs); siterender.Active(fsys) {
+	t := ReleaseTrees{Redirects: p.built.Data.Redirects, Source: whole, Output: whole, Meta: p.meta, Unstored: p.built.Inputs}
+	if fsys := s.treeFS(ctx, p.st.ID, whole, p.built.Inputs); siterender.Active(fsys) {
 		sink := s.newOutputSink(ctx, p, whole, true)
 		index, err := s.render(ctx, renderJob{fsys, whole}, p, sink)
 		if err != nil {
@@ -156,7 +156,7 @@ func (s *Service) preview(ctx context.Context, p publication) (*Published, error
 			return nil, err
 		}
 	}
-	out.OutputsChanged, out.Outputs = sitetree.DryRun(p.env.Name, p.base.output, t.Output, made)
+	out.OutputsChanged, out.Outputs = sitetree.DryRun(p.env.Name, p.base.Output, t.Output, made)
 	return out, nil
 }
 
@@ -170,11 +170,8 @@ type ReleaseBuild struct {
 
 // ReadBuild reads release number, or 0 for environment's, for an editor.
 func (s *Service) ReadBuild(ctx context.Context, actor Actor, ref, environment string, number int) (*ReleaseBuild, error) {
-	st, err := s.Find(ctx, ref)
+	st, err := s.Managed(ctx, actor, ref)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	if number == 0 {
@@ -203,15 +200,6 @@ func (s *Service) ReadBuild(ctx context.Context, actor Actor, ref, environment s
 	return &ReleaseBuild{Release: rel, Source: s.treeFS(ctx, st.ID, source, nil), Output: s.treeFS(ctx, st.ID, output, nil), Index: index}, nil
 }
 
-// previewSource is the source tree a dry run renders, its new files not stored.
-func previewSource(b *built) []site.File {
-	whole := slices.Clone(b.kept)
-	for _, in := range b.inputs {
-		whole = append(whole, site.File{Path: in.Path, SHA256: in.sum, ContentType: contentTypeOf(in.Path), Size: int64(len(in.Body))})
-	}
-	return whole
-}
-
 // renderJob is one render's input.
 type renderJob struct {
 	fsys  fs.FS
@@ -219,7 +207,7 @@ type renderJob struct {
 }
 
 func (s *Service) render(ctx context.Context, job renderJob, p publication, sink *outputSink) (*siterender.Index, error) {
-	opts := siterender.Options{Previous: p.base.index, Changed: sitetree.ChangedPaths(p.base.files, job.whole), Site: p.meta}
+	opts := siterender.Options{Previous: p.base.Index, Changed: sitetree.ChangedPaths(p.base.Files, job.whole), Site: p.meta}
 	if s.Content != nil && p.st.HasContent(p.env.Name) {
 		// A collection the release does not hold is in a content folder, and a
 		// publish reads none of its records (#3024).
@@ -241,7 +229,7 @@ func (s *Service) RenderTree(ctx context.Context, fsys fs.FS, opts siterender.Op
 	s.rendering.Lock()
 	defer s.rendering.Unlock()
 	if phase != nil {
-		phase("Rendering")
+		phase(site.PhaseRendering)
 	}
 	ctx, cancel := context.WithTimeout(ctx, renderTimeout)
 	defer cancel()
@@ -339,7 +327,7 @@ func (s *Service) PutFile(ctx context.Context, siteID, storedIn, name string, bo
 		return nil, refusedBy(err)
 	}
 	sum := sha256.Sum256(body)
-	return s.storeFile(ctx, siteID, InputFile{Path: clean, Body: body, sum: hex.EncodeToString(sum[:]), storedIn: storedIn}, &basis{})
+	return s.storeFile(ctx, siteID, InputFile{Path: clean, Body: body, Sum: hex.EncodeToString(sum[:]), StoredIn: storedIn}, &releasefiles.Basis{})
 }
 
 // ReadStored reads one of a site's stored files.
@@ -377,7 +365,7 @@ type outputSink struct {
 	s      *Service
 	ctx    context.Context
 	siteID string
-	base   *basis
+	base   *releasefiles.Basis
 	source map[string]site.File
 	before map[string]site.File
 	limits siteconfig.Config
@@ -386,13 +374,17 @@ type outputSink struct {
 	mu     sync.Mutex
 	files  []site.File
 	total  int64
+	// bodies keeps page and what it shows of a dry run, when set.
+	bodies map[string][]byte
+	page   string
+	shows  func(contentType string, size int) bool
 }
 
 func (s *Service) newOutputSink(ctx context.Context, p publication, whole []site.File, dryRun bool) *outputSink {
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallelUploads)
 	return &outputSink{
-		s: s, ctx: gctx, siteID: p.st.ID, base: p.base, source: sitetree.Index(whole), before: sitetree.Index(p.base.output),
+		s: s, ctx: gctx, siteID: p.st.ID, base: p.base, source: sitetree.Index(whole), before: sitetree.Index(p.base.Output),
 		limits: s.cfg().Limits(), dryRun: dryRun, g: g,
 	}
 }
@@ -418,12 +410,16 @@ func (o *outputSink) Put(name string, body []byte) error {
 		return refusedBy(err)
 	}
 	sum := sha256.Sum256(body)
-	in := InputFile{Path: clean, Body: body, sum: hex.EncodeToString(sum[:])}
+	in := InputFile{Path: clean, Body: body, Sum: hex.EncodeToString(sum[:])}
 	if o.dryRun {
-		return o.add(site.File{Path: clean, SHA256: in.sum, ContentType: contentTypeOf(clean), Size: int64(len(body))})
+		f := site.File{Path: clean, SHA256: in.Sum, ContentType: contentTypeOf(clean), Size: int64(len(body))}
+		if o.bodies != nil && (clean == o.page || o.shows(f.ContentType, len(body))) {
+			o.bodies[clean] = body
+		}
+		return o.add(f)
 	}
 	o.g.Go(func() error {
-		f, err := o.s.storeFile(o.ctx, o.siteID, in, &basis{byDigest: o.base.byDigest})
+		f, err := o.s.storeFile(o.ctx, o.siteID, in, &releasefiles.Basis{ByDigest: o.base.ByDigest})
 		if err != nil {
 			return fmt.Errorf("storing %s: %w", clean, err)
 		}
@@ -466,22 +462,10 @@ func (o *outputSink) output() []site.File {
 // treeFS is a release's source as a file system, its new files read from memory
 // and the rest from the objects they are stored under when they are opened.
 func (s *Service) treeFS(ctx context.Context, siteID string, files []site.File, pending []InputFile) fs.FS {
-	bodies := make(map[string][]byte, len(pending))
-	for _, in := range pending {
-		bodies[in.Path] = in.Body
-	}
-	entries := make([]sitefs.Entry, 0, len(files))
-	byPath := sitetree.Index(files)
-	for _, f := range files {
-		entries = append(entries, sitefs.Entry{Path: f.Path, Size: f.Size})
-	}
-	return sitefs.New(entries, func(name string) ([]byte, error) {
-		if body, ok := bodies[name]; ok {
-			return slices.Clone(body), nil
-		}
-		body, _, err := s.Objects.GetObject(ctx, s.Bucket, ObjectKey(siteID, byPath[name], ""))
+	return releasefiles.Tree(files, pending, func(f site.File) ([]byte, error) {
+		body, _, err := s.Objects.GetObject(ctx, s.Bucket, ObjectKey(siteID, f, ""))
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", name, err)
+			return nil, fmt.Errorf("reading %s: %w", f.Path, err)
 		}
 		return body, nil
 	})

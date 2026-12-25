@@ -52,14 +52,14 @@ func TestFiles_ListAndRead(t *testing.T) {
 	assert.Equal(t, 1, got.Release)
 	assert.Equal(t, 2, got.Total)
 	f.statusIs(t, http.StatusOK, route{http.MethodGet, filesRoute, nil}, userViewer)
-	f.statusIs(t, http.StatusForbidden, route{http.MethodGet, filesRoute, nil}, userStranger)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, filesRoute, nil}, userStranger)
 	f.statusIs(t, http.StatusUnauthorized, route{http.MethodGet, filesRoute, nil}, nil)
 
 	text := decodeBody[FileTextView](t, f.statusIs(t, http.StatusOK, route{http.MethodGet, fileRoute + "?path=index.html", nil}, userOwner))
 	assert.Equal(t, pageV1, text.Body)
 	assert.Equal(t, 1, text.Release, "the release a save names as its base")
 	f.statusIs(t, http.StatusUnprocessableEntity, route{http.MethodGet, fileRoute + "?path=missing.html", nil}, userOwner)
-	f.statusIs(t, http.StatusForbidden, route{http.MethodGet, fileRoute + "?path=index.html", nil}, userStranger)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, fileRoute + "?path=index.html", nil}, userStranger)
 	f.statusIs(t, http.StatusUnauthorized, route{http.MethodGet, fileRoute + "?path=index.html", nil}, nil)
 }
 
@@ -77,7 +77,7 @@ func TestFiles_SaveMakesAReleaseOfDevFromTheOneRead(t *testing.T) {
 
 	out := decodeBody[sitesvc.Published](t, f.statusIs(t, http.StatusOK, route{
 		http.MethodPut, fileRoute,
-		FileSaveBody{Path: "index.html", Content: "<h1>Pricing $15</h1>\n", Base: 1, Note: "Starter price"},
+		FileSaveBody{Path: "index.html", Content: "<h1>Pricing $15</h1>\n", Base: new(1), Note: "Starter price"},
 	}, userManager))
 	assert.Equal(t, 2, out.Release.Number)
 	assert.Equal(t, 1, out.Release.Base, "derived from the release the editor read")
@@ -95,7 +95,7 @@ func TestFiles_ASaveAgainstAnOlderReleaseIsAConflict(t *testing.T) {
 	f.devFiles(1, map[string]string{"index.html": pageV1})
 	f.devFiles(2, map[string]string{"index.html": "<h1>Someone else</h1>"})
 
-	rec := f.statusIs(t, http.StatusConflict, route{http.MethodPut, fileRoute, FileSaveBody{Path: "index.html", Content: "mine", Base: 1}}, userOwner)
+	rec := f.statusIs(t, http.StatusConflict, route{http.MethodPut, fileRoute, FileSaveBody{Path: "index.html", Content: "mine", Base: new(1)}}, userOwner)
 	assert.Contains(t, rec.Body.String(), "does not match the current version 2")
 	assert.Equal(t, 2, f.store.sites[siteID].Environment(site.EnvDev).Release, "nothing was written")
 	assert.Len(t, f.store.releases[siteID], 2)
@@ -111,11 +111,11 @@ func TestFiles_SaveRefusals(t *testing.T) {
 	}{
 		"no base would replace the whole site": {userOwner, FileSaveBody{Path: "index.html", Content: "x"}, http.StatusBadRequest},
 		"not JSON":                             {userOwner, "{", http.StatusBadRequest},
-		"not base64":                           {userOwner, FileSaveBody{Path: "a.bin", Content: "%%%", Encoding: "base64", Base: 1}, http.StatusBadRequest},
-		"a path no release can hold":           {userOwner, FileSaveBody{Path: "../etc/passwd", Content: "x", Base: 1}, http.StatusUnprocessableEntity},
-		"someone dev is shared with":           {userViewer, FileSaveBody{Path: "index.html", Content: "x", Base: 1}, http.StatusForbidden},
-		"someone with no access":               {userStranger, FileSaveBody{Path: "index.html", Content: "x", Base: 1}, http.StatusForbidden},
-		"nobody signed in":                     {nil, FileSaveBody{Path: "index.html", Content: "x", Base: 1}, http.StatusUnauthorized},
+		"not base64":                           {userOwner, FileSaveBody{Path: "a.bin", Content: "%%%", Encoding: "base64", Base: new(1)}, http.StatusBadRequest},
+		"a path no release can hold":           {userOwner, FileSaveBody{Path: "../etc/passwd", Content: "x", Base: new(1)}, http.StatusUnprocessableEntity},
+		"someone dev is shared with":           {userViewer, FileSaveBody{Path: "index.html", Content: "x", Base: new(1)}, http.StatusForbidden},
+		"someone with no access":               {userStranger, FileSaveBody{Path: "index.html", Content: "x", Base: new(1)}, http.StatusNotFound},
+		"nobody signed in":                     {nil, FileSaveBody{Path: "index.html", Content: "x", Base: new(1)}, http.StatusUnauthorized},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.statusIs(t, c.want, route{http.MethodPut, fileRoute, c.body}, c.user)
@@ -131,7 +131,7 @@ func TestFiles_DryRunStoresNothingAndCountsWhatChanges(t *testing.T) {
 
 	out := decodeBody[sitesvc.Published](t, f.statusIs(t, http.StatusOK, route{
 		http.MethodPut, fileRoute,
-		FileSaveBody{Path: "index.html", Content: "<h1>new</h1>", Base: 1, DryRun: true},
+		FileSaveBody{Path: "index.html", Content: "<h1>new</h1>", Base: new(1), DryRun: true},
 	}, userOwner))
 	assert.Equal(t, 1, out.OutputsChanged)
 	assert.Equal(t, 1, f.store.sites[siteID].Environment(site.EnvDev).Release)
@@ -145,7 +145,7 @@ func TestFiles_SaveTakesBase64(t *testing.T) {
 	body := []byte{0x89, 'P', 'N', 'G'}
 	out := decodeBody[sitesvc.Published](t, f.statusIs(t, http.StatusOK, route{
 		http.MethodPut, fileRoute,
-		FileSaveBody{Path: "logo.png", Content: base64.StdEncoding.EncodeToString(body), Encoding: "base64", Base: 1},
+		FileSaveBody{Path: "logo.png", Content: base64.StdEncoding.EncodeToString(body), Encoding: "base64", Base: new(1)},
 	}, userOwner))
 	assert.Equal(t, 2, out.Release.Number)
 	found := false
@@ -260,7 +260,7 @@ func (u unread) Read([]byte) (int, error) {
 func TestFiles_AWriteIsRefusedBeforeItsBodyIsRead(t *testing.T) {
 	f := newFixture(t)
 	f.devFiles(1, map[string]string{"index.html": pageV1})
-	for _, u := range []*portal.User{userViewer, userStranger} {
+	for u, status := range map[*portal.User]int{userViewer: http.StatusForbidden, userStranger: http.StatusNotFound} {
 		for _, r := range []struct{ method, target, contentType string }{
 			{http.MethodPut, fileRoute, "application/json"},
 			{http.MethodPost, filesRoute, "multipart/form-data; boundary=x"},
@@ -273,7 +273,7 @@ func TestFiles_AWriteIsRefusedBeforeItsBodyIsRead(t *testing.T) {
 				}
 				rec := httptest.NewRecorder()
 				f.mux.ServeHTTP(rec, req)
-				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Equal(t, status, rec.Code, rec.Body.String())
 			})
 		}
 	}
@@ -286,4 +286,22 @@ func TestFiles_AWriteToASiteThatDoesNotExistIsNotFoundBeforeTheBody(t *testing.T
 	rec := httptest.NewRecorder()
 	f.mux.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+}
+
+// The first files of a site have no release to be read from. They never take
+// the place of what somebody else published meanwhile.
+func TestFiles_TheFirstOfASite(t *testing.T) {
+	f := newFixture(t)
+	first := func(path string) route {
+		return route{http.MethodPut, fileRoute, map[string]any{"path": path, "content": pageV1, "base": 0}}
+	}
+	out := decodeBody[sitesvc.Published](t, f.statusIs(t, http.StatusOK, first("index.html"), userOwner))
+	assert.Equal(t, 1, out.Release.Number)
+	f.statusIs(t, http.StatusConflict, first("about.html"), userOwner)
+	f.statusIs(t, http.StatusBadRequest, route{http.MethodPut, fileRoute, map[string]any{"path": "about.html", "content": pageV1}}, userOwner)
+	f.statusIs(t, http.StatusBadRequest, route{http.MethodPut, fileRoute, map[string]any{"path": "about.html", "content": pageV1, "base": -1}}, userOwner)
+	assert.Equal(t, http.StatusConflict, f.upload(t, userOwner, "0", "", map[string][]byte{"a.png": []byte("a")}).Code)
+
+	f = newFixture(t)
+	assert.Equal(t, http.StatusOK, f.upload(t, userOwner, "0", "", map[string][]byte{"a.png": []byte("a")}).Code)
 }

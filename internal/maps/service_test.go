@@ -3,7 +3,9 @@ package maps
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +87,7 @@ func TestPass_AFailedFetchKeepsTheArchiveServing(t *testing.T) {
 
 	r, _ := ts.regions.Get(context.Background(), "sf")
 	assert.Equal(t, StateFailed, r.State)
-	assert.Contains(t, r.Error, "reading the source archive", "the reason names what failed")
+	assert.Equal(t, FailSourceSilent.Sentence(), r.Error, "the reason names what failed")
 	require.NotNil(t, r.Archive)
 	assert.Equal(t, ready.Archive.Key, r.Archive.Key)
 
@@ -154,7 +156,7 @@ func TestPass_AFailedUploadRemovesWhatItWrote(t *testing.T) {
 
 	r, _ := ts.regions.Get(context.Background(), "sf")
 	assert.Equal(t, StateFailed, r.State)
-	assert.Contains(t, r.Error, "bucket refused")
+	assert.Equal(t, FailStorage.Sentence(), r.Error)
 	assert.Nil(t, r.Archive)
 	assert.Len(t, ts.objects.deleted, 1)
 }
@@ -169,7 +171,7 @@ func TestPass_ASourceReplacedMidFetchFailsTheFetch(t *testing.T) {
 	require.NoError(t, ts.Pass(context.Background()))
 	r, _ := ts.regions.Get(context.Background(), "sf")
 	assert.Equal(t, StateFailed, r.State)
-	assert.Contains(t, r.Error, "changed while it was being read")
+	assert.Equal(t, FailSourceChanged.Sentence(), r.Error)
 }
 
 func changeTagAfterFirst(src *sourceServer) http.Handler {
@@ -201,7 +203,7 @@ func TestPass_ARegionOutsideTheSourceFailsSayingSo(t *testing.T) {
 	require.NoError(t, ts.Pass(context.Background()))
 	r, _ := ts.regions.Get(context.Background(), "pole")
 	assert.Equal(t, StateFailed, r.State)
-	assert.Equal(t, "the source archive holds nothing in this region at these zooms", r.Error)
+	assert.Equal(t, FailOutside.Sentence(), r.Error)
 }
 
 func TestPass_DisabledDoesNothing(t *testing.T) {
@@ -273,7 +275,7 @@ func TestScanUploads_RecordsTheArchivesOperatorsPutInTheBucket(t *testing.T) {
 	assert.Equal(t, 2, metro.Archive.MaxZoom)
 	assert.Equal(t, "2026-10-08", metro.Archive.Build)
 	assert.Equal(t, StateFailed, byID["broken"].State)
-	assert.Equal(t, "the file is not a PMTiles version 3 archive", byID["broken"].Error)
+	assert.Equal(t, FailFileNotAMap.Sentence(), byID["broken"].Error)
 	assert.Equal(t, 1, ts.changed)
 
 	// A second pass over the same files writes nothing new.
@@ -316,9 +318,26 @@ func TestNew_FillsDefaults(t *testing.T) {
 	s.d.Changed(context.Background())
 }
 
-func TestFailureReasonIsBounded(t *testing.T) {
-	long := errors.New(strings.Repeat("é", maxReasonLen+10))
-	assert.Len(t, []rune(failureReason(long)), maxReasonLen)
+// Each failure has a kind and a sentence, and no sentence repeats what the
+// source or the storage answered (#3516).
+func TestFailOf(t *testing.T) {
+	put := errors.New("AccessDenied: bucket map-tiles")
+	for want, err := range map[FailKind]error{
+		FailSourceMissing: fmt.Errorf("pmtiles: reading the header: %w", &answerError{"reading the source archive", http.StatusNotFound}),
+		FailSourceRefused: &answerError{"reading the Protomaps build index", http.StatusForbidden},
+		FailSourceSilent:  &url.Error{Op: "Get", URL: "http://10.0.0.7/a.pmtiles", Err: errors.New("refused")},
+		FailSourceWhole:   errNoRanges,
+		FailNotAMap:       pmtiles.ErrNotPMTiles,
+		FailStorage:       unwritten(put, fmt.Errorf("pmtiles: writing the extract: %w", put)),
+		FailSourceChanged: unwritten(put, fmt.Errorf("pmtiles: reading tile data: %w", errSourceChanged)),
+		FailOther:         errors.New("pq: down"),
+	} {
+		assert.Equal(t, want, FailOf(err), "%v", err)
+		assert.Equal(t, want, failKindOf(want.Sentence()))
+	}
+	assert.Equal(t, FailStorage, FailOf(unwritten(put, context.Canceled)), "the reading was stopped because the storage refused")
+	assert.Equal(t, FailOther, failKindOf("reading the source archive: dial tcp 10.0.0.7:443: connection refused"))
+	assert.Equal(t, FailOther.Sentence(), FailKind("later").Sentence())
 }
 
 func TestSafeName(t *testing.T) {

@@ -16,15 +16,11 @@ func Managed(ctx context.Context, svc *sitesvc.Service, actor sitesvc.Actor, hos
 	}
 	if d.SiteID == "" {
 		if !actor.Admin {
-			return nil, &sitesvc.RefusedError{Msg: d.Hostname + " maps to an application; only an administrator checks it"}
+			return nil, site.ErrNoDomain
 		}
 		return d, nil
 	}
-	st, err := svc.Store.Get(ctx, d.SiteID)
-	if err != nil {
-		return nil, err
-	}
-	if err := svc.MayEdit(ctx, actor, st); err != nil {
+	if _, err := svc.DomainSite(ctx, actor, d); err != nil {
 		return nil, err
 	}
 	return d, nil

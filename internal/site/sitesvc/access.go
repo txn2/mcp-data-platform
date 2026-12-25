@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 )
@@ -28,6 +29,12 @@ func isOwner(actor Actor, st *site.Site) bool {
 
 // PermissionsOf is what actor may do to st.
 func (s *Service) PermissionsOf(ctx context.Context, actor Actor, st *site.Site) (Permissions, error) {
+	return s.permissions(actor, st, func() (string, error) { return s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email)) }, func() bool { return s.external(ctx, actor) })
+}
+
+// permissions is PermissionsOf from the level the actor holds and whether they
+// are external, each read only when it decides.
+func (*Service) permissions(actor Actor, st *site.Site, held func() (string, error), external func() bool) (Permissions, error) {
 	if actor.Admin {
 		return Permissions{Manage: true, Own: true, Delete: true}, nil
 	}
@@ -37,14 +44,17 @@ func (s *Service) PermissionsOf(ctx context.Context, actor Actor, st *site.Site)
 	if actor.Email == "" || actor.EmailUnverified {
 		return Permissions{}, nil
 	}
-	level, err := s.Store.HeldLevel(ctx, st.ID, site.NormalizeEmail(actor.Email))
+	level, err := held()
 	if err != nil {
 		return Permissions{}, err
 	}
 	// Only internal people manage a site. A grant made to an address before
 	// its first sign-in could not be judged then; it is judged on use.
-	manage := level == site.LevelManage && (s.External == nil || !s.External(ctx, actor.Email))
-	return Permissions{Manage: manage}, nil
+	return Permissions{Manage: level == site.LevelManage && !external()}, nil
+}
+
+func (s *Service) external(ctx context.Context, actor Actor) bool {
+	return s.External != nil && s.External(ctx, actor.Email)
 }
 
 // MayEdit refuses anyone who does not manage the site.
@@ -54,9 +64,21 @@ func (s *Service) MayEdit(ctx context.Context, actor Actor, st *site.Site) error
 		return err
 	}
 	if !p.Manage {
-		return fmt.Errorf("site %q is changed by its owner, the people they add, or an administrator: %w", st.Name, site.ErrNotAllowed)
+		return s.Denied(ctx, actor, st, fmt.Errorf("site %q is changed by its owner, the people they add, or an administrator: %w", st.Name, site.ErrNotAllowed))
 	}
 	return nil
+}
+
+// Managed is a site for someone who manages it.
+func (s *Service) Managed(ctx context.Context, actor Actor, ref string) (*site.Site, error) {
+	st, err := s.Find(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.MayEdit(ctx, actor, st); err != nil {
+		return nil, err
+	}
+	return st, nil
 }
 
 // mayOwn refuses anyone but the owner and administrators.
@@ -66,18 +88,15 @@ func (s *Service) mayOwn(ctx context.Context, actor Actor, st *site.Site) error 
 		return err
 	}
 	if !p.Own {
-		return fmt.Errorf("only the owner of site %q or an administrator can do this: %w", st.Name, site.ErrNotAllowed)
+		return s.Denied(ctx, actor, st, fmt.Errorf("only the owner of site %q or an administrator can do this: %w", st.Name, site.ErrNotAllowed))
 	}
 	return nil
 }
 
 // Grants lists who has access to a site, for someone who manages it.
 func (s *Service) Grants(ctx context.Context, actor Actor, ref string) ([]site.Grant, error) {
-	st, err := s.Find(ctx, ref)
+	st, err := s.Managed(ctx, actor, ref)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	return s.Store.Grants(ctx, st.ID)
@@ -105,16 +124,16 @@ func (s *Service) Grant(ctx context.Context, actor Actor, ref string, req GrantR
 	if g.Persona != "" && g.Level == "" {
 		g.Level = site.LevelView
 	}
+	// Authorized first: what is refused after it says who owns the site and who
+	// is external, which someone with no rights here must not learn by asking.
+	if err := s.mayChange(ctx, actor, st, g.Email, g.Level); err != nil {
+		return nil, err
+	}
 	if !site.ValidLevel(g.Level) {
 		return nil, refused("level: %s or %s", site.LevelManage, site.LevelView)
 	}
 	if (g.Email == "") == (g.Persona == "") {
 		return nil, refused("a grant names an email or a persona, not both")
-	}
-	// Authorized first: what checkGrant refuses says who owns the site and who
-	// is external, which someone with no rights here must not learn by asking.
-	if err := s.mayChange(ctx, actor, st, g.Email, g.Level); err != nil {
-		return nil, err
 	}
 	if g.Environments, err = s.grantEnvironments(st, g.Level, req.Environments); err != nil {
 		return nil, err
@@ -125,6 +144,7 @@ func (s *Service) Grant(ctx context.Context, actor Actor, ref string, req GrantR
 	if err := s.Store.SetGrant(ctx, st.ID, g); err != nil {
 		return nil, err
 	}
+	s.Changed(ctx, actor, st.ID, site.ShareChange(site.ActionShared, g))
 	return g, nil
 }
 
@@ -196,6 +216,9 @@ func (s *Service) Revoke(ctx context.Context, actor Actor, ref, email, persona s
 		return err
 	}
 	email, persona = site.NormalizeEmail(email), strings.TrimSpace(persona)
+	if err := s.MayEdit(ctx, actor, st); err != nil {
+		return err
+	}
 	if (email == "") == (persona == "") {
 		return refused("name an email or a persona")
 	}
@@ -211,7 +234,11 @@ func (s *Service) Revoke(ctx context.Context, actor Actor, ref, email, persona s
 	if err := s.mayChange(ctx, actor, st, email, level); err != nil {
 		return err
 	}
-	return s.Store.RemoveGrant(ctx, st.ID, email, persona)
+	if err := s.Store.RemoveGrant(ctx, st.ID, email, persona); err != nil {
+		return err
+	}
+	s.Changed(ctx, actor, st.ID, site.ShareChange(site.ActionUnshared, &site.Grant{Email: email, Persona: persona, Level: level}))
+	return nil
 }
 
 // OpenableEnvironments is the environments of a site the actor can open: each
@@ -245,10 +272,73 @@ func (s *Service) Opens(ctx context.Context, actor Actor, st *site.Site, env str
 	if err != nil {
 		return false, err
 	}
-	if GrantOpens(actor, a) || s.internalOpens(ctx, actor, a) {
-		return true, nil
+	return opens(actor, a, func() bool { return s.external(ctx, actor) }), nil
+}
+
+// opens is Opens from what was read of the environment.
+func opens(actor Actor, a *site.Access, external func() bool) bool {
+	return GrantOpens(actor, a) || internalOpens(actor, a, external) || verified(actor) && strings.EqualFold(actor.Email, a.OwnerEmail)
+}
+
+// Seen is a site as one person may know it: with every environment for someone
+// who manages it, and otherwise the ones they can open.
+type Seen struct {
+	Site  site.Site
+	Perms Permissions
+}
+
+// See is st as actor may know it, and site.ErrNotFound for someone who can open
+// nothing of it: they are told its name and owner where a site is read, and
+// everywhere else that there is no such site.
+func (s *Service) See(ctx context.Context, actor Actor, st *site.Site) (*Seen, error) {
+	perms, err := s.PermissionsOf(ctx, actor, st)
+	if err != nil || perms.Manage {
+		return &Seen{Site: *st, Perms: perms}, err
 	}
-	return verified(actor) && strings.EqualFold(actor.Email, a.OwnerEmail), nil
+	open, err := s.OpenableEnvironments(ctx, actor, st)
+	if err == nil && len(open) == 0 {
+		err = site.ErrNotFound
+	}
+	return &Seen{Site: *st.Only(open), Perms: perms}, err
+}
+
+// Denied is the refusal somebody is given on a site: denied, or that there is
+// no such site when they can open nothing of it.
+func (s *Service) Denied(ctx context.Context, actor Actor, st *site.Site, denied error) error {
+	if _, err := s.See(ctx, actor, st); err != nil {
+		return err
+	}
+	return denied
+}
+
+// Visible is the sites a person manages or can open some of, by the rules of
+// PermissionsOf and OpenableEnvironments, from reaches read for all of them at
+// once.
+func (s *Service) Visible(ctx context.Context, actor Actor, sites []site.Site, reaches map[string]*site.Reach) ([]Seen, error) {
+	external := sync.OnceValue(func() bool { return s.external(ctx, actor) })
+	out := []Seen{}
+	for i := range sites {
+		st, reach := &sites[i], reaches[sites[i].ID]
+		if reach == nil {
+			reach = &site.Reach{}
+		}
+		perms, err := s.permissions(actor, st, func() (string, error) { return reach.Level, nil }, external)
+		if err != nil {
+			return nil, err
+		}
+		if perms.Manage {
+			out = append(out, Seen{Site: *st, Perms: perms})
+			continue
+		}
+		open := slices.DeleteFunc(slices.Clone(st.Environments), func(e site.Environment) bool {
+			a := reach.Access[e.Name]
+			return !e.AnswersAnyone() && (a == nil || !opens(actor, a, external))
+		})
+		if len(open) > 0 {
+			out = append(out, Seen{Site: *st.Only(open), Perms: perms})
+		}
+	}
+	return out, nil
 }
 
 // GrantOpens reports whether a grant opens an environment for the actor: one
@@ -263,6 +353,6 @@ func verified(actor Actor) bool { return actor.Email != "" && !actor.EmailUnveri
 
 // internalOpens reports whether an environment open to everyone internal
 // opens for the actor: someone with a persona that is not external.
-func (s *Service) internalOpens(ctx context.Context, actor Actor, a *site.Access) bool {
-	return a.InternalView && actor.Persona != "" && (s.External == nil || !s.External(ctx, actor.Email))
+func internalOpens(actor Actor, a *site.Access, external func() bool) bool {
+	return a.InternalView && actor.Persona != "" && !external()
 }

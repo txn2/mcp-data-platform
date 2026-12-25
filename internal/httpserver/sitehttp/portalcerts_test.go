@@ -90,7 +90,7 @@ func TestPortal_CheckDomainCertificate(t *testing.T) {
 	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, path, nil}, userViewer)
 
 	f.statusIs(t, http.StatusNotFound, route{http.MethodPost, siteBase + "/domains/none.example.org/check", nil}, userOwner)
-	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, path, nil}, userStranger)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodPost, path, nil}, userStranger)
 
 	f.rt.Certificates = nil
 	f.statusIs(t, http.StatusUnprocessableEntity, route{http.MethodPost, path, nil}, userOwner)

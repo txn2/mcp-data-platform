@@ -68,6 +68,7 @@ func (s *Service) AddDomain(ctx context.Context, actor Actor, req DomainRequest)
 	if out.Domain, err = s.storeDomain(ctx, d); err != nil {
 		return nil, err
 	}
+	s.Changed(ctx, actor, d.SiteID, site.DomainChanges(nil, []site.Domain{*out.Domain})...)
 	if req.Public && !d.Public {
 		out.Status = StatusAwaitingApproval
 		if out.Approval, err = s.requestPublic(ctx, actor, t.st, out.Domain, req.Reason); err != nil {
@@ -91,6 +92,14 @@ func (s *Service) storeDomain(ctx context.Context, d *site.Domain) (*site.Domain
 		s.Invalidate(d.Hostname)
 	}
 	return s.Store.Domain(ctx, d.Hostname)
+}
+
+// CheckDomain refuses a hostname a domain may not map, or one that is mapped.
+func (s *Service) CheckDomain(ctx context.Context, host string) error {
+	if err := s.claimable(host); err != nil {
+		return err
+	}
+	return s.unclaimed(ctx, host)
 }
 
 // claimable refuses a hostname a domain may not map (site.Claimable).
@@ -133,11 +142,8 @@ func (s *Service) target(ctx context.Context, actor Actor, d *site.Domain, req D
 // (the owner or an administrator to add it public), checked before any
 // environment is made for it: dev takes no domain, and a hostname maps once.
 func (s *Service) domainTarget(ctx context.Context, actor Actor, d *site.Domain, req *DomainRequest) (*site.Site, error) {
-	st, err := s.Find(ctx, req.Site)
+	st, err := s.Managed(ctx, actor, req.Site)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	req.Environment, _ = site.CanonicalEnvironment(req.Environment)
@@ -145,6 +151,9 @@ func (s *Service) domainTarget(ctx context.Context, actor Actor, d *site.Domain,
 		return nil, refused("dev is where changes are made and cannot have a domain: add the domain to the environment people use, and promote dev's release to it")
 	}
 	if err := s.unclaimed(ctx, d.Hostname); err != nil {
+		return nil, err
+	}
+	if err := s.roomForDomain(ctx, st); err != nil {
 		return nil, err
 	}
 	if req.Public {
@@ -203,7 +212,7 @@ func (s *Service) applicationTarget(ctx context.Context, actor Actor, d *site.Do
 // a request and the domain opens when they ask again after it is approved.
 // Anyone who manages the site makes a domain private.
 func (s *Service) SetDomainAccess(ctx context.Context, actor Actor, hostname string, public bool, reason string) (*DomainResult, error) {
-	d, st, err := s.domainSite(ctx, actor, hostname)
+	d, st, err := s.namedDomain(ctx, actor, hostname)
 	if err != nil {
 		return nil, err
 	}
@@ -232,12 +241,25 @@ func (s *Service) SetDomainAccess(ctx context.Context, actor Actor, hostname str
 	if out.Domain, err = s.Store.Domain(ctx, d.Hostname); err != nil {
 		return nil, err
 	}
+	s.Changed(ctx, actor, st.ID, site.DomainChanges([]site.Domain{*d}, []site.Domain{*out.Domain})...)
 	return out, nil
 }
 
-// domainSite is a site's domain and its site, for someone who manages the
+// roomForDomain refuses a site that has the most domains a site can have.
+func (s *Service) roomForDomain(ctx context.Context, st *site.Site) error {
+	has, err := s.Store.SiteDomains(ctx, st.ID)
+	if err != nil {
+		return err
+	}
+	if len(has) >= site.MaxDomains {
+		return refused("The site %q has %d domains, the most a site can have. Remove one first.", st.Name, len(has))
+	}
+	return nil
+}
+
+// namedDomain is a site's domain and its site, for someone who manages the
 // site; an application's domain has no public setting.
-func (s *Service) domainSite(ctx context.Context, actor Actor, hostname string) (*site.Domain, *site.Site, error) {
+func (s *Service) namedDomain(ctx context.Context, actor Actor, hostname string) (*site.Domain, *site.Site, error) {
 	d, err := s.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
 		return nil, nil, err
@@ -245,14 +267,26 @@ func (s *Service) domainSite(ctx context.Context, actor Actor, hostname string) 
 	if d.SiteID == "" {
 		return nil, nil, refused("%s maps to an application, which answers by its own rules: it has no public setting", d.Hostname)
 	}
+	st, err := s.DomainSite(ctx, actor, d)
+	return d, st, err
+}
+
+// DomainSite is the site of a domain, for someone who manages it. A domain of
+// an environment they cannot open is to them no domain.
+func (s *Service) DomainSite(ctx context.Context, actor Actor, d *site.Domain) (*site.Site, error) {
 	st, err := s.Store.Get(ctx, d.SiteID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
-		return nil, nil, err
+	switch seen, err := s.See(ctx, actor, st); {
+	case errors.Is(err, site.ErrNotFound), err == nil && !seen.Perms.Manage && seen.Site.Environment(d.Environment) == nil:
+		return nil, site.ErrNoDomain
+	case err != nil:
+		return nil, err
+	case !seen.Perms.Manage:
+		return nil, s.MayEdit(ctx, actor, st)
 	}
-	return d, st, nil
+	return st, nil
 }
 
 // mayOpen is nil when the actor may make the domain public now, or the
@@ -289,53 +323,11 @@ func (s *Service) publicApproval(ctx context.Context, actor Actor, t *envTarget,
 // requestPublic files a request to make a domain public: about the domain, as
 // it was when asked.
 func (s *Service) requestPublic(ctx context.Context, actor Actor, st *site.Site, d *site.Domain, reason string) (*approval.Request, error) {
-	r, err := s.Approvals.SubmitEnvironment(ctx, approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin}, approval.SubmitEnvironment{
+	r, err := s.Approvals.SubmitEnvironment(ctx, approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin, Agent: actor.Agent}, approval.SubmitEnvironment{
 		SiteID: st.ID, Site: st.Name, Target: d.Hostname, Stamp: d.PublicStamp(), Reason: reason,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("requesting approval: %w", err)
 	}
 	return r, nil
-}
-
-// RemoveDomain stops routing a hostname.
-func (s *Service) RemoveDomain(ctx context.Context, actor Actor, hostname string) error {
-	host := site.NormalizeHost(hostname)
-	d, err := s.Store.Domain(ctx, host)
-	if err != nil {
-		return err
-	}
-	if err := s.mayRemoveDomain(ctx, actor, d); err != nil {
-		return err
-	}
-	if err := s.Store.RemoveDomain(ctx, host); err != nil {
-		return err
-	}
-	if s.Invalidate != nil {
-		s.Invalidate(host)
-	}
-	return nil
-}
-
-func (s *Service) mayRemoveDomain(ctx context.Context, actor Actor, d *site.Domain) error {
-	if d.SiteID == "" {
-		if !actor.Admin {
-			return errNeedsAdmin
-		}
-		return nil
-	}
-	st, err := s.Store.Get(ctx, d.SiteID)
-	if err != nil {
-		return err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
-		return err
-	}
-	// Moving the name off an environment that requires approval and onto one
-	// that does not would publish to it unapproved, so like taking the rule
-	// off, it is an administrator's.
-	if env := st.Environment(d.Environment); env != nil && env.RequiresApproval && !actor.Admin {
-		return fmt.Errorf("an administrator removes a domain from an environment that requires approval: %w", site.ErrNotAllowed)
-	}
-	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/lib/pq"
@@ -14,12 +15,17 @@ import (
 // Media is the resource folders a site serves at URL prefixes (#2591), by
 // prefix.
 func (s *Store) Media(ctx context.Context, siteID string) ([]site.Mount, error) {
-	return s.mounts(ctx, `
-		SELECT prefix, scope, scope_id, folder, content, created_by, created_at FROM site_media WHERE site_id = $1 ORDER BY prefix`, siteID)
+	return mountsOn(ctx, s.db, siteMounts, siteID)
 }
 
-func (s *Store) mounts(ctx context.Context, query string, args ...any) ([]site.Mount, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+const siteMounts = `SELECT prefix, scope, scope_id, folder, content, created_by, created_at FROM site_media WHERE site_id = $1 ORDER BY prefix`
+
+// mountsOn reads mounts from the database, or on a transaction of it.
+func mountsOn(ctx context.Context, on interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}, query string, args ...any,
+) ([]site.Mount, error) {
+	rows, err := on.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list media: %w", err)
 	}
@@ -41,7 +47,7 @@ func (s *Store) mounts(ctx context.Context, query string, args ...any) ([]site.M
 // ServedMedia is the folders an environment serves, by prefix: its own where it
 // has one, the site's otherwise (#2956).
 func (s *Store) ServedMedia(ctx context.Context, siteID, env string) ([]site.Mount, error) {
-	return s.mounts(ctx, `
+	return mountsOn(ctx, s.db, `
 		SELECT m.prefix, COALESCE(o.scope, m.scope), COALESCE(o.scope_id, m.scope_id), COALESCE(o.folder, m.folder), COALESCE(o.content, m.content),
 		       COALESCE(o.created_by, m.created_by), COALESCE(o.created_at, m.created_at)
 		  FROM site_media m
@@ -52,25 +58,13 @@ func (s *Store) ServedMedia(ctx context.Context, siteID, env string) ([]site.Mou
 // ContentSites is the ids of the sites that make pages from the folders in a
 // folder of a library (#3253), whichever of their environments do.
 func (s *Store) ContentSites(ctx context.Context, m site.Mount) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	out, err := s.queryStrings(ctx, `
 		SELECT site_id FROM site_media WHERE content AND scope = $1 AND scope_id = $2 AND folder = $3
 		UNION
 		SELECT o.site_id FROM site_environment_media o JOIN site_media m ON m.site_id = o.site_id AND m.prefix = o.prefix
 		 WHERE COALESCE(o.content, m.content) AND o.scope = $1 AND o.scope_id = $2 AND o.folder = $3
 		ORDER BY site_id`, m.Scope, m.ScopeID, m.Folder)
 	if err != nil {
-		return nil, fmt.Errorf("list sites with content: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("list sites with content: %w", err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list sites with content: %w", err)
 	}
 	return out, nil
@@ -80,6 +74,9 @@ func (s *Store) ContentSites(ctx context.Context, m site.Mount) ([]string, error
 // refuses with ErrFoldersMoved when they changed after since.
 func (s *Store) SetEnvironmentMedia(ctx context.Context, ref site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := s.unchanged(ctx, tx, ref.SiteID, ref.Name); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE site_environments SET folders_changed_at = NOW(), updated_by = $3, updated_at = NOW()
 			 WHERE site_id = $1 AND name = $2 AND folders_changed_at IS NOT DISTINCT FROM $4::timestamptz`, ref.SiteID, ref.Name, actor, since)
@@ -104,13 +101,22 @@ func (s *Store) SetEnvironmentMedia(ctx context.Context, ref site.EnvironmentRef
 }
 
 // SetMedia makes a site's mounts exactly these, in one transaction: a mount
-// kept at its prefix keeps who added it and when.
-func (s *Store) SetMedia(ctx context.Context, siteID string, mounts []site.Mount, actor string) error {
+// kept at its prefix keeps who added it and when. It refuses with
+// ErrFoldersMoved when they are no longer had.
+func (s *Store) SetMedia(ctx context.Context, siteID string, had, mounts []site.Mount, actor string) error {
 	prefixes := make([]string, 0, len(mounts))
 	for _, m := range mounts {
 		prefixes = append(prefixes, m.Prefix)
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := lockSite(ctx, tx, siteID); err != nil {
+			return err
+		}
+		if now, err := mountsOn(ctx, tx, siteMounts, siteID); err != nil {
+			return err
+		} else if !slices.EqualFunc(now, had, site.Mount.Same) {
+			return site.ErrFoldersMoved
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM site_media WHERE site_id = $1 AND NOT (prefix = ANY($2))`, siteID, pq.Array(prefixes)); err != nil {
 			return fmt.Errorf("remove media: %w", err)
 		}

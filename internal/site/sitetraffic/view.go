@@ -59,7 +59,7 @@ type Range struct {
 // minute rows (kept 24 hours); the last week and month read hour rows.
 var Ranges = []Range{
 	{Name: "1h", Span: time.Hour, Step: time.Minute, Grain: GrainMinute},
-	{Name: "24h", Span: 24 * time.Hour, Step: 15 * time.Minute, Grain: GrainMinute},
+	{Name: lastDay, Span: 24 * time.Hour, Step: 15 * time.Minute, Grain: GrainMinute},
 	{Name: "7d", Span: 7 * 24 * time.Hour, Step: time.Hour, Grain: GrainHour},
 	{Name: "30d", Span: 30 * 24 * time.Hour, Step: 6 * time.Hour, Grain: GrainHour},
 }
@@ -67,7 +67,7 @@ var Ranges = []Range{
 // RangeOf is the range named, 24h for "".
 func RangeOf(name string) (Range, error) {
 	if name == "" {
-		name = "24h"
+		name = lastDay
 	}
 	for _, r := range Ranges {
 		if r.Name == name {

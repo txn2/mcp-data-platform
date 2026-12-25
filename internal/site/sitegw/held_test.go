@@ -110,7 +110,7 @@ func TestHeld_ReleasesStayWithinTheMemoryLimit(t *testing.T) {
 		h.mapHost(h.addRelease(n, nil, files...))
 		require.Equal(t, http.StatusOK, h.get(testSiteHost, "/page-0").Code)
 	}
-	used := h.gateway.manifests.Used() + h.gateway.cache.used + h.gateway.routes.Found.Used() + h.gateway.routes.Misses.Used()
+	used := h.gateway.manifests.Used() + h.gateway.cache.Used() + h.gateway.routes.Found.Used() + h.gateway.routes.Misses.Used()
 	assert.LessOrEqual(t, used, int64(memory))
 	assert.Greater(t, h.gateway.manifests.Len(), 1)
 }
@@ -161,7 +161,7 @@ func (m *sizedMedia) Find(_ context.Context, _ site.Mount, rel string) (*MediaFi
 func TestMedia_AMountedFileIsHeldAndCompressed(t *testing.T) {
 	h, m := bigMedia(t)
 	for _, enc := range []string{"br", "gzip"} {
-		// A file not yet compressed is sent as it is after compressWait.
+		// A file not yet compressed is sent as it is after a moment.
 		var rec *httptest.ResponseRecorder
 		require.Eventually(t, func() bool {
 			rec = h.do(http.MethodGet, testSiteHost, "/content/listings.json", http.Header{headerAcceptEnc: {enc}})

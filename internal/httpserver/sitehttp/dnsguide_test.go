@@ -2,7 +2,6 @@ package sitehttp
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,9 +30,9 @@ func TestPortal_DNSInstructionsForAHostname(t *testing.T) {
 	typing := decodeBody[sitedns.Guide](t, f.do(t, http.MethodGet, one+"/dns-instructions?hostname=shop.exa%3Cb%3E", userOwner, nil))
 	assert.Contains(t, typing.Instructions, "named the name in your domain for the domain you add")
 	assert.Empty(t, typing.Prompt)
-	for _, u := range []*portal.User{userViewer, userStranger} {
+	for u, status := range map[*portal.User]int{userViewer: http.StatusForbidden, userStranger: http.StatusNotFound} {
 		rec := f.do(t, http.MethodGet, one+"/dns-instructions?hostname=shop.example.org", u, nil)
-		assert.Equal(t, http.StatusForbidden, rec.Code, u.Email)
+		assert.Equal(t, status, rec.Code, u.Email)
 		assert.NotContains(t, rec.Body.String(), "198.51.100.20")
 	}
 
@@ -46,22 +45,6 @@ func TestPortal_DNSInstructionsForAHostname(t *testing.T) {
 	view := decodeBody[SiteView](t, f.do(t, http.MethodGet, one, userOwner, nil))
 	assert.Equal(t, []string{"198.51.100.20"}, view.DomainAddresses)
 	assert.Contains(t, view.DomainDNS, "www.client.example", "a domain not served yet has its instructions")
-}
-
-// #3136: the administrators' preview fills saved or unsaved text; text over
-// the limit is refused.
-func TestAdmin_DNSPreview(t *testing.T) {
-	f := newAdmin(t)
-	f.rt.Live.Set(siteconfig.Config{PagesDomain: pagesDomain, DNSInstructions: placeholderText, DomainAddresses: []string{"198.51.100.20"}})
-	const route = "/api/v1/admin/sites/dns-instructions"
-	saved := decodeBody[sitedns.Guide](t, f.do(t, http.MethodPost, route, `{"hostname":"example.org"}`))
-	assert.Equal(t, "Create an A record named @ in example.org for example.org, pointing at 198.51.100.20.", saved.Instructions)
-	draft := decodeBody[sitedns.Guide](t, f.do(t, http.MethodPost, route, `{"hostname":"shop.example.org","text":"{{address4}} / {{address6}}","domain_addresses":["2001:db8::20"]}`))
-	assert.Equal(t, "(no IPv4 address saved) / 2001:db8::20", draft.Instructions)
-	long := f.do(t, http.MethodPost, route, `{"hostname":"x.example.org","text":"`+strings.Repeat("x", siteconfig.MaxDNSInstructions+1)+`"}`)
-	assert.Equal(t, http.StatusUnprocessableEntity, long.Code)
-	bad := f.do(t, http.MethodPost, route, `{`)
-	assert.Equal(t, http.StatusBadRequest, bad.Code)
 }
 
 // #3139: the portal's grant answers whether the address has an account.

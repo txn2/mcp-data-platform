@@ -2,7 +2,6 @@ package servedat
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -45,13 +44,8 @@ func (h Handler) Register(mux *http.ServeMux) {
 // @Security     BearerAuth
 // @Router       /resources/{id}/site-addresses [get]
 func (h Handler) addresses(w http.ResponseWriter, r *http.Request) {
-	claims, err := h.Claims(r)
-	if errors.Is(err, resource.ErrForbidden) {
-		httpjson.WriteError(w, http.StatusForbidden, "you do not have permission to do this")
-		return
-	}
-	if err != nil || claims == nil {
-		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
+	claims, ok := resource.Authenticate(w, r, h.Claims)
+	if !ok {
 		return
 	}
 	res, err := h.Files.Get(r.Context(), r.PathValue("id"))

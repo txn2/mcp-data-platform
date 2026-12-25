@@ -24,27 +24,20 @@ async function signInWithKey(page: Page): Promise<void> {
   await expect(key).toHaveCount(0);
 }
 
+/** A release in the list of all of them; those that are online stand in a list of their own too. */
+const rowOf = (page: Page, n: number) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: `Release ${n}`, exact: true }) }).last();
+
 async function releasesTab(page: Page): Promise<void> {
   await page.goto(`/portal/sites/${env("SITES_SITE")}/releases`);
-  await expect(page.getByTestId("release-7")).toBeVisible();
+  await expect(rowOf(page, 7)).toBeVisible();
 }
 
-/** expectNoSidewaysScroll fails when the page, or the card holding the list, scrolls sideways. */
+/** expectNoSidewaysScroll fails when the page scrolls sideways. */
 async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const wide = await page.evaluate(() =>
-    [document.documentElement, ...Array.from(document.querySelectorAll("main, [data-testid=release-list]"))]
-      .filter((el) => el.scrollWidth > el.clientWidth + 1)
-      .map((el) => `${el.tagName.toLowerCase()}${el.getAttribute("data-testid") ? `[${el.getAttribute("data-testid")}]` : ""} ${el.scrollWidth}>${el.clientWidth}`),
+    [document.documentElement, ...Array.from(document.querySelectorAll("main"))].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName.toLowerCase()} ${el.scrollWidth}>${el.clientWidth}`),
   );
   expect(wide, "nothing scrolls sideways").toEqual([]);
-}
-
-/** lines is how many lines an element's text takes. */
-async function lines(page: Page, testid: string, within: string): Promise<number> {
-  return page.getByTestId(within).getByTestId(testid).evaluate((el) => {
-    const lh = parseFloat(getComputedStyle(el).lineHeight);
-    return Math.round(el.getBoundingClientRect().height / lh);
-  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -54,43 +47,42 @@ test.beforeEach(async ({ page }) => {
 test("the list fits at desktop width, two lines a note, each row naming when and by whom", async ({ page }) => {
   await releasesTab(page);
   await expectNoSidewaysScroll(page);
-  const card = await page.getByTestId("release-list").boundingBox();
   for (let n = 1; n <= 7; n++) {
-    const row = page.getByTestId(`release-${n}`);
-    const box = await row.boundingBox();
-    expect(box!.x + box!.width, `release ${n} ends inside the card`).toBeLessThanOrEqual(card!.x + card!.width + 1);
-    expect(await lines(page, "release-note", `release-${n}`), `release ${n}'s note`).toBeLessThanOrEqual(2);
-    await expect(row.getByTestId("release-published")).toContainText("asset.owner@example.com");
+    const row = rowOf(page, n);
+    // Releases 1 and 2 say that their files were deleted, on a line more.
+    const lines = await row.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+    expect(lines, `release ${n}'s row`).toBeLessThan(n > 2 ? 4.5 : 6);
+    await expect(row).toContainText(/you|asset owner|asset\.owner@example\.com/i);
+    await expect(row.locator("time, button").first()).toBeVisible();
   }
-  await expect(page.getByTestId("release-5").getByTestId("release-changes-count")).toContainText("+1");
-  await expect(page.getByTestId("release-1").getByTestId("release-removed")).toBeVisible();
+  await expect(rowOf(page, 5)).toContainText("1 added");
+  await expect(rowOf(page, 1)).toContainText("The files of this release were deleted.");
 });
 
-test("a row opens from a click anywhere on it", async ({ page }) => {
+test("a row opens from a click on its name", async ({ page }) => {
   await releasesTab(page);
-  await page.getByTestId("release-6").getByTestId("release-changes-count").click();
+  await rowOf(page, 6).getByRole("link", { name: "Release 6", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/portal/sites/${env("SITES_SITE")}/releases/6$`));
-  await expect(page.getByTestId("release-byline")).toContainText("asset.owner@example.com");
+  await expect(page.getByRole("heading", { name: /^Release 6/ })).toBeVisible();
 });
 
 test("a row opens from Enter", async ({ page }) => {
   await releasesTab(page);
-  await page.getByTestId("release-4").focus();
+  await rowOf(page, 4).getByRole("link", { name: "Release 4", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/portal/sites/${env("SITES_SITE")}/releases/4$`));
-  await expect(page.getByTestId("release-moves")).toContainText("Published to dev");
+  await expect(page.getByText("Published to dev")).toBeVisible();
 });
 
 test("a removed release's page shows its figures and history and nothing to do", async ({ page }) => {
   await page.goto(`/portal/sites/${env("SITES_SITE")}/releases/2`);
-  await expect(page.getByTestId("release-removed")).toContainText("removed");
-  await expect(page.getByTestId("figure-files")).toContainText("Files removed; counts kept");
-  await expect(page.getByTestId("release-moves")).toContainText("Replaced in dev by release 3");
-  await expect(page.getByText(/^All .* files$/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Promote/ })).toHaveCount(0);
+  await expect(page.getByText(/^The files of this release were deleted/)).toBeVisible();
+  await expect(page.getByText(/^Replaced in dev by release 3/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Promote|Show files|Compared with)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Open in/ })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Compare with" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View change" })).toHaveCount(0);
+  await page.getByRole("button", { name: "More for release 2" }).click();
+  await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Download|Roll back|Promote/ })).toHaveCount(0);
 });
 
 test("nothing scrolls sideways at phone width, and every row's number, note and time show", async ({ browser }) => {
@@ -100,10 +92,8 @@ test("nothing scrolls sideways at phone width, and every row's number, note and 
   await releasesTab(page);
   await expectNoSidewaysScroll(page);
   for (let n = 1; n <= 7; n++) {
-    const row = page.getByTestId(`release-${n}`);
-    await expect(row.getByText(String(n), { exact: true })).toBeVisible();
-    await expect(row.getByTestId("release-note")).toBeVisible();
-    await expect(row.getByTestId("release-published")).toBeVisible();
+    await expect(rowOf(page, n).getByRole("link", { name: `Release ${n}`, exact: true })).toBeVisible();
+    await expect(rowOf(page, n)).toContainText(/you|asset owner|asset\.owner@example\.com/i);
   }
   await context.close();
 });

@@ -18,6 +18,15 @@ import (
 // back by identity: a release number is taken once, and Point compares the
 // release the move was decided against. Jobs run on their own goroutine, so
 // every method locks; a test reads the maps directly only when none is running.
+// refusedAs is how someone who may not make a change is refused: as if there
+// were no such site, unless they can open some of it.
+func refusedAs(a Actor) error {
+	if !a.EmailUnverified && (a.Email == viewer.Email || a.Email == manager.Email) {
+		return site.ErrNotAllowed
+	}
+	return site.ErrNotFound
+}
+
 type memStore struct {
 	routes      map[string]*site.Route
 	mu          sync.Mutex
@@ -910,6 +919,27 @@ func grantKey(email, persona string) string {
 // SiteAccess reads the grants map the way the store's statement reads
 // site_grants: a manage grant or a view grant naming the environment (or
 // none) opens it by email, a view grant to the persona opens it by persona.
+func (m *memStore) Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error) {
+	all, err := m.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]*site.Reach{}
+	for _, st := range all {
+		r := &site.Reach{Access: map[string]*site.Access{}}
+		if r.Level, err = m.HeldLevel(ctx, st.ID, email); err != nil {
+			return nil, err
+		}
+		for _, e := range st.Environments {
+			if r.Access[e.Name], err = m.SiteAccess(ctx, st.ID, e.Name, email, persona); err != nil {
+				return nil, err
+			}
+		}
+		out[st.ID] = r
+	}
+	return out, nil
+}
+
 func (m *memStore) SiteAccess(_ context.Context, siteID, env, email, persona string) (*site.Access, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

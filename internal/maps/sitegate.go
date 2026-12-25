@@ -147,7 +147,7 @@ func (g *SiteGate) allowedSites(ctx context.Context) []string {
 	if err != nil {
 		// The last list read stays in force; a database blip neither opens
 		// the routes to everyone nor closes them to the allowed sites.
-		slog.WarnContext(ctx, "maps: reading the allowed sites", "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "maps: reading the allowed sites", logKeyError, logsan.SanitizeForLog(err.Error()))
 		return g.allowed
 	}
 	g.allowed, g.readAt = s.AllowedOrigins, g.now()

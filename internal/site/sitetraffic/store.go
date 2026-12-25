@@ -164,7 +164,7 @@ const selectBySubject = `SELECT subject, environment, COALESCE(SUM(c2xx), 0), CO
 
 const selectReplicas = `SELECT instance, COALESCE(SUM(c2xx), 0), COALESCE(SUM(c3xx), 0), COALESCE(SUM(c4xx), 0), COALESCE(SUM(c5xx), 0), COALESCE(SUM(cother), 0), COALESCE(SUM(l0), 0), COALESCE(SUM(l1), 0), COALESCE(SUM(l2), 0), COALESCE(SUM(l3), 0), COALESCE(SUM(l4), 0), COALESCE(SUM(l5), 0), COALESCE(SUM(l6), 0), COALESCE(SUM(l7), 0), COALESCE(SUM(l8), 0), COALESCE(SUM(l9), 0), COALESCE(SUM(l10), 0), COALESCE(SUM(l11), 0), COALESCE(SUM(cached), 0), COALESCE(SUM(refused), 0)
 	  FROM site_traffic_replicas
-	 WHERE grain = $1 AND bucket >= $2
+	 WHERE grain = $1 AND bucket >= $2 AND bucket < $3
 	 GROUP BY instance ORDER BY instance`
 
 // scanCounts reads the count columns after the leading ones.
@@ -278,7 +278,35 @@ func (s *Store) BySubject(ctx context.Context, kind string, since time.Time) (ma
 
 // Replicas is each replica's counts across every site from since.
 func (s *Store) Replicas(ctx context.Context, grain string, since time.Time) (byInstance map[string]Counts, order []string, err error) {
-	return s.grouped(ctx, selectReplicas, grain, since)
+	return s.ReplicasWithin(ctx, grain, since, time.Now().Add(time.Hour))
+}
+
+// ReplicasWithin is Replicas for the buckets that begin before until (#3437).
+func (s *Store) ReplicasWithin(ctx context.Context, grain string, since, until time.Time) (byInstance map[string]Counts, order []string, err error) {
+	return s.grouped(ctx, selectReplicas, grain, since, until)
+}
+
+// Ran are the replicas that were running in the hour of now, or in the one
+// before while none has marked this one.
+func (s *Store) Ran(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT instance FROM site_traffic_replicas WHERE grain = 'hour' AND running AND bucket =
+		(SELECT MAX(bucket) FROM site_traffic_replicas WHERE grain = 'hour' AND running AND bucket >= $1)`, now.UTC().Truncate(time.Hour).Add(-time.Hour))
+	if err != nil {
+		return nil, fmt.Errorf(readTraffic, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf(readTraffic, err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(readTraffic, err)
+	}
+	return out, nil
 }
 
 const (

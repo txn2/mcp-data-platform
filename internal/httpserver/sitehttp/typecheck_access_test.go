@@ -15,7 +15,7 @@ func TestTypechecks_OnlyManagersRead(t *testing.T) {
 		f.statusIs(t, http.StatusOK, route{http.MethodGet, path, nil}, userOwner)
 		f.statusIs(t, http.StatusOK, route{http.MethodGet, path, nil}, userAdmin)
 		f.statusIs(t, http.StatusForbidden, route{http.MethodGet, path, nil}, userViewer)
-		f.statusIs(t, http.StatusForbidden, route{http.MethodGet, path, nil}, userStranger)
+		f.statusIs(t, http.StatusNotFound, route{http.MethodGet, path, nil}, userStranger)
 		f.statusIs(t, http.StatusUnauthorized, route{http.MethodGet, path, nil}, nil)
 	}
 	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, siteBase + "/releases/1/typecheck", nil}, userViewer)

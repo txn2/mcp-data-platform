@@ -49,7 +49,7 @@ func TestStartPublish_RunsApartFromTheRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, site.JobPublish, job.Kind)
 	assert.Equal(t, site.EnvDev, job.Environment, "no environment named is the default")
-	assert.Equal(t, phaseReading, job.Phase)
+	assert.Equal(t, site.PhaseReading, job.Phase)
 	assert.Equal(t, owner.Email, job.CreatedBy)
 
 	cancel() // the request ends while the job is still reading
@@ -66,7 +66,7 @@ func TestStartPublish_RunsApartFromTheRequest(t *testing.T) {
 	for _, p := range store.reports {
 		phases = append(phases, p.Phase)
 	}
-	assert.Contains(t, phases, phaseWriting)
+	assert.Contains(t, phases, site.PhaseWriting)
 	assert.Contains(t, phases, "Switching dev to the new release")
 	last := store.reports[len(store.reports)-1]
 	assert.Equal(t, 1, last.Done, "the last file's report is always written")
@@ -82,7 +82,7 @@ func TestStartPublish_RefusesInTheRequest(t *testing.T) {
 		want  error
 	}{
 		{"no such site", owner, PublishJob{Site: "nope"}, site.ErrNotFound},
-		{"someone who does not manage it", stranger, PublishJob{Site: "marketing"}, site.ErrNotAllowed},
+		{"someone who does not manage it", stranger, PublishJob{Site: "marketing"}, site.ErrNotFound},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestStartCopy_PublishesWhatItBroughtAcross(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, site.JobCrawl, job.Kind)
-	assert.Equal(t, phaseCopying, job.Phase)
+	assert.Equal(t, site.PhaseCopying, job.Phase)
 
 	done := awaitJob(t, store)
 	assert.Equal(t, site.JobDone, done.Status)
@@ -177,7 +177,7 @@ func TestStartCopy_PublishesWhatItBroughtAcross(t *testing.T) {
 	assert.Equal(t, skipped, done.Skipped)
 	assert.Equal(t, "https://old.example.org/", store.releases[siteID][0].Source)
 	assert.Equal(t, "moved", store.releases[siteID][0].Note)
-	assert.Equal(t, site.JobProgress{Phase: phaseCopying, Done: 1, Total: 4, Pages: 1, Bytes: 9, Redirects: 2, Skipped: 1}, store.reports[0], "the first report carries the copy's count")
+	assert.Equal(t, site.JobProgress{Phase: site.PhaseCopying, Done: 1, Total: 4, Pages: 1, Bytes: 9, Redirects: 2, Skipped: 1}, store.reports[0], "the first report carries the copy's count")
 }
 
 func TestStartCopy_StoppedOnRequest(t *testing.T) {
@@ -242,7 +242,7 @@ func TestStartCopy_Failures(t *testing.T) {
 	t.Run("refused in the request", func(t *testing.T) {
 		svc, store, _ := fixture(t)
 		_, err := svc.StartCopy(ctx, stranger, CopyJob{Site: "marketing"})
-		require.ErrorIs(t, err, site.ErrNotAllowed)
+		require.ErrorIs(t, err, site.ErrNotFound)
 		assert.Empty(t, store.jobs)
 	})
 	t.Run("the job cannot be recorded", func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestStopJob(t *testing.T) {
 			svc, store, _ := fixture(t)
 			grant(store, viewer.Email, site.LevelView)
 			store.jobs["sjob_1"] = live()
-			require.ErrorIs(t, svc.StopJob(ctx, actor, "marketing", "sjob_1"), site.ErrNotAllowed)
+			require.ErrorIs(t, svc.StopJob(ctx, actor, "marketing", "sjob_1"), refusedAs(actor))
 			assert.Equal(t, site.JobRunning, store.jobs["sjob_1"].Status)
 		})
 	}
@@ -415,4 +415,70 @@ func page(path string) sitesvc.InputFile {
 func unverified(a sitesvc.Actor) sitesvc.Actor {
 	a.EmailUnverified = true
 	return a
+}
+
+// One publish at a time has its files in memory. The others say that they
+// wait, and can be stopped before they read anything.
+func TestStartPublish_OneReadsAtATime(t *testing.T) {
+	svc, store, _ := fixture(t)
+	ctx := context.Background()
+	reading, proceed := make(chan string, 3), make(chan struct{})
+	start := func(name string) *site.Job {
+		job, err := svc.StartPublish(ctx, owner, PublishJob{Site: "marketing", Read: func(context.Context) ([]sitesvc.InputFile, error) {
+			reading <- name
+			<-proceed
+			return []sitesvc.InputFile{page(name + ".html")}, nil
+		}})
+		require.NoError(t, err)
+		return job
+	}
+	phase := func(id string) string {
+		job, err := svc.JobOf(ctx, "marketing", id)
+		require.NoError(t, err)
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		return job.Phase
+	}
+	start("first")
+	require.Equal(t, "first", <-reading)
+	second := start("second")
+	require.Eventually(t, func() bool { return phase(second.ID) == site.PhaseWaiting }, 10*time.Second, time.Millisecond)
+	assert.Empty(t, reading, "the second has read nothing")
+	require.NoError(t, svc.StopJob(ctx, owner, "marketing", second.ID))
+	assert.Equal(t, site.JobStopped, awaitJob(t, store).Status)
+	assert.Empty(t, reading)
+
+	third := start("third")
+	require.Eventually(t, func() bool { return phase(third.ID) == site.PhaseWaiting }, 10*time.Second, time.Millisecond)
+	close(proceed)
+	for range 2 {
+		assert.Equal(t, site.JobDone, awaitJob(t, store).Status)
+	}
+	assert.Equal(t, "third", <-reading)
+}
+
+// A replica takes on so many publishes and no more, and takes the next once
+// one has ended.
+func TestStartPublish_NotWithoutEnd(t *testing.T) {
+	svc, store, _ := fixture(t)
+	proceed := make(chan struct{})
+	in := PublishJob{Site: "marketing", Read: func(context.Context) ([]sitesvc.InputFile, error) {
+		<-proceed
+		return nil, &sitesvc.RefusedError{Msg: "no"}
+	}}
+	for range maxWaiting {
+		_, err := svc.StartPublish(context.Background(), owner, in)
+		require.NoError(t, err)
+	}
+	_, err := svc.StartPublish(context.Background(), owner, in)
+	require.ErrorContains(t, err, "Try again in a few minutes")
+	assert.Len(t, store.jobs, maxWaiting)
+	close(proceed)
+	for range maxWaiting {
+		awaitJob(t, store)
+	}
+	require.Eventually(t, func() bool { return waiting.Load() == 0 }, 10*time.Second, time.Millisecond)
+	_, err = svc.StartPublish(context.Background(), owner, in)
+	require.NoError(t, err)
+	awaitJob(t, store)
 }

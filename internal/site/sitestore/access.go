@@ -81,26 +81,30 @@ func (s *Store) RemoveGrant(ctx context.Context, siteID, email, persona string) 
 // candidates for the environments shared with a person (#2718); which of a
 // site's environments a grant opens is SiteAccess's to say.
 func (s *Store) GrantedSiteIDs(ctx context.Context, email, persona string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	out, err := s.queryStrings(ctx, `
 		SELECT DISTINCT site_id FROM site_grants
 		 WHERE (email = $1 AND $1 <> '') OR (persona = ANY(string_to_array($2, '+')) AND $2 <> '')
 		 ORDER BY site_id`, site.NormalizeEmail(email), persona)
 	if err != nil {
 		return nil, fmt.Errorf("list granted sites: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	out := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("read granted site: %w", err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list granted sites: %w", err)
-	}
 	return out, nil
+}
+
+// accessOf reads what decides whether the email $3 or the persona $4 may open
+// the environment env of a site.
+func accessOf(env string) string {
+	return `
+		SELECT s.owner_email, COALESCE(e.internal_view, FALSE),
+		       EXISTS (SELECT 1 FROM site_grants g
+		                WHERE g.site_id = s.id AND g.email = $3 AND $3 <> ''
+		                  AND (g.level = 'manage' OR cardinality(g.environments) = 0 OR ` + env + ` = ANY(g.environments))),
+		       EXISTS (SELECT 1 FROM site_grants g
+		                WHERE g.site_id = s.id AND g.persona = ANY(string_to_array($4, '+')) AND $4 <> ''
+		                  AND (cardinality(g.environments) = 0 OR ` + env + ` = ANY(g.environments))),
+		       ARRAY(SELECT t.project_id FROM site_project_grants t
+		              WHERE t.site_id = s.id AND (t.level = 'manage' OR cardinality(t.environments) = 0 OR ` + env + ` = ANY(t.environments))
+		              ORDER BY t.project_id)`
 }
 
 // SiteAccess reads, in one statement, what decides whether a person may open
@@ -112,17 +116,7 @@ func (s *Store) GrantedSiteIDs(ctx context.Context, email, persona string) ([]st
 func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona string) (*site.Access, error) {
 	a := &site.Access{}
 	var teams pq.StringArray
-	err := s.db.QueryRowContext(ctx, `
-		SELECT s.owner_email, COALESCE(e.internal_view, FALSE),
-		       EXISTS (SELECT 1 FROM site_grants g
-		                WHERE g.site_id = s.id AND g.email = $3 AND $3 <> ''
-		                  AND (g.level = 'manage' OR cardinality(g.environments) = 0 OR $2 = ANY(g.environments))),
-		       EXISTS (SELECT 1 FROM site_grants g
-		                WHERE g.site_id = s.id AND g.persona = ANY(string_to_array($4, '+')) AND $4 <> ''
-		                  AND (cardinality(g.environments) = 0 OR $2 = ANY(g.environments))),
-		       ARRAY(SELECT t.project_id FROM site_project_grants t
-		              WHERE t.site_id = s.id AND (t.level = 'manage' OR cardinality(t.environments) = 0 OR $2 = ANY(t.environments))
-		              ORDER BY t.project_id)
+	err := s.db.QueryRowContext(ctx, accessOf("$2")+`
 		  FROM sites s
 		  LEFT JOIN site_environments e ON e.site_id = s.id AND e.name = $2
 		 WHERE s.id = $1`, siteID, env, site.NormalizeEmail(email), persona).Scan(&a.OwnerEmail, &a.InternalView, &a.ByEmail, &a.ByPersona, &teams)
@@ -130,10 +124,54 @@ func (s *Store) SiteAccess(ctx context.Context, siteID, env, email, persona stri
 		return nil, site.ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read access: %w", err)
+		return nil, fmt.Errorf(errReadAccess, err)
 	}
 	// A team grant opening the environment (#2910) is read against the
 	// team as it stands now.
-	teamsOpen(ctx, a, teams, email, persona)
+	teamsOpen(a, teams, standings(ctx, email, persona))
 	return a, nil
+}
+
+// Reaches reads what decides what one person may do on every site and open of
+// it, by the site's id, each project's team asked about once.
+func (s *Store) Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error) {
+	email = site.NormalizeEmail(email)
+	rows, err := s.db.QueryContext(ctx, accessOf("e.name")+`, s.id, e.name,
+		       COALESCE((SELECT level FROM site_grants g WHERE g.site_id = s.id AND g.email = $3 AND $3 <> ''), ''),
+		       ARRAY(SELECT t.project_id FROM site_project_grants t WHERE t.site_id = s.id AND t.level = 'manage' ORDER BY t.project_id)
+		  FROM sites s
+		  JOIN site_environments e ON e.site_id = s.id
+		 WHERE s.id <> $1 AND e.name <> $2`, "", "", email, persona)
+	if err != nil {
+		return nil, fmt.Errorf(errReadAccess, err)
+	}
+	defer func() { _ = rows.Close() }()
+	type row struct {
+		site.Access
+		id, env, level  string
+		teams, managing pq.StringArray
+	}
+	var read []*row
+	for rows.Next() {
+		r := &row{}
+		if err := rows.Scan(&r.OwnerEmail, &r.InternalView, &r.ByEmail, &r.ByPersona, &r.teams, &r.id, &r.env, &r.level, &r.managing); err != nil {
+			return nil, fmt.Errorf(errReadAccess, err)
+		}
+		read = append(read, r)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf(errReadAccess, err)
+	}
+	// Asking about a team takes a connection of its own, so the rows are
+	// closed first.
+	stands := standings(ctx, email, persona)
+	out := map[string]*site.Reach{}
+	for _, r := range read {
+		teamsOpen(&r.Access, r.teams, stands)
+		if out[r.id] == nil {
+			out[r.id] = &site.Reach{Level: heldLevel(r.level, email, r.managing, stands), Access: map[string]*site.Access{}}
+		}
+		out[r.id].Access[r.env] = &r.Access
+	}
+	return out, nil
 }

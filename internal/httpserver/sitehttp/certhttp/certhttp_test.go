@@ -37,11 +37,11 @@ func (*store) Domain(_ context.Context, host string) (*site.Domain, error) {
 	if host != "www.example.org" {
 		return nil, site.ErrNoDomain
 	}
-	return &site.Domain{Hostname: host, SiteID: "site_1"}, nil
+	return &site.Domain{Hostname: host, SiteID: "site_1", Environment: "prod"}, nil
 }
 
 func (*store) Get(context.Context, string) (*site.Site, error) {
-	return &site.Site{ID: "site_1", Name: "acme-shop", OwnerEmail: "jane@example.com"}, nil
+	return &site.Site{ID: "site_1", Name: "acme-shop", OwnerEmail: "jane@example.com", Environments: []site.Environment{{Name: "prod"}}}, nil
 }
 
 func (*store) Grants(context.Context, string) ([]site.Grant, error) { return nil, nil }
@@ -107,7 +107,7 @@ func TestCheck(t *testing.T) {
 			return &sitecert.Service{Store: st, Checker: &sitecert.Checker{Resolver: privateNames{}}}
 		},
 		Service: &sitesvc.Service{Store: st},
-		Belongs: func(context.Context, string, string) error { return nil },
+		Belongs: func(context.Context, sitesvc.Actor, string, string) error { return nil },
 	}
 	w, rec := serve(t, d, "jane@example.com")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
@@ -125,14 +125,19 @@ func TestCheck(t *testing.T) {
 	w, _ = serve(t, d, "")
 	assert.Equal(t, http.StatusOK, w.Code, "Who answered the request itself")
 
-	d.Belongs = func(context.Context, string, string) error { return errGone }
+	d.Belongs = func(context.Context, sitesvc.Actor, string, string) error { return errGone }
 	w, _ = serve(t, d, "jane@example.com")
 	assert.Equal(t, http.StatusNotFound, w.Code)
 
-	d.Belongs, d.Certificates = func(context.Context, string, string) error { return nil }, func() *sitecert.Service { return nil }
+	d.Belongs, d.Certificates = func(context.Context, sitesvc.Actor, string, string) error { return nil }, func() *sitecert.Service { return nil }
 	w, rec = serve(t, d, "jane@example.com")
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
 	assert.ErrorIs(t, rec.err, errNone)
+}
+
+// SiteAccess opens every environment to joe, who manages nothing.
+func (*store) SiteAccess(_ context.Context, _, _, email, _ string) (*site.Access, error) {
+	return &site.Access{OwnerEmail: "jane@example.com", ByEmail: email == "joe@example.com"}, nil
 }
 
 func (*store) HeldLevel(context.Context, string, string) (string, error) { return "", nil }

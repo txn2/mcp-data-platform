@@ -30,7 +30,7 @@ func (l *library) CheckFolder(_ context.Context, m site.Mount) error {
 	return nil
 }
 
-func (l *library) SetMedia(_ context.Context, id string, mounts []site.Mount, _ string) error {
+func (l *library) SetMedia(_ context.Context, id string, _, mounts []site.Mount, _ string) error {
 	l.store.sites[id].Media = mounts
 	return nil
 }

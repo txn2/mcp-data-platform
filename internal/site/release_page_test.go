@@ -72,24 +72,27 @@ func (s *releaseStore) Releases(context.Context, string) ([]Release, error) {
 	return slices.Clone(s.rels), s.failRels
 }
 
-func (s *releaseStore) Deployments(context.Context, string, string, int) ([]Deployment, error) {
+func (s *releaseStore) Deployments(_ context.Context, _, _ string, limit int) ([]Deployment, error) {
+	if limit < len(s.moves) || limit <= 0 {
+		return nil, errors.New("not every move was asked for")
+	}
 	return s.moves, s.failMove
 }
 
 func TestMatchingReleases(t *testing.T) {
 	ctx := context.Background()
 	store := &releaseStore{rels: []Release{{Number: 4}, {Number: 3}, {Number: 2}, {Number: 1}}, moves: []Deployment{{From: 1, To: 3}}}
-	all, err := MatchingReleases(ctx, store, "s", "", "")
+	all, err := MatchingReleases(ctx, store, "s", ReleaseSearch{})
 	require.NoError(t, err)
 	assert.Len(t, all, 4)
-	served, err := MatchingReleases(ctx, store, "s", "", "prod")
+	served, err := MatchingReleases(ctx, store, "s", ReleaseSearch{Environment: "prod"})
 	require.NoError(t, err)
 	assert.Equal(t, []Release{{Number: 3}, {Number: 1}}, served, "the releases prod's moves name")
 
 	store.failMove = errors.New("down")
-	_, err = MatchingReleases(ctx, store, "s", "", "prod")
+	_, err = MatchingReleases(ctx, store, "s", ReleaseSearch{Environment: "prod"})
 	assert.ErrorContains(t, err, "prod's moves")
 	store.failRels = errors.New("down")
-	_, err = MatchingReleases(ctx, store, "s", "", "")
+	_, err = MatchingReleases(ctx, store, "s", ReleaseSearch{})
 	assert.ErrorContains(t, err, "listing releases")
 }

@@ -35,9 +35,14 @@ type Flusher struct {
 	// Enabled is sites.traffic.enabled as configured now; nil is on.
 	Enabled func() bool
 	Now     func() time.Time
+	// Beat marks an hour this replica ran and recorded in (#3395), so that an
+	// hour without a request is not taken for one that was not measured.
+	Beat func(ctx context.Context, hour time.Time, instance string) error
 
 	mu   sync.Mutex
 	held []held
+	// marked is the last hour marked.
+	marked time.Time
 
 	// Dropped counts minutes dropped past MaxHeld, Unknown flushes whose
 	// commit outcome could not be known, and Overflow requests past MaxKeys.
@@ -69,6 +74,7 @@ func (f *Flusher) Flush(ctx context.Context) error {
 		f.held = nil
 		return nil
 	}
+	f.mark(ctx)
 	if len(d.Keys) > 0 || d.Replica.Total() > 0 {
 		f.held = append(f.held, held{at: f.now().UTC().Truncate(time.Minute), d: d})
 	}
@@ -95,6 +101,20 @@ func (f *Flusher) Flush(ctx context.Context) error {
 		return fmt.Errorf("flushing site traffic: %w", err)
 	}
 	return nil
+}
+
+// mark marks the hour once; one that could not be marked is tried again with
+// the next flush.
+func (f *Flusher) mark(ctx context.Context) {
+	hour := f.now().UTC().Truncate(time.Hour)
+	if f.Beat == nil || hour.Equal(f.marked) {
+		return
+	}
+	if err := f.Beat(ctx, hour, f.Instance); err != nil {
+		slog.WarnContext(ctx, "sites: an hour of traffic was not marked as measured", "error", logsan.SanitizeForLog(err.Error()))
+		return
+	}
+	f.marked = hour
 }
 
 // rowKey is one shared row.

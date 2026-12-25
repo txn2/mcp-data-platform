@@ -11,37 +11,36 @@ import (
 	"path"
 	"strings"
 
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
-	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/servedat"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
-// maxListedForms bounds the endpoints read for the Import a website form picker.
-const maxListedForms = 500
-
 // Registrar is the portal's Sites routes, nil where the deployment serves no
 // sites (#2559).
-func Registrar(p *platform.Platform, resolver portal.PersonaResolver, notify *notifydelivery.Handle) func(*http.ServeMux) {
+func Registrar(p *platform.Platform, resolver portal.PersonaResolver, notify *notifydelivery.Handle, steps *undo.Steps) func(*http.ServeMux) {
 	if !sitehttp.Serving(p) {
 		return nil
 	}
 	d := sitehttp.PortalDeps{
 		Runtime: p.Endpoints().Sites, Persona: resolver,
 		IsAdmin: p.PersonaRegistry().AdminRule(p.Config().Admin.Persona),
-		Forms:   siteForms(p),
+		Forms:   epstore.New(p.DB()).Forms, // a copied page's forms can post to them
 		Personas: func() []string {
 			return p.PersonaRegistry().Names()
 		},
+		Steps: steps, DB: p.DB(), Directory: projectpagewire.Directory(p),
+		Administers: func(name string) bool { return p.PersonaRegistry().IsAdminName(name, p.Config().Admin.Persona) },
 	}
 	if s := p.Audit().Store(); s != nil {
 		d.Audit = s
@@ -50,26 +49,6 @@ func Registrar(p *platform.Platform, resolver portal.PersonaResolver, notify *no
 		d.Sharer = n
 	}
 	return sitehttp.PortalRegistrar(d)
-}
-
-// siteForms lists the endpoints whose scripts are forms, which a copied page's
-// forms can post to.
-func siteForms(p *platform.Platform) func(ctx context.Context) ([]string, error) {
-	bindings, scripts := p.Endpoints().Bindings, scriptstore.New(p.DB())
-	return func(ctx context.Context) ([]string, error) {
-		list, _, err := bindings.List(ctx, epbinding.Filter{Limit: maxListedForms})
-		if err != nil {
-			return nil, fmt.Errorf("listing endpoints: %w", err)
-		}
-		names := []string{}
-		for i := range list {
-			sc, err := scripts.GetByID(ctx, list[i].ScriptID)
-			if err == nil && epform.DefinesSource(sc.Source) {
-				names = append(names, list[i].Name)
-			}
-		}
-		return names, nil
-	}
 }
 
 // BindExports gives a release's export (#3093) the download links it answers

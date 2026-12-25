@@ -108,11 +108,16 @@ func (s *Store) Claim(ctx context.Context, renderer int, lease time.Duration, li
 	return out, nil
 }
 
-// Record keeps the tile of w's release, drawn by renderer.
+// Record keeps the tile of w's release, drawn by renderer, and the same picture
+// for that release after the environment moves on (#3384).
 func (s *Store) Record(ctx context.Context, w Work, key string, renderer int) error {
 	if _, err := s.DB.ExecContext(ctx,
-		`UPDATE site_tiles SET drawn_release = $3, tile_key = $4, renderer = $5, failure = '', lease_until = NULL, drawn_at = now()
-		  WHERE site_id = $1 AND environment = $2`, w.SiteID, w.Environment, w.Release, key, renderer); err != nil {
+		`WITH drawn AS (
+		   UPDATE site_tiles SET drawn_release = $3, tile_key = $4, renderer = $5, failure = '', lease_until = NULL, drawn_at = now()
+		    WHERE site_id = $1 AND environment = $2 RETURNING site_id, environment)
+		 INSERT INTO site_release_pictures (site_id, release_number, environment, tile_key)
+		 SELECT site_id, $3, environment, $4 FROM drawn
+		 ON CONFLICT (site_id, release_number, environment) DO UPDATE SET tile_key = EXCLUDED.tile_key, drawn_at = now()`, w.SiteID, w.Environment, w.Release, key, renderer); err != nil {
 		return fmt.Errorf("recording a site tile: %w", err)
 	}
 	return nil

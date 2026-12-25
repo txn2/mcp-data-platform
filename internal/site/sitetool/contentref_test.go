@@ -99,7 +99,7 @@ func TestPublish_ContentRefIsReadOnlyForAPublisher(t *testing.T) {
 	f, src := refFixture(t)
 	viewer := ctxAs("viewer@example.com", false, "")
 	msg := refusal(t, f, viewer, Input{Command: CmdPublish, Site: siteName, Files: []File{{Path: "app.js", ContentRef: "mcp:resource:res_none"}}})
-	assert.Contains(t, msg, "not allowed")
+	assert.Contains(t, msg, "no such site")
 	assert.NotContains(t, msg, "res_none")
 	assert.Zero(t, src.reads)
 

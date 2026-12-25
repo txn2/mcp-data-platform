@@ -1,24 +1,21 @@
 package sitegw
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/reqlog"
-
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
-	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecards"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
 )
 
@@ -28,8 +25,7 @@ const (
 	pathSiteAuth    = "/_auth"
 	pathSiteSignIn  = "/_signin"
 	pathSiteSignOut = "/_signout"
-	// portalLogoutPath is the portal's own sign-out, where "Use another account"
-	// ends up.
+	// portalLogoutPath is the portal's own sign-out.
 	portalLogoutPath = "/portal/auth/logout"
 	// SiteHandoffPath is the portal route that hands a signed-in person to a
 	// site's own address.
@@ -50,11 +46,8 @@ const (
 
 	hdrRobots  = "X-Robots-Tag"
 	noIndex    = "noindex"
-	hdrCSP     = "Content-Security-Policy"
 	hdrReferer = "Referrer-Policy"
 	noReferrer = "no-referrer"
-	pagePolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-	htmlType   = "text/html; charset=utf-8"
 
 	// CachePrivate makes every reuse of a file come back and be checked, so
 	// someone whose access was removed cannot keep reading from a cache.
@@ -76,6 +69,8 @@ type SiteViewer struct {
 	// EmailUnverified is true when the identity provider said it has not
 	// verified Email.
 	EmailUnverified bool
+	// Stated is the address they signed in with when it is not verified.
+	Stated string
 	// Roles are the roles the session holds, which the persona is worked out
 	// from again on every request.
 	Roles []string
@@ -109,6 +104,10 @@ type Access struct {
 	Secure     bool
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Asks is how somebody refused asks for access; nil offers none.
+	Asks *Asks
+	// cards are the pages, set by the gateway.
+	cards *sitecards.Pages
 	// resolve is what a hostname serves, set by the gateway; the handoff
 	// reads where it may send someone through it.
 	resolve func(ctx context.Context, host string) (*site.Route, error)
@@ -157,7 +156,13 @@ func (a *Access) allow(w http.ResponseWriter, r *http.Request, route *site.Route
 		a.signIn(w, r, route)
 		return epform.Viewer{}, false
 	case pathSiteSignOut:
-		a.signOut(w, r)
+		a.leave(w, r)
+		return epform.Viewer{}, false
+	case pathSiteSignedOut:
+		a.signedOut(w, r, route)
+		return epform.Viewer{}, false
+	case pathSiteAsk:
+		a.ask(w, r, route)
 		return epform.Viewer{}, false
 	}
 	v, ok := a.openViewer(r, route)
@@ -168,15 +173,11 @@ func (a *Access) allow(w http.ResponseWriter, r *http.Request, route *site.Route
 	v.Persona = a.livePersona(v)
 	verdict, err := a.decide(r.Context(), route, v)
 	if err != nil {
-		reqlog.Failed(r, "sites: reading access failed", err)
-		h.Set(hdrCache, noStore)
-		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		a.unreadable(w, r, "sites: reading access failed", err)
 		return epform.Viewer{}, false
 	}
 	if verdict != verdictOpen {
-		a.page(w, r, http.StatusForbidden, noAccessView{
-			Host: site.NormalizeHost(r.Host), Email: v.Email, Unverified: verdict == verdictUnverified,
-		})
+		a.refuse(w, r, route, v, refusal{verdict: verdict, target: sitecards.Back(r)})
 		return epform.Viewer{}, false
 	}
 	h.Add(hdrVary, "Cookie")
@@ -240,10 +241,11 @@ func (a *Access) decide(ctx context.Context, route *site.Route, v epform.Viewer)
 func byGrant(access *site.Access, v epform.Viewer) verdict {
 	matched := access.ByEmail || (v.Email != "" && strings.EqualFold(v.Email, access.OwnerEmail))
 	switch {
+	case v.EmailUnverified:
+		// Whether anything is shared with the address is not theirs to learn.
+		return verdictUnverified
 	case !matched:
 		return verdictRefused
-	case v.EmailUnverified:
-		return verdictUnverified
 	}
 	return verdictOpen
 }
@@ -254,29 +256,44 @@ func byGrant(access *site.Access, v epform.Viewer) verdict {
 // and gets the page.
 func (a *Access) noSignIn(w http.ResponseWriter, r *http.Request, route *site.Route) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		a.startSignIn(w, r, route, r.URL.RequestURI())
+		a.startSignIn(w, r, route, signInAsk{target: r.URL.RequestURI()})
 		return
 	}
-	a.page(w, r, http.StatusUnauthorized, signInView{Host: site.NormalizeHost(r.Host), Target: r.URL.RequestURI()})
+	a.cards.Show(w, http.StatusUnauthorized, a.cards.NotSaved(site.NormalizeHost(r.Host), sitecards.SignIn(pathSiteSignIn, r.URL.RequestURI(), "")))
+}
+
+// unreadable answers a fault of the platform's.
+func (a *Access) unreadable(w http.ResponseWriter, r *http.Request, what string, err error) {
+	w.Header().Set(hdrCache, noStore)
+	a.cards.Fault(w, r, sitecards.Failure{Status: http.StatusServiceUnavailable, What: what, Err: err}, func() {
+		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+	})
 }
 
 // signIn is the /_signin route: the sign-in, back to the path the query names.
 func (a *Access) signIn(w http.ResponseWriter, r *http.Request, route *site.Route) {
-	a.startSignIn(w, r, route, r.URL.Query().Get(queryPath))
+	q := r.URL.Query()
+	a.startSignIn(w, r, route, signInAsk{target: q.Get(queryPath), account: q.Get(sitecards.AccountParam)})
 }
+
+// signInAsk is what a sign-in is started with: the page to return to, and
+// whether another account is wanted (sitecards.AccountParam).
+type signInAsk struct{ target, account string }
 
 // startSignIn starts the handoff: a state cookie on this hostname and a
 // redirect to the portal naming only its digest. A target that would leave the
 // site returns to its root.
-func (a *Access) startSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, target string) {
-	h := w.Header()
+func (a *Access) startSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, ask signInAsk) {
+	h, target := w.Header(), ask.target
 	h.Set(hdrCache, noStore)
 	h.Set(hdrReferer, noReferrer)
 	if !isLocalURL(target) {
 		target = pathSep
 	}
 	if a.PortalURL == "" || len(a.FormKey) == 0 {
-		http.Error(w, "this deployment cannot sign anyone in to a site", http.StatusServiceUnavailable)
+		a.cards.Refuse(w, r, http.StatusServiceUnavailable, a.cards.NoSignIn(site.NormalizeHost(r.Host)), func() {
+			http.Error(w, "this deployment cannot sign anyone in to a site", http.StatusServiceUnavailable)
+		})
 		return
 	}
 	var raw [32]byte
@@ -291,6 +308,9 @@ func (a *Access) startSignIn(w http.ResponseWriter, r *http.Request, route *site
 		HttpOnly: true, Secure: a.Secure, SameSite: http.SameSiteLaxMode,
 	})
 	q := url.Values{"site": {route.Site}, queryHost: {site.NormalizeHost(r.Host)}, queryPath: {target}, "state": {digest(state)}}
+	if ask.account != "" {
+		q.Set(sitecards.AccountParam, ask.account)
+	}
 	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
 	http.Redirect(w, r, strings.TrimSuffix(a.PortalURL, pathSep)+SiteHandoffPath+"?"+q.Encode(), http.StatusFound)
 }
@@ -308,12 +328,19 @@ func (a *Access) Handoff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	name, target, state := q.Get("site"), q.Get(queryPath), q.Get("state")
 	if !isLocalURL(target) || !stateShape.MatchString(state) {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
+		a.badLink(w, r)
 		return
 	}
 	host, route := a.handoffHost(r.Context(), name, q.Get(queryHost))
 	if route == nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
+		a.badLink(w, r)
+		return
+	}
+	if account := q.Get(sitecards.AccountParam); account != "" {
+		q.Del(sitecards.AccountParam)
+		again := (&url.URL{Path: SiteHandoffPath, RawQuery: q.Encode()}).String()
+		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+		http.Redirect(w, r, epform.LoginAs(again, account == sitecards.OtherAccount), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the handoff's own address is only its URL-encoded return_to value
 		return
 	}
 	viewer, err := a.Session(r)
@@ -323,11 +350,11 @@ func (a *Access) Handoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code, err := epform.SignViewerFor(a.handoffKey(), siteHandoffScopeFor(route.SiteID, host, state), epform.Viewer{
-		UserID: viewer.UserID, Email: viewer.Email, Persona: viewer.Persona, EmailUnverified: viewer.EmailUnverified,
+		UserID: viewer.UserID, Email: viewer.Email, Persona: viewer.Persona, EmailUnverified: viewer.EmailUnverified, Stated: viewer.Stated,
 		Roles: viewer.Roles, Name: viewer.Name,
 	}, a.now(), handoffTTL)
 	if err != nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign anyone in to a site")
+		a.cannotSignIn(w, r, site.NormalizeHost(host))
 		return
 	}
 	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
@@ -355,6 +382,11 @@ func siteHandoffScopeFor(siteID, host, state string) string {
 }
 
 func (a *Access) backTo(host, code, target string) string {
+	return a.at(host, pathSiteAuth, url.Values{queryCode: {code}, queryPath: {target}})
+}
+
+// at is an address on one of the sites' hostnames.
+func (a *Access) at(host, path string, query url.Values) string {
 	if a.PublicPort != "" {
 		host += ":" + a.PublicPort
 	}
@@ -362,7 +394,7 @@ func (a *Access) backTo(host, code, target string) string {
 	if a.Secure {
 		scheme = schemeHTTPS
 	}
-	back := url.URL{Scheme: scheme, Host: host, Path: pathSiteAuth, RawQuery: url.Values{queryCode: {code}, queryPath: {target}}.Encode()}
+	back := url.URL{Scheme: scheme, Host: host, Path: path, RawQuery: query.Encode()}
 	return back.String()
 }
 
@@ -377,23 +409,23 @@ func (a *Access) completeHandoff(w http.ResponseWriter, r *http.Request, route *
 	code, target := q.Get(queryCode), q.Get(queryPath)
 	state, err := r.Cookie(a.cookieName(cookieSiteState))
 	if err != nil || code == "" || !isLocalURL(target) {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
+		a.onceMore(w, r, target, "this sign-in could not be completed; open the page again")
 		return
 	}
 	host := site.NormalizeHost(r.Host)
 	v, err := epform.OpenViewer(a.handoffKey(), siteHandoffScopeFor(route.SiteID, host, digest(state.Value)), code, a.now())
 	if err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
+		a.onceMore(w, r, target, "this sign-in could not be completed; open the page again")
 		return
 	}
 	fresh, err := a.Store.UseHandoff(r.Context(), digest(code), a.now().Add(2*handoffTTL))
 	if err != nil || !fresh {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in was already used; open the page again")
+		a.onceMore(w, r, target, "this sign-in was already used; open the page again")
 		return
 	}
 	token, err := epform.SignViewerFor(a.viewerKey(), siteViewerScopeFor(route.SiteID, host), v, a.now(), siteViewerTTL)
 	if err != nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign anyone in to a site")
+		a.cannotSignIn(w, r, site.NormalizeHost(host))
 		return
 	}
 	a.setCookie(w, cookieSiteViewer, token, int(siteViewerTTL.Seconds()))
@@ -409,35 +441,29 @@ func (a *Access) setCookie(w http.ResponseWriter, base, value string, maxAge int
 	})
 }
 
-// signOut forgets this hostname's sign-in, for "Use another account", and
-// answers a page that goes on to the portal's sign-out. It is not a redirect:
-// the form posting here is held to form-action 'self', and Chromium applies
-// that to where a form submission is redirected.
-func (a *Access) signOut(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(hdrCache, noStore)
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "signing out takes a POST", http.StatusMethodNotAllowed)
-		return
-	}
-	a.setCookie(w, cookieSiteViewer, "", -1)
-	a.page(w, r, http.StatusOK, signedOutView{Next: strings.TrimSuffix(a.PortalURL, pathSep) + portalLogoutPath})
+// badLink refuses a sign-in link that names no site.
+func (a *Access) badLink(w http.ResponseWriter, r *http.Request) {
+	a.cards.Refuse(w, r, http.StatusBadRequest, a.cards.BadLink(), func() {
+		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
+	})
 }
 
-func (*Access) page(w http.ResponseWriter, r *http.Request, status int, view sitePage) {
-	h := w.Header()
-	h.Set(hdrType, htmlType)
-	h.Set(hdrCache, noStore)
-	h.Set(hdrCSP, pagePolicy)
-	h.Set(hdrReferer, noReferrer)
-	w.WriteHeader(status)
-	if r.Method == http.MethodHead {
-		return
+// cannotSignIn is a deployment without what a sign-in takes.
+func (a *Access) cannotSignIn(w http.ResponseWriter, r *http.Request, host string) {
+	a.cards.Refuse(w, r, http.StatusServiceUnavailable, a.cards.NoSignIn(host), func() {
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign anyone in to a site")
+	})
+}
+
+// onceMore refuses a sign-in that cannot be finished, and leads to the page
+// it was for, where another one begins.
+func (a *Access) onceMore(w http.ResponseWriter, r *http.Request, target, plain string) {
+	if !isLocalURL(target) {
+		target = pathSep
 	}
-	frame, page := view.framed()
-	if err := frame.Execute(w, page); err != nil && !errors.Is(err, http.ErrHandlerTimeout) {
-		slog.WarnContext(r.Context(), "sites: writing a sign-in page failed", logKeyError, logsan.SanitizeForLog(err.Error()))
-	}
+	a.cards.Refuse(w, r, http.StatusBadRequest, a.cards.OnceMore(site.NormalizeHost(r.Host), target), func() {
+		httpjson.WriteError(w, http.StatusBadRequest, plain)
+	})
 }
 
 // writeSiteViewer tells an environment's script who is signed in: the person
@@ -450,17 +476,25 @@ func writeSiteViewer(w http.ResponseWriter, v *epform.Viewer) {
 		return
 	}
 	w.Header().Set(hdrType, "application/json")
-	_ = wirejson.Encode(w, map[string]any{"email": v.Email, "user_id": v.UserID, "persona": v.Persona, "name": v.Name})
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"email": v.Email, "user_id": v.UserID, "persona": v.Persona, "name": v.Name})
 }
 
 // notPublished is the answer for a hostname that serves nothing: a site's main
 // address given to no environment, or an environment that does not exist. It
 // says nothing about what the site has.
-func notPublished(w http.ResponseWriter, r *http.Request, host string) {
-	h := w.Header()
-	h.Set(hdrRobots, noIndex)
-	h.Set(hdrNosniff, nosniff)
-	(*Access)(nil).page(w, r, http.StatusNotFound, notFoundView{Host: host})
+func (g *Gateway) notPublished(w http.ResponseWriter, host string) {
+	w.Header().Set(hdrRobots, noIndex)
+	g.deps.Cards.Show(w, http.StatusNotFound, g.deps.Cards.Nothing(host))
+}
+
+// nothingFor is notPublished to a browser, and to a program the plain answer.
+func (g *Gateway) nothingFor(w http.ResponseWriter, r *http.Request) {
+	g.deps.Cards.Refuse(w, r, http.StatusNotFound, g.deps.Cards.Nothing(site.NormalizeHost(r.Host)), func() { http.NotFound(w, r) })
+}
+
+// unread answers a fault of the platform's, with text for a program.
+func (g *Gateway) unread(w http.ResponseWriter, r *http.Request, what, text string, err error) {
+	g.deps.Cards.Fault(w, r, sitecards.Failure{Status: http.StatusServiceUnavailable, What: what, Err: err}, func() { http.Error(w, text, http.StatusServiceUnavailable) })
 }
 
 // AppIdentity is an application environment's own sign-in (#2878,
@@ -470,6 +504,7 @@ type AppIdentity interface {
 	Serve(w http.ResponseWriter, r *http.Request, t appidentity.Target)
 	Session(r *http.Request, appID, env string) (*appidentity.Person, error)
 	ServeCapture(w http.ResponseWriter, r *http.Request, t appidentity.Target, user appidentity.PlatformUser, person *appidentity.Person)
+	Ended(w http.ResponseWriter, r *http.Request, t appidentity.Target)
 }
 
 // appTarget is the application environment a site environment's host signs
@@ -480,7 +515,7 @@ func appTarget(route *site.Route, host string) (appidentity.Target, bool) {
 		return appidentity.Target{}, false
 	}
 	return appidentity.Target{
-		ApplicationID: route.PartOfID, Application: route.PartOf, Environment: route.PartOfEnvironment, Host: host,
+		ApplicationID: route.PartOfID, Application: route.PartOf, Environment: route.PartOfEnvironment, Host: host, SiteID: route.SiteID,
 	}, true
 }
 
@@ -520,13 +555,12 @@ func (g *Gateway) serveCaptureAccount(w http.ResponseWriter, r *http.Request, ro
 	}
 	person, err := g.deps.Identity.Session(r, t.ApplicationID, t.Environment)
 	if err != nil && !errors.Is(err, appidentity.ErrNoSession) {
-		reqlog.Failed(r, "sites: reading an application session failed", err)
-		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		g.appUnread(w, r, t, err)
 		return
 	}
 	viewer, ok := g.deps.Access.openViewer(r, route)
 	if person == nil || !ok {
-		g.startCaptureSignIn(w, r, route, person == nil)
+		g.startCaptureSignIn(w, r, route, t, person == nil)
 		return
 	}
 	g.deps.Identity.ServeCapture(w, r, t, appidentity.PlatformUser{
@@ -536,16 +570,16 @@ func (g *Gateway) serveCaptureAccount(w http.ResponseWriter, r *http.Request, ro
 
 // startCaptureSignIn sends a browser missing one of the confirm page's two
 // sign-ins to it, the application's first.
-func (g *Gateway) startCaptureSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, application bool) {
+func (g *Gateway) startCaptureSignIn(w http.ResponseWriter, r *http.Request, route *site.Route, t appidentity.Target, application bool) {
 	switch {
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		// The page's form may post to this address alone, so a browser would
 		// not follow it into a sign-in.
-		http.Error(w, "your sign-in has ended; open this page again", http.StatusUnauthorized)
+		g.deps.Identity.Ended(w, r, t)
 	case application:
 		http.Redirect(w, r, appidentity.StartURL(appidentity.PathCapture), http.StatusFound)
 	default:
-		g.deps.Access.startSignIn(w, r, route, appidentity.PathCapture)
+		g.deps.Access.startSignIn(w, r, route, signInAsk{target: appidentity.PathCapture})
 	}
 }
 
@@ -573,7 +607,10 @@ func (g *Gateway) appAllow(w http.ResponseWriter, r *http.Request, route *site.R
 	t, ok := appTarget(route, host)
 	if g.deps.Identity == nil || !ok {
 		h.Set(hdrCache, noStore)
-		http.Error(w, "this environment opens to its application's people, and it is not part of an application environment that signs anyone in", http.StatusNotFound)
+		app := g.deps.Cards.Of(cmp.Or(route.PartOf, route.Site))
+		app.Refuse(w, r, http.StatusNotFound, app.NoSignIn(host), func() {
+			http.Error(w, "this environment opens to its application's people, and it is not part of an application environment that signs anyone in", http.StatusNotFound)
+		})
 		return nil, false
 	}
 	p, err := g.deps.Identity.Session(r, t.ApplicationID, t.Environment)
@@ -590,14 +627,21 @@ func (g *Gateway) appAllow(w http.ResponseWriter, r *http.Request, route *site.R
 		httpjson.WriteError(w, http.StatusUnauthorized, "sign in through this application first: "+appidentity.PathStart)
 		return nil, false
 	case err != nil:
-		reqlog.Failed(r, "sites: reading an application session failed", err)
 		h.Set(hdrCache, noStore)
-		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		g.appUnread(w, r, t, err)
 		return nil, false
 	}
 	h.Add(hdrVary, "Cookie")
 	h.Set(hdrCache, cachePrivate)
 	return p, true
+}
+
+// appUnread answers an application session that could not be read.
+func (g *Gateway) appUnread(w http.ResponseWriter, r *http.Request, t appidentity.Target, err error) {
+	failure := sitecards.Failure{Status: http.StatusServiceUnavailable, What: "sites: reading an application session failed", Err: err}
+	g.deps.Cards.Of(t.Application).Fault(w, r, failure, func() {
+		http.Error(w, textUnread, http.StatusServiceUnavailable)
+	})
 }
 
 // appPerson is who is signed in on a host through its application
@@ -619,7 +663,7 @@ func (g *Gateway) appPerson(r *http.Request, route *site.Route, host string) *ap
 func writeAppViewer(w http.ResponseWriter, p *appidentity.Person) {
 	w.Header().Set(hdrCache, noStore)
 	w.Header().Set(hdrType, "application/json")
-	_ = wirejson.Encode(w, appidentity.ViewerJSON(p))
+	httpjson.WriteJSON(w, http.StatusOK, appidentity.ViewerJSON(p))
 }
 
 // serveAppSignIn answers the application sign-in's paths on the page origin,

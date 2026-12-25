@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -51,7 +52,7 @@ func (o Ops) SetEnvironment(ctx context.Context, actor sitesvc.Actor, ref, name 
 	if err != nil || plan == nil || res.Status != StatusDone {
 		return res, err
 	}
-	return o.saveFolders(ctx, actor, plan, res)
+	return o.saveFolders(basedon.Without(ctx), actor, plan, res) // the settings are a newer version
 }
 
 // saveFolders makes a change to an environment's folders that may go ahead.
@@ -63,6 +64,7 @@ func (o Ops) saveFolders(ctx context.Context, actor sitesvc.Actor, plan *folderP
 		return nil, err
 	}
 	o.invalidate(plan.st.Name)
+	o.Changed(ctx, actor, plan.st.ID, site.Change{Kind: site.ChangeSettings, Action: site.ActionFolders, Environments: []string{plan.env}})
 	var err error
 	if res.Site, err = o.Store.Get(ctx, plan.st.ID); err != nil {
 		return nil, err
@@ -105,7 +107,7 @@ func (o Ops) planFolders(ctx context.Context, actor sitesvc.Actor, ref, name str
 	}
 	plan.waiting, err = o.foldersDecision(ctx, actor, env, AgentMove{
 		Kind: MoveFolder, SiteID: st.ID, Site: st.Name, Target: name, Reason: c.Reason,
-		Folders: changes, Stamp: foldersStamp(env.FoldersChangedAt, changes),
+		Folders: changes, Stamp: FoldersStamp(env.FoldersChangedAt, changes),
 	})
 	return plan, err
 }
@@ -214,8 +216,8 @@ func (o Ops) foldersDecision(ctx context.Context, actor sitesvc.Actor, env *site
 	return o.RequestMove(ctx, actor, m)
 }
 
-// foldersStamp fixes a decision to the folders it was asked against and for.
-func foldersStamp(changedAt *time.Time, changes []string) string {
+// FoldersStamp fixes a decision to the folders it was asked against and for.
+func FoldersStamp(changedAt *time.Time, changes []string) string {
 	at := ""
 	if changedAt != nil {
 		at = changedAt.UTC().Format(time.RFC3339Nano)
@@ -237,7 +239,7 @@ func (o Ops) Update(ctx context.Context, actor sitesvc.Actor, ref string, u site
 }
 
 func (o Ops) updateDecision(ctx context.Context, actor sitesvc.Actor, ref string, mounts []site.Mount) error {
-	st, err := o.managed(ctx, actor, ref)
+	st, err := o.Managed(ctx, actor, ref)
 	if err != nil {
 		return err
 	}
@@ -264,7 +266,7 @@ func (o Ops) updateDecision(ctx context.Context, actor sitesvc.Actor, ref string
 	slices.Sort(affected)
 	m := AgentMove{
 		Kind: MoveFolder, SiteID: st.ID, Site: st.Name, Target: strings.Join(slices.Compact(affected), ", "),
-		Folders: changes, Stamp: foldersStamp(&st.UpdatedAt, changes),
+		Folders: changes, Stamp: FoldersStamp(&st.UpdatedAt, changes),
 	}
 	_, err = o.decision(ctx, actor, &site.Environment{Name: m.Target, WhoMayRelease: releasepolicy.People}, m)
 	return err

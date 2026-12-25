@@ -28,6 +28,13 @@ func (f fakeSites) PermissionsOf(_ context.Context, a sitesvc.Actor, _ *site.Sit
 	return f.perms[a.Email], nil
 }
 
+func (f fakeSites) MayEdit(_ context.Context, a sitesvc.Actor, _ *site.Site) error {
+	if !f.perms[a.Email].Manage {
+		return site.ErrNotAllowed
+	}
+	return nil
+}
+
 type memStore struct{ grants map[string]teamgrant.Grant }
 
 func (m *memStore) TeamGrants(_ context.Context, _ string) ([]teamgrant.Grant, error) {
@@ -65,6 +72,15 @@ func (fakeProjects) Linked(_ context.Context, a sitesvc.Actor, projectID, siteNa
 
 func (fakeProjects) Reach(_ context.Context, a sitesvc.Actor, _ string) (people, personas []string, ok bool) {
 	return []string{"sam@example.com", "vic@example.com"}, []string{"web-team"}, a.Email != "mo@example.com"
+}
+
+func (fakeProjects) Stands(context.Context, string) (func(email string, personas []string, external bool) teamgrant.Standing, error) {
+	return func(email string, _ []string, external bool) teamgrant.Standing {
+		if external || email != "sam@example.com" {
+			return teamgrant.Standing{}
+		}
+		return teamgrant.Standing{ByEmail: true, Manages: true, Role: "lead"}
+	}, nil
 }
 
 func (fakeProjects) Count(context.Context, string) (people, personas int) { return 2, 1 }
@@ -178,8 +194,25 @@ func TestTeamGrant_GoesWithTheLink(t *testing.T) {
 	_, err := svc.Grant(ctx, jane, "acme-web", GrantRequest{Project: "prj_web"})
 	require.NoError(t, err)
 
+	kept := svc.Held(ctx, "prj_web", "acme-web")
+	require.NotNil(t, kept)
 	svc.Unlinked(ctx, sam, "prj_web", "acme-web")
 	assert.Empty(t, store.grants)
+	assert.Nil(t, svc.Held(ctx, "prj_web", "acme-web"))
+	for _, tc := range []struct {
+		name  string
+		kept  Kept
+		wants bool
+	}{
+		{"acme-web", *kept, true},
+		{"acme-web", Kept{Grant: kept.Grant, SiteID: "site_0", Owner: kept.Owner}, false},
+		{"acme-web", Kept{Grant: kept.Grant, SiteID: kept.SiteID, Owner: "lena@example.com"}, false},
+		{"gone", *kept, false},
+	} {
+		stands, err := svc.StillTheirs(ctx, tc.name, tc.kept)
+		require.NoError(t, err)
+		assert.Equal(t, tc.wants, stands, "%s %+v", tc.name, tc.kept)
+	}
 	assert.Equal(t, note{ActionRevoke, "prj_web"}, (*notes)[len(*notes)-1])
 	assert.Equal(t, []map[string]any{{"site": "acme-web", "project": "prj_web", "reason": "unlinked"}}, audited)
 

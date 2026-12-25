@@ -33,6 +33,10 @@ func (f *fakeIdentity) Serve(w http.ResponseWriter, r *http.Request, t appidenti
 	_, _ = w.Write([]byte(r.URL.Path))
 }
 
+func (*fakeIdentity) Ended(w http.ResponseWriter, _ *http.Request, _ appidentity.Target) {
+	w.WriteHeader(http.StatusUnauthorized)
+}
+
 func (f *fakeIdentity) Session(r *http.Request, appID, env string) (*appidentity.Person, error) {
 	if f.fail != nil {
 		return nil, f.fail
@@ -74,7 +78,7 @@ func TestAppSignIn_PathsAreAnsweredBeforeAccess(t *testing.T) {
 	rec := h.get(appHost, appidentity.PathStart)
 	assert.Equal(t, http.StatusTeapot, rec.Code)
 	require.Len(t, id.served, 1)
-	assert.Equal(t, appidentity.Target{ApplicationID: "app_1", Application: "partner", Environment: "prod", Host: appHost}, id.served[0])
+	assert.Equal(t, appidentity.Target{ApplicationID: "app_1", Application: "partner", Environment: "prod", Host: appHost, SiteID: "site_1"}, id.served[0])
 }
 
 func TestAppAccess_SendsSomeoneWithNoSessionToTheApplicationsSignIn(t *testing.T) {

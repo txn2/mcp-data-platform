@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
@@ -88,7 +89,7 @@ type SiteList struct {
 
 // SiteRequest creates a site.
 type SiteRequest struct {
-	Name        string `json:"name" example:"careers"`
+	Name        string `json:"name" example:"careers" validate:"required"`
 	Description string `json:"description"`
 }
 
@@ -96,6 +97,8 @@ type SiteRequest struct {
 type SiteUpdate struct {
 	Description *string `json:"description,omitempty"`
 	Owner       *string `json:"owner_email,omitempty"`
+	// KeepOwner leaves the person who owned the site able to manage it (#3380).
+	KeepOwner bool `json:"keep_previous_owner,omitempty" example:"true"`
 	// Media, when set, is every resource folder the site serves at a URL
 	// prefix (#2591); [] removes them all. Anyone who manages the site, for a
 	// folder they can read.
@@ -104,6 +107,7 @@ type SiteUpdate struct {
 
 // MainEnvironmentBody gives the main address to an environment, "" to none.
 type MainEnvironmentBody struct {
+	// Environment gets the main address. Empty gives it to none.
 	Environment string `json:"environment" example:"prod"`
 }
 
@@ -114,6 +118,28 @@ type EnvironmentResponse struct {
 	Note   string   `json:"note,omitempty"`
 	// Approval is the request a redirect waits on (status awaiting_approval).
 	Approval *sitesvc.ApprovalRequest `json:"approval,omitempty"`
+	// Version is the environment's as it is now, for If-Match with the next
+	// change, and SiteVersion the site's.
+	Version     string `json:"version,omitempty" example:"5f1c3b0a9e7d2c44"`
+	SiteVersion string `json:"site_version,omitempty" example:"5f1c3b0a9e7d2c44"`
+	// Undo takes the change back for a while, absent where that is not possible.
+	Undo *undo.Ticket `json:"undo,omitempty"`
+}
+
+// SiteChanged is a site after a change of its description, owner or folders.
+type SiteChanged struct {
+	*site.Site
+	// Version goes into If-Match with the next change.
+	Version string `json:"version" example:"5f1c3b0a9e7d2c44"`
+	// Undo takes a change of the description and the owner back, absent for
+	// someone who can no longer make it, as an owner who gave the site away.
+	Undo *undo.Ticket `json:"undo,omitempty"`
+}
+
+// Uploaded is the release an upload made, and how to take it back.
+type Uploaded struct {
+	*sitesvc.Published
+	Undo *undo.Ticket `json:"undo,omitempty"`
 }
 
 // SiteTraffic is the Sites list's figures for one site: its last 24 hours.
@@ -141,10 +167,6 @@ type SiteTraffic struct {
 func (a *portalAPI) traffic(w http.ResponseWriter, r *http.Request) {
 	ss, r, ok := a.siteAndScope(w, r)
 	if !ok {
-		return
-	}
-	if !ss.scope.manage && len(ss.scope.open) == 0 {
-		fail(w, r, site.ErrNotAllowed)
 		return
 	}
 	rg, err := sitetraffic.RangeOf(r.URL.Query().Get("range"))

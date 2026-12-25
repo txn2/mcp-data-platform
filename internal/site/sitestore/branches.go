@@ -79,9 +79,10 @@ func (s *Store) StartBranch(ctx context.Context, siteID string, b *site.Branch) 
 // Branches lists a site's branches, newest first.
 func (s *Store) Branches(ctx context.Context, originalID string) ([]site.BranchSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT `+branchObject+`, st.name, st.description, st.owner_email,
-		       (SELECT COUNT(*) FROM site_releases r WHERE r.site_id = st.id AND (b.started_from = 'empty' OR r.number > 1))
+		SELECT `+branchObject+`, st.name, st.description, st.owner_email, made.n, made.last_at
 		  FROM site_branches b JOIN sites o ON o.id = b.original_id JOIN sites st ON st.id = b.site_id
+		  CROSS JOIN LATERAL (SELECT COUNT(*) AS n, MAX(r.created_at) AS last_at FROM site_releases r
+		                       WHERE r.site_id = st.id AND (b.started_from = 'empty' OR r.number > 1)) made
 		 WHERE b.original_id = $1 ORDER BY b.created_at DESC, st.name`, originalID)
 	if err != nil {
 		return nil, fmt.Errorf("list branches: %w", err)
@@ -91,7 +92,7 @@ func (s *Store) Branches(ctx context.Context, originalID string) ([]site.BranchS
 	for rows.Next() {
 		var raw []byte
 		var sum site.BranchSummary
-		if err := rows.Scan(&raw, &sum.Name, &sum.Description, &sum.OwnerEmail, &sum.Releases); err != nil {
+		if err := rows.Scan(&raw, &sum.Name, &sum.Description, &sum.OwnerEmail, &sum.Releases, &sum.ReleasedAt); err != nil {
 			return nil, fmt.Errorf("read branch: %w", err)
 		}
 		b, err := decodeBranch(raw)
@@ -122,8 +123,58 @@ func (s *Store) LeftGone(ctx context.Context, siteID string) ([]string, error) {
 // out.
 func (s *Store) SetLeftGone(ctx context.Context, siteID, page string, gone bool) error {
 	return s.onOpenBranch(ctx, siteID, `
-		UPDATE site_branches SET left_gone = CASE WHEN $2::bool THEN array_append(array_remove(left_gone, $1::text), $1::text) ELSE array_remove(left_gone, $1::text) END
+		UPDATE site_branches SET redirects = CASE WHEN $2::bool THEN redirects - $1::text ELSE redirects END,
+		       left_gone = CASE WHEN $2::bool THEN array_append(array_remove(left_gone, $1::text), $1::text) ELSE array_remove(left_gone, $1::text) END
 		 WHERE site_id = $3`, page, gone, siteID)
+}
+
+// ChosenRedirects is where each missing page of a branch leads once it is
+// released, by the page (#3394).
+func (s *Store) ChosenRedirects(ctx context.Context, siteID string) (map[string]string, error) {
+	return chosenRedirects(s.db.QueryRowContext(ctx, `SELECT redirects FROM site_branches WHERE site_id = $1`, siteID))
+}
+
+func chosenRedirects(row *sql.Row) (map[string]string, error) {
+	out, raw := map[string]string{}, []byte(nil)
+	err := row.Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the redirects of a branch: %w", err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("read the redirects of a branch: %w", err)
+	}
+	return out, nil
+}
+
+// ChooseRedirects keeps where pages lead, "" taking a choice back, and answers
+// every choice. A page that leads somewhere is not left without a redirect.
+func (s *Store) ChooseRedirects(ctx context.Context, siteID string, set map[string]string) (all map[string]string, err error) {
+	keep, drop, pages := map[string]string{}, []string{}, []string{}
+	for page, to := range set {
+		if to == "" {
+			drop = append(drop, page)
+			continue
+		}
+		keep[page], pages = to, append(pages, page)
+	}
+	raw, err := json.Marshal(keep)
+	if err != nil {
+		return nil, fmt.Errorf("keep the redirects of a branch: %w", err)
+	}
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := openBranch(ctx, tx, siteID); err != nil {
+			return err
+		}
+		all, err = chosenRedirects(tx.QueryRowContext(ctx, `
+			UPDATE site_branches SET redirects = (redirects - $2::text[]) || $3::jsonb,
+			       left_gone = ARRAY(SELECT p FROM unnest(left_gone) WITH ORDINALITY AS g(p, n) WHERE NOT (p = ANY($4::text[])) ORDER BY n)
+			 WHERE site_id = $1 RETURNING redirects`, siteID, pq.Array(drop), raw, pq.Array(pages)))
+		return err
+	})
+	return all, err
 }
 
 // CloseBranch ends a branch that was not released.

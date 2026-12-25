@@ -34,6 +34,7 @@ type Store interface {
 type Sites interface {
 	Find(ctx context.Context, ref string) (*site.Site, error)
 	PermissionsOf(ctx context.Context, actor sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error)
+	MayEdit(ctx context.Context, actor sitesvc.Actor, st *site.Site) error
 }
 
 // Projects is what of projects this needs, as the caller sees them.
@@ -45,6 +46,8 @@ type Projects interface {
 	// does not see; Count how many people and personas, for anyone.
 	Reach(ctx context.Context, actor sitesvc.Actor, projectID string) (people, personas []string, ok bool)
 	Count(ctx context.Context, projectID string) (people, personas int)
+	// Stands is how people stand on a project's team, read once for many.
+	Stands(ctx context.Context, projectID string) (func(email string, personas []string, external bool) teamgrant.Standing, error)
 	// Note records a change in the project's audit trail.
 	Note(ctx context.Context, actor sitesvc.Actor, action, projectID string, detail map[string]any)
 	// Linking is the projects the actor sees that link the site: the ones a
@@ -77,6 +80,19 @@ type Service struct {
 	// SiteAudit records a removal no site surface made (an unlink, a deleted
 	// project) as the manage_site revoke it stands for; nil records none.
 	SiteAudit func(ctx context.Context, actor sitesvc.Actor, siteName string, params map[string]any)
+	// Changes writes a grant into the site's History (#3398); nil writes none.
+	Changes site.RecordChange
+}
+
+// changed writes a team's access given or, with site.ActionUnshared, taken.
+func (s *Service) changed(ctx context.Context, actor sitesvc.Actor, action, siteID string, g teamgrant.Grant) {
+	if s.Changes == nil {
+		return
+	}
+	s.Changes(ctx, site.Change{
+		SiteID: siteID, Kind: site.ChangeAccess, Action: action, Environments: g.Environments, Subject: g.ProjectID, SubjectKind: site.SubjectTeam,
+		Detail: g.Level, Actor: actor.Email, DecidedBy: actor.DecidedBy,
+	})
 }
 
 // The project audit actions.
@@ -147,7 +163,7 @@ func (s *Service) permissions(ctx context.Context, actor sitesvc.Actor, ref stri
 		return nil, sitesvc.Permissions{}, err
 	}
 	if !p.Manage {
-		return nil, p, fmt.Errorf("site %q is changed by its owner, the people they add, or an administrator: %w", st.Name, site.ErrNotAllowed)
+		return nil, p, s.Sites.MayEdit(ctx, actor, st)
 	}
 	return st, p, nil
 }
@@ -168,6 +184,14 @@ func (s *Service) List(ctx context.Context, actor sitesvc.Actor, ref string) ([]
 		out = append(out, view(ctx, projects, actor, st, g))
 	}
 	return out, nil
+}
+
+// Stands is how people stand on the team of a project.
+func (s *Service) Stands(ctx context.Context, projectID string) (func(email string, personas []string, external bool) teamgrant.Standing, error) {
+	if p := s.projects(); p != nil {
+		return p.Stands(ctx, projectID)
+	}
+	return func(string, []string, bool) teamgrant.Standing { return teamgrant.Standing{} }, nil
 }
 
 // Names is the teams a site is shared with, for someone who manages it: each
@@ -242,6 +266,7 @@ func (s *Service) Grant(ctx context.Context, actor sitesvc.Actor, ref string, re
 	if err := s.Store.SetTeamGrant(ctx, st.ID, &g); err != nil {
 		return nil, err
 	}
+	s.changed(ctx, actor, site.ActionShared, st.ID, g)
 	projects.Note(ctx, actor, ActionGrant, g.ProjectID, map[string]any{
 		keySite: st.Name, keyLevel: g.Level, "environments": g.Environments, "project_name": name, "changed": had,
 	})
@@ -302,6 +327,7 @@ func (s *Service) Revoke(ctx context.Context, actor sitesvc.Actor, ref, projectI
 	if err := s.Store.RemoveTeamGrant(ctx, st.ID, g.ProjectID); err != nil {
 		return err
 	}
+	s.changed(ctx, actor, site.ActionUnshared, st.ID, g)
 	if projects := s.projects(); projects != nil {
 		projects.Note(ctx, actor, ActionRevoke, g.ProjectID, map[string]any{keySite: st.Name, keyLevel: g.Level})
 	}
@@ -323,12 +349,71 @@ func (s *Service) Unlinked(ctx context.Context, actor sitesvc.Actor, projectID, 
 	if err := s.Store.RemoveTeamGrant(ctx, st.ID, projectID); err != nil && !errors.Is(err, site.ErrNoGrant) {
 		return
 	}
+	s.changed(ctx, actor, site.ActionUnshared, st.ID, g)
 	if projects := s.projects(); projects != nil {
 		projects.Note(ctx, actor, ActionRevoke, projectID, map[string]any{keySite: st.Name, keyLevel: g.Level, "reason": "unlinked"})
 	}
 	if s.SiteAudit != nil {
 		s.SiteAudit(ctx, actor, st.Name, map[string]any{keySite: st.Name, "project": projectID, "reason": "unlinked"})
 	}
+}
+
+// Kept is what a project's team may do with a site, with whose site it is: what
+// is kept of a site taken out of a project, to give back.
+type Kept struct {
+	teamgrant.Grant
+	SiteID string `json:"site_id"`
+	Owner  string `json:"owner"`
+}
+
+// Held is what a project's team may do with a site, nil for nothing.
+func (s *Service) Held(ctx context.Context, projectID, siteName string) *Kept {
+	st, err := s.Sites.Find(ctx, siteName)
+	if err != nil {
+		return nil
+	}
+	g, had, err := s.current(ctx, st.ID, projectID)
+	if err != nil || !had {
+		return nil
+	}
+	return &Kept{Grant: g, SiteID: st.ID, Owner: st.OwnerEmail}
+}
+
+// StillTheirs reports whether k is still the site's to give: a site made again under
+// the same name, or one with a new owner, gives nothing of before.
+func (s *Service) StillTheirs(ctx context.Context, siteName string, k Kept) (bool, error) {
+	st, err := s.Sites.Find(ctx, siteName)
+	if errors.Is(err, site.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the site: %w", err)
+	}
+	return st.ID == k.SiteID && strings.EqualFold(st.OwnerEmail, k.Owner), nil
+}
+
+// Relinked gives a team back what Unlinked took from it a moment ago, when the
+// site goes back into the project (#3317). A site that is gone has nothing to
+// give, and what the team was given since stays.
+func (s *Service) Relinked(ctx context.Context, actor sitesvc.Actor, siteName string, g teamgrant.Grant) error {
+	st, err := s.Sites.Find(ctx, siteName)
+	if errors.Is(err, site.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading the site: %w", err)
+	}
+	if _, had, err := s.current(ctx, st.ID, g.ProjectID); err != nil || had {
+		return err
+	}
+	if err := s.Store.SetTeamGrant(ctx, st.ID, &g); err != nil {
+		return err
+	}
+	s.changed(ctx, actor, site.ActionShared, st.ID, g)
+	if projects := s.projects(); projects != nil {
+		projects.Note(ctx, actor, ActionGrant, g.ProjectID, map[string]any{keySite: st.Name, keyLevel: g.Level, "reason": "undo"})
+	}
+	return nil
 }
 
 // environments is the private environments a view grant names, each one
@@ -351,4 +436,14 @@ func environments(st *site.Site, level string, names []string) ([]string, error)
 		}
 	}
 	return out, nil
+}
+
+// ProjectName is the name of a project linked to a site, "" for a reader who
+// does not see it.
+func (s *Service) ProjectName(ctx context.Context, actor sitesvc.Actor, projectID, siteName string) string {
+	if s == nil || s.projects() == nil {
+		return ""
+	}
+	name, _ := s.projects().Linked(ctx, actor, projectID, siteName)
+	return name
 }

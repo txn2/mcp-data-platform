@@ -19,7 +19,14 @@ async function signIn(page: Page, keyName: string): Promise<void> {
   await expect(key).toHaveCount(0);
 }
 
-const panel = (page: Page) => page.getByRole("region", { name: "DNS instructions" });
+/** They stand folded under the record of a domain that is not connected yet. */
+const panel = (page: Page) => page.locator("details").filter({ hasText: "Instructions of your organization" });
+
+async function readThem(page: Page): Promise<void> {
+  await panel(page).first().locator("summary").click();
+  await expect(panel(page).first()).toContainText(env("DNS_TARGET"));
+  await expectInert(page);
+}
 
 /** expectInert checks the hostile parts of the text reached the page as nothing that runs. */
 async function expectInert(page: Page): Promise<void> {
@@ -31,55 +38,50 @@ async function expectInert(page: Page): Promise<void> {
   expect(await page.evaluate(() => (window as unknown as { __dns?: number }).__dns)).toBeUndefined();
 }
 
-test("a site's manager reads them on the Domains tab and in Add domain", async ({ page }) => {
+test("a site's manager reads them under the domain that is being connected", async ({ page }) => {
   await signIn(page, "DNS_OWNER_KEY");
-  for (const site of [env("DNS_SITE_EMPTY"), env("DNS_SITE")]) {
-    await page.goto(`/portal/sites/${site}/domains`);
-    await expect(panel(page)).toContainText(env("DNS_TARGET"));
-    await expectInert(page);
-    await page.getByRole("button", { name: "Add domain" }).click();
-    await expect(page.getByRole("dialog").getByRole("region", { name: "DNS instructions" })).toContainText(env("DNS_TARGET"));
-  }
+  await page.goto(`/portal/sites/${env("DNS_SITE")}/domains`);
+  await expect(page.getByRole("listitem", { name: env("DNS_DOMAIN") })).toBeVisible();
+  await readThem(page);
+  await page.goto(`/portal/sites/${env("DNS_SITE_EMPTY")}/domains`);
+  await expect(page.getByText("This site has no domain yet")).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test("someone who only views the site does not see them", async ({ page }) => {
   await signIn(page, "DNS_VIEWER_KEY");
   await page.goto(`/portal/sites/${env("DNS_SITE")}/domains`);
-  await expect(page.getByRole("link", { name: env("DNS_DOMAIN") })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: env("DNS_DOMAIN") })).toBeVisible();
   await expect(page.getByText(env("DNS_TARGET"))).toHaveCount(0);
-  await expect(page.getByText("DNS instructions")).toHaveCount(0);
+  await expect(panel(page)).toHaveCount(0);
 });
 
-test("an administrator reads them on Admin Domains, its dialog and the setting", async ({ page }) => {
+test("an administrator reads them on the site and in the setting", async ({ page }) => {
   await signIn(page, "DNS_ADMIN_KEY");
-  await page.goto("/portal/admin/domains");
-  await expect(panel(page)).toContainText(env("DNS_TARGET"));
-  await expectInert(page);
-  await page.getByRole("button", { name: "Add domain" }).click();
-  await expect(page.getByRole("dialog").getByRole("region", { name: "DNS instructions" })).toContainText(env("DNS_TARGET"));
+  await page.goto(`/portal/sites/${env("DNS_SITE")}/domains`);
+  await readThem(page);
 
   await page.goto("/portal/admin/settings/sites");
-  await expect(page.getByLabel("DNS instructions", { exact: true })).toHaveValue(new RegExp(env("DNS_TARGET").replace(/\./g, "\\.")));
-  const field = page.getByTestId("dns-instructions");
-  await field.getByRole("button", { name: "Preview" }).click();
-  await expect(field.getByText(env("DNS_TARGET"))).toBeVisible();
-  await expect(field.locator("script, img")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Instructions for adding a domain" })).toHaveValue(new RegExp(env("DNS_TARGET").replace(/\./g, "\\.")));
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview.getByText(env("DNS_TARGET"))).toBeVisible();
+  await expect(preview.locator("script, img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __dns?: number }).__dns)).toBeUndefined();
 });
 
 test("with none saved only an administrator is linked to the setting", async ({ page }) => {
   await signIn(page, "DNS_OWNER_KEY");
   await page.goto(`/portal/sites/${env("DNS_SITE")}/domains`);
-  await expect(page.getByRole("link", { name: env("DNS_DOMAIN") })).toBeVisible();
-  await expect(page.getByText("DNS instructions")).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: env("DNS_DOMAIN") })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test("with none saved an administrator follows the link", async ({ page }) => {
   await signIn(page, "DNS_ADMIN_KEY");
   for (const path of ["/portal/admin/domains", `/portal/sites/${env("DNS_SITE")}/domains`]) {
     await page.goto(path);
-    await page.getByRole("link", { name: "Add DNS instructions" }).click();
+    await page.getByRole("link", { name: "Open the settings for sites" }).first().click();
     await expect(page).toHaveURL(/\/admin\/settings\/sites$/);
-    await expect(page.getByLabel("DNS instructions", { exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Instructions for adding a domain" })).toBeVisible();
   }
 });

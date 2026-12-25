@@ -89,6 +89,18 @@ func (w *world) OpenableEnvironments(_ context.Context, a sitesvc.Actor, st *sit
 	return nil, w.failing("openable")
 }
 
+// Denied refuses somebody who opens nothing of the site as if there were none.
+func (w *world) Denied(ctx context.Context, a sitesvc.Actor, st *site.Site, denied error) error {
+	open, err := w.OpenableEnvironments(ctx, a, st)
+	if err != nil {
+		return err
+	}
+	if len(open) == 0 {
+		return site.ErrNotFound
+	}
+	return denied
+}
+
 func (w *world) ReadStored(_ context.Context, _ string, f site.File) ([]byte, error) {
 	w.reads.Add(1)
 	return []byte(w.bodies[f.SHA256]), w.failing("read")
@@ -277,8 +289,12 @@ func TestCompare_WhoReadsWhat(t *testing.T) {
 		require.Error(t, err, "%+v", tt)
 		require.Error(t, pageErr, "%+v", tt)
 		if tt.from != "" { // without one, the release before 2 is one nobody can read
-			require.ErrorIs(t, err, site.ErrNotAllowed, "%+v", tt)
-			require.ErrorIs(t, pageErr, site.ErrNotAllowed, "%+v", tt)
+			want := site.ErrNotAllowed
+			if tt.who == stranger || strings.HasPrefix(tt.from, "harbor-footer") { // of which the reader opens nothing
+				want = site.ErrNotFound
+			}
+			require.ErrorIs(t, err, want, "%+v", tt)
+			require.ErrorIs(t, pageErr, want, "%+v", tt)
 		}
 	}
 	assert.Zero(t, func() int64 {

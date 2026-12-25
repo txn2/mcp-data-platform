@@ -38,15 +38,18 @@ type Region struct {
 	MaxZoom int            `json:"max_zoom"`
 	// State is the last fetch's: queued, fetching, ready or failed. A failed
 	// refresh of a region that was ready keeps serving Archive.
-	State         string     `json:"state"`
-	ProgressBytes int64      `json:"progress_bytes"`
-	TotalBytes    int64      `json:"total_bytes"`
-	Error         string     `json:"error,omitempty"`
-	RequestedAt   time.Time  `json:"requested_at"`
-	StartedAt     *time.Time `json:"started_at,omitempty"`
-	FinishedAt    *time.Time `json:"finished_at,omitempty"`
-	Archive       *Archive   `json:"archive,omitempty"`
-	CreatedBy     string     `json:"created_by,omitempty"`
+	State         string `json:"state"`
+	ProgressBytes int64  `json:"progress_bytes"`
+	TotalBytes    int64  `json:"total_bytes"`
+	// Error is why the last fetch failed, in a sentence, and ErrorKind which
+	// of the reasons it is.
+	Error       string     `json:"error,omitempty" example:"The map source did not answer. Try again later."`
+	ErrorKind   FailKind   `json:"error_kind,omitempty" enums:"source_silent,source_refused,source_missing,source_changed,source_whole,not_a_map,outside,storage,file_unread,file_not_a_map,other" example:"source_silent"`
+	RequestedAt time.Time  `json:"requested_at"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	Archive     *Archive   `json:"archive,omitempty"`
+	CreatedBy   string     `json:"created_by,omitempty"`
 }
 
 // Archive is the archive a region serves.
@@ -138,6 +141,11 @@ func scanRegion(row rowScanner) (*Region, error) {
 		&a.Bounds.MinLon, &a.Bounds.MinLat, &a.Bounds.MaxLon, &a.Bounds.MaxLat, &readyAt, &r.CreatedBy)
 	if err != nil {
 		return nil, err
+	}
+	if r.Error != "" {
+		// An earlier version kept what the source answered.
+		r.ErrorKind = failKindOf(r.Error)
+		r.Error = r.ErrorKind.Sentence()
 	}
 	if started.Valid {
 		r.StartedAt = &started.Time

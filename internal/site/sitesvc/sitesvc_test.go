@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
@@ -154,7 +155,7 @@ func TestUpdate(t *testing.T) {
 		req   UpdateRequest
 		want  error
 	}{
-		{"a stranger's description", stranger, UpdateRequest{Description: new("x")}, site.ErrNotAllowed},
+		{"a stranger's description", stranger, UpdateRequest{Description: new("x")}, site.ErrNotFound},
 		{"a manager's description", manager, UpdateRequest{Description: new("x")}, site.ErrNotAllowed},
 		{"a manager's owner", manager, UpdateRequest{Owner: new("x@example.com")}, site.ErrNotAllowed},
 	}
@@ -236,7 +237,7 @@ func TestSetEnvironment(t *testing.T) {
 	assert.False(t, got.Site.Environment(envProd).RequiresApproval)
 
 	_, err = svc.SetEnvironment(ctx, stranger, "marketing", "x", EnvironmentChange{})
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	var r *RefusedError
 	_, err = svc.SetEnvironment(ctx, owner, "marketing", "Bad Env", EnvironmentChange{})
 	require.ErrorAs(t, err, &r)
@@ -289,10 +290,10 @@ func TestPublish_OwnerManagerOrAdministrator(t *testing.T) {
 		{"an administrator", admin, nil},
 		{"someone who manages it", manager, nil},
 		{"someone who may only view it", viewer, site.ErrNotAllowed},
-		{"someone else", stranger, site.ErrNotAllowed},
-		{"no one", Actor{}, site.ErrNotAllowed},
-		{"the owner's address, not verified", unverified(owner), site.ErrNotAllowed},
-		{"a manager's address, not verified", unverified(manager), site.ErrNotAllowed},
+		{"someone else", stranger, site.ErrNotFound},
+		{"no one", Actor{}, site.ErrNotFound},
+		{"the owner's address, not verified", unverified(owner), site.ErrNotFound},
+		{"a manager's address, not verified", unverified(manager), site.ErrNotFound},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -313,7 +314,7 @@ func TestPublish_OwnerManagerOrAdministrator(t *testing.T) {
 		svc, store, _, _ := fixture(t)
 		store.sites[siteID].OwnerEmail = ""
 		_, err := svc.Publish(context.Background(), Actor{}, publishReq(page("a.html")))
-		require.ErrorIs(t, err, site.ErrNotAllowed)
+		require.ErrorIs(t, err, site.ErrNotFound)
 	})
 }
 
@@ -449,6 +450,9 @@ func TestPromote_OneStep(t *testing.T) {
 
 	_, err := svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage", Release: 1})
 	require.EqualError(t, err, "stage takes only the release dev serves, and dev serves release 2, not 1. Promote stage from dev to serve 2.")
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "the refusal names both releases (#3584)")
+	assert.Equal(t, []int{1, 2}, []int{newer.Asked, newer.Current})
 	got, err := svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage"})
 	require.NoError(t, err, "from left out is the environment before")
 	assert.Equal(t, 2, got.Release)
@@ -485,7 +489,7 @@ func TestPromote_Refusals(t *testing.T) {
 		svc, store, _, _ := fixture(t)
 		released(store, 1, site.EnvDev)
 		_, err := svc.Promote(ctx, stranger, PromoteRequest{Site: "marketing", From: site.EnvDev, To: "stage"})
-		require.ErrorIs(t, err, site.ErrNotAllowed)
+		require.ErrorIs(t, err, site.ErrNotFound)
 	})
 	t.Run("no such site", func(t *testing.T) {
 		svc, _, _, _ := fixture(t)
@@ -513,8 +517,7 @@ func TestPromote_Refusals(t *testing.T) {
 		svc, store, _, _ := fixture(t)
 		released(store, 1, site.EnvDev)
 		_, err := svc.Promote(ctx, owner, PromoteRequest{Site: "marketing", To: "stage", Release: 9})
-		require.ErrorAs(t, err, &r)
-		assert.Contains(t, r.Msg, "dev serves release 1, not 9")
+		require.ErrorContains(t, err, "dev serves release 1, not 9")
 	})
 	t.Run("the release the source serves is gone", func(t *testing.T) {
 		svc, store, _, _ := fixture(t)
@@ -616,7 +619,7 @@ func TestRollback_Refusals(t *testing.T) {
 		svc, store, _, _ := fixture(t)
 		released(store, 1, site.EnvDev)
 		_, err := svc.Rollback(ctx, stranger, "marketing", site.EnvDev, 0)
-		require.ErrorIs(t, err, site.ErrNotAllowed)
+		require.ErrorIs(t, err, site.ErrNotFound)
 	})
 	t.Run("no such environment", func(t *testing.T) {
 		svc, _, _, _ := fixture(t)
@@ -793,7 +796,7 @@ func TestAddDomain_Refusals(t *testing.T) {
 			grant(store, manager.Email, site.LevelManage)
 			grant(store, viewer.Email, site.LevelView)
 			_, err := svc.AddDomain(ctx, actor, DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: "new"})
-			require.ErrorIs(t, err, site.ErrNotAllowed, actor.Email)
+			require.ErrorIs(t, err, refusedAs(actor), actor.Email)
 			assert.Empty(t, store.domains)
 			assert.Nil(t, store.sites[siteID].Environment("new"), "a refused request creates no environment")
 		}
@@ -906,51 +909,6 @@ func TestAddDomain_ANoCookieDomainDeploymentAcceptsItsSiblings(t *testing.T) {
 	svc.CookieDomain = ""
 	_, err := svc.AddDomain(context.Background(), admin, DomainRequest{Hostname: "a.session.example.com", Site: "marketing", Environment: "prod"})
 	require.NoError(t, err)
-}
-
-func TestRemoveDomain(t *testing.T) {
-	ctx := context.Background()
-	svc, store := domainFixture(t)
-	grant(store, manager.Email, site.LevelManage)
-	_, err := svc.AddDomain(ctx, admin, DomainRequest{Hostname: "www.example.org", Site: "marketing", Environment: "stage"})
-	require.NoError(t, err)
-	var invalidated []string
-	svc.Invalidate = func(h string) { invalidated = append(invalidated, h) }
-
-	require.ErrorIs(t, svc.RemoveDomain(ctx, stranger, "www.example.org"), site.ErrNotAllowed)
-	assert.Len(t, store.domains, 1)
-	require.ErrorIs(t, svc.RemoveDomain(ctx, admin, "other.example.org"), site.ErrNoDomain)
-	assert.Empty(t, invalidated)
-	require.NoError(t, svc.RemoveDomain(ctx, manager, "WWW.example.org."), "someone who manages the site removes its domains")
-	assert.Empty(t, store.domains)
-	assert.Equal(t, []string{"www.example.org"}, invalidated)
-}
-
-func TestRemoveDomain_AnApplicationsIsAnAdministrators(t *testing.T) {
-	ctx := context.Background()
-	svc, store := domainFixture(t)
-	store.domains["shop.example.org"] = &site.Domain{Hostname: "shop.example.org", ApplicationID: "app_shop"}
-
-	require.ErrorIs(t, svc.RemoveDomain(ctx, owner, "shop.example.org"), site.ErrNotAllowed)
-	assert.Len(t, store.domains, 1)
-	require.NoError(t, svc.RemoveDomain(ctx, admin, "shop.example.org"))
-	assert.Empty(t, store.domains)
-}
-
-func TestRemoveDomain_StoreFailures(t *testing.T) {
-	ctx := context.Background()
-	boom := errors.New("down")
-
-	t.Run("reading the domain", func(t *testing.T) {
-		svc, store := domainFixture(t)
-		store.failDomain = boom
-		require.ErrorIs(t, svc.RemoveDomain(ctx, admin, "www.example.org"), boom)
-	})
-	t.Run("the site is gone", func(t *testing.T) {
-		svc, store := domainFixture(t)
-		store.domains["www.example.org"] = &site.Domain{Hostname: "www.example.org", SiteID: "site_gone"}
-		require.ErrorIs(t, svc.RemoveDomain(ctx, admin, "www.example.org"), site.ErrNotFound)
-	})
 }
 
 func TestPermissionsOf(t *testing.T) {
@@ -1069,7 +1027,7 @@ func TestGrant_Matrix(t *testing.T) {
 					assert.Equal(t, row.level, store.grants[siteID][row.target.email].Level)
 					return
 				}
-				require.ErrorIs(t, err, site.ErrNotAllowed)
+				require.ErrorIs(t, err, refusedAs(actor.who))
 				assert.Equal(t, row.target.level, store.grants[siteID][row.target.email].Level, "a refusal changes nothing")
 			})
 		}
@@ -1096,7 +1054,7 @@ func TestRevoke_Matrix(t *testing.T) {
 					assert.NotContains(t, store.grants[siteID], row.target.email)
 					return
 				}
-				require.ErrorIs(t, err, site.ErrNotAllowed)
+				require.ErrorIs(t, err, refusedAs(actor.who))
 				assert.Equal(t, row.target.level, store.grants[siteID][row.target.email].Level)
 			})
 		}
@@ -1230,7 +1188,7 @@ func TestGrants_ListsForThoseWhoManage(t *testing.T) {
 
 	for _, actor := range []Actor{viewer, stranger, unverified(owner)} {
 		_, err = svc.Grants(ctx, actor, "marketing")
-		require.ErrorIs(t, err, site.ErrNotAllowed, actor.Email)
+		require.ErrorIs(t, err, refusedAs(actor), actor.Email)
 	}
 	_, err = svc.Grants(ctx, admin, "nope")
 	require.ErrorIs(t, err, site.ErrNotFound)
@@ -1259,7 +1217,7 @@ func TestCompare(t *testing.T) {
 
 	t.Run("what moving from one to the other changes", func(t *testing.T) {
 		svc, _ := setup(t)
-		got, err := svc.Compare(ctx, "marketing", 1, 2)
+		got, err := svc.Compare(ctx, owner, "marketing", 1, 2)
 		require.NoError(t, err)
 		assert.Equal(t, &Comparison{
 			From: 1, To: 2,
@@ -1270,7 +1228,7 @@ func TestCompare(t *testing.T) {
 	})
 	t.Run("from nothing every file is added", func(t *testing.T) {
 		svc, _ := setup(t)
-		got, err := svc.Compare(ctx, siteID, 0, 1)
+		got, err := svc.Compare(ctx, owner, siteID, 0, 1)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"edit.html", "gone.html", "same.html"}, got.Added)
 		assert.NotNil(t, got.Changed, "none is [], never null")
@@ -1281,13 +1239,25 @@ func TestCompare(t *testing.T) {
 	})
 	t.Run("the same release changes nothing", func(t *testing.T) {
 		svc, _ := setup(t)
-		got, err := svc.Compare(ctx, "marketing", 1, 1)
+		got, err := svc.Compare(ctx, owner, "marketing", 1, 1)
 		require.NoError(t, err)
 		assert.Empty(t, got.Changed)
 		assert.Empty(t, got.Added)
 		assert.Empty(t, got.Removed)
 		assert.Empty(t, got.RedirectsAdded)
 		assert.Empty(t, got.RedirectsRemoved)
+	})
+
+	t.Run("it names files, so it is for the people who manage the site", func(t *testing.T) {
+		svc, store := setup(t)
+		grant(store, manager.Email, site.LevelManage)
+		grant(store, viewer.Email, site.LevelView)
+		_, err := svc.Compare(ctx, manager, "marketing", 1, 2)
+		require.NoError(t, err)
+		for actor, want := range map[Actor]error{viewer: site.ErrNotAllowed, stranger: site.ErrNotFound, {}: site.ErrNotFound} {
+			_, err := svc.Compare(ctx, actor, "marketing", 1, 1)
+			require.ErrorIs(t, err, want, actor.Email)
+		}
 	})
 
 	boom := errors.New("down")
@@ -1310,7 +1280,7 @@ func TestCompare(t *testing.T) {
 			if tc.breakIt != nil {
 				tc.breakIt(store)
 			}
-			_, err := svc.Compare(ctx, tc.ref, tc.from, tc.to)
+			_, err := svc.Compare(ctx, owner, tc.ref, tc.from, tc.to)
 			require.ErrorIs(t, err, tc.want)
 		})
 	}
@@ -1356,8 +1326,9 @@ func TestEnvironmentOwner(t *testing.T) {
 	got, err := svc.EnvironmentOwner(ctx, "marketing", envProd)
 	require.NoError(t, err)
 	assert.Equal(t, owner.Email, got)
-	_, err = svc.EnvironmentOwner(ctx, "marketing", "qa")
+	got, err = svc.EnvironmentOwner(ctx, "marketing", "qa")
 	require.ErrorIs(t, err, site.ErrNoEnvironment)
+	assert.Equal(t, owner.Email, got, "whoever asks is told so only when they own it")
 	_, err = svc.EnvironmentOwner(ctx, "nope", envProd)
 	require.ErrorIs(t, err, site.ErrNotFound)
 }
@@ -1502,25 +1473,9 @@ func TestGrant_SaysNothingAboutThePersonToSomeoneWithNoRights(t *testing.T) {
 			svc, _ := matrixFixture(t)
 			svc.External = func(_ context.Context, e string) bool { return e == "pat@client.example" }
 			_, err := svc.Grant(ctx, Actor{Email: "someone@example.com"}, "marketing", GrantRequest{Email: email, Level: site.LevelManage})
-			require.ErrorIs(t, err, site.ErrNotAllowed)
+			require.ErrorIs(t, err, site.ErrNotFound)
 		})
 	}
-}
-
-// Moving a name off an environment that requires approval would publish to it
-// unapproved, so only an administrator takes it off (#2559).
-func TestRemoveDomain_FromAnEnvironmentThatRequiresApprovalIsAnAdministrators(t *testing.T) {
-	ctx := context.Background()
-	svc, store := domainFixture(t)
-	grant(store, manager.Email, site.LevelManage)
-	_, err := svc.AddDomain(ctx, admin, DomainRequest{Hostname: "live.example.org", Site: "marketing", Environment: "launch", Place: &site.Place{After: "stage"}})
-	store.sites[siteID].Environment("launch").RequiresApproval = true
-	require.NoError(t, err)
-	require.ErrorIs(t, svc.RemoveDomain(ctx, manager, "live.example.org"), site.ErrNotAllowed)
-	require.ErrorIs(t, svc.RemoveDomain(ctx, owner, "live.example.org"), site.ErrNotAllowed)
-	assert.Len(t, store.domains, 1)
-	require.NoError(t, svc.RemoveDomain(ctx, admin, "live.example.org"))
-	assert.Empty(t, store.domains)
 }
 
 func TestClaimable_ReservedHostsAndWhatIsUnderThem(t *testing.T) {

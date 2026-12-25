@@ -81,6 +81,10 @@ type Result struct {
 	Pages     int
 	Redirects int
 	Skipped   []site.Skipped
+	// Forms are the pages whose forms were left as they are, and LeftOver how
+	// many addresses the limit left out.
+	Forms    []site.FormPage
+	LeftOver int
 }
 
 // Crawler fetches through the egress guard.
@@ -113,6 +117,7 @@ type run struct {
 	files     []sitesvc.InputFile
 	redirects []site.Redirect
 	skipped   []site.Skipped
+	forms     []site.FormPage
 	// names holds the file each release path was copied from: its address and
 	// the digest of what it answered.
 	names map[string]copied
@@ -169,17 +174,27 @@ func (c *Crawler) Crawl(ctx context.Context, req Request) (*Result, error) {
 // SourceOf is the address a release records it was copied from: the scheme,
 // host and path, since a query or fragment can hold what should not be kept.
 func SourceOf(start string) string {
-	u, err := url.Parse(start)
+	u, err := url.Parse(address(start))
 	if err != nil {
 		return ""
 	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 }
 
+// address is a start as a person types it, with https:// when they left the
+// scheme out (#3379).
+func address(start string) string {
+	start = strings.TrimSpace(start)
+	if start == "" || strings.Contains(start, "://") {
+		return start
+	}
+	return "https://" + start
+}
+
 // checkRequest refuses a start that is not an http(s) address and a form map
 // entry that is not a page path and an endpoint name.
 func checkRequest(req Request) (*url.URL, error) {
-	root, err := url.Parse(req.Start)
+	root, err := url.Parse(address(req.Start))
 	if err != nil || (root.Scheme != "http" && root.Scheme != "https") || root.Host == "" {
 		return nil, &sitesvc.RefusedError{Msg: "url: an http(s) address"}
 	}
@@ -203,7 +218,7 @@ func (r *run) result() *Result {
 		}
 		files = append(files, sitesvc.InputFile{Path: redirectsFile, Body: []byte(b.String())})
 	}
-	return &Result{Files: files, Pages: r.pages, Redirects: len(r.redirects), Skipped: r.skipped}
+	return &Result{Files: files, Pages: r.pages, Redirects: len(r.redirects), Skipped: r.skipped, Forms: r.forms, LeftOver: len(r.queue)}
 }
 
 // skip records an address that could not be copied, and why.
@@ -345,35 +360,62 @@ func (r *run) page(p string, body []byte) []byte {
 		return body
 	}
 	endpoint := r.req.FormMap[p]
-	changed := false
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		for c := n.FirstChild; c != nil; {
-			next := c.NextSibling
-			if c.Type == html.ElementNode {
-				r.links(p, c)
-				if c.DataAtom == atom.Form && endpoint != "" {
-					n.InsertBefore(formFrame(r.req.PortalURL, endpoint), c)
-					n.RemoveChild(c)
-					changed = true
-					c = next
+	forms := r.read(p, doc, endpoint != "")
+	switch {
+	case forms == 0:
+		return body
+	case endpoint == "":
+		r.forms = append(r.forms, site.FormPage{Page: p, Forms: forms})
+		return body
+	}
+	out, _ := ReplaceForms(body, r.req.PortalURL, endpoint)
+	return out
+}
+
+// read notes the links under a node and counts the forms, whose own links are
+// left out when the forms are replaced.
+func (r *run) read(p string, n *html.Node, replaced bool) (forms int) {
+	for c := range n.ChildNodes() {
+		if c.Type == html.ElementNode {
+			r.links(p, c)
+			if c.DataAtom == atom.Form {
+				forms++
+				if replaced {
 					continue
 				}
 			}
-			walk(c)
-			c = next
+		}
+		forms += r.read(p, c, replaced)
+	}
+	return forms
+}
+
+// ReplaceForms is a page with each form replaced by a form of the platform,
+// and how many were. endpoint is checked with FormName.
+func ReplaceForms(body []byte, portalURL, endpoint string) (page []byte, replaced int) {
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return body, 0
+	}
+	forms := []*html.Node{}
+	for n := range doc.Descendants() {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Form {
+			forms = append(forms, n)
 		}
 	}
-	walk(doc)
-	if !changed {
-		return body
+	for _, f := range forms {
+		f.Parent.InsertBefore(formFrame(portalURL, endpoint), f)
+		f.Parent.RemoveChild(f)
 	}
 	var out bytes.Buffer
 	if err := html.Render(&out, doc); err != nil {
-		return body
+		return body, 0
 	}
-	return out.Bytes()
+	return out.Bytes(), len(forms)
 }
+
+// FormName reports whether name can be a form of the platform.
+func FormName(name string) bool { return endpointName.MatchString(name) }
 
 // formFrame is a frame of the platform form. endpoint passed endpointName.
 func formFrame(portalURL, endpoint string) *html.Node {

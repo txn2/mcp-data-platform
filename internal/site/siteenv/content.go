@@ -130,5 +130,5 @@ func (o Ops) releaseTree(ctx context.Context, actor sitesvc.Actor, st *site.Site
 			return site.TreeOutput, nil
 		}
 	}
-	return "", fmt.Errorf("site %q is read by the people who can open it: %w", st.Name, site.ErrNotAllowed)
+	return "", o.Denied(ctx, actor, st, fmt.Errorf("site %q is read by the people who can open it: %w", st.Name, site.ErrNotAllowed))
 }

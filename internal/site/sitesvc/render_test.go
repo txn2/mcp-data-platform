@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 )
 
@@ -312,7 +313,7 @@ func TestOutputSink_LimitsAndUnknownFiles(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _ := fixture(t)
 	svc.Config.MaxReleaseBytes = 10
-	p := publication{st: &site.Site{ID: siteID}, base: newBasis(nil, nil), built: &built{}, req: PublishRequest{}}
+	p := publication{st: &site.Site{ID: siteID}, base: releasefiles.NewBasis(nil, nil), built: &releasefiles.Built{}, req: PublishRequest{}}
 	sink := svc.newOutputSink(ctx, p, []site.File{{Path: "big", SHA256: "a", Size: 100}}, false)
 	require.ErrorContains(t, sink.Copy("big"), "max_release_bytes")
 	require.ErrorContains(t, sink.Copy("absent"), "not in the source")

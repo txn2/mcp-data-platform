@@ -122,18 +122,7 @@ func (s *Service) copyable(ctx context.Context, actor sitesvc.Actor, ref string)
 	if err != nil {
 		return nil, err
 	}
-	denied := s.manages(ctx, actor, orig, "Copying "+orig.Name)
-	if denied == nil {
-		return orig, nil
-	}
-	open, err := s.Sites.OpenableEnvironments(ctx, actor, orig)
-	if err != nil {
-		return nil, err
-	}
-	if len(open) == 0 {
-		return nil, site.ErrNotFound
-	}
-	return nil, denied
+	return orig, s.managesNamed(ctx, actor, orig, "Copying "+orig.Name)
 }
 
 // copyFrom is the environment whose release is copied, and the release.

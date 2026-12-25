@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 )
@@ -114,4 +115,28 @@ func TestPortal_RenameAndRemoveEnvironment(t *testing.T) {
 	assert.Equal(t, sitetool.CmdRemoveEnvironment, f.audit.last().Parameters["command"])
 	f.statusIs(t, http.StatusUnprocessableEntity, route{http.MethodDelete, siteBase + "/environments/" + site.EnvDev, nil}, userOwner)
 	f.statusIs(t, http.StatusNotFound, route{http.MethodDelete, siteBase + "/environments/nope", nil}, userOwner)
+}
+
+// What waits for an approval is answered, whichever of the two changes of one
+// request it is.
+func TestEnvironmentOutcome_SettingsAndStatus(t *testing.T) {
+	first, second := &sitesvc.ApprovalRequest{ID: "apr_1"}, &sitesvc.ApprovalRequest{ID: "apr_2"}
+	const waits = sitesvc.StatusAwaitingApproval
+	for name, tc := range map[string]struct {
+		settings environmentOutcome
+		status   siteenv.StatusResult
+		want     environmentOutcome
+	}{
+		"both done":          {environmentOutcome{Status: sitesvc.StatusDone}, siteenv.StatusResult{Status: sitesvc.StatusDone}, environmentOutcome{Status: sitesvc.StatusDone}},
+		"the settings wait":  {environmentOutcome{Status: waits, Approval: first}, siteenv.StatusResult{Status: sitesvc.StatusDone}, environmentOutcome{Status: waits, Approval: first}},
+		"the redirect waits": {environmentOutcome{Status: sitesvc.StatusDone}, siteenv.StatusResult{Status: waits, Approval: second}, environmentOutcome{Status: waits, Approval: second}},
+		"both wait": {
+			environmentOutcome{Status: waits, Approval: first},
+			siteenv.StatusResult{Status: waits, Approval: second},
+			environmentOutcome{Status: waits, Approval: second, Note: "Two changes wait for an approval: the settings, and the redirect."},
+		},
+	} {
+		tc.settings.withStatus(&tc.status)
+		assert.Equal(t, tc.want, tc.settings, name)
+	}
 }

@@ -20,7 +20,7 @@ const (
 	lockSQL    = "SELECT 1 FROM sites WHERE id = $1 FOR UPDATE"
 	aloneSQL   = "SELECT EXISTS (SELECT 1 FROM site_jobs"
 	linksSQL   = "FROM site_releases WHERE site_id = $1 ORDER BY number"
-	keptSQL    = "UNION SELECT release_number FROM site_environments"
+	keptSQL    = "SELECT k.number FROM"
 	treeSQL    = "WITH RECURSIVE chain AS"
 	objectsSQL = "GROUP BY 1, 2, f.stored_in"
 	clearSQL   = "DELETE FROM site_release_files WHERE release_id = $1"
@@ -101,6 +101,7 @@ func TestPrune_DeleteRewritesVerifiesAndMarks(t *testing.T) {
 	mock.ExpectQuery(q(treeSQL)).WithArgs("c", site.TreeSource).WillReturnRows(files())
 	mock.ExpectQuery(q(treeSQL)).WithArgs("c", site.TreeRender).WillReturnRows(files())
 	mock.ExpectExec(q(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 2))
+	mock.ExpectExec(q("DELETE FROM site_release_pictures")).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(q(markSQL)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -139,6 +140,7 @@ func TestPrune_AReleaseWithNoKeptAncestorIsWrittenWhole(t *testing.T) {
 	mock.ExpectQuery(q(treeSQL)).WithArgs("b", site.TreeSource).WillReturnRows(files())
 	mock.ExpectQuery(q(treeSQL)).WithArgs("b", site.TreeRender).WillReturnRows(files())
 	mock.ExpectExec(q(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(q("DELETE FROM site_release_pictures")).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(q(markSQL)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -247,6 +249,7 @@ func TestPrune_Failures(t *testing.T) {
 			m.ExpectQuery(q(objectsSQL)).WillReturnRows(files())
 			m.ExpectQuery(q(objectsSQL)).WillReturnRows(files())
 			m.ExpectExec(q(deleteSQL)).WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectExec(q("DELETE FROM site_release_pictures")).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectExec(q(markSQL)).WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectCommit().WillReturnError(errDown)
 		}, "commit"},

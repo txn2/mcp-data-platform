@@ -58,7 +58,7 @@ func TestOpenFolder_ANumberOpensNothingElse(t *testing.T) {
 	require.ErrorContains(t, err, "can no longer be read", "one that never was reads the same")
 
 	_, err = svc.OpenFolder(ctx, stranger, treeRef, 2)
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	_, one := svc.ReadFile(ctx, stranger, homeRef)
 	assert.Equal(t, one.Error(), err.Error(), "refused as one file is")
 	assert.False(t, strings.Contains(err.Error(), "index"))

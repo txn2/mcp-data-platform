@@ -15,19 +15,30 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/domainset"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
+	"github.com/txn2/mcp-data-platform/internal/site/servedsource"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/teamgrant/grantstore"
 )
 
 const (
 	uniqueViolation = "23505"
 	defaultListing  = 100
+
+	errListEnvironments = "list environments: %w"
+	errReadAccess       = "read access: %w"
 )
 
 // Store is the PostgreSQL store.
 type Store struct {
 	db *sql.DB
+	*jobstore.Jobs
+	*domainset.Set
+	*grantstore.Teams
 	// KeepDefault is the deployment's release limit in force (#2602); nil is
 	// siteconfig.DefaultKeepReleases.
 	KeepDefault func() int
@@ -37,7 +48,9 @@ type Store struct {
 }
 
 // New builds the store over db.
-func New(db *sql.DB) *Store { return &Store{db: db} }
+func New(db *sql.DB) *Store {
+	return &Store{db: db, Jobs: jobstore.New(db), Set: domainset.New(db), Teams: grantstore.New(db)}
+}
 
 // keepDefault is the deployment's release limit in force.
 func (s *Store) keepDefault() int {
@@ -157,8 +170,9 @@ const servesContent = `EXISTS (SELECT 1 FROM site_media m
 		          LEFT JOIN site_environment_media o ON o.site_id = m.site_id AND o.prefix = m.prefix AND o.environment = e.name
 		         WHERE m.site_id = e.site_id AND COALESCE(o.content, m.content))`
 
-func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environment, error) {
-	rows, err := s.db.QueryContext(ctx, `
+// environmentColumns and environmentTables read an environment; $2 is the
+// default release limit.
+const environmentColumns = `
 		SELECT e.name, COALESCE(e.release_number, 0), e.requires_approval, e.internal_view, e.updated_by, e.updated_at,
 		       e.keep_releases, e.status, e.status_message, e.back_at, e.redirect_to, e.redirect_keep_path,
 		       e.status_changed_by, e.status_changed_at, e.shared_cache_seconds, e.folders_changed_at,
@@ -166,7 +180,7 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		                                                    'created_by', o.created_by, 'created_at', o.created_at) ORDER BY o.prefix)
 		                   FROM site_environment_media o WHERE o.site_id = e.site_id AND o.environment = e.name), '[]'),
 		       CASE WHEN e.name = 'dev' THEN 'anyone' ELSE e.who_may_release END,
-		       (SELECT COUNT(*) FROM (`+windowOf+`) w
+		       (SELECT COUNT(*) FROM (` + windowOf + `) w
 		          JOIN site_releases r ON r.site_id = e.site_id AND r.number = w.to_release AND r.pruned_at IS NULL),
 		       COALESCE((SELECT array_agg(d.hostname ORDER BY d.hostname) FROM site_domains d
 		                  WHERE d.site_id = e.site_id AND d.environment = e.name AND d.public), '{}'),
@@ -174,59 +188,98 @@ func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environ
 		                  WHERE t.site_id = e.site_id AND t.environment = e.name AND t.drawn_release = e.release_number), ''),
 		       COALESCE(a.id::text, ''), COALESCE(a.name, ''), e.access,
 		       e.content_failures, e.content_rendered_at, COALESCE(n.records, 0), COALESCE(n.pages, 0),
-		       e.render_id IS NOT NULL OR `+servesContent+`
+		       e.render_id IS NOT NULL OR ` + servesContent + ``
+
+const environmentTables = `
 		  FROM site_environments e
 		  JOIN sites s ON s.id = e.site_id
 		  LEFT JOIN application_parts p ON p.kind = 'site' AND p.part_id = s.name || '/' || e.name
 		  LEFT JOIN applications a ON a.id = p.application_id
 		  LEFT JOIN site_renders n ON n.id = e.render_id
-		 WHERE e.site_id = $1 ORDER BY e.position, e.name`, siteID, s.keepDefault())
+		 `
+
+func (s *Store) environments(ctx context.Context, siteID string) ([]site.Environment, error) {
+	rows, err := s.db.QueryContext(ctx, environmentColumns+environmentTables+`WHERE e.site_id = $1 ORDER BY e.position, e.name`, siteID, s.keepDefault())
 	if err != nil {
-		return nil, fmt.Errorf("list environments: %w", err)
+		return nil, fmt.Errorf(errListEnvironments, err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := []site.Environment{}
 	for rows.Next() {
-		var e site.Environment
-		var keep sql.NullInt64
-		e.PublicDomains = []string{}
-		var backAt, changedAt, foldersAt sql.NullTime
-		var media, failures []byte
-		var renderedAt sql.NullTime
-		var hasContent bool
-		content := &site.ContentStatus{}
-		var appID, appName string
-		if err := rows.Scan(&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
-			&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
-			&e.StatusChangedBy, &changedAt, &e.SharedCacheSeconds, &foldersAt, &media, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
-			&appID, &appName, &e.Access, &failures, &renderedAt, &content.Records, &content.Pages, &hasContent); err != nil {
-			return nil, fmt.Errorf("read environment: %w", err)
-		}
-		if appID != "" {
-			e.Application = &site.EnvironmentApplication{ID: appID, Name: appName}
-		}
-		e.BackAt, e.StatusChangedAt, e.FoldersChangedAt = timePtr(backAt), timePtr(changedAt), timePtr(foldersAt)
-		if err := json.Unmarshal(media, &e.Media); err != nil {
-			return nil, fmt.Errorf("read an environment's folders: %w", err)
-		}
-		if hasContent {
-			content.RenderedAt = timePtr(renderedAt)
-			if err := json.Unmarshal(failures, &content.Failures); err != nil {
-				return nil, fmt.Errorf("read an environment's content: %w", err)
-			}
-			e.Content = content
-		}
-		e.Keep, e.KeepDefault = s.keepDefault(), !keep.Valid
-		if keep.Valid {
-			n := int(keep.Int64)
-			e.KeepReleases, e.Keep = &n, n
+		e, err := s.scanEnvironment(rows)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list environments: %w", err)
+		return nil, fmt.Errorf(errListEnvironments, err)
 	}
 	return out, nil
+}
+
+// everyEnvironment is the environments of every site, by the site's id.
+func (s *Store) everyEnvironment(ctx context.Context) (map[string][]site.Environment, error) {
+	rows, err := s.db.QueryContext(ctx, environmentColumns+`, e.site_id`+environmentTables+`WHERE e.site_id <> $1 ORDER BY e.site_id, e.position, e.name`, "", s.keepDefault())
+	if err != nil {
+		return nil, fmt.Errorf(errListEnvironments, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]site.Environment{}
+	for rows.Next() {
+		var id string
+		e, err := s.scanEnvironment(rows, &id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(errListEnvironments, err)
+	}
+	return out, nil
+}
+
+// scanEnvironment reads one row of environmentColumns, and what the query adds
+// to them into more.
+func (s *Store) scanEnvironment(row interface{ Scan(dest ...any) error }, more ...any) (site.Environment, error) {
+	var e site.Environment
+	var keep sql.NullInt64
+	e.PublicDomains = []string{}
+	var backAt, changedAt, foldersAt sql.NullTime
+	var media, failures []byte
+	var renderedAt sql.NullTime
+	var hasContent bool
+	content := &site.ContentStatus{}
+	var appID, appName string
+	if err := row.Scan(append([]any{
+		&e.Name, &e.Release, &e.RequiresApproval, &e.InternalView, &e.UpdatedBy, &e.UpdatedAt,
+		&keep, &e.Status, &e.StatusMessage, &backAt, &e.RedirectTo, &e.RedirectKeepPath,
+		&e.StatusChangedBy, &changedAt, &e.SharedCacheSeconds, &foldersAt, &media, &e.WhoMayRelease, &e.Kept, pq.Array(&e.PublicDomains), &e.TileFailure,
+		&appID, &appName, &e.Access, &failures, &renderedAt, &content.Records, &content.Pages, &hasContent,
+	}, more...)...); err != nil {
+		return e, fmt.Errorf("read environment: %w", err)
+	}
+	if appID != "" {
+		e.Application = &site.EnvironmentApplication{ID: appID, Name: appName}
+	}
+	e.BackAt, e.StatusChangedAt, e.FoldersChangedAt = timePtr(backAt), timePtr(changedAt), timePtr(foldersAt)
+	if err := json.Unmarshal(media, &e.Media); err != nil {
+		return e, fmt.Errorf("read an environment's folders: %w", err)
+	}
+	if hasContent {
+		content.RenderedAt = timePtr(renderedAt)
+		if err := json.Unmarshal(failures, &content.Failures); err != nil {
+			return e, fmt.Errorf("read an environment's content: %w", err)
+		}
+		e.Content = content
+	}
+	e.Keep, e.KeepDefault = s.keepDefault(), !keep.Valid
+	if keep.Valid {
+		n := int(keep.Int64)
+		e.KeepReleases, e.Keep = &n, n
+	}
+	return e, nil
 }
 
 // List reads every site with its environments.
@@ -247,9 +300,16 @@ func (s *Store) List(ctx context.Context) ([]site.Site, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list sites: %w", err)
 	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	envs, err := s.everyEnvironment(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
-		if out[i].Environments, err = s.environments(ctx, out[i].ID); err != nil {
-			return nil, err
+		if out[i].Environments = envs[out[i].ID]; out[i].Environments == nil {
+			out[i].Environments = []site.Environment{}
 		}
 	}
 	return out, nil
@@ -257,13 +317,43 @@ func (s *Store) List(ctx context.Context) ([]site.Site, error) {
 
 // Update writes the description and the owner.
 func (s *Store) Update(ctx context.Context, st *site.Site) error {
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE sites SET description = $2, owner_email = $3, updated_at = NOW() WHERE id = $1`,
-		st.ID, st.Description, st.OwnerEmail)
-	if err != nil {
-		return fmt.Errorf("update site: %w", err)
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if site.Compares(ctx, site.OfSite) {
+			var now site.Site
+			var at time.Time
+			err := tx.QueryRowContext(ctx, `SELECT description, owner_email, COALESCE(main_environment, ''), updated_at FROM sites WHERE id = $1 FOR UPDATE`, st.ID).
+				Scan(&now.Description, &now.OwnerEmail, &now.MainEnvironment, &at)
+			if err != nil {
+				return fmt.Errorf("lock site: %w", err)
+			}
+			if err := basedon.Check(ctx, now.Version(), "", at); err != nil {
+				return err
+			}
+		}
+		res, err := tx.ExecContext(ctx, `
+			UPDATE sites SET description = $2, owner_email = $3, updated_at = NOW() WHERE id = $1`,
+			st.ID, st.Description, st.OwnerEmail)
+		if err != nil {
+			return fmt.Errorf("update site: %w", err)
+		}
+		return oneRow(res, site.ErrNotFound)
+	})
+}
+
+// unchanged refuses to change an environment that is no longer as the change
+// found it, and keeps other changes out until the transaction ends.
+func (s *Store) unchanged(ctx context.Context, tx *sql.Tx, siteID, name string) error {
+	if !site.Compares(ctx, site.OfEnvironment) {
+		return nil
 	}
-	return oneRow(res, site.ErrNotFound)
+	e, err := s.scanEnvironment(tx.QueryRowContext(ctx, environmentColumns+environmentTables+`WHERE e.site_id = $1 AND e.name = $3 FOR UPDATE OF e`, siteID, s.keepDefault(), name))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // a new one
+	}
+	if err != nil {
+		return err
+	}
+	return basedon.Check(ctx, e.Version(), e.UpdatedBy, e.UpdatedAt)
 }
 
 func oneRow(res sql.Result, none error) error {
@@ -299,6 +389,9 @@ func (s *Store) SetEnvironment(ctx context.Context, siteID, name string, set sit
 	}
 	return s.withTx(ctx, func(tx *sql.Tx) error {
 		if err := lockSite(ctx, tx, siteID); err != nil {
+			return err
+		}
+		if err := s.unchanged(ctx, tx, siteID, name); err != nil {
 			return err
 		}
 		var created bool
@@ -732,6 +825,9 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 	if pruned {
 		return site.ErrPruned
 	}
+	if err := servedsource.Check(ctx, tx, p); err != nil {
+		return err
+	}
 	failures, err := encodeFailures(p.Render.Failures)
 	if err != nil {
 		return err
@@ -756,6 +852,9 @@ func point(ctx context.Context, tx *sql.Tx, p site.Pointer) error {
 // touched.
 func (s *Store) SetStatus(ctx context.Context, siteID, env string, st site.EnvironmentStatus, actor string) error {
 	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if err := s.unchanged(ctx, tx, siteID, env); err != nil {
+			return err
+		}
 		var release int
 		err := tx.QueryRowContext(ctx, `
 			UPDATE site_environments
@@ -966,38 +1065,35 @@ const errSetDomainRole = "set domain role: %w"
 // sets whether it serves or redirects (#2687), in one transaction: a new
 // primary takes the mark from the environment's previous one.
 func (s *Store) SetDomainRole(ctx context.Context, hostname string, primary bool, mode string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf(errSetDomainRole, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if primary {
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE site_domains o SET is_primary = FALSE
-			  FROM site_domains d
-			 WHERE d.hostname = $1 AND o.site_id = d.site_id AND o.environment = d.environment
-			   AND o.hostname <> d.hostname AND o.is_primary`, hostname); err != nil {
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if primary {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE site_domains o SET is_primary = FALSE
+				  FROM site_domains d
+				 WHERE d.hostname = $1 AND o.site_id = d.site_id AND o.environment = d.environment
+				   AND o.hostname <> d.hostname AND o.is_primary`, hostname); err != nil {
+				return fmt.Errorf(errSetDomainRole, err)
+			}
+		}
+		res, err := tx.ExecContext(ctx, `
+			UPDATE site_domains SET is_primary = $2, mode = $3 WHERE hostname = $1 AND site_id IS NOT NULL`,
+			hostname, primary, mode)
+		if err != nil {
 			return fmt.Errorf(errSetDomainRole, err)
 		}
-	}
-	res, err := tx.ExecContext(ctx, `
-		UPDATE site_domains SET is_primary = $2, mode = $3 WHERE hostname = $1 AND site_id IS NOT NULL`,
-		hostname, primary, mode)
-	if err != nil {
-		return fmt.Errorf(errSetDomainRole, err)
-	}
-	if err := oneRow(res, site.ErrNoDomain); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf(errSetDomainRole, err)
-	}
-	return nil
+		return oneRow(res, site.ErrNoDomain)
+	})
 }
 
-// RemoveDomain deletes a mapping.
+// RemoveDomain deletes a mapping. The domains that redirect to it open the site
+// themselves from then on (#3453).
 func (s *Store) RemoveDomain(ctx context.Context, hostname string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM site_domains WHERE hostname = $1`, hostname)
+	res, err := s.db.ExecContext(ctx, `
+		WITH serving AS (
+			UPDATE site_domains d SET mode = 'serve' FROM site_domains gone
+			 WHERE gone.hostname = $1 AND gone.is_primary AND d.site_id = gone.site_id AND d.environment = gone.environment
+			   AND d.hostname <> $1 AND d.mode = 'redirect')
+		DELETE FROM site_domains WHERE hostname = $1`, hostname)
 	if err != nil {
 		return fmt.Errorf("remove domain: %w", err)
 	}
@@ -1195,22 +1291,13 @@ func (s *Store) Certificates(ctx context.Context, hosts []string) (map[string]*s
 			pq.Array(&c.Expected), &c.CheckedAt, &requested); err != nil {
 			return nil, fmt.Errorf("read certificates: %w", err)
 		}
-		c.NotAfter, c.RequestedAt = timeOrNil(notAfter), timeOrNil(requested)
+		c.NotAfter, c.RequestedAt = timePtr(notAfter), timePtr(requested)
 		out[host] = c
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read certificates: %w", err)
 	}
 	return out, nil
-}
-
-// timeOrNil is t's time, nil when it is null.
-func timeOrNil(t sql.NullTime) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	v := t.Time
-	return &v
 }
 
 // PutCertificate records a check of host. A new expiry clears the notice
@@ -1246,24 +1333,12 @@ func nonNilStrings(s []string) []string {
 // DueCertificates is up to limit hostnames whose certificate was last read
 // before cutoff, or never, the longest waiting first.
 func (s *Store) DueCertificates(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	out, err := s.queryStrings(ctx, `
 		SELECT d.hostname FROM site_domains d
 		  LEFT JOIN site_domain_certificates c ON c.hostname = d.hostname
 		 WHERE c.checked_at IS NULL OR c.checked_at < $1
 		 ORDER BY c.checked_at NULLS FIRST, d.hostname LIMIT $2`, cutoff, limit)
 	if err != nil {
-		return nil, fmt.Errorf("due certificates: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := []string{}
-	for rows.Next() {
-		var h string
-		if err := rows.Scan(&h); err != nil {
-			return nil, fmt.Errorf("due certificates: %w", err)
-		}
-		out = append(out, h)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("due certificates: %w", err)
 	}
 	return out, nil

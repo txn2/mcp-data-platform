@@ -24,7 +24,8 @@ type fake struct {
 	err      error
 }
 
-func (f *fake) Compare(_ context.Context, ref string, from, to int) (*sitesvc.Comparison, error) {
+func (f *fake) Compare(_ context.Context, actor sitesvc.Actor, ref string, from, to int) (*sitesvc.Comparison, error) {
+	f.actor = actor
 	f.ref, f.from, f.to = ref, from, to
 	return &sitesvc.Comparison{Changed: []string{"index.html"}}, f.err
 }
@@ -67,9 +68,9 @@ func TestFiles(t *testing.T) {
 	rec := serve(t, f, true, "?from=1&to=2")
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "index.html")
-	assert.Equal(t, fake{ref: "harbor", from: 1, to: 2}, *f)
+	assert.Equal(t, fake{actor: sitesvc.Actor{Email: "pat@example.com"}, ref: "harbor", from: 1, to: 2}, *f)
 	require.Equal(t, http.StatusOK, serve(t, f, true, "?to=3").Code)
-	assert.Equal(t, fake{ref: "harbor", to: 3}, *f)
+	assert.Equal(t, fake{actor: sitesvc.Actor{Email: "pat@example.com"}, ref: "harbor", to: 3}, *f)
 	for _, bad := range []string{"", "?to=x", "?to=1&from=x"} {
 		assert.Equal(t, http.StatusBadRequest, serve(t, f, true, bad).Code, bad)
 	}

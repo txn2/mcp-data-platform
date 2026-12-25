@@ -36,12 +36,15 @@ func refusedBy(err error) error { return &sitesvc.RefusedError{Msg: err.Error()}
 // takesReleases refuses a move of a branch that was released or closed
 // (#2893) before anything is asked of a person or filed. The store refuses it
 // again, against the state as it stands then.
-func (o Ops) takesReleases(ctx context.Context, ref string) error {
+func (o Ops) takesReleases(ctx context.Context, actor sitesvc.Actor, ref string) error {
 	st, err := o.Find(ctx, ref)
 	if err != nil {
 		return err
 	}
 	if err := st.Branch.ReadOnly(); err != nil {
+		if denied := o.MayEdit(ctx, actor, st); denied != nil {
+			return denied
+		}
 		return refusedBy(err)
 	}
 	return nil

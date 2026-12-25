@@ -19,7 +19,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitelimit"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
@@ -283,8 +285,8 @@ func TestWrap_RoutesByHost(t *testing.T) {
 		{name: "an added host with a port and upper case is the same host", host: "WWW.client.example:8443", status: http.StatusOK, body: "prod home"},
 		{name: "a site's own address with no guard answers nothing", host: testOwnHost, status: http.StatusNotFound, body: "404 page not found\n"},
 		{name: "the bare pages domain is 404", host: testPagesDomain, status: http.StatusNotFound, body: "404 page not found\n"},
-		{name: "a name two labels under the pages domain is the not-published page", host: "a.b.pages.example.com", status: http.StatusNotFound, body: "Nothing is published here"},
-		{name: "a label naming nothing is the not-published page and never reaches next", host: "shop.pages.example.com", status: http.StatusNotFound, body: "Nothing is published here"},
+		{name: "a name two labels under the pages domain is the not-published page", host: "a.b.pages.example.com", status: http.StatusNotFound, body: "There is no site here"},
+		{name: "a label naming nothing is the not-published page and never reaches next", host: "shop.pages.example.com", status: http.StatusNotFound, body: "There is no site here"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -628,7 +630,7 @@ func TestServeFile_ARangeOfAnIdentityFileIsPartial(t *testing.T) {
 func TestServeFile_ALargeFileIsReadByRanges(t *testing.T) {
 	h := newHarness(Deps{})
 	rel := &site.Release{ID: "rel_big", SiteID: testSiteID, Number: 9}
-	size := maxDiskItem + 1
+	size := sitecache.MaxDiskItem + 1
 	h.store.files[rel.ID] = []site.File{{Path: "big.bin", SHA256: "abc", ContentType: "application/octet-stream", Size: size}}
 	h.objects.sized = true
 	h.mapHost(rel)
@@ -745,8 +747,8 @@ func TestOpen_ChoosesWhereAFileIsReadFrom(t *testing.T) {
 
 	t.Run("a file with a disk copy past the memory bound is the file", func(t *testing.T) {
 		h := newHarness(Deps{Config: cfg})
-		h.gateway.cache.writeDisk(cacheKey, []byte("on disk"))
-		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, maxMemoryItem+1)
+		h.gateway.cache.WriteDisk(cacheKey, []byte("on disk"))
+		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, sitecache.MaxMemoryItem+1)
 		require.NoError(t, err)
 		defer content.close()
 		assert.True(t, content.held)
@@ -758,10 +760,10 @@ func TestOpen_ChoosesWhereAFileIsReadFrom(t *testing.T) {
 
 	t.Run("a file past every bound is read by ranges", func(t *testing.T) {
 		h := newHarness(Deps{Config: cfg})
-		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, maxDiskItem+1)
+		content, err := h.gateway.open(context.Background(), testSiteID, cacheKey, objectKey, sitecache.MaxDiskItem+1)
 		require.NoError(t, err)
 		defer content.close()
-		_, isSeeker := content.ReadSeeker.(*objectSeeker)
+		_, isSeeker := content.ReadSeeker.(*sitelimit.Ranges)
 		assert.True(t, isSeeker)
 	})
 

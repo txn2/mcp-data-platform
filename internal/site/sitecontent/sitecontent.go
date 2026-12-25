@@ -354,6 +354,21 @@ func (r *Renderer) Collections(ctx context.Context, st *site.Site, env string) (
 	return slices.Sorted(maps.Keys(names)), nil
 }
 
+// Behind reports whether an environment's folders changed since its pages were
+// made (#3390).
+func (r *Renderer) Behind(ctx context.Context, siteID, env string) (bool, error) {
+	f, err := r.list(ctx, siteID, env)
+	if err != nil || !f.content {
+		return false, err
+	}
+	envs, err := r.Store.ContentEnvironments(ctx)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(envs, func(e sitestore.ContentEnvironment) bool { return e.SiteID == siteID && e.Name == env })
+	return i >= 0 && envs[i].Stamp != f.stamp, nil
+}
+
 // toMove are the records a move renders with, and the failures that stand.
 func (r *Renderer) toMove(ctx context.Context, f *folder, s state) (good map[string]record, failed map[string]failure, err error) {
 	good, failed = remaining(f, s)

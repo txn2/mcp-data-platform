@@ -41,6 +41,8 @@ type Standing struct {
 	// Manages is a Lead or Member the team names by address, the only people
 	// a manage team grant manages the site through.
 	Manages bool
+	// Role is theirs on the project: lead, member or viewer.
+	Role string
 }
 
 // Teams reads project teams for site access. The projects layer installs it

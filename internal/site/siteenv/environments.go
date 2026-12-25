@@ -60,6 +60,7 @@ func (o Ops) RemoveEnvironment(ctx context.Context, actor sitesvc.Actor, ref, na
 	if err := o.Store.RemoveEnvironment(ctx, st.ID, env.Name); err != nil {
 		return nil, inUse(err)
 	}
+	o.Changed(ctx, actor, st.ID, site.Change{Kind: site.ChangeSettings, Action: site.ActionEnvRemoved, Environments: []string{env.Name}})
 	o.invalidate(st.Name)
 	return o.Store.Get(ctx, st.ID)
 }

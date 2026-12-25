@@ -301,6 +301,9 @@ func (m *Many) notes() []string {
 	}
 	drawn := len(m.Pages) - failed
 	out := []string{fmt.Sprintf("%d pages drawn.", drawn)}
+	if drawn == 1 {
+		out[0] = "1 page drawn."
+	}
 	if failed > 0 {
 		out = append(out, fmt.Sprintf("%d could not be drawn; each says why in its error.", failed))
 	}

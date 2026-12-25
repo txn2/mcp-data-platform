@@ -35,8 +35,8 @@ type memStore struct {
 func newMem() *memStore {
 	return &memStore{
 		certs: map[string]*site.Certificate{}, warned: map[string]int{},
-		domains: map[string]*site.Domain{"www.example.org": {Hostname: "www.example.org", SiteID: "site_1"}, "app.example.com": {Hostname: "app.example.com", ApplicationID: "app_1"}},
-		sites:   map[string]*site.Site{"site_1": {ID: "site_1", Name: "acme-shop", OwnerEmail: "jane@example.com"}},
+		domains: map[string]*site.Domain{"www.example.org": {Hostname: "www.example.org", SiteID: "site_1", Environment: site.EnvProd}, "app.example.com": {Hostname: "app.example.com", ApplicationID: "app_1"}},
+		sites:   map[string]*site.Site{"site_1": {ID: "site_1", Name: "acme-shop", OwnerEmail: "jane@example.com", Environments: []site.Environment{{Name: site.EnvProd}}}},
 		grants: []site.Grant{
 			{Email: "pat@example.com", Level: site.LevelManage},
 			{Email: "JANE@example.com", Level: site.LevelManage},

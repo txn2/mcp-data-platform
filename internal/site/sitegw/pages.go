@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -25,9 +26,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/site"
-	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecards"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
 )
 
@@ -297,7 +299,7 @@ func (p *Pages) loadAssets(ctx context.Context, a *application.Application) map[
 func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 	entry := p.application(r.Context(), appName)
 	if entry == nil {
-		http.NotFound(w, r)
+		p.gateway.nothingFor(w, r)
 		return
 	}
 	w.Header().Set(hdrNosniff, nosniff)
@@ -308,7 +310,7 @@ func (p *Pages) serve(w http.ResponseWriter, r *http.Request, appName string) {
 	case appidentity.Handles(r.URL.Path):
 		p.serveAppSignIn(w, r, entry)
 	case r.URL.Path == pathAuth:
-		p.completeHandoff(w, r, entry.app.ID)
+		p.auth(w, r, entry.app)
 	case r.URL.Path == pathViewer:
 		p.viewer(w, r, entry.app)
 	case strings.HasPrefix(r.URL.Path, prefixStatic):
@@ -351,7 +353,10 @@ func (p *Pages) endpoint(w http.ResponseWriter, r *http.Request, a *application.
 	p.Server.ServePage(w, r, ephttp.PageRoute{
 		Application: a.ID, Name: name, Rest: rest, Nonce: base64.RawStdEncoding.EncodeToString(raw[:]),
 		Caller: func(req *http.Request) (*eprun.Caller, error) { return p.caller(req, a.ID) },
-		SignIn: func(rw http.ResponseWriter, req *http.Request) { p.signIn(rw, req, a.Name) },
+		SignIn: func(rw http.ResponseWriter, req *http.Request) {
+			p.signIn(rw, req, a.Name, signInAsk{target: req.URL.RequestURI()})
+		},
+		Refuse: p.refusePage(a),
 		// The application's own cookies (#2555), withheld from a request that
 		// changes something and does not prove it came from this origin:
 		// sibling page origins are one site, so SameSite cannot tell them apart.
@@ -422,15 +427,15 @@ func (p *Pages) viewer(w http.ResponseWriter, r *http.Request, app *application.
 		return
 	}
 	w.Header().Set(hdrType, "application/json")
-	_ = wirejson.Encode(w, map[string]string{"email": v.Email, "user_id": v.UserID, "persona": v.Persona})
+	httpjson.WriteJSON(w, http.StatusOK, map[string]string{"email": v.Email, "user_id": v.UserID, "persona": v.Persona})
 }
 
 // signIn starts the handoff for a browser with no viewer: a state cookie on
 // this origin, and a redirect to the portal naming only its digest, so the
 // value that proves this browser started the handoff is never in a URL.
-func (p *Pages) signIn(w http.ResponseWriter, r *http.Request, app string) {
+func (p *Pages) signIn(w http.ResponseWriter, r *http.Request, app string, ask signInAsk) {
 	if p.PortalURL == "" || len(p.FormKey) == 0 {
-		httpjson.WriteError(w, http.StatusUnauthorized, "this page needs a signed-in viewer, and this deployment cannot sign one in")
+		p.cannotSignIn(w, r, site.NormalizeHost(r.Host), denial{app, http.StatusUnauthorized, "this page needs a signed-in viewer, and this deployment cannot sign one in"})
 		return
 	}
 	var raw [32]byte
@@ -445,7 +450,10 @@ func (p *Pages) signIn(w http.ResponseWriter, r *http.Request, app string) {
 		HttpOnly: true, Secure: p.Secure, SameSite: http.SameSiteLaxMode,
 	})
 	q := url.Values{
-		"application": {app}, "host": {r.Host}, queryPath: {r.URL.RequestURI()}, "state": {digest(state)},
+		"application": {app}, "host": {r.Host}, queryPath: {ask.target}, "state": {digest(state)},
+	}
+	if ask.account != "" {
+		q.Set(sitecards.AccountParam, ask.account)
 	}
 	w.Header().Set(hdrCache, noStore)
 	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
@@ -514,18 +522,27 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	app, host, target, state := q.Get("application"), strings.ToLower(q.Get("host")), q.Get(queryPath), q.Get("state")
 	if !isLocalURL(target) {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
+		p.badLink(w, r)
 		return
 	}
 	origin, appID := p.originHost(r.Context(), host, app)
 	if !stateShape.MatchString(state) || origin == "" {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
+		p.badLink(w, r)
+		return
+	}
+	if q.Get(sitecards.AccountParam) == sitecards.OtherAccount {
+		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+		http.Redirect(w, r, epform.LoginAs(handoffAgain(q), true), http.StatusFound) // #nosec G710 -- the portal's fixed login path; the handoff's own address is only its URL-encoded return_to value
 		return
 	}
 	caller, err := p.Authenticate(r)
 	switch {
 	case errors.Is(err, ephttp.ErrForbidden):
-		httpjson.WriteError(w, http.StatusForbidden, "this account does not reach this application")
+		who, _ := errors.AsType[ephttp.PersonRefusedError](err)
+		p.say(w, r, denial{app, http.StatusForbidden, "this account does not reach this application"}, func(a sitecards.App) pageframe.Card {
+			q.Set(sitecards.AccountParam, sitecards.OtherAccount)
+			return a.NoAccess(host, who.Email, HandoffPath+"?"+q.Encode())
+		})
 		return
 	case err != nil || caller == nil:
 		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
@@ -536,7 +553,7 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 		UserID: caller.UserID, Email: caller.Email, AuthType: caller.AuthType, Admin: caller.Admin, Persona: caller.Persona,
 	}, p.now(), handoffTTL)
 	if err != nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign a viewer in")
+		p.cannotSignIn(w, r, host, denial{app, http.StatusServiceUnavailable, "this deployment cannot sign a viewer in"})
 		return
 	}
 	scheme := "http"
@@ -548,32 +565,52 @@ func (p *Pages) Handoff(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back.String(), http.StatusFound) // #nosec G710 -- origin is read from stored records, and target passed isLocalURL above
 }
 
+// handoffAgain is the handoff q asked for, without asking for an account
+// again.
+func handoffAgain(q url.Values) string {
+	again := maps.Clone(q)
+	again.Del(sitecards.AccountParam)
+	return HandoffPath + "?" + again.Encode()
+}
+
+// auth answers the origin's own sign-in address: a code to trade, or somebody
+// who wants another account.
+func (p *Pages) auth(w http.ResponseWriter, r *http.Request, app *application.Application) {
+	q := r.URL.Query()
+	target := q.Get(queryPath)
+	if q.Get(queryCode) == "" && q.Get(sitecards.AccountParam) == sitecards.OtherAccount && isLocalURL(target) {
+		p.signIn(w, r, app.Name, signInAsk{target: target, account: sitecards.OtherAccount})
+		return
+	}
+	p.completeHandoff(w, r, app)
+}
+
 // completeHandoff trades a code for the origin's viewer cookie. A code opens
 // only for this application, only in the browser holding the state it was
 // issued for, and only once.
-func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, appID string) {
+func (p *Pages) completeHandoff(w http.ResponseWriter, r *http.Request, app *application.Application) {
 	w.Header().Set(hdrCache, noStore)
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	q := r.URL.Query()
 	code, target := q.Get(queryCode), q.Get(queryPath)
 	state, err := r.Cookie(p.cookieName(cookieState))
 	if err != nil || code == "" || !isLocalURL(target) {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
+		p.onceMore(w, r, app.Name, target, "this sign-in could not be completed; open the page again")
 		return
 	}
-	v, err := epform.OpenViewer(p.handoffKey(), handoffScope+appID+":"+digest(state.Value), code, p.now())
+	v, err := epform.OpenViewer(p.handoffKey(), handoffScope+app.ID+":"+digest(state.Value), code, p.now())
 	if err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in could not be completed; open the page again")
+		p.onceMore(w, r, app.Name, target, "this sign-in could not be completed; open the page again")
 		return
 	}
 	fresh, err := p.UseHandoff(r.Context(), digest(code), p.now().Add(2*handoffTTL))
 	if err != nil || !fresh {
-		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in was already used; open the page again")
+		p.onceMore(w, r, app.Name, target, "this sign-in was already used; open the page again")
 		return
 	}
-	token, err := epform.SignViewer(p.viewerKey(), viewerScope+appID, v, p.now())
+	token, err := epform.SignViewer(p.viewerKey(), viewerScope+app.ID, v, p.now())
 	if err != nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "this deployment cannot sign a viewer in")
+		p.cannotSignIn(w, r, site.NormalizeHost(r.Host), denial{app.Name, http.StatusServiceUnavailable, "this deployment cannot sign a viewer in"})
 		return
 	}
 	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
@@ -600,7 +637,8 @@ func (p *Pages) static(w http.ResponseWriter, r *http.Request, entry *appEntry, 
 	}
 	as := entry.assets[name]
 	if as == nil {
-		http.NotFound(w, r)
+		cards := p.cards().Of(entry.app.Name)
+		cards.Refuse(w, r, http.StatusNotFound, cards.NoPage(site.NormalizeHost(r.Host)), func() { http.NotFound(w, r) })
 		return
 	}
 	cacheKey := fmt.Sprintf("asset/%s/%d", as.ID, as.CurrentVersion)
