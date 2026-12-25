@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
@@ -94,12 +95,20 @@ func (s *Service) Begin(ctx context.Context, kind, name string, config map[strin
 		return config, save
 	}
 	connoauth.DropRegistered(config)
-	if save.before != nil && registeredFor(save.before) == config[keyEndpoint] {
+	if save.before != nil && registeredFor(save.before) == config[keyEndpoint] && sameBundle(save.before, config) {
 		connoauth.CarryRegistered(config, save.before)
 		return config, nil
 	}
 	save.needed = true
 	return config, save
+}
+
+// sameBundle reports whether two configs trust the same servers: with another
+// CA the client is registered again, as at another address (#3470).
+func sameBundle(a, b map[string]any) bool {
+	x, _ := a[gatewaykit.ConfigKeyCABundle].(string)
+	y, _ := b[gatewaykit.ConfigKeyCABundle].(string)
+	return strings.TrimSpace(x) == strings.TrimSpace(y)
 }
 
 // typed takes what the platform registered out of a config whose client an
@@ -232,6 +241,19 @@ func (s *Service) obtain(r *http.Request, config map[string]any, by string) (*mc
 		return nil, errUnusable
 	}
 	return client, nil
+}
+
+// SignOut ends the sign-in of a connection of any kind that is about to be
+// saved with another address, and reports whether there was one: its tokens
+// are for the address the person signed in for (#3470).
+func (s *Service) SignOut(ctx context.Context, kind, name, by string) (ended bool, err error) {
+	if s == nil || s.cfg.Tokens == nil {
+		return false, nil
+	}
+	if _, err := s.cfg.Tokens.Get(ctx, connoauth.Key{Kind: kind, Name: name}); errors.Is(err, connoauth.ErrTokenNotFound) {
+		return false, nil
+	}
+	return true, s.signOut(ctx, kind, name, by)
 }
 
 // signOut deletes the connection's stored tokens: they are the old client's,

@@ -62,7 +62,8 @@ func SetFittedResult(res *mcp.CallToolResult, text []byte, structured any) error
 
 // DecodeStructured reads a result's structured content into v, reporting
 // whether it could. The MCP SDK hands a typed tool's output to a middleware
-// as its encoded JSON; a value in any other form is re-encoded first.
+// as its encoded JSON; a value in any other form is re-encoded first. An
+// integer past 2^53 that lands in an any keeps every digit, as a json.Number.
 func DecodeStructured(structured, v any) bool {
 	if structured == nil {
 		return false
@@ -75,5 +76,5 @@ func DecodeStructured(structured, v any) bool {
 		}
 		raw = b
 	}
-	return json.Unmarshal(raw, v) == nil
+	return wirejson.Read(raw, v)
 }

@@ -62,6 +62,7 @@ type Result struct {
 // swag-generated OpenAPI schemas) get a portable integer.
 type FiredRule struct {
 	RuleID     string `json:"rule_id"`
+	Name       string `json:"name,omitempty"`
 	Source     string `json:"source"`
 	Op         string `json:"op"`
 	Skipped    bool   `json:"skipped,omitempty"`
@@ -74,12 +75,17 @@ type FiredRule struct {
 type Engine struct {
 	store   Store
 	sources *SourceRegistry
+	caller  func(ctx context.Context) UserSnapshot
 }
 
 // NewEngine wires an engine with the given store and source registry.
 func NewEngine(store Store, sources *SourceRegistry) *Engine {
 	return &Engine{store: store, sources: sources}
 }
+
+// SetCaller tells the engine who makes a call, for a rule that looks something
+// up about that person (#3466). It is called while the engine is wired.
+func (e *Engine) SetCaller(caller func(ctx context.Context) UserSnapshot) { e.caller = caller }
 
 // Sources returns the engine's source registry. Used by the dry-run admin
 // endpoint to share the engine's source bindings without re-registering.
@@ -106,9 +112,12 @@ func (e *Engine) Apply(ctx context.Context, call CallContext, response any) Resu
 		return Result{Response: response, Warnings: []string{"enrichment: list rules: " + err.Error()}}
 	}
 
+	if call.User == (UserSnapshot{}) && e.caller != nil {
+		call.User = e.caller(ctx)
+	}
 	out := Result{Response: response}
 	for _, rule := range rules {
-		fired := e.applyRule(ctx, rule, call, &out)
+		fired, _ := e.applyRule(ctx, rule, call, &out)
 		out.Fired = append(out.Fired, fired)
 	}
 	return out
@@ -116,48 +125,52 @@ func (e *Engine) Apply(ctx context.Context, call CallContext, response any) Resu
 
 // applyRule evaluates a single rule and merges its result into out.
 // Returns a FiredRule trace for the dry-run endpoint and audit correlation.
-func (e *Engine) applyRule(ctx context.Context, rule Rule, call CallContext, out *Result) FiredRule {
+// The second result is what went into the lookup and what came out of it.
+func (e *Engine) applyRule(ctx context.Context, rule Rule, call CallContext, out *Result) (FiredRule, lookup) {
 	start := time.Now()
-	trace := FiredRule{RuleID: rule.ID, Source: rule.EnrichAction.Source, Op: rule.EnrichAction.Operation}
+	var looked lookup
+	trace := FiredRule{RuleID: rule.ID, Name: rule.Name, Source: rule.EnrichAction.Source, Op: rule.EnrichAction.Operation}
 
 	if !predicateMatches(rule.WhenPredicate, out.Response) {
 		trace.Skipped = true
 		trace.DurationMs = time.Since(start).Milliseconds()
-		return trace
+		return trace, looked
 	}
 
 	source, ok := e.sources.Get(rule.EnrichAction.Source)
 	if !ok {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: source %q not registered (rule %s)", rule.EnrichAction.Source, rule.ID))
+		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: source %q not registered (rule %s)", rule.EnrichAction.Source, rule.Label()))
 		trace.Error = "source not registered"
 		trace.DurationMs = time.Since(start).Milliseconds()
-		return trace
+		return trace, looked
 	}
 	if !slices.Contains(source.Operations(), rule.EnrichAction.Operation) {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: source %q rejected operation %q (rule %s)", rule.EnrichAction.Source, rule.EnrichAction.Operation, rule.ID))
+		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: source %q rejected operation %q (rule %s)", rule.EnrichAction.Source, rule.EnrichAction.Operation, rule.Label()))
 		trace.Error = "operation not allowed"
 		trace.DurationMs = time.Since(start).Milliseconds()
-		return trace
+		return trace, looked
 	}
 
 	resolved, rerr := resolveParameters(rule.EnrichAction.Parameters, call, out.Response)
 	if rerr != nil {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: resolve parameters (rule %s): %v", rule.ID, rerr))
+		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: resolve parameters (rule %s): %v", rule.Label(), rerr))
 		trace.Error = rerr.Error()
 		trace.DurationMs = time.Since(start).Milliseconds()
-		return trace
+		return trace, looked
 	}
 
+	looked.parameters = resolved
 	value, ferr := source.Execute(ctx, rule.EnrichAction.Operation, resolved)
 	trace.DurationMs = time.Since(start).Milliseconds()
 	if ferr != nil {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: execute (rule %s): %v", rule.ID, ferr))
+		out.Warnings = append(out.Warnings, fmt.Sprintf("enrichment: execute (rule %s): %v", rule.Label(), ferr))
 		trace.Error = ferr.Error()
-		return trace
+		return trace, looked
 	}
 
+	looked.value, looked.done = value, true
 	out.Response = mergeInto(out.Response, value, rule.MergeStrategy)
-	return trace
+	return trace, looked
 }
 
 // predicateMatches returns true when the rule's predicate is satisfied.
@@ -213,13 +226,18 @@ func looksLikeJSONPath(s string) bool {
 	return strings.HasPrefix(s, "$.") || strings.HasPrefix(s, "$[")
 }
 
+// name is where the result stands in the answer.
+func (m Merge) name() string {
+	if m.Path == "" {
+		return "enrichment"
+	}
+	return m.Path
+}
+
 // mergeInto attaches an enrichment value into the response per the merge
 // strategy. The default strategy attaches under "enrichment".
 func mergeInto(response, value any, m Merge) any {
-	path := m.Path
-	if path == "" {
-		path = "enrichment"
-	}
+	path := m.name()
 	asMap, ok := response.(map[string]any)
 	if !ok {
 		return map[string]any{

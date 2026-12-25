@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 )
 
 type objects struct {
@@ -32,8 +33,8 @@ type recorder struct {
 	err   error
 }
 
-func (r *recorder) MarkSegment(_ context.Context, _ string, _ time.Time, _ time.Duration, bytes int64) error {
-	r.marks = append(r.marks, bytes)
+func (r *recorder) MarkSegment(_ context.Context, m whstore.SegmentMark) error {
+	r.marks = append(r.marks, m.Bytes)
 	return r.err
 }
 

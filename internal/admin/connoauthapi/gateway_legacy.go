@@ -126,7 +126,7 @@ func (h *handler) startGatewayOAuth(w http.ResponseWriter, r *http.Request) {
 		slog.Error("oauth-start: failed to persist pkce state",
 			logKeyName, logsan.SanitizeForLog(name),
 			logKeyStartedBy, logsan.SanitizeForLog(startedBy),
-			logKeyError, err)
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to record OAuth state")
 		return
 	}
@@ -315,20 +315,20 @@ func (h *handler) gatewayOAuthCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Error("oauth-callback: pkce store lookup failed",
-			logKeyStatePrefix, statePrefix, logKeyError, err)
+			logKeyStatePrefix, statePrefix, logKeyError, logsan.SanitizeForLog(err.Error()))
 		writeOAuthError(w, "OAuth state lookup failed")
 		return
 	}
 	slog.Info("oauth-callback: PKCE state retrieved",
-		logKeyName, pending.Connection,
-		logKeyStartedBy, pending.StartedBy,
+		logKeyName, logsan.SanitizeForLog(pending.Connection),
+		logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
 		logKeyStatePrefix, statePrefix,
 		"age", time.Since(pending.CreatedAt))
 
 	if errCode := q.Get("error"); errCode != "" {
 		errDesc := q.Get("error_description")
 		slog.Warn("oauth-callback: IdP returned error",
-			logKeyName, pending.Connection,
+			logKeyName, logsan.SanitizeForLog(pending.Connection),
 			"idp_error", logsan.SanitizeForLog(errCode),
 			"idp_error_description", logsan.SanitizeForLog(errDesc))
 		writeOAuthError(w, fmt.Sprintf("upstream returned %s: %s", errCode, errDesc))
@@ -337,17 +337,17 @@ func (h *handler) gatewayOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	code := q.Get("code")
 	if code == "" {
 		slog.Warn("oauth-callback: missing code parameter",
-			logKeyName, pending.Connection)
+			logKeyName, logsan.SanitizeForLog(pending.Connection))
 		writeOAuthError(w, "missing code parameter")
 		return
 	}
 
 	if err := h.completeOAuthExchange(r.Context(), pending, code); err != nil {
 		slog.Error("oauth-callback: token exchange failed",
-			logKeyName, pending.Connection,
-			logKeyStartedBy, pending.StartedBy,
+			logKeyName, logsan.SanitizeForLog(pending.Connection),
+			logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
 			logKeyDuration, time.Since(start),
-			logKeyError, err)
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 		writeOAuthError(w, "token exchange failed: "+err.Error())
 		return
 	}
@@ -367,14 +367,14 @@ func (h *handler) gatewayOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		// the user provided a strange returnURL or whether the platform
 		// reset it for safety.
 		slog.Warn("oauth-callback: returnURL rewritten by safeReturnURL guard",
-			logKeyName, pending.Connection,
-			logKeyStartedBy, pending.StartedBy,
+			logKeyName, logsan.SanitizeForLog(pending.Connection),
+			logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
 			"requested_return_url", logsan.SanitizeForLog(pending.ReturnURL),
 			"rewritten_to", dest)
 	}
 	slog.Info("oauth-callback: success — tokens persisted, redirecting",
-		logKeyName, pending.Connection,
-		logKeyStartedBy, pending.StartedBy,
+		logKeyName, logsan.SanitizeForLog(pending.Connection),
+		logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
 		logKeyDuration, time.Since(start),
 		"dest", dest)
 	// #nosec G710 -- safeReturnURL has already constrained dest to a
@@ -394,6 +394,7 @@ func (h *handler) gatewayOAuthCallback(w http.ResponseWriter, r *http.Request) {
 //     browsers normalise the backslash to a forward slash before
 //     parsing, turning the path into a host
 //   - Anything that doesn't start with "/"
+//   - Anything holding a control character
 //   - Anything containing ":" (URL scheme indicator like
 //     "javascript:alert(1)") even after the leading slash
 func safeReturnURL(raw string) string {
@@ -410,6 +411,9 @@ func safeReturnURL(raw string) string {
 	// stray colons in the redirect target). Same-origin relative
 	// paths reach the admin shell without needing a colon.
 	if strings.Contains(raw, ":") {
+		return fallback
+	}
+	if _, err := url.Parse(raw); err != nil {
 		return fallback
 	}
 	return raw
@@ -513,7 +517,7 @@ func exchangeAuthorizationCode(ctx context.Context, oc gatewaykit.OAuthConfig,
 			gatewaykit.LogKeyTokenURLHost, tokenHost,
 			gatewaykit.LogKeyGrantType, gatewaykit.OAuthGrantAuthorizationCode,
 			logKeyDuration, time.Since(exchangeStart),
-			logKeyError, err)
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 		return nil, fmt.Errorf("token request: %w", err)
 	}
 	// Drain remaining bytes before close so net/http can pool the
@@ -533,7 +537,7 @@ func exchangeAuthorizationCode(ctx context.Context, oc gatewaykit.OAuthConfig,
 		slog.ErrorContext(ctx, "oauth-exchange: read response body failed",
 			gatewaykit.LogKeyTokenURLHost, tokenHost,
 			gatewaykit.LogKeyGrantType, gatewaykit.OAuthGrantAuthorizationCode,
-			logKeyError, readErr)
+			logKeyError, logsan.SanitizeForLog(readErr.Error()))
 		return nil, fmt.Errorf("read token response: %w", readErr)
 	}
 	if int64(len(bodyBytes)) > maxCodeExchangeBodyBytes {
@@ -563,7 +567,7 @@ func exchangeAuthorizationCode(ctx context.Context, oc gatewaykit.OAuthConfig,
 		slog.ErrorContext(ctx, "oauth-exchange: decode response failed",
 			gatewaykit.LogKeyTokenURLHost, tokenHost,
 			gatewaykit.LogKeyGrantType, gatewaykit.OAuthGrantAuthorizationCode,
-			logKeyError, jerr)
+			logKeyError, logsan.SanitizeForLog(jerr.Error()))
 		return nil, fmt.Errorf("decode token response: %w", jerr)
 	}
 	if tr.Error != "" {

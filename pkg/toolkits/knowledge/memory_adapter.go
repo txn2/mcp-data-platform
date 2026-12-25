@@ -343,6 +343,7 @@ func (a *memoryInsightAdapter) UpdateStatus(ctx context.Context, id, status, rev
 		// surfacing in memory_recall.
 		Status:   mapInsightStatusToMemory(status),
 		Metadata: meta,
+		Based:    true,
 	}); err != nil {
 		return fmt.Errorf("updating insight status: %w", err)
 	}
@@ -403,11 +404,11 @@ func (a *memoryInsightAdapter) Stats(ctx context.Context, filter InsightFilter) 
 		// Track pending-queue staleness alongside the pending tally so the
 		// rollup always agrees with TotalPending (#764).
 		if st == StatusPending {
-			if oldestPending == nil || r.CreatedAt.Before(*oldestPending) {
-				created := r.CreatedAt
-				oldestPending = &created
+			since := waitingSince(r)
+			if oldestPending == nil || since.Before(*oldestPending) {
+				oldestPending = &since
 			}
-			if isStalePending(r.CreatedAt, cutoff) {
+			if isStalePending(since, cutoff) {
 				stats.PendingOver30d++
 			}
 		}
@@ -419,6 +420,16 @@ func (a *memoryInsightAdapter) Stats(ctx context.Context, filter InsightFilter) 
 	stats.OldestPendingAt = oldestPending
 
 	return stats, nil
+}
+
+// waitingSince is since when a pending insight waits: since it was found, or
+// since it was sent to review again after a decline (#3338).
+func waitingSince(r memory.Record) time.Time {
+	sent, _ := r.Metadata[memory.MetaKeySentAt].(string)
+	if at, err := time.Parse(time.RFC3339Nano, sent); err == nil {
+		return at
+	}
+	return r.CreatedAt
 }
 
 // MarkApplied records that an insight has been applied to the data platform.
@@ -498,6 +509,7 @@ func (a *memoryInsightAdapter) MarkSuperseded(ctx context.Context, id string, r 
 	if err := a.store.Update(ctx, id, memory.RecordUpdate{
 		Status:   mapInsightStatusToMemory(StatusSuperseded),
 		Metadata: meta,
+		Based:    true,
 	}); err != nil {
 		return fmt.Errorf("superseding insight: %w", err)
 	}
@@ -635,7 +647,10 @@ func recordToInsight(record memory.Record) Insight {
 	}
 
 	extractInsightMetadata(record.Metadata, &insight)
-	insight.Withdrawn = withdrawn(record)
+	insight.Withdrawn = memory.Withdrawn(&record)
+	insight.Version = record.Version()
+	insight.ChangedBy, insight.ChangedAt = record.LastChange()
+	insight.MayBeOutdated = record.Status == memory.StatusStale
 
 	// Ensure non-nil slices.
 	if insight.EntityURNs == nil {
@@ -649,21 +664,6 @@ func recordToInsight(record memory.Record) Insight {
 	}
 
 	return insight
-}
-
-// withdrawn reports that a record was archived by its author rather than by a
-// review. Both archive the record; a review's rejection also says so in the
-// metadata, and forgetting a memory leaves the metadata as it was.
-func withdrawn(record memory.Record) bool {
-	if record.Status != memory.StatusArchived {
-		return false
-	}
-	for _, key := range []string{metaKeyInsightStatus, metaKeyLegacyStatus} {
-		if s, _ := record.Metadata[key].(string); s != "" {
-			return s != StatusRejected
-		}
-	}
-	return true
 }
 
 // resolveInsightStatus determines the insight status from a memory record,

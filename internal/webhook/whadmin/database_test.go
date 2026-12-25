@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpgstate"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 )
@@ -17,6 +18,16 @@ type fakeDatabase struct {
 	checked []string
 	refuse  error
 	state   whpgstate.State
+	waiting OutboxWaiting
+}
+
+func (f *fakeDatabase) Tables(_ context.Context, connection string) ([]whoutbox.Table, bool, error) {
+	f.checked = append(f.checked, connection)
+	return []whoutbox.Table{{Name: "public.outbox", Outbox: true, Usable: true}}, true, f.refuse
+}
+
+func (f *fakeDatabase) Waiting(context.Context, whsource.Source) (OutboxWaiting, error) {
+	return f.waiting, f.refuse
 }
 
 func (f *fakeDatabase) Check(_ context.Context, src whsource.Source) error {

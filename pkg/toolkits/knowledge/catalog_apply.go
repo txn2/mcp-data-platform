@@ -405,14 +405,3 @@ func reverse(s []string) []string {
 func unreachable(reference string) string {
 	return "no catalog entity " + reference + " on a connection your persona reaches"
 }
-
-// unreachableCount is how many of refs the caller may not curate.
-func (t *Toolkit) unreachableCount(ctx context.Context, refs []string) int {
-	n := 0
-	for _, r := range refs {
-		if !t.reaches(ctx, r) {
-			n++
-		}
-	}
-	return n
-}

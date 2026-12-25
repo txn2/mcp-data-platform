@@ -1,17 +1,23 @@
 package trino
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
+	"reflect"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	trinoclient "github.com/txn2/mcp-trino/pkg/client"
 	"github.com/txn2/mcp-trino/pkg/multiserver"
 	trinotools "github.com/txn2/mcp-trino/pkg/tools"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/internal/trinotool"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -47,22 +53,52 @@ func (mc MultiConfig) unreadErrors() map[string]error {
 	return out
 }
 
-// detachDefault is ms with its default connection left out. A connection that
-// would have taken the default's password joins unread: without it the
-// connection would be opened with none.
-func detachDefault(ms multiserver.Config, unread map[string]error) multiserver.Config {
-	out := multiserver.Config{
-		Primary:     trinoclient.Config{Timeout: ms.Primary.Timeout, Source: ms.Primary.Source},
-		Connections: make(map[string]multiserver.ConnectionConfig, len(ms.Connections)),
-	}
+// asked is one connection as it was given.
+type asked struct {
+	conn multiserver.ConnectionConfig
+	// alone is a connection that takes nothing from the default one: what it
+	// leaves empty is empty (#3472).
+	alone bool
+}
+
+// askedOf is each connection of ms as its instance gave it, the default under
+// its own name.
+func askedOf(ms multiserver.Config, instances map[string]Config) map[string]asked {
+	out := map[string]asked{ms.Default: {conn: explicit(ms.Primary)}}
 	for name, conn := range ms.Connections {
-		if conn.Password == "" {
-			unread[name] = inheritedError(name, ms.Default, unread[ms.Default])
-			continue
-		}
-		out.Connections[name] = writtenOut(ms.Primary, name, conn)
+		out[name] = asked{conn: conn, alone: instances[name].Standalone}
 	}
 	return out
+}
+
+// detachDefault is ms with every connection's settings written out and the
+// default one served under its own name, so the manager lends no connection
+// what another holds. One that would have taken a default password that could
+// not be read joins unread: without it it would be opened with none.
+func detachDefault(ms multiserver.Config, given map[string]asked, unread map[string]error) multiserver.Config {
+	out := multiserver.Config{
+		Primary:     trinoclient.Config{Timeout: ms.Primary.Timeout, Source: ms.Primary.Source},
+		Connections: make(map[string]multiserver.ConnectionConfig, len(given)),
+	}
+	noDefault := unread[ms.Default]
+	for name, a := range given {
+		switch {
+		case name == ms.Default && noDefault != nil:
+		case !a.alone && a.conn.Password == "" && noDefault != nil:
+			unread[name] = inheritedError(name, ms.Default, noDefault)
+		default:
+			out.Connections[name] = a.settled(ms.Primary, name)
+		}
+	}
+	return out
+}
+
+// settled is the connection with everything it inherits written out.
+func (a asked) settled(primary trinoclient.Config, name string) multiserver.ConnectionConfig {
+	if a.alone {
+		primary = trinoclient.Config{SSLVerify: true}
+	}
+	return writtenOut(primary, name, a.conn)
 }
 
 // inheritedError is why name has no password: it takes the default
@@ -109,67 +145,150 @@ func (t *Toolkit) readConnection(name string, config map[string]any) (map[string
 	return filled, conn, err
 }
 
-// settled is the connection as the manager is handed it. On a detached
-// toolkit that is with everything it inherits written out. unread stands in
-// for a default password that could not be read, where the settings are only
-// judged; "" refuses a connection that would take it.
+// settled is the connection as the manager is handed it, with everything it
+// inherits written out. unread stands in for a default password that could not
+// be read, where the settings are only judged; "" refuses a connection that
+// would take it.
 func (t *Toolkit) settled(name string, config map[string]any, unread string) (multiserver.ConnectionConfig, error) {
-	conn := dynamicConnection(config)
-	if !t.detached {
-		return conn, nil
-	}
+	given := askedFor(config)
 	if name == t.name {
 		cfg, err := ParseConfig(config)
 		if err != nil {
-			return conn, err
+			return given.conn, err
 		}
 		return explicit(buildMultiserverConfig(name, cfg, map[string]Config{name: cfg}).Primary), nil
 	}
 	t.connMu.RLock()
 	defer t.connMu.RUnlock()
-	if conn.Password == "" && t.unreadDefault != nil {
+	if !given.alone && given.conn.Password == "" && t.unreadDefault != nil {
 		if unread == "" {
-			return conn, inheritedError(name, t.name, t.unreadDefault)
+			return given.conn, inheritedError(name, t.name, t.unreadDefault)
 		}
-		conn.Password = unread
+		given.conn.Password = unread
 	}
-	return writtenOut(t.primary, name, conn), nil
+	return given.settled(t.primary, name), nil
 }
 
-// attachDefault records the settings a detached toolkit's default connection
-// was built with, which the connections added after it inherit from. The
-// caller holds connMu.
-func (t *Toolkit) attachDefault(name string, conn multiserver.ConnectionConfig) {
-	if !t.detached || name != t.name {
+// LentPassword is the default connection when config has no password of its own
+// and would send that one's to another address, or less protected than the
+// default connection does; "" when it would not.
+func (t *Toolkit) LentPassword(name string, config map[string]any) string {
+	t.connMu.RLock()
+	defer t.connMu.RUnlock()
+	if name == t.name || (t.primary.Password == "" && t.unreadDefault == nil) || !askedFor(config).borrowsElsewhere(t.primary, name) {
+		return ""
+	}
+	return t.name
+}
+
+// WouldLend are the connections that the password of the default connection
+// would be sent to another address by, were config saved for it: those with no
+// password of their own that this process serves or stored holds, by name.
+// Where it already is sent and moved is false, a save changes nothing about it,
+// and the connection is left out. Empty for another connection than the default.
+func (t *Toolkit) WouldLend(name string, config map[string]any, moved bool, stored func() map[string]map[string]any) ([]string, error) {
+	if name != t.name {
+		return []string{}, nil
+	}
+	cfg, err := ParseConfig(config)
+	if err != nil {
+		return nil, err
+	}
+	next := buildMultiserverConfig(name, cfg, map[string]Config{name: cfg}).Primary
+	if next.Password == "" {
+		return []string{}, nil
+	}
+	return t.newBorrowers(next, moved, stored()), nil
+}
+
+// newBorrowers are the connections, as they are stored or else served, that
+// take the password of next, the default connection's settings to be, to
+// another server and do not do so now.
+func (t *Toolkit) newBorrowers(next trinoclient.Config, moved bool, stored map[string]map[string]any) []string {
+	t.connMu.RLock()
+	defer t.connMu.RUnlock()
+	others := maps.Clone(t.asked)
+	for name, config := range stored {
+		if len(config) > 0 { // the record of one the file declares is empty
+			others[name] = askedFor(config)
+		}
+	}
+	delete(others, t.name)
+	lends := !moved && (t.primary.Password != "" || t.unreadDefault != nil)
+	out := []string{}
+	for name, a := range others {
+		if a.borrowsElsewhere(next, name) && (!lends || !a.borrowsElsewhere(t.primary, name)) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// askedFor is a connection as its configuration gives it.
+func askedFor(config map[string]any) asked {
+	return asked{conn: dynamicConnection(config), alone: getBool(config, "standalone")}
+}
+
+// borrowsElsewhere reports whether the connection takes the password of the
+// default one, whose settings are primary, to another server.
+func (a asked) borrowsElsewhere(primary trinoclient.Config, name string) bool {
+	return !a.alone && a.conn.Password == "" && !trinotool.SameServer(effective(primary, name, a.conn), primary)
+}
+
+// warnLentElsewhere names, when the platform starts, the connections that send
+// the password of the default one to another address by their settings.
+func warnLentElsewhere(primary trinoclient.Config, defaultName string, given map[string]asked) {
+	for name, a := range given {
+		if name != defaultName && primary.Password != "" && a.borrowsElsewhere(primary, name) {
+			slog.Warn("trino: a connection with no password of its own sends that of the default connection to another address; give it its own, or set standalone: true",
+				"connection", logsan.SanitizeForLog(name), "default", logsan.SanitizeForLog(defaultName))
+		}
+	}
+}
+
+// recordAsked keeps what a connection was given, for what it inherits and for
+// its bounds. When it is the default one, each connection that takes something
+// from it is served again with its new settings. The caller holds connMu.
+func (t *Toolkit) recordAsked(name string, config map[string]any, served multiserver.ConnectionConfig) {
+	t.bounds[name] = boundsFrom(t.config, getInt(config, "default_limit", 0), getInt(config, "max_limit", 0), configuredTimeout(config))
+	if name != t.name {
+		t.asked[name] = askedFor(config)
 		return
 	}
-	t.primary = effective(t.primary, name, conn)
+	before := t.primary
+	t.primary = effective(t.primary, name, served)
 	t.unreadDefault = nil
+	t.asked[name] = asked{conn: served}
+	for other, a := range t.asked {
+		now := a.settled(t.primary, other)
+		if other == name || !t.manager.HasConnection(other) || reflect.DeepEqual(now, a.settled(before, other)) {
+			continue
+		}
+		if err := t.manager.AddConnection(other, now); err != nil {
+			slog.Warn("trino: a connection keeps what it took from the default one before", "connection", logsan.SanitizeForLog(other), "error", logsan.SanitizeForLog(err.Error()))
+		}
+	}
 }
 
 // UpdateConnection implements toolkit.ConnectionUpdater. The connection is
 // built again from its new configuration, or taken out of service when that
 // names a secret with no value: the credential it was built with is no longer
-// the connection's. The manager's own default cannot be taken out, so it is
-// refused while it waits; any other change to it takes effect when the
-// platform restarts, and is reported as the manager reports it.
+// the connection's.
 func (t *Toolkit) UpdateConnection(name string, config map[string]any) error {
-	if name == t.name && !t.detached {
-		_, _, err := t.readConnection(name, config)
-		if waiting := secretref.Waiting(err); waiting != nil {
-			t.waiting.Note(name, waiting)
-			return waiting
-		}
+	if t.manager == nil {
+		return errors.New("dynamic connections require multi-connection mode")
 	}
-	if err := t.RemoveConnection(name); err != nil {
+	if err := t.takeOut(name); err != nil {
 		return err
 	}
 	return t.AddConnection(name, config)
 }
 
 // ConnectionInfos is every connection with a client, the default marked: the
-// manager's own list without the place a detached default left in it and
-// without a default waiting for a secret's value.
+// manager's own list without the place the default leaves in it and
+// without a default waiting for a secret's value. The default is first and the
+// others follow by name: the manager keeps them in no order.
 func (t *Toolkit) ConnectionInfos() []multiserver.ConnectionInfo {
 	if t.manager == nil {
 		return nil
@@ -183,6 +302,15 @@ func (t *Toolkit) ConnectionInfos() []multiserver.ConnectionInfo {
 		info.IsDefault = info.Name == t.name
 		out = append(out, info)
 	}
+	slices.SortFunc(out, func(a, b multiserver.ConnectionInfo) int {
+		switch {
+		case a.IsDefault:
+			return -1
+		case b.IsDefault:
+			return 1
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
 	return out
 }
 
@@ -208,13 +336,7 @@ func (m waitingMiddleware) Before(ctx context.Context, tc *trinotools.ToolContex
 	if name != "" {
 		return ctx, m.t.waiting.Of(name)
 	}
-	if err := m.t.waiting.Of(m.t.name); err != nil {
-		return ctx, err
-	}
-	if m.t.detached {
-		return ctx, fmt.Errorf("name the connection: the default, %s, had no password when the platform started, and is used only by a call that names it until the platform restarts", m.t.name)
-	}
-	return ctx, nil
+	return ctx, m.t.waiting.Of(m.t.name)
 }
 
 // After implements trinotools.ToolMiddleware.

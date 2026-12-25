@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"golang.org/x/sync/errgroup"
 )
 
 // Status is what a source's page reports about it.
@@ -204,4 +205,127 @@ func timePtr(t sql.NullTime) *time.Time {
 	}
 	u := t.Time.UTC()
 	return &u
+}
+
+// Facts is what the list of sources says of one source (#3490).
+type Facts struct {
+	Summary
+	// Storage is what the source holds.
+	Storage SourceStorage
+	// Refused is why most of the last day's refused requests were refused,
+	// nil when none was.
+	Refused *RefusedMost
+}
+
+// RefusedMost is the reason most refused requests of a source share.
+type RefusedMost struct {
+	Outcome string    `json:"outcome" example:"unauthorized"`
+	Reason  string    `json:"reason" example:"the signature does not match"`
+	Count   int64     `json:"count" example:"142"`
+	At      time.Time `json:"at"`
+}
+
+// Facts reads the summary, the storage and the most frequent refusal of every
+// source, or of source alone when it is not empty, each in one read, at the
+// same time. No series and no telemetry is read.
+func (s *Store) Facts(ctx context.Context, source string, now time.Time) (map[string]Facts, error) {
+	counts, windows := map[string]Summary{}, map[string]Summary{}
+	var (
+		latency map[string]ackSpans
+		stored  []SourceStorage
+		refused map[string]RefusedMost
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return s.overviewCounts(gctx, source, now, counts) })
+	g.Go(func() error { return s.overviewWindows(gctx, source, now, windows) })
+	g.Go(func() (err error) { latency, err = s.readLatency(gctx, source, now); return err })
+	g.Go(func() (err error) { stored, err = s.Storage(gctx, source); return err })
+	g.Go(func() (err error) { refused, err = s.refusedMost(gctx, source, now.Add(-24*time.Hour)); return err })
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading the state of the sources: %w", err)
+	}
+	out := map[string]Facts{}
+	for name, sum := range mergeSummaries(counts, windows, latency) {
+		out[name] = Facts{Summary: sum}
+	}
+	at := func(name string) Facts {
+		f, ok := out[name]
+		if !ok {
+			f.Summary = emptySummary()
+		}
+		return f
+	}
+	for _, st := range stored {
+		f := at(st.Source)
+		f.Storage = st
+		out[st.Source] = f
+	}
+	for name, most := range refused {
+		f := at(name)
+		f.Refused = &most
+		out[name] = f
+	}
+	return out, nil
+}
+
+// refusedMost is the most frequent reason among the refusals each source keeps
+// from since on.
+func (s *Store) refusedMost(ctx context.Context, source string, since time.Time) (map[string]RefusedMost, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT ON (source) source, outcome, reason, n, at FROM (
+		    SELECT source, outcome, reason, SUM(count)::bigint AS n, MAX(rejected_at) AS at
+		      FROM webhook_rejections
+		     WHERE rejected_at >= $1 AND ($2::text = '' OR source = $2::text)
+		     GROUP BY source, outcome, reason) reasons
+		  ORDER BY source, n DESC, at DESC`, since.UTC(), source)
+	if err != nil {
+		return nil, fmt.Errorf("reading why webhook requests were refused: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]RefusedMost{}
+	for rows.Next() {
+		var (
+			name string
+			most RefusedMost
+		)
+		if err := rows.Scan(&name, &most.Outcome, &most.Reason, &most.Count, &most.At); err != nil {
+			return nil, fmt.Errorf("scanning why webhook requests were refused: %w", err)
+		}
+		most.At = most.At.UTC()
+		out[name] = most
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading why webhook requests were refused: %w", err)
+	}
+	return out, nil
+}
+
+// OutcomeCounts is how many requests had each outcome from from until to, over
+// sources, or over every source when none is named. The refusals themselves
+// are kept only up to a number for each source and outcome.
+func (s *Store) OutcomeCounts(ctx context.Context, sources []string, from, to time.Time) (map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT outcome, SUM(count)::bigint FROM webhook_request_counts
+		  WHERE minute >= $1 AND ($2::timestamptz IS NULL OR minute < $2)
+		    AND (cardinality($3::text[]) = 0 OR source = ANY($3::text[]))
+		  GROUP BY outcome`, from.UTC(), bound(to), pq.Array(append([]string{}, sources...)))
+	if err != nil {
+		return nil, fmt.Errorf("counting webhook requests by outcome: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int64{}
+	for rows.Next() {
+		var (
+			outcome string
+			n       int64
+		)
+		if err := rows.Scan(&outcome, &n); err != nil {
+			return nil, fmt.Errorf("scanning webhook requests by outcome: %w", err)
+		}
+		out[outcome] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("counting webhook requests by outcome: %w", err)
+	}
+	return out, nil
 }

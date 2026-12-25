@@ -519,6 +519,10 @@ func (failingStore) List(_ context.Context) ([]PersistedToken, error) {
 	return nil, errors.New("store: connection refused")
 }
 
+func (failingStore) Replace(_ context.Context, _ PersistedToken, _ *PersistedToken) (bool, error) {
+	return false, errors.New("store: connection refused")
+}
+
 func (failingStore) Lock(_ context.Context, _ Key) (func(), error) {
 	return nil, errors.New("store: connection refused")
 }

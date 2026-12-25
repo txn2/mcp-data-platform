@@ -509,6 +509,21 @@ func TestCatalogQueryWriter(t *testing.T) {
 
 	_, err = w.CreateCuratedQuery(context.Background(), []string{"mcp:dataset:(trino,acme,not.held)"}, "n", "s", "")
 	assert.ErrorIs(t, err, ErrNoQueryTarget)
+
+	// A dataset beyond the reach of who publishes is one the catalog does not
+	// hold, and a query on it is taken back by somebody who reaches it.
+	targets := []string{testDatasetRef, other.String()}
+	w.SetReach(func(_ context.Context, reference string) bool { return reference != other.String() })
+	_, err = w.CreateCuratedQuery(context.Background(), targets, "Reached", "SELECT 2", "")
+	require.NoError(t, err)
+	assert.Equal(t, want, cat.Aspects(other).CuratedQueries)
+	held, err := w.HeldDatasets(context.Background(), targets)
+	require.NoError(t, err)
+	assert.Equal(t, []string{testDatasetRef}, held)
+	require.ErrorIs(t, w.RemoveCuratedQuery(context.Background(), targets, "Join", "SELECT 1"), ErrBeyondReach)
+	assert.Len(t, cat.Aspects(testDataset).CuratedQueries, 2, "nothing was taken off")
+	require.NoError(t, w.RemoveCuratedQuery(context.Background(), targets, "Reached", "SELECT 2"))
+	assert.Equal(t, want, cat.Aspects(testDataset).CuratedQueries)
 }
 
 // An apply of prompts alone touches no catalog entity and needs no catalog.
@@ -692,6 +707,52 @@ func TestApplyToCatalog_RespectsTheCallersConnectionReach(t *testing.T) {
 
 	// The changeset written on the reached dataset still rolls back.
 	rollbackOK(t, tk, cs.ID)
+
+	// Taking a tag off everywhere is a write on every table that has it, by
+	// either way, and so is putting it back.
+	res, _, err = tk.handleApplyKnowledge(ctxWithUser("u", "s", "analyst"), nil, applyKnowledgeInput{
+		Action: "apply", EntityURN: "mcp:tag:shared", Changes: []ApplyChange{{ChangeType: "delete_tag"}}, Confirm: true,
+	})
+	require.NoError(t, err)
+	require.True(t, res.IsError, resultText(res))
+	assert.Contains(t, resultText(res), "on 1 datasets or columns on connections your persona does not reach")
+	assert.NotContains(t, resultText(res), "salaries")
+	assert.Equal(t, []string{"shared"}, cat.Aspects(other).Tags)
+
+	member := tk.curator.reach
+	for _, in := range []applyKnowledgeInput{
+		{Action: "bulk_untag", TagURN: "shared", Confirm: true},
+		{Action: "apply", EntityURN: "mcp:tag:shared", Changes: []ApplyChange{{ChangeType: "delete_tag"}}, Confirm: true},
+	} {
+		tk.SetCatalogReach(nil)
+		res, _, err = tk.handleApplyKnowledge(context.Background(), nil, in)
+		require.NoError(t, err)
+		require.False(t, res.IsError, resultText(res))
+		require.Empty(t, cat.Aspects(other).Tags)
+		undo := applyKnowledgeInput{Action: "rollback", ChangesetID: csStore.Changesets[len(csStore.Changesets)-1].ID, Confirm: true}
+		tk.SetCatalogReach(member)
+		res, _, err = tk.handleApplyKnowledge(context.Background(), nil, undo)
+		require.NoError(t, err)
+		require.True(t, res.IsError, "%s: %s", in.Action, resultText(res))
+		assert.NotContains(t, resultText(res), "salaries")
+		assert.Empty(t, cat.Aspects(other).Tags, in.Action)
+		tk.SetCatalogReach(nil)
+		rollbackOK(t, tk, undo.ChangesetID)
+		assert.Equal(t, []string{"shared"}, cat.Aspects(other).Tags, in.Action)
+	}
+
+	// What was changed on a table out of reach is not listed either.
+	applyToOther := applyKnowledgeInput{Action: "apply", EntityURN: other.String(), Changes: []ApplyChange{{ChangeType: "add_tag", Detail: "x"}}, Confirm: true}
+	_, _, err = tk.handleApplyKnowledge(context.Background(), nil, applyToOther)
+	require.NoError(t, err)
+	total := func() any {
+		res, _, err := tk.handleApplyKnowledge(context.Background(), nil, applyKnowledgeInput{Action: "list_changesets", EntityURN: other.String()})
+		require.NoError(t, err)
+		return parseJSONResult(t, res)["total"]
+	}
+	assert.NotEqual(t, float64(0), total())
+	tk.SetCatalogReach(member)
+	assert.Equal(t, float64(0), total())
 
 	tk.SetCatalogReach(func(context.Context, string) bool { return false })
 	res, _, err = tk.handleApplyKnowledge(context.Background(), nil, applyKnowledgeInput{Action: "rollback", ChangesetID: cs.ID, Confirm: true})

@@ -37,7 +37,7 @@ func rowColumns() []string {
 	return []string{
 		"id", "connection_name", "tool_name", "when_predicate",
 		"enrich_action", "merge_strategy", "description", "enabled",
-		"created_by", "created_at", "updated_at",
+		"created_by", "created_at", "updated_at", "name", "updated_by", "off_reason",
 	}
 }
 
@@ -62,7 +62,7 @@ func TestCreate_Success(t *testing.T) {
 			r.ConnectionName, r.ToolName,
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			r.Description, r.Enabled, r.CreatedBy,
-			sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), r.Name, r.CreatedBy,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -86,7 +86,7 @@ func TestCreate_PreservesProvidedID(t *testing.T) {
 			r.ConnectionName, r.ToolName,
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			r.Description, r.Enabled, r.CreatedBy,
-			sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), r.Name, r.CreatedBy,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -122,7 +122,7 @@ func TestGet_Success(t *testing.T) {
 		WithArgs("abc").
 		WillReturnRows(sqlmock.NewRows(rowColumns()).AddRow(
 			r.ID, r.ConnectionName, r.ToolName, whenJSON, actionJSON, mergeJSON,
-			r.Description, r.Enabled, r.CreatedBy, r.CreatedAt, r.UpdatedAt,
+			r.Description, r.Enabled, r.CreatedBy, r.CreatedAt, r.UpdatedAt, r.Name, r.UpdatedBy, r.OffReason,
 		))
 
 	got, err := NewPostgresStore(db).Get(context.Background(), "abc")
@@ -160,7 +160,7 @@ func TestList_FiltersAndOrder(t *testing.T) {
 		WithArgs("crm", "crm__get_contact").
 		WillReturnRows(sqlmock.NewRows(rowColumns()).AddRow(
 			r.ID, r.ConnectionName, r.ToolName, whenJSON, actionJSON, mergeJSON,
-			r.Description, r.Enabled, r.CreatedBy, r.CreatedAt, r.UpdatedAt,
+			r.Description, r.Enabled, r.CreatedBy, r.CreatedAt, r.UpdatedAt, r.Name, r.UpdatedBy, r.OffReason,
 		))
 
 	got, err := NewPostgresStore(db).List(context.Background(), "crm", "crm__get_contact", true)
@@ -325,7 +325,7 @@ func TestScanRule_BadJSON(t *testing.T) {
 		WithArgs("abc").
 		WillReturnRows(sqlmock.NewRows(rowColumns()).AddRow(
 			"abc", "crm", "t", []byte("not json"), []byte("{}"), []byte("{}"),
-			"", true, "", now, now,
+			"", true, "", now, now, "", "", "",
 		))
 
 	_, err = NewPostgresStore(db).Get(context.Background(), "abc")

@@ -31,6 +31,39 @@ type memSources struct {
 	err       map[string]error
 	deleted   []string
 	getErrAll error
+	reminded  *time.Time
+	// meanwhile runs once between a read and the write that follows it.
+	meanwhile func()
+}
+
+func (m *memSources) SetEnabled(_ context.Context, name string, on bool) (time.Time, error) {
+	s, ok := m.rows[name]
+	if !ok {
+		return time.Time{}, whsource.ErrNotFound
+	}
+	s.Enabled, s.UpdatedAt = on, s.UpdatedAt.Add(time.Second)
+	m.rows[name] = s
+	return s.UpdatedAt, m.err["update"]
+}
+
+func (m *memSources) Reminded(_ context.Context, _ string, now time.Time, gap time.Duration) (bool, error) {
+	if m.reminded != nil && now.Sub(*m.reminded) < gap {
+		return false, nil
+	}
+	m.reminded = &now
+	return true, m.err["remind"]
+}
+
+func (m *memSources) NotReminded(context.Context, string) error {
+	m.reminded = nil
+	return nil
+}
+
+func (m *memSources) LastReminded(context.Context, string) (time.Time, error) {
+	if m.reminded == nil {
+		return time.Time{}, m.err["remind"]
+	}
+	return *m.reminded, m.err["remind"]
 }
 
 func (m *memSources) List(context.Context) ([]whsource.Source, error) {
@@ -72,9 +105,16 @@ func (m *memSources) Update(_ context.Context, s whsource.Source) (time.Time, er
 	if err := m.err["update"]; err != nil {
 		return time.Time{}, err
 	}
+	if other := m.meanwhile; other != nil {
+		m.meanwhile = nil
+		other()
+	}
 	prev, ok := m.rows[s.Name]
 	if !ok {
 		return time.Time{}, whsource.ErrNotFound
+	}
+	if !prev.UpdatedAt.Equal(s.UpdatedAt) {
+		return time.Time{}, whsource.ErrChanged
 	}
 	s.UpdatedAt = prev.UpdatedAt.Add(time.Second)
 	m.rows[s.Name] = s

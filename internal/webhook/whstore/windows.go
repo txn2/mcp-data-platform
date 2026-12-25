@@ -36,24 +36,35 @@ type Window struct {
 	Attempts   int
 }
 
+// SegmentMark is a segment that is about to be written, or was: whose it is,
+// the window it falls in, its size and how many events it holds.
+type SegmentMark struct {
+	Source        string
+	Start         time.Time
+	Length        time.Duration
+	Bytes, Events int64
+}
+
 // MarkSegment records that a segment for the window starting at start and
 // length long was written. A window already compacted becomes owed another
 // compaction, because its Parquet file no longer holds every event its
 // segments do. A window recorded with a shorter length is lengthened: a
 // source whose compact_every was raised can land a segment in a window the
-// old setting had already ended. bytes is the segment's size, counted toward
-// the window's raw storage (#2150); zero records the window ahead of a write.
-func (s *Store) MarkSegment(ctx context.Context, source string, start time.Time, length time.Duration, bytes int64) error {
+// old setting had already ended. Bytes is the segment's size, counted toward
+// the window's raw storage (#2150), and Events how many events it holds
+// (#3494); zero records the window ahead of a write.
+func (s *Store) MarkSegment(ctx context.Context, m SegmentMark) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO webhook_windows (source, window_start, window_seconds, generation, last_segment_at, raw_bytes, raw_segments)
-		 VALUES ($1, $2, $3, 1, NOW(), $4, CASE WHEN $4::bigint > 0 THEN 1 ELSE 0 END)
+		`INSERT INTO webhook_windows (source, window_start, window_seconds, generation, last_segment_at, raw_bytes, raw_segments, raw_events)
+		 VALUES ($1, $2, $3, 1, NOW(), $4, CASE WHEN $4::bigint > 0 THEN 1 ELSE 0 END, $5)
 		 ON CONFLICT (source, window_start) DO UPDATE
 		    SET generation = webhook_windows.generation + 1,
 		        window_seconds = GREATEST(webhook_windows.window_seconds, EXCLUDED.window_seconds),
 		        last_segment_at = NOW(),
 		        raw_bytes = webhook_windows.raw_bytes + EXCLUDED.raw_bytes,
-		        raw_segments = webhook_windows.raw_segments + EXCLUDED.raw_segments`,
-		source, start.UTC(), int(length.Seconds()), bytes)
+		        raw_segments = webhook_windows.raw_segments + EXCLUDED.raw_segments,
+		        raw_events = webhook_windows.raw_events + EXCLUDED.raw_events`,
+		m.Source, m.Start.UTC(), int(m.Length.Seconds()), m.Bytes, m.Events)
 	if err != nil {
 		return fmt.Errorf("recording webhook segment: %w", err)
 	}

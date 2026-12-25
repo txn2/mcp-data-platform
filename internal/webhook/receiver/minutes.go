@@ -37,13 +37,14 @@ func (r *Receiver) tallyWritten(events, bytes int) {
 }
 
 // flushMinutes writes the minutes tallied since the last flush, the current
-// one carrying what the spool holds now. A failed write puts them back.
+// one carrying what the spool holds now and the most events it held since
+// (#3490). A failed write puts them back.
 func (r *Receiver) flushMinutes(ctx context.Context) error {
 	r.statsMu.Lock()
 	current := r.minuteLocked(r.now())
 	if r.cfg.Spool != nil {
 		st := r.cfg.Spool.Stats()
-		current.SpoolBytes, current.SpoolEvents = st.Bytes, st.Events
+		current.SpoolBytes, current.SpoolEvents = max(current.SpoolBytes, st.Bytes), max(current.SpoolEvents, r.cfg.Spool.Peak())
 		if !st.Oldest.IsZero() {
 			current.OldestAgeSeconds = int64(r.now().Sub(st.Oldest).Seconds())
 		}

@@ -27,6 +27,9 @@ const partitionReadBound = 3 * slowPartitionRead
 func (s *Service) Warnings(ctx context.Context, src whsource.Source) []string {
 	src = src.WithDefaults()
 	out := make([]string, 0, 1)
+	if src.WaitsForPassword() && src.Auth.SecretSetter != "" {
+		out = append(out, "the source is off until "+src.Auth.SecretSetter+" enters the password of "+src.Auth.Username)
+	}
 	if w := waitingCheck(src); w != "" {
 		out = append(out, w)
 	}

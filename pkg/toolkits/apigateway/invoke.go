@@ -625,7 +625,7 @@ func resolveDeclaredContentTypes(specs map[string]*specState, webdavRoutes []web
 	// PathItem method, so the per-spec exact match below can only miss for
 	// it; skip straight to the WebDAV index. Standard verbs still try the
 	// exact match first (so a single-segment path wins its literal route).
-	if listableMethod(upperMethod) {
+	if pathtemplate.Listable(upperMethod) {
 		for _, st := range specs {
 			if cts := resolveDeclaredContentTypesInSpec(st, upperMethod, path); cts != nil {
 				return cts
@@ -687,9 +687,9 @@ func findMostSpecificPathMatch(st *specState, path string) *openapi3.PathItem {
 // given HTTP method, or nil when the path item declares no operation
 // for that verb. Method comparison is exact (caller upper-cases).
 func operationForMethod(item *openapi3.PathItem, method string) *openapi3.Operation {
-	for _, m := range pathItemMethods {
-		if m.method == method {
-			return m.get(item)
+	for _, m := range pathtemplate.Methods {
+		if m.Method == method {
+			return m.Get(item)
 		}
 	}
 	return nil

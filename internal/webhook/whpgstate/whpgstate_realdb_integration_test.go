@@ -40,7 +40,9 @@ func TestStates_RealDB(t *testing.T) {
 	assert.True(t, since.Add(time.Second).Equal(*st.LastEventAt), "a delivery that filed nothing leaves the last event")
 	assert.Equal(t, int64(3), st.Delivered)
 	assert.Equal(t, int64(3), st.Rejected)
-	assert.Empty(t, st.LastError, "listening clears the last failure")
+	assert.Empty(t, st.LastError, "listening clears the failure of now")
+	assert.Equal(t, "connection refused", st.LastFailure, "and keeps the last one with its time (#3496)")
+	require.NotNil(t, st.LastErrorAt)
 
 	require.NoError(t, s.Stopped(ctx, "orders-outbox", "r2"))
 	st, _ = s.Get(ctx, "orders-outbox")

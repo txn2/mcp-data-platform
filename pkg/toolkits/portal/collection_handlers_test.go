@@ -652,7 +652,7 @@ func TestDeleteCollection_Success(t *testing.T) {
 	assert.False(t, result.IsError)
 
 	out := extractJSON(t, result)
-	assert.Equal(t, "Collection deleted successfully.", out["message"])
+	assert.Contains(t, out["message"], "Collection deleted. In Trash until")
 
 	coll := cs.collections["c1"]
 	assert.NotNil(t, coll.DeletedAt)

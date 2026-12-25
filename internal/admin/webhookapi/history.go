@@ -34,6 +34,9 @@ type StatusHistory struct {
 	// Storage is each source's raw and compacted bytes now.
 	Storage []whstore.SourceStorage `json:"storage"`
 	Sizing  WindowSizing            `json:"sizing"`
+	// Waiting is the most events the receivers held at one time in the range
+	// that were not in object storage yet, null when none reported (#3490).
+	Waiting *whstore.WaitingPeak `json:"waiting"`
 }
 
 // WindowSizing sets the largest window compacted in the range against this
@@ -67,7 +70,7 @@ func historyOf(ov whadmin.Overview) StatusHistory {
 	t := ov.Telemetry
 	out := StatusHistory{
 		Statuses: nonNilSlice(t.Statuses), Replicas: nonNilSlice(t.Replicas), Ack: nonNilSlice(t.Ack), AckEdgesMS: whstore.AckEdges(),
-		Compactions: nonNilSlice(t.Compactions), Storage: nonNilSlice(t.Storage),
+		Compactions: nonNilSlice(t.Compactions), Storage: nonNilSlice(t.Storage), Waiting: t.Waiting,
 		Sizing: WindowSizing{MemoryLimitBytes: ov.MemoryLimit, WarnAtPercent: sizingWarnPercent},
 	}
 	for _, c := range t.Compactions {

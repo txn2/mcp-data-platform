@@ -40,7 +40,9 @@ func NewPostgresChangesetStore(db changesetDB) ChangesetStore {
 	return &postgresChangesetStore{db: db}
 }
 
-// InsertChangeset persists a changeset to the knowledge_changesets table.
+// InsertChangeset persists a changeset to the knowledge_changesets table. Who
+// approved it is whoever reviewed its insights last (#3340), kept here since
+// undoing the change replaces the reviewer on the insight.
 func (s *postgresChangesetStore) InsertChangeset(ctx context.Context, cs Changeset) error {
 	prevVal, err := json.Marshal(cs.PreviousValue)
 	if err != nil {
@@ -72,7 +74,10 @@ func (s *postgresChangesetStore) InsertChangeset(ctx context.Context, cs Changes
 	query := `
 		INSERT INTO knowledge_changesets
 		(id, target_urn, change_type, previous_value, new_value, source_insight_ids, approved_by, applied_by, targets, target_urns)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		VALUES ($1, $2, $3, $4, $5, $6, COALESCE(NULLIF($7::text, ''), (
+			SELECT m.metadata->>'reviewed_by' FROM memory_records m
+			 WHERE m.id IN (SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof($6::jsonb) = 'array' THEN $6::jsonb ELSE '[]' END)) AND m.metadata->>'reviewed_by' <> ''
+			 ORDER BY m.metadata->>'reviewed_at' DESC LIMIT 1), ''), $8, $9, $10)
 	`
 
 	_, err = s.db.ExecContext(ctx, query,
@@ -120,6 +125,9 @@ func unmarshalChangesetJSON(cs *Changeset, prevVal, newVal, srcIDs, targets []by
 
 // applyChangesetFilter adds filter conditions to a SELECT builder.
 func applyChangesetFilter(qb sq.SelectBuilder, filter ChangesetFilter) sq.SelectBuilder {
+	if filter.IDs != nil {
+		qb = qb.Where(sq.Expr("id = ANY(?)", pq.Array(filter.IDs)))
+	}
 	if filter.EntityURN != "" {
 		qb = qb.Where(sq.Expr("(target_urn = ? OR target_urns @> ARRAY[?]::text[])", filter.EntityURN, filter.EntityURN))
 	}

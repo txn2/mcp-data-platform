@@ -28,9 +28,14 @@ type fakeClient struct {
 	listed   []string
 	prefixes []string
 	lengths  []int64
+	// folders answers the listing instead, when it is set.
+	folders func(prefix, delimiter string) (*s3client.ListObjectsOutput, error)
 }
 
-func (f *fakeClient) ListObjects(_ context.Context, _, prefix, _ string, _ int32, token string) (*s3client.ListObjectsOutput, error) { //nolint:revive // argument-limit: the upstream s3client interface fixes the arity
+func (f *fakeClient) ListObjects(_ context.Context, _, prefix, delimiter string, _ int32, token string) (*s3client.ListObjectsOutput, error) { //nolint:revive // argument-limit: the upstream s3client interface fixes the arity
+	if f.folders != nil {
+		return f.folders(prefix, delimiter)
+	}
 	f.prefixes = append(f.prefixes, prefix)
 	if f.listErr != nil {
 		return nil, f.listErr

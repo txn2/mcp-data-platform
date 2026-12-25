@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
@@ -100,57 +101,6 @@ func buildOperationIndex(doc *openapi3.T, specName, basePath string) (ops []Oper
 	return sortedOps, sortedTexts
 }
 
-// pathItemMethods enumerates the (method, *Operation) pairs on a
-// PathItem. Centralized so the iteration order is consistent
-// everywhere we walk PathItems.
-var pathItemMethods = []struct {
-	method string
-	get    func(*openapi3.PathItem) *openapi3.Operation
-}{
-	{"GET", func(p *openapi3.PathItem) *openapi3.Operation { return p.Get }},
-	{"POST", func(p *openapi3.PathItem) *openapi3.Operation { return p.Post }},
-	{"PUT", func(p *openapi3.PathItem) *openapi3.Operation { return p.Put }},
-	{"DELETE", func(p *openapi3.PathItem) *openapi3.Operation { return p.Delete }},
-	{"PATCH", func(p *openapi3.PathItem) *openapi3.Operation { return p.Patch }},
-	{"HEAD", func(p *openapi3.PathItem) *openapi3.Operation { return p.Head }},
-}
-
-// synthesizedOperationID builds the operationId used for an operation
-// that declares none. method must already be upper-cased; rawPath is
-// spec-relative. Shared by appendItemOperations (which advertises the id
-// via api_discover) and the metric operation resolver so the
-// listed id and the metric label can never diverge.
-func synthesizedOperationID(method, rawPath string) string {
-	return method + " " + rawPath
-}
-
-// operationIDOrSynthesized returns op's declared operationId, or the
-// synthesized "<METHOD> <rawPath>" id when it declares none. method must
-// already be upper-cased; rawPath is spec-relative. Shared by
-// appendItemOperations (the id api_discover advertises) and the
-// WebDAV resolver (the metric label) so both are produced by one rule and
-// cannot diverge.
-func operationIDOrSynthesized(op *openapi3.Operation, method, rawPath string) string {
-	if op.OperationID != "" {
-		return op.OperationID
-	}
-	return synthesizedOperationID(method, rawPath)
-}
-
-// listableMethod reports whether m (upper-cased) is an HTTP method
-// api_discover advertises, i.e. one of pathItemMethods. The
-// resolver only synthesizes ids for these: the router also matches
-// OPTIONS/TRACE/CONNECT, which pathItemMethods omits, so synthesizing
-// for them would invent a metric label no catalog entry carries.
-func listableMethod(m string) bool {
-	for _, pm := range pathItemMethods {
-		if pm.method == m {
-			return true
-		}
-	}
-	return false
-}
-
 // itemOpsCtx bundles the per-path-item context appendItemOperations
 // needs. Kept as a struct so the function stays under revive's
 // argument-limit ceiling.
@@ -179,15 +129,15 @@ func appendItemOperations(ops []OperationSummary, embedTexts []string, item *ope
 		return ops, embedTexts
 	}
 	fullPath := apibasepath.Join(c.basePath, c.rawPath)
-	for _, m := range pathItemMethods {
-		op := m.get(item)
+	for _, m := range pathtemplate.Methods {
+		op := m.Get(item)
 		if op == nil {
 			continue
 		}
-		id := operationIDOrSynthesized(op, m.method, c.rawPath)
+		id := pathtemplate.OperationID(op, m.Method, c.rawPath)
 		summary := OperationSummary{
 			OperationID: id,
-			Method:      m.method,
+			Method:      m.Method,
 			Path:        fullPath,
 			Summary:     op.Summary,
 			Tags:        op.Tags,

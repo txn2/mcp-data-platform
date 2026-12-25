@@ -15,8 +15,14 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
-// rereadTool is the name a re-read is audited under (#3096).
-const rereadTool = "webhook_reread"
+// The names changes are audited under: a re-read (#3096), and what is done to a
+// source (#3490).
+const (
+	rereadTool = "webhook_reread"
+	createTool = "webhook_source_create"
+	updateTool = "webhook_source_update"
+	deleteTool = "webhook_source_delete"
+)
 
 // RereadInput is the body of a re-read: the folder, one of those the source
 // reads, and the day read from.
@@ -72,7 +78,7 @@ func (h *handler) reread(w http.ResponseWriter, r *http.Request) {
 	rr, err := h.cfg.Service.Reread(r.Context(), name, whadmin.RereadRequest{
 		Folder: in.Folder, Since: since, By: h.cfg.Author(r),
 	})
-	h.audit(r, name, in, err)
+	h.record(r, rereadTool, map[string]any{fieldSource: name, "folder": in.Folder, "since": in.Since}, err)
 	if errors.Is(err, whadmin.ErrRereadRunning) {
 		httpjson.WriteError(w, http.StatusConflict, h.running(r, name))
 		return
@@ -94,18 +100,17 @@ func (h *handler) running(r *http.Request, name string) string {
 	return fmt.Sprintf("A re-read of %s is already running. Wait for it to finish.", folder)
 }
 
-// audit records a re-read: who asked, the source, the folder and the day,
-// and whether it was accepted. Nothing of the mailbox's sign-in or of a
-// message is in it.
-func (h *handler) audit(r *http.Request, name string, in RereadInput, opErr error) {
+// record keeps what was asked of a source, by whom, and whether it was done.
+// Nothing of a sign-in or of a message is in params.
+func (h *handler) record(r *http.Request, tool string, params map[string]any, opErr error) {
 	if h.cfg.Audit == nil {
 		return
 	}
 	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: rereadTool, ToolkitKind: "webhooks",
+		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: tool, ToolkitKind: "webhooks",
 		Source: "admin", Transport: "http", EventKind: string(audit.EventTypeAdmin),
 		Authorized: true, Success: opErr == nil,
-		Parameters: map[string]any{"source": name, "folder": in.Folder, "since": in.Since},
+		Parameters: params,
 	}
 	if who := h.cfg.Author(r); who != "" {
 		ev.UserID = who
@@ -117,6 +122,6 @@ func (h *handler) audit(r *http.Request, name string, in RereadInput, opErr erro
 		ev.ErrorMessage = opErr.Error()
 	}
 	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.Warn("webhooks: auditing a re-read failed", "error", logsan.SanitizeForLog(err.Error()))
+		slog.Warn("webhooks: auditing a change failed", "error", logsan.SanitizeForLog(err.Error()))
 	}
 }

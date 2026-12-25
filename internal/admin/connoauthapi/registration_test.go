@@ -67,7 +67,7 @@ func TestCallbackFromAnotherIssuer(t *testing.T) {
 		q.Set("state", startRegistered(t, fx).State)
 		w := answer(fx.handler, http.MethodGet, "/api/v1/admin/oauth/callback?"+q.Encode())
 		assert.Equal(t, http.StatusBadRequest, w.Code, name)
-		assert.Contains(t, w.Body.String(), "did not come from the sign-in service", name)
+		assert.Contains(t, w.Body.String(), "The answer came from another service", name)
 		assert.NotContains(t, w.Body.String(), "planted", name)
 	}
 
@@ -76,7 +76,7 @@ func TestCallbackFromAnotherIssuer(t *testing.T) {
 	fx.kind.parseCfg.Registration = &connoauth.Registration{Method: connoauth.MethodRegistered, Issuer: "https://other.example"}
 	w := answer(fx.handler, http.MethodGet, "/api/v1/admin/oauth/callback?"+q.Encode())
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "moved to another sign-in service")
+	assert.Contains(t, w.Body.String(), "The settings were changed in the meantime")
 	assert.Zero(t, *exchanged, "no code reached a token endpoint")
 }
 

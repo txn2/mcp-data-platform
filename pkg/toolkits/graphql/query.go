@@ -13,6 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/apigwmetrics"
 	"github.com/txn2/mcp-data-platform/internal/gqlschema"
 	"github.com/txn2/mcp-data-platform/internal/timeoutcap"
 	"github.com/txn2/mcp-data-platform/internal/upstreamretry"
@@ -299,6 +300,10 @@ func (t *Toolkit) runPrepared(ctx context.Context, p prepared, paginate *Paginat
 	}
 	if len(p.warnings) > 0 {
 		out.Note = "this connection's schema_validation is warn: the document was sent despite not validating against the stored schema."
+	}
+	// A document the schema does not know may name anything.
+	if len(p.invoked) == 1 && len(p.warnings) == 0 {
+		ctx = apigwmetrics.WithRequest(ctx, apigwmetrics.Request{Method: strings.ToUpper(out.Kind), Operation: p.invoked[0]})
 	}
 	if paginate != nil {
 		return out, t.walkPages(ctx, p, *paginate, out)

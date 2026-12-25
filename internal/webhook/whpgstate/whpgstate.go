@@ -25,6 +25,9 @@ type State struct {
 	Rejected       int64      `json:"rejected"`
 	LastError      string     `json:"last_error,omitempty"`
 	LastErrorAt    *time.Time `json:"last_error_at,omitempty"`
+	// LastFailure is what the listener last failed with, at LastErrorAt. It
+	// stays when the listener works again, where LastError is empty (#3496).
+	LastFailure string `json:"last_failure,omitempty"`
 }
 
 // States keeps each source's state in webhook_pg_listeners. A write for a
@@ -80,17 +83,18 @@ func (s *States) Filed(ctx context.Context, source string, delivered, rejected i
 
 // Failed records a listener's failure.
 func (s *States) Failed(ctx context.Context, source, msg string, at time.Time) error {
-	return s.exec(ctx, `INSERT INTO webhook_pg_listeners (source, last_error, last_error_at) VALUES ($1, $2, $3)
-		ON CONFLICT (source) DO UPDATE SET last_error = EXCLUDED.last_error, last_error_at = EXCLUDED.last_error_at`,
+	return s.exec(ctx, `INSERT INTO webhook_pg_listeners (source, last_error, last_failure, last_error_at) VALUES ($1, $2, $2, $3)
+		ON CONFLICT (source) DO UPDATE SET last_error = EXCLUDED.last_error, last_failure = EXCLUDED.last_failure, last_error_at = EXCLUDED.last_error_at`,
 		source, msg, at)
 }
 
 // Get returns a source's state, the zero value when no replica has listened.
 func (s *States) Get(ctx context.Context, source string) (State, error) {
 	var st State
-	err := s.db.QueryRowContext(ctx, `SELECT replica, listening_since, last_event_at, delivered, rejected, last_error, last_error_at
+	err := s.db.QueryRowContext(ctx, `SELECT replica, listening_since, last_event_at, delivered, rejected, last_error, last_error_at,
+		COALESCE(NULLIF(last_error, ''), last_failure)
 		FROM webhook_pg_listeners WHERE source = $1`, source).
-		Scan(&st.Replica, &st.ListeningSince, &st.LastEventAt, &st.Delivered, &st.Rejected, &st.LastError, &st.LastErrorAt)
+		Scan(&st.Replica, &st.ListeningSince, &st.LastEventAt, &st.Delivered, &st.Rejected, &st.LastError, &st.LastErrorAt, &st.LastFailure)
 	if errors.Is(err, sql.ErrNoRows) {
 		return State{}, nil
 	}

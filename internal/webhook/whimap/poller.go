@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/imapmail"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/mailtrust"
+	"github.com/txn2/mcp-data-platform/internal/webhook/receiver"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
@@ -23,6 +24,12 @@ import (
 
 // Tick is how often the poller looks for a source whose poll is due.
 const Tick = 15 * time.Second
+
+// The fields several log lines name a source and a failure by.
+const (
+	logKeySource = "source"
+	logKeyError  = "error"
+)
 
 // maxPerPoll bounds the messages one poll of one folder files; the rest wait
 // for the next poll, oldest first.
@@ -57,10 +64,11 @@ type Config struct {
 	RawWindows RawWindows
 	Marks      MarkStore
 	Files      Files
-	// Rejections and Metrics record a message skipped as unreadable; either
-	// may be nil.
+	// Rejections and Metrics record a message skipped as unreadable, and Counts
+	// what was filed and skipped by time; any may be nil.
 	Rejections Rejections
 	Metrics    Metrics
+	Counts     Counts
 	Lock       Lock
 	// Repair is the one-time repair of a source's attachments (#2836), run
 	// before a source's first poll after the upgrade; nil runs none.
@@ -86,6 +94,9 @@ type Poller struct {
 	// runCtx bounds the re-reads under way, ended by Stop.
 	runCtx    context.Context // the background re-reads' lifetime
 	runCancel context.CancelFunc
+
+	// maxReread is MaxRereadMessages.
+	maxReread int
 
 	mu   sync.Mutex
 	last map[string]time.Time
@@ -119,7 +130,7 @@ func New(cfg Config) *Poller {
 	runCtx, runCancel := context.WithCancel(context.Background())
 	return &Poller{
 		cfg: cfg, writer: w, stop: make(chan struct{}), last: map[string]time.Time{},
-		runCtx: runCtx, runCancel: runCancel,
+		runCtx: runCtx, runCancel: runCancel, maxReread: MaxRereadMessages,
 	}
 }
 
@@ -220,15 +231,15 @@ func (p *Poller) repair(ctx context.Context, src whsource.Source) {
 			if len(r.Failed) > 0 {
 				level = slog.LevelWarn
 			}
-			p.cfg.Logger.Log(ctx, level, "webhooks: imap attachments repaired", "source", logsan.SanitizeForLog(src.Name),
+			p.cfg.Logger.Log(ctx, level, "webhooks: imap attachments repaired", logKeySource, logsan.SanitizeForLog(src.Name),
 				"moved", len(r.Moved), "removed_folders", len(r.Removed), "removed_files", r.RemovedFiles(),
 				"collapsed_folders", len(r.Collapsed), "collapsed_files", r.CollapsedFiles(),
 				"kept", len(r.Kept), "unmoved", len(r.Unmoved), "failed", len(r.Failed))
 		}
 	}
 	if err != nil {
-		p.cfg.Logger.WarnContext(ctx, "webhooks: imap attachment repair failed; polling anyway", "source", logsan.SanitizeForLog(src.Name),
-			"error", logsan.SanitizeForLog(err.Error()))
+		p.cfg.Logger.WarnContext(ctx, "webhooks: imap attachment repair failed; polling anyway", logKeySource, logsan.SanitizeForLog(src.Name),
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 
@@ -245,8 +256,8 @@ func (p *Poller) Poll(ctx context.Context, src whsource.Source) error {
 	var errs []error
 	for _, folder := range src.Config.IMAP.Folders {
 		if err := p.pollFolder(ctx, s, src, folder); err != nil {
-			p.cfg.Logger.WarnContext(ctx, "webhooks: imap poll failed", "source", logsan.SanitizeForLog(src.Name),
-				"folder", logsan.SanitizeForLog(folder), "error", logsan.SanitizeForLog(err.Error()))
+			p.cfg.Logger.WarnContext(ctx, "webhooks: imap poll failed", logKeySource, logsan.SanitizeForLog(src.Name),
+				"folder", logsan.SanitizeForLog(folder), logKeyError, logsan.SanitizeForLog(err.Error()))
 			errs = append(errs, err)
 		}
 	}
@@ -326,7 +337,27 @@ func (p *Poller) pollFolder(ctx context.Context, s *imapmail.Session, src whsour
 		return fmt.Errorf("writing the mark of %s: %w", folder, err)
 	}
 	p.skip(ctx, *fp, now)
+	p.count(ctx, src.Name, int64(len(events)), int64(len(fp.skipped)))
 	return nil
+}
+
+// count adds messages filed and skipped now to the source's counts by time, as
+// a posted request is counted (#3490).
+func (p *Poller) count(ctx context.Context, source string, filed, unreadable int64) {
+	if p.cfg.Counts == nil || filed+unreadable == 0 {
+		return
+	}
+	now := p.cfg.Now()
+	counts := make([]whstore.Count, 0, 2)
+	for outcome, n := range map[string]int64{receiver.OutcomeAccepted: filed, OutcomeUnreadable: unreadable} {
+		if n > 0 {
+			counts = append(counts, whstore.Count{Source: source, Minute: now, Outcome: outcome, Status: whstore.NoStatus, Count: n})
+		}
+	}
+	if err := p.cfg.Counts.RecordCounts(ctx, counts); err != nil {
+		p.cfg.Logger.WarnContext(ctx, "webhooks: counting an imap source's messages", logKeySource, logsan.SanitizeForLog(source),
+			logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // skip records the messages a poll could not read. It runs once the
@@ -341,7 +372,7 @@ func (p *Poller) skip(ctx context.Context, fp folderPoll, at time.Time) {
 	for _, u := range fp.skipped {
 		reason := fmt.Sprintf("folder %s, message uid %d: the mail client could not read the server's answer about it: %s",
 			fp.folder, u.UID, u.Reason)
-		p.cfg.Logger.WarnContext(ctx, "webhooks: imap message skipped", "source", logsan.SanitizeForLog(fp.src.Name),
+		p.cfg.Logger.WarnContext(ctx, "webhooks: imap message skipped", logKeySource, logsan.SanitizeForLog(fp.src.Name),
 			"folder", logsan.SanitizeForLog(fp.folder), "uid", u.UID, "reason", logsan.SanitizeForLog(u.Reason))
 		rejections = append(rejections, whstore.Rejection{
 			Source: fp.src.Name, At: at, FirstAt: at, Count: 1, Outcome: OutcomeUnreadable, Reason: reason,
@@ -354,8 +385,8 @@ func (p *Poller) skip(ctx context.Context, fp folderPoll, at time.Time) {
 		return
 	}
 	if err := p.cfg.Rejections.RecordRejections(ctx, rejections); err != nil {
-		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap source's skipped messages", "source",
-			logsan.SanitizeForLog(fp.src.Name), "error", logsan.SanitizeForLog(err.Error()))
+		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap source's skipped messages", logKeySource,
+			logsan.SanitizeForLog(fp.src.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 

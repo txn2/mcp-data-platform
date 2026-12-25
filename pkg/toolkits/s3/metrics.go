@@ -65,6 +65,18 @@ func (t *Toolkit) observe(ctx context.Context, c *s3Call, result *mcp.CallToolRe
 	c.span.End()
 }
 
+// seen records what listing the buckets says about a connection, whose failure
+// a test of it reads as a refused key or as no answer. A caller that gave up
+// learned nothing.
+func seen(ctx context.Context, connection string, err error) {
+	switch {
+	case err == nil:
+		connstate.Observe(kindS3, connection, connstate.Healthy)
+	case ctx.Err() == nil:
+		connstate.Observe(kindS3, connection, connstate.FromResultText(err.Error(), s3CredentialCodes...))
+	}
+}
+
 // s3CredentialCodes are the S3 error codes for a credential the store refused:
 // an unknown access key, a signature made with the wrong secret, an expired or
 // malformed session token.

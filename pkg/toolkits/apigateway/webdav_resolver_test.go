@@ -273,8 +273,8 @@ func TestResolveWebDAVOperation_EqualSpecificityDeterministic(t *testing.T) {
 // silently drop it from extension resolution; this test fails first.
 func TestWebdavVerbs_SubsetOfSupportedMethods(t *testing.T) {
 	standard := make(map[string]bool)
-	for _, m := range pathItemMethods {
-		standard[m.method] = true
+	for _, m := range pathtemplate.Methods {
+		standard[m.Method] = true
 	}
 	want := make(map[string]bool)
 	for m := range supportedMethods {
@@ -328,7 +328,7 @@ func TestWebdavRouteMatches(t *testing.T) {
 
 // TestWebdavMethodOps_DuplicateVerbDeterministic covers the malformed-spec
 // case where two carrier operations on one PathItem name the same WebDAV
-// verb: the first in pathItemMethods order (POST before PATCH) wins
+// verb: the first in pathtemplate.Methods order (POST before PATCH) wins
 // deterministically rather than the map write silently keeping the later.
 func TestWebdavMethodOps_DuplicateVerbDeterministic(t *testing.T) {
 	spec := `{
@@ -347,7 +347,7 @@ func TestWebdavMethodOps_DuplicateVerbDeterministic(t *testing.T) {
 	}
 	ops := webdavMethodOps(doc.Paths.Value("/p"), "/p")
 	if got := ops["MOVE"].operationID; got != "post-op" {
-		t.Errorf("duplicate MOVE verb resolved to %q; want post-op (first in pathItemMethods order)", got)
+		t.Errorf("duplicate MOVE verb resolved to %q; want post-op (first in pathtemplate.Methods order)", got)
 	}
 }
 
@@ -381,10 +381,10 @@ func TestBuildWebDAVRoutes_NonWebDAVEmpty(t *testing.T) {
 }
 
 // firstOperation returns the first non-nil operation on a PathItem in
-// pathItemMethods order, for tests that declare a single operation.
+// pathtemplate.Methods order, for tests that declare a single operation.
 func firstOperation(item *openapi3.PathItem) *openapi3.Operation {
-	for _, m := range pathItemMethods {
-		if op := m.get(item); op != nil {
+	for _, m := range pathtemplate.Methods {
+		if op := m.Get(item); op != nil {
 			return op
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -102,6 +103,13 @@ type Config struct {
 	// Scratch names the catalog and schema table registrations are written
 	// into on this connection. Unset means registration is unavailable here.
 	Scratch ScratchConfig `yaml:"scratch"`
+
+	// Standalone is a connection that takes nothing from the default one: a
+	// user, password, catalog or schema it leaves empty is empty (#3472).
+	Standalone bool `yaml:"standalone"`
+
+	// unset is which bounds the parsed settings did not name.
+	unset struct{ rows, mostRows, timeout bool }
 }
 
 // IsSSLEnabled reports whether this connection speaks HTTPS. A config that
@@ -174,11 +182,12 @@ type Toolkit struct {
 	// primary is the default connection's client settings, which a
 	// connection added at run time inherits what it leaves unset from.
 	primary trinoclient.Config
-	// detached is whether the default connection had no password to be built
-	// with when the toolkit started (waiting.go).
-	detached bool
-	// unreadDefault is why it had none, nil once it is served. Guarded by
-	// connMu, as primary is while detached.
+	// asked is each connection as it was given, before what it inherits, and
+	// bounds its rows and time. Guarded by connMu.
+	asked  map[string]asked
+	bounds map[string]trinotool.Bounds
+	// unreadDefault is why the default connection had no password to be built
+	// with, nil once it is served. Guarded by connMu, as primary is.
 	unreadDefault error
 	// waiting are the connections with no client because the secret they
 	// name has no value yet (#3199).
@@ -253,12 +262,11 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 	// when the client would refuse any connection in it (#2014).
 	msCfg := buildMultiserverConfig(defaultName, defaultCfg, cfg.Instances)
 	primary, unread := msCfg.Primary, cfg.unreadErrors()
-	detached := unread[defaultName] != nil
-	if detached {
-		msCfg = detachDefault(msCfg, unread)
-	}
+	given := askedOf(msCfg, cfg.Instances)
+	warnLentElsewhere(primary, defaultName, given)
+	msCfg = detachDefault(msCfg, given, unread)
 	refused := refusedClientConfigs(msCfg)
-	delete(refused, "") // the place a detached default leaves
+	delete(refused, "") // the place the default leaves
 	if err := joinRefusals(refused); err != nil {
 		return nil, err
 	}
@@ -279,7 +287,8 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 		config:                 defaultCfg,
 		manager:                mgr,
 		primary:                primary,
-		detached:               detached,
+		asked:                  given,
+		bounds:                 boundsOf(defaultCfg, all),
 		unreadDefault:          unread[defaultName],
 		connectionDescriptions: descs,
 		readOnly:               buildReadOnlyInterceptor(defaultName, instances),
@@ -294,6 +303,10 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 	// prompt, so a connection added later with one turned on is prompted
 	// for from its first call (#2052).
 	t.elicitation = newElicitationMiddleware(defaultName, all, t.explainClient, &t.telemetry)
+	t.elicitation.limitsFor = func(connection string) rowLimits {
+		_, b := t.boundsFor(connection)
+		return rowLimits{defaultRows: b.Rows, maxRows: b.MostRows}
+	}
 
 	connRequired := buildConnectionRequired(defaultName, all)
 	opts := append([]trinotools.ToolkitOption{trinotools.WithMiddleware(waitingMiddleware{t: t})},
@@ -303,7 +316,9 @@ func NewMulti(cfg MultiConfig) (*Toolkit, error) {
 	opts = append(opts, trinotools.WithMiddleware(RegisteredSourceNote{DefaultConn: defaultName}))
 	t.trinoToolkit = trinotools.NewToolkitWithManager(mgr, trinotools.Config{
 		DefaultLimit: defaultCfg.DefaultLimit,
-		MaxLimit:     defaultCfg.MaxLimit,
+		MaxLimit:     math.MaxInt32,
+		// Each call carries its own connection's bounds (#3472), so these stop none.
+		MaxTimeout: math.MaxInt64,
 	}, opts...)
 
 	return t, nil
@@ -579,8 +594,8 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			Titles:       toTrinoToolNames(t.config.Titles),
 			Descriptions: toTrinoToolNames(t.config.Descriptions),
 			Annotations:  toTrinoAnnotations(t.config.Annotations),
+			Bounds:       t.boundsFor,
 		})
-		t.trinoToolkit.Register(s, trinotools.ToolBrowse, trinotools.ToolDescribeTable)
 	}
 	if t.exportDeps != nil {
 		t.registerExportTool(s)
@@ -675,7 +690,7 @@ func (t *Toolkit) ValidateConnection(name string, config map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return t.validateDynamic(name, conn)
+	return validateDynamic(name, conn)
 }
 
 // dynamicConnection is a connection added at run time, as the multiserver
@@ -698,14 +713,38 @@ func dynamicConnection(config map[string]any) multiserver.ConnectionConfig {
 
 // validateDynamic runs the client's validation over a connection added at run
 // time, on the settings it inherits from the default connection.
-func (t *Toolkit) validateDynamic(name string, conn multiserver.ConnectionConfig) error {
-	if t.detached {
-		// conn carries everything it inherits.
-		return validateClientConfigs(multiserver.Config{Default: name, Primary: effective(trinoclient.Config{}, name, conn)})
+func validateDynamic(name string, conn multiserver.ConnectionConfig) error {
+	// conn carries everything it inherits.
+	return validateClientConfigs(multiserver.Config{Default: name, Primary: effective(trinoclient.Config{}, name, conn)})
+}
+
+// noteElicitation keeps a connection's prompts. One that sets no elicitation
+// block of its own takes the default connection's, which carries the
+// platform's elicitation settings, as it inherits the default's client
+// settings.
+func (t *Toolkit) noteElicitation(name string, config map[string]any) {
+	if t.elicitation == nil {
+		return
 	}
-	return validateClientConfigs(multiserver.Config{
-		Default: t.name, Primary: t.primary, Connections: map[string]multiserver.ConnectionConfig{name: conn},
-	})
+	ec := t.elicitation.configFor(t.name)
+	if _, ok := config["elicitation"]; ok {
+		ec = getElicitationConfig(config)
+	}
+	t.elicitation.SetConnection(name, ec)
+}
+
+// noteScratch keeps where a connection registers tables: without it the
+// connection would register nothing until the next restart. The caller holds
+// connMu.
+func (t *Toolkit) noteScratch(name string, scratch ScratchConfig) {
+	if !scratch.Configured() {
+		delete(t.scratch, name)
+		return
+	}
+	if t.scratch == nil {
+		t.scratch = make(map[string]ScratchConfig)
+	}
+	t.scratch[name] = scratch
 }
 
 // AddConnection adds a named connection at runtime.
@@ -715,6 +754,10 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 		return errors.New("dynamic connections require multi-connection mode")
 	}
 
+	if name == t.name && t.HasConnection(name) {
+		return fmt.Errorf("adding trino connection %s: it is the default connection, which is changed and not added", name)
+	}
+
 	warnInertConnectionName(name, getString(config, "connection_name"))
 
 	config, conn, err := t.readConnection(name, config)
@@ -722,7 +765,7 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 	if err != nil {
 		return fmt.Errorf("adding trino connection %s: %w", name, err)
 	}
-	if err := t.validateDynamic(name, conn); err != nil {
+	if err := validateDynamic(name, conn); err != nil {
 		return err
 	}
 	scratch, err := getScratchConfig(config)
@@ -735,7 +778,7 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 
 	t.connMu.Lock()
 	defer t.connMu.Unlock()
-	t.attachDefault(name, conn)
+	t.recordAsked(name, config, conn)
 
 	// Keep the description map current for list_connections.
 	if t.connectionDescriptions == nil {
@@ -751,27 +794,8 @@ func (t *Toolkit) AddConnection(name string, config map[string]any) error {
 		t.readOnly.SetConnection(name, getBool(config, "read_only"))
 	}
 
-	// A connection that sets no elicitation block of its own takes the
-	// default connection's, which carries the platform's elicitation
-	// settings, as it inherits the default's client settings.
-	if t.elicitation != nil {
-		ec := t.elicitation.configFor(t.name)
-		if _, ok := config["elicitation"]; ok {
-			ec = getElicitationConfig(config)
-		}
-		t.elicitation.SetConnection(name, ec)
-	}
-
-	// Same reasoning for the registration target: without this the connection
-	// would register nothing until the next restart.
-	if scratch.Configured() {
-		if t.scratch == nil {
-			t.scratch = make(map[string]ScratchConfig)
-		}
-		t.scratch[name] = scratch
-	} else {
-		delete(t.scratch, name)
-	}
+	t.noteElicitation(name, config)
+	t.noteScratch(name, scratch)
 	t.configs.Record(name, config)
 
 	return nil
@@ -790,10 +814,21 @@ func (t *Toolkit) HoldsConfig(name string, config map[string]any) bool {
 
 // RemoveConnection removes a named connection at runtime.
 // Requires multi-connection mode (created via NewMulti).
+//
+// The default connection stays: the others take from it what they leave unset.
 func (t *Toolkit) RemoveConnection(name string) error {
 	if t.manager == nil {
 		return errors.New("dynamic connections require multi-connection mode")
 	}
+	if name == t.name {
+		return fmt.Errorf("removing trino connection %s: the default connection stays until the platform restarts", name)
+	}
+	return t.takeOut(name)
+}
+
+// takeOut removes a connection, the default too when it is about to be served
+// again with other settings.
+func (t *Toolkit) takeOut(name string) error {
 	waited := t.waiting.Of(name) != nil
 	t.waiting.Note(name, nil)
 	if waited && !t.HasConnection(name) {
@@ -809,6 +844,8 @@ func (t *Toolkit) RemoveConnection(name string) error {
 	defer t.connMu.Unlock()
 	delete(t.connectionDescriptions, name)
 	delete(t.scratch, name)
+	delete(t.asked, name)
+	delete(t.bounds, name)
 	if t.readOnly != nil {
 		t.readOnly.ForgetConnection(name)
 	}

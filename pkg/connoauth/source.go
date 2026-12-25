@@ -169,7 +169,7 @@ func (s *Source) WithActor(actor string) *Source {
 // to operators. Transient transport failures surface as the
 // underlying error (sanitized) so the caller's retry path can run.
 func (s *Source) Token(ctx context.Context) (string, error) {
-	persisted, err := s.store.Get(ctx, s.key)
+	persisted, err := s.signIn(ctx)
 	if err != nil {
 		if errors.Is(err, ErrTokenNotFound) {
 			return "", ErrNeedsReauth
@@ -190,7 +190,7 @@ func (s *Source) Token(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("connoauth: acquire refresh lock: %w", err)
 	}
 	defer unlock()
-	persisted, err = s.store.Get(ctx, s.key)
+	persisted, err = s.signIn(ctx)
 	if err != nil {
 		if errors.Is(err, ErrTokenNotFound) {
 			return "", ErrNeedsReauth
@@ -209,6 +209,20 @@ func (s *Source) Token(ctx context.Context) (string, error) {
 		return "", refreshErr
 	}
 	return fresh.AccessToken, nil
+}
+
+// signIn is the stored sign-in when it is for the place the connection has
+// now, and ErrTokenNotFound when there is none or it is for another one: its
+// tokens are neither sent nor renewed there (#3470).
+func (s *Source) signIn(ctx context.Context) (*PersistedToken, error) {
+	persisted, err := s.store.Get(ctx, s.key)
+	if err != nil {
+		return nil, fmt.Errorf("reading the stored sign-in: %w", err)
+	}
+	if !s.cfg.Holds(persisted.Place) {
+		return nil, ErrTokenNotFound
+	}
+	return persisted, nil
 }
 
 // handleRevoked is the shared cleanup used by Token() and Reacquire()
@@ -236,8 +250,12 @@ func (s *Source) Token(ctx context.Context) (string, error) {
 func (s *Source) handleRevoked(ctx context.Context, persisted *PersistedToken, refreshErr error) {
 	reason := classifyRevokedReason(refreshErr)
 	idpHost := logsan.SanitizeForLog(urlHost(s.cfg.TokenURL))
+	ended, delErr := s.store.Replace(ctx, *persisted, nil)
+	if delErr == nil && !ended {
+		return // it ended, or somebody signed in again, while the endpoint answered
+	}
 	s.emitRevokedLeadEvent(ctx, persisted, refreshErr, reason)
-	if delErr := s.store.Delete(ctx, s.key); delErr != nil {
+	if delErr != nil {
 		slog.WarnContext(ctx, "connoauth: delete revoked token row failed",
 			logKeyKind, s.key.Kind, logKeyName, s.key.Name, logKeyError, delErr)
 		return
@@ -327,7 +345,7 @@ func accessTokenStillValid(p *PersistedToken) bool {
 // would generate IdP-side load with no benefit. Refresh happens
 // lazily on the next Token() call.
 func (s *Source) Status(ctx context.Context) OAuthStatus {
-	persisted, err := s.store.Get(ctx, s.key)
+	persisted, err := s.signIn(ctx)
 	if err != nil {
 		if errors.Is(err, ErrTokenNotFound) {
 			return OAuthStatus{
@@ -400,7 +418,7 @@ func (s *Source) Reacquire(ctx context.Context) error {
 		return fmt.Errorf("connoauth: acquire refresh lock: %w", err)
 	}
 	defer unlock()
-	persisted, err := s.store.Get(ctx, s.key)
+	persisted, err := s.signIn(ctx)
 	if err != nil {
 		if errors.Is(err, ErrTokenNotFound) {
 			return ErrNeedsReauth
@@ -473,7 +491,13 @@ func (s *Source) refresh(ctx context.Context, persisted *PersistedToken) (*Refre
 		return nil, classified
 	}
 	rotated := res.RefreshToken != "" && res.RefreshToken != persisted.RefreshToken
-	if persistErr := s.persistRefreshed(ctx, persisted, res); persistErr != nil {
+	persistErr := s.persistRefreshed(ctx, persisted, res)
+	if errors.Is(persistErr, errSignInEnded) {
+		slog.InfoContext(ctx, "connoauth: the sign-in ended while it was renewed, and the renewal is not kept",
+			logKeyKind, logsan.SanitizeForLog(s.key.Kind), logKeyName, logsan.SanitizeForLog(s.key.Name))
+		return nil, errSignInEnded
+	}
+	if persistErr != nil {
 		if rotated {
 			// Rotation-persistence-failure is permanent credential
 			// loss for one-time-use-rotation IdPs. Emit at ERROR so
@@ -504,7 +528,8 @@ func (s *Source) refresh(ctx context.Context, persisted *PersistedToken) (*Refre
 	return res, nil
 }
 
-// persistRefreshed writes the rotated token set back to the store,
+// persistRefreshed writes the rotated token set back to the store while the
+// sign-in it renews is still there, and answers errSignInEnded when it is not,
 // preserving the prior refresh_token when the IdP omitted one and
 // recomputing RefreshExpiresAt from the IdP's response (or clearing
 // it on rotation-without-deadline). Extracted from refresh() so the
@@ -523,8 +548,13 @@ func (s *Source) persistRefreshed(ctx context.Context, prior *PersistedToken, fr
 	}
 	updated.ExpiresAt = fresh.ExpiresAt
 	updated.UpdatedAt = time.Now().UTC()
-	if err := s.store.Set(ctx, updated); err != nil {
+	updated.Place = s.cfg.Place()
+	kept, err := s.store.Replace(ctx, *prior, &updated)
+	if err != nil {
 		return fmt.Errorf("connoauth: persist refreshed token: %w", err)
+	}
+	if !kept {
+		return errSignInEnded
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -133,11 +134,12 @@ func ValidateInsightText(text string) error {
 	if text == "" {
 		return fmt.Errorf("insight_text is required (minimum %d characters)", MinInsightTextLen)
 	}
-	if len(text) < MinInsightTextLen {
-		return fmt.Errorf("insight_text must be at least %d characters (got %d)", MinInsightTextLen, len(text))
+	n := utf8.RuneCountInString(text)
+	if n < MinInsightTextLen {
+		return fmt.Errorf("insight_text must be at least %d characters (got %d)", MinInsightTextLen, n)
 	}
-	if len(text) > MaxInsightTextLen {
-		return fmt.Errorf("insight_text must be at most %d characters (got %d)", MaxInsightTextLen, len(text))
+	if n > MaxInsightTextLen {
+		return fmt.Errorf("insight_text must be at most %d characters (got %d)", MaxInsightTextLen, n)
 	}
 	return nil
 }
@@ -291,10 +293,21 @@ type Insight struct {
 	// named, or the insight is not superseded.
 	SupersededBy string `json:"superseded_by,omitempty" example:"mcp:knowledge_page:orders-export"`
 
+	// Version changes with everything a person changes of the insight and with a
+	// decision on it. A decision sends the one it was made on.
+	Version string `json:"version,omitempty" example:"9f2c1a7be0d4c853"`
+	// ChangedBy made that version, at ChangedAt.
+	ChangedBy string    `json:"-"`
+	ChangedAt time.Time `json:"-"`
+
 	// Withdrawn reports that the author forgot the record the insight is. Its
 	// Status is still what a review last gave it, so a reader deciding on it
 	// asks this first.
 	Withdrawn bool `json:"-"`
+
+	// MayBeOutdated reports that a table it is about was marked as outdated,
+	// and the author has not said since that it is still right (#3341).
+	MayBeOutdated bool `json:"-"`
 }
 
 // Insight status constants.
@@ -355,9 +368,17 @@ var validTransitions = map[string]map[string]bool{
 func ValidateStatusTransition(from, to string) error {
 	allowed, ok := validTransitions[from]
 	if !ok || !allowed[to] {
-		return fmt.Errorf("invalid status transition from %q to %q", from, to)
+		return &TransitionError{From: from, To: to}
 	}
 	return nil
+}
+
+// TransitionError refuses a decision that an insight cannot take from where it
+// stands.
+type TransitionError struct{ From, To string }
+
+func (e *TransitionError) Error() string {
+	return fmt.Sprintf("invalid status transition from %q to %q", e.From, e.To)
 }
 
 // InsightFilter defines filtering criteria for listing insights.
@@ -540,6 +561,8 @@ func (cs Changeset) at(place ChangesetTarget) Changeset {
 
 // ChangesetFilter defines filtering criteria for listing changesets.
 type ChangesetFilter struct {
+	// IDs are the changesets the caller may see, nil for every one.
+	IDs       []string
 	EntityURN string
 	AppliedBy string
 	// SourceInsightID filters to changesets whose source_insight_ids array

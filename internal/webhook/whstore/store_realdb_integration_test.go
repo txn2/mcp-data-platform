@@ -26,9 +26,9 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 
 	hour := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
 	current := time.Now().UTC().Truncate(time.Hour)
-	require.NoError(t, st.MarkSegment(ctx, "esp", hour, time.Hour, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", hour, time.Hour, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", current, time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: hour, Length: time.Hour}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: hour, Length: time.Hour}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: current, Length: time.Hour}))
 
 	claimed, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 10)
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 	assert.Empty(t, again, "a claimed window is not claimed twice")
 
 	// A segment lands while the compaction runs.
-	require.NoError(t, st.MarkSegment(ctx, "esp", hour, time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: hour, Length: time.Hour}))
 	require.NoError(t, st.RecordLocation(ctx, h, "res-1", "s3://b/resources/global/global/res-1/"))
 	require.NoError(t, st.RecordCompacted(ctx, h, Compaction{
 		Segments: 2, Events: 10, Duplicates: 1, Digest: "d", ResourceID: "res-1",
@@ -126,7 +126,7 @@ func TestWebhookWindowsRealDB(t *testing.T) {
 
 	// A segment landing in an expired window makes it expirable again, so its
 	// raw objects are deleted rather than served by the view.
-	require.NoError(t, st.MarkSegment(ctx, "esp", hour, time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: hour, Length: time.Hour}))
 	exp, err = st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	assert.Len(t, exp, 1)
@@ -153,8 +153,8 @@ func TestWebhookWindowLengthRealDB(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Minute, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(time.Minute), time.Minute, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Minute}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start.Add(time.Minute), Length: time.Minute}))
 
 	got, err := st.ClaimOwed(ctx, start.Add(59*time.Second), time.Minute, 10)
 	require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestWebhookWindowLengthRealDB(t *testing.T) {
 
 	// The setting is raised to an hour and a segment lands in the window that
 	// started at 10:01: it becomes an hour long and is held until 11:01.
-	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(time.Minute), time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start.Add(time.Minute), Length: time.Hour}))
 	got, err = st.ClaimOwed(ctx, start.Add(30*time.Minute), time.Minute, 10)
 	require.NoError(t, err)
 	assert.Empty(t, got, "a lengthened window is not compacted while its new length runs")
@@ -177,8 +177,8 @@ func TestWebhookWindowLengthRealDB(t *testing.T) {
 	assert.Equal(t, time.Hour, got[0].Length)
 
 	// Lowering it never shortens a window already recorded.
-	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(2*time.Hour), time.Hour, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", start.Add(2*time.Hour), time.Minute, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start.Add(2 * time.Hour), Length: time.Hour}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start.Add(2 * time.Hour), Length: time.Minute}))
 	exp, err := st.Expirable(ctx, "esp", start.Add(2*time.Hour+30*time.Minute), 0)
 	require.NoError(t, err)
 	for _, w := range exp {
@@ -285,7 +285,7 @@ func TestWebhookOverviewRealDB(t *testing.T) {
 		{Source: "crm", Minute: now.Add(-10 * time.Minute), Outcome: "accepted", Count: 4},
 	}))
 	window := now.Truncate(time.Minute).Add(-10 * time.Minute)
-	require.NoError(t, st.MarkSegment(ctx, "esp", window, time.Minute, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: window, Length: time.Minute}))
 	claimed, err := st.ClaimOwed(ctx, now, time.Minute, 10)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
@@ -532,8 +532,8 @@ func TestRawRegistrableRealDB(t *testing.T) {
 
 	current := time.Now().UTC().Truncate(time.Hour)
 	older := current.Add(-3 * time.Hour)
-	require.NoError(t, st.MarkSegment(ctx, "esp", current, time.Hour, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", older, time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: current, Length: time.Hour}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: older, Length: time.Hour}))
 	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET last_segment_at = NOW() - INTERVAL '3 hours' WHERE window_start = $1`, older)
 	require.NoError(t, err)
 
@@ -549,7 +549,7 @@ func TestRawRegistrableRealDB(t *testing.T) {
 	assert.Empty(t, got, "a window whose segments were released holds none")
 	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET raw_deleted_at = NOW() - INTERVAL '1 minute' WHERE window_start = $1`, current)
 	require.NoError(t, err)
-	require.NoError(t, st.MarkSegment(ctx, "esp", current, time.Hour, 0))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: current, Length: time.Hour}))
 	got, err = st.RawRegistrable(ctx, "esp", since)
 	require.NoError(t, err)
 	assert.Len(t, got, 1, "a segment landing after the release brings it back")
@@ -566,9 +566,9 @@ func TestLiveWindowsRealDB(t *testing.T) {
 	a := time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
 	b := a.Add(time.Hour)
 	for _, start := range []time.Time{b, a} {
-		require.NoError(t, st.MarkSegment(ctx, "inbox", start, time.Hour, 10))
+		require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "inbox", Start: start, Length: time.Hour, Bytes: 10}))
 	}
-	require.NoError(t, st.MarkSegment(ctx, "other", a, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "other", Start: a, Length: time.Hour, Bytes: 10}))
 
 	live, err := st.Live(ctx, "inbox")
 	require.NoError(t, err)
@@ -637,7 +637,7 @@ func TestRetentionStepsRealDB(t *testing.T) {
 			_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
 			require.NoError(t, err)
 			start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
-			require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+			require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Hour, Bytes: 10}))
 			compact := func() {
 				got, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 5)
 				require.NoError(t, err)
@@ -679,7 +679,7 @@ func TestRetentionStepsRealDB(t *testing.T) {
 			// So does a segment landing in the window.
 			age()
 			require.Len(t, read(s.finish), 1)
-			require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+			require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Hour, Bytes: 10}))
 			assert.Empty(t, read(s.finish), "the new segment's events are in no file that was read")
 			require.ErrorIs(t, s.last(st, owed[0]), ErrChanged, "nor is a window chosen before it landed finished")
 			claimed, err := st.ClaimOwed(ctx, time.Now(), time.Minute, 5)
@@ -716,7 +716,7 @@ func TestExpiryTakesTheRawPartitionFirstRealDB(t *testing.T) {
 	_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
 	require.NoError(t, err)
 	start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Hour, Bytes: 10}))
 	raw := func() []Window {
 		got, err := st.ExpiryRawReleasable(ctx, "esp", time.Now())
 		require.NoError(t, err)
@@ -748,7 +748,7 @@ func TestExpiryTakesTheRawPartitionFirstRealDB(t *testing.T) {
 	age()
 	assert.Len(t, expirable(), 1)
 
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Hour, Bytes: 10}))
 	assert.Empty(t, expirable(), "a segment landing since may have put the raw partition back")
 	assert.Len(t, raw(), 1)
 	early, err := st.ExpiryRawReleasable(ctx, "esp", start)
@@ -767,7 +767,7 @@ func TestExpiryWaitsForACompactionRealDB(t *testing.T) {
 	_, err := db.ExecContext(ctx, `INSERT INTO webhook_sources (name, connection_name) VALUES ('esp', 'scratch')`)
 	require.NoError(t, err)
 	start := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: time.Hour, Bytes: 10}))
 	before, err := st.Expirable(ctx, "esp", time.Now(), 0)
 	require.NoError(t, err)
 	require.Len(t, before, 1)
@@ -817,7 +817,7 @@ func TestViewCutoverRealDB(t *testing.T) {
 	base := time.Now().UTC().Truncate(time.Hour).Add(-72 * time.Hour)
 	a, b, c := base, base.Add(time.Hour), base.Add(2*time.Hour)
 	for _, w := range []time.Time{a, b, c} {
-		require.NoError(t, st.MarkSegment(ctx, "esp", w, time.Hour, 10))
+		require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: w, Length: time.Hour, Bytes: 10}))
 	}
 	compact := func(w time.Time) {
 		t.Helper()
@@ -842,7 +842,7 @@ func TestViewCutoverRealDB(t *testing.T) {
 	assert.Equal(t, c.Add(time.Hour), got.Before, "with every window compacted, the end of the latest")
 
 	// A late segment reopens a; its raw segments are all there, so it is named.
-	require.NoError(t, st.MarkSegment(ctx, "esp", a, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: a, Length: time.Hour, Bytes: 10}))
 	got = syncCutover(t, st, "esp")
 	assert.Equal(t, []time.Time{a}, got.Raw)
 	assert.Equal(t, c.Add(time.Hour), got.Before, "the cutover never moves back")
@@ -858,7 +858,7 @@ func TestViewCutoverRealDB(t *testing.T) {
 	// Released, a window reopened by a late segment stays compacted.
 	_, err = db.ExecContext(ctx, `UPDATE webhook_windows SET raw_unregistered_at = NOW() - INTERVAL '9 days' WHERE window_start = $1`, b)
 	require.NoError(t, err)
-	require.NoError(t, st.MarkSegment(ctx, "esp", b, time.Hour, 10))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: b, Length: time.Hour, Bytes: 10}))
 	got = syncCutover(t, st, "esp")
 	assert.NotContains(t, got.Raw, b, "a window whose raw partition was released is read compacted")
 }

@@ -20,6 +20,8 @@ type Summary struct {
 	// Persona is the persona whose library the source's files are written
 	// to, "" for the administrator library.
 	Persona string `json:"-"`
+	// EveryMinutes is the length of time one of its files holds.
+	EveryMinutes int `json:"-"`
 	// EventsLastDay is the requests the source accepted in the last 24
 	// hours; LastEventAt when it last wrote events, nil before its first.
 	EventsLastDay int64      `json:"events_last_day"`
@@ -51,9 +53,9 @@ func (s Summary) Health() string {
 }
 
 // summaryQuery reads each named source's summary. It never names the auth
-// column; config is read for its input and persona alone.
+// column; config is read for its input, its persona and the time a file holds.
 const summaryQuery = `
-SELECT s.name, s.enabled, COALESCE(s.config->>'input', ''), COALESCE(s.config->>'persona', ''),
+SELECT s.name, s.enabled, COALESCE(s.config->>'input', ''), COALESCE(s.config->>'persona', ''), COALESCE((s.config->>'compact_every_minutes')::int, 0),
        COALESCE((SELECT SUM(c.count) FROM webhook_request_counts c
                   WHERE c.source = s.name AND c.minute >= $2 AND c.outcome = 'accepted'), 0)::bigint,
        (SELECT MAX(w.last_segment_at) FROM webhook_windows w
@@ -99,11 +101,14 @@ func (s *Store) readSummaries(ctx context.Context, names []string, all bool, now
 	for rows.Next() {
 		var sum Summary
 		var last sql.NullTime
-		if err := rows.Scan(&sum.Name, &sum.Enabled, &sum.Input, &sum.Persona, &sum.EventsLastDay, &last, &sum.Failing); err != nil {
+		if err := rows.Scan(&sum.Name, &sum.Enabled, &sum.Input, &sum.Persona, &sum.EveryMinutes, &sum.EventsLastDay, &last, &sum.Failing); err != nil {
 			return nil, fmt.Errorf("reading webhook source summary: %w", err)
 		}
 		if sum.Input == "" {
 			sum.Input = InputHTTP
+		}
+		if sum.EveryMinutes <= 0 {
+			sum.EveryMinutes = DefaultCompactEveryMinutes
 		}
 		if last.Valid {
 			t := last.Time

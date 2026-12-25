@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -70,7 +71,7 @@ func TestRegister_AFailedStatementKeepsItsClassification(t *testing.T) {
 	}
 }
 
-// The two tools advertise what mcp-trino's own registration advertises, unless
+// The tools advertise what mcp-trino's own registration advertises, unless
 // the deployment overrides it.
 func TestRegister_AdvertisesWhatMCPTrinoDoes(t *testing.T) {
 	list := func(register func(*mcp.Server)) map[string]*mcp.Tool {
@@ -85,9 +86,11 @@ func TestRegister_AdvertisesWhatMCPTrinoDoes(t *testing.T) {
 	tk := func() *trinotools.Toolkit {
 		return trinotools.NewToolkit(fakeTrino{err: errors.New("unused")}, trinotools.DefaultConfig())
 	}
-	own := list(func(s *mcp.Server) { tk().Register(s, trinotools.ToolQuery, trinotools.ToolExecute) })
+	own := list(func(s *mcp.Server) {
+		tk().Register(s, trinotools.ToolQuery, trinotools.ToolExecute, trinotools.ToolBrowse, trinotools.ToolDescribeTable)
+	})
 	ours := list(func(s *mcp.Server) { Register(s, tk(), Presentation{}) })
-	require.Len(t, ours, 2)
+	require.Len(t, ours, 4)
 	for name, want := range own {
 		a, err := json.Marshal(want)
 		require.NoError(t, err)
@@ -107,4 +110,40 @@ func TestRegister_AdvertisesWhatMCPTrinoDoes(t *testing.T) {
 	assert.Equal(t, "Asks.", named["trino_query"].Description)
 	assert.Equal(t, "Ours", named["trino_query"].Annotations.Title)
 	assert.Equal(t, own["trino_execute"].Title, named["trino_execute"].Title)
+}
+
+func TestACallCarriesItsConnectionsBounds(t *testing.T) {
+	p := Presentation{Bounds: func(connection string) (string, Bounds) {
+		assert.Empty(t, connection)
+		return "main", Bounds{Rows: 50, MostRows: 100, Time: time.Minute, MostTime: 10 * time.Minute}
+	}}
+	unsaid, asks := trinotools.QueryInput{}, trinotools.ExecuteInput{Limit: 5000, TimeoutSeconds: 9000}
+	p.bind(&unsaid)
+	p.bind(&asks)
+	assert.Equal(t, trinotools.QueryInput{Connection: "main", Limit: 50, TimeoutSeconds: 60}, unsaid)
+	assert.Equal(t, trinotools.ExecuteInput{Connection: "main", Limit: 100, TimeoutSeconds: 600}, asks)
+	browse, describe := trinotools.BrowseInput{}, trinotools.DescribeTableInput{}
+	p.bind(&browse)
+	p.bind(&describe)
+	assert.Equal(t, []string{"main", "main"}, []string{browse.Connection, describe.Connection})
+}
+
+func TestSameServer(t *testing.T) {
+	from := trinoclient.Config{Host: "trino.example.com", Port: 443, SSL: true, SSLVerify: true}
+	for name, tc := range map[string]struct {
+		change func(*trinoclient.Config)
+		same   bool
+	}{
+		"as it is":             {func(*trinoclient.Config) {}, true},
+		"written otherwise":    {func(c *trinoclient.Config) { c.Host = "TRINO.example.com." }, true},
+		"another letter":       {func(c *trinoclient.Config) { c.Host = "tr\u0130no.example.com" }, false},
+		"another port":         {func(c *trinoclient.Config) { c.Port = 8443 }, false},
+		"no TLS":               {func(c *trinoclient.Config) { c.SSL = false }, false},
+		"certificates ignored": {func(c *trinoclient.Config) { c.SSLVerify = false }, false},
+	} {
+		to := from
+		tc.change(&to)
+		assert.Equal(t, tc.same, SameServer(to, from), name)
+	}
+	assert.True(t, SameServer(from, trinoclient.Config{Host: "trino.example.com", Port: 443}), "more protection than before")
 }

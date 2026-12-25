@@ -63,11 +63,11 @@ func TestOutboundMetricsClassifyOnTheBody(t *testing.T) {
 
 	body := scrapeMetrics(t, m)
 	for _, want := range []string{
-		`apigateway_outbound_total{connection="gql",http_status_class="2xx",persona="unknown",status_category="ok"} 1`,
-		`apigateway_outbound_total{connection="gql",http_status_class="2xx",persona="unknown",status_category="upstream_err"} 2`,
-		`apigateway_outbound_total{connection="gql",http_status_class="5xx",persona="unknown",status_category="upstream_err"} 1`,
-		`apigateway_outbound_total{connection="gql",http_status_class="other",persona="unknown",status_category="upstream_err"} 1`,
-		`apigateway_outbound_duration_seconds_count{connection="gql",http_status_class="2xx",status_category="upstream_err"} 2`,
+		`apigateway_outbound_total{connection="gql",http_status_class="2xx",identity="unknown",method="QUERY",operation_id="dataset",persona="unknown",status_category="ok"} 1`,
+		`apigateway_outbound_total{connection="gql",http_status_class="2xx",identity="unknown",method="QUERY",operation_id="dataset",persona="unknown",status_category="upstream_err"} 2`,
+		`apigateway_outbound_total{connection="gql",http_status_class="5xx",identity="unknown",method="QUERY",operation_id="dataset",persona="unknown",status_category="upstream_err"} 1`,
+		`apigateway_outbound_total{connection="gql",http_status_class="other",identity="unknown",method="QUERY",operation_id="dataset",persona="unknown",status_category="upstream_err"} 1`,
+		`apigateway_outbound_duration_seconds_count{connection="gql",http_status_class="2xx",method="QUERY",operation_id="dataset",status_category="upstream_err"} 2`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("scrape missing %q\n--- body ---\n%s", want, body)
@@ -100,7 +100,7 @@ func TestAnAnswerThePlatformCouldNotReadIsCountedAsAFailure(t *testing.T) {
 		t.Fatalf("refusal = %q; want the budget named", msg)
 	}
 	body := scrapeMetrics(t, m)
-	want := `apigateway_outbound_total{connection="gql",http_status_class="2xx",persona="unknown",status_category="upstream_err"} 1`
+	want := `apigateway_outbound_total{connection="gql",http_status_class="2xx",identity="unknown",method="QUERY",operation_id="dataset",persona="unknown",status_category="upstream_err"} 1`
 	if !strings.Contains(body, want) {
 		t.Errorf("scrape missing %q\n--- body ---\n%s", want, body)
 	}

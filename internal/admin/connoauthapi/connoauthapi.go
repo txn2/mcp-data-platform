@@ -18,6 +18,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/connsignin"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/pkg/authevents"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/pkcestore"
@@ -30,8 +32,10 @@ import (
 // emits so both sides of the split produce one field vocabulary.
 const (
 	logKeyError = "error"
-	logKeyName  = "name"
-	logKeyKind  = "kind"
+	// paramError is where a service says why it did not sign the person in.
+	paramError = "error"
+	logKeyName = "name"
+	logKeyKind = "kind"
 )
 
 // pathKeyName is the {name} path placeholder on the per-connection routes.
@@ -95,6 +99,10 @@ type Config struct {
 	// something that works — it is the NEXT revocation that would otherwise
 	// go unannounced, because the row from the last one is still open.
 	Revocations RevocationClearer
+	// SignIns keeps each sign-in for the page it ends on; nil keeps none.
+	SignIns *connsignin.Store
+	// Outside is who the pages outside the portal are from.
+	Outside func() pageframe.Deployment
 	// PublicBaseURL is the deployment's externally reachable base URL
 	// (portal.public_base_url). An authorization-code flow's redirect_uri is
 	// built on it when set (#2466); empty builds it from the request.

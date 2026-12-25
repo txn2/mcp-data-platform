@@ -2,13 +2,13 @@ package portal
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/assetbulk"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -43,7 +43,8 @@ type bulkResult struct {
 	Requested int                 `json:"requested"`
 	Applied   []string            `json:"applied"`
 	Skipped   []assetbulk.Skipped `json:"skipped"`
-	Message   string              `json:"message"`
+	*resourcebatch.Fate
+	Message string `json:"message"`
 }
 
 // handleBulk applies one action to every asset asset_ids names.
@@ -61,6 +62,11 @@ func (t *Toolkit) handleBulk(ctx context.Context, input manageAssetInput) (*mcp.
 		out.Applied = append(out.Applied, id)
 	}
 	out.Message = fmt.Sprintf("Applied %s to %d of %d assets.", input.Action, len(out.Applied), out.Requested)
+	if input.Action == actionDelete && len(out.Applied) > 0 {
+		fate := t.fate(input.Permanent)
+		out.Fate = &fate
+		out.Message += " " + fate.Says(resourcebatch.RestoreItem, "their asset_ids")
+	}
 	if len(out.Skipped) > 0 {
 		out.Message += fmt.Sprintf(" %d skipped; each skipped asset says why.", len(out.Skipped))
 	}
@@ -92,7 +98,7 @@ func bulkTargets(input manageAssetInput) (ids []string, refusal string) {
 func (t *Toolkit) shareOneWithEach(ctx context.Context, one manageAssetInput) string {
 	item, denial := t.loadSharedItem(ctx, one)
 	if denial != nil {
-		return skipReason(denial)
+		return assetbulk.Reason(denial)
 	}
 	return t.shareWithEach(ctx, item, one).reason()
 }
@@ -115,7 +121,7 @@ func bulkArgsRefusal(input manageAssetInput) string {
 // skipped otherwise.
 func (t *Toolkit) applyOne(ctx context.Context, input manageAssetInput, id string) string {
 	asset, refused := t.loadReadableAsset(ctx, id)
-	if refused != nil {
+	if refused != nil && (!input.Permanent || !t.ownsTrashed(ctx, t.deletedItem(ctx, manageAssetInput{AssetID: id}))) {
 		return assetbulk.ReasonHidden
 	}
 	one := input
@@ -134,26 +140,7 @@ func (t *Toolkit) applyOne(ctx context.Context, input manageAssetInput, id strin
 	case err != nil:
 		return err.Error()
 	case result != nil && result.IsError:
-		return skipReason(result)
+		return assetbulk.Reason(result)
 	}
 	return ""
-}
-
-// skipReason is the sentence a refused single-asset call answered with, taken
-// out of the {"error": ...} object a refusal carries it in.
-func skipReason(result *mcp.CallToolResult) string {
-	for _, c := range result.Content {
-		text, ok := c.(*mcp.TextContent)
-		if !ok || strings.TrimSpace(text.Text) == "" {
-			continue
-		}
-		var refusal struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal([]byte(text.Text), &refusal) == nil && refusal.Error != "" {
-			return refusal.Error
-		}
-		return strings.TrimSpace(text.Text)
-	}
-	return "refused"
 }

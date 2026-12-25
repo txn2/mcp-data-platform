@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -53,6 +54,32 @@ var (
 	ErrSupersedeTransition = errors.New("this insight cannot be superseded from its status")
 )
 
+// ReadableBy reports whether who can read the insight: the rule of
+// memory.AudienceOf. One that its author forgot is given to nobody (#3341).
+func (in *Insight) ReadableBy(who memory.Reader) bool {
+	if in.Withdrawn {
+		return false
+	}
+	r := &memory.Record{
+		CreatedBy: in.CapturedBy, Dimension: memory.DimensionKnowledge, Status: mapInsightStatusToMemory(in.Status),
+		Metadata: map[string]any{metaKeyInsightStatus: in.Status},
+	}
+	if in.AppliedAt != nil {
+		r.Metadata[metaKeyAppliedAt] = in.AppliedAt.Format(time.RFC3339Nano)
+	}
+	return who.CanRead(r)
+}
+
+// AsRead refuses a decision on another version of an insight than ctx says it
+// is made on (memory.WithVersion). Without one in ctx it refuses nothing. The
+// store compares again when it writes.
+func AsRead(ctx context.Context, in *Insight) error {
+	if err := memory.CheckVersion(ctx, in.Version, in.ChangedBy, in.ChangedAt); err != nil {
+		return fmt.Errorf("insight %s: %w", in.ID, err)
+	}
+	return nil
+}
+
 // SupersedeInsight retires the insight id as superseded (#3022). An applied
 // insight leaves search and its changeset stays applied with the text it
 // wrote, which a rollback still undoes; a pending insight is superseded as it
@@ -67,6 +94,9 @@ func SupersedeInsight(ctx context.Context, store InsightStore, pages PageLookup,
 	insight, err := openInsight(ctx, store, id)
 	if err != nil {
 		return fmt.Errorf("superseding %s: %w", id, ErrInsightNotFound)
+	}
+	if err := AsRead(ctx, insight); err != nil {
+		return err
 	}
 	if err := ValidateStatusTransition(insight.Status, StatusSuperseded); err != nil {
 		return fmt.Errorf("superseding %s, which is %s: %w", id, insight.Status, ErrSupersedeTransition)
@@ -131,10 +161,8 @@ func (t *Toolkit) handleSupersede(ctx context.Context, input applyKnowledgeInput
 	if len(input.InsightIDs) == 0 {
 		return toolkit.ErrorResult("insight_ids is required for supersede action"), nil, nil
 	}
-	r := Retirement{Notes: input.ReviewNotes, SupersededBy: input.SupersededBy}
-	if pc := middleware.GetPlatformContext(ctx); pc != nil {
-		r.By = pc.UserID
-	}
+	ctx = input.basedOn(ctx)
+	r := Retirement{By: authorFromContext(ctx), Notes: input.ReviewNotes, SupersededBy: input.SupersededBy}
 	var pages PageLookup
 	if t.pageWriter != nil {
 		pages = t.pageWriter
@@ -144,6 +172,9 @@ func (t *Toolkit) handleSupersede(ctx context.Context, input applyKnowledgeInput
 		if err := SupersedeInsight(ctx, t.store, pages, id, r); err != nil {
 			failures = append(failures, err.Error())
 			continue
+		}
+		if in, err := t.store.Get(ctx, id); err == nil {
+			t.tellDecided(ctx, in, StatusSuperseded, r.By, r.Notes)
 		}
 		updated++
 	}
@@ -181,6 +212,9 @@ func Review(ctx context.Context, store InsightStore, pages PageLookup, id string
 
 // ReviewFailure is the HTTP status and message a failed Review answers with.
 func ReviewFailure(err error) (status int, msg string) {
+	if from, ok := errors.AsType[*TransitionError](err); ok {
+		return http.StatusConflict, from.Error()
+	}
 	switch {
 	case errors.Is(err, ErrInsightNotFound):
 		return http.StatusNotFound, "insight not found"

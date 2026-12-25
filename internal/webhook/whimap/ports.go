@@ -26,6 +26,11 @@ type (
 	Rejections interface {
 		RecordRejections(ctx context.Context, rejections []whstore.Rejection) error
 	}
+	// Counts adds what a poll or a re-read filed and skipped to the source's
+	// counts by time (#3490).
+	Counts interface {
+		RecordCounts(ctx context.Context, counts []whstore.Count) error
+	}
 	// Metrics counts what a poll skipped, under webhook_requests_total.
 	Metrics interface {
 		WebhookRequest(ctx context.Context, source, outcome string)

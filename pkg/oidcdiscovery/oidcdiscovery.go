@@ -34,6 +34,9 @@ type Document struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JWKSURI               string `json:"jwks_uri"`
+	// EndSessionEndpoint is the provider's own sign-out, "" for one that
+	// names none.
+	EndSessionEndpoint string `json:"end_session_endpoint"`
 }
 
 // Fetch retrieves and parses <issuer>/.well-known/openid-configuration using the

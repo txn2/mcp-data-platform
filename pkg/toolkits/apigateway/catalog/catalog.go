@@ -99,6 +99,17 @@ const (
 // ErrInvalidSpecFormat is returned for a spec_format outside the known set.
 var ErrInvalidSpecFormat = errors.New("catalog: invalid spec_format (want openapi|wsdl|graphql)")
 
+// The catalogs the platform seeds itself at every start: the one of its admin
+// API and the one of its utility operations.
+const (
+	AdminCatalogID   = "platform-admin"
+	UtilityCatalogID = "util"
+)
+
+// BuiltIn reports whether the platform seeds the catalog itself. A change to
+// one would be lost at the next start, so none is taken.
+func BuiltIn(id string) bool { return id == AdminCatalogID || id == UtilityCatalogID }
+
 // Catalog is the header row in api_catalogs. The (Name, Version)
 // pair is unique across the table; (ID) is the immutable handle
 // connections reference. ID is operator-chosen at create and never
@@ -353,4 +364,13 @@ func normalizeSpecMetadata(s string, maxRunes int) (string, error) {
 		return "", fmt.Errorf("exceeds %d characters: %w", maxRunes, ErrInvalidSpecMetadata)
 	}
 	return s, nil
+}
+
+// UsingConnection is a connection that offers the operations of an API catalog.
+type UsingConnection struct {
+	Kind string `json:"kind" example:"api"`
+	Name string `json:"name" example:"shop"`
+	// File is set when the configuration file or the platform itself declares
+	// it, so that it is not changed in the portal.
+	File bool `json:"file,omitempty"`
 }

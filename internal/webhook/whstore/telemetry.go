@@ -2,6 +2,8 @@ package whstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,8 +11,8 @@ import (
 )
 
 // ReplicaMinute is one receiver's minute (#2150): the events it accepted, the
-// events and bytes it wrote to object storage, and what its spool held at the
-// minute's last report.
+// events and bytes it wrote to object storage, the most events its spool held
+// at one time, and the most bytes at any of the minute's reports.
 type ReplicaMinute struct {
 	Replica          string    `json:"replica"`
 	Minute           time.Time `json:"at"`
@@ -200,6 +202,13 @@ func (s *Store) Telemetry(ctx context.Context, source string, since, until time.
 	if out.Replicas, err = s.replicaSeries(ctx, span); err != nil {
 		return out, err
 	}
+	peak, err := s.waitingPeak(ctx, span)
+	if err != nil {
+		return out, err
+	}
+	if !peak.At.IsZero() {
+		out.Waiting = &peak
+	}
 	if out.Ack, err = s.ackSeries(ctx, source, span); err != nil {
 		return out, err
 	}
@@ -262,6 +271,24 @@ func (s *Store) replicaSeries(ctx context.Context, sp timeSpan) ([]ReplicaMinute
 		return nil, fmt.Errorf("reading webhook receiver minutes: %w", err)
 	}
 	return out, nil
+}
+
+// waitingPeak reads the most events waiting in one minute of the span, summed
+// over the receivers: the latest such minute when there are several.
+func (s *Store) waitingPeak(ctx context.Context, sp timeSpan) (WaitingPeak, error) {
+	var p WaitingPeak
+	err := s.db.QueryRowContext(ctx,
+		`SELECT minute, SUM(spool_events)::bigint AS waiting FROM webhook_replica_minutes
+		  WHERE minute >= $1 AND ($2::timestamptz IS NULL OR minute < $2)
+		  GROUP BY minute ORDER BY waiting DESC, minute DESC LIMIT 1`, sp.from, sp.until).Scan(&p.At, &p.Events)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WaitingPeak{}, nil
+	}
+	if err != nil {
+		return WaitingPeak{}, fmt.Errorf("reading the most webhook events waiting: %w", err)
+	}
+	p.At = p.At.UTC()
+	return p, nil
 }
 
 func (s *Store) ackSeries(ctx context.Context, source string, sp timeSpan) ([]AckPoint, error) {
@@ -349,7 +376,9 @@ func (s *Store) Storage(ctx context.Context, source string) ([]SourceStorage, er
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT source, COALESCE(SUM(raw_bytes), 0), COALESCE(SUM(raw_segments), 0),
 		        COALESCE(SUM(compacted_bytes) FILTER (WHERE compacted_at IS NOT NULL), 0),
-		        COUNT(*) FILTER (WHERE compacted_at IS NOT NULL)
+		        COUNT(*) FILTER (WHERE compacted_at IS NOT NULL),
+		        COALESCE(SUM(CASE WHEN compacted_at IS NOT NULL AND generation = compacted_generation
+		                          THEN events ELSE GREATEST(events, raw_events) END), 0)
 		   FROM webhook_windows
 		  WHERE expired_at IS NULL AND ($1::text = '' OR source = $1::text)
 		  GROUP BY source ORDER BY source`, source)
@@ -360,7 +389,7 @@ func (s *Store) Storage(ctx context.Context, source string) ([]SourceStorage, er
 	out := []SourceStorage{}
 	for rows.Next() {
 		var st SourceStorage
-		if err := rows.Scan(&st.Source, &st.RawBytes, &st.RawSegments, &st.CompactedBytes, &st.CompactedWindows); err != nil {
+		if err := rows.Scan(&st.Source, &st.RawBytes, &st.RawSegments, &st.CompactedBytes, &st.CompactedWindows, &st.Events); err != nil {
 			return nil, fmt.Errorf("scanning webhook storage: %w", err)
 		}
 		out = append(out, st)
@@ -404,6 +433,10 @@ type SourceStorage struct {
 	RawSegments      int64  `json:"raw_segments"`
 	CompactedBytes   int64  `json:"compacted_bytes"`
 	CompactedWindows int64  `json:"compacted_windows"`
+	// Events is how many events those objects hold (#3494). A window not
+	// packed yet may count an event sent twice both times, and one written
+	// before the platform counted them holds none until it is packed.
+	Events int64 `json:"events"`
 }
 
 // Telemetry is the history the webhooks page charts over a span (#2150).
@@ -413,4 +446,14 @@ type Telemetry struct {
 	Ack         []AckPoint      `json:"ack"`
 	Compactions []CompactionRun `json:"compactions"`
 	Storage     []SourceStorage `json:"storage"`
+	// Waiting is the most events the receivers held at one time in the span,
+	// nil when none reported (#3490).
+	Waiting *WaitingPeak `json:"waiting"`
+}
+
+// WaitingPeak is the most events every receiver together held that were not in
+// object storage yet, and the minute, or for older days the hour, it was in.
+type WaitingPeak struct {
+	Events int64     `json:"events"`
+	At     time.Time `json:"at"`
 }

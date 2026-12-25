@@ -2,8 +2,11 @@ package catalog
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -33,7 +36,8 @@ type Example struct {
 	Connection  string `json:"connection,omitempty"`
 	OperationID string `json:"operation_id,omitempty"`
 	Method      string `json:"method,omitempty"`
-	Path        string `json:"path,omitempty"`
+	// Path is the path of the call, for an example with its values.
+	Path string `json:"path,omitempty"`
 	// Name is what the example is called: the purpose stated for the call it
 	// was promoted from.
 	Name        string `json:"name"`
@@ -41,6 +45,26 @@ type Example struct {
 	// CallRecordID leads back to the recorded call this was promoted from.
 	CallRecordID string `json:"call_record_id,omitempty"`
 	CreatedBy    string `json:"created_by,omitempty"`
+	// Sent is what the call sent, as the platform keeps it for its pages; nil
+	// for an example whose values were not published. An assistant reads the
+	// shape of the request instead.
+	Sent json.RawMessage `json:"-"`
+}
+
+// asShown is an example without the values nobody chose to publish: one that
+// keeps none has no path, and the name an earlier release made of its method
+// and its path is its operation.
+func (ex Example) asShown() Example {
+	if len(ex.Sent) > 0 {
+		return ex
+	}
+	request := strings.TrimSpace(ex.Method + " " + ex.Path)
+	name, cut := strings.CutSuffix(ex.Name, "…")
+	if ex.Path != "" && (name == request || cut && strings.HasPrefix(request, name)) {
+		ex.Name = ex.OperationID
+	}
+	ex.Path = ""
+	return ex
 }
 
 // ExampleStore saves and reads endpoint examples.
@@ -55,6 +79,9 @@ type ExampleStore interface {
 	SaveExample(ctx context.Context, ex Example) (string, error)
 	// ListExamples returns the saved examples for one endpoint, newest first.
 	ListExamples(ctx context.Context, connection, operationID string) ([]Example, error)
+	// DeleteExample removes the example a recorded call was promoted to. One
+	// that is not there, or that another call replaced since, is not an error.
+	DeleteExample(ctx context.Context, callRecordID string) error
 }
 
 // saveExampleQuery upserts on (connection, operation_id, name): promoting the
@@ -62,14 +89,15 @@ type ExampleStore interface {
 // duplicates the reader has to choose between.
 const saveExampleQuery = `
 	INSERT INTO api_endpoint_examples
-		(connection, operation_id, method, path, name, description, call_record_id, created_by)
-	VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8)
+		(connection, operation_id, method, path, name, description, call_record_id, created_by, sent)
+	VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')::uuid, $8, $9::jsonb)
 	ON CONFLICT (connection, operation_id, name) DO UPDATE
 	SET method = EXCLUDED.method,
 	    path = EXCLUDED.path,
 	    description = EXCLUDED.description,
 	    call_record_id = EXCLUDED.call_record_id,
 	    created_by = EXCLUDED.created_by,
+	    sent = EXCLUDED.sent,
 	    updated_at = NOW()
 	RETURNING id`
 
@@ -82,7 +110,7 @@ func (s *PostgresStore) SaveExample(ctx context.Context, ex Example) (string, er
 	var id string
 	err := s.db.QueryRowContext(ctx, saveExampleQuery,
 		ex.Connection, ex.OperationID, ex.Method, ex.Path, name, ex.Description,
-		ex.CallRecordID, ex.CreatedBy,
+		ex.CallRecordID, ex.CreatedBy, sql.NullString{String: string(ex.Sent), Valid: len(ex.Sent) > 0},
 	).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("saving endpoint example: %w", err)
@@ -93,7 +121,7 @@ func (s *PostgresStore) SaveExample(ctx context.Context, ex Example) (string, er
 // listExamplesQuery reads one endpoint's examples, newest first.
 const listExamplesQuery = `
 	SELECT id, connection, operation_id, method, path, name, description,
-	       COALESCE(call_record_id::text, ''), created_by
+	       COALESCE(call_record_id::text, ''), created_by, sent
 	FROM api_endpoint_examples
 	WHERE connection = $1 AND operation_id = $2
 	ORDER BY updated_at DESC
@@ -114,15 +142,23 @@ func (s *PostgresStore) ListExamples(ctx context.Context, connection, operationI
 	for rows.Next() {
 		var ex Example
 		if err := rows.Scan(&ex.ID, &ex.Connection, &ex.OperationID, &ex.Method, &ex.Path,
-			&ex.Name, &ex.Description, &ex.CallRecordID, &ex.CreatedBy); err != nil {
+			&ex.Name, &ex.Description, &ex.CallRecordID, &ex.CreatedBy, (*[]byte)(&ex.Sent)); err != nil {
 			return nil, fmt.Errorf("scanning endpoint example: %w", err)
 		}
-		examples = append(examples, ex)
+		examples = append(examples, ex.asShown())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating endpoint examples: %w", err)
 	}
 	return examples, nil
+}
+
+// DeleteExample removes the example a recorded call was promoted to.
+func (s *PostgresStore) DeleteExample(ctx context.Context, callRecordID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM api_endpoint_examples WHERE call_record_id = $1`, callRecordID); err != nil {
+		return fmt.Errorf("deleting endpoint example: %w", err)
+	}
+	return nil
 }
 
 // MemoryExampleStore is the no-database example store: a deployment that runs
@@ -170,12 +206,24 @@ func (m *MemoryExampleStore) ListExamples(_ context.Context, connection, operati
 
 	stored := m.examples[connection+"\x00"+operationID]
 	examples := make([]Example, len(stored))
-	copy(examples, stored)
+	for i, ex := range stored {
+		examples[i] = ex.asShown()
+	}
 	sort.SliceStable(examples, func(i, j int) bool { return examples[i].ID > examples[j].ID })
 	if len(examples) > maxExamplesPerEndpoint {
 		examples = examples[:maxExamplesPerEndpoint]
 	}
 	return examples, nil
+}
+
+// DeleteExample removes the example a recorded call was promoted to.
+func (m *MemoryExampleStore) DeleteExample(_ context.Context, callRecordID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for key, examples := range m.examples {
+		m.examples[key] = slices.DeleteFunc(examples, func(ex Example) bool { return ex.CallRecordID == callRecordID })
+	}
+	return nil
 }
 
 // Verify interface compliance.

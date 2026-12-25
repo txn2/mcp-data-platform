@@ -14,6 +14,10 @@ import (
 // ErrNotFound is returned for a name no source is stored under.
 var ErrNotFound = errors.New("webhook source not found")
 
+// ErrChanged is an update of a source that somebody else saved after it was
+// read.
+var ErrChanged = errors.New("the webhook source was changed after it was read")
+
 // ErrExists is returned when a source is created under a name already taken.
 var ErrExists = errors.New("a webhook source with that name already exists")
 
@@ -93,7 +97,9 @@ func (s *Store) Create(ctx context.Context, src Source) error {
 
 // Update replaces a source's settings and returns the time it stamped on the
 // row. The name, the connection and the creator are not changed: the table was
-// created on that connection under a name derived from the source's.
+// created on that connection under a name derived from the source's. src is the
+// source as it was read, with the changes: the whole record is written, so one
+// that was saved since it was read is ErrChanged and nothing is written.
 func (s *Store) Update(ctx context.Context, src Source) (time.Time, error) {
 	auth, cfg, err := s.encode(src)
 	if err != nil {
@@ -101,16 +107,85 @@ func (s *Store) Update(ctx context.Context, src Source) (time.Time, error) {
 	}
 	var updatedAt time.Time
 	err = s.db.QueryRowContext(ctx,
-		`UPDATE webhook_sources SET enabled = $2, auth = $3, config = $4, updated_at = NOW() WHERE name = $1
-		 RETURNING updated_at`,
-		src.Name, src.Enabled, auth, cfg).Scan(&updatedAt)
+		`UPDATE webhook_sources SET enabled = $2, auth = $3, config = $4, updated_at = clock_timestamp()
+		  WHERE name = $1 AND updated_at = $5 RETURNING updated_at`,
+		src.Name, src.Enabled, auth, cfg, src.UpdatedAt).Scan(&updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, ErrNotFound
+		return time.Time{}, s.unwritten(ctx, src.Name)
 	}
 	if err != nil {
 		return time.Time{}, fmt.Errorf("updating webhook source: %w", err)
 	}
 	return updatedAt, nil
+}
+
+// unwritten is why an update of a source matched no row.
+func (s *Store) unwritten(ctx context.Context, name string) error {
+	var there bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM webhook_sources WHERE name = $1)`, name).Scan(&there); err != nil {
+		return fmt.Errorf("reading a webhook source that was not written: %w", err)
+	}
+	if there {
+		return ErrChanged
+	}
+	return ErrNotFound
+}
+
+// SetEnabled turns a source on or off and writes nothing else, so a password
+// entered at the same moment is kept, and returns the time it stamped.
+func (s *Store) SetEnabled(ctx context.Context, name string, on bool) (time.Time, error) {
+	var at time.Time
+	err := s.db.QueryRowContext(ctx,
+		`UPDATE webhook_sources SET enabled = $2,
+		        updated_at = CASE WHEN enabled = $2 THEN updated_at ELSE NOW() END
+		  WHERE name = $1 RETURNING updated_at`, name, on).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("turning a webhook source on or off: %w", err)
+	}
+	return at, nil
+}
+
+// Reminded records that the person with a mailbox's password was reminded at
+// now (#3495), and reports false when they were within gap before it.
+func (s *Store) Reminded(ctx context.Context, name string, now time.Time, gap time.Duration) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE webhook_sources SET password_reminded_at = $2
+		  WHERE name = $1 AND (password_reminded_at IS NULL OR password_reminded_at <= $3)`,
+		name, now.UTC(), now.Add(-gap).UTC())
+	if err != nil {
+		return false, fmt.Errorf("recording a reminder for a mailbox's password: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("recording a reminder for a mailbox's password: %w", err)
+	}
+	return n > 0, nil
+}
+
+// NotReminded takes back a reminder that could not be sent, so the next one
+// may go out at once.
+func (s *Store) NotReminded(ctx context.Context, name string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE webhook_sources SET password_reminded_at = NULL WHERE name = $1`, name); err != nil {
+		return fmt.Errorf("taking back a reminder for a mailbox's password: %w", err)
+	}
+	return nil
+}
+
+// LastReminded is when the source's person was last reminded, the zero time
+// when never.
+func (s *Store) LastReminded(ctx context.Context, name string) (time.Time, error) {
+	var at sql.NullTime
+	err := s.db.QueryRowContext(ctx, `SELECT password_reminded_at FROM webhook_sources WHERE name = $1`, name).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("reading when a mailbox's person was reminded: %w", err)
+	}
+	return at.Time, nil
 }
 
 // Delete removes a source. Its windows, counts and rejections go with it.

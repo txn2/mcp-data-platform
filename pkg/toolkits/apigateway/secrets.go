@@ -21,8 +21,27 @@ func (t *Toolkit) SetSecrets(src secretstore.Source) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.secrets = src
+	if cs, ok := src.(connectionSecrets); ok {
+		t.bindKeySecrets(cs.ConnectionValue)
+	}
+}
+
+// SetConnectionSecrets wires the stored-secret read alone that a connection
+// whose Google service account key is a stored secret mints its tokens through,
+// for settings that are tried: no call of theirs names a secret.
+func (t *Toolkit) SetConnectionSecrets(read upstreamauth.ConnectionSecrets) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.bindKeySecrets(read)
+}
+
+// bindKeySecrets binds read to every served connection, and to those added
+// later. A source that cannot answer it leaves the authenticator to refuse
+// naming the secret (#2061). The caller holds mu.
+func (t *Toolkit) bindKeySecrets(read upstreamauth.ConnectionSecrets) {
+	t.keySecrets = read
 	for name, c := range t.connections {
-		wireKeySecrets(c.auth, src, name)
+		upstreamauth.BindKeySecrets(c.auth, read, name)
 	}
 }
 
@@ -52,16 +71,6 @@ func callMeta(req *mcp.CallToolRequest) map[string]any {
 // names, which the store answers (secretstore.Store.ConnectionValue).
 type connectionSecrets interface {
 	ConnectionValue(ctx context.Context, name, connection string) (string, error)
-}
-
-// wireKeySecrets binds the stored-secret read a connection whose Google
-// service account key is a stored secret mints its tokens through (#2061),
-// scoped to that connection. A source that cannot answer it leaves the
-// authenticator to refuse naming the secret.
-func wireKeySecrets(auth upstreamauth.Authenticator, src secretstore.Source, connection string) {
-	if cs, ok := src.(connectionSecrets); ok {
-		upstreamauth.BindKeySecrets(auth, cs.ConnectionValue, connection)
-	}
 }
 
 // cfgKeyFillSecrets turns off the fill of a call's placeholders on one

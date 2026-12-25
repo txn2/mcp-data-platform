@@ -202,6 +202,10 @@ var applyKnowledgeSchema = withPageEdits(json.RawMessage(`{
       "type": "string",
       "description": "Notes for approve, reject and supersede actions"
     },
+    "version": {
+      "type": "string",
+      "description": "For approve, reject and supersede of one insight: the version you read, as bulk_review returns it on the insight. When the insight was changed or decided since, nothing is written and errors says who changed it: read it again, then decide. Optional; without it nothing is compared."
+    },
     "superseded_by": {
       "type": "string",
       "description": "For supersede: what replaced the insights, as a reference to another insight (mcp:insight:<id>) or a knowledge page (mcp:knowledge_page:<id>). It must exist. Optional."

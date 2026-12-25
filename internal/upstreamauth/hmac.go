@@ -244,6 +244,12 @@ func newDeliveryID() (string, error) {
 func (a hmacAuth) Apply(req *http.Request) error {
 	h := a.cfg.HMAC
 	scheme := h.scheme()
+	// A stored secret is read at each signature, as every other method does,
+	// so a value replaced since signs the next request (#3471).
+	secret, err := a.cfg.fill(req.Context(), a.secret)
+	if err != nil {
+		return err
+	}
 	body, empty, err := hmacsig.RequestBody(req)
 	if err != nil {
 		return a.cfg.errf("hmac: reading the request body to sign: %w", err)
@@ -259,7 +265,7 @@ func (a hmacAuth) Apply(req *http.Request) error {
 	if err != nil {
 		return err
 	}
-	signature, err := scheme.HeaderFrom(a.secret, id, ts, body)
+	signature, err := scheme.HeaderFrom(secret, id, ts, body)
 	if err != nil {
 		return a.cfg.errf("hmac: signing the request body: %w", err)
 	}

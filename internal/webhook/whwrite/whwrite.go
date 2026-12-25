@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whlayout"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 )
 
 // segmentContentType is what a raw segment is stored as, the HTTP receiver's.
@@ -32,7 +33,7 @@ type (
 	}
 	// Recorder records a window a segment was written to.
 	Recorder interface {
-		MarkSegment(ctx context.Context, source string, start time.Time, length time.Duration, bytes int64) error
+		MarkSegment(ctx context.Context, m whstore.SegmentMark) error
 	}
 	// RawWindows registers a window's raw partition so its events are
 	// queryable before compaction.
@@ -114,14 +115,16 @@ func (w *Writer) window(ctx context.Context, src whsource.Source, start time.Tim
 	if err != nil {
 		return fmt.Errorf("encoding the segment: %w", err)
 	}
-	if err := w.cfg.Recorder.MarkSegment(ctx, src.Name, start, length, 0); err != nil {
+	mark := whstore.SegmentMark{Source: src.Name, Start: start, Length: length}
+	if err := w.cfg.Recorder.MarkSegment(ctx, mark); err != nil {
 		return fmt.Errorf("recording segment: %w", err)
 	}
 	key := whlayout.SegmentKey(src.Name, start, w.cfg.Writer, w.seq.Add(1))
 	if err := w.cfg.Objects.PutObject(ctx, w.cfg.Bucket, key, data, segmentContentType); err != nil {
 		return fmt.Errorf("writing segment: %w", err)
 	}
-	if err := w.cfg.Recorder.MarkSegment(ctx, src.Name, start, length, int64(len(data))); err != nil {
+	mark.Bytes, mark.Events = int64(len(data)), int64(len(events))
+	if err := w.cfg.Recorder.MarkSegment(ctx, mark); err != nil {
 		return fmt.Errorf("recording segment: %w", err)
 	}
 	w.mu.Lock()

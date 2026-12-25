@@ -85,6 +85,10 @@ type (
 	Writer interface {
 		Write(ctx context.Context, src whsource.Source, events []whevent.Event) error
 	}
+	// Counts adds to the sources' counts by time (#3490).
+	Counts interface {
+		RecordCounts(ctx context.Context, counts []whstore.Count) error
+	}
 	// Rejections records what a listener refused.
 	Rejections interface {
 		RecordRejections(ctx context.Context, rejections []whstore.Rejection) error
@@ -109,11 +113,14 @@ type Config struct {
 	Database   func() Database
 	Writer     Writer
 	Rejections Rejections
-	States     StateStore
-	Lock       Lock
-	Replica    string
-	Logger     *slog.Logger
-	Now        func() time.Time
+	// Counts adds what was filed and refused to the source's counts by time;
+	// nil counts nothing.
+	Counts  Counts
+	States  StateStore
+	Lock    Lock
+	Replica string
+	Logger  *slog.Logger
+	Now     func() time.Time
 	// Tick overrides Tick; zero is Tick.
 	Tick time.Duration
 }

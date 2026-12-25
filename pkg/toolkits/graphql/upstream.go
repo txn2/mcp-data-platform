@@ -34,7 +34,7 @@ func NewAuthenticator(c Config) (Authenticator, error) {
 // is the single place the two are related, so a field added to either
 // side has exactly one place to be joined up.
 func (c Config) upstream() upstreamauth.Config {
-	return upstreamauth.Config{
+	up := upstreamauth.Config{
 		Kind:                Kind,
 		ErrPrefix:           upstreamErrPrefix,
 		ConnectionName:      c.ConnectionName,
@@ -62,6 +62,8 @@ func (c Config) upstream() upstreamauth.Config {
 		TracePropagation:    c.TracePropagation,
 		PathSecret:          c.PathSecret,
 	}
+	up.Hosts.BaseURL = c.EndpointURL
+	return up
 }
 
 // configFromUpstream is the inverse of Config.upstream: it seeds a

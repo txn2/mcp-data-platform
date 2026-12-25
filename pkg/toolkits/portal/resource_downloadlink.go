@@ -86,7 +86,7 @@ func (t *Toolkit) readableResource(ctx context.Context, input manageResourceInpu
 		}
 		return res, ""
 	}
-	if err := requireAddress(input); err != nil {
+	if err := resourcebatch.RequireAddress(input.Path, input.Filename); err != nil {
 		return nil, err.Error()
 	}
 	res, uri, err := t.resourceWriter.Locate(ctx, addressOf(input), claims)

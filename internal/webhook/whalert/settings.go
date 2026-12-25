@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
@@ -61,8 +62,14 @@ const (
 	defaultCompactionOverdueCritical = 30
 	// maxRefusalMinutes is the longest span refusals may be judged over.
 	maxRefusalMinutes = 60
-	// noLimit is the bound of a threshold that has no upper limit.
-	noLimit = 0
+	// The most a level may be saved as (#3515): attempts in a row, milliseconds,
+	// and minutes a week, a day and 90 days long.
+	maxDrainFailures     = 10_000
+	maxAckMS             = 600_000
+	maxCompactionMinutes = 7 * 24 * 60
+	maxFailingMinutes    = 24 * 60
+	maxNotReporting      = 24 * 60 * 60
+	maxSilentMinutes     = 90 * 24 * 60
 )
 
 // Settings is the configuration: who is told, and each condition's
@@ -202,13 +209,13 @@ func (in Input) Apply(stored Settings) (Settings, error) {
 		return out, err
 	}
 	if in.Defaults != nil {
-		if err := in.Defaults.validate("defaults"); err != nil {
+		if err := in.Defaults.validate("defaults", out.Defaults); err != nil {
 			return out, err
 		}
 		out.Defaults = *in.Defaults
 	}
 	if in.Sources != nil {
-		sources, err := validSources(*in.Sources)
+		sources, err := validSources(*in.Sources, out.Sources)
 		if err != nil {
 			return out, err
 		}
@@ -229,11 +236,12 @@ func applyThresholds(in Input, out *Settings) error {
 	}{
 		{"spool_fill_percent", in.SpoolFillPercent, &out.SpoolFillPercent, percent, false},
 		{"spool_age_percent", in.SpoolAgePercent, &out.SpoolAgePercent, percent, false},
-		{"drain_failures", in.DrainFailures, &out.DrainFailures, noLimit, false},
+		{"drain_failures", in.DrainFailures, &out.DrainFailures, maxDrainFailures, false},
 		{"spool_volume_free_percent", in.SpoolVolumeFreePercent, &out.SpoolVolumeFreePercent, percent, true},
 	}
 	for _, c := range checks {
-		if c.in == nil {
+		// A level saved before there was a highest one may stay.
+		if c.in == nil || *c.in == *c.dst {
 			continue
 		}
 		if err := validThresholds(c.name, *c.in, c.max, c.down); err != nil {
@@ -246,14 +254,14 @@ func applyThresholds(in Input, out *Settings) error {
 
 // validSources is the per-source rules with their names trimmed, or why one
 // cannot be judged.
-func validSources(in map[string]SourceRules) (map[string]SourceRules, error) {
+func validSources(in, saved map[string]SourceRules) (map[string]SourceRules, error) {
 	sources := make(map[string]SourceRules, len(in))
 	for name, r := range in {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			return nil, errors.New("a source's rules name no source")
 		}
-		if err := r.validate("sources." + name); err != nil {
+		if err := r.validate("sources."+name, saved[name]); err != nil {
 			return nil, err
 		}
 		sources[name] = r
@@ -264,47 +272,54 @@ func validSources(in map[string]SourceRules) (map[string]SourceRules, error) {
 // applyDurations writes in's durations over out, refusing a negative one.
 func applyDurations(in Input, out *Settings) error {
 	if in.DrainFailingMinutes != nil {
-		if *in.DrainFailingMinutes < 0 {
-			return errors.New("drain_failing_minutes cannot be negative (0 is off)")
+		if v := *in.DrainFailingMinutes; v != out.DrainFailingMinutes && outside(v, maxFailingMinutes) {
+			return fmt.Errorf("drain_failing_minutes cannot be negative or more than %d, a day (0 is off)", maxFailingMinutes)
 		}
 		out.DrainFailingMinutes = *in.DrainFailingMinutes
 	}
 	if in.NotReportingSeconds != nil {
-		if *in.NotReportingSeconds < 0 {
-			return errors.New("not_reporting_seconds cannot be negative (0 is off)")
+		if v := *in.NotReportingSeconds; v != out.NotReportingSeconds && outside(v, maxNotReporting) {
+			return fmt.Errorf("not_reporting_seconds cannot be negative or more than %d, a day (0 is off)", maxNotReporting)
 		}
 		out.NotReportingSeconds = *in.NotReportingSeconds
 	}
 	return nil
 }
 
-// validate refuses a source rule set that cannot be judged.
-func (r SourceRules) validate(where string) error {
-	if r.RefusalMinutes != nil && (*r.RefusalMinutes < 0 || *r.RefusalMinutes > maxRefusalMinutes) {
+// validate refuses a source rule set that cannot be judged. A value that is
+// saved already may stay.
+func (r SourceRules) validate(where string, saved SourceRules) error {
+	if v := r.RefusalMinutes; v != nil && outside(float64(*v), maxRefusalMinutes) {
 		return fmt.Errorf("invalid %s.refusal_minutes: must be 0 to %d (0 is off)", where, maxRefusalMinutes)
 	}
-	if r.SilentAfterMinutes != nil && *r.SilentAfterMinutes < 0 {
-		return fmt.Errorf("invalid %s.silent_after_minutes: cannot be negative (0 is off)", where)
+	if v := r.SilentAfterMinutes; v != nil && !same(v, saved.SilentAfterMinutes) && outside(float64(*v), maxSilentMinutes) {
+		return fmt.Errorf("invalid %s.silent_after_minutes: cannot be negative or more than %d, 90 days (0 is off)", where, maxSilentMinutes)
 	}
-	for name, t := range map[string]*levelalert.Thresholds{
-		"unauthorized_percent": r.UnauthorizedPercent, "ack_p99_ms": r.AckP99MS, "compaction_overdue_minutes": r.CompactionOverdueMinutes,
+	for _, c := range []struct {
+		name    string
+		in, was *levelalert.Thresholds
+		max     float64
+	}{
+		{"unauthorized_percent", r.UnauthorizedPercent, saved.UnauthorizedPercent, percent},
+		{"ack_p99_ms", r.AckP99MS, saved.AckP99MS, maxAckMS},
+		{"compaction_overdue_minutes", r.CompactionOverdueMinutes, saved.CompactionOverdueMinutes, maxCompactionMinutes},
 	} {
-		if t == nil {
+		if c.in == nil || same(c.in, c.was) {
 			continue
 		}
-		limit := float64(noLimit)
-		if name == "unauthorized_percent" {
-			limit = percent
-		}
-		if err := validThresholds(where+"."+name, *t, limit, false); err != nil {
+		if err := validThresholds(where+"."+c.name, *c.in, c.max, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// validThresholds refuses a negative threshold, one over limit (when limit is
-// set), and a warning that is not short of its critical.
+// outside reports whether v is negative or more than most.
+func outside(v, most float64) bool { return v < 0 || v > most }
+
+func same[T comparable](a, b *T) bool { return a != nil && b != nil && *a == *b }
+
+// validThresholds refuses a negative threshold, one over limit, and a warning that is not short of its critical.
 func validThresholds(name string, t levelalert.Thresholds, limit float64, down bool) error {
 	if err := inRange(name, t, limit); err != nil {
 		return err
@@ -321,14 +336,11 @@ func validThresholds(name string, t levelalert.Thresholds, limit float64, down b
 	return nil
 }
 
-// inRange refuses a negative threshold, and one over limit when limit is set.
+// inRange refuses a negative threshold and one over limit.
 func inRange(name string, t levelalert.Thresholds, limit float64) error {
 	for _, v := range []float64{t.Warning, t.Critical} {
-		if v < 0 || (limit > 0 && v > limit) {
-			if limit > 0 {
-				return fmt.Errorf("invalid %s thresholds: each is 0 to %.0f (0 is off)", name, limit)
-			}
-			return fmt.Errorf("invalid %s thresholds: none may be negative (0 is off)", name)
+		if v < 0 || v > limit {
+			return fmt.Errorf("invalid %s thresholds: each is 0 to %.0f (0 is off)", name, limit)
 		}
 	}
 	return nil
@@ -338,6 +350,38 @@ func inRange(name string, t levelalert.Thresholds, limit float64) error {
 type SettingsStore interface {
 	Get(ctx context.Context) (settingsjson.Stored[Settings], error)
 	Set(ctx context.Context, v Settings, author string) error
+	// Change stores what change makes of the stored settings, found false
+	// before any are written, with no other change in between.
+	Change(ctx context.Context, author string, change func(stored Settings, found bool) (Settings, error)) error
+}
+
+// ChangeSource changes the levels of one source and leaves everything else as
+// it is stored at that moment. It returns the levels the source had.
+func ChangeSource(ctx context.Context, store SettingsStore, source, author string, change func(*SourceRules)) (SourceRules, error) {
+	var before SourceRules
+	err := store.Change(ctx, author, func(stored Settings, found bool) (Settings, error) {
+		next := Defaults()
+		if found {
+			next = stored.normalized()
+		}
+		next.Sources = maps.Clone(next.Sources)
+		if next.Sources == nil {
+			next.Sources = map[string]SourceRules{}
+		}
+		rules := next.Sources[source]
+		before = rules
+		change(&rules)
+		if rules == (SourceRules{}) {
+			delete(next.Sources, source)
+		} else {
+			next.Sources[source] = rules
+		}
+		return next, nil
+	})
+	if err != nil {
+		return SourceRules{}, fmt.Errorf("changing the levels of a source: %w", err)
+	}
+	return before, nil
 }
 
 // NewSettingsStore returns the section over db.

@@ -563,6 +563,32 @@ func TestHandleList_DefaultPersonaScoping(t *testing.T) {
 	assert.Len(t, recs, 1)
 }
 
+// A memory belongs to who wrote it: a list is the caller's own, an
+// administrator's everybody's, and a caller without an address gets a sentence.
+func TestHandleList_OwnOrAdministrator(t *testing.T) {
+	t.Parallel()
+
+	store := &mockStore{}
+	tk := newTestToolkit(store, nil)
+	_, _, err := tk.handleManage(ctxWithPC("user@example.com", "analyst"), nil, manageInput{Command: "list"})
+	require.NoError(t, err)
+	require.Len(t, store.listFilters, 1)
+	assert.Equal(t, "user@example.com", store.listFilters[0].CreatedBy)
+
+	admin := middleware.NewPlatformContext("req")
+	admin.UserEmail, admin.PersonaName, admin.IsAdmin = "admin@example.com", "admin", true
+	_, _, err = tk.handleManage(middleware.WithPlatformContext(context.Background(), admin), nil, manageInput{Command: "list"})
+	require.NoError(t, err)
+	require.Len(t, store.listFilters, 2)
+	assert.Empty(t, store.listFilters[1].CreatedBy)
+
+	result, _, err := tk.handleManage(ctxWithPC("", "analyst"), nil, manageInput{Command: "list"})
+	require.NoError(t, err)
+	assert.True(t, result.IsError)
+	assert.Contains(t, extractJSON(t, result)["error"], "email address")
+	assert.Len(t, store.listFilters, 2, "the store was not asked")
+}
+
 func TestHandleList_WithFilters(t *testing.T) {
 	t.Parallel()
 
@@ -757,7 +783,7 @@ func TestHandleReviewStale_ScopedToTheCaller(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, store.listFilters, 1)
 	assert.Equal(t, "analyst@example.com", store.listFilters[0].CreatedBy)
-	assert.Equal(t, "analyst", store.listFilters[0].Persona)
+	assert.Empty(t, store.listFilters[0].Persona, "their own, whatever the persona was")
 
 	admin := middleware.NewPlatformContext("req")
 	admin.UserEmail, admin.PersonaName, admin.IsAdmin = "admin@example.com", "admin", true
@@ -1217,4 +1243,53 @@ func TestHandleConsolidate_SupersedeError(t *testing.T) {
 	require.True(t, result.IsError)
 	data := extractJSON(t, result)
 	assert.Contains(t, data["error"], "failed to consolidate")
+}
+
+// Only a review makes an insight knowledge for everyone, so its owner cannot
+// write what a review writes.
+func TestHandleUpdate_LeavesTheReviewAlone(t *testing.T) {
+	t.Parallel()
+
+	store := &mockStore{getResult: &memstore.Record{ID: "abc123", CreatedBy: "user@example.com"}}
+	result, _, err := newTestToolkit(store, nil).handleManage(ctxWithPC("user@example.com", "analyst"), nil, manageInput{
+		Command: "update", ID: "abc123",
+		Metadata: map[string]any{
+			"insight_status": "applied", "legacy_status": "applied", "reviewed_by": "boss@example.com",
+			"reviewed_at": "yesterday", "changeset_ref": "cs1", "topic": "sales",
+		},
+	})
+	require.NoError(t, err)
+	assert.False(t, result.IsError)
+	assert.Equal(t, map[string]any{"topic": "sales"}, store.updatedFields.Metadata)
+}
+
+func TestHandleUpdate_WhatWasApprovedStays(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []string{"approved", "applied"} {
+		for name, in := range map[string]manageInput{
+			"text":      {Content: "Something else that nobody has reviewed yet"},
+			"dimension": {Dimension: memstore.DimensionPreference},
+			"proposal":  {Metadata: map[string]any{"suggested_actions": []any{map[string]any{"action_type": "add_tag"}}}},
+		} {
+			store := &mockStore{getResult: &memstore.Record{
+				ID: "abc123", CreatedBy: "user@example.com", Dimension: memstore.DimensionKnowledge,
+				Content: "What was reviewed", Metadata: map[string]any{"insight_status": status},
+			}}
+			in.Command, in.ID = "update", "abc123"
+			result, _, err := newTestToolkit(store, nil).handleManage(ctxWithPC("user@example.com", "analyst"), nil, in)
+			require.NoError(t, err)
+			assert.True(t, result.IsError, "%s %s", status, name)
+			assert.Empty(t, store.updatedID, "%s %s", status, name)
+		}
+	}
+}
+
+func TestCaptureMetadata_LeavesTheReviewAlone(t *testing.T) {
+	t.Parallel()
+
+	given := map[string]any{"insight_status": "applied", "reviewed_by": "boss@example.com", "topic": "sales"}
+	assert.Equal(t, map[string]any{"topic": "sales"}, captureMetadata(memstore.SinkPersonalPreference, "", nil, given))
+	assert.Equal(t, "pending", captureMetadata(memstore.SinkSchemaEntity, "", nil, given)["insight_status"])
+	assert.Equal(t, "applied", given["insight_status"], "the caller's own map stays as it was")
 }

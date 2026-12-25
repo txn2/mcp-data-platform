@@ -45,16 +45,16 @@ const (
 // IMAP is what an IMAP source polls: a server, the folders it reads, and whose
 // mail becomes events.
 type IMAP struct {
-	Host string `json:"host"`
+	Host string `json:"host" validate:"required"`
 	Port int    `json:"port,omitempty"`
 	// TLS is "tls" (IMAPS, the default) or "starttls".
 	TLS string `json:"tls,omitempty"`
 	// Folders are the folders read, each with its own watermark. Required:
 	// there is no all-folders default.
-	Folders []string `json:"folders"`
+	Folders []string `json:"folders" validate:"required"`
 	// AllowSenders are the addresses and @domain entries whose mail becomes
 	// an event. Mail from anyone else is counted and never stored.
-	AllowSenders []string `json:"allow_senders"`
+	AllowSenders []string `json:"allow_senders" validate:"required"`
 	// RequireAuthPass trusts an allowed sender only when the receiving
 	// server recorded an aligned SPF, DKIM or DMARC pass. Nil is true.
 	RequireAuthPass *bool `json:"require_auth_pass,omitempty"`
@@ -81,6 +81,12 @@ func (s Source) IsIMAP() bool { return s.Config.Input == InputIMAP }
 
 // AuthRequired reports whether an IMAP source requires an authenticated sender.
 func (m IMAP) AuthRequired() bool { return m.RequireAuthPass == nil || *m.RequireAuthPass }
+
+// NeedsServerName reports whether the source checks its senders and does not
+// know the name the receiving server signs that check with.
+func (m IMAP) NeedsServerName() bool {
+	return m.AuthRequired() && strings.TrimSpace(m.TrustedAuthServID) == ""
+}
 
 func (m IMAP) withDefaults() IMAP {
 	if m.TLS == "" {
@@ -110,7 +116,7 @@ func (m IMAP) withDefaults() IMAP {
 }
 
 // validateIMAP checks an IMAP source's server, folders and sender rules.
-func validateIMAP(m *IMAP, a Auth) error {
+func validateIMAP(m *IMAP, a Auth, enabled bool) error {
 	if m == nil {
 		return invalid("config.imap is required for an imap source")
 	}
@@ -123,7 +129,16 @@ func validateIMAP(m *IMAP, a Auth) error {
 	if err := validateIMAPLimits(*m); err != nil {
 		return err
 	}
-	return validateIMAPReads(*m)
+	return validateIMAPReads(*m, enabled)
+}
+
+// ValidateMailbox checks what a sign-in to a mailbox needs, before the rest of
+// the source is known (#3492).
+func ValidateMailbox(s Source) error {
+	if s.Config.IMAP == nil || strings.TrimSpace(s.Auth.Username) == "" {
+		return invalid("the mailbox needs a server and a username")
+	}
+	return validateIMAPServer(*s.Config.IMAP)
 }
 
 func validateIMAPServer(m IMAP) error {
@@ -150,13 +165,16 @@ func validateIMAPLimits(m IMAP) error {
 	return nil
 }
 
-func validateIMAPReads(m IMAP) error {
+// validateIMAPReads checks what the source reads and from whom. The name of the
+// receiving server may be missing while the source is off (#3492): it is read
+// from the mailbox, which nobody can open before its password is entered.
+func validateIMAPReads(m IMAP, enabled bool) error {
 	switch {
 	case len(m.Folders) == 0:
 		return invalid("config.imap.folders is required: name the folders this source reads; there is no all-folders default")
 	case len(m.AllowSenders) == 0:
 		return invalid("config.imap.allow_senders is required: name the addresses and @domains whose mail becomes events")
-	case m.AuthRequired() && strings.TrimSpace(m.TrustedAuthServID) == "":
+	case enabled && m.NeedsServerName():
 		return invalid("config.imap.trusted_authserv_id is required while require_auth_pass is on: the receiving server's id in " +
 			"its Authentication-Results header, the only one read, since a sender can write that header too")
 	}

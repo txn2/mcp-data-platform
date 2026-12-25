@@ -95,6 +95,7 @@ func TestFromHTTP(t *testing.T) {
 		{http.StatusGatewayTimeout, nil, Unreachable},
 		{0, errors.New("dial tcp: connection refused"), Unreachable},
 		{0, fmt.Errorf("round trip: %w", context.Canceled), ""},
+		{0, fmt.Errorf("round trip: %w", &NotSentError{Err: errors.New("nobody is signed in")}), ""},
 		{0, nil, ""},
 	} {
 		if got := FromHTTP(tc.status, tc.err); got != tc.want {

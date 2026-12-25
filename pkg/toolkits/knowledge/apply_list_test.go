@@ -296,7 +296,7 @@ func TestApplyList_ReachIsTheSingleCalls(t *testing.T) {
 	out, refused := w.apply(t, listOf(columnTarget, refundsTarget))
 	require.Empty(t, refused)
 	id, _ := out["changeset_id"].(string)
-	w.tk.reach = func(_ context.Context, ref string) bool { return ref != testEntityURN }
+	w.tk.SetCatalogReach(func(_ context.Context, ref string) bool { return ref != testEntityURN })
 
 	_, refused = w.apply(t, listOf(columnTarget, returnsTarget))
 	assert.Contains(t, refused, unreachable(testEntityURN))

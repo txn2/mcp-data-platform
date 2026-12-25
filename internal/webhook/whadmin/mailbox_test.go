@@ -3,6 +3,7 @@ package whadmin
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,26 @@ type fakeMailbox struct {
 	started []whimap.Reread
 	running error
 	latest  *whimap.Reread
+	look    whimap.Look
+	lookErr error
+	looked  int
+	stopErr error
+	stopped []string
+	count   int
+}
+
+func (f *fakeMailbox) Look(context.Context, whsource.Source) (whimap.Look, error) {
+	f.looked++
+	return f.look, f.lookErr
+}
+
+func (f *fakeMailbox) StopReread(_ context.Context, source string) (whimap.Reread, error) {
+	f.stopped = append(f.stopped, source)
+	return whimap.Reread{Source: source, State: whimap.RereadStopped}, f.stopErr
+}
+
+func (f *fakeMailbox) CountSince(context.Context, whsource.Source, string, time.Time) (int, error) {
+	return f.count, f.lookErr
 }
 
 func (f *fakeMailbox) StartReread(_ context.Context, r whimap.Reread) (whimap.Reread, error) {
@@ -90,18 +111,20 @@ func TestUpdate_ChecksTheMailbox(t *testing.T) {
 	cfg := imapInput().Config
 	cfg.IMAP.Host = "other.example.com"
 	mb.refuse = errBoom
-	_, err = r.svc.Update(ctx, "inbox", Update{Auth: whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform"}, Config: cfg})
+	_, err = r.svc.Update(ctx, "inbox", Update{Auth: whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform", Secret: "pw2"}, Config: cfg})
 	require.ErrorIs(t, err, whsource.ErrInvalid)
 	stored, _, err := r.svc.Get(ctx, "inbox")
 	require.NoError(t, err)
 	assert.Equal(t, "mail.example.com", stored.Config.IMAP.Host, "a refused update changes nothing")
 
 	mb.refuse = nil
-	src, err := r.svc.Update(ctx, "inbox", Update{Auth: whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform"}, Config: cfg})
+	src, err := r.svc.Update(ctx, "inbox", Update{Auth: whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform", Secret: "pw2"}, Config: cfg})
 	require.NoError(t, err)
 	assert.Equal(t, "other.example.com", src.Config.IMAP.Host)
-	assert.Equal(t, "pw", src.Auth.Secret, "an empty password keeps the stored one")
-	assert.Equal(t, []string{"mail.example.com", "other.example.com", "other.example.com"}, mb.checked)
+	src, err = r.svc.Update(ctx, "inbox", Update{Auth: whsource.Auth{Mode: whsource.AuthIMAP, Username: "platform"}, Config: cfg})
+	require.NoError(t, err)
+	assert.Equal(t, "pw2", src.Auth.Secret, "an empty password keeps the stored one")
+	assert.Equal(t, []string{"mail.example.com", "other.example.com", "other.example.com", "other.example.com"}, mb.checked)
 }
 
 func TestMarks(t *testing.T) {
@@ -179,4 +202,21 @@ func TestAttachmentRepair(t *testing.T) {
 	got, err = r.svc.AttachmentRepair(ctx, "inbox")
 	require.NoError(t, err)
 	assert.Same(t, want, got)
+}
+
+func TestTryPassword_IsForThePersonNamed(t *testing.T) {
+	r := newRig()
+	mb := &fakeMailbox{}
+	r.svc.deps.Mailbox = mb
+	src := imapInput()
+	src.Auth.SecretSetter = "lee@example.com"
+	_, err := r.svc.Create(ctx, src)
+	require.NoError(t, err)
+	mb.checked = nil
+	require.ErrorIs(t, r.svc.TryPassword(ctx, "inbox", "kim@example.com"), ErrNotSetter)
+	assert.Empty(t, mb.checked)
+	require.NoError(t, r.svc.TryPassword(ctx, "inbox", "lee@example.com"))
+	assert.Len(t, mb.checked, 1)
+	mb.refuse = errBoom
+	require.ErrorIs(t, r.svc.TryPassword(ctx, "inbox", "lee@example.com"), errBoom)
 }

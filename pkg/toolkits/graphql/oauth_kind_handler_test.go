@@ -28,6 +28,9 @@ func TestParseOAuthConfigMapsTheConnectionOntoTheSharedFlow(t *testing.T) {
 	if cfg.TokenURL != "https://idp.example.com/token" || cfg.ClientID != "id" {
 		t.Errorf("cfg = %+v", cfg)
 	}
+	if len(cfg.SentTo) != 1 || cfg.SentTo[0] != "https://x.example.com/graphql" {
+		t.Errorf("address the token is sent to: %v", cfg.SentTo)
+	}
 	if cfg.AuthorizationURL == "" {
 		t.Error("the authorization endpoint is what the browser flow starts at")
 	}

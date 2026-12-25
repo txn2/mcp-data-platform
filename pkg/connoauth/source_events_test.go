@@ -24,6 +24,10 @@ func (f *failingSetStore) Set(_ context.Context, _ PersistedToken) error {
 	return f.setErr
 }
 
+func (f *failingSetStore) Replace(_ context.Context, _ PersistedToken, next *PersistedToken) (bool, error) {
+	return next == nil, f.setErr
+}
+
 func TestClassifyRevokedReason(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

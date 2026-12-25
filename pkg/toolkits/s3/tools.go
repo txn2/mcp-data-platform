@@ -209,13 +209,15 @@ func (t *Toolkit) ReadClient(connection, bucket string) (s3tools.S3Client, error
 // BucketNames is every bucket a connection's credentials list, with no limit
 // of the toolkit's applied: what the boot check reads to warn of a granted
 // connection that reaches the platform's buckets or a backup (#2616). It is
-// never answered to a caller.
+// never answered to a caller but an administrator trying a connection's
+// settings, without the platform's own (#3473).
 func (t *Toolkit) BucketNames(ctx context.Context, connection string) ([]string, error) {
 	client, err := t.clientFor(connection)
 	if err != nil {
 		return nil, notServed(connection, err)
 	}
 	buckets, err := client.ListBuckets(ctx)
+	seen(ctx, connection, err)
 	if err != nil {
 		return nil, fmt.Errorf("listing the buckets of connection %q: %w", connection, err)
 	}

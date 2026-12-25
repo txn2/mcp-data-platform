@@ -87,7 +87,7 @@ func (h *handler) startAPIGatewayOAuth(w http.ResponseWriter, r *http.Request) {
 		RedirectURI:  redirectURI,
 	}); err != nil {
 		slog.Error("api-gateway oauth-start: failed to persist pkce state",
-			logKeyName, name, logKeyStartedBy, startedBy, logKeyError, err)
+			logKeyName, logsan.SanitizeForLog(name), logKeyStartedBy, logsan.SanitizeForLog(startedBy), logKeyError, logsan.SanitizeForLog(err.Error()))
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to register oauth state")
 		return
 	}
@@ -132,9 +132,9 @@ func (h *handler) apiGatewayOAuthCallback(w http.ResponseWriter, r *http.Request
 	dest := safeReturnURL(pending.ReturnURL)
 	if pending.ReturnURL != "" && dest != pending.ReturnURL {
 		slog.Warn("api-gateway oauth-callback: returnURL rewritten by safeReturnURL guard",
-			logKeyName, pending.Connection,
-			logKeyStartedBy, pending.StartedBy,
-			"requested_return_url", pending.ReturnURL,
+			logKeyName, logsan.SanitizeForLog(pending.Connection),
+			logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
+			"requested_return_url", logsan.SanitizeForLog(pending.ReturnURL),
 			"rewritten_to", dest)
 	}
 	// #nosec G710 -- safeReturnURL has already constrained dest to a
@@ -183,7 +183,7 @@ func validateAPIGatewayCallbackQuery(w http.ResponseWriter, q url.Values, pendin
 		// it under `code` would mislead any SIEM rule grepping for
 		// authorization-code reuse.
 		slog.Warn("api-gateway oauth-callback: upstream error",
-			logKeyName, pending.Connection, "idp_error", logsan.SanitizeForLog(oauthErr),
+			logKeyName, logsan.SanitizeForLog(pending.Connection), "idp_error", logsan.SanitizeForLog(oauthErr),
 			"idp_error_description", logsan.SanitizeForLog(q.Get("error_description")))
 		writeOAuthError(w, "upstream OAuth error: "+oauthErr)
 		return false
@@ -210,10 +210,15 @@ func (h *handler) completeAPIGatewayCallback(w http.ResponseWriter, r *http.Requ
 		writeOAuthError(w, "connection config invalid")
 		return false
 	}
+	place, err := (&apigatewaykit.OAuthKindHandler{}).ParseOAuthConfig(inst.Config)
+	if err != nil {
+		writeOAuthError(w, "connection config invalid")
+		return false
+	}
 	tok, err := exchangeAPIGatewayCode(r.Context(), cfg.OAuth2, code, pending)
 	if err != nil {
 		slog.Warn("api-gateway oauth-callback: token exchange failed",
-			logKeyName, pending.Connection, logKeyError, err)
+			logKeyName, logsan.SanitizeForLog(pending.Connection), logKeyError, logsan.SanitizeForLog(err.Error()))
 		writeOAuthError(w, "token exchange failed")
 		return false
 	}
@@ -230,10 +235,11 @@ func (h *handler) completeAPIGatewayCallback(w http.ResponseWriter, r *http.Requ
 		Scope:            tok.Scope,
 		AuthenticatedBy:  pending.StartedBy,
 		AuthenticatedAt:  time.Now(),
+		Place:            place.Place(),
 	}
 	if err := h.cfg.Tokens.Set(r.Context(), persisted); err != nil {
 		slog.Error("api-gateway oauth-callback: persist token failed",
-			logKeyName, pending.Connection, logKeyError, err)
+			logKeyName, logsan.SanitizeForLog(pending.Connection), logKeyError, logsan.SanitizeForLog(err.Error()))
 		writeOAuthError(w, "failed to persist token")
 		return false
 	}

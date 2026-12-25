@@ -35,12 +35,12 @@ func windowRows() *sqlmock.Rows {
 
 func TestMarkSegment(t *testing.T) {
 	st, mock := newMock(t)
-	mock.ExpectExec(`INSERT INTO webhook_windows`).WithArgs("esp", start, 300, int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, 5*time.Minute, 0))
-	mock.ExpectExec(`INSERT INTO webhook_windows`).WithArgs("esp", start, 300, int64(4096)).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, st.MarkSegment(ctx, "esp", start, 5*time.Minute, 4096), "a written segment counts its bytes")
+	mock.ExpectExec(`INSERT INTO webhook_windows`).WithArgs("esp", start, 300, int64(0), int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: 5 * time.Minute}))
+	mock.ExpectExec(`INSERT INTO webhook_windows`).WithArgs("esp", start, 300, int64(4096), int64(12)).WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: 5 * time.Minute, Bytes: 4096, Events: 12}), "a written segment counts its bytes and events")
 	mock.ExpectExec(`INSERT INTO webhook_windows`).WillReturnError(errDown)
-	assert.Error(t, st.MarkSegment(ctx, "esp", start, 5*time.Minute, 0))
+	assert.Error(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: start, Length: 5 * time.Minute}))
 }
 
 func TestClaimOwed(t *testing.T) {

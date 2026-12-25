@@ -36,6 +36,8 @@ type Spool interface {
 	Read(seg whspool.Segment) ([]whspool.Record, error)
 	Remove(seg whspool.Segment) error
 	Stats() whspool.Stats
+	// Peak is the most events it held at one time since it was last asked.
+	Peak() int64
 }
 
 // SpoolLimits are the bounds a spool was opened with, for its reported state.

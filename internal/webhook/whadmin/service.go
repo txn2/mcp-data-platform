@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
@@ -70,6 +71,9 @@ type Deps struct {
 	// secret would be stored as written. A save that writes a secret is then
 	// refused, as a form's sensitive fields are (#2362).
 	NoEncryption bool
+	// Remind writes to the person who has a mailbox's password (#3495); nil
+	// where the platform sends no messages.
+	Remind func(ctx context.Context, r Reminder) error
 }
 
 // ErrCannotEncrypt refuses a save that would store a source's secret as
@@ -210,10 +214,45 @@ func (s *Service) CreateForm(ctx context.Context, src whsource.Source) (whsource
 // SetDecryptPersonas replaces the personas a form source's sensitive fields
 // may be decrypted as.
 func (s *Service) SetDecryptPersonas(ctx context.Context, name string, personas []string) (whsource.Source, error) {
-	cur, err := s.deps.Sources.Get(ctx, name)
-	if err != nil {
-		return whsource.Source{}, err
+	return s.change(ctx, name, func(cur whsource.Source) (whsource.Source, error) {
+		return s.withDecryptPersonas(cur, personas)
+	})
+}
+
+// changeTries is how often a change is made on a source that others keep
+// saving at the same moment.
+const changeTries = 3
+
+// change reads a source, has edit say what it becomes, and saves that. The
+// whole record is written, so when somebody else saved the source in between,
+// edit is asked again with what they saved: a change is made on what is there,
+// and never puts back what somebody just replaced.
+func (s *Service) change(ctx context.Context, name string, edit func(cur whsource.Source) (whsource.Source, error)) (whsource.Source, error) {
+	for range changeTries {
+		cur, err := s.deps.Sources.Get(ctx, name)
+		if err != nil {
+			return whsource.Source{}, err
+		}
+		next, err := edit(cur)
+		if err != nil {
+			return whsource.Source{}, err
+		}
+		next.UpdatedAt, err = s.deps.Sources.Update(ctx, next)
+		if errors.Is(err, whsource.ErrChanged) {
+			continue
+		}
+		if err != nil {
+			return whsource.Source{}, err
+		}
+		s.deps.Changed()
+		return next, nil
 	}
+	return whsource.Source{}, &basedon.StaleError{}
+}
+
+// withDecryptPersonas is a form's source with other decrypt personas.
+func (s *Service) withDecryptPersonas(cur whsource.Source, personas []string) (whsource.Source, error) {
+	name := cur.Name
 	if !cur.IsForm() || cur.Config.Form == nil {
 		return whsource.Source{}, whsource.Refusal("source %s is not a form's", name)
 	}
@@ -228,12 +267,6 @@ func (s *Service) SetDecryptPersonas(ctx context.Context, name string, personas 
 	if err := whsource.Validate(next); err != nil {
 		return whsource.Source{}, err
 	}
-	updatedAt, err := s.deps.Sources.Update(ctx, next)
-	if err != nil {
-		return whsource.Source{}, err
-	}
-	next.UpdatedAt = updatedAt
-	s.deps.Changed()
 	return next, nil
 }
 
@@ -276,7 +309,7 @@ func (s *Service) createSource(ctx context.Context, src whsource.Source) (whsour
 // not validate, a name taken by a source or by a table, a persona nobody
 // belongs to, a connection that cannot hold a table.
 func (s *Service) admit(ctx context.Context, src whsource.Source) (whtable.Target, error) {
-	if err := whsource.Validate(src); err != nil {
+	if err := valid(whsource.Config{}, src); err != nil {
 		return whtable.Target{}, err
 	}
 	if _, err := s.deps.Sources.Get(ctx, src.Name); err == nil {
@@ -287,10 +320,7 @@ func (s *Service) admit(ctx context.Context, src whsource.Source) (whtable.Targe
 	if p := src.Config.Persona; p != "" && s.deps.PersonaExists != nil && !s.deps.PersonaExists(p) {
 		return whtable.Target{}, whsource.Refusal("config.persona names no persona: %s", p)
 	}
-	if err := s.checkMailbox(ctx, src); err != nil {
-		return whtable.Target{}, err
-	}
-	if err := s.checkDatabase(ctx, src); err != nil {
+	if err := s.checkInput(ctx, src); err != nil {
 		return whtable.Target{}, err
 	}
 	tg, err := s.deps.Tables.TargetFor(src.Connection)
@@ -375,20 +405,52 @@ type Update struct {
 	RotationOverlap time.Duration
 }
 
+// valid refuses settings that contradict themselves, and a limit above the
+// usual one unless the source has it already.
+func valid(was whsource.Config, src whsource.Source) error {
+	if err := whsource.Validate(src); err != nil {
+		return err
+	}
+	return whsource.WithinLimits(was, src.Config)
+}
+
+// staysNoForm refuses to make a form's source of another one. Silently keeping
+// the input would answer the request as if it had been carried out (#2178).
+func staysNoForm(cur whsource.Source, u Update) error {
+	if cur.IsForm() || (u.Config.Input != whsource.InputForm && u.Config.Form == nil) {
+		return nil
+	}
+	return whsource.Refusal("config.form is only for a form's source, which the platform makes when a form is bound; source %s's input is %s",
+		cur.Name, cur.WithDefaults().Config.Input)
+}
+
+// checkInput asks the mailbox or the database a source reads.
+func (s *Service) checkInput(ctx context.Context, src whsource.Source) error {
+	if err := s.checkMailbox(ctx, src); err != nil {
+		return err
+	}
+	return s.checkDatabase(ctx, src)
+}
+
+// Version names a source's settings as they are now: a save made from an older
+// one is refused (internal/basedon).
+func Version(src whsource.Source) string { return src.UpdatedAt.UTC().Format(time.RFC3339Nano) }
+
 // Update changes a source's settings. The name, the connection and the persona
 // stay: the table was created on that connection under a name derived from the
 // source's, and the windows already written are in that persona's library.
 // An empty secret keeps the stored one, so a form never has to carry it.
 func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.Source, error) {
-	cur, err := s.deps.Sources.Get(ctx, name)
-	if err != nil {
+	return s.change(ctx, name, func(cur whsource.Source) (whsource.Source, error) { return s.updated(ctx, cur, u) })
+}
+
+// updated is a source with the settings an administrator saved.
+func (s *Service) updated(ctx context.Context, cur whsource.Source, u Update) (whsource.Source, error) {
+	if err := basedon.Check(ctx, Version(cur), "", cur.UpdatedAt); err != nil {
 		return whsource.Source{}, err
 	}
-	if !cur.IsForm() && (u.Config.Input == whsource.InputForm || u.Config.Form != nil) {
-		// Silently keeping the input would answer a request to make a form's
-		// source as if it had been carried out (#2178).
-		return whsource.Source{}, whsource.Refusal("config.form is only for a form's source, which the platform makes when a form is bound; source %s's input is %s",
-			name, cur.WithDefaults().Config.Input)
+	if err := staysNoForm(cur, u); err != nil {
+		return whsource.Source{}, err
 	}
 	next := cur
 	if u.Enabled != nil {
@@ -411,21 +473,15 @@ func (s *Service) Update(ctx context.Context, name string, u Update) (whsource.S
 	// personas); an administrator changes the rest.
 	next.Config.Form = cur.Config.Form
 	next = next.WithDefaults()
-	if err := whsource.Validate(next); err != nil {
+	if err := keepPassword(cur.WithDefaults(), &next, u.Auth.Secret != ""); err != nil {
 		return whsource.Source{}, err
 	}
-	if err := s.checkMailbox(ctx, next); err != nil {
+	if err := valid(cur.Config, next); err != nil {
 		return whsource.Source{}, err
 	}
-	if err := s.checkDatabase(ctx, next); err != nil {
+	if err := s.checkInput(ctx, next); err != nil {
 		return whsource.Source{}, err
 	}
-	updatedAt, err := s.deps.Sources.Update(ctx, next)
-	if err != nil {
-		return whsource.Source{}, err
-	}
-	next.UpdatedAt = updatedAt
-	s.deps.Changed()
 	return next, nil
 }
 

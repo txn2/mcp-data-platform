@@ -328,9 +328,10 @@ the mailbox's password, the source names the one person who does as
 `auth.secret_setter` (an email address) and leaves `secret` out. It is saved
 disabled and is neither checked nor polled, so it makes no connection to the
 mail server; enabling it is refused, naming the person, until the password is
-set. That person sees a Mailbox password card on their Profile page and sets or
-replaces the password there (`GET /api/v1/portal/mailbox-passwords`, `PUT
-/api/v1/portal/mailbox-passwords/{name}` with `{"password": "..."}`); nobody
+set. That person enters or replaces the password on their Profile page (`GET /api/v1/portal/mailbox-passwords`, `PUT
+/api/v1/portal/mailbox-passwords/{name}` with `{"password": "...", "host": "...", "username": "..."}`, the host and the
+username being the ones the page showed: when an administrator has set another
+mailbox since, the answer is 409 and nothing is saved); nobody
 else but an administrator can set it. The password is encrypted as every source
 secret is and never read back: the source's page shows only who set it and when
 (`auth.secret_set_by`, `auth.secret_set_at`), each save writes an audit row
@@ -346,7 +347,7 @@ Password choice "A person sets it".
 | `config.imap.folders` | The folders read. Required; there is no all-folders default. Each keeps its own place. |
 | `config.imap.allow_senders` | Required. Addresses and `@domain` entries (a domain entry does not admit its subdomains) whose mail becomes an event. Mail from anyone else is counted and never stored. |
 | `config.imap.require_auth_pass` | Default `true`: an allowed sender's message is kept only when the receiving server recorded an SPF, DKIM or DMARC pass aligned with the From domain. |
-| `config.imap.trusted_authserv_id` | Required while `require_auth_pass` is on. The id the receiving server writes at the start of its `Authentication-Results` header. Only the topmost header carrying it is read, since a sender can write that header too. |
+| `config.imap.trusted_authserv_id` | Required while `require_auth_pass` is on and the source is on; a source that is off can be saved without it. The id the receiving server writes at the start of its `Authentication-Results` header. Only the topmost header carrying it is read, since a sender can write that header too. |
 | `config.imap.poll_seconds` | How often the mailbox is checked. Default 60, between 15 and 86,400. |
 | `config.imap.max_message_bytes` | Default 10 MiB. The largest message read whole, and the most text kept of one. A larger message is read [part by part](#a-message-over-the-limit): its text, then each attachment. |
 | `config.imap.max_attachment_bytes` | Default 25 MiB. A larger attachment is listed on the event with its name and size, and not saved. |
@@ -536,8 +537,8 @@ under `imap`, one entry per folder checked.
 
 A message held back is counted and never stored, and the folder's place moves
 past it, so changing the rules later does not bring it back by itself (#3096).
-An administrator re-reads a folder instead: **Re-read folder** on the source's
-page, beside **Edit**, picks one of the source's folders and the day to read
+An administrator re-reads a folder instead: **Read a folder again** in the menu
+of the source's page picks one of the source's folders and the day to read
 from, at most 365 days back, and reads that folder's messages from that day
 under the source's rules as they are now. It files the ones they allow, with
 their attachments as resources, exactly as a check would; a message that fails
@@ -559,8 +560,10 @@ once. One re-read runs per source at a time: another is answered `409`
 ("A re-read of INBOX is already running. Wait for it to finish."). A source
 that is not a mailbox, is turned off, does not read the folder, or a day
 outside the last 365 days is answered `400`. A re-read reads at most 10,000
-messages; when the folder held more, `limited` is `true` and the rest are left
-for a re-read from a later day. A replica that stops mid re-read leaves it to
+messages; when the folder held more, `limited` is `true`, and `continue_from` is
+the day to start the next one from. `GET .../reread/count?folder=&since=` counts
+the messages first, and `POST .../reread/stop` stops a re-read that waits or runs;
+what it read stays. A replica that stops mid re-read leaves it to
 be taken up again after 10 minutes without progress, and a message it filed
 before is then counted as already filed.
 
@@ -575,13 +578,13 @@ so "never re-read" is an answer of its own; any other source's detail has no
   "source": "billing-inbox", "folder": "INBOX", "since": "2026-12-01",
   "started_by": "admin@example.com", "started_at": "2026-12-15T10:42:00Z",
   "state": "finished", "updated_at": "2026-12-15T10:44:00Z",
-  "finished_at": "2026-12-15T10:44:00Z", "read": 146,
+  "finished_at": "2026-12-15T10:44:00Z", "total": 146, "read": 146,
   "counts": {"filed": 9, "already_filed": 131, "not_allowed": 4, "unauthenticated": 2, "unreadable": 0},
   "limited": false
 }
 ```
 
-`state` is `waiting`, `running`, `finished` or `failed`. A failed re-read
+`state` is `waiting`, `running`, `finished`, `failed` or `stopped`. A failed re-read
 carries `error`, one fixed sentence such as "The mailbox refused the sign-in."
 or "The source was turned off."; the messages filed before it stopped stay
 filed and are counted. `unreadable` counts messages the mail client could not
@@ -717,7 +720,12 @@ A replica that is stopped seals what it holds and drains for as long as
 `write_timeout` allows; one that is killed, or stopped while object storage
 does not answer, drains what it holds when it starts again, before it serves
 its first request. A record whose sync did not finish was never acknowledged,
-and the next start cuts it off. Past `max_bytes` or `max_age` the receiver
+and the next start cuts it off. A file damaged on the disk is cut in the same
+way, at the first record that cannot be read. What is cut is kept for seven days
+beside the file, under its name with the ending `.damaged`, and logged with the
+file, the bytes cut and the events kept: a `WARN` line for the end a stopped
+process leaves, and an `ERROR` line, `whspool: a file is damaged and events in
+it are lost`, when whole records follow the damage. Past `max_bytes` or `max_age` the receiver
 answers `503` with `Retry-After` rather than accept a request it cannot keep.
 A source deleted while its events wait in a spool has had its tables and
 objects removed with it, so its spooled file is discarded at its next drain
@@ -1031,56 +1039,32 @@ metastore still lists. An operator may add one as a backstop, set longer than
 
 ## The Webhooks page
 
-**Admin > Webhooks** is the status of every source, read in one request
-(#1979):
+**Admin > Webhooks** has four parts, each with an address of its own:
 
-- **Requests**: request volume by outcome, stacked, for all sources or one,
-  over the last hour (one bar a minute), the last 24 hours (one bar every
-  fifteen minutes), the last 7 days (one bar an hour), or a custom range of up
-  to 31 days, with the total of each outcome beneath. The status route reads a
-  custom range from `from` and `to` (RFC 3339), with or without
-  `range=custom` (#2651).
-- **Sources**: one row per source with its health, when it last received an
-  event, the requests accepted and rejected in the last hour and the last day,
-  how long accepted requests waited for their answer (Response time: the 99th
-  percentile, with the slowest beneath, over the last hour or, when the hour
-  had none, the last day), the windows owed a compaction (Pending), and the
-  windows whose last compaction failed (Failing) with the newest one's error,
-  and the raw files recorded against the open window (Raw files (current
-  window); hover for the 95th percentile per window over the last day).
-  Clicking a row opens the source's page. Above the table, a search box
-  narrows the rows as you type, matching every word against a source's name,
-  table, connection and kind; **Filter by kind** keeps inbound, form, mailbox
-  or database sources (each row's `input` in the status route); and **Filter
-  by rejected requests** keeps the sources that rejected a request in the last
-  day (#2792). The search and filters are kept in the page's address (`q`,
-  `kind`, `rejected=1`), so a filtered list can be bookmarked or shared.
-- **Spool**, where a receiver has one (#2121): one row per replica with the
-  events it acknowledged and has not yet drained (Waiting), their size, how
-  long the oldest has waited, the events drained and the drains that failed
-  since the replica started, and the newest drain error. A replica that has not
-  reported for two minutes is marked Not reporting: it stopped, and drains what
-  it holds when it starts again.
-- **History** (#2150), over the same range: **Responses by status** (the HTTP
-  status each request was answered with; No answer is a sender that went away
-  first), **Received vs written** (each receiver's events accepted against the
-  events it wrote to object storage: written below received is a burst the
-  spool is holding, above it the spool catching up), **Spool depth** (events
-  waiting and the oldest one's age), **Acknowledgement** (p50 and p99, and the
-  average time a delivery spent in each stage: buffer, mark, and put, which
-  with a spool is the sync to disk), **Compaction** (each window's lag behind
-  its end and its duration), **Window size** (the window that took the most
-  memory to compact against this replica's memory limit, warned about at half
-  of it, since the compactor holds a whole window), and **Storage by source**
-  (raw segment bytes and files not yet released, compacted bytes and windows).
-  The page says plainly what it cannot see: an answer a sender got from
-  something in front of the platform, such as a `502` or `504` from an ingress
-  while a replica restarts, never reached the platform and is not counted.
-- **Recent rejections**: the rejected requests across every source within the
-  range, the newest 50 rows of each outcome, each with its source, time,
-  outcome, reason, the events it refused (Events) and how many requests it
-  stands for. Never the body. Choosing a source in the Requests chart reads that
-  source's rejections alone. An outcome filter narrows the list.
+- **Sources** lists every source with its kind, its state, its last event, and
+  what it accepted and refused in the last 24 hours. The ones with a problem
+  come first, with the reason. The search and the filters (kind, state,
+  refused requests, project) are in the address of the page, so a list can be
+  linked. The menu of a row turns a source off or on and says what happens
+  when it is silent.
+- **Requests** shows what came in, for all sources or one, over a time you
+  choose: accepted, refused and not saved; how long the senders waited for
+  their answer; why requests were refused; and the accepted ones by source.
+  The status route reads own dates from `from` and `to` (RFC 3339), with or
+  without `range=custom` (#2651).
+- **Refused** lists what a source did not accept: the reason, the source, the
+  events that were in it and how many requests a row stands for. What was sent
+  is not kept. The filters are the reason, the source and the time.
+- **Servers** shows each receiver that stores events on a disk of its own
+  first (#2121): how many wait, for how long, and the last error. A receiver
+  that has not reported for two minutes reads **It has stopped**; it saves
+  what it holds when it starts again. Below are the events received and saved,
+  the events waiting, how soon the file of an hour was ready, the memory the
+  largest hour took, and what each source stores (#2150).
+
+The page cannot see an answer that something in front of the platform gave,
+such as a `502` or `504` of an ingress while a replica restarts: that request
+never reached the platform and is not counted.
 
 Rejections are kept per outcome, so a burst of `rate_limited` refusals never
 pushes out the `unauthorized` rows that show someone sending forged requests.
@@ -1110,10 +1094,23 @@ source receives nothing by choice, and a failing one is losing what it did
 receive, which outranks silence. A sender that stops produces no error on the
 receiving side, so Silent is how a stopped sender shows.
 
-The page reads `GET /api/v1/admin/webhooks/status?range=hour|day`, and
+`GET /api/v1/admin/webhooks/list` has every source with what is wrong and why, a page
+at a time, and `GET /api/v1/admin/webhooks/refused` the refused requests of all
+sources. `PUT .../sources/{name}/enabled` turns one off or on and leaves its settings
+as they are, and `POST .../sources/{name}/remind` asks the person who has a mailbox's
+password for it, at most once an hour. A change of a source takes its `version` in
+`If-Match`.
+
+A source is tried before it is saved with `POST /api/v1/admin/webhooks/try/request`
+(an example request), `POST .../try/mailbox` (the folders of a mailbox, and the name
+its server signs its checks with), `POST .../connections/{name}/check` and `GET
+.../databases/{name}/tables`. A stored password is only sent to the server, port and
+account it was entered for.
+
+The health of the sources is read from `GET /api/v1/admin/webhooks/status?range=hour|day`, and
 `&source=<name>` to read one source (a name no source has is `404`).
 `view=sources` (#3098) answers each source's health alone, reading no series,
-so the sources table can be drawn before the counts arrive:
+so a list of the sources can be drawn before the counts arrive:
 
 ```json
 {"sources": [{"name": "esp-events", "enabled": true, "health": "failing", "failing": 1, "last_event_at": "2026-09-29T11:59:58Z"}]}
@@ -1176,7 +1173,7 @@ around the timeouts senders give up at, #2651). `p50_ms` and `p99_ms` are
 estimated within the bucket the percentile falls in, linearly between its edges
 as Prometheus's `histogram_quantile` does, and never past `max_ms`: a value
 between two edges is an estimate, not a ceiling. `max_ms` is the slowest request,
-and the Acknowledgement chart draws it beside p50 and p99. Minutes recorded
+and the page draws the 99th percentile. Minutes recorded
 before the 1.5, 2 and 3 second edges existed count a request in the new bucket
 at the top of its old one ((1000, 2500] in (2000, 2500]), so an old minute never
 reads faster than it was.
@@ -1199,29 +1196,35 @@ is something to say, `warnings` (#2134): the read of the raw table's
 partitions the save makes took 5 seconds or more, which an uncached file
 metastore causes ([Scratch Catalog](scratch-catalog.md#the-catalog)), or
 failed (the save waits at most 15 seconds for it and reports a read still
-running then as slow). A warning never refuses the save. The portal shows them as **Saved, with
-warnings** before it opens the source.
+running then as slow). A warning never refuses the save. The portal shows them after the
+save, above what is left to do.
 
 ## The source's page
 
 A source's page shows:
 
-- the URL to give the sender, and the table readers query;
-- request counts by outcome for the last hour and the last day;
-- how long accepted requests waited for their answer over the last hour and
-  the last 24 hours (median, 99th percentile, slowest), and the slowest
-  request's time split into Buffer, Recording and Writing;
-- when the source last received an event (a sender that stops produces no
-  error on the receiving side, so this is how a quiet source shows);
-- the window length, the last compacted window, the windows owed a compaction,
-  and the last failure;
-- the oldest window held, beside the retention settings;
-- the raw files in the current window, and the 95th percentile per window over
-  the last day, with **Resync partitions**, which runs the full listing of the
-  raw table's location as a repair (see [Retention](#retention));
-- the rejected requests, the newest 50 rows of each outcome: when, the
-  outcome, why, the events refused (their ids, with the body's SHA-256 on hover
-  and a copy button), and how many requests a row stands for. Never the body.
+- **For the sender**: the address to enter at the sender and how it proves who
+  it is. A secret in the address is not shown. A mailbox, a database and a
+  form show their own settings here instead;
+- **What came in**: the requests accepted and refused, how long the sender
+  waited, and when the last event came. **When it is silent** says who is told;
+- **The events**: the table that everybody queries, how much is stored, and
+  the automations that start with an event;
+- **Files, and how long they are kept**: how often a file is made, the newest
+  one and the oldest event. **Show more** has the files not made yet, the
+  persona that finds them and the parts of the current file;
+- **Refused**: the newest requests that were refused, with the reason and the
+  ids of the events in them. What was sent is not kept.
+
+What a sender, a mail or a visitor of a form wrote is shown as text only.
+
+The menu has **Find missing events**, which reads the whole location of the raw
+table again as a repair (see [Retention](#retention)), and for a mailbox **Read
+a folder again**.
+
+A new source is tried in its form before it is saved: an example request
+against the signature, a sign-in to the mailbox, or a look at the database.
+The form says what is wrong and which setting to change.
 
 ## Deployment
 
@@ -1347,7 +1350,7 @@ events to be kept on disk is told then, not answered without it.
 ## Alerts
 
 Every condition that ends in lost or late events is alerted at a warning and a
-critical level (#2149), configured under **Admin > Settings > Alerts >
+critical level (#2149), configured under **Admin > Settings >
 Webhooks** or `GET|PUT /api/v1/admin/settings/webhook-alert`. The section's
 `recipients` names who is told: people, personas and channels
 ([Who an alert tells](notifications.md#who-an-alert-tells), #2909); a person is
@@ -1380,7 +1383,9 @@ a payload.
 | A source silent | per source, off unless set | |
 | Spool volume free space, any replica | 25% free | 10% free |
 
-The per-source rows have defaults and a source's own overrides. A zero
+The per-source rows have defaults and a source's own overrides. The time after
+which a source counts as silent is 5 minutes to 90 days, and 0 is never
+(`PUT /api/v1/admin/webhooks/sources/{name}/silence`). A zero
 threshold is off. The spool volume is also a store on the
 [Storage](storage.md) page.
 

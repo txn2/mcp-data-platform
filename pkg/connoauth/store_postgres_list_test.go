@@ -13,7 +13,7 @@ const listQuery = `
 		SELECT connection_kind, connection_name,
 		       expires_at, refresh_expires_at, scope,
 		       authenticated_by, authenticated_at, updated_at,
-		       (refresh_token IS NOT NULL) AS has_refresh
+		       (refresh_token IS NOT NULL) AS has_refresh, place
 		  FROM connection_oauth_tokens`
 
 func TestPostgresStoreListSuccess(t *testing.T) {
@@ -24,12 +24,12 @@ func TestPostgresStoreListSuccess(t *testing.T) {
 		"connection_kind", "connection_name",
 		"expires_at", "refresh_expires_at", "scope",
 		"authenticated_by", "authenticated_at", "updated_at",
-		"has_refresh",
+		"has_refresh", "place",
 	}).
 		AddRow("mcp", "alpha", now.Add(time.Hour), now.Add(24*time.Hour), "openid",
-			"u@e.com", now, now, true).
+			"u@e.com", now, now, true, "p").
 		AddRow("api", "beta", now.Add(time.Hour), nil, "",
-			"u@e.com", now, now, false)
+			"u@e.com", now, now, false, "")
 	mock.ExpectQuery(listQuery).WillReturnRows(rows)
 
 	got, err := store.List(context.Background())

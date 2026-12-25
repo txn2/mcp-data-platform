@@ -212,7 +212,7 @@ func (t *Toolkit) shareWithEach(ctx context.Context, item sharedItem, input mana
 		}
 		shared, refused := t.shareItem(ctx, item, one)
 		if refused != nil {
-			out.Skipped = append(out.Skipped, skippedRecipient{Recipient: recipient, Reason: skipReason(refused)})
+			out.Skipped = append(out.Skipped, skippedRecipient{Recipient: recipient, Reason: assetbulk.Reason(refused)})
 			continue
 		}
 		out.Shared = append(out.Shared, shared)
@@ -341,7 +341,7 @@ func (t *Toolkit) revokeOnAsset(ctx context.Context, id string, whose portal.Sha
 	}
 	item, denial := t.loadSharedItem(ctx, manageAssetInput{Action: actionRevokeShare, AssetID: id})
 	if denial != nil {
-		return done, skipReason(denial)
+		return done, assetbulk.Reason(denial)
 	}
 	return t.revokeOn(ctx, item, whose)
 }
@@ -351,7 +351,7 @@ func (t *Toolkit) revokeOnAsset(ctx context.Context, id string, whose portal.Sha
 func (t *Toolkit) revokeOn(ctx context.Context, item sharedItem, whose portal.Share) (done revokedItem, reason string) {
 	shares, refused := t.activeShares(ctx, item)
 	if refused != nil {
-		return done, skipReason(refused)
+		return done, assetbulk.Reason(refused)
 	}
 	held := assetshare.SharesOf(shares, whose)
 	if len(held) == 0 {
@@ -362,7 +362,7 @@ func (t *Toolkit) revokeOn(ctx context.Context, item sharedItem, whose portal.Sh
 	for _, s := range held {
 		var left assetshare.Removed
 		if refused := t.askRevoke(ctx, s.ID, &left); refused != nil {
-			return done, revokeStopped(done, len(held), skipReason(refused))
+			return done, revokeStopped(done, len(held), assetbulk.Reason(refused))
 		}
 		done.ShareIDs = append(done.ShareIDs, s.ID)
 		done.Unchecked = left.Unchecked

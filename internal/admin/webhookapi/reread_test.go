@@ -57,7 +57,7 @@ func TestReread_AcceptsAndAudits(t *testing.T) {
 	assert.JSONEq(t, `{
 		"source":"inbox","folder":"INBOX","since":"2026-12-01","started_by":"admin@example.com",
 		"started_at":"2026-12-15T10:42:00Z","state":"waiting","updated_at":"2026-12-15T10:42:00Z","read":0,
-		"counts":{"filed":0,"already_filed":0,"not_allowed":0,"unauthenticated":0,"unreadable":0},"limited":false
+		"counts":{"filed":0,"already_filed":0,"not_allowed":0,"unauthenticated":0,"unreadable":0},"limited":false,"total":0
 	}`, rec.Body.String())
 	assert.Equal(t, "inbox", svc.source)
 	assert.Equal(t, whadmin.RereadRequest{Folder: "INBOX", Since: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), By: "admin@example.com"}, svc.rereadReq)

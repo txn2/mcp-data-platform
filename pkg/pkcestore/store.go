@@ -72,6 +72,10 @@ type State struct {
 	// entered by an administrator, whose issuer is not known.
 	Issuer      string
 	IssRequired bool
+	// Place is the connoauth.Config.Place the sign-in was started for. The
+	// callback refuses one whose connection has another place by then, before
+	// the code is sent (#3470). Empty for a row an older replica wrote.
+	Place string
 }
 
 // Store holds in-flight PKCE state across the oauth-start →

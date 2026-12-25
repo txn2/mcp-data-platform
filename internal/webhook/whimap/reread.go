@@ -49,7 +49,9 @@ const storedSlack = 48 * time.Hour
 // RereadStore is where the re-reads are kept.
 type RereadStore interface {
 	Owed(ctx context.Context) ([]Reread, error)
-	Record(ctx context.Context, r Reread) error
+	// Record writes how r stands, and reports whether it is to stop: somebody
+	// asked for it, or a newer re-read of the source replaced it.
+	Record(ctx context.Context, r Reread) (stop bool, err error)
 }
 
 // The sentences a re-read that stopped records.
@@ -64,6 +66,9 @@ const (
 	stopNoFolder = "The source no longer reads this folder."
 	stopNotIMAP  = "The source is not a mailbox source."
 )
+
+// errStopAsked ends a re-read somebody stopped, or that another replaced (#3495).
+var errStopAsked = errors.New("the re-read was asked to stop")
 
 // rereadError is a re-read that stopped: the sentence it records and the
 // cause, which only the server log is told.
@@ -154,15 +159,19 @@ func (p *Poller) Reread(ctx context.Context, src whsource.Source, r Reread) Rere
 	ctx, cancel := context.WithTimeout(ctx, rereadTimeout)
 	defer cancel()
 	r.State, r.Error, r.FinishedAt = RereadRunning, "", nil
-	r.Read, r.Counts, r.Limited = 0, RereadCounts{}, false
-	if err := p.cfg.Rereads.Record(ctx, r); err != nil {
-		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap re-read", "source", logsan.SanitizeForLog(src.Name),
-			"error", logsan.SanitizeForLog(err.Error()))
+	r.Read, r.Total, r.Counts, r.Limited, r.ContinueFrom = 0, 0, RereadCounts{}, false, ""
+	stop, err := p.cfg.Rereads.Record(ctx, r)
+	if stop {
+		return r
+	}
+	if err != nil {
+		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap re-read", logKeySource, logsan.SanitizeForLog(src.Name),
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 	run := &rereadRun{p: p, src: src, r: &r}
 	if err := p.finish(context.WithoutCancel(ctx), &r, run.read(ctx)); err != nil {
-		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap re-read", "source", logsan.SanitizeForLog(src.Name),
-			"error", logsan.SanitizeForLog(err.Error()))
+		p.cfg.Logger.WarnContext(ctx, "webhooks: recording an imap re-read", logKeySource, logsan.SanitizeForLog(src.Name),
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 	return r
 }
@@ -173,8 +182,11 @@ func (p *Poller) Reread(ctx context.Context, src whsource.Source, r Reread) Rere
 func (p *Poller) finish(ctx context.Context, r *Reread, err error) error {
 	now := p.cfg.Now()
 	r.FinishedAt, r.State = &now, RereadFinished
+	if errors.Is(err, errStopAsked) {
+		r.State, err = RereadStopped, nil
+	}
 	attrs := []any{
-		"source", logsan.SanitizeForLog(r.Source), "folder", logsan.SanitizeForLog(r.Folder), "since", r.Since,
+		logKeySource, logsan.SanitizeForLog(r.Source), "folder", logsan.SanitizeForLog(r.Folder), "since", r.Since,
 		"read", r.Read, "filed", r.Counts.Filed, "already_filed", r.Counts.AlreadyFiled,
 		"not_allowed", r.Counts.NotAllowed, "unauthenticated", r.Counts.Unauthenticated, "unreadable", r.Counts.Unreadable,
 	}
@@ -184,11 +196,11 @@ func (p *Poller) finish(ctx context.Context, r *Reread, err error) error {
 			r.Error = stop.say
 		}
 		p.cfg.Logger.WarnContext(ctx, "webhooks: imap re-read stopped",
-			append(attrs, "reason", r.Error, "error", logsan.SanitizeForLog(err.Error()))...)
+			append(attrs, "reason", r.Error, logKeyError, logsan.SanitizeForLog(err.Error()))...)
 	} else {
-		p.cfg.Logger.InfoContext(ctx, "webhooks: imap re-read finished", attrs...)
+		p.cfg.Logger.InfoContext(ctx, "webhooks: imap re-read "+r.State, attrs...)
 	}
-	if rerr := p.cfg.Rereads.Record(ctx, *r); rerr != nil {
+	if _, rerr := p.cfg.Rereads.Record(ctx, *r); rerr != nil {
 		return fmt.Errorf("recording the re-read of %s: %w", r.Source, rerr)
 	}
 	return nil
@@ -231,8 +243,8 @@ func (run *rereadRun) read(ctx context.Context) error {
 	if err != nil {
 		return stopped(stopAnswer, run.scrub(err))
 	}
-	if len(uids) > MaxRereadMessages {
-		uids, run.r.Limited = uids[:MaxRereadMessages], true
+	if uids, err = run.within(s, uids); err != nil {
+		return stopped(stopAnswer, run.scrub(err))
 	}
 	run.fp = &folderPoll{s: s, src: run.src, folder: run.r.Folder, validity: validity, policy: policyOf(*run.src.Config.IMAP), mark: &Mark{}}
 	for start := 0; start < len(uids); start += headerBatch {
@@ -241,6 +253,29 @@ func (run *rereadRun) read(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// within is the messages of uids one re-read reads: all of them, or the
+// MaxRereadMessages that arrived first, with the day the first one left out
+// arrived as the day to go on from (#3495). It records how many it reads.
+func (run *rereadRun) within(s *imapmail.Session, uids []uint32) ([]uint32, error) {
+	if len(uids) > run.p.maxReread {
+		order, err := s.Arrivals(uids)
+		if err != nil {
+			return nil, err
+		}
+		if len(order) > run.p.maxReread {
+			run.r.Limited, run.r.ContinueFrom = true, order[run.p.maxReread].At.UTC().Format(time.DateOnly)
+			order = order[:run.p.maxReread]
+		}
+		uids = make([]uint32, 0, len(order))
+		for _, a := range order {
+			uids = append(uids, a.UID)
+		}
+		slices.Sort(uids)
+	}
+	run.r.Total = int64(len(uids))
+	return uids, nil
 }
 
 // batch reads one batch's messages, files what they allow and records the
@@ -265,8 +300,13 @@ func (run *rereadRun) batch(ctx context.Context, uids []uint32) error {
 	if err := run.flush(ctx); err != nil {
 		return err
 	}
-	if err := run.p.cfg.Rereads.Record(ctx, *run.r); err != nil {
+	run.p.count(ctx, run.src.Name, 0, int64(len(bad)))
+	stop, err := run.p.cfg.Rereads.Record(ctx, *run.r)
+	if err != nil {
 		return stopped(stopFiling, err)
+	}
+	if stop {
+		return errStopAsked
 	}
 	return nil
 }
@@ -312,6 +352,7 @@ func (run *rereadRun) flush(ctx context.Context) error {
 		return stopped(stopFiling, run.scrub(err))
 	}
 	run.r.Counts.Filed += int64(len(run.events))
+	run.p.count(ctx, run.src.Name, int64(len(run.events)), 0)
 	run.events = run.events[:0]
 	return nil
 }
@@ -404,6 +445,9 @@ const (
 	RereadFinished = "finished"
 	// RereadFailed is a re-read that stopped; Error says why.
 	RereadFailed = "failed"
+	// RereadStopped is a re-read an administrator stopped (#3495): what it
+	// filed until then stays.
+	RereadStopped = "stopped"
 )
 
 // rereadStale is how long a running re-read may go without recording its
@@ -447,11 +491,16 @@ type Reread struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	// Read is how many messages the re-read has read.
-	Read   int64        `json:"read"`
+	Read int64 `json:"read"`
+	// Total is how many messages it has to read, 0 until it has asked.
+	Total  int64        `json:"total"`
 	Counts RereadCounts `json:"counts"`
 	// Limited is set when the folder held more messages since the day than
 	// one re-read reads (MaxRereadMessages): the rest are left.
 	Limited bool `json:"limited"`
+	// ContinueFrom is the day another re-read goes on from then: messages of
+	// that day that are filed already are skipped (#3495).
+	ContinueFrom string `json:"continue_from,omitempty" example:"2026-12-09"`
 	// Error is why a failed re-read stopped, in the platform's words.
 	Error string `json:"error,omitempty"`
 }
@@ -480,14 +529,15 @@ func NewRereads(db *sql.DB) *Rereads {
 }
 
 const rereadColumns = `source, folder, to_char(since, 'YYYY-MM-DD'), started_by, started_at, state, updated_at,
-	finished_at, read, filed, already_filed, not_allowed, unauthenticated, unreadable, limited, error`
+	finished_at, read, filed, already_filed, not_allowed, unauthenticated, unreadable, limited, error, total,
+	COALESCE(to_char(continue_from, 'YYYY-MM-DD'), '')`
 
 func scanReread(row interface{ Scan(dest ...any) error }) (Reread, error) {
 	var r Reread
 	c := &r.Counts
 	err := row.Scan(&r.Source, &r.Folder, &r.Since, &r.StartedBy, &r.StartedAt, &r.State, &r.UpdatedAt,
 		&r.FinishedAt, &r.Read, &c.Filed, &c.AlreadyFiled, &c.NotAllowed, &c.Unauthenticated, &c.Unreadable,
-		&r.Limited, &r.Error)
+		&r.Limited, &r.Error, &r.Total, &r.ContinueFrom)
 	return r, err
 }
 
@@ -502,7 +552,8 @@ func (s *Rereads) Start(ctx context.Context, r Reread) (Reread, error) {
 		   folder = EXCLUDED.folder, since = EXCLUDED.since, started_by = EXCLUDED.started_by,
 		   started_at = EXCLUDED.started_at, state = 'waiting', updated_at = EXCLUDED.updated_at,
 		   finished_at = NULL, read = 0, filed = 0, already_filed = 0, not_allowed = 0,
-		   unauthenticated = 0, unreadable = 0, limited = false, error = ''
+		   unauthenticated = 0, unreadable = 0, limited = false, error = '',
+		   total = 0, continue_from = NULL, stop_asked = false
 		 WHERE webhook_imap_rereads.state NOT IN ('waiting', 'running')
 		    OR webhook_imap_rereads.updated_at < $5 - make_interval(secs => $6)
 		 RETURNING `+rereadColumns,
@@ -555,20 +606,49 @@ func (s *Rereads) Owed(ctx context.Context) ([]Reread, error) {
 	return out, nil
 }
 
-// Record writes a re-read's state, progress and counts, stamping updated_at.
-// It writes only the re-read started at r.StartedAt, so a re-read replaced by
-// a newer one never overwrites it.
-func (s *Rereads) Record(ctx context.Context, r Reread) error {
+// ErrNoReread refuses to stop a re-read that is not waiting or running.
+var ErrNoReread = errors.New("no re-read of this source is running")
+
+// Stop ends source's re-read (#3495): one still waiting, or whose replica went
+// away, is stopped now, and one running at its next batch of messages.
+func (s *Rereads) Stop(ctx context.Context, source string) (Reread, error) {
+	now := s.now().UTC()
+	row := s.db.QueryRowContext(ctx,
+		`UPDATE webhook_imap_rereads SET stop_asked = true,
+		   state = CASE WHEN state = 'waiting' OR updated_at < $3 THEN 'stopped' ELSE state END,
+		   finished_at = CASE WHEN state = 'waiting' OR updated_at < $3 THEN $2::timestamptz ELSE finished_at END
+		 WHERE source = $1 AND state IN ('waiting', 'running')
+		 RETURNING `+rereadColumns, source, now, now.Add(-rereadStale))
+	r, err := scanReread(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Reread{}, ErrNoReread
+	}
+	if err != nil {
+		return Reread{}, fmt.Errorf("stopping the re-read of %s: %w", source, err)
+	}
+	return r, nil
+}
+
+// Record writes a re-read's state, progress and counts, stamping updated_at,
+// and reports whether it is to stop. It writes only the re-read started at
+// r.StartedAt while that one is not over, so a re-read replaced by a newer one
+// or stopped meanwhile overwrites nothing.
+func (s *Rereads) Record(ctx context.Context, r Reread) (stop bool, err error) {
 	c := r.Counts
-	_, err := s.db.ExecContext(ctx,
+	err = s.db.QueryRowContext(ctx,
 		`UPDATE webhook_imap_rereads SET
 		   state = $3, updated_at = $4, finished_at = $5, read = $6, filed = $7, already_filed = $8,
-		   not_allowed = $9, unauthenticated = $10, unreadable = $11, limited = $12, error = $13
-		 WHERE source = $1 AND started_at = $2`,
+		   not_allowed = $9, unauthenticated = $10, unreadable = $11, limited = $12, error = $13,
+		   total = $14, continue_from = NULLIF($15, '')::date
+		 WHERE source = $1 AND started_at = $2 AND state IN ('waiting', 'running')
+		 RETURNING stop_asked`,
 		r.Source, r.StartedAt, r.State, s.now().UTC(), r.FinishedAt, r.Read, c.Filed, c.AlreadyFiled,
-		c.NotAllowed, c.Unauthenticated, c.Unreadable, r.Limited, r.Error)
-	if err != nil {
-		return fmt.Errorf("recording the re-read of %s: %w", r.Source, err)
+		c.NotAllowed, c.Unauthenticated, c.Unreadable, r.Limited, r.Error, r.Total, r.ContinueFrom).Scan(&stop)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
 	}
-	return nil
+	if err != nil {
+		return false, fmt.Errorf("recording the re-read of %s: %w", r.Source, err)
+	}
+	return stop, nil
 }

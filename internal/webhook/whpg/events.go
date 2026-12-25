@@ -163,8 +163,32 @@ func (m *Manager) store(ctx context.Context, f *filing) error {
 				"error", logsan.SanitizeForLog(err.Error()))
 		}
 	}
+	m.count(ctx, f)
 	m.state(ctx, src.Name, func(ctx context.Context) error {
 		return m.cfg.States.Filed(ctx, src.Name, int64(len(f.events)), int64(len(f.rejected)), f.now)
 	})
 	return nil
+}
+
+// count adds what f filed and refused to the source's counts by time (#3490,
+// #3496), which a posted request's are.
+func (m *Manager) count(ctx context.Context, f *filing) {
+	if m.cfg.Counts == nil {
+		return
+	}
+	by := map[string]int64{}
+	if n := len(f.events); n > 0 {
+		by[receiver.OutcomeAccepted] = int64(n)
+	}
+	for _, r := range f.rejected {
+		by[r.Outcome] += r.Count
+	}
+	counts := make([]whstore.Count, 0, len(by))
+	for outcome, n := range by {
+		counts = append(counts, whstore.Count{Source: f.src.Name, Minute: f.now, Outcome: outcome, Status: whstore.NoStatus, Count: n})
+	}
+	if err := m.cfg.Counts.RecordCounts(ctx, counts); err != nil {
+		m.cfg.Logger.WarnContext(ctx, "webhooks: counting a postgres source's events", "source", logsan.SanitizeForLog(f.src.Name),
+			"error", logsan.SanitizeForLog(err.Error()))
+	}
 }

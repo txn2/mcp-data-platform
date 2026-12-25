@@ -57,6 +57,15 @@ type PersistedToken struct {
 	AuthenticatedBy  string
 	AuthenticatedAt  time.Time
 	UpdatedAt        time.Time
+	// Place is the Config.Place the person signed in for. Empty in a row a
+	// release before 1.200 wrote.
+	Place string
+}
+
+// sameSignIn reports whether o is the same sign-in, renewed or not: made at
+// the same time for the same place.
+func (t PersistedToken) sameSignIn(o PersistedToken) bool {
+	return t.Key == o.Key && t.Place == o.Place && t.AuthenticatedAt.Equal(o.AuthenticatedAt)
 }
 
 // OAuthStatus is the snapshot exposed via the admin status endpoint.

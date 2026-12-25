@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -60,7 +61,7 @@ func (b *batchWriter) Delete(_ context.Context, id string, _ resource.Claims) (*
 	if b.readOnly[id] {
 		return nil, errors.New("you cannot delete a file in your persona's library")
 	}
-	b.deleted = append(b.deleted, id)
+	b.deleted, b.deletedID = append(b.deleted, id), id
 	return b.files[id], nil
 }
 
@@ -99,6 +100,7 @@ func decodeBatch(t *testing.T, result *mcp.CallToolResult) resourceBatchDeleteOu
 // two and lists the third as skipped (#3081).
 func TestBatchDeleteByFilenames(t *testing.T) {
 	tk, b, _ := batchToolkit(t)
+	tk.SetLibrary(&fakeLibrary{}, 30*24*time.Hour)
 	out := decodeBatch(t, callResource(t, tk, manageResourceInput{
 		Action: resourceActionDelete, Path: "exports", Filenames: []string{"a.csv", "b.csv", "gone.csv", "a.csv"},
 	}))
@@ -109,6 +111,7 @@ func TestBatchDeleteByFilenames(t *testing.T) {
 	require.Len(t, out.Skipped, 1)
 	assert.Equal(t, resourceSkipped{Filename: "gone.csv", Reason: resourcebatch.NotVisible}, out.Skipped[0])
 	assert.Contains(t, out.Message, "Deleted 2 of 3 files")
+	assert.NotNil(t, out.PurgeAt)
 }
 
 // A file another person keeps private is skipped in exactly the words a name
@@ -116,6 +119,7 @@ func TestBatchDeleteByFilenames(t *testing.T) {
 func TestBatchDeleteNeverRevealsAFileTheCallerCannotSee(t *testing.T) {
 	tk, b, _ := batchToolkit(t)
 	b.hidden["res3"] = true
+	tk.SetLibrary(&fakeLibrary{}, 30*24*time.Hour)
 	out := decodeBatch(t, callResource(t, tk, manageResourceInput{
 		Action: resourceActionDelete, References: []string{"mcp:resource:res3", "mcp:resource:nothing", "mcp://user/user1/exports/c.csv"},
 	}))
@@ -124,6 +128,7 @@ func TestBatchDeleteNeverRevealsAFileTheCallerCannotSee(t *testing.T) {
 		assert.Equal(t, resourcebatch.NotVisible, s.Reason, s.Reference)
 	}
 	assert.Empty(t, out.Applied)
+	assert.Nil(t, out.PurgeAt, "nothing went to Trash")
 	assert.Empty(t, b.deleted)
 }
 

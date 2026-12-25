@@ -266,7 +266,7 @@ func (t *Toolkit) execClient(connection string) (*trinoclient.Client, error) {
 	if err := t.waiting.Of(cmp.Or(connection, t.name)); err != nil {
 		return nil, err
 	}
-	if connection == "" && t.detached {
+	if connection == "" && t.manager.HasConnection(t.name) {
 		connection = t.name
 	}
 	client, err := t.manager.Client(connection)

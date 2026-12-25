@@ -33,6 +33,9 @@ var ErrTargetNotCataloged = errors.New("the platform catalog holds no entity wit
 // writes each aspect that changed once, all in one transaction.
 type curator struct {
 	store catalog.Store
+	// reach is what the caller may curate, nil for everything. A plan takes in
+	// no entity beyond it, so nothing that writes through one can leave it out.
+	reach CatalogReach
 	// heldTermsOnly refuses a glossary term the catalog does not hold rather
 	// than creating it, which a rollback does not undo (#3573).
 	heldTermsOnly bool
@@ -76,6 +79,31 @@ type plan struct {
 	entities []*entityState
 	created  []string
 }
+
+// reaches reports whether the caller may curate reference.
+func (c curator) reaches(ctx context.Context, reference string) bool {
+	return c.reach == nil || c.reach(ctx, reference)
+}
+
+// beyond is how many of refs the caller may not curate.
+func (c curator) beyond(ctx context.Context, refs []string) int {
+	n := 0
+	for _, r := range refs {
+		if !c.reaches(ctx, r) {
+			n++
+		}
+	}
+	return n
+}
+
+// unreachedError is an entity the caller may not curate. It is one the catalog
+// does not hold, as far as they are told.
+type unreachedError struct{ ref string }
+
+func (e unreachedError) Error() string { return unreachable(e.ref) }
+
+// Is has a caller treat it as an entity that is not there.
+func (unreachedError) Is(target error) bool { return target == ErrTargetNotCataloged }
 
 // readAspects reads the current curation of the entity ref names.
 func (c curator) readAspects(ctx context.Context, ref catalog.Ref) (catalog.Aspects, error) {
@@ -121,6 +149,9 @@ func (p *plan) entity(ref catalog.Ref) (*entityState, error) {
 		if e.ref.String() == ref.String() {
 			return e, nil
 		}
+	}
+	if !p.c.reaches(p.ctx, ref.String()) {
+		return nil, unreachedError{ref: ref.String()}
 	}
 	a, err := p.c.readAspects(p.ctx, ref)
 	if err != nil {
@@ -610,6 +641,10 @@ func (p *plan) untagAll(tag string, limit int) (truncated bool, err error) {
 	if len(refs) > limit {
 		refs, truncated = refs[:limit], true
 	}
+	if n := p.c.beyond(p.ctx, refs); n > 0 {
+		return false, fmt.Errorf("tag %q is also on %d datasets or columns on connections your persona does not reach; "+
+			"remove it from the ones you reach with remove_tag", tag, n)
+	}
 	for _, s := range refs {
 		ref, err := catalog.ParseRef(s)
 		if err != nil {
@@ -789,6 +824,14 @@ func NewCatalogQueryWriter(store catalog.Store) *CatalogQueryWriter {
 	return &CatalogQueryWriter{c: curator{store: store}}
 }
 
+// SetReach installs the connection boundary of whoever publishes: a dataset
+// beyond it is to the writer one the catalog does not hold.
+func (w *CatalogQueryWriter) SetReach(reach CatalogReach) { w.c.reach = reach }
+
+// ErrBeyondReach refuses taking a query off datasets when one of them is on a
+// connection the caller does not reach.
+var ErrBeyondReach = errors.New("the query is also on a table you may not use")
+
 // CreateCuratedQuery adds the query to each dataset the targets name, in one
 // transaction, and returns the reference of the first. A target the catalog
 // does not hold is left out; none held is ErrNoQueryTarget.
@@ -818,4 +861,56 @@ func (w *CatalogQueryWriter) createOnce(ctx context.Context, targets []string, n
 		return "", err
 	}
 	return p.entities[0].ref.String(), nil
+}
+
+// HeldDatasets are the ones of the targets the catalog has, in their order.
+func (w *CatalogQueryWriter) HeldDatasets(ctx context.Context, targets []string) ([]string, error) {
+	p := &plan{c: w.c, ctx: ctx}
+	if err := p.datasets(targets); err != nil {
+		return nil, err
+	}
+	held := make([]string, 0, len(p.entities))
+	for _, e := range p.entities {
+		held = append(held, e.ref.String())
+	}
+	return held, nil
+}
+
+// datasets reads the datasets the targets name. One the catalog does not hold
+// is left out.
+func (p *plan) datasets(targets []string) error {
+	for _, t := range targets {
+		ref, err := p.c.resolveTarget(p.ctx, t)
+		if err != nil || ref.Kind != catalog.KindDataset {
+			continue
+		}
+		if _, err := p.entity(ref); err != nil && !errors.Is(err, ErrTargetNotCataloged) {
+			return fmt.Errorf("reading %s: %w", ref, err)
+		}
+	}
+	return nil
+}
+
+// RemoveCuratedQuery takes a promoted query off the datasets it is on. A
+// query of the same name somebody else put there since stays. It is taken off
+// all of them, or off none with ErrBeyondReach.
+func (w *CatalogQueryWriter) RemoveCuratedQuery(ctx context.Context, targets []string, name, sql string) error {
+	_, err := retryStale(func() (curationResult, error) {
+		p := &plan{c: curator{store: w.c.store}, ctx: ctx}
+		if err := p.datasets(targets); err != nil {
+			return curationResult{}, err
+		}
+		promoted := func(q catalog.CuratedQuery) bool { return q.Name == name && q.SQL == sql }
+		for _, e := range p.entities {
+			if slices.ContainsFunc(e.aspects.CuratedQueries, promoted) {
+				if !w.c.reaches(ctx, e.ref.String()) {
+					return curationResult{}, ErrBeyondReach
+				}
+				e.aspects.CuratedQueries = slices.DeleteFunc(e.aspects.CuratedQueries, promoted)
+				e.touch(catalog.AspectCuratedQueries)
+			}
+		}
+		return p.write("")
+	})
+	return err
 }

@@ -44,6 +44,11 @@ const (
 // report the failure until the process restarted.
 const DefaultMaxAge = 15 * time.Minute
 
+// TrialPrefix begins the name a connection has while its settings are tried
+// before they are saved (#3470): what is found then is neither logged nor kept,
+// since no connection has it.
+const TrialPrefix = "~trying:"
+
 type key struct{ kind, connection string }
 
 // entry is what the last call found: the state, the reason it read as, and
@@ -59,7 +64,17 @@ var (
 	state  = map[key]entry{}
 	maxAge = DefaultMaxAge
 	now    = time.Now
+	sink   func(kind, connection string, o Observation)
 )
+
+// SetSink names who is told of each recorded state, for keeping it longer than
+// this process does (#3461). It must return at once: a call waits for it. Set
+// once at startup.
+func SetSink(fn func(kind, connection string, o Observation)) {
+	mu.Lock()
+	defer mu.Unlock()
+	sink = fn
+}
 
 // SetMaxAge sets how long a recorded state stands with no call to confirm
 // it; zero or less is DefaultMaxAge. Set once at startup from
@@ -107,7 +122,14 @@ func record(kind, connection, s, reason string) {
 		had = false
 	}
 	state[k] = entry{state: s, reason: reason, at: t}
+	tell := sink
 	mu.Unlock()
+	if strings.HasPrefix(connection, TrialPrefix) {
+		return
+	}
+	if tell != nil {
+		tell(kind, connection, Observation{State: s, Reason: reason, At: t})
+	}
 	from := configured
 	if had {
 		from = prev.state
@@ -251,15 +273,22 @@ func HTTPReason(status int, err error) string {
 	return "http_" + strconv.Itoa(status/100) + "xx"
 }
 
+// NotSentError is a request that was not sent because nobody is signed in to
+// its connection. Its text is Err's.
+type NotSentError struct{ Err error }
+
+func (e *NotSentError) Error() string { return e.Err.Error() }
+func (e *NotSentError) Unwrap() error { return e.Err }
+
 // FromHTTP is the state an HTTP answer leaves a connection in: 401 and 407 are
 // a refused credential; a transport error, a timeout, or a 502, 503 or 504 is
 // an upstream that could not be reached or could not answer; any other status
 // is an upstream that answered, which is healthy whatever it said about the
 // request itself. A caller that canceled the request says nothing about the
-// upstream, and records nothing.
+// upstream, and records nothing; nor does a request that was not sent.
 func FromHTTP(status int, err error) string {
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
+		if _, held := errors.AsType[*NotSentError](err); held || errors.Is(err, context.Canceled) {
 			return ""
 		}
 		return Unreachable

@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -127,7 +128,7 @@ func (t *Toolkit) handleRestore(ctx context.Context, input manageAssetInput) (*m
 	if id == "" {
 		return toolkit.ErrorResult("asset_id or collection_id is required for restore action"), nil, nil
 	}
-	if !item.found || (!t.isAdmin(ctx) && !ownsResource(ctx, item.ownerID, item.ownerEmail)) {
+	if !t.ownsTrashed(ctx, item) {
 		return middleware.NotFoundResult("not in your trash: "+id,
 			"list_trash lists what you can restore."), nil, nil
 	}
@@ -141,6 +142,63 @@ func (t *Toolkit) handleRestore(ctx context.Context, input manageAssetInput) (*m
 	return toolkit.JSONResultTyped(map[string]any{
 		"kind": kind, "id": id, fieldMessage: "Restored with its versions, shares and collection memberships.",
 	})
+}
+
+// ownsTrashed reports whether item is in Trash and the caller's to restore or
+// delete for good.
+func (t *Toolkit) ownsTrashed(ctx context.Context, item deletedRef) bool {
+	return item.found && (t.isAdmin(ctx) || ownsResource(ctx, item.ownerID, item.ownerEmail))
+}
+
+// Purger deletes an asset or a collection in Trash for good: its stored files,
+// then its record.
+type Purger interface {
+	PurgeAsset(ctx context.Context, id string) error
+	PurgeCollection(ctx context.Context, id string) error
+}
+
+// SetPurger lets a delete with permanent delete for good.
+func (t *Toolkit) SetPurger(p Purger) { t.purger = p }
+
+const noPurger = "this deployment deletes for good only on its retention schedule. Nothing was deleted"
+
+// fate is what becomes of what is deleted now.
+func (t *Toolkit) fate(permanent bool) resourcebatch.Fate {
+	if t.library == nil {
+		return resourcebatch.FateOf(permanent, 0)
+	}
+	return resourcebatch.FateOf(permanent, t.library.retention)
+}
+
+// deleteTrashed deletes for good an item that is in Trash.
+func (t *Toolkit) deleteTrashed(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {
+	item := t.deletedItem(ctx, input)
+	switch {
+	case !t.ownsTrashed(ctx, item):
+		return middleware.NotFoundResult("not in your trash: "+item.id, "list_trash lists what you can delete for good."), nil, nil
+	case t.purger == nil:
+		return toolkit.ErrorResult(noPurger), nil, nil
+	}
+	return t.deleted(ctx, item.kind, item.id, true)
+}
+
+// deleted answers a delete of an item now in Trash, taking it out of there for
+// good first when permanent.
+func (t *Toolkit) deleted(ctx context.Context, kind library.Kind, id string, permanent bool) (*mcp.CallToolResult, any, error) {
+	field, name := fieldAssetID, "Asset"
+	if kind == library.KindCollection {
+		field, name = fieldCollectionID, "Collection"
+	}
+	if permanent {
+		purge := t.purger.PurgeAsset
+		if kind == library.KindCollection {
+			purge = t.purger.PurgeCollection
+		}
+		if err := purge(ctx, id); err != nil {
+			return toolkit.ErrorResult(name + " " + id + " is in Trash and not yet deleted for good; call this again with permanent=true: " + err.Error()), nil, nil
+		}
+	}
+	return toolkit.JSONResultTyped(resourcebatch.Item(t.fate(permanent), field, name, id))
 }
 
 // deletedRef is the item a restore names, and whether it exists and is

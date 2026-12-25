@@ -25,7 +25,7 @@ const errRecordingRejections = "recording webhook rejections: %w"
 
 // Count is a number of requests of one source with one outcome, answered
 // with one HTTP status, in one minute. Status 0 is a request whose sender went
-// away before it was answered.
+// away before it was answered, NoStatus an event no sender was answered about.
 type Count struct {
 	Source  string
 	Minute  time.Time
@@ -33,6 +33,10 @@ type Count struct {
 	Status  int
 	Count   int64
 }
+
+// NoStatus is the status of a count of a source that reads its events itself, a
+// mailbox or a database (#3490): it is counted by outcome alone.
+const NoStatus = -1
 
 // Rejection is a run of refused requests of one source with one outcome and
 // reason: how many, the first and the latest. Never the body. A rejection the
@@ -105,6 +109,7 @@ func (s *Store) RecordCounts(ctx context.Context, counts []Count) error {
 		 SELECT c.source, c.minute, c.status, SUM(c.count)
 		   FROM unnest($1::text[], $2::timestamptz[], $3::smallint[], $4::bigint[]) AS c(source, minute, status, count)
 		   JOIN webhook_sources ws ON ws.name = c.source
+		  WHERE c.status >= 0
 		  GROUP BY c.source, c.minute, c.status
 		 ON CONFLICT (source, minute, http_status) DO UPDATE
 		    SET count = webhook_status_counts.count + EXCLUDED.count`,

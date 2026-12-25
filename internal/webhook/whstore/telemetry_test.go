@@ -67,6 +67,8 @@ func TestTelemetry(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"at", "source", "status", "count"}).AddRow(start, "esp", 202, int64(9)).AddRow(start, "esp", 0, int64(1)))
 	mock.ExpectQuery(`FROM webhook_replica_minutes`).WithArgs(start, 60, until).
 		WillReturnRows(sqlmock.NewRows([]string{"at", "replica", "r", "d", "b", "sb", "se", "a"}).AddRow(start, "a", 9, 4, 400, 10, 1, 30))
+	mock.ExpectQuery(`SUM\(spool_events\)::bigint AS waiting`).WithArgs(start, until).
+		WillReturnRows(sqlmock.NewRows([]string{"minute", "waiting"}).AddRow(start, int64(214)))
 	buckets := make(pq.Int64Array, ackBuckets)
 	buckets[0], buckets[6] = 98, 2
 	mock.ExpectQuery(`WITH binned AS`).WithArgs(start, 60, "esp", until).
@@ -77,7 +79,7 @@ func TestTelemetry(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"s", "w", "c", "d", "l", "sg", "e", "i", "dc", "o"}).
 			AddRow("esp", start, start.Add(3*time.Minute), int64(800), int64(180), 4, int64(100), int64(9000), int64(64000), int64(5000)))
 	mock.ExpectQuery(`COALESCE\(SUM\(raw_bytes\)`).WithArgs("esp").
-		WillReturnRows(sqlmock.NewRows([]string{"s", "rb", "rs", "cb", "cw"}).AddRow("esp", int64(9000), int64(40), int64(5000), int64(3)))
+		WillReturnRows(sqlmock.NewRows([]string{"s", "rb", "rs", "cb", "cw", "ev"}).AddRow("esp", int64(9000), int64(40), int64(5000), int64(3), int64(71)))
 
 	got, err := st.Telemetry(ctx, "esp", start, until, 30*time.Second)
 	require.NoError(t, err)
@@ -94,16 +96,18 @@ func TestTelemetry(t *testing.T) {
 	assert.InDelta(t, 50.0, ack.PutMS, 0.001)
 	assert.Zero(t, got.Ack[1].BufferMS, "a bucket with no deliveries has no average")
 	assert.Equal(t, int64(64000), got.Compactions[0].DecodedBytes)
-	assert.Equal(t, []SourceStorage{{Source: "esp", RawBytes: 9000, RawSegments: 40, CompactedBytes: 5000, CompactedWindows: 3}}, got.Storage)
+	assert.Equal(t, []SourceStorage{{Source: "esp", RawBytes: 9000, RawSegments: 40, CompactedBytes: 5000, CompactedWindows: 3, Events: 71}}, got.Storage)
+	assert.Equal(t, &WaitingPeak{Events: 214, At: start}, got.Waiting)
 }
 
 func TestTelemetryFailures(t *testing.T) {
 	reads := []struct{ query, cols string }{
 		{`FROM webhook_status_counts`, "at,source,status,count"},
 		{`FROM webhook_replica_minutes`, "at,replica,r,d,b,sb,se,a"},
+		{`AS waiting`, "minute,waiting"},
 		{`WITH binned AS`, "at,source,max,bs,ms,ps,buckets"},
 		{`FROM webhook_compactions`, "s,w,c,d,l,sg,e,i,dc,o"},
-		{`COALESCE\(SUM\(raw_bytes\)`, "s,rb,rs,cb,cw"},
+		{`COALESCE\(SUM\(raw_bytes\)`, "s,rb,rs,cb,cw,ev"},
 	}
 	cols := func(c string) []string {
 		out := []string{}

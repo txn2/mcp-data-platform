@@ -10,6 +10,7 @@
 package imapmail
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -254,6 +255,32 @@ func (s *Session) Search(c Criteria) ([]uint32, error) {
 		}
 	}
 	slices.Sort(out)
+	return out, nil
+}
+
+// Arrival is a message and when the server received it.
+type Arrival struct {
+	UID uint32
+	At  time.Time
+}
+
+// Arrivals returns when each message arrived, the oldest first, without
+// reading anything of the messages.
+func (s *Session) Arrivals(uids []uint32) ([]Arrival, error) {
+	set := imap.UIDSet{}
+	for _, u := range uids {
+		set.AddNum(imap.UID(u))
+	}
+	got, err := s.c.Fetch(set, &imap.FetchOptions{UID: true, InternalDate: true}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("imapmail: reading when the messages of %s arrived: %w", s.examined, err)
+	}
+	out := make([]Arrival, 0, len(got))
+	for _, m := range got {
+		// nosemgrep: narrowing-int-conversion-unbounded -- an imap.UID is a uint32, so nothing is cut off
+		out = append(out, Arrival{UID: uint32(m.UID), At: m.InternalDate})
+	}
+	slices.SortFunc(out, func(a, b Arrival) int { return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.UID, b.UID)) })
 	return out, nil
 }
 

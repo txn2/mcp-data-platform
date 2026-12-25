@@ -105,6 +105,15 @@ func NewResolver(toolkits []registry.Toolkit, declared Declarer) *Resolver {
 	return &Resolver{toolkits: toolkits, declared: declared}
 }
 
+// CallNamesOver answers CallName from the toolkits kits holds at each call; nil
+// for no toolkits, which takes every name as its calls' own (#2649).
+func CallNamesOver(kits interface{ All() []registry.Toolkit }) func(name string) (string, bool) {
+	if kits == nil {
+		return nil
+	}
+	return func(name string) (string, bool) { return NewResolver(kits.All(), nil).CallName(name) }
+}
+
 // All enumerates every connection the registered toolkits of a kind serve. An
 // empty kind enumerates every kind.
 func (r *Resolver) All(kind string) []Connection {

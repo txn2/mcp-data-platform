@@ -2,7 +2,9 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -40,8 +42,39 @@ func TestMemoryExampleStoreKeepsOnePerName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListExamples: %v", err)
 	}
-	if len(got) != 1 || got[0].Path != "/v1/orders?status=open" {
+	if len(got) != 1 || got[0].ID != first {
 		t.Fatalf("examples = %+v", got)
+	}
+}
+
+// An example whose values nobody chose to publish shows none, also one that an
+// earlier release named by its request.
+func TestAnExampleWithoutItsValuesShowsNone(t *testing.T) {
+	t.Parallel()
+	long := "/orders/" + strings.Repeat("7", 200)
+	kept := json.RawMessage(`{"call":"c1"}`)
+	for name, tc := range map[string]struct{ in, want Example }{
+		"named by its request":          {Example{Name: "GET /orders/10482", Path: "/orders/10482"}, Example{Name: "getOrder"}},
+		"named by the start of it":      {Example{Name: ("GET " + long)[:119] + "…", Path: long}, Example{Name: "getOrder"}},
+		"named by its purpose":          {Example{Name: "Get one order", Path: "/orders/10482"}, Example{Name: "Get one order"}},
+		"published with its values":     {Example{Name: "Get one order", Path: "/orders/10482", Sent: kept}, Example{Name: "Get one order", Path: "/orders/10482", Sent: kept}},
+		"without a path from the start": {Example{Name: "Get one order"}, Example{Name: "Get one order"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := NewMemoryExampleStore()
+			tc.in.Connection, tc.in.OperationID, tc.in.Method = "shop", "getOrder", "GET"
+			if _, err := store.SaveExample(t.Context(), tc.in); err != nil {
+				t.Fatalf("SaveExample: %v", err)
+			}
+			got, err := store.ListExamples(t.Context(), "shop", "getOrder")
+			if err != nil || len(got) != 1 {
+				t.Fatalf("ListExamples: %v, %v", got, err)
+			}
+			if got[0].Name != tc.want.Name || got[0].Path != tc.want.Path || string(got[0].Sent) != string(tc.want.Sent) {
+				t.Errorf("shown as %+v", got[0])
+			}
+		})
 	}
 }
 
@@ -103,5 +136,26 @@ func TestMemoryExampleStoreBoundsWhatAnEndpointCarries(t *testing.T) {
 	}
 	if len(got) != maxExamplesPerEndpoint {
 		t.Errorf("examples = %d, want the cap %d", len(got), maxExamplesPerEndpoint)
+	}
+}
+
+// Taking a published call back removes the example it became, and no other
+// (#3314). An example another call replaced since is that call's.
+func TestDeleteExampleRemovesTheCallsOwn(t *testing.T) {
+	t.Parallel()
+	store, ctx := NewMemoryExampleStore(), context.Background()
+	for call, name := range map[string]string{"c1": "Open orders.", "c2": "Late orders."} {
+		if _, err := store.SaveExample(ctx, Example{Connection: "acme", OperationID: "listOrders", Name: name, CallRecordID: call}); err != nil {
+			t.Fatalf("SaveExample: %v", err)
+		}
+	}
+	for _, call := range []string{"c1", "c1", "never"} {
+		if err := store.DeleteExample(ctx, call); err != nil {
+			t.Fatalf("DeleteExample: %v", err)
+		}
+	}
+	got, err := store.ListExamples(ctx, "acme", "listOrders")
+	if err != nil || len(got) != 1 || got[0].CallRecordID != "c2" {
+		t.Fatalf("examples = %+v, %v", got, err)
 	}
 }

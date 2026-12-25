@@ -79,8 +79,8 @@ var readTools = []string{toolList, toolObject}
 
 // Source names the objects under a prefix of a bucket on a connection.
 type Source struct {
-	Connection string `json:"connection"`
-	Bucket     string `json:"bucket"`
+	Connection string `json:"connection" validate:"required"`
+	Bucket     string `json:"bucket" validate:"required"`
 	Prefix     string `json:"prefix,omitempty"`
 }
 

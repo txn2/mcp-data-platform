@@ -217,7 +217,7 @@ func TestJWTBearerRefusalReachesTheAlert_Integration(t *testing.T) {
 
 	alerts := &memAlerts{open: map[string]connalert.Alert{}}
 	queue := &mailQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	alerter := connalert.NewAlerter(connalert.Config{
 		Settings: fixedSettings{s: connalert.Settings{Enabled: true, Recipients: notification.Routing{People: []string{"oncall@example.com"}}}},
@@ -258,7 +258,7 @@ func TestJWTBearerRefusalReachesTheAlert_Integration(t *testing.T) {
 	if mail.Recipient != "oncall@example.com" {
 		t.Errorf("alert went to %q, want the operator's recipient", mail.Recipient)
 	}
-	if got := notifyrender.Subject(mail); got != `The connection "erp" cannot get an access token` {
+	if got := notifyrender.Subject(mail); got != "Not working: the connection “erp”" {
 		t.Errorf("subject = %q", got)
 	}
 	if conn := mail.Payload.Connection; conn == nil || !conn.SignedAssertion || conn.Kind != apigateway.Kind ||

@@ -2,6 +2,8 @@ package outbound
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -367,4 +370,50 @@ func TestNewClient_ADeniedAddressIsCounted(t *testing.T) {
 	var blocked *egressguard.BlockedError
 	require.ErrorAs(t, err, &blocked)
 	require.Contains(t, scrape(t, m), `egress_blocked_total{reason="denied"} 1`)
+}
+
+// A credential is only sent to the scheme, host and port it is set for, and a
+// document without one may have moved anywhere.
+func TestRedirectsWithACredentialStayAtTheAddress(t *testing.T) {
+	var got []string
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+string(body))
+	}))
+	defer target.Close()
+	var home *httptest.Server
+	home = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/away":
+			http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+		case "/here":
+			http.Redirect(w, r, home.URL+"/end", http.StatusTemporaryRedirect)
+		}
+	}))
+	defer home.Close()
+	send := func(rule Redirects, method, path, authorization string) error {
+		req, err := http.NewRequestWithContext(context.Background(), method, home.URL+path, strings.NewReader("s"))
+		require.NoError(t, err)
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		resp, err := NewClient(Options{Kind: KindOAuth, Redirects: rule}).Do(req)
+		if err != nil {
+			return fmt.Errorf("sending the request: %w", err)
+		}
+		_ = resp.Body.Close()
+		return nil
+	}
+	for name, err := range map[string]error{
+		"every request":          send(SameOrigin, http.MethodGet, "/away", ""),
+		"a request with a body":  send(CredentialSameOrigin, http.MethodPost, "/away", ""),
+		"a request with a token": send(CredentialSameOrigin, http.MethodGet, "/away", "Bearer t"),
+	} {
+		require.ErrorIs(t, err, ErrOtherOrigin, name)
+	}
+	assert.Empty(t, got)
+	require.NoError(t, send(SameOrigin, http.MethodPost, "/here", "Bearer t"))
+	require.NoError(t, send(CredentialSameOrigin, http.MethodPost, "/here", ""))
+	require.NoError(t, send(CredentialSameOrigin, http.MethodGet, "/away", ""))
+	assert.Len(t, got, 1)
 }

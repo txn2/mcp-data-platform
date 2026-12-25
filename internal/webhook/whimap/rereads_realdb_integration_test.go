@@ -42,7 +42,9 @@ func TestRereadsRealDB(t *testing.T) {
 	require.Len(t, owed, 1)
 
 	first.State, first.Read, first.Counts = RereadRunning, 140, RereadCounts{Filed: 9, AlreadyFiled: 131}
-	require.NoError(t, s.Record(ctx, first))
+	stop, err := s.Record(ctx, first)
+	require.NoError(t, err)
+	assert.False(t, stop)
 	owed, err = s.Owed(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, owed, "a running re-read recording its progress is not owed")
@@ -59,12 +61,16 @@ func TestRereadsRealDB(t *testing.T) {
 	finished := time.Now().UTC()
 	first.State, first.FinishedAt = RereadFinished, &finished
 	first.Counts.NotAllowed, first.Counts.Unauthenticated, first.Counts.Unreadable, first.Limited = 4, 2, 1, true
-	require.NoError(t, s.Record(ctx, first))
+	first.Total, first.ContinueFrom = 147, "2026-12-09"
+	_, err = s.Record(ctx, first)
+	require.NoError(t, err)
 	got, err := s.Get(ctx, "inbox")
 	require.NoError(t, err)
 	assert.Equal(t, RereadFinished, got.State)
 	assert.Equal(t, RereadCounts{Filed: 9, AlreadyFiled: 131, NotAllowed: 4, Unauthenticated: 2, Unreadable: 1}, got.Counts)
 	assert.True(t, got.Limited)
+	assert.EqualValues(t, 147, got.Total)
+	assert.Equal(t, "2026-12-09", got.ContinueFrom)
 	require.NotNil(t, got.FinishedAt)
 
 	s.now = func() time.Time { return now.Add(time.Hour) }
@@ -75,10 +81,30 @@ func TestRereadsRealDB(t *testing.T) {
 	assert.Nil(t, second.FinishedAt)
 
 	first.Read = 9999
-	require.NoError(t, s.Record(ctx, first), "progress of a replaced re-read")
+	stop, err = s.Record(ctx, first)
+	require.NoError(t, err)
+	assert.True(t, stop, "a re-read that was replaced ends")
 	got, err = s.Get(ctx, "inbox")
 	require.NoError(t, err)
 	assert.Zero(t, got.Read, "never overwrites the re-read that replaced it")
+
+	stopped, err := s.Stop(ctx, "inbox")
+	require.NoError(t, err)
+	assert.Equal(t, RereadStopped, stopped.State, "one still waiting is stopped at once")
+	assert.NotNil(t, stopped.FinishedAt)
+	_, err = s.Stop(ctx, "inbox")
+	require.ErrorIs(t, err, ErrNoReread)
+	third, err := s.Start(ctx, Reread{Source: "inbox", Folder: "INBOX", Since: "2026-12-01"})
+	require.NoError(t, err)
+	third.State = RereadRunning
+	_, err = s.Record(ctx, third)
+	require.NoError(t, err)
+	stopped, err = s.Stop(ctx, "inbox")
+	require.NoError(t, err)
+	assert.Equal(t, RereadRunning, stopped.State, "one running ends at its next batch")
+	stop, err = s.Record(ctx, third)
+	require.NoError(t, err)
+	assert.True(t, stop)
 
 	_, err = db.ExecContext(ctx, `DELETE FROM webhook_sources WHERE name = 'inbox'`)
 	require.NoError(t, err)
