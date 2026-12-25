@@ -4,16 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/admin/personarules"
-	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/admin/personasave"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/platform/personastore"
@@ -128,7 +129,7 @@ func (p personaDetail) MarshalJSON() ([]byte, error) {
 // personaCreateRequest is the request body for creating/updating a persona.
 type personaCreateRequest struct {
 	Name                      string   `json:"name" example:"viewer"`
-	DisplayName               string   `json:"display_name" example:"Data Viewer"`
+	DisplayName               string   `json:"display_name" example:"Data Viewer" validate:"required"`
 	Description               string   `json:"description,omitempty" example:"Read-only access to the catalog"`
 	Roles                     []string `json:"roles" example:"viewer"`
 	AllowTools                []string `json:"allow_tools" example:"search,fetch"`
@@ -218,38 +219,13 @@ func (h *Handler) listPersonas(w http.ResponseWriter, _ *http.Request) {
 // @Router       /admin/personas/{name} [get]
 func (h *Handler) getPersona(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	p, ok := h.storedPersona(r, name)
-	if !ok {
-		p, ok = h.deps.PersonaRegistry.Get(name)
-	}
+	p, ok := h.personas().Load(r.Context(), name)
 	if !ok {
 		writeError(w, http.StatusNotFound, "persona not found")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, toPersonaDetail(p, h.resolveTools(p)))
-}
-
-// storedPersona reads a persona from the store when there is one. A save
-// writes the store before it returns and reaches other replicas' registries
-// a moment later, so a read through another replica straight after a save
-// answered with the persona as it was (#2218). A store that cannot answer, or
-// holds no such persona (one defined only in the file), leaves the registry
-// to answer.
-func (h *Handler) storedPersona(r *http.Request, name string) (*persona.Persona, bool) {
-	if h.deps.PersonaStore == nil {
-		return nil, false
-	}
-	def, err := h.deps.PersonaStore.Get(r.Context(), name)
-	if err != nil || def == nil {
-		return nil, false
-	}
-	p := def.ToPersona()
-	p.Source = platform.SourceDatabase
-	if h.deps.FilePersonaNames[name] {
-		p.Source = platform.SourceBoth
-	}
-	return p, true
 }
 
 // createPersona handles POST /api/v1/admin/personas.
@@ -290,24 +266,10 @@ func (h *Handler) createPersona(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p := buildPersonaFromRequest(req)
-	p.Source = platform.SourceDatabase
-	// The registry validates these rules too, but it runs AFTER the store
-	// write below — a rule Register would refuse would already be persisted.
-	if err := personarules.Validate(p, h.adminPersonaName()); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := h.personas().Save(r.Context(), p, extractAuthor(r)); err != nil {
+		writePersonaError(w, p.Name, msgPersonaNotPersisted, err)
 		return
 	}
-
-	if err := h.savePersona(r, p); err != nil {
-		slog.Warn(msgPersonaNotPersisted, logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
-		writeError(w, http.StatusInternalServerError, msgPersonaNotPersisted)
-		return
-	}
-	h.warnIncoherentPersona(p)
-	if h.deps.ReloadNotifier != nil {
-		h.deps.ReloadNotifier.PublishPersonaReload()
-	}
-	h.sweepServiceAccountCalls(p)
 
 	writeJSON(w, http.StatusCreated, toPersonaDetail(p, h.resolveTools(p)))
 }
@@ -344,26 +306,10 @@ func (h *Handler) updatePersona(w http.ResponseWriter, r *http.Request) {
 	// Override name from path
 	req.Name = name
 	p := buildPersonaFromRequest(req)
-	if h.deps.FilePersonaNames[name] {
-		p.Source = platform.SourceBoth
-	} else {
-		p.Source = platform.SourceDatabase
-	}
-	if err := personarules.Validate(p, h.adminPersonaName()); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := h.personas().Save(r.Context(), p, extractAuthor(r)); err != nil {
+		writePersonaError(w, p.Name, msgPersonaNotPersisted, err)
 		return
 	}
-
-	if err := h.savePersona(r, p); err != nil {
-		slog.Warn(msgPersonaNotPersisted, logKeyName, logsan.SanitizeForLog(p.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
-		writeError(w, http.StatusInternalServerError, msgPersonaNotPersisted)
-		return
-	}
-	h.warnIncoherentPersona(p)
-	if h.deps.ReloadNotifier != nil {
-		h.deps.ReloadNotifier.PublishPersonaReload()
-	}
-	h.sweepServiceAccountCalls(p)
 
 	writeJSON(w, http.StatusOK, toPersonaDetail(p, h.resolveTools(p)))
 }
@@ -385,16 +331,8 @@ func (h *Handler) updatePersona(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) deletePersona(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 
-	// Block deletion of the admin persona.
-	if name == h.adminPersonaName() && name != "" {
-		writeError(w, http.StatusConflict, "cannot delete the admin persona")
-		return
-	}
-
-	// Block deletion of file-only personas — they would reappear on restart.
-	if h.isFileOnlyPersona(name) {
-		writeError(w, http.StatusConflict,
-			"this persona is defined in the config file and cannot be deleted via the admin API")
+	if err := h.personas().CanDelete(name); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 
@@ -404,16 +342,9 @@ func (h *Handler) deletePersona(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch err := h.removePersona(r, name); {
-	case errors.Is(err, personastore.ErrNotFound):
-		writeError(w, http.StatusNotFound, "persona not found")
+	if err := h.personas().Delete(r.Context(), name, extractAuthor(r)); err != nil {
+		writePersonaError(w, name, "failed to delete persona from database", err)
 		return
-	case err != nil:
-		writeError(w, http.StatusInternalServerError, "failed to delete persona from database")
-		return
-	}
-	if h.deps.ReloadNotifier != nil {
-		h.deps.ReloadNotifier.PublishPersonaReload()
 	}
 
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
@@ -422,52 +353,53 @@ func (h *Handler) deletePersona(w http.ResponseWriter, r *http.Request) {
 // msgPersonaNotPersisted is what a failed persona save logs and answers.
 const msgPersonaNotPersisted = "failed to persist persona"
 
-// holdPersonaStore keeps a reload of the personas from running between this
-// handler's store write and its registry change (persona.Registry.HoldStore).
-func (h *Handler) holdPersonaStore() (release func()) {
-	if reg, ok := h.deps.PersonaRegistry.(interface{ HoldStore() func() }); ok {
-		return reg.HoldStore()
+// personas is the one way a persona is stored and deleted.
+func (h *Handler) personas() *personasave.Saver {
+	saver := &personasave.Saver{
+		Registry: h.deps.PersonaRegistry, Store: h.deps.PersonaStore, File: h.filePersona,
+		AdminPersona: h.adminPersonaName(), Keep: h.deps.KeepAnAdmin,
+		Serves: func(p *persona.Persona) {
+			h.warnIncoherentPersona(p)
+			h.sweepServiceAccountCalls(p)
+		},
 	}
-	return func() {}
+	if h.deps.ReloadNotifier != nil {
+		saver.Announce = h.deps.ReloadNotifier.PublishPersonaReload
+	}
+	return saver
 }
 
-// savePersona stores p and then registers it: a persona that cannot be stored
-// is not served.
-func (h *Handler) savePersona(r *http.Request, p *persona.Persona) error {
-	release := h.holdPersonaStore()
-	defer release()
-	if h.deps.PersonaStore != nil {
-		if err := h.deps.PersonaStore.Set(r.Context(), personastore.DefinitionFromPersona(p, extractAuthor(r))); err != nil {
-			return fmt.Errorf("storing the persona: %w", err)
-		}
+// filePersona is the persona the configuration file defines under name.
+// PersonaDef.ToPersona is the one construction of it, shared with the
+// platform's own startup load.
+func (h *Handler) filePersona(name string) *persona.Persona {
+	if h.deps.Config == nil || !h.deps.FilePersonaNames[name] {
+		return nil
 	}
-	if err := h.deps.PersonaRegistry.Register(p); err != nil {
-		return fmt.Errorf("registering the persona: %w", err)
+	def, ok := h.deps.Config.Personas.Definitions[name]
+	if !ok {
+		return nil
 	}
-	return nil
+	return def.ToPersona(name, platform.SourceFile)
 }
 
-// removePersona deletes the persona from the store and this replica's
-// registry, where the file's definition, if there is one, serves again. It
-// returns personastore.ErrNotFound when there was none to delete. The stored
-// row decides that, not what this replica has loaded: another replica may have
-// created it a moment ago, or deleted it and not been heard yet. Only a
-// deployment with no store has nothing else to ask.
-func (h *Handler) removePersona(r *http.Request, name string) error {
-	release := h.holdPersonaStore()
-	defer release()
-	err := h.deletePersonaFromStore(r, name)
-	if err != nil && !errors.Is(err, personastore.ErrNotFound) {
-		return err
+// writePersonaError answers a persona that was not saved or deleted; failed
+// is what is said when the platform could not.
+func writePersonaError(w http.ResponseWriter, name, failed string, err error) {
+	var invalid *personasave.InvalidError
+	var refused *people.RefusalError
+	switch {
+	case basedon.Write(w, err):
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &refused):
+		writeError(w, http.StatusConflict, refused.Message)
+	case errors.Is(err, personastore.ErrNotFound):
+		writeError(w, http.StatusNotFound, "persona not found")
+	default:
+		slog.Warn(failed, logKeyName, logsan.SanitizeForLog(name), logKeyError, logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, failed)
 	}
-	unregistered := h.deps.PersonaRegistry.Unregister(name)
-	if err == nil && h.deps.PersonaStore == nil && unregistered != nil {
-		err = personastore.ErrNotFound
-	}
-	if err == nil && h.deps.FilePersonaNames[name] {
-		h.revertToFilePersona(name)
-	}
-	return err
 }
 
 // personaDeleteConflict is the 409 a delete answers while other objects
@@ -494,64 +426,6 @@ func (h *Handler) adminPersonaName() string {
 		return ""
 	}
 	return h.deps.Config.Admin.Persona
-}
-
-// isFileOnlyPersona returns true if the persona exists in the file config
-// and has not been overridden by a database entry.
-func (h *Handler) isFileOnlyPersona(name string) bool {
-	if !h.deps.FilePersonaNames[name] {
-		return false
-	}
-	existing, _ := h.deps.PersonaRegistry.Get(name)
-	return existing != nil && existing.Source == platform.SourceFile
-}
-
-// deletePersonaFromStore removes a persona from the database store.
-// Returns nil if no store is configured or if the persona has a file fallback
-// and the DB entry was already absent; an absent row otherwise comes back as
-// personastore.ErrNotFound, which the caller answers rather than logs.
-func (h *Handler) deletePersonaFromStore(r *http.Request, name string) error {
-	if h.deps.PersonaStore == nil {
-		return nil
-	}
-	err := h.deps.PersonaStore.Delete(configlog.WithAuthor(r.Context(), extractAuthor(r)), name)
-	if err == nil {
-		return nil
-	}
-	// Tolerate "not found" when a file fallback exists — the DB entry
-	// may have already been removed or never existed.
-	if errors.Is(err, personastore.ErrNotFound) {
-		if h.deps.FilePersonaNames[name] {
-			return nil
-		}
-		return fmt.Errorf("deleting persona %q: %w", name, err)
-	}
-	slog.Warn("failed to delete persona from database", logKeyName, logsan.SanitizeForLog(name), logKeyError, err) // #nosec G706 -- name is sanitized
-	return fmt.Errorf("deleting persona %q: %w", name, err)
-}
-
-// revertToFilePersona re-registers the file-based version of a persona after
-// its database override has been deleted.
-func (h *Handler) revertToFilePersona(name string) {
-	if h.deps.Config == nil {
-		return
-	}
-	def, ok := h.deps.Config.Personas.Definitions[name]
-	if !ok {
-		return
-	}
-	// PersonaDef.ToPersona is the one construction of a file persona, shared
-	// with the platform's own startup load. Rebuilding the struct here is what
-	// let a revert silently drop whatever the file declared that this handler
-	// had not been taught about.
-	p := def.ToPersona(name, platform.SourceFile)
-	if err := h.deps.PersonaRegistry.Register(p); err != nil {
-		slog.Warn("failed to revert persona to file version", logKeyName, logsan.SanitizeForLog(name), logKeyError, err) // #nosec G706 -- name is sanitized
-		return
-	}
-	// The persona now in force is the file version, not the one any earlier
-	// write logged about, so it gets its own coherence check.
-	h.warnIncoherentPersona(p)
 }
 
 // warnIncoherentPersona runs the persona checks a boot runs (#1174, #1898)

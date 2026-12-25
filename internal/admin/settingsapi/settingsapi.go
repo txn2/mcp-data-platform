@@ -14,6 +14,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifysend/mailfail"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptalert"
@@ -23,10 +24,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
 )
-
-// testSendFailureDetail is the invariant response detail for a failed test
-// send. It must stay independent of the underlying error; see sendTest.
-const testSendFailureDetail = "sending test email failed; check the server log for the underlying error"
 
 // Config carries the stores and parent-owned helpers the routes need.
 type Config struct {
@@ -156,7 +153,7 @@ func (h *handler) getSMTP(w http.ResponseWriter, r *http.Request) {
 // setSMTP handles PUT /api/v1/admin/settings/smtp.
 //
 // @Summary      Update SMTP settings
-// @Description  Upserts the SMTP configuration. The password is encrypted at rest; sending an empty password keeps the stored one.
+// @Description  Upserts the SMTP configuration. The password is encrypted at rest; sending an empty password keeps the stored one while the server stays the same; naming another server without its password is refused with 400 (#3504). The server and the sign-in name take up to 253 and 254 characters, the sender address 254 and the sender name 80.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -176,7 +173,12 @@ func (h *handler) setSMTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errMsg)
 		return
 	}
-	if err := h.cfg.Settings.Set(r.Context(), req.Settings(), h.cfg.Author(r)); err != nil {
+	err := h.cfg.Settings.Set(r.Context(), req.Settings(), h.cfg.Author(r))
+	if errors.Is(err, smtp.ErrPasswordNeeded) {
+		writeError(w, http.StatusBadRequest, "The server changed. Type the password again: the stored one is only used with the server it was saved for.")
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storing smtp settings failed")
 		return
 	}
@@ -186,7 +188,7 @@ func (h *handler) setSMTP(w http.ResponseWriter, r *http.Request) {
 // sendTest handles POST /api/v1/admin/settings/smtp/test.
 //
 // @Summary      Send a test email
-// @Description  Delivers a test email through the stored SMTP settings so the configuration can be verified end to end.
+// @Description  Delivers a test email through the stored SMTP settings so the configuration can be verified end to end. A failure answers 503 with failure, the kind of it (unreachable, sign_in, sender, recipient, encryption, too_long, other), and a sentence in detail; what the mail server said is in the server's log only (#3504).
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -194,7 +196,7 @@ func (h *handler) setSMTP(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  map[string]string
 // @Failure      400  {object}  problemDetail
 // @Failure      409  {object}  problemDetail
-// @Failure      503  {object}  problemDetail
+// @Failure      503  {object}  MailFailure
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/settings/smtp/test [post]
@@ -213,17 +215,31 @@ func (h *handler) sendTest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "SMTP is disabled; enable and save the settings first")
 			return
 		}
-		// Fixed text, never the underlying error (#1072). Host and port are
-		// unrestricted by design so an admin can point at any relay, and a
-		// reflected dial error distinguishes refused from timed out from TLS
-		// handshake failure: that pairing answers "is this address reachable"
-		// for anything the server can route to. The sender logs the real error
-		// with the host and port, so the response gives up no detail an
-		// operator cannot read there.
-		writeError(w, http.StatusServiceUnavailable, testSendFailureDetail)
+		// The kind of failure, never what the server said (#1072, #3504):
+		// that stays in the log.
+		writeMailFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent", "to": req.To})
+}
+
+// MailFailure is a test email the mail server did not take.
+type MailFailure struct {
+	problemDetail
+	// Failure is the kind of it.
+	Failure mailfail.Kind `json:"failure" example:"sign_in" enums:"unreachable,sign_in,sender,recipient,encryption,too_long,other"`
+}
+
+func writeMailFailure(w http.ResponseWriter, err error) {
+	kind := mailfail.Other
+	if failed, ok := errors.AsType[*mailfail.Error](err); ok {
+		kind = failed.Kind
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	writeJSON(w, http.StatusServiceUnavailable, MailFailure{
+		Type: "about:blank", Title: http.StatusText(http.StatusServiceUnavailable),
+		Status: http.StatusServiceUnavailable, Detail: kind.Sentence(), Failure: kind,
+	})
 }
 
 // getRecipientStatus handles GET /api/v1/admin/settings/smtp/recipient-status.

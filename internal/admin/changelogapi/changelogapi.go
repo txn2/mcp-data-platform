@@ -38,6 +38,49 @@ type List struct {
 // Register mounts the route on mux.
 func Register(mux *http.ServeMux, store Store) {
 	mux.HandleFunc("GET /api/v1/admin/config/changelog", list(store))
+	if v, ok := store.(Versioned); ok {
+		mux.HandleFunc("GET /api/v1/admin/config/versions", versions(v))
+	}
+}
+
+// Versioned is a store that knows the version of what it records.
+type Versioned interface {
+	Versions(ctx context.Context, kind, key string) ([]configlog.Latest, error)
+}
+
+// VersionList is the newest change of each thing.
+type VersionList struct {
+	Versions []configlog.Latest `json:"versions"`
+}
+
+// versions handles GET /api/v1/admin/config/versions.
+//
+// @Summary      Get the version of settings, connections and personas
+// @Description  Answers the newest change of everything of a kind, or of one key: its version, who made it and when. A save that sends the version in If-Match is refused with 409 when somebody else saved since, naming who and when. Something that was never changed is not listed, and its version is 0.
+// @Tags         Config
+// @Produce      json
+// @Param        kind  query  string  true   "What to answer for"  Enums(platform, setting, connection, persona)
+// @Param        key   query  string  false  "Only this one: a section, kind/name of a connection, or a persona"
+// @Success      200  {object}  VersionList
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      500  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/config/versions [get]
+func versions(store Versioned) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		kind := r.URL.Query().Get("kind")
+		if !slices.Contains(configlog.Kinds(), kind) {
+			httpjson.WriteError(w, http.StatusBadRequest, "kind must be one of "+strings.Join(configlog.Kinds(), ", "))
+			return
+		}
+		out, err := store.Versions(r.Context(), kind, r.URL.Query().Get("key"))
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the versions")
+			return
+		}
+		httpjson.WriteJSON(w, http.StatusOK, VersionList{Versions: out})
+	}
 }
 
 // list handles GET /api/v1/admin/config/changelog.

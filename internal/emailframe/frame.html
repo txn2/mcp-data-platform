@@ -9,14 +9,14 @@
 <style>{{template "css"}}</style>
 </head>
 <body [[body]]>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" [[page]]>
+{{if .Pre}}<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{.Pre}}</div>
+{{end}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" [[page]]>
   <tr>
     <td align="center" style="padding:24px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" [[card]]>
         <tr>
           <td [[head]]>
-            {{if .LogoCID}}<img src="cid:{{.LogoCID}}" alt="{{.Name}}" height="32" style="display:block;height:32px;width:auto;max-width:220px;border:0;outline:none;text-decoration:none;margin:0 0 10px 0;">{{end}}
-            {{if .URL}}<a href="{{.URL}}" [[brand]]>{{.Name}}</a>{{else}}<span [[brand]]>{{.Name}}</span>{{end}}
+            {{if .URL}}<a href="{{.URL}}" [[brand]]>{{template "brand" .}}</a>{{else}}<span [[brand]]>{{template "brand" .}}</span>{{end}}
           </td>
         </tr>
         <tr>
@@ -26,20 +26,14 @@
         </tr>
         <tr>
           <td [[foot]]>
-            {{if .PrefsURL}}<p [[small]]>You are receiving this because of your notification preferences. <a href="{{.PrefsURL}}" [[link]]>Manage preferences</a></p>{{end}}
-            {{if .UnsubURL}}<p [[small]]>No account or signed out? <a href="{{.UnsubURL}}" [[link]]>Unsubscribe from these emails</a></p>{{end}}
-            {{if or .TermsURL .PrivacyURL}}<p [[small]]>{{if .TermsURL}}<a href="{{.TermsURL}}" [[link]]>Terms of Service</a>{{end}}{{if and .TermsURL .PrivacyURL}} &middot; {{end}}{{if .PrivacyURL}}<a href="{{.PrivacyURL}}" [[link]]>Privacy Policy</a>{{end}}</p>{{end}}{{if or .About .Help}}
-            <p [[about]]>{{if .About}}{{.About}}{{end}}{{if and .About .Help}} {{end}}{{if .Help}}Need help? Contact {{if .HelpHref}}<a href="{{.HelpHref}}" [[link]]>{{.Help}}</a>{{else}}{{.Help}}{{end}}.{{end}}</p>{{end}}
+            <p [[small]]>{{.Why}}{{if and .PrefsURL .UnsubURL}} <a href="{{.PrefsURL}}" [[link]]>Change your notification settings</a> or <a href="{{.UnsubURL}}" [[link]]>stop these emails</a>.{{else if .PrefsURL}} <a href="{{.PrefsURL}}" [[link]]>Change your notification settings</a>.{{else if .UnsubURL}} <a href="{{.UnsubURL}}" [[link]]>{{or .StopWords "Stop these emails"}}</a>.{{end}}</p>
+            {{if or .About .Help .RunBy .TermsURL .PrivacyURL}}<p [[small]]>{{if .About}}{{.About}} {{end}}{{if .Help}}Need help? Write to {{if .HelpHref}}<a href="{{.HelpHref}}" [[link]]>{{.Help}}</a>{{else}}{{.Help}}{{end}}. {{end}}{{if .RunBy}}{{.Name}} is run by {{if .RunByURL}}<a href="{{.RunByURL}}" [[link]]>{{.RunBy}}</a>{{else}}{{.RunBy}}{{end}}. {{end}}{{if .TermsURL}}<a href="{{.TermsURL}}" [[link]]>Terms</a>{{end}}{{if and .TermsURL .PrivacyURL}} &middot; {{end}}{{if .PrivacyURL}}<a href="{{.PrivacyURL}}" [[link]]>Privacy</a>{{end}}</p>{{end}}
           </td>
         </tr>
-        {{if .RunBy}}<tr>
-          <td style="padding:0 24px 16px 24px;">
-            <p [[small]]>Provided by {{if .RunByURL}}<a href="{{.RunByURL}}" [[link]]>{{.RunBy}}</a>{{else}}{{.RunBy}}{{end}}</p>
-          </td>
-        </tr>{{end}}
       </table>
     </td>
   </tr>
 </table>
 </body>
 </html>
+{{define "brand"}}{{if .LogoCID}}<img src="cid:{{.LogoCID}}" alt="{{.Name}}" height="32" style="display:block;height:32px;width:auto;max-width:220px;border:0;outline:none;">{{else}}{{.Name}}{{end}}{{end}}

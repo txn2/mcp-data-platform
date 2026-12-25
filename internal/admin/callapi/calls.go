@@ -95,20 +95,30 @@ func (h *handler) getCall(w http.ResponseWriter, r *http.Request) {
 // promoteCall handles POST /api/v1/admin/calls/{id}/promote.
 //
 // @Summary      Promote a recorded call
-// @Description  Publishes a satisfied record: a query becomes a Query entity in the data catalog, associated with every dataset it reads; an API call becomes a saved example on its endpoint. The record then carries what it became and who promoted it.
+// @Description  Publishes a satisfied record: a query becomes a Query entity in the data catalog, associated with every dataset it reads; an API call becomes a saved example on its endpoint, with what it sent when with_values says so: everyone who may use the API sees that. The page of the call shows the values. The record then carries what it became and who promoted it.
 // @Tags         Calls
+// @Accept       json
 // @Produce      json
-// @Param        id  path  string  true  "Call record ID"
+// @Param        id    path  string                 true   "Call record ID"
+// @Param        body  body  callrecord.Publishing  false  "Whether to publish what the request sent; without a body it is not"
 // @Success      200  {object}  callrecord.Record
+// @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  callrecord.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/calls/{id}/promote [post]
 func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
-	rec, err := h.cfg.Promoter.Promote(r.Context(), callrecord.Scope{ID: r.PathValue("id")}, h.actor(r))
-	if writeActionError(w, err) {
+	var how callrecord.Publishing
+	if r.ContentLength != 0 {
+		if err := httpjson.DecodeBody(w, r, &how, httpjson.MaxBody); err != nil {
+			httpjson.WriteError(w, http.StatusBadRequest, "The request is not valid JSON.")
+			return
+		}
+	}
+	rec, err := h.cfg.Promoter.Promote(r.Context(), callrecord.Scope{ID: r.PathValue("id")}, h.actor(r), how)
+	if callrecord.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)
@@ -125,7 +135,7 @@ func (h *handler) promoteCall(w http.ResponseWriter, r *http.Request) {
 // @Param        request  body  rejectRequest  false  "Why the record was declined"
 // @Success      200  {object}  callrecord.Record
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  callrecord.Decided
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -138,7 +148,7 @@ func (h *handler) rejectCall(w http.ResponseWriter, r *http.Request) {
 	_ = httpjson.DecodeBody(w, r, &body, httpjson.MaxBody)
 
 	rec, err := h.cfg.Promoter.Reject(r.Context(), callrecord.Scope{ID: r.PathValue("id")}, h.actor(r), body.Note)
-	if writeActionError(w, err) {
+	if callrecord.WriteActionError(w, err) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, rec)
@@ -154,23 +164,6 @@ func writeReadError(w http.ResponseWriter, err error) bool {
 		httpjson.WriteError(w, http.StatusNotFound, "call record not found")
 	default:
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to read call record")
-	}
-	return true
-}
-
-// writeActionError maps a promotion or rejection failure onto its response. A
-// record that is not in a promotable state is a conflict rather than a bad
-// request: nothing about the request was wrong, the record moved.
-func writeActionError(w http.ResponseWriter, err error) bool {
-	switch {
-	case err == nil:
-		return false
-	case errors.Is(err, callrecord.ErrNotFound):
-		httpjson.WriteError(w, http.StatusNotFound, "call record not found")
-	case errors.Is(err, callrecord.ErrNotPromotable), errors.Is(err, callrecord.ErrNoPromotionTarget):
-		httpjson.WriteError(w, http.StatusConflict, err.Error())
-	default:
-		httpjson.WriteError(w, http.StatusInternalServerError, "failed to update call record")
 	}
 	return true
 }

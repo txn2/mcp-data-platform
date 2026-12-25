@@ -108,8 +108,8 @@ type failedUnitResponse struct {
 // dismissRequest is the POST /index-jobs/dismiss body: resolve every
 // open failure for one unit.
 type dismissRequest struct {
-	Kind     string `json:"kind"`
-	SourceID string `json:"source_id"`
+	Kind     string `json:"kind" validate:"required"`
+	SourceID string `json:"source_id" validate:"required"`
 }
 
 // indexCoverageResponse is a kind's indexed-vs-expected vector totals.
@@ -144,7 +144,7 @@ type indexJobResponse struct {
 // optional: present targets one unit, absent re-enqueues every
 // out-of-sync unit of the kind.
 type reindexRequest struct {
-	Kind     string `json:"kind"`
+	Kind     string `json:"kind" validate:"required"`
 	SourceID string `json:"source_id,omitempty"`
 }
 

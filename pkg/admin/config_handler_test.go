@@ -307,6 +307,8 @@ func TestSetConfigEntry(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, 1, cs.setCalls)
+		assert.Equal(t, "412", w.Header().Get("X-Change-Version"))
+		assert.Contains(t, w.Body.String(), `"version":"412"`)
 		// The saved value is what every replica now reads: the platform
 		// resolves the key from the store rather than from a local copy.
 		assert.Equal(t, "My Platform", cfg.ServerDescription(context.Background()))
@@ -461,6 +463,7 @@ func TestDeleteConfigEntry(t *testing.T) {
 		h.ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusNoContent, w.Code)
+		assert.Equal(t, "413", w.Header().Get("X-Change-Version"))
 		// Removing the row is the revert: the next read falls through to
 		// the file default with no in-memory bookkeeping.
 		assert.Equal(t, "file-default", cfg.ServerDescription(context.Background()))

@@ -12,9 +12,8 @@ import (
 )
 
 // TestIndexJobInstruments_Exposed records one of every index-job observation
-// and reads the scrape a Prometheus would, so the exposed names and labels the
-// Indexing dashboard queries (ui/src/pages/indexing/metrics.ts) are the ones
-// the exporter writes (#1837).
+// and reads the scrape a Prometheus would, so the names and labels that
+// docs/server/observability.md lists are the ones the exporter writes (#1837).
 func TestIndexJobInstruments_Exposed(t *testing.T) {
 	m := newEnabledMetrics(t)
 	ctx := context.Background()

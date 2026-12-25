@@ -1,11 +1,13 @@
 package settingsapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
@@ -178,7 +180,7 @@ func (h *handler) getChannel(w http.ResponseWriter, r *http.Request) {
 // setChannel handles PUT /api/v1/admin/notification-channels/{name}.
 //
 // @Summary      Create or update a notification channel
-// @Description  Upserts a notification channel. The three HTTP kinds require an api connection and refuse a recipient list; the email kind requires recipients and refuses a connection.
+// @Description  Upserts a notification channel. The three HTTP kinds require an api connection and refuse a recipient list; the email kind requires recipients and refuses a connection. description is at most 300 characters, max_per_hour from 1 to 10,000 and repeat_after from one minute to 30 days; left out, each is the platform's own (#3505).
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -207,13 +209,19 @@ func (h *handler) setChannel(w http.ResponseWriter, r *http.Request) {
 	// The author is recorded only on a create: the administrator who owns a
 	// channel is the one who made it, and an edit by a colleague does not
 	// transfer that.
-	if existing, err := h.cfg.Channels.Get(r.Context(), ch.Name); err == nil {
+	existing, err := h.cfg.Channels.Get(r.Context(), ch.Name)
+	switch {
+	case err == nil:
 		ch.CreatedBy = existing.CreatedBy
-	} else if !errors.Is(err, notifychannel.ErrChannelNotFound) {
+	case !errors.Is(err, notifychannel.ErrChannelNotFound):
 		writeError(w, http.StatusInternalServerError, "reading notification channel failed")
 		return
-	} else if h.cfg.Author != nil {
+	case h.cfg.Author != nil:
 		ch.CreatedBy = h.cfg.Author(r)
+	}
+	if msg := overLimit(ch, existing); msg != "" {
+		writeError(w, http.StatusBadRequest, msg)
+		return
 	}
 	if err := h.cfg.Channels.Set(h.by(r), ch); err != nil {
 		writeError(w, http.StatusInternalServerError, "writing notification channel failed")
@@ -221,6 +229,35 @@ func (h *handler) setChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, h.channelView(r.Context(), ch))
 }
+
+const (
+	maxChannelText   = 300
+	maxChannelHourly = 10_000
+	minChannelRepeat = time.Second
+	maxChannelRepeat = 30 * 24 * time.Hour
+)
+
+// overLimit is the first value of a channel that is outside its range, in
+// words, or empty (#3505). 0 is the platform's own limit, and a value saved
+// before there were limits may stay as it is.
+func overLimit(ch notification.Channel, saved *notification.Channel) string {
+	var was notification.Channel
+	if saved != nil {
+		was = *saved
+	}
+	switch {
+	case ch.Description != was.Description && utf8.RuneCountInString(ch.Description) > maxChannelText:
+		return "What it is for can be up to 300 characters."
+	case ch.MaxPerHour != was.MaxPerHour && !between(ch.MaxPerHour, 0, maxChannelHourly):
+		return "Most messages in an hour can be from 1 to 10,000."
+	case ch.RepeatAfter != was.RepeatAfter && ch.RepeatAfter != 0 && !between(ch.RepeatAfter, minChannelRepeat, maxChannelRepeat):
+		return "Hold back the same alert for can be up to 30 days."
+	}
+	return ""
+}
+
+// between reports whether v is from low to high.
+func between[T cmp.Ordered](v, low, high T) bool { return low <= v && v <= high }
 
 // by is the request's context naming who the Change Log records (#3563).
 func (h *handler) by(r *http.Request) context.Context {

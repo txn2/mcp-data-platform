@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
@@ -267,7 +269,17 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.deps.UserStore.Delete(r.Context(), email)
+	remove := func(ctx context.Context) error { return h.deps.UserStore.Delete(ctx, email) }
+	var err error
+	if h.deps.KeepAnAdmin == nil {
+		err = remove(r.Context())
+	} else {
+		err = h.deps.KeepAnAdmin(r.Context(), people.Change{Gone: email}, remove)
+	}
+	if refused, ok := errors.AsType[*people.RefusalError](err); ok {
+		writeError(w, http.StatusConflict, refused.Message)
+		return
+	}
 	if errors.Is(err, user.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "user not found")
 		return

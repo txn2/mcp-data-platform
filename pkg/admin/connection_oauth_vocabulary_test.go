@@ -182,6 +182,7 @@ func TestSetConnectionInstance_ResolvesARedactedSecretAgainstAnUnreconcilableSto
 			"base_url":            "https://analytics.example.com",
 			"auth_mode":           "oauth",
 			"oauth_grant":         "authorization_code",
+			"oauth_token_url":     "https://idp.example.com/token",
 			"oauth_client_id":     "PENDING-REPLACE-ME",
 			"oauth_client_secret": "the-real-secret",
 			"oauth2_client_id":    "986495125425.apps.googleusercontent.com",

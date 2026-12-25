@@ -2,9 +2,9 @@ package admin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -12,8 +12,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/toolhide"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
-	"github.com/txn2/mcp-data-platform/pkg/configstore"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
@@ -336,19 +338,6 @@ func toolDescriptionConfigKey(toolName string) string {
 	return "tool." + toolName + ".description"
 }
 
-// toolsDenyConfigKey is the canonical key for the platform-wide tool
-// kill-switch. The value stored in config_entries is a JSON-encoded
-// []string. Centralized so the tools/list read path and the admin UI
-// agree on where the kill-switch lives.
-//
-// CONCURRENCY: any code path that mutates this entry must hold
-// Handler.toolsDenyMu across the read-modify-write critical section
-// (load → modify → save). The single mutator today
-// is setToolVisibility; future bulk-hide / YAML-import / similar
-// handlers must participate in the same lock or they recreate the
-// lost-update race fixed in #343.
-const toolsDenyConfigKey = platform.ConfigKeyToolsDeny
-
 // toolVisibilityRequest is the body for PUT /admin/tools/{name}/visibility.
 type toolVisibilityRequest struct {
 	// Hidden=true adds the tool to the global tools.deny list; false removes it.
@@ -365,7 +354,7 @@ type toolVisibilityResponse struct {
 // setToolVisibility handles PUT /api/v1/admin/tools/{name}/visibility.
 //
 // @Summary      Toggle a tool's global visibility
-// @Description  Adds or removes the named tool from the platform-wide tools.deny list. The deny list controls visibility in tools/list responses; persona auth gates execution independently. Read-modify-write through the standard config_entries store, so the value is JSON-encoded as []string and persists across restarts.
+// @Description  Adds or removes the named tool from the platform-wide tools.deny list. The deny list controls visibility in tools/list responses; persona auth gates execution independently. Read-modify-write through the standard config_entries store, so the value is JSON-encoded as []string and persists across restarts. hidden in the answer is whether the tool is hidden now: a rule such as crm__delete_* or the configuration file's tools.allow may hide a tool that is not on the list itself.
 // @Tags         Tools
 // @Accept       json
 // @Produce      json
@@ -383,57 +372,30 @@ func (h *Handler) setToolVisibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, status, errMsg := h.applyToolVisibilityChange(r, name, req.Hidden)
-	if errMsg != "" {
-		writeError(w, status, errMsg)
+	out, err := h.hiddenTools().Change(r.Context(), extractAuthor(r), req.Hidden, []string{name})
+	switch {
+	case errors.Is(err, toolhide.ErrReadOnly):
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		slog.WarnContext(r.Context(), "tools: changing the hidden tools failed", "error", logsan.SanitizeForLog(err.Error()))
+		writeError(w, http.StatusInternalServerError, "failed to save tools.deny")
 		return
 	}
-
-	// writeJSON happens AFTER the critical section. The mutex is
-	// released by applyToolVisibilityChange. Slow clients writing the
-	// HTTP response no longer block other admins from toggling
-	// visibility — and slow DB I/O is the only thing serialized.
-	writeJSON(w, http.StatusOK, toolVisibilityResponse{
-		ToolName: name,
-		Hidden:   req.Hidden,
-		Deny:     updated,
-	})
+	// A rule or the configuration file may still hide the tool.
+	configlog.SetHeader(w, out.Version)
+	writeJSON(w, http.StatusOK, toolVisibilityResponse{ToolName: name, Hidden: out.Rules.Of(name) != nil, Deny: out.Rules.Hide})
 }
 
-// applyToolVisibilityChange performs the read-modify-write of the
-// tools.deny config entry under Handler.toolsDenyMu. Returns the
-// updated deny list on success, or (status, message) on failure.
-//
-// Splitting this out of setToolVisibility keeps the response write
-// (writeJSON) outside the lock — a slow HTTP client must not block
-// other admins from toggling visibility. The lock covers only the
-// load → modify → save sequence, which is the full atomicity boundary
-// needed to defeat the lost-update race fixed in #343.
-//
-// The lock is per-process, so it serializes admins on one replica only.
-// Two replicas writing at the same instant can still lose an update; the
-// durable fix is a conditional write in the store, tracked separately.
-func (h *Handler) applyToolVisibilityChange(r *http.Request, name string, hidden bool) (deny []string, status int, errMsg string) {
-	h.toolsDenyMu.Lock()
-	defer h.toolsDenyMu.Unlock()
-
-	deny, err := h.loadCurrentToolsDeny(r.Context())
-	if err != nil {
-		return nil, http.StatusInternalServerError, "failed to load current tools.deny"
-	}
-
-	updated := updateDenyList(deny, name, hidden)
-	encoded, err := json.Marshal(updated)
-	if err != nil {
-		return nil, http.StatusInternalServerError, "failed to encode tools.deny"
-	}
-
-	if err := h.deps.ConfigStore.Set(r.Context(), toolsDenyConfigKey, string(encoded), extractAuthor(r)); err != nil {
-		return nil, http.StatusInternalServerError, "failed to save tools.deny"
-	}
-	// No in-memory apply: tools/list resolves tools.deny from the store on
-	// every call, so the saved value is in force everywhere immediately.
-	return updated, http.StatusOK, ""
+// hiddenTools is the one writer of the hidden tools.
+func (h *Handler) hiddenTools() *toolhide.Service {
+	h.hideOnce.Do(func() {
+		h.hide = &toolhide.Service{Store: h.deps.ConfigStore, Hide: func(context.Context) []string { return nil }, Show: func() []string { return nil }}
+		if h.deps.Config != nil {
+			h.hide.Hide, h.hide.Show = h.deps.Config.ToolsDenySnapshot, h.deps.Config.ToolsAllowSnapshot
+		}
+	})
+	return h.hide
 }
 
 // parseVisibilityRequest validates the request preconditions and decodes the
@@ -458,50 +420,6 @@ func (h *Handler) parseVisibilityRequest(w http.ResponseWriter, r *http.Request)
 		return "", req, false
 	}
 	return name, req, true
-}
-
-// loadCurrentToolsDeny reads the current tools.deny entry from the config
-// store. Falls back to the live-config slice if no DB entry exists, so a
-// platform that's never been edited still returns a sane starting list.
-func (h *Handler) loadCurrentToolsDeny(ctx context.Context) ([]string, error) {
-	entry, err := h.deps.ConfigStore.Get(ctx, toolsDenyConfigKey)
-	if err == nil && entry != nil {
-		var out []string
-		if jerr := json.Unmarshal([]byte(entry.Value), &out); jerr == nil {
-			return out, nil
-		}
-	}
-	if err != nil && !errors.Is(err, configstore.ErrNotFound) {
-		return nil, fmt.Errorf("loading tools.deny: %w", err)
-	}
-	if h.deps.Config != nil {
-		return h.deps.Config.ToolsDenySnapshot(ctx), nil
-	}
-	return nil, nil
-}
-
-// updateDenyList returns a new list with the tool added (hidden=true) or
-// removed (hidden=false). The result is sorted and de-duplicated so the
-// persisted value is stable regardless of input order.
-func updateDenyList(current []string, toolName string, hidden bool) []string {
-	seen := make(map[string]struct{}, len(current)+1)
-	for _, v := range current {
-		if v == "" {
-			continue
-		}
-		seen[v] = struct{}{}
-	}
-	if hidden {
-		seen[toolName] = struct{}{}
-	} else {
-		delete(seen, toolName)
-	}
-	out := make([]string, 0, len(seen))
-	for v := range seen {
-		out = append(out, v)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // matchGlobalDeny returns the first deny pattern that matches the

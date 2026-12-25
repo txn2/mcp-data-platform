@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-// The two card shells the settings area is built from. Both are ui/card with
+// The card the settings area is built from: ui/card with
 // the page's own header bar, so every settings surface states its title,
 // purpose, and action in the same place — and the banners that qualify a
 // section always sit in the same two slots relative to that bar.
@@ -73,39 +73,6 @@ export function SettingsCard({
       />
       {feedback}
       <CardContent className={cn("p-5", contentClassName)}>{children}</CardContent>
-    </Card>
-  );
-}
-
-// PanelShell is a settings surface that owns the viewport instead of sizing to
-// its content — the key, user, and changelog lists, whose body scrolls under a
-// pinned header. Its children are laid out directly rather than through
-// CardContent so a table can run edge to edge.
-export function PanelShell({
-  icon,
-  title,
-  description,
-  action,
-  notices,
-  children,
-}: {
-  icon?: LucideIcon;
-  title: string;
-  description?: React.ReactNode;
-  action?: React.ReactNode;
-  notices?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card className="flex h-[calc(100vh-8rem)] flex-col gap-0 overflow-hidden py-0">
-      {notices}
-      <HeaderBar
-        icon={icon}
-        title={title}
-        description={description}
-        action={action}
-      />
-      {children}
     </Card>
   );
 }

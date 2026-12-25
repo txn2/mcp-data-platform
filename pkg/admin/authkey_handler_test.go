@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/apikeyissue"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
@@ -98,6 +99,16 @@ func serveKeyRequest(h http.Handler, method, name, body string) *httptest.Respon
 }
 
 func TestCreateAuthKey(t *testing.T) {
+	t.Run("a tool call gets no key", func(t *testing.T) {
+		mgr := &mockAPIKeyManager{}
+		h := NewHandler(Deps{APIKeyManager: mgr, APIKeyStore: &mockAPIKeyStore{}, PersonaRegistry: &mockPersonaRegistry{}, ConfigStore: &mockConfigStore{mode: "database"}}, nil)
+		req := httptest.NewRequestWithContext(selfcall.MarkTool(context.Background()), http.MethodPost, "/api/v1/admin/auth/keys", strings.NewReader(`{"name":"new-key","roles":["admin"]}`))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.NotContains(t, w.Body.String(), "generated-key-value")
+	})
+
 	t.Run("creates key successfully", func(t *testing.T) {
 		mgr := &mockAPIKeyManager{}
 		cs := &mockConfigStore{mode: "database"}

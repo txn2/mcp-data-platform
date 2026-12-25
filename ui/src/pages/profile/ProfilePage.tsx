@@ -1,112 +1,53 @@
-import { LogOut, UserRound } from "lucide-react";
-import { Word } from "@/components/ui/word";
-import { askToLeave } from "@/lib/navigationGuard";
-import { Badge } from "@/components/ui/badge";
+import { useState } from "react";
+import { LogOut } from "lucide-react";
+
+import { useMailboxPasswords, type MailboxPasswordCard } from "@/api/portal/hooks/mailboxPasswords";
+import { PageHeader } from "@/components/patterns/PageHeader";
 import { Button } from "@/components/ui/button";
-import { SettingsCard } from "@/pages/settings/panels";
-import { initials } from "@/lib/initials";
-import { useAuthStore } from "@/stores/auth";
-import { useAccount } from "@/api/admin/hooks";
-import { MailboxPasswordCards } from "./MailboxPasswordCards";
+import { PersonPicture } from "@/components/ui/values";
+import { askToLeave } from "@/lib/navigationGuard";
+import { shownAddress, useAuthStore } from "@/stores/auth";
+import { AccountCard } from "./AccountCard";
+import { MailboxCard } from "./MailboxCard";
+import { WhatYouCanUse } from "./WhatYouCanUse";
 
-/**
- * signInMethod names how this session was signed in, from how the portal
- * authenticated it: a browser session from single sign-on, or an API key.
- */
-function signInMethod(method: "cookie" | "apikey" | null): string {
-  if (method === "cookie") return "Single sign-on";
-  if (method === "apikey") return "API key";
-  return "Unknown";
+const NONE: MailboxPasswordCard[] = [];
+const waits = (c: MailboxPasswordCard) => !c.set;
+
+/** The mailboxes in the order the page began with, so that a card does not move away once its password is saved. */
+function useMailboxes() {
+  const cards = useMailboxPasswords().data?.cards ?? NONE;
+  const [order, setOrder] = useState<{ needed: boolean; names: string[] }>();
+  if (!order && cards.length > 0) setOrder({ needed: cards.some(waits), names: [...cards.filter(waits), ...cards.filter((c) => !waits(c))].map((c) => c.source) });
+  const placed = [...cards].sort((a, b) => (order ? order.names.indexOf(a.source) - order.names.indexOf(b.source) : 0));
+  return { cards: placed, first: order?.needed ?? false };
 }
 
-/**
- * HeldPersonas are the personas the person holds (#2882), with where they come
- * from (#2269); the session's one persona until the account is read.
- */
-function HeldPersonas({
-  fallback,
-  account,
-}: {
-  fallback?: string;
-  account?: { personas: { name: string; display_name: string }[]; source: "assigned" | "identity_provider" };
-}) {
-  if (!account) return <>{fallback || "None"}</>;
-  return (
-    <span className="flex flex-col gap-1">
-      <span className="flex flex-wrap gap-1">
-        {account.personas.length > 0
-          ? account.personas.map((p) => (
-              <Badge key={p.name} variant="secondary">
-                {p.display_name || p.name}
-              </Badge>
-            ))
-          : "None"}
-      </span>
-      <span className="text-xs text-muted-foreground">
-        {account.source === "assigned" ? "Includes personas an administrator assigned to you" : "From your identity provider roles"}
-      </span>
-    </span>
-  );
-}
-
-/**
- * ProfilePage says who the portal has signed in (#2215): the account, its
- * persona and roles, whether it administers the platform, and how it signed
- * in. It reads the /me payload the app already holds and changes nothing; no
- * token or key value is shown.
- */
-export function ProfilePage() {
+/** The account the reader is signed in with and what it opens (#2215, #3434), with the passwords of mailboxes they were asked for (#3129). */
+export function ProfilePage({ onNavigate }: { onNavigate: (path: string) => void }) {
   const user = useAuthStore((s) => s.user);
-  const authMethod = useAuthStore((s) => s.authMethod);
   const logout = useAuthStore((s) => s.logout);
-  const account = useAccount();
+  const { cards, first } = useMailboxes();
   if (!user) return null;
-  const identity = user.email || user.user_id;
-
+  const who = shownAddress(user) || user.user_id;
+  const boxes = cards.map((c) => <MailboxCard key={c.source} card={c} named={cards.length > 1} />);
   return (
-    <div className="max-w-2xl space-y-4">
-      <SettingsCard icon={UserRound} title="Profile" description="The account this portal session is signed in as.">
-        <div className="flex items-center gap-3 border-b px-4 py-3">
-          <span
-            aria-hidden
-            className="flex size-10 items-center justify-center rounded-full bg-selected text-sm font-semibold text-link"
-          >
-            {initials(identity)}
-          </span>
-          <span className="min-w-0 truncate font-medium">{identity}</span>
+    <div className="@container grid grid-cols-[minmax(0,1fr)] gap-4">
+      <PageHeader
+        title="Profile"
+        subtitle={<span className="flex min-w-0 items-center gap-2"><PersonPicture email={who} size="large" /><span className="min-w-0 text-foreground">{who}</span></span>}
+        actions={<Button type="button" variant="outline" onClick={() => askToLeave(logout)}><LogOut aria-hidden />Sign out</Button>}
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 @4xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]">
+        {first && boxes.length > 0 && <div className={COLUMN}>{boxes}</div>}
+        <div className="@4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1"><AccountCard user={user} onNavigate={onNavigate} /></div>
+        <div className={COLUMN}>
+          <WhatYouCanUse user={user} onNavigate={onNavigate} />
+          {!first && boxes}
         </div>
-        <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-3 px-4 py-4 text-sm">
-          <dt className="text-muted-foreground">Email</dt>
-          <dd className="min-w-0 break-all">{user.email || "None"}</dd>
-          <dt className="text-muted-foreground">User ID</dt>
-          <dd className="min-w-0 break-all font-mono text-xs leading-5">{user.user_id}</dd>
-          <dt className="text-muted-foreground"><Word term="Persona">Personas</Word></dt>
-          <dd>
-            <HeldPersonas fallback={user.persona} account={account.data} />
-          </dd>
-          <dt className="text-muted-foreground">Roles</dt>
-          <dd className="flex flex-wrap gap-1">
-            {user.roles.length > 0
-              ? user.roles.map((r) => (
-                  <Badge key={r} variant="secondary">
-                    {r}
-                  </Badge>
-                ))
-              : "None"}
-          </dd>
-          <dt className="text-muted-foreground">Administrator</dt>
-          <dd>{user.is_admin ? "Yes" : "No"}</dd>
-          <dt className="text-muted-foreground">Signed in with</dt>
-          <dd>{signInMethod(authMethod)}</dd>
-        </dl>
-        <div className="flex justify-end border-t px-4 py-3">
-          <Button variant="outline" size="sm" onClick={() => askToLeave(logout)}>
-            <LogOut />
-            Sign out
-          </Button>
-        </div>
-      </SettingsCard>
-      <MailboxPasswordCards />
+      </div>
     </div>
   );
 }
+
+const COLUMN = "grid grid-cols-[minmax(0,1fr)] gap-3.5 @4xl:col-start-1";

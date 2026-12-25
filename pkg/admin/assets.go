@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -498,6 +497,9 @@ func (h *Handler) deleteAdminAsset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "asset not found or already deleted")
 		return
 	}
+	if h.deps.OnAssetDeleted != nil {
+		h.deps.OnAssetDeleted(r.Context(), id)
+	}
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusDeleted})
 }
 
@@ -738,17 +740,9 @@ func adminUserEmail(r *http.Request) string {
 	return defaultAdminEmail
 }
 
-// adminChangeSummary reads the X-Change-Summary header from the request.
-// If the header is empty or whitespace-only, it returns the provided fallback.
-// The result is truncated to the portal max change summary length.
+// adminChangeSummary is what the request says about its change.
 func adminChangeSummary(r *http.Request, fallback string) string {
-	if s := strings.TrimSpace(r.Header.Get("X-Change-Summary")); s != "" {
-		if len(s) > portal.MaxChangeSummaryLength {
-			return s[:portal.MaxChangeSummaryLength]
-		}
-		return s
-	}
-	return fallback
+	return portaldomain.ChangeSummaryOf(r.Header.Get("X-Change-Summary"), fallback)
 }
 
 // adminIntParam extracts an integer query parameter with a default value.

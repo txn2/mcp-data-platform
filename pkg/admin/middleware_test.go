@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -671,4 +672,20 @@ func TestRequirePersona_APersonaRefusalIs403(t *testing.T) {
 		ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), "script:s presents [analyst]")
+}
+
+// TestRequirePersona_ACredentialThatCouldNotBeCheckedIs503 asks for another
+// try: a client told 401 drops a key that is still good.
+func TestRequirePersona_ACredentialThatCouldNotBeCheckedIs503(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusServiceUnavailable: fmt.Errorf("the account could not be read: %w", middleware.ErrValidationUnavailable),
+		http.StatusUnauthorized:       errors.New("invalid API key"),
+	} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		req.Header.Set("X-API-Key", "test")
+		rec := httptest.NewRecorder()
+		RequirePersona(NewPlatformAuthenticator(&mockMCPAuthenticator{err: err}, "admin", persona.NewRegistry()))(http.NotFoundHandler()).
+			ServeHTTP(rec, req)
+		assert.Equal(t, want, rec.Code)
+	}
 }

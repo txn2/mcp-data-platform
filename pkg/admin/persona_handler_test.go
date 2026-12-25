@@ -694,7 +694,7 @@ func TestPersonaSourceTracking(t *testing.T) {
 		cs := &mockConfigStore{mode: "database"}
 		h := NewHandler(Deps{
 			PersonaRegistry:  pReg,
-			Config:           testConfig(),
+			Config:           fileAnalyst(),
 			ConfigStore:      cs,
 			FilePersonaNames: map[string]bool{"analyst": true},
 		}, nil)
@@ -718,7 +718,7 @@ func TestPersonaSourceTracking(t *testing.T) {
 		cs := &mockConfigStore{mode: "database"}
 		h := NewHandler(Deps{
 			PersonaRegistry:  pReg,
-			Config:           testConfig(),
+			Config:           fileAnalyst(),
 			ConfigStore:      cs,
 			FilePersonaNames: map[string]bool{"analyst": true},
 		}, nil)
@@ -1065,7 +1065,8 @@ func TestPersonaWriteWarnsOnIncoherentToolSet(t *testing.T) {
 			}
 			h := NewHandler(deps, nil)
 
-			req := httptest.NewRequestWithContext(context.Background(), tt.method, tt.target, strings.NewReader(tt.body))
+			ctx := context.WithValue(context.Background(), adminUserKey, &User{Email: "sam@example.com"})
+			req := httptest.NewRequestWithContext(ctx, tt.method, tt.target, strings.NewReader(tt.body))
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
 
@@ -1380,7 +1381,7 @@ func TestGetPersona_ReadsTheStoreBeforeTheRegistry(t *testing.T) {
 	assert.Equal(t, platform.SourceDatabase, body.Source)
 
 	body = get(Deps{
-		PersonaRegistry: registry, FilePersonaNames: map[string]bool{"analyst": true},
+		PersonaRegistry: registry, Config: fileAnalyst(), FilePersonaNames: map[string]bool{"analyst": true},
 		PersonaStore: &mockPersonaStore{getResult: map[string]*personastore.Definition{"analyst": saved}},
 	})
 	assert.Equal(t, platform.SourceBoth, body.Source, "a file persona saved over is both")
@@ -1526,4 +1527,11 @@ func TestPersonaWritesHoldTheStore(t *testing.T) {
 		assert.Less(t, w.Code, http.StatusBadRequest, "%s: %s", c.method, w.Body)
 		assert.Equal(t, c.want, reg.steps, c.method)
 	}
+}
+
+// fileAnalyst is a configuration whose file defines the analyst persona.
+func fileAnalyst() *platform.Config {
+	cfg := testConfig()
+	cfg.Personas.Definitions = map[string]platform.PersonaDef{"analyst": {DisplayName: "File Analyst", Roles: []string{"analyst"}}}
+	return cfg
 }

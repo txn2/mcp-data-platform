@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/csvcell"
@@ -121,6 +122,8 @@ func thousands(n int) string {
 // @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
 // @Param        session_id    query  string  false  "Filter by MCP session ID"
 // @Param        success       query  boolean false  "Filter by success/failure"
+// @Param        api_key       query  string  false  "Calls made with this API key, by its exact name"
+// @Param        secret        query  string  false  "Calls that sent this stored secret, by its exact name"
 // @Param        search        query  string  false  "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose"
 // @Param        start_time    query  string  false  "Events after this time (RFC 3339)"
 // @Param        end_time      query  string  false  "Events before this time (RFC 3339)"
@@ -148,24 +151,7 @@ func (h *handler) exportAuditEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter.Limit = ext.saved
-	file := &exportFile{w: w, format: format, ext: ext}
-	if ext.saved > 0 {
-		err = h.each(r.Context(), filter, file.add)
-	}
-	if err == nil {
-		err = file.finish()
-	}
-	h.recordExport(r, file, err)
-	if err == nil {
-		return
-	}
-	reqlog.Failed(r, "audit export: writing the file", err)
-	if file.started {
-		// The status is sent: ending the connection is what tells the reader
-		// the file is not whole.
-		panic(http.ErrAbortHandler)
-	}
-	httpjson.WriteError(w, http.StatusInternalServerError, "failed to export audit events")
+	h.write(r, &exportFile{w: w, format: format, ext: ext}, filter)
 }
 
 // rfc3339Wanted follows the name of a time that could not be read.
@@ -311,7 +297,9 @@ func (f *exportFile) add(ev *audit.Event) error {
 	if f.format == formatCSV {
 		return f.row(csvRow(ev))
 	}
-	b, err := json.Marshal(ev)
+	// An event names the API key and the secrets of its call and holds none of
+	// them (audit.Event), so all of it may be in the file.
+	b, err := json.Marshal(any(ev))
 	if err != nil {
 		return fmt.Errorf("encoding an event: %w", err)
 	}
@@ -374,6 +362,11 @@ func (h *handler) recordExport(r *http.Request, file *exportFile, opErr error) {
 	for _, name := range exportParams {
 		if v := q.Get(name); v != "" && name != paramFormat {
 			params[name] = v
+		}
+	}
+	for name, v := range q {
+		if name == "q" || strings.HasPrefix(name, "f.") {
+			params[name] = strings.Join(v, ", ")
 		}
 	}
 	actor := ""

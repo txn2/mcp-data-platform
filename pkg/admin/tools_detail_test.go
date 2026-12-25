@@ -393,30 +393,6 @@ func TestToolDescriptionConfigKey(t *testing.T) {
 	assert.Equal(t, "tool.dev-mock__echo.description", toolDescriptionConfigKey("dev-mock__echo"))
 }
 
-func TestUpdateDenyList(t *testing.T) {
-	tests := []struct {
-		name     string
-		current  []string
-		tool     string
-		hidden   bool
-		expected []string
-	}{
-		{"add to empty", nil, "trino_query", true, []string{"trino_query"}},
-		{"add to non-empty", []string{"a", "b"}, "c", true, []string{"a", "b", "c"}},
-		{"add idempotent", []string{"a", "b"}, "a", true, []string{"a", "b"}},
-		{"remove", []string{"a", "b", "c"}, "b", false, []string{"a", "c"}},
-		{"remove missing is no-op", []string{"a", "b"}, "x", false, []string{"a", "b"}},
-		{"sorts result", []string{"z", "a"}, "m", true, []string{"a", "m", "z"}},
-		{"strips empties", []string{"", "a"}, "b", true, []string{"a", "b"}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := updateDenyList(tc.current, tc.tool, tc.hidden)
-			assert.Equal(t, tc.expected, got)
-		})
-	}
-}
-
 func TestSetToolVisibility(t *testing.T) {
 	makeHandler := func(initial []string) (*Handler, *mockConfigStore, *platform.Config) {
 		cfg := testConfig()

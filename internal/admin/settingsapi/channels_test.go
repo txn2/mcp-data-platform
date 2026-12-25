@@ -186,6 +186,9 @@ func TestPutChannel_RefusesTheWrongShape(t *testing.T) {
 		{"a Reply-To with a name and a list", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "Web <web@example.com>, s@example.com"}, "enter one address with no name"},
 		{"a Reply-To with a line break", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "reply_to": "web@example.com\r\nBcc: x@example.com"}, "reply_to held a line break"},
 		{"a Reply-To on a webhook", "ops", map[string]any{"kind": "webhook", "connection": "c", "reply_to": "web@example.com"}, "reply_to is for an email channel"},
+		{"a description past its limit", "ops", map[string]any{"kind": "webhook", "connection": "c", "description": strings.Repeat("ü", 301)}, "What it is for can be up to 300 characters."},
+		{"too many an hour", "ops", map[string]any{"kind": "webhook", "connection": "c", "max_per_hour": 10_001}, "from 1 to 10,000"},
+		{"held back for too short", "ops", map[string]any{"kind": "webhook", "connection": "c", "repeat_after": "30ms"}, "up to 30 days"},
 		{"an unknown field", "ops", map[string]any{"kind": "email", "recipients": []string{"a@example.com"}, "replyto": "web@example.com"}, "invalid request body"},
 	}
 	for _, tc := range tests {
@@ -230,6 +233,27 @@ func TestPutChannel_AnEditKeepsTheOriginalAuthor(t *testing.T) {
 	doJSON(t, mux, http.MethodDelete, channelPath("ops"), nil)
 	if want := []string{"second@example.com", "second@example.com"}; !slices.Equal(store.by, want) {
 		t.Errorf("recorded as by %v, want %v", store.by, want)
+	}
+}
+
+// TestPutChannel_KeepsWhatWasSavedBeforeThereWereLimits: another value of such
+// a channel can still be changed (#3505).
+func TestPutChannel_KeepsWhatWasSavedBeforeThereWereLimits(t *testing.T) {
+	long := strings.Repeat("a", 400)
+	store := newFakeChannels(notification.Channel{
+		Name: "ops", Kind: notification.ChannelKindWebhook, Enabled: true, Mode: notification.ChannelModeImmediate,
+		Connection: "hook", Description: long, MaxPerHour: 50_000,
+	})
+	mux := testMux(Config{Channels: store, Mutable: true})
+	res := doJSON(t, mux, http.MethodPut, channelPath("ops"),
+		map[string]any{"kind": "webhook", "connection": "other", "description": long, "max_per_hour": 50_000})
+	if res.Code != http.StatusOK || store.lastSet.Connection != "other" {
+		t.Fatalf("status = %d, body = %s", res.Code, res.Body.String())
+	}
+	res = doJSON(t, mux, http.MethodPut, channelPath("ops"),
+		map[string]any{"kind": "webhook", "connection": "other", "description": long + "a", "max_per_hour": 50_000})
+	if res.Code != http.StatusBadRequest {
+		t.Errorf("a longer text answered %d, want 400", res.Code)
 	}
 }
 

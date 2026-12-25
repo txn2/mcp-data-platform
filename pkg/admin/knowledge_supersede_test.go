@@ -2,15 +2,18 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
 )
@@ -112,4 +115,24 @@ func TestUpdateInsightStatus_Supersede(t *testing.T) {
 		w := putSupersede(NewKnowledgeHandler(store, nil, nil, nil, nil, nil), `{"status":"superseded"}`)
 		assert.Equal(t, http.StatusNotImplemented, w.Code)
 	})
+}
+
+func TestUpdateInsightStatus_TheVersionThatWasRead(t *testing.T) {
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	for _, status := range []string{"approved", "rejected", "superseded"} {
+		store := &retiringInsightStore{mockInsightStore: &mockInsightStore{getResult: &knowledge.Insight{
+			ID: "ins-1", Status: knowledge.StatusPending, Version: "b2", ChangedBy: "sam@example.com", ChangedAt: at,
+		}}}
+		kh := NewKnowledgeHandler(store, nil, nil, nil, nil, nil)
+		w := putSupersede(kh, `{"status":"`+status+`","version":"a1"}`)
+		require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+		var said basedon.Conflict
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &said))
+		assert.Equal(t, []any{"a1", "b2", "sam@example.com", at}, []any{said.Version, said.LatestVersion, said.ChangedBy, *said.ChangedAt})
+		assert.Empty(t, store.retired)
+		for _, version := range []string{`,"version":"b2"`, ""} {
+			w = putSupersede(kh, `{"status":"`+status+`"`+version+`}`)
+			assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		}
+	}
 }

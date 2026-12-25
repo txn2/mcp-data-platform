@@ -11,6 +11,8 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/configlog/changemade"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
@@ -67,6 +69,9 @@ func (s *Store) writeEntry(ctx context.Context, key, value, author string) error
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
+	if err := configlog.Compare(ctx, tx, configlog.KindPlatform, key); err != nil {
+		return fmt.Errorf("comparing versions: %w", err)
+	}
 	now := time.Now()
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO config_entries (key, value_text, updated_by, updated_at)
@@ -77,17 +82,19 @@ func (s *Store) writeEntry(ctx context.Context, key, value, author string) error
 		return fmt.Errorf("upserting config entry: %w", err)
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	var entry int64
+	if err := tx.QueryRowContext(ctx,
 		`INSERT INTO config_changelog (key, action, value_text, changed_by, changed_at)
-		 VALUES ($1, 'set', $2, $3, $4)`,
+		 VALUES ($1, 'set', $2, $3, $4) RETURNING id`,
 		key, value, author, now,
-	); err != nil {
+	).Scan(&entry); err != nil {
 		return fmt.Errorf("logging config change: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing config set: %w", err)
 	}
+	changemade.Tell(ctx, entry)
 	return nil
 }
 
@@ -112,6 +119,9 @@ func (s *Store) removeEntry(ctx context.Context, key, author string) error {
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
+	if err := configlog.Compare(ctx, tx, configlog.KindPlatform, key); err != nil {
+		return fmt.Errorf("comparing versions: %w", err)
+	}
 	result, err := tx.ExecContext(ctx,
 		`DELETE FROM config_entries WHERE key = $1`,
 		key,
@@ -127,17 +137,19 @@ func (s *Store) removeEntry(ctx context.Context, key, author string) error {
 		return configstore.ErrNotFound
 	}
 
-	if _, err := tx.ExecContext(ctx,
+	var entry int64
+	if err := tx.QueryRowContext(ctx,
 		`INSERT INTO config_changelog (key, action, changed_by, changed_at)
-		 VALUES ($1, 'delete', $2, $3)`,
+		 VALUES ($1, 'delete', $2, $3) RETURNING id`,
 		key, author, time.Now(),
-	); err != nil {
+	).Scan(&entry); err != nil {
 		return fmt.Errorf("logging config delete: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing config delete: %w", err)
 	}
+	changemade.Tell(ctx, entry)
 	return nil
 }
 
@@ -171,6 +183,15 @@ func (s *Store) listEntries(ctx context.Context) ([]configstore.Entry, error) {
 		return nil, fmt.Errorf("iterating config entries: %w", err)
 	}
 	return entries, nil
+}
+
+// Versions is the newest change of everything of a kind, or of one key.
+func (s *Store) Versions(ctx context.Context, kind, key string) ([]configlog.Latest, error) {
+	versions, err := configlog.Versions(ctx, s.db, kind, key)
+	if err != nil {
+		return nil, fmt.Errorf("configstore: %w", err)
+	}
+	return versions, nil
 }
 
 // Changelog returns a page of changes, newest first, plus the total number

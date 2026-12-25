@@ -11,6 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/txn2/mcp-data-platform/internal/agentinstructions"
+	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/configlog/changemade"
 	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -44,7 +46,7 @@ const (
 var configEntryWhitelist = map[string]bool{
 	cfgKeyServerDescription:       true,
 	cfgKeyServerAgentInstructions: true,
-	toolsDenyConfigKey:            true,
+	platform.ConfigKeyToolsDeny:   true,
 }
 
 // toolDescriptionPrefix and toolDescriptionSuffix bracket the dynamic
@@ -452,12 +454,15 @@ type configEntryResponse struct {
 	// short set of rules. Absent for every other key and for a layer under the
 	// advisory.
 	Notice string `json:"notice,omitempty"`
+	// Version is the version the entry has now, for If-Match. It is the id of
+	// the change in the Change log too.
+	Version string `json:"version,omitempty" example:"412"`
 }
 
 // setConfigEntry handles PUT /api/v1/admin/config/entries/{key}.
 //
 // @Summary      Set config entry
-// @Description  Creates or updates a database-backed config override entry. The stored value is authoritative and is in force on every replica from the next read. A write to server.agent_instructions is byte-bounded (the value is composed into every session's first response): an over-limit value is refused with 400, and one past the advisory succeeds and carries a "notice" naming what belongs on a knowledge page instead.
+// @Description  Creates or updates a database-backed config override entry. The stored value is authoritative and is in force on every replica from the next read. A write to server.agent_instructions is byte-bounded (the value is composed into every session's first response): an over-limit value is refused with 400, and one past the advisory succeeds and carries a "notice" naming what belongs on a knowledge page instead. version, and the header X-Change-Version, is the version the entry has now: the id of this change in the Change log.
 // @Tags         Config
 // @Accept       json
 // @Produce      json
@@ -496,10 +501,12 @@ func (h *Handler) setConfigEntry(w http.ResponseWriter, r *http.Request) {
 
 	author := requestAuthor(r)
 
-	if err := h.deps.ConfigStore.Set(r.Context(), key, req.Value, author); err != nil {
+	ctx, made := changemade.Watch(r.Context())
+	if err := h.deps.ConfigStore.Set(ctx, key, req.Value, author); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save config entry")
 		return
 	}
+	configlog.SetHeader(w, made.Version())
 
 	// The store is the authority. Nothing is applied to an in-memory copy
 	// here: the platform resolves this key from the store on every read, so
@@ -514,17 +521,17 @@ func (h *Handler) setConfigEntry(w http.ResponseWriter, r *http.Request) {
 	entry, err := h.deps.ConfigStore.Get(r.Context(), key)
 	if err != nil {
 		writeJSON(w, http.StatusOK, configEntryResponse{
-			Entry: configstore.Entry{Key: key, Value: req.Value}, Notice: notice,
+			Key: key, Value: req.Value, Notice: notice, Version: made.Version(),
 		})
 		return
 	}
-	writeJSON(w, http.StatusOK, configEntryResponse{Entry: *entry, Notice: notice})
+	writeJSON(w, http.StatusOK, configEntryResponse{Entry: *entry, Notice: notice, Version: made.Version()})
 }
 
 // deleteConfigEntry handles DELETE /api/v1/admin/config/entries/{key}.
 //
 // @Summary      Delete config entry
-// @Description  Removes a database-backed config override entry. Subsequent reads on every replica fall through to the file-config default.
+// @Description  Removes a database-backed config override entry. Subsequent reads on every replica fall through to the file-config default. The header X-Change-Version is the version the entry has now: the id of this change in the Change log.
 // @Tags         Config
 // @Produce      json
 // @Param        key  path  string  true  "Config entry key"
@@ -544,7 +551,8 @@ func (h *Handler) deleteConfigEntry(w http.ResponseWriter, r *http.Request) {
 
 	author := requestAuthor(r)
 
-	if err := h.deps.ConfigStore.Delete(r.Context(), key, author); err != nil {
+	ctx, made := changemade.Watch(r.Context())
+	if err := h.deps.ConfigStore.Delete(ctx, key, author); err != nil {
 		if errors.Is(err, configstore.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "config entry not found")
 			return
@@ -556,6 +564,7 @@ func (h *Handler) deleteConfigEntry(w http.ResponseWriter, r *http.Request) {
 	// Removing the row is the whole revert. With the override gone, every
 	// replica's next read falls through to the file-config default.
 
+	configlog.SetHeader(w, made.Version())
 	w.WriteHeader(http.StatusNoContent)
 }
 

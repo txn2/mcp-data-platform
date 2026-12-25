@@ -29,6 +29,9 @@ import (
 //     refused; reason: tool_denied, connection_denied, no_persona
 //   - mcp_platform_config_info{toolkit_kinds, auth_methods, tracing,
 //     metrics_exporter, sampler_ratio} 1           what the process runs with
+//   - mcp_process_memory_limit_bytes               what the container may use;
+//     absent without a limit
+//   - mcp_process_cpu_limit_cores                  processors the process may use
 //   - config_validation_warnings_total{code}        every configuration warning
 //     the platform logged, at boot and on a persona write
 //
@@ -58,6 +61,8 @@ const (
 	instOAuthRegistrations = "oauth_client_registrations"
 	instToolDenials        = "mcp_tool_call_denials"
 	instConfigInfo         = "mcp_platform_config_info"
+	instMemoryLimit        = "mcp_process_memory_limit"
+	instCPULimit           = "mcp_process_cpu_limit_cores"
 	instConfigWarnings     = "config_validation_warnings"
 	instDependencyUp       = "dependency_up"
 	instConnections        = "mcp_platform_connections"
@@ -95,6 +100,10 @@ type ConfigInfo struct {
 	AuthMethods  []string
 	Tracing      bool
 	SamplerRatio float64
+	// MemoryLimit is what the container may use in bytes, zero for no limit, and
+	// CPUs how many processors the process may use. They are gauges of their own.
+	MemoryLimit int64
+	CPUs        float64
 }
 
 // domainInstruments are the #1898 authentication, configuration and state
@@ -108,6 +117,8 @@ type domainInstruments struct {
 	oauthRegisters   metric.Int64Counter
 	toolDenials      metric.Int64Counter
 	configInfo       metric.Int64Gauge
+	memoryLimit      metric.Int64Gauge
+	cpuLimit         metric.Float64Gauge
 	configWarnings   metric.Int64Counter
 	dependencyUp     metric.Int64ObservableGauge
 	connections      metric.Int64ObservableGauge
@@ -188,6 +199,14 @@ func (m *Metrics) registerDomainTail(meter metric.Meter) error {
 	if d.configInfo, err = meter.Int64Gauge(instConfigInfo,
 		metric.WithDescription("The process's configuration as 1 under its toolkit kinds, authentication methods, whether tracing is on, the metrics exporter and the trace sampler ratio. Never an address, a hostname or a secret.")); err != nil {
 		return wrapReg(instConfigInfo, err)
+	}
+	if d.memoryLimit, err = meter.Int64Gauge(instMemoryLimit,
+		metric.WithDescription("Bytes of memory the container of this process may use. Absent when no limit is set."), metric.WithUnit("By")); err != nil {
+		return wrapReg(instMemoryLimit, err)
+	}
+	if d.cpuLimit, err = meter.Float64Gauge(instCPULimit,
+		metric.WithDescription("Processors this process may use: the quota of its container, else those of the machine.")); err != nil {
+		return wrapReg(instCPULimit, err)
 	}
 	if d.connObserved, err = meter.Float64ObservableGauge(instConnectionObserved,
 		metric.WithDescription("Unix time a call last recorded a connection's state, labeled by connection and kind. Absent for a connection with no current record. An alert on mcp_platform_connection_state can require a recent one."),
@@ -351,6 +370,12 @@ func (m *Metrics) RecordConfigInfo(ctx context.Context, info ConfigInfo) {
 		attribute.String(attrSamplerRatio, strconv.FormatFloat(info.SamplerRatio, 'g', -1, float64Bits)),
 	)
 	d := &m.domain
+	if info.MemoryLimit > 0 {
+		d.memoryLimit.Record(ctx, info.MemoryLimit)
+	}
+	if info.CPUs > 0 {
+		d.cpuLimit.Record(ctx, info.CPUs)
+	}
 	d.configInfoMu.Lock()
 	defer d.configInfoMu.Unlock()
 	if d.configInfoLabels.Len() > 0 && !d.configInfoLabels.Equals(&set) {

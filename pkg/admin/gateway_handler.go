@@ -1,11 +1,13 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
-	"github.com/txn2/mcp-data-platform/internal/connredacted"
+	"github.com/txn2/mcp-data-platform/internal/admin/connsave"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
@@ -118,14 +120,14 @@ type testGatewayConnectionResponse struct {
 // testGatewayConnection handles POST /api/v1/admin/gateway/connections/{name}/test.
 //
 // @Summary      Test a gateway connection config
-// @Description  Tests a gateway connection by listing its tools. When a connection with this name is already registered in the live toolkit AND has an active upstreamClient, the request body is IGNORED and the live client (with its loaded TokenStore + auth round-tripper) is exercised — green proves real tool calls would work right now. When no live client exists for this name (the connection is unregistered, OR it's a placeholder awaiting first OAuth Connect, OR a prior dial left it without a client), falls back to a one-shot dial against the submitted config (preview-before-save semantics). The redacted-field merge from the stored config only applies to the fallback path. Does not persist anything.
+// @Description  Tests a gateway connection by listing its tools. When a connection with this name is already registered in the live toolkit AND has an active upstreamClient, the request body is IGNORED and the live client (with its loaded TokenStore + auth round-tripper) is exercised — green proves real tool calls would work right now. When no live client exists for this name (the connection is unregistered, OR it's a placeholder awaiting first OAuth Connect, OR a prior dial left it without a client), falls back to a one-shot dial against the submitted config (preview-before-save semantics). A redacted field is filled from the stored config for the fallback path only, and only while the config names the same address: with another one the secret has to be sent again. Does not persist anything.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
 // @Param        name  path  string                        true  "Gateway connection name"
 // @Param        body  body  testGatewayConnectionRequest  true  "Config to test"
 // @Success      200   {object}  testGatewayConnectionResponse
-// @Failure      400   {object}  problemDetail
+// @Failure      400   {object}  connsave.RefusalBody
 // @Failure      503   {object}  testGatewayConnectionResponse
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -143,32 +145,31 @@ func (h *Handler) testGatewayConnection(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Path 2: connection is NOT live (new connection being previewed before
-	// save, or a placeholder awaiting first authorization_code Connect).
-	// Fall back to a one-shot dial against the submitted config.
-	cfg, ok := h.parseTestConnectionConfig(w, r, name)
-	if !ok {
+	// save, or a placeholder awaiting first authorization_code Connect). The
+	// submitted config is tried as the editor's check tries it (#3470).
+	var req testGatewayConnectionRequest
+	if err := decodeStrict(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if h.shortCircuitUnauthorizedAuthCode(r.Context(), w, name, cfg) {
-		return
+	out, err := h.saver().Try(r.Context(), gatewaykit.Kind, name, req.Config, h.deps.PlatformDB)
+	var refused *connsave.RefusedError
+	switch {
+	case errors.As(err, &refused):
+		refused.Write(w)
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "the settings could not be judged")
+	case out.State == connsave.Works:
+		writeJSON(w, http.StatusOK, testGatewayConnectionResponse{Healthy: true, Tools: out.Tools})
+	case out.State == connsave.SignIn:
+		writeJSON(w, http.StatusOK, testGatewayConnectionResponse{Error: notConnected})
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, testGatewayConnectionResponse{Error: cmp.Or(out.Error, out.Detail)})
 	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), cfg.ConnectTimeout)
-	defer cancel()
-
-	tools, err := gatewaykit.Probe(ctx, cfg)
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, testGatewayConnectionResponse{
-			Healthy: false,
-			Error:   gatewayTestProblem(err),
-		})
-		return
-	}
-	writeJSON(w, http.StatusOK, testGatewayConnectionResponse{
-		Healthy: true,
-		Tools:   tools,
-	})
 }
+
+// notConnected answers a test of a connection nobody signed in to yet.
+const notConnected = "Not connected: this OAuth connection needs browser sign-in before it can be tested. Choose Sign in on the connection's Sign-in tab, then test again."
 
 // tryTestLiveConnection runs a tools/list against the live upstreamClient
 // for name. Returns true when it wrote a response (caller must stop).
@@ -177,7 +178,7 @@ func (h *Handler) testGatewayConnection(w http.ResponseWriter, r *http.Request) 
 //
 // A placeholder connection (registered but client == nil — typical for
 // authorization_code awaiting Connect) is treated as "not live": false is
-// returned so the existing shortCircuitUnauthorizedAuthCode path can
+// returned so trying the submitted config can
 // surface the friendly "click Connect" message based on the parsed
 // config, instead of a generic upstream error.
 func (h *Handler) tryTestLiveConnection(w http.ResponseWriter, r *http.Request, name string) bool {
@@ -212,75 +213,14 @@ func (h *Handler) tryTestLiveConnection(w http.ResponseWriter, r *http.Request, 
 	return true
 }
 
-// parseTestConnectionConfig decodes the request body, merges any redacted
-// fields from the stored row, parses the config, and applies defaults.
-// Writes the appropriate HTTP error and returns ok=false on any failure path.
-func (h *Handler) parseTestConnectionConfig(w http.ResponseWriter, r *http.Request, name string) (gatewaykit.Config, bool) {
-	var req testGatewayConnectionRequest
-	if err := decodeStrict(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return gatewaykit.Config{}, false
-	}
-	if req.Config == nil {
-		req.Config = map[string]any{}
-	}
-	if connredacted.Held(req.Config) && h.deps.ConnectionStore != nil {
-		existing, err := h.deps.ConnectionStore.Get(r.Context(), gatewaykit.Kind, name)
-		if err == nil && existing != nil {
-			req.Config = connredacted.Fill(req.Config, existing.Config)
-		}
-	}
-	cfg, err := gatewaykit.ParseConfig(req.Config)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return gatewaykit.Config{}, false
-	}
-	if cfg.ConnectionName == "" {
-		cfg.ConnectionName = name
-	}
-	return cfg, true
-}
-
-// shortCircuitUnauthorizedAuthCode handles the special case where a Test
-// click hits an authorization_code OAuth connection with no stored token.
-// Probe would fail with a cryptic upstream error; instead we return a
-// clear 200 message pointing the operator at the Connect button. Returns
-// true when it wrote a response (caller must stop).
-func (h *Handler) shortCircuitUnauthorizedAuthCode(ctx context.Context, w http.ResponseWriter, name string, cfg gatewaykit.Config) bool {
-	if cfg.AuthMode != gatewaykit.AuthModeOAuth ||
-		cfg.OAuth.Grant != gatewaykit.OAuthGrantAuthorizationCode ||
-		h.connectionHasOAuthToken(ctx, name) {
-		return false
-	}
-	writeJSON(w, http.StatusOK, testGatewayConnectionResponse{
-		Healthy: false,
-		Error:   "Not connected: this OAuth connection needs browser sign-in before it can be tested. Use the Connect button in the OAuth status panel to authorize, then test again.",
-	})
-	return true
-}
-
-// connectionHasOAuthToken reports whether the live gateway toolkit has an
-// authorized OAuth token for the named connection. Used by the test
-// endpoint to short-circuit authorization_code connections that cannot be
-// probed without a stored token. Returns false when no toolkit is wired,
-// the connection is not registered, or the toolkit reports needs_reauth.
-func (h *Handler) connectionHasOAuthToken(ctx context.Context, name string) bool {
-	tk := h.findGatewayToolkit()
-	if tk == nil {
-		return false
-	}
-	status := tk.Status(ctx, name)
-	if status == nil || status.OAuth == nil {
-		return false
-	}
-	return !status.OAuth.NeedsReauth
-}
-
 // refreshGatewayConnectionResponse reports the post-refresh tool set.
 type refreshGatewayConnectionResponse struct {
 	Healthy bool     `json:"healthy"`
 	Tools   []string `json:"tools,omitempty"`
 	Error   string   `json:"error,omitempty"`
+	// Added and Removed are what this read changed.
+	Added   []string `json:"added,omitempty"`
+	Removed []string `json:"removed,omitempty"`
 }
 
 // refreshGatewayConnection handles POST /api/v1/admin/gateway/connections/{name}/refresh.
@@ -318,6 +258,7 @@ func (h *Handler) refreshGatewayConnection(w http.ResponseWriter, r *http.Reques
 	// Swap: remove if present, then add. The Remove is best-effort so a
 	// connection that went unhealthy (dial failed at last AddConnection and
 	// wasn't stored in the live toolkit) can still be refreshed.
+	before := connectionTools(cm, name)
 	if cm.HasConnection(name) {
 		if rerr := cm.RemoveConnection(name); rerr != nil {
 			writeError(w, http.StatusInternalServerError, "failed to remove existing connection")
@@ -331,10 +272,16 @@ func (h *Handler) refreshGatewayConnection(w http.ResponseWriter, r *http.Reques
 		})
 		return
 	}
-	writeJSON(w, http.StatusOK, refreshGatewayConnectionResponse{
-		Healthy: true,
-		Tools:   connectionTools(cm, name),
-	})
+	out := refreshGatewayConnectionResponse{Healthy: true, Tools: connectionTools(cm, name)}
+	out.Added, out.Removed = toolsChanged(before, out.Tools)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// toolsChanged is which tools a connection has that it did not have before,
+// and which it has no more (#3462).
+func toolsChanged(before, now []string) (added, removed []string) {
+	has := func(in []string) func(string) bool { return func(t string) bool { return slices.Contains(in, t) } }
+	return slices.DeleteFunc(slices.Clone(now), has(before)), slices.DeleteFunc(slices.Clone(before), has(now))
 }
 
 // connectionTools returns the current tool names for a named connection, if

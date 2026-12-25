@@ -2,22 +2,15 @@ package admin
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"log/slog"
 
 	"github.com/txn2/mcp-data-platform/internal/connsecretref"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/toolkitcfg"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
 // SecretScopes reads a stored secret's scope and which secrets have no value
 // yet, never a value. *secretstore.Store satisfies it.
 type SecretScopes = connsecretref.Scopes
-
-// errReadWaits is what a route answers with when it cannot tell which
-// connections wait for a secret.
-const errReadWaits = "failed to read which stored secrets have no value yet"
 
 // connectionDetail is one stored connection and the secrets it waits for.
 type connectionDetail struct {
@@ -26,38 +19,11 @@ type connectionDetail struct {
 	WaitingFor []string `json:"waiting_for" example:"acme-shipping-key"`
 }
 
-// checkSecretReferences refuses a connection configuration that names a
-// stored secret where it would not be filled or may not be used (#2066); see
-// connsecretref.Check. A secret that waits for its value is accepted, and is
-// among the secrets it returns for config (#3199).
-func (h *Handler) checkSecretReferences(ctx context.Context, kind, name string, config map[string]any) ([]string, error) {
-	if err := connsecretref.Check(ctx, h.deps.Secrets, kind, name, config); err != nil {
-		return nil, err
-	}
-	waits, err := h.waits(ctx)
-	if err != nil {
-		return nil, errors.New(errReadWaits)
-	}
-	return waits.For(config), nil
-}
-
-// waits reads the secrets that have no value yet (#3199). A failure is logged
-// here and answered with errReadWaits, never as a connection that waits for
-// nothing.
-func (h *Handler) waits(ctx context.Context) (connsecretref.Waits, error) {
-	waits, err := connsecretref.ReadWaits(ctx, h.deps.Secrets)
-	if err != nil {
-		slog.WarnContext(ctx, "connections: secrets with no value yet", logKeyError, logsan.SanitizeForLog(err.Error()))
-		return waits, fmt.Errorf("connections: %w", err)
-	}
-	return waits, nil
-}
-
 // notTested is why a connection is not tested while a secret it names has no
 // value (#3199): nothing would be sent, so there is nothing to report on it.
 // It is "" for a connection that waits for none.
 func (h *Handler) notTested(ctx context.Context, kind, name string) (string, error) {
-	waits, err := h.waits(ctx)
+	waits, err := h.saver().Waits(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -79,7 +45,7 @@ func gatewayTestProblem(err error) string {
 // or whose row does not open, has none here, and its test says what is wrong.
 func (h *Handler) servedConfig(ctx context.Context, kind, name string) map[string]any {
 	if h.fileDeclaresConnection(kind, name) {
-		return h.lookupToolkitInstanceConfig(kind, name)
+		return toolkitcfg.InstanceConfig(h.deps.ToolkitsConfig, kind, name)
 	}
 	if h.deps.ConnectionStore == nil {
 		return nil

@@ -3,6 +3,9 @@ package admin
 import (
 	"github.com/txn2/mcp-data-platform/internal/admin/graphqlapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/migrationsapi"
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
+	"github.com/txn2/mcp-data-platform/internal/gqluse"
+	"github.com/txn2/mcp-data-platform/internal/platform/graphqlstore"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -12,11 +15,20 @@ import (
 // re-reading it from the endpoint, and accepting one an operator
 // supplies for an endpoint that disables introspection.
 func (h *Handler) registerGraphQLRoutes() {
-	graphqlapi.Register(h.mux, graphqlapi.Config{
-		Toolkits:     h.liveToolkits,
-		Mutable:      h.isMutable(),
+	cfg := graphqlapi.Config{
+		Toolkits: h.liveToolkits,
+		// The schema of a connection from the configuration file is kept in
+		// the database too, so that it can be read again there (#3465).
+		Mutable:      h.isMutable() || h.deps.PlatformDB != nil,
 		SchemaStored: h.publishSchemaReload,
-	})
+		Uses:         gqluse.Reader{DB: h.deps.PlatformDB}.Of,
+		Author:       authorEmailOrID,
+		Trail:        adminchange.Trail{Audit: h.deps.AuditLogger},
+	}
+	if h.deps.PlatformDB != nil {
+		cfg.Uploads = graphqlstore.New(h.deps.PlatformDB)
+	}
+	graphqlapi.Register(h.mux, cfg)
 }
 
 // registerMigrationRoutes mounts an application database's migrations

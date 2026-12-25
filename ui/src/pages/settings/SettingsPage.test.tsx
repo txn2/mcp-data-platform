@@ -1,0 +1,288 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+
+import { handlers } from "@/mocks/handlers";
+import { renderAt, serve, type SentRequest } from "@/test/serve";
+import { SECTION_GROUPS, type SectionId } from "./sectionList";
+import { SettingsPage } from "./SettingsPage";
+import { SEARCH_WORDS } from "./searchWords";
+
+const LABELS = SECTION_GROUPS.flatMap((g) => Object.entries(g.sections)) as [SectionId, string][];
+const WAIT = { timeout: 5000 };
+
+let sent: SentRequest[];
+
+const open = (address: string) => renderAt(`/admin/settings/${address}`, (at) => <SettingsPage route={at.currentPath} onNavigate={at.onNavigate} />);
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name }, WAIT);
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const saves = () => sent.filter((r) => r.method === "PUT");
+/** What the request to a route said of the version it was read with. */
+const versionOf = (path: string) => {
+  const call = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).includes(path) && init?.method === "PUT");
+  return new Headers(call?.[1]?.headers).get("If-Match");
+};
+
+beforeEach(() => { sent = serve(...handlers); });
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("every section of Settings", () => {
+  it.each(LABELS)("%s opens with its settings, and the search knows each of them", async (id, label) => {
+    const { container } = open(id);
+    await heading(label);
+    const shown = () => [...container.querySelectorAll<HTMLElement>("[data-setting]")].map((e) => e.dataset.setting!);
+    // A setting that is not there from the start says the way to it.
+    const expected = SEARCH_WORDS[id].settings.filter((s) => !s.way);
+    await waitFor(() => expect(expected.filter((s) => !shown().includes(s.id))).toEqual([]), WAIT);
+    const named = (s: { id: string; label: string }) => container.querySelector(`[data-setting="${s.id}"]`)?.textContent?.includes(s.label);
+    expect(expected.filter((s) => !named(s)).map((s) => s.label)).toEqual([]);
+    const known = new Set(SEARCH_WORDS[id].settings.map((s) => s.id));
+    expect(shown().filter((s) => !known.has(s))).toEqual([]);
+    expect(screen.queryByText("These settings could not be loaded")).toBeNull();
+  });
+});
+
+describe("a section that could not be read", () => {
+  it.each(LABELS)("%s says so and offers nothing to save over what is there", async (id, label) => {
+    sent = serve(http.get("/api/v1/admin/settings/sections/:id", () => HttpResponse.json({ detail: "the store is down" }, { status: 500 })), ...handlers);
+    open(id);
+    await heading(label);
+    expect(await screen.findByRole("button", { name: "Try again" }, WAIT)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByText("the store is down")).toBeNull();
+  });
+});
+
+describe("a section that this platform runs without", () => {
+  const how = "Whoever installed the platform can turn it on.";
+  // References comes from the platform itself: it is never off, and says on its own cards where it is changed.
+  it.each(LABELS.filter(([id]) => id !== "references"))("%s says why, with no settings to draw", async (id, label) => {
+    sent = serve(http.get("/api/v1/admin/settings/sections/:id", () => HttpResponse.json({ id, name: label, version: "0", can_save: false, why_not: `This platform runs without this. ${how}`, settings: {}, sources: {}, usual: {} })), ...handlers);
+    open(id);
+    await heading(label);
+    expect(await screen.findByText(how, { exact: false }, WAIT)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+});
+
+describe("a platform where nothing was ever set", () => {
+  it.each(LABELS)("%s opens all the same", async (id, label) => {
+    const { container } = open(`${id}?mock=fresh`);
+    await heading(label);
+    await waitFor(() => expect(container.querySelector("main, [data-slot=settings-section]")).not.toBeNull(), WAIT);
+    await waitFor(() => expect(screen.queryByText("Loading")).toBeNull(), WAIT);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+});
+
+describe("finding a setting", () => {
+  it("goes to it by a word that is not its name", async () => {
+    open("resources");
+    await heading("Resources");
+    fireEvent.change(screen.getAllByRole("searchbox", { name: "Find a setting" })[0]!, { target: { value: "smtp host" } });
+    const found = await screen.findAllByRole("link", { name: /Server/ });
+    fireEvent.click(found[0]!);
+    await heading("Email");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Server/ })), WAIT);
+  });
+
+  it("says so when an address names no section", async () => {
+    open("nothing-here");
+    await heading("There is no section at this address");
+    press("Open Email");
+    await heading("Email");
+  });
+});
+
+describe("saving a section", () => {
+  const box = (name: RegExp) => screen.findByRole("textbox", { name }, WAIT);
+
+  it("sends the version it was read with, and says what was saved", async () => {
+    open("resources");
+    fireEvent.change(await box(/Most files in it/), { target: { value: "500" } });
+    expect(await screen.findByText("Changed: Most files in it")).toBeTruthy();
+    press("Save");
+    expect(await screen.findByText("Saved: Most files in it", undefined, WAIT)).toBeTruthy();
+    expect(saves()).toHaveLength(1);
+    expect(versionOf("/settings/resources")).toContain("7");
+  });
+
+  it("does not save a value that cannot be, and leaves it in its field", async () => {
+    open("access-requests");
+    const days = await box(/A request ends after/);
+    fireEvent.change(days, { target: { value: "900" } });
+    press("Save");
+    expect((await screen.findAllByText(/A request ends after can be/)).length).toBeGreaterThan(0);
+    expect((days as HTMLInputElement).value).toBe("900");
+    expect(saves()).toEqual([]);
+  });
+
+  it("asks before something that many people notice, and does nothing when that is not wanted", async () => {
+    open("file-scanner");
+    fireEvent.click(await screen.findByRole("switch", { name: "Scan files" }, WAIT));
+    press("Save");
+    let question = await screen.findByRole("dialog", { name: "Turn off scanning?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Keep editing" }));
+    expect(saves()).toEqual([]);
+    press("Save");
+    question = await screen.findByRole("dialog", { name: "Turn off scanning?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Turn it off" }));
+    await waitFor(() => expect(saves()).toHaveLength(1), WAIT);
+    expect(saves()[0]?.body).toMatchObject({ enabled: false });
+  });
+
+  it("keeps what was typed when the server refuses it", async () => {
+    open("access-requests?mock=refused");
+    const days = await box(/A request ends after/);
+    fireEvent.change(days, { target: { value: "20" } });
+    press("Save");
+    expect(await screen.findByText(/It was not saved: The platform does not take this/, undefined, WAIT)).toBeTruthy();
+    expect((days as HTMLInputElement).value).toBe("20");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("shows what somebody else saved meanwhile, and saves over it only when that was chosen", async () => {
+    open("knowledge-review?mock=clash");
+    fireEvent.change(await box(/Suggestions waiting/), { target: { value: "40" } });
+    press("Save");
+    const mine = await screen.findByRole("button", { name: /Keep my value/ }, WAIT);
+    expect(screen.getByText(/Lisa Chang saved this section|lisa.chang@example.com saved this section/)).toBeTruthy();
+    fireEvent.click(mine);
+    press("Save");
+    await waitFor(() => expect(saves()).toHaveLength(2), WAIT);
+    expect(saves()[1]?.body).toMatchObject({ pending_threshold: 40 });
+  });
+
+  it("asks before it leaves something that is not saved", async () => {
+    open("access-requests");
+    fireEvent.change(await box(/A request ends after/), { target: { value: "21" } });
+    fireEvent.click(screen.getAllByRole("link", { name: "Sites" })[0]!);
+    const question = await screen.findByRole("dialog", { name: "Save your changes to Access requests?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Leave without saving" }));
+    await heading("Sites");
+    expect(saves()).toEqual([]);
+  });
+
+  it("offers no field that does nothing, and says why", async () => {
+    localStorage.setItem("mock-persona", "no-database");
+    open("resources");
+    expect(await screen.findByText("Nothing here can be changed.", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Most files in it/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getAllByText(/Set in the configuration file/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("who an alert tells", () => {
+  it("says that nobody is told, and sends no test then", async () => {
+    open("api-changes?mock=nobody");
+    const now = await screen.findByRole("region", { name: "Told now" }, WAIT);
+    expect(await within(now).findByText("Nobody.")).toBeTruthy();
+    expect(within(now).queryByRole("button", { name: "Send a test" })).toBeNull();
+  });
+
+  it("sends the alert to everybody who is saved, and says who got it", async () => {
+    open("run-failures");
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }, WAIT));
+    expect(await screen.findByText("Sent to 1 channel, marked as a test.", undefined, WAIT)).toBeTruthy();
+    expect(sent.some((r) => r.method === "POST" && r.path.endsWith("/settings/sections/run-failures/test"))).toBe(true);
+  });
+});
+
+describe("the settings of sites", () => {
+  const field = (name: string) => screen.findByRole("textbox", { name }, WAIT);
+
+  it("shows the instructions as the server fills them in, and saves them", async () => {
+    open("sites");
+    const text = await field("Instructions for adding a domain");
+    fireEvent.change(text, { target: { value: "Point {{domain}} here" } });
+    const preview = screen.getByRole("region", { name: "Preview" });
+    await waitFor(() => expect(preview.textContent).toContain("Point shop.example.com here"), WAIT);
+    press("Save");
+    await waitFor(() => expect(saves()[0]?.body).toMatchObject({ dns_instructions: "Point {{domain}} here" }), WAIT);
+  });
+
+  it("does not save instructions that are too long or name a word nobody fills in", async () => {
+    open("sites");
+    const text = await field("Instructions for adding a domain");
+    for (const [value, says] of [["x".repeat(4001), /4,000/], ["Point {{nmae}} here", /Nothing is filled in for \{\{nmae\}\}/]] as const) {
+      fireEvent.change(text, { target: { value } });
+      press("Save");
+      expect((await screen.findAllByText(says, undefined, WAIT)).length).toBeGreaterThan(0);
+    }
+    expect(saves()).toEqual([]);
+  });
+
+  it.each([
+    ["pages.nocert.example.com", /could not be checked, because there is no valid certificate/, false],
+    ["pages.another.example.com", /Something else answers at addresses under it/, true],
+  ])("says of %s what the portal found there, and can look again", async (domain, says, wrong) => {
+    open("sites");
+    fireEvent.change(await field("Pages domain"), { target: { value: domain } });
+    expect(await screen.findByText(says, undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByText(/Until they lead to this portal/) !== null).toBe(wrong);
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
+  it.each([["Edge.Example.org.", "edge.example.org"], ["", ""]])("saves “%s” as the name that domains point to", async (typed, sent) => {
+    open("sites");
+    const name = await field("Name that domains of sites point to");
+    fireEvent.change(name, { target: { value: typed } });
+    fireEvent.blur(name);
+    press("Save");
+    await waitFor(() => expect(saves()[0]?.body).toMatchObject({ domain_target: sent }), WAIT);
+  });
+
+  it.each(["203.0.113.10", "*.example.net", "edge"])("does not take %s as that name", async (typed) => {
+    open("sites");
+    fireEvent.change(await field("Name that domains of sites point to"), { target: { value: typed } });
+    press("Save");
+    expect((await screen.findAllByText(/This has to be a name, such as edge\.example\.net/, undefined, WAIT)).length).toBeGreaterThan(0);
+    expect(saves()).toEqual([]);
+  });
+
+  it("clears the instructions", async () => {
+    open("sites");
+    fireEvent.change(await field("Instructions for adding a domain"), { target: { value: "" } });
+    press("Save");
+    await waitFor(() => expect(saves()[0]?.body).toMatchObject({ dns_instructions: "" }), WAIT);
+  });
+});
+
+describe("approving the automation that does the site routing", () => {
+  const box = () => screen.findByRole("checkbox", { name: /Approve this version/ }, WAIT);
+  async function choose() {
+    fireEvent.click(await screen.findByRole("button", { name: "Choose an automation" }, WAIT));
+    fireEvent.click(await screen.findByRole("combobox", { name: /^Automation/ }, WAIT));
+    fireEvent.click(await screen.findByRole("option", { name: /Nightly Orders Load/ }, WAIT));
+    await waitFor(async () => expect((await box() as HTMLInputElement).disabled).toBe(false), WAIT);
+  }
+
+  it("sends the version whose code was read", async () => {
+    open("integrations?mock=free");
+    await choose();
+    fireEvent.click(await box());
+    press("Use it");
+    await waitFor(() => expect(saves()[0]?.body).toMatchObject({ script_id: "script-005", approve: true, version: 4 }), WAIT);
+  });
+
+  it("shows what a newer version changed, and does not approve it until that is said for it too", async () => {
+    open("integrations?mock=free,newer");
+    await choose();
+    fireEvent.click(await box());
+    press("Use it");
+    expect(await screen.findByText("Version 5 is not approved yet", undefined, WAIT)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "What version 5 changed" }, WAIT)).toBeTruthy();
+    expect(await screen.findByText(/There is a version 5 now, and you read version 4/, undefined, WAIT)).toBeTruthy();
+    expect((await box() as HTMLInputElement).checked).toBe(false);
+    press("Use it");
+    expect(saves()).toHaveLength(1);
+    fireEvent.click(await box());
+    press("Use it");
+    await waitFor(() => expect(saves()[1]?.body).toMatchObject({ approve: true, version: 5 }), WAIT);
+  });
+});

@@ -151,7 +151,8 @@ func TestErrorsMapToStatuses(t *testing.T) {
 	}
 	rec := do(t, h, http.MethodPost, mapsPath+"/estimate", `{}`)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Contains(t, rec.Body.String(), "the source build could not be read: down")
+	assert.Contains(t, rec.Body.String(), `"failure":"other"`)
+	assert.NotContains(t, rec.Body.String(), "down", "what the source answered is not returned")
 }
 
 func TestInputErrorsAreReturnedAsWritten(t *testing.T) {

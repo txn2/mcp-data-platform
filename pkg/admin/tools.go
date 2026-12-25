@@ -9,8 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/inprocess"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/internal/toolrun"
 )
 
 // toolSchemaResponse wraps tool schemas keyed by name.
@@ -109,7 +108,7 @@ func (h *Handler) getToolSchemas(w http.ResponseWriter, r *http.Request) {
 
 // toolCallRequest is the request body for POST /tools/call.
 type toolCallRequest struct {
-	ToolName   string         `json:"tool_name" example:"trino_query"`
+	ToolName   string         `json:"tool_name" example:"trino_query" validate:"required"`
 	Connection string         `json:"connection" example:"acme-warehouse"`
 	Parameters map[string]any `json:"parameters"`
 }
@@ -250,50 +249,10 @@ func extractContentBlocks(mcpContent []mcp.Content) []toolContentBlock {
 // connectInternalSession creates an in-memory MCP client session for internal use.
 // The returned cleanup function must be called to release resources.
 func (h *Handler) connectInternalSession(r *http.Request) (*mcp.ClientSession, func(), error) {
-	t1, t2 := mcp.NewInMemoryTransports()
-
-	// Inject auth credentials into the server connection context so the MCP
-	// auth middleware can authenticate the internal call.
-	ctx := r.Context()
-	// Tag this in-memory session as originating from the admin REST API so
-	// audit rows distinguish portal-driven tool runs ("admin") from real MCP
-	// agents ("mcp") and the gateway REST shim ("rest"). MCPToolCallMiddleware
-	// mints a distinct portal session id for admin-source runs (issue #859), so
-	// this shim only has to declare the source; it does not know the id scheme.
-	ctx = middleware.WithSource(ctx, middleware.SourceAdmin)
-	if token := extractToken(r); token != "" {
-		// API key or Bearer token from request headers.
-		ctx = middleware.WithToken(ctx, token)
-	} else if h.deps.BrowserAuth != nil {
-		// The admin HTTP middleware already validated the session cookie.
-		// Pass the authenticated user identity directly so the MCP auth
-		// middleware skips token validation. This avoids re-validating the
-		// raw id_token which may have expired (IdP TTL is typically shorter
-		// than the browser session TTL).
-		if info, err := h.deps.BrowserAuth.AuthenticateHTTP(r); err == nil && info != nil {
-			ctx = middleware.WithPreAuthenticatedUser(ctx, info)
-		}
-	}
-
-	serverSession, err := h.deps.MCPServer.Connect(ctx, t1, nil)
+	own := toolrun.Callers{Browser: h.deps.BrowserAuth}.Own(r)
+	session, done, err := toolrun.Open(own, h.deps.MCPServer)
 	if err != nil {
-		return nil, nil, fmt.Errorf("server connect: %w", err)
+		return nil, nil, fmt.Errorf("opening a session: %w", err)
 	}
-	// The admin request this serves is drained on its own (#2058).
-	untrack := inprocess.Track(serverSession)
-
-	client := mcp.NewClient(&mcp.Implementation{Name: "admin-internal", Version: "v1"}, nil)
-	session, err := client.Connect(r.Context(), t2, nil)
-	if err != nil {
-		_ = serverSession.Close()
-		untrack()
-		return nil, nil, fmt.Errorf("client connect: %w", err)
-	}
-
-	cleanup := func() {
-		_ = session.Close()
-		_ = serverSession.Close()
-		untrack()
-	}
-	return session, cleanup, nil
+	return session, done, nil
 }

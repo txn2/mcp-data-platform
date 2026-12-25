@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,6 +28,7 @@ func (f *fakeRegs) List(_ context.Context, filter tableregister.Filter) ([]table
 }
 
 type fakeRec struct {
+	mu         sync.Mutex
 	connection string
 	caller     tableregister.Caller
 	items      []tablereconcile.RepairItem
@@ -34,6 +36,8 @@ type fakeRec struct {
 }
 
 func (f *fakeRec) Reconcile(_ context.Context, connection string) (*tablereconcile.Reconciliation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.connection = connection
 	if f.err != nil {
 		return nil, f.err
@@ -59,7 +63,7 @@ func (f *fakeRec) Repair(_ context.Context, caller tableregister.Caller, connect
 func newMux(regs Registrations, rec Reconciler) *http.ServeMux {
 	mux := http.NewServeMux()
 	Register(mux, func(h http.Handler) http.Handler { return h }, Config{
-		Registrations: regs, Reconciler: rec,
+		Registrations: regs, Reconciler: rec, Connections: func() []string { return []string{"main", "scratch"} },
 		Caller: func(*http.Request) tableregister.Caller {
 			return tableregister.Caller{Email: "admin@example.com", IsAdmin: true}
 		},
@@ -114,7 +118,7 @@ func TestReconcileRoute(t *testing.T) {
 	r.err = errors.New("coordinator down")
 	rec = do(mux, http.MethodGet, reconcilePath+"?connection=x", "")
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Contains(t, rec.Body.String(), "coordinator down")
+	assert.NotContains(t, rec.Body.String(), "coordinator down", "what the engine said is in the log")
 }
 
 // TestRepairRoute: the repairs reach the reconciler with the acting
@@ -150,4 +154,17 @@ func TestRegisterWithNothingMountsNothing(t *testing.T) {
 	mux := http.NewServeMux()
 	Register(mux, func(h http.Handler) http.Handler { return h }, Config{})
 	assert.Equal(t, http.StatusNotFound, do(mux, http.MethodGet, registrationsPath, "").Code)
+}
+
+func TestConnectionsRoute(t *testing.T) {
+	r := &fakeRec{}
+	rec := do(newMux(&fakeRegs{}, r), http.MethodGet, connectionsPath, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, `{"connections":[
+		{"name":"main","leftover":1,"missing":0,"elsewhere":0,"findings":1,"failed":false},
+		{"name":"scratch","leftover":1,"missing":0,"elsewhere":0,"findings":1,"failed":false}]}`, rec.Body.String())
+	r.err = errors.New("coordinator down")
+	rec = do(newMux(&fakeRegs{}, r), http.MethodGet, connectionsPath, "")
+	assert.Contains(t, rec.Body.String(), `"findings":0,"failed":true`)
+	assert.NotContains(t, rec.Body.String(), "coordinator")
 }

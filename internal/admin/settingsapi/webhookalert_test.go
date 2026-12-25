@@ -37,6 +37,18 @@ func (f *fakeWebhookAlert) Set(_ context.Context, v whalert.Settings, author str
 	return nil
 }
 
+func (f *fakeWebhookAlert) Change(ctx context.Context, author string, change func(whalert.Settings, bool) (whalert.Settings, error)) error {
+	got, err := f.Get(ctx)
+	if err != nil && !errors.Is(err, settingsjson.ErrNotFound) {
+		return err
+	}
+	next, err := change(got.Value, err == nil)
+	if err != nil {
+		return err
+	}
+	return f.Set(ctx, next, author)
+}
+
 // TestWebhookAlertSettings round-trips the thresholds: the defaults before a
 // write, a write of global and per-source thresholds, and the refusals.
 func TestWebhookAlertSettings(t *testing.T) {

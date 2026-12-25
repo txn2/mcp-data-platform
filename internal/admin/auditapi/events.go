@@ -94,6 +94,8 @@ const (
 // @Param        event_kind    query  string  false  "Filter by event kind: admin, mcp_tool_call, apigateway_invoke, prompt_serve, resource_read, resource_move, resource_delete, script_run, endpoint_request, form_decrypt. GET /admin/audit/events/filters returns the kinds present in the data."
 // @Param        session_id    query  string  false  "Filter by MCP session ID"
 // @Param        success       query  boolean false  "Filter by success/failure"
+// @Param        api_key       query  string  false  "Calls made with this API key, by its exact name"
+// @Param        secret        query  string  false  "Calls that sent this stored secret, by its exact name"
 // @Param        search        query  string  false  "Events with this text, in any case, in their user ID, tool name, toolkit kind, connection, persona, error message or purpose"
 // @Param        start_time    query  string  false  "Events after this time (RFC 3339)"
 // @Param        end_time      query  string  false  "Events before this time (RFC 3339)"
@@ -165,6 +167,8 @@ func eventFilter(q url.Values) audit.QueryFilter {
 		Connection:  q.Get(colConnection),
 		Source:      q.Get(colSource),
 		EventKind:   q.Get(colEventKind),
+		APIKey:      q.Get("api_key"),
+		Secret:      q.Get("secret"),
 		SessionID:   q.Get("session_id"),
 		Search:      q.Get("search"),
 		StartTime:   httpjson.ParseTimeParam(q, paramStartTime),
