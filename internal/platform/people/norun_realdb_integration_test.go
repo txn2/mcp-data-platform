@@ -59,3 +59,26 @@ func TestNoAccessStopsWhatIsOwnedUnderTheStatedAddress_RealDB(t *testing.T) {
 	exec(`UPDATE identity_subjects SET subject = 's-pat' WHERE address = 'p@example.com'`)
 	assert.True(t, runs("pat@example.com"))
 }
+
+// Where the provider's addresses are trusted, nobody recorded earlier as not
+// verified is left out until they sign in again.
+func TestTrustingAddressesCorrectsTheRecordedOnes_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO users (email, confirmed, email_verified) VALUES
+		('pat@example.com', true, false), ('dana@example.com', true, true), ('lee@example.com', true, NULL), ('pat-1@unverified.local', true, false)`)
+	require.NoError(t, err)
+	store := people.NewStore(db)
+	require.NoError(t, store.TrustAddresses(ctx))
+	list, err := store.People(ctx)
+	require.NoError(t, err)
+	var unverified []string
+	for _, p := range list {
+		if p.Unverified {
+			unverified = append(unverified, p.Email)
+		}
+	}
+	assert.Equal(t, []string{"pat-1@unverified.local"}, unverified)
+	require.NoError(t, db.Close())
+	assert.Error(t, store.TrustAddresses(ctx))
+}

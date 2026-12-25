@@ -80,6 +80,7 @@ auth.oidc.issuer
 auth.oidc.role_claim_path
 auth.oidc.role_prefix
 auth.oidc.scopes
+auth.oidc.trust_email
 calls
 calls.exclude_personas
 calls.retention_days

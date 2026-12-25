@@ -9,6 +9,8 @@ import (
 	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/subjects"
@@ -493,4 +495,30 @@ func TestSignIn_RecordsTheProvidersWord(t *testing.T) {
 	if err := h.Record(context.Background(), caller); err != nil || fake.last != ([3]string{}) {
 		t.Errorf("a recorded sign-in was written over: %v, err %v", fake.last, err)
 	}
+}
+
+// Trusting the provider's addresses corrects the recorded ones before anybody
+// signs in, and a start that cannot do so fails.
+func TestTrustAddresses(t *testing.T) {
+	var none *Handle
+	none.TrustAddresses()
+	require.NoError(t, none.Start(context.Background()))
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	h := New(db, "")
+	h.TrustAddresses()
+	mock.ExpectExec("UPDATE users SET email_verified = NULL").WillReturnError(errors.New("down"))
+	require.ErrorContains(t, h.Start(context.Background()), "down")
+
+	mock.ExpectExec("UPDATE users SET email_verified = NULL").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT 'alias'").WillReturnRows(sqlmock.NewRows([]string{"kind", "key", "value"}))
+	require.NoError(t, h.Start(context.Background()))
+	defer func() { _ = h.Stop(context.Background()) }()
+	info := h.People().Resolve(&middleware.UserInfo{
+		UserID: "s", Email: "pat@example.com", AuthType: middleware.AuthTypeOAuth, Claims: map[string]any{"email_verified": false},
+	})
+	assert.Equal(t, "pat@example.com", info.Email)
+	require.NoError(t, mock.ExpectationsWereMet())
 }

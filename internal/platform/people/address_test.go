@@ -138,3 +138,26 @@ func TestTheMadeAddressIsKnownByItsDomain(t *testing.T) {
 		t.Errorf("%q is not told from an address of a person", made)
 	}
 }
+
+// With the provider's addresses trusted, only an address of the platform's own
+// domain is not taken as stated, and what is no sign-in is left alone.
+func TestTrustedAddressesCountAsVerified(t *testing.T) {
+	r := NewResolver(nil)
+	r.TrustAddresses()
+	r.Set(Snapshot{Doubted: map[string]bool{"s": true}, Aliases: map[string]string{"p@example.com": "pat@example.com"}})
+	for _, said := range []any{nil, false, "false", true} {
+		claims := map[string]any{}
+		if said != nil {
+			claims[claimEmailVerified] = said
+		}
+		for _, kind := range []string{middleware.AuthTypeOIDC, middleware.AuthTypeOAuth} {
+			got := r.Resolve(signedInAs("p@example.com", "s", kind, claims))
+			assert.Equal(t, "pat@example.com", got.Email, "%v by %s", said, kind)
+			assert.Empty(t, got.UnverifiedEmail, "%v by %s", said, kind)
+		}
+		assert.Equal(t, said, claims[claimEmailVerified], "what was given is not changed")
+	}
+	made := r.Resolve(signedInAs("pat@unverified.local", "s", middleware.AuthTypeOIDC, nil))
+	assert.Equal(t, "pat@unverified.local", made.UnverifiedEmail)
+	assert.Nil(t, r.Resolve(signedInAs("pat@example.com", "s", middleware.AuthTypeScript, nil)).Claims[claimEmailVerified])
+}

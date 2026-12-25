@@ -413,6 +413,7 @@ auth:
 | `oidc.audience` | string | - | Expected token audience |
 | `oidc.role_claim_path` | string | `roles` | Path to roles in token claims |
 | `oidc.role_prefix` | string | - | Filter roles to those with this prefix |
+| `oidc.trust_email` | bool | `false` | Count every address the provider states as verified, whatever it says in `email_verified`. For a provider where only an administrator adds accounts ([Addresses that are not verified](../auth/oidc.md#addresses-that-are-not-verified)) |
 | `api_keys.enabled` | bool | `false` | Enable API key authentication |
 | `api_keys.keys` | array | - | List of API key configurations: `key`, `name`, `roles`, and optionally `email`, the contact to ask about the key, which gives it nothing of that person ([API keys](../auth/api-keys.md#the-contact-of-a-key)) |
 

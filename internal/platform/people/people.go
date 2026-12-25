@@ -94,6 +94,8 @@ type Resolver struct {
 	mu     sync.RWMutex
 	snap   Snapshot
 	loaded bool
+	// trusts is auth.oidc.trust_email, set before serving.
+	trusts bool
 }
 
 // NewResolver returns a resolver over loader. Call Reload before serving.
@@ -151,6 +153,7 @@ func (r *Resolver) Set(snap Snapshot) {
 // alias refused, and not before the first load, when the resolver cannot tell
 // an alias from a person.
 func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInfo, record bool) {
+	info = r.trusting(info)
 	own := settled(r.remembered(info))
 	if r == nil || info == nil {
 		return own, true
@@ -177,6 +180,28 @@ func (r *Resolver) Canonical(info *middleware.UserInfo) (out *middleware.UserInf
 		c.UserID = sub
 	}
 	return &c, true
+}
+
+// TrustAddresses makes every address the identity provider states count as
+// verified, whatever the sign-in says of it. Call it before serving.
+func (r *Resolver) TrustAddresses() { r.trusts = true }
+
+// trusting is info with its address stated as verified, when the provider's
+// addresses are trusted. A sign-in can be older than what the provider says
+// now: a connected app renews the one it was given when it was connected. An
+// address of a domain the platform makes addresses in is never the provider's
+// to state.
+func (r *Resolver) trusting(info *middleware.UserInfo) *middleware.UserInfo {
+	if r == nil || !r.trusts || info == nil || info.Email == "" || !fromProvider(info) || ours(info.Email) {
+		return info
+	}
+	c := *info
+	c.Claims = maps.Clone(info.Claims)
+	if c.Claims == nil {
+		c.Claims = map[string]any{}
+	}
+	c.Claims[claimEmailVerified] = true
+	return &c
 }
 
 // remembered is info with what the identity provider last stated of the address

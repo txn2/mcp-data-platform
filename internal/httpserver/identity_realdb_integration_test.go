@@ -84,7 +84,7 @@ type served struct {
 	tokens map[string]string
 }
 
-func serve(t *testing.T, keys []platform.APIKeyDef, people signIns) *served {
+func serve(t *testing.T, keys []platform.APIKeyDef, people signIns, change ...func(*platform.Config)) *served {
 	t.Helper()
 	db, dsn := testdb.NewWithDSN(t)
 	cfg := &platform.Config{
@@ -112,6 +112,9 @@ func serve(t *testing.T, keys []platform.APIKeyDef, people signIns) *served {
 	if people != nil {
 		cfg.Auth.OIDC = platform.OIDCAuthConfig{Enabled: true, ClientID: "platform", Audience: "platform", RoleClaimPath: "roles"}
 		cfg.Auth.OIDC.Issuer, tokens = people.tokens(t)
+	}
+	for _, c := range change {
+		c(cfg)
 	}
 	p, err := platform.New(platform.WithConfig(cfg))
 	require.NoError(t, err)
@@ -552,6 +555,37 @@ func TestAnAddressNotVerifiedStandsForNobody_RealDB(t *testing.T) {
 	for _, c := range danasRequests {
 		status, body := s.call("dana", c[0], c[1], c[2])
 		assert.Less(t, status, 400, "%v as herself: %s", c, body)
+	}
+}
+
+// Where the provider's addresses are trusted, a sign-in that says the address is
+// not verified, as an app connected long ago keeps saying, is the person's like
+// any other. An address of the platform's own domain stays nobody's to state.
+func TestATrustedProvidersAddressIsThePerson_RealDB(t *testing.T) {
+	s := serve(t, nil, signIns{
+		"false":    signedIn("sub-dana", "dana@example.com", "staff", false),
+		"text":     signedIn("sub-dana", "dana@example.com", "staff", "false"),
+		"no-claim": signedIn("sub-dana", "dana@example.com", "staff", nil),
+		"made":     signedIn("sub-other", "dana@unverified.local", "staff", true),
+	}, func(cfg *platform.Config) { cfg.Auth.OIDC.TrustEmail = true })
+	s.danas("sub-dana")
+	s.exec(`UPDATE users SET email_verified = FALSE; UPDATE identity_subjects SET doubted = TRUE`)
+	for _, token := range []string{"false", "text", "no-claim"} {
+		for _, path := range danasLists {
+			status, body := s.call(token, http.MethodGet, path, "")
+			require.Equal(t, http.StatusOK, status, "%s: %s", path, body)
+			assert.Contains(t, body, "danas-", "%s as %s", path, token)
+		}
+		_, body := s.call(token, http.MethodGet, "/api/v1/portal/me", "")
+		assert.NotContains(t, body, "unverified", token)
+	}
+	s.becomes("true", `SELECT email_verified::text FROM users WHERE email = 'dana@example.com'`)
+	_, body := s.call("made", http.MethodGet, "/api/v1/portal/me", "")
+	assert.Contains(t, body, `"unverified_email":"dana@unverified.local"`)
+	s.notDanas("made")
+	for _, c := range danasRequests {
+		status, body := s.call("false", c[0], c[1], c[2])
+		assert.Less(t, status, 400, "%v: %s", c, body)
 	}
 }
 

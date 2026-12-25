@@ -585,6 +585,10 @@ type OIDCAuthConfig struct {
 	RoleClaimPath string   `yaml:"role_claim_path"`
 	RolePrefix    string   `yaml:"role_prefix"`
 	Scopes        []string `yaml:"scopes"` // default: [openid, profile, email]
+	// TrustEmail counts every address the provider states as verified, whatever
+	// it says in email_verified: for a provider whose accounts an administrator
+	// adds, where nobody can register an address of their own choice.
+	TrustEmail bool `yaml:"trust_email"` // default: false
 }
 
 // BrowserSessionConfig configures cookie-based browser sessions.

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/pkg/auth"
 )
 
 // Store reads and writes the three tables the resolver holds.
@@ -100,6 +102,18 @@ func (snap *Snapshot) add(kind, key, value string) {
 	case "combine":
 		snap.Combine = value
 	}
+}
+
+// TrustAddresses forgets that an address was stated as not verified, for a
+// deployment that trusts every address of its identity provider. An address the
+// platform made keeps it.
+func (s *Store) TrustAddresses(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET email_verified = NULL
+ WHERE email_verified IS FALSE AND split_part(lower(email), '@', 2) <> $1`, auth.UnverifiedEmailDomain)
+	if err != nil {
+		return fmt.Errorf("trusting the recorded addresses: %w", err)
+	}
+	return nil
 }
 
 // Person is a directory row as the rules read it.

@@ -110,7 +110,13 @@ audit log hold it.
   only not given assigned personas and aliases.
 - Some providers send `false` for every account an administrator made. Mark the
   addresses as verified there (in Keycloak: the user, **Email verified**), so
-  that it sends `true`. It counts from the next sign-in or token.
+  that it sends `true`. It counts from the next sign-in. An app the person
+  connected before, such as Claude, keeps what the provider said on that day
+  until it is connected again.
+- Where only an administrator adds accounts to the provider, nobody can sign in
+  with an address of their own choice. Set
+  [`auth.oidc.trust_email: true`](../auth/oidc.md#addresses-that-are-not-verified)
+  and every address it states counts as verified, whatever it says of it.
 - The last word of a provider counts for the sign-ins and tokens that say
   nothing. After a `false`, leaving the claim out changes nothing for that
   account: only `true` does.

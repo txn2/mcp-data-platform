@@ -57,8 +57,12 @@ type Handle struct {
 	subjects *subjects.Book
 	// people is who a signed-in caller is: an alias resolved to its person,
 	// assigned personas and No access (#2269, #2883), kept current by reload.
-	people *people.Resolver
-	reload *people.Reloader
+	people  *people.Resolver
+	records *people.Store
+	reload  *people.Reloader
+	// trust corrects the recorded addresses at the start; nil when the
+	// identity provider's word on each one counts.
+	trust func(context.Context) error
 }
 
 // New builds the user store and directory from db. It returns nil when db is nil
@@ -73,12 +77,14 @@ func New(db *sql.DB, dsn string) *Handle {
 	}
 	store := user.NewPostgresStore(db)
 	slog.Info("user directory enabled")
-	resolver := people.NewResolver(people.NewStore(db))
+	records := people.NewStore(db)
+	resolver := people.NewResolver(records)
 	return &Handle{
 		store:     store,
 		directory: user.NewDirectory(store),
 		subjects:  subjects.New(subjectspg.New(db)),
 		people:    resolver,
+		records:   records,
 		reload:    people.NewReloader(resolver, dsn),
 	}
 }
@@ -91,10 +97,25 @@ func (h *Handle) People() *people.Resolver {
 	return h.people
 }
 
+// TrustAddresses makes every address the identity provider states count as
+// verified (auth.oidc.trust_email). Call it before Start.
+func (h *Handle) TrustAddresses() {
+	if h == nil {
+		return
+	}
+	h.people.TrustAddresses()
+	h.trust = h.records.TrustAddresses
+}
+
 // Start loads the people resolver and keeps it current.
 func (h *Handle) Start(ctx context.Context) error {
 	if h == nil {
 		return nil
+	}
+	if h.trust != nil {
+		if err := h.trust(ctx); err != nil {
+			return err
+		}
 	}
 	return h.reload.Start(ctx)
 }

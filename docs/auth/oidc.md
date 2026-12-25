@@ -44,6 +44,20 @@ auth:
 | `audience` | No | Expected audience claim. When set, a token's `aud` must name it. OIDC refuses to start with neither `client_id` nor `audience` |
 | `role_claim_path` | No | JSON path to roles in token claims |
 | `role_prefix` | No | Prefix to filter/strip from role names |
+| `trust_email` | No | Count every address the provider states as verified, whatever it says in `email_verified`. Default `false`. See [Addresses that are not verified](#addresses-that-are-not-verified) |
+
+### Addresses that are not verified
+
+By default an address the provider sends with `email_verified: false` does not
+stand for the person who signs in
+([what that means](../personas/people.md#an-address-that-is-not-verified)), and
+one it sends without the claim gets no assigned personas and no aliases.
+
+Set `trust_email: true` when only an administrator adds accounts to the provider.
+Every address it states then counts as verified: at each sign-in, in apps
+connected earlier, and for the people already recorded. Leave it `false` when
+people can register themselves or change their address without confirming it:
+whoever states somebody else's address would then act as that person.
 
 ## Provider-Specific Setup
 
