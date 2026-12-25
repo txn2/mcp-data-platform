@@ -459,7 +459,7 @@ func TestIssue2436_TheTestPanelMatchesTheRealCall(t *testing.T) {
 // states measured in alternating rounds (compareLatency, #2857).
 func TestIssue2436_AnUnmatchedCallIsNoSlower(t *testing.T) {
 	admin := connectFor(t, latencySession)
-	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
+	owner := connectLatency(t, admin, devOwnerEmail)
 	unmatchedLatency(t, admin, owner, "acc-2436-latency", "policy", allowPolicy, "decide")
 }
 

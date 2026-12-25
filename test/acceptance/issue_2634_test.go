@@ -333,7 +333,7 @@ func TestIssue2634_AProtectedValueReachesNoCoveredSink(t *testing.T) {
 // own noise (compareLatency, #2857).
 func TestIssue2634_AnUnmatchedCallIsNoSlower(t *testing.T) {
 	admin := connectFor(t, latencySession)
-	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
+	owner := connectLatency(t, admin, devOwnerEmail)
 	unmatchedLatency(t, admin, owner, "acc-2634-latency", "transform", maskTransform, "transform")
 }
 
