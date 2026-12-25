@@ -27,9 +27,9 @@ interface Props {
 export const COMPOSER_MAX_HEIGHT_PX = MESSAGE_MAX_HEIGHT;
 
 /** The most characters a message can have. */
-export const LONGEST_MESSAGE = 10_000;
+export const LONGEST_MESSAGE = 2_000;
 /** From here on, the count is shown. */
-const NEARLY = 8_000;
+const NEARLY = 1_600;
 
 const candidateName = (c: MentionCandidate) => [c.first_name, c.last_name].filter(Boolean).join(" ");
 const toPerson = (c: MentionCandidate): NamedPerson => ({ email: c.email, name: candidateName(c) || undefined, note: c.confirmed ? undefined : "not signed in yet" });
@@ -54,7 +54,7 @@ function DeliveryHint({ willNotify, unreachable }: { willNotify: string[]; unrea
 }
 
 /** The people who can be named on a target, looked up once the typing pauses. */
-function useNamed(target: FeedbackTarget) {
+export function useNamed(target: FeedbackTarget) {
   const [query, setQuery] = useState<string | null>(null);
   const [asked, setAsked] = useState("");
   useEffect(() => {

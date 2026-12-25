@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
-import { applyCsrfHeader } from "@/api/csrf";
+import { asJson, authedFetch, readRefusal } from "@/api/authed";
 
 const BASE_URL = "/api/v1/portal";
 
@@ -18,38 +18,18 @@ class ApiError extends Error {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-
-  // Only set Content-Type for non-GET requests (GET has no body).
-  if (!init?.method || init.method !== "GET") {
-    headers["Content-Type"] = headers["Content-Type"] ?? "application/json";
-  }
-  applyCsrfHeader(headers, init?.method);
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
-
+  // A GET has no body to name the type of.
+  const res = await authedFetch(`${BASE_URL}${path}`, init?.method === "GET" ? init : asJson(init));
   if (!res.ok) {
-    if (res.status === 401) {
-      useAuthStore.getState().expireSession();
-    }
-    const body = await res.json().catch(() => ({ detail: res.statusText }));
+    if (res.status === 401) useAuthStore.getState().expireSession();
     // The portal surface speaks RFC 9457 (detail); the prompt version and
     // collection routes (pkg/prompt/versionhttp) return {"error": msg} like
-    // the admin API, so accept both shapes.
-    throw new ApiError(res.status, body.detail || body.error || body.message || res.statusText, body);
+    // the admin API, so both are read.
+    const { detail, body } = await readRefusal(res);
+    throw new ApiError(res.status, detail, body);
   }
-
+  // A deletion answers with nothing.
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -63,18 +43,8 @@ export function authHeaders(): Record<string, string> {
 }
 
 async function apiFetchRaw(path: string, init?: RequestInit): Promise<Response> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-  applyCsrfHeader(headers, init?.method);
-  const res = await fetch(`${BASE_URL}${path}`, { ...init, headers, credentials: "include" });
-  if (res.status === 401) {
-    useAuthStore.getState().expireSession();
-  }
+  const res = await authedFetch(`${BASE_URL}${path}`, init);
+  if (res.status === 401) useAuthStore.getState().expireSession();
   return res;
 }
 

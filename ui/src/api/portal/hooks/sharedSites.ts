@@ -13,6 +13,8 @@ export interface SharedSiteEnvironment {
   /** False while the site's managers have taken it offline. */
   online: boolean;
   message?: string;
+  /** Whom to ask about it. */
+  owner_email?: string;
 }
 
 /** The site environments shared with the reader, external people included. */

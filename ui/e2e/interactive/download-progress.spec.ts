@@ -70,6 +70,9 @@ async function setMode(page: Page, mode: Mode, withLength = true): Promise<void>
 const next = (page: Page) => page.evaluate(() => (window as unknown as { __dl: { next: () => void } }).__dl.next());
 const requests = (page: Page) => page.evaluate(() => (window as unknown as { __dl: { requests: string[] } }).__dl.requests.length);
 
+/** The Download of the page: it keeps its place and is called otherwise while it works. */
+const downloadOf = (page: Page) => page.getByTestId("page-header-actions").getByRole("button", { name: /^(Download|Preparing…)$/ });
+
 /** Clicks a busy control: aria-disabled, so Playwright's own click would wait for it. */
 const clickAnyway = (l: Locator) => l.dispatchEvent("click");
 
@@ -110,7 +113,7 @@ async function downloadsWithProgress(page: Page, control: Locator, start: () => 
   expect(await requests(page)).toBe(1);
   await next(page);
   await saved;
-  await expect(control).toHaveText("Download");
+  await expect(control).toHaveAccessibleName("Download");
   await expect(control).toBeEnabled();
   await expect(card).toContainText("Downloaded");
   await card.getByRole("button", { name: "Close" }).click();
@@ -126,16 +129,16 @@ test.describe("Download progress (#2614)", () => {
 
   test("an asset's Download shows the download running and saves the file", async ({ page }) => {
     await page.goto("/portal/assets/ast-003");
-    const control = page.getByTestId("download").first();
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "pieces");
     await downloadsWithProgress(page, control, () => control.click());
   });
 
   test("a size the platform does not declare is counted in bytes", async ({ page }) => {
     await page.goto("/portal/assets/ast-003");
-    const control = page.getByTestId("download").first();
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "pieces", false);
     const saved = page.waitForEvent("download");
     await control.click();
@@ -145,13 +148,13 @@ test.describe("Download progress (#2614)", () => {
     await expect(card).toContainText("1 MB so far. Full size unknown.");
     for (let i = 0; i < 3; i++) await next(page);
     await saved;
-    await expect(control).toHaveText("Download");
+    await expect(control).toHaveAccessibleName("Download");
   });
 
   test("an HTML asset says it is preparing until the platform answers", async ({ page }) => {
     await page.goto("/portal/assets/ast-001");
-    const control = page.getByTestId("download").first();
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "prepare");
     const saved = page.waitForEvent("download");
     await control.click();
@@ -162,14 +165,14 @@ test.describe("Download progress (#2614)", () => {
     await expect(card).toContainText("Downloading, 0%");
     for (let i = 0; i < 4; i++) await next(page);
     expect((await saved).suggestedFilename()).toMatch(/\.html$/);
-    await expect(control).toHaveText("Download");
+    await expect(control).toHaveAccessibleName("Download");
     await expect(card).toContainText("It opens in any browser, without the internet.");
   });
 
   test("a download is stopped with Cancel, and nothing is saved", async ({ page }) => {
     await page.goto("/portal/assets/ast-003");
-    const control = page.getByTestId("download").first();
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "pieces");
     let saved = false;
     page.on("download", () => (saved = true));
@@ -188,8 +191,8 @@ test.describe("Download progress (#2614)", () => {
 
   test("a refused download says what to do and stays until it is tried again", async ({ page }) => {
     await page.goto("/portal/assets/ast-003");
-    const control = page.getByTestId("download").first();
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "fail");
     await control.click();
     const failed = page.getByTestId("download-failure");
@@ -203,13 +206,13 @@ test.describe("Download progress (#2614)", () => {
     await failed.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByTestId("download-status")).toContainText("Downloading, 0%");
     for (let i = 0; i < 4; i++) await next(page);
-    await expect(control).toHaveText("Download");
+    await expect(control).toHaveAccessibleName("Download");
   });
 
-  test("a managed resource's Download on its page", async ({ page }) => {
+  test("a file's Download on its page", async ({ page }) => {
     await page.goto("/portal/resources/res-001");
-    const control = page.getByTestId("resource-detail-actions").getByTestId("download");
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
     await setMode(page, "pieces");
     await downloadsWithProgress(page, control, () => control.click());
     await setMode(page, "fail");
@@ -218,54 +221,41 @@ test.describe("Download progress (#2614)", () => {
     await expect(control).toBeEnabled();
   });
 
-  test("a managed resource's Download in the file browser", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
+  test("a file's Download in its row", async ({ page }) => {
     await page.goto("/portal/resources/lib/global/documentation");
-    await page.getByTestId("row-res-001").click();
-    const control = page.getByTestId("preview-file").getByTestId("download");
-    await expect(control).toHaveText("Download", { timeout: 20_000 });
-    await setMode(page, "pieces");
-    await downloadsWithProgress(page, control, () => control.click());
-  });
-
-  test("on a phone the More menu's Download shows the same card, above the bar", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/portal/assets/ast-003");
-    const more = page.getByTestId("phone-toolbar").getByRole("button", { name: "More" });
-    await expect(more).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Actions for SQL Style Guide" }).click();
     await setMode(page, "pieces");
     const saved = page.waitForEvent("download");
-    await more.click();
-    await page.getByRole("menuitem", { name: "Download" }).click();
-    const status = page.getByTestId("download-status");
-    await expect(status).toContainText("Weekly Inventory Report");
-    await expect(status).toContainText("0%");
-    await next(page);
-    await expect(status).toContainText("25%");
-    await expect(status).toContainText("1 MB of 4 MB");
-    const box = await status.boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
-    await more.click();
-    await expect(page.getByRole("menuitem", { name: "Download" })).toBeDisabled();
-    await page.keyboard.press("Escape");
-    for (let i = 0; i < 3; i++) await next(page);
+    await page.getByRole("menuitem", { name: "Download", exact: true }).click();
+    const card = page.getByTestId("download-status");
+    await expect(card).toContainText("Downloading, 0%");
+    for (let i = 0; i < 4; i++) await next(page);
     await saved;
-    await expect(status).toContainText("Downloaded");
+    await expect(card).toContainText("Downloaded");
     expect(await requests(page)).toBe(1);
   });
 
-  test("on a phone a failure stays until it is closed", async ({ page }) => {
+  test("on a phone the card stands inside the screen, and a failure stays until it is closed", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/portal/assets/ast-003");
-    const more = page.getByTestId("phone-toolbar").getByRole("button", { name: "More" });
-    await expect(more).toBeVisible({ timeout: 20_000 });
+    const control = downloadOf(page);
+    await expect(control).toHaveAccessibleName("Download", { timeout: 20_000 });
+    await setMode(page, "pieces");
+    const saved = page.waitForEvent("download");
+    await control.click();
+    const status = page.getByTestId("download-status");
+    await expect(status).toContainText("Weekly Inventory Report");
+    await next(page);
+    await expect(status).toContainText("Downloading, 25%");
+    const box = (await status.boundingBox())!;
+    expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
+    for (let i = 0; i < 3; i++) await next(page);
+    await saved;
     await setMode(page, "fail");
-    await more.click();
-    await page.getByRole("menuitem", { name: "Download" }).click();
-    const status = page.getByTestId("download-failure");
-    await expect(status).toContainText("Something went wrong on our side.");
-    await expect(status.getByRole("button", { name: "Try again" })).toBeVisible();
-    await status.getByRole("button", { name: "Close" }).click();
-    await expect(status).toHaveCount(0);
+    await control.click();
+    const failed = page.getByTestId("download-failure");
+    await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+    await failed.getByRole("button", { name: "Close" }).click();
+    await expect(failed).toHaveCount(0);
   });
 });

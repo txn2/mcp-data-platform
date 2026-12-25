@@ -1,4 +1,5 @@
 import * as React from "react";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { Folder, Minus, Plus } from "lucide-react";
 
 import {
@@ -6,8 +7,10 @@ import {
   type BoxEdge, type DiagramBox, type DiagramNode,
 } from "@/lib/diagram";
 import { LARGEST, SMALLEST, type DiagramState } from "@/lib/diagramState";
+import { useTip } from "@/lib/useTip";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "./button";
+import { TooltipContent } from "./tooltip";
 
 /** The words a page uses for its own diagram. */
 export interface DiagramWords {
@@ -96,7 +99,7 @@ function GroupBox({ box, state, faint, tab }: { box: DiagramBox; state: DiagramS
   const { key, name, count, failed: bad } = box.group!;
   const wrong = bad > 0 ? `. ${bad} failed` : "";
   return (
-    <button
+    <WholeName name={name}>{(line) => <button
       type="button"
       data-spot={`box:${box.id}`}
       tabIndex={tab}
@@ -106,17 +109,29 @@ function GroupBox({ box, state, faint, tab }: { box: DiagramBox; state: DiagramS
       onClick={() => state.openGroup(key)}
     >
       <Folder aria-hidden className="size-4 shrink-0 text-soft-foreground" />
-      <BoxWords name={name}>{count}, press to open{wrong}</BoxWords>
-    </button>
+      <BoxWords name={name} line={line}>{count}, press to open{wrong}</BoxWords>
+    </button>}</WholeName>
   );
 }
 
-function BoxWords({ name, gone, children }: { name: React.ReactNode; gone?: boolean; children: React.ReactNode }) {
+function BoxWords({ name, gone, line, children }: { name: React.ReactNode; gone?: boolean; line: React.Ref<HTMLSpanElement>; children: React.ReactNode }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className={cn("block truncate font-medium", gone && "line-through")}>{name}</span>
+      <span ref={line} className={cn("block truncate font-medium", gone && "line-through")}>{name}</span>
       <span className="block truncate text-xs text-muted-foreground">{children}</span>
     </span>
+  );
+}
+
+/** A box whose name is cut shows all of it when it is pointed at or reached by keyboard. */
+function WholeName({ name, children }: { name: string; children: (line: React.Ref<HTMLSpanElement>) => React.ReactElement }) {
+  const line = React.useRef<HTMLSpanElement>(null);
+  const tip = useTip(() => line.current !== null && line.current.scrollWidth > line.current.clientWidth);
+  return (
+    <TooltipPrimitive.Root open={tip.open} onOpenChange={tip.onOpenChange}>
+      <TooltipPrimitive.Trigger asChild {...tip.trigger}>{children(line)}</TooltipPrimitive.Trigger>
+      <TooltipContent className="max-w-130 wrap-anywhere">{name}</TooltipContent>
+    </TooltipPrimitive.Root>
   );
 }
 
@@ -144,22 +159,21 @@ function NodeBox({ box, state, words, faint, tab }: { box: DiagramBox; state: Di
   const current = state.query.trim() !== "" && state.found[state.match]?.id === n.id;
   const Icon = n.icon;
   return (
-    <button
+    <WholeName name={n.name}>{(line) => <button
       type="button"
       data-spot={`box:${box.id}`}
       tabIndex={tab}
       aria-pressed={state.chosen?.id === n.id}
       aria-current={current || undefined}
-      title={n.name}
       className={cn(boxLook, faint && faded, failed(n) && "border-destructive", gone && "border-dashed", "aria-[current]:outline-3 aria-[current]:outline-solid aria-[current]:outline-offset-1 aria-[current]:outline-warn")}
       style={place(box)}
       onClick={() => state.pick(n.id)}
     >
       <Icon aria-hidden className="size-4 shrink-0 text-soft-foreground" />
-      <BoxWords name={<Marked text={n.name} query={state.query} />} gone={gone}>
+      <BoxWords name={<Marked text={n.name} query={state.query} />} gone={gone} line={line}>
         <NodeNote node={n} /><span className="sr-only">{sayAround(n, state, words)}</span>
       </BoxWords>
-    </button>
+    </button>}</WholeName>
   );
 }
 
@@ -341,12 +355,12 @@ export function DiagramDrawing({ title, heads, state, words, legend }: {
               <div key={column[0]!.x} className="absolute top-2 truncate text-xs font-semibold text-soft-foreground" style={{ left: column[0]!.x, width: BOX.width }}>{heads[column[0]!.column]}</div>
             ))}
             <EdgeLines state={state} light={light} />
-            {layout.columns.flat().map((b) => (
+            <TooltipPrimitive.Provider delayDuration={300}>{layout.columns.flat().map((b) => (
               <React.Fragment key={b.id}>
                 {b.heading && <Heading box={b} state={state} />}
                 {b.group ? <GroupBox {...shared(b)} /> : <NodeBox {...shared(b)} words={words} />}
               </React.Fragment>
-            ))}
+            ))}</TooltipPrimitive.Provider>
           </div>
         </div>
       </div>

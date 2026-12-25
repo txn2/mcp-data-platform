@@ -1,36 +1,20 @@
-import { vi } from "vitest";
-import { render } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactElement } from "react";
-import { getResponse, type HttpHandler } from "msw";
-import { applicationHandlers } from "@/mocks/handlers/applications";
+import type { HttpHandler } from "msw";
+import { appDataHandlers } from "@/mocks/handlers/appData";
+import { jobHandlers } from "@/mocks/handlers/appJobs";
+import { appMoveHandlers } from "@/mocks/handlers/appMoves";
+import { appPartHandlers } from "@/mocks/handlers/appParts";
+import { appHandlers } from "@/mocks/handlers/apps";
 import { useAuthStore } from "@/stores/auth";
+import { serve, type SentRequest } from "./serve";
+
+export { renderWithQuery, type SentRequest } from "./serve";
 
 // The Applications pages' tests answer every request from the same MSW
 // handlers the dev mock server and the screenshots use, so a page is tested
 // against the routes and shapes the mocks hold to the API's swagger.
 
-export interface SentRequest {
-  method: string;
-  path: string;
-  body: unknown;
-}
-
-/** serveApplications routes fetch to the application handlers, and first to any of refusing, and records each request. */
-export function serveApplications(...refusing: HttpHandler[]): SentRequest[] {
-  const sent: SentRequest[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string, init?: RequestInit) => {
-      const url = new URL(input, window.location.origin);
-      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
-      sent.push({ method: init?.method ?? "GET", path: url.pathname + url.search, body });
-      const res = await getResponse([...refusing, ...applicationHandlers], new Request(url, init));
-      return res ?? new Response(JSON.stringify({ detail: "no handler" }), { status: 404 });
-    }),
-  );
-  return sent;
-}
+/** serveApplications answers from the application handlers, and first from any of refusing, and records each request. */
+export const serveApplications = (...refusing: HttpHandler[]): SentRequest[] => serve(...refusing, ...jobHandlers, ...appMoveHandlers, ...appPartHandlers, ...appDataHandlers, ...appHandlers);
 
 /** signIn sets who is reading. */
 export function signIn(email: string, isAdmin: boolean) {
@@ -39,10 +23,4 @@ export function signIn(email: string, isAdmin: boolean) {
     authMethod: "cookie",
     apiKey: "",
   });
-}
-
-export function renderWithQuery(ui: ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // As a wrapper, so a rerender keeps the client.
-  return render(ui, { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
 }

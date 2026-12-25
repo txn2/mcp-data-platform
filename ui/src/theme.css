@@ -100,15 +100,6 @@
     /* The height of a button and of a field, 44px where a finger presses. */
     --control-height: 32px;
     --field-height: 36px;
-    --sidebar-width: 16rem;
-    --sidebar-width-collapsed: 4rem;
-    /* The fixed header's height. A token rather than a Tailwind class on the
-       Header alone, because the page area below it is the portal's scroll
-       container and anything sizing itself to that container has to know how
-       tall it is. The API Reference page is the case that needed it: ReDoc
-       sizes its sticky menu to the viewport, which overflows the scrollport by
-       exactly this much (#1749). */
-    --app-header-height: 3.5rem;
     /* The categorical series colours a chart assigns in this fixed order and
        never cycles (#1891). Validated for colour-vision separation between
        neighbouring slots and against the card: in light mode slots 3-5 sit
@@ -357,6 +348,14 @@
      truncates inside it. */
   main .grid > * {
     min-width: 0;
+  }
+}
+
+/* What is pressed stays as wide as a finger in a grid as well, however short its
+   word is: the rule above also takes away the width a link or a button asks for. */
+@media (max-width: 767.98px) {
+  main .grid > :is(a, button):not([role]) {
+    min-width: 2.75rem;
   }
 }
 

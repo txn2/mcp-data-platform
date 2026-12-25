@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { getResponse, type HttpHandler } from "msw";
 import { attributeHandlers } from "@/mocks/handlers/attributes";
+import { attributeWorkHandlers } from "@/mocks/handlers/attributeWork";
 import { peopleHandlers } from "@/mocks/handlers/people";
 import { projectHandlers } from "@/mocks/handlers/projects";
 import { projectSecretHandlers } from "@/mocks/handlers/projectSecrets";
@@ -12,7 +13,7 @@ import type { SentRequest } from "./applicationHarness";
  * the dev server uses, first from any of before, and records each one (#3156).
  */
 export function serveAttributes(...before: HttpHandler[]): SentRequest[] {
-  const handlers = [...before, ...attributeHandlers, ...projectSecretHandlers, ...projectHandlers, ...peopleHandlers, ...userHandlers];
+  const handlers = [...before, ...attributeHandlers, ...attributeWorkHandlers, ...projectSecretHandlers, ...projectHandlers, ...peopleHandlers, ...userHandlers];
   const sent: SentRequest[] = [];
   vi.stubGlobal(
     "fetch",

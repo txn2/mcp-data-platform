@@ -27,21 +27,34 @@ function Tabs({ className, orientation = "horizontal", ...props }: React.Compone
   );
 }
 
-/** Keeps the chosen tab in view, and says whether there are more to the right. */
+/** What the row shows of the tab before the chosen one, and the width of the fade at its end. */
+const PEEK = 24;
+const FADE = 44;
+
+function showChosen(el: HTMLElement) {
+  const chosen = el.querySelector<HTMLElement>("[data-state=active]");
+  if (!chosen) return;
+  const [from, to] = [chosen.offsetLeft, chosen.offsetLeft + chosen.offsetWidth];
+  if (from < el.scrollLeft || to > el.scrollLeft + el.clientWidth - FADE) el.scrollLeft = from - PEEK;
+}
+
+/** Keeps the chosen tab in view, also when a count arrives in the row, and says whether there are more to the right. */
 function useRow(row: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
     const el = row.current;
     if (!el) return;
-    const chosen = el.querySelector<HTMLElement>("[data-state=active]");
-    if (chosen && chosen.offsetLeft + chosen.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = chosen.offsetLeft - 24;
     const look = () => el.toggleAttribute("data-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-    look();
+    const settle = () => { showChosen(el); look(); };
+    settle();
     el.addEventListener("scroll", look, { passive: true });
-    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
-    grown?.observe(el);
+    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(settle);
+    for (const it of [el, ...el.children]) grown?.observe(it);
+    const chosen = typeof MutationObserver === "undefined" ? null : new MutationObserver(settle);
+    chosen?.observe(el, { subtree: true, attributeFilter: ["data-state"] });
     return () => {
       el.removeEventListener("scroll", look);
       grown?.disconnect();
+      chosen?.disconnect();
     };
   }, [row]);
 }
@@ -77,9 +90,26 @@ const TRIGGERS: Record<Look, string> = {
   choice: cn(SEGMENT, "data-[state=active]:bg-selected"),
 };
 
-function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+/**
+ * The cursor opens a tab when it moves along the row with the arrow keys. When
+ * it comes from elsewhere it opens nothing: after "Stay here" it returns to the
+ * tab that was pressed, which would ask the same question again.
+ */
+function onlyAlongTheRow(e: React.FocusEvent<HTMLElement>) {
+  if (!e.currentTarget.closest('[role="tablist"]')?.contains(e.relatedTarget)) e.preventDefault();
+}
+
+function TabsTrigger({ className, onFocus, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   const { any } = React.useContext(PanelsContext);
-  return <TabsPrimitive.Trigger data-slot="tabs-trigger" {...(!any && { "aria-controls": undefined })} className={cn(TRIGGER, TRIGGERS[React.useContext(LookContext)], className)} {...props} />;
+  return (
+    <TabsPrimitive.Trigger
+      data-slot="tabs-trigger"
+      {...(!any && { "aria-controls": undefined })}
+      className={cn(TRIGGER, TRIGGERS[React.useContext(LookContext)], className)}
+      {...props}
+      onFocus={(e) => { onFocus?.(e); onlyAlongTheRow(e); }}
+    />
+  );
 }
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {

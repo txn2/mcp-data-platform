@@ -127,12 +127,9 @@ describe("ThreadTimeline message changes", () => {
     expect(editMutate).not.toHaveBeenCalled();
   });
 
-  it("asks before deleting", () => {
+  it("deletes at once, since it can be brought back", () => {
     show([event()]);
     choose("Delete");
-    expect(screen.getByText("Delete your message?")).toBeInTheDocument();
-    expect(deleteMutate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Delete message" }));
     expect(deleteMutate).toHaveBeenCalledWith({ threadId: "t1", eventId: "evt_1" }, expect.anything());
   });
 

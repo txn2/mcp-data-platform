@@ -15,9 +15,7 @@ type Case = {
   asset: string;
   authShare?: string;
   publicShare?: string;
-  /** The share page's source toggle label; the asset page always says "Source". */
-  sourceLabel: string;
-  /** A string the source view shows. */
+  /** A string in the text it is drawn from. Empty for a file on its own page. */
   sourceText: string;
   /** No <a> and no javascript: anywhere in the drawing. */
   noLinks?: boolean;
@@ -93,22 +91,21 @@ async function signedIn(browser: Browser, as: "owner" | "reader" = "owner"): Pro
   return page;
 }
 
-/** The asset page's Source view shows the source, and Preview brings the drawing back. */
+/** The owner opens the text on the asset page, and goes back to the drawing. */
 async function sourceOnAssetPage(page: Page, c: Case) {
-  // Scoped to the switch and matched exactly: "Source" is also a substring of
-  // the sidebar's "Resources".
-  const views = page.getByRole("group", { name: "Content view" });
-  await views.getByRole("button", { name: "Source", exact: true }).click();
+  // A scene is changed where it is drawn, so its page has no text to write in.
+  if (c.kind === "excalidraw") return;
+  await page.getByRole("button", { name: "Edit the text", exact: true }).click();
   await expect(page.locator(".cm-line").filter({ hasText: c.sourceText }).first()).toBeVisible();
-  await views.getByRole("button", { name: "Preview", exact: true }).click();
-  await expectDrawn(page, c, `${c.name} after returning to Preview`);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expectDrawn(page, c, `${c.name} after returning from its text`);
 }
 
-/** A share page's toggle shows the source, and back. */
+/** A shared page shows the text behind the drawing, and the drawing again. */
 async function sourceOnShare(page: Page, c: Case) {
-  await page.getByRole("button", { name: c.sourceLabel, exact: true }).click();
+  await page.getByRole("button", { name: "Show the text behind it", exact: true }).click();
   await expect(page.locator("pre").filter({ hasText: c.sourceText }).first()).toBeVisible();
-  await page.getByRole("button", { name: "View Rendered", exact: true }).click();
+  await page.getByRole("button", { name: "Show the picture", exact: true }).click();
   await expectDrawn(page, c, `${c.name} after returning to the drawing`);
 }
 
@@ -160,12 +157,9 @@ async function drawAndSave(page: Page) {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 8 });
   await page.mouse.up();
-  await page.getByRole("button", { name: "Save", exact: true }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  // The new version is the confirmation: the Saved badge sits on the Save
-  // control, which the page hides once the save switches it back to Preview.
-  await expect(page.getByText("v2 (current)")).toBeVisible();
+  await page.getByRole("textbox", { name: "Describe the change" }).fill("A box was added");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Version 2", { exact: true }).first()).toBeVisible();
 }
 
 /** Pauses the animation and moves it to its first second. */
@@ -191,10 +185,10 @@ async function checkKind(page: Page, c: Case, surface: string) {
 /**
  * The source one toggle away. An authenticated share opened by the asset's
  * owner lands on the asset page, whose switch is the one to use there; a file
- * drawn on its resource page has no source toggle (sourceLabel "").
+ * drawn on its own page has no text to check (sourceText "").
  */
 async function checkSource(page: Page, c: Case) {
-  if (!c.sourceLabel) return;
+  if (!c.sourceText) return;
   if (new URL(page.url()).pathname.startsWith("/portal/assets/")) await sourceOnAssetPage(page, c);
   else await sourceOnShare(page, c);
 }
@@ -215,7 +209,7 @@ for (const c of cases()) {
         await expectDrawn(page, c, `${c.name} on the ${surface}`);
         if (surface === "asset page") await checkDrawing(page, c);
         await checkKind(page, c, surface);
-        // A reader without edit access has no Source view on the asset page.
+        // A reader without edit access has no text to write in on the asset page.
         if (surface !== READER_SURFACE) await checkSource(page, c);
         if (refusals.length) failures.push(`${c.name} on the ${surface}: refused: ${refusals.join(" | ")}`);
       } catch (e) {

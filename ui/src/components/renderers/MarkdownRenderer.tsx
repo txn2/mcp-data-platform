@@ -2,9 +2,12 @@ import { Children, lazy, Suspense, useCallback, useContext, useState, type React
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import { Square, SquareCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useViewerPlace, ViewerEmpty, ViewerFrame } from "@/components/ui/viewer";
-import { EntityChip } from "@/components/knowledge/EntityChip";
+import { CodeBox } from "./CodeBox";
+import { TableBox } from "./TableBox";
+import { EntityChip, PlaceIcon } from "@/components/knowledge/EntityChip";
 import { AssetLinkContext, assetLinkId, externalLinkProps, portalAssetHref } from "@/lib/assetLinks";
 import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, type ResolvedRef } from "@/lib/entityRefs";
 
@@ -55,6 +58,35 @@ function walkRefs(node: MdNode): void {
 function remarkEntityRefs() {
   return (tree: MdNode) => walkRefs(tree);
 }
+
+const VALUE = /\{\{([^{}\n]+)\}\}/g;
+const VALUE_TAG = "rounded-sm border bg-muted px-1 font-medium text-foreground";
+
+/** The text with each value it asks for in a node of its own. */
+function splitValues(text: string, values: string[]): MdNode[] {
+  const out: object[] = [];
+  let last = 0;
+  for (const m of text.matchAll(VALUE)) {
+    if (!values.includes(m[1]!)) continue;
+    out.push({ type: "text", value: text.slice(last, m.index) }, { type: "emphasis", data: { hName: "span", hProperties: { className: VALUE_TAG } }, children: [{ type: "text", value: m[1] }] });
+    last = m.index + m[0].length;
+  }
+  return [...out, { type: "text", value: text.slice(last) }] as MdNode[];
+}
+
+/** Draws each `{{name}}` of a prompt as a small sign. Code stays as it is written. */
+function remarkValues(values: string[]) {
+  const walk = (node: MdNode) => {
+    node.children = node.children?.flatMap((child: MdNode) => {
+      if (child.type === "text" && child.value !== undefined) return splitValues(child.value, values);
+      walk(child);
+      return [child];
+    });
+  };
+  return walk;
+}
+
+const pluginsFor = (values: string[] = []): React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"] => [remarkGfm, remarkEntityRefs, [remarkValues, values]];
 
 // Mermaid is loaded only when a document actually contains a diagram fence.
 // See MermaidBlock for why it is a separate module.
@@ -116,6 +148,12 @@ function Unopened({ urn, children }: { urn: string; children?: ReactNode }) {
   return text === written ? <>{children}</> : <span className="text-muted-foreground">{text}</span>;
 }
 
+/** The box of a task in a list, which is read and not pressed. */
+const Tick = ({ checked }: React.ComponentProps<"input"> & { node?: unknown }) => {
+  const Box = checked ? SquareCheck : Square;
+  return <><Box aria-hidden className="mr-1.5 inline size-4 align-text-bottom text-muted-foreground" /><span className="sr-only">{checked ? "Done: " : "Open: "}</span></>;
+};
+
 export function MarkdownRenderer({
   content,
   bare,
@@ -123,6 +161,7 @@ export function MarkdownRenderer({
   refs,
   onNavigate,
   vendor,
+  values,
 }: {
   content: string | null | undefined;
   bare?: boolean;
@@ -134,6 +173,8 @@ export function MarkdownRenderer({
    * since its address is the vendor's to choose, and no diagram is drawn.
    */
   vendor?: boolean;
+  /** The values that a prompt asks for. Each `{{name}}` of them is drawn as a small sign. */
+  values?: string[];
 }) {
   const follower = useContext(AssetLinkContext);
   const { fill } = useViewerPlace();
@@ -177,7 +218,7 @@ export function MarkdownRenderer({
         // portal (#2501).
         return (
           <a href={href} {...rest} {...externalLinkProps(href)}>
-            {children}
+            <PlaceIcon href={href} />{children}
           </a>
         );
       },
@@ -211,11 +252,13 @@ export function MarkdownRenderer({
       },
       [vendor],
     ),
+    table: TableBox,
+    input: Tick,
     // Strip the `node` prop from <pre> as well to prevent DOM warnings.
     pre: useCallback(
       ({ node, ...rest }: React.ComponentProps<"pre"> & { node?: unknown }) => (
         // A diagram is a drawing, so it has no box of code around it.
-        isDiagram(node) ? <>{rest.children}</> : <pre {...rest} />
+        isDiagram(node) ? <>{rest.children}</> : <CodeBox {...rest} />
       ),
       [],
     ),
@@ -230,12 +273,13 @@ export function MarkdownRenderer({
   const page = (
     // prose-code:before/after:content-none suppresses Typography's inline-code
     // quotes: rendered markdown never displays the backticks of its own source.
+    // Typography makes code smaller than the text around it, twice in a block.
     <div
       data-feedback-anchorable
-      className={`prose prose-sm max-w-none dark:prose-invert prose-code:before:content-none prose-code:after:content-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${bare ? "" : fill ? "p-6" : "rounded-lg border bg-card p-6"}`}
+      className={`prose prose-sm max-w-none dark:prose-invert prose-code:before:content-none prose-code:after:content-none prose-pre:text-xs [&_pre_code]:text-xs prose-a:font-medium prose-a:text-link prose-a:no-underline prose-a:hover:underline [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ${bare ? "" : fill ? "p-6" : "rounded-lg border bg-card p-6"}`}
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkEntityRefs]}
+        remarkPlugins={pluginsFor(values)}
         components={components}
         // Preserve entity-reference URNs (mcp:/urn:) so the `a` override can chip
         // them; everything else keeps react-markdown's default URL sanitization.

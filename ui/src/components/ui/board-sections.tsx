@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, ChevronRight, Pencil, Plus, Trash2, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Pencil, Plus, Trash2, X, type LucideIcon } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -8,22 +8,31 @@ import { byToast, quoted, useMoves, wordsFor, type Move, type Moves, type Notify
 import { countAt, inside, keyPlace, type Place, type Placed } from "@/lib/boardOrder";
 import { nameInTitle } from "@/lib/question";
 import { cn } from "@/lib/utils";
+import { plural, sayCount } from "@/lib/values";
 import { ActionMenu } from "./action-menu";
 import { columnActions, Grip, itemLook, OpenName, Refused, Said, Saving, stepActions, useShown } from "./board-parts";
 import { SectionEdit, type SectionText } from "./board-section-edit";
 import { Button } from "./button";
+import { PickOneField } from "./picker";
+import { Sheet } from "./sheet";
 
 export interface SectionItem extends Placed {
   title: string;
   /** What kind of thing it is, such as "Knowledge page". */
   kind: string;
   icon: LucideIcon;
+  /** Drawn in place of the icon, such as a small picture of it. */
+  picture?: React.ReactNode;
+  /** It is gone, or closed to the reader: its name does not open it. */
+  closed?: boolean;
 }
 
 export interface SectionInfo {
   id: string;
   title: string;
   description?: string;
+  /** Drawn above its items in place of the description, such as the fields that change it. */
+  body?: React.ReactNode;
 }
 
 /** What someone who may change the order can do. Each one resolves once the
@@ -35,8 +44,18 @@ export interface SectionChanges {
   onAdd: (section: string) => void;
   /** Resolves with what puts it back, when it can be put back. */
   onTakeOut: (id: string) => Promise<(() => void) | void>;
-  /** A new section when `id` is left out. */
-  onSaveSection: (text: SectionText, id?: string) => Promise<unknown>;
+  /** What is added, on the button: "Add assets". */
+  addWord?: string;
+  /** Asks for the name and description of a section. A new one when `id` is left out. */
+  onSaveSection?: (text: SectionText, id?: string) => Promise<unknown>;
+  /**
+   * For a page where nothing is saved yet: a section is added at once, below
+   * `after` or at the end, and one is removed without a question, because Undo
+   * brings it back. Answers the id of the new one.
+   */
+  onAddSection?: (after?: string) => string;
+  /** The most sections, and the most items in one. */
+  most?: { sections: number; items: number };
   onRemoveSection: (id: string) => Promise<(() => void) | void>;
 }
 
@@ -49,6 +68,8 @@ export interface SectionsProps {
   notify?: Notify;
   /** Left out for someone who can only read. */
   changes?: SectionChanges;
+  /** Names the whole, with the number of sections, and closes or opens them all. */
+  heading?: string;
   /** What the items are taken out of, such as "the collection". */
   whole?: string;
 }
@@ -63,45 +84,64 @@ interface Shared {
   onTakeOut: (id: string) => void;
   whole: string;
   leaving: string[];
+  fullOf: (section: string) => string | undefined;
+  /** Asks where to, where there are too many sections for a menu. */
+  onWhere: (id: string) => void;
 }
 
-function Item({ item, moves, drag, sections, canMove, phone, onOpen, onTakeOut, whole, leaving }: Shared & { item: SectionItem }) {
-  const { id, icon: Icon } = item;
+/** More other sections than this are chosen from a list and not from the menu. */
+const IN_MENU = 6;
+
+function ItemMenu({ item, moves, sections, fullOf, onWhere, onTakeOut, whole }: Shared & { item: SectionItem }) {
+  const { id } = item;
   const move = (to: Place) => void moves.move(id, to, `open-${id}`);
+  return (
+    <ActionMenu
+      label={`Move or remove ${item.title}`}
+      groups={[
+        sections.length > IN_MENU + 1
+          ? [{ id: "where", label: "Move to another section…", icon: ArrowRight, onSelect: () => onWhere(id) }]
+          : columnActions(sections.map((s) => ({ ...s, lock: fullOf(s.id) })), item.in, move),
+        stepActions(moves.items, id, move),
+        [{ id: "out", label: `Take out of ${whole}`, icon: X, onSelect: () => onTakeOut(id) }],
+      ]}
+    />
+  );
+}
+
+function ItemGrip({ item: { id, title }, moves, sections }: Shared & { item: SectionItem }) {
+  return (
+    <Grip
+      name={title}
+      item={id}
+      held={moves.held === id}
+      onPick={(back) => moves.pick(id, back)}
+      onArrow={(key, back) => moves.step(keyPlace(moves.items, sections.map((s) => s.id), id, key), back)}
+      onPutBack={moves.putBack}
+    />
+  );
+}
+
+function Item({ item, ...shared }: Shared & { item: SectionItem }) {
+  const { moves, drag, canMove, phone, onOpen, leaving } = shared;
+  const { id, icon: Icon } = item;
   const saving = moves.isSaving(id) || leaving.includes(id);
+  const dragged = canMove && !phone;
   return (
     <li
       data-item={id}
-      {...(canMove && !phone && drag.source(id))}
+      {...(dragged && drag.source(id))}
       className={cn("flex items-center gap-2 border-t py-1.5 first:border-t-0", itemLook(id, moves, drag))}
     >
-      {canMove && !phone && (
-        <Grip
-          name={item.title}
-          item={id}
-          held={moves.held === id}
-          onPick={(back) => moves.pick(id, back)}
-          onArrow={(key, back) => moves.step(keyPlace(moves.items, sections.map((s) => s.id), id, key), back)}
-          onPutBack={moves.putBack}
-        />
-      )}
-      <Icon className="size-4 shrink-0 text-soft-foreground" aria-hidden />
+      {dragged && <ItemGrip item={item} {...shared} />}
+      {item.picture ?? <Icon className="size-4 shrink-0 text-soft-foreground" aria-hidden />}
       <div className="min-w-0 flex-1">
-        <OpenName item={id} name={item.title} onOpen={onOpen} />
+        {item.closed ? <span className="font-medium">{item.title}</span> : <OpenName item={id} name={item.title} onOpen={onOpen} />}
         <div className="text-xs text-muted-foreground">{item.kind}</div>
         <Refused item={id} refusal={moves.refused[id]} onOk={() => { moves.dismiss(id); moves.focus(`open-${id}`); }} />
       </div>
       {saving && <Saving />}
-      {canMove && !saving && (
-        <ActionMenu
-          label={`Move or remove ${item.title}`}
-          groups={[
-            columnActions(sections, item.in, move),
-            stepActions(moves.items, id, move),
-            [{ id: "out", label: `Take out of ${whole}`, icon: X, onSelect: () => onTakeOut(id) }],
-          ]}
-        />
-      )}
+      {canMove && !saving && <ItemMenu item={item} {...shared} />}
     </li>
   );
 }
@@ -115,11 +155,36 @@ interface HeadProps {
   drag: Drag;
   phone: boolean;
   onAdd?: () => void;
-  onEdit: () => void;
+  addWord?: string;
+  /** Why nothing more can be added to it. */
+  full?: string;
+  onEdit?: () => void;
+  onAddBelow?: () => void;
+  /** Why there can be no more sections. */
+  noMore?: string;
   onRemove: () => void;
 }
 
-function Head({ section, count, open, onFold, order, drag, phone, onAdd, onEdit, onRemove }: HeadProps) {
+/** What can be done with a section. */
+function HeadActions({ section: { id, title }, order, onAdd, addWord = "Add", full, onEdit, onAddBelow, noMore, onRemove }: HeadProps) {
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button type="button" variant="ghost" data-focus={`add-${id}`} aria-label={`${addWord} to ${title}`} reason={full} onClick={onAdd}><Plus aria-hidden />{addWord}</Button>
+      <ActionMenu
+        label={`More for the section ${title}`}
+        groups={[
+          onEdit ? [{ id: "edit", label: "Change name or description…", icon: Pencil, onSelect: onEdit }] : [],
+          stepActions(order.items, id, (to) => void order.move(id, to, `fold-${id}`), ["up", "down"]),
+          onAddBelow ? [{ id: "below", label: "Add a section below", icon: Plus, reason: noMore, onSelect: onAddBelow }] : [],
+        ]}
+        destructive={[{ id: "remove", label: onEdit ? "Remove the section…" : "Remove the section", icon: Trash2, onSelect: onRemove }]}
+      />
+    </div>
+  );
+}
+
+function Head(props: HeadProps) {
+  const { section, count, open, onFold, order, drag, phone, onAdd } = props;
   const { id, title } = section;
   const Fold = open ? ChevronDown : ChevronRight;
   const movable = onAdd && !phone;
@@ -142,19 +207,7 @@ function Head({ section, count, open, onFold, order, drag, phone, onAdd, onEdit,
         </button>
       </h3>
       {order.isSaving(id) && <Saving />}
-      {onAdd && !order.isSaving(id) && (
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="ghost" aria-label={`Add to ${title}`} onClick={onAdd}><Plus aria-hidden />Add</Button>
-          <ActionMenu
-            label={`More for the section ${title}`}
-            groups={[
-              [{ id: "edit", label: "Change name or description…", icon: Pencil, onSelect: onEdit }],
-              stepActions(order.items, id, (to) => void order.move(id, to, `fold-${id}`), ["up", "down"]),
-            ]}
-            destructive={[{ id: "remove", label: "Remove the section…", icon: Trash2, onSelect: onRemove }]}
-          />
-        </div>
-      )}
+      {onAdd && !order.isSaving(id) && <HeadActions {...props} />}
     </div>
   );
 }
@@ -176,10 +229,42 @@ function useSectionOrder(box: React.RefObject<HTMLElement | null>, sections: Sec
   });
 }
 
-type Asked = { kind: "add" } | { kind: "edit" | "remove"; section: SectionInfo } | null;
+type Asked = { kind: "add" } | { kind: "edit" | "remove"; section: SectionInfo } | { kind: "where"; item: SectionItem } | null;
+
+/** Why a section can take no more, and why there can be no more sections. */
+function limitsOf(most: SectionChanges["most"], items: SectionItem[], sections: number) {
+  if (!most) return { fullOf: () => undefined, noMore: undefined };
+  return {
+    fullOf: (section: string) => (inside(items, section).length >= most.items ? `It is full: ${sayCount(most.items)} is the most.` : undefined),
+    noMore: sections >= most.sections ? `There can be ${sayCount(most.sections)} sections.` : undefined,
+  };
+}
+
+/** The name of the whole, how many sections it has, and one button that closes or opens them all. */
+function Whole({ heading, sections, most, folded, onFolded }: { heading: string; sections: SectionInfo[]; most?: number; folded: string[]; onFolded: (ids: string[]) => void }) {
+  const all = sections.length > 0 && sections.every((s) => folded.includes(s.id));
+  const count = most && sections.length > most * 0.8 ? `${sayCount(sections.length)} of ${sayCount(most)}` : sayCount(sections.length);
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h2 className="text-base font-semibold">{heading} {sections.length > 0 && <span className="font-normal text-muted-foreground">{count}</span>}</h2>
+      {sections.length > 1 && <Button type="button" variant="ghost" onClick={() => onFolded(all ? [] : sections.map((s) => s.id))}>{all ? "Open all" : "Close all"}</Button>}
+    </div>
+  );
+}
+
+/** What the head of a section can do, where its order may be changed. */
+const headChanges = (section: SectionInfo, changes: SectionChanges | undefined, { add, remove, ask }: { add: (after: string) => void; remove: (section: SectionInfo) => void; ask: (asked: Asked) => void }) => ({
+  onAdd: changes && (() => changes.onAdd(section.id)),
+  addWord: changes?.addWord,
+  onEdit: changes?.onSaveSection && (() => ask({ kind: "edit", section })),
+  onAddBelow: changes?.onAddSection && (() => add(section.id)),
+  onRemove: () => (changes?.onAddSection ? remove(section) : ask({ kind: "remove", section })),
+});
+
+const NONE: Partial<SectionChanges> = {};
 
 /** Things in named sections, for when someone decides the order in which others read. */
-export function Sections({ sections: given, items, onOpen, notify = byToast, changes, whole = "the collection" }: SectionsProps) {
+export function Sections({ sections: given, items, onOpen, notify = byToast, changes, whole = "the collection", heading }: SectionsProps) {
   const phone = useIsMobile();
   const box = React.useRef<HTMLDivElement>(null);
   const [folded, setFolded] = React.useState<string[]>([]);
@@ -187,13 +272,16 @@ export function Sections({ sections: given, items, onOpen, notify = byToast, cha
   const [asked, setAsked] = React.useState<Asked>(null);
   const order = useSectionOrder(box, given, notify, changes);
   const sections = order.items.map((o) => given.find((s) => s.id === o.id)!);
+  const { most, onMove, addWord } = changes ?? NONE;
+  const { fullOf, noMore } = limitsOf(most, items, given.length);
   const moves = useMoves<SectionItem>({
     box,
     items,
     nameOf: (id) => items.find((x) => x.id === id)?.title ?? "",
     words: wordsFor(sections),
     notify,
-    onMove: changes?.onMove,
+    onMove,
+    locked: (section) => fullOf(section),
     onReveal: (section) => setFolded((all) => all.filter((x) => x !== section)),
   });
   const drag = useDrag((id, to) => void moves.move(id, to, `open-${id}`));
@@ -226,17 +314,24 @@ export function Sections({ sections: given, items, onOpen, notify = byToast, cha
     const undo = await changes!.onRemoveSection(section.id);
     setAsked(null);
     moves.focus(next ? `fold-${next.id}` : "add-section");
-    notify("Section removed", undo ?? undefined);
+    notify(changes!.onAddSection ? `${quoted(section.title)} removed` : "Section removed", undo ?? undefined);
   };
-  const shared = { moves, drag, sections, canMove: changes !== undefined, phone, onOpen, onTakeOut: (id: string) => void takeOut(id), whole, leaving };
+  const add = (after?: string) => {
+    if (!changes!.onAddSection) return setAsked({ kind: "add" });
+    const id = changes!.onAddSection(after);
+    moves.focus(`title-${id}`, `fold-${id}`);
+  };
+  const shared = { moves, drag, sections, canMove: changes !== undefined, phone, onOpen, onTakeOut: (id: string) => void takeOut(id), whole, leaving, fullOf, onWhere: (id: string) => setAsked({ kind: "where", item: items.find((x) => x.id === id)! }) };
+  const countOf = (id: string) => inside(items, id).length;
   return (
     <div ref={box} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <Said said={moves.said} />
       <Said said={order.said} />
+      {heading && <Whole heading={heading} sections={sections} most={most?.sections} folded={folded} onFolded={setFolded} />}
       {sections.map((section) => {
         const open = !folded.includes(section.id);
         return (
-          <Section key={section.id} section={section} open={open} shown={shown} dragSection={dragSection} order={order} {...shared}>
+          <Section key={section.id} section={section} open={open} addWord={addWord} shown={shown} dragSection={dragSection} order={order} {...shared}>
             <Head
               section={section}
               count={inside(moves.items, section.id).length}
@@ -245,15 +340,16 @@ export function Sections({ sections: given, items, onOpen, notify = byToast, cha
               order={order}
               drag={dragSection}
               phone={phone}
-              onAdd={changes && (() => changes.onAdd(section.id))}
-              onEdit={() => setAsked({ kind: "edit", section })}
-              onRemove={() => setAsked({ kind: "remove", section })}
+              full={fullOf(section.id)}
+              noMore={noMore}
+              {...headChanges(section, changes, { add, remove: (s) => void remove(s), ask: setAsked })}
             />
           </Section>
         );
       })}
-      {changes && <div><Button variant="outline" data-focus="add-section" onClick={() => setAsked({ kind: "add" })}><Plus aria-hidden />Add a section</Button></div>}
-      {changes && <Questions asked={asked} onClose={() => setAsked(null)} changes={changes} whole={whole} countOf={(id) => inside(items, id).length} onRemove={remove} notify={notify} />}
+      {changes && <div><Button type="button" variant="outline" data-focus="add-section" reason={noMore} onClick={() => add()}><Plus aria-hidden />Add a section</Button></div>}
+      {asked?.kind === "where" && <MoveTo item={asked.item} sections={sections} fullOf={fullOf} countOf={countOf} onClose={() => setAsked(null)} onMove={(to) => { setAsked(null); void moves.move(asked.item.id, { in: to }, `open-${asked.item.id}`); }} />}
+      {changes && <Questions asked={asked} onClose={() => setAsked(null)} changes={changes} whole={whole} countOf={countOf} onRemove={remove} notify={notify} />}
     </div>
   );
 }
@@ -267,7 +363,7 @@ function Questions({ asked, onClose, changes, whole, countOf, onRemove, notify }
   onRemove: (section: SectionInfo) => Promise<void>;
   notify: Notify;
 }) {
-  if (!asked) return null;
+  if (!asked || asked.kind === "where") return null;
   if (asked.kind === "remove") {
     const { section } = asked;
     return (
@@ -290,19 +386,20 @@ function Questions({ asked, onClose, changes, whole, countOf, onRemove, notify }
       now={section && { title: section.title, description: section.description ?? "" }}
       onClose={onClose}
       onSave={async (text) => {
-        await changes.onSaveSection(text, section?.id);
+        await changes.onSaveSection!(text, section?.id);
         notify(section ? "Section changed" : "Section added");
       }}
     />
   );
 }
 
-function Items({ section, items, shown, ...shared }: Shared & { section: SectionInfo; items: SectionItem[]; shown: ReturnType<typeof useShown> }) {
+function Items({ section, items, shown, addWord = "Add", ...shared }: Shared & { addWord?: string; section: SectionInfo; items: SectionItem[]; shown: ReturnType<typeof useShown> }) {
   const { limit, more } = shown(section.id, items, shared.moves.last);
-  const hint = shared.phone ? " Press Add." : " Press Add, or drop something here.";
+  const hint = shared.phone ? ` Press ${addWord}.` : ` Press ${addWord}, or drop something here.`;
   return (
     <>
-      {section.description && <p className="text-muted-foreground wrap-anywhere">{section.description}</p>}
+      {section.body}
+      {!section.body && section.description && <p className="text-muted-foreground wrap-anywhere">{section.description}</p>}
       {items.length > 0
         ? <ul>{items.slice(0, limit).map((item) => <Item key={item.id} item={item} {...shared} />)}</ul>
         : <p className="px-1 py-2.5 text-muted-foreground">Nothing here yet.{shared.canMove && hint}</p>}
@@ -311,8 +408,9 @@ function Items({ section, items, shown, ...shared }: Shared & { section: Section
   );
 }
 
-function Section({ section, open, shown, dragSection, order, children, ...shared }: Shared & {
+function Section({ section, open, addWord, shown, dragSection, order, children, ...shared }: Shared & {
   section: SectionInfo;
+  addWord?: string;
   open: boolean;
   shown: ReturnType<typeof useShown>;
   dragSection: Drag;
@@ -336,7 +434,34 @@ function Section({ section, open, shown, dragSection, order, children, ...shared
     >
       {children}
       <Refused item={id} refusal={order.refused[id]} onOk={() => { order.dismiss(id); order.focus(`fold-${id}`); }} />
-      {open && <Items section={section} items={inside(moves.items, id)} shown={shown} {...shared} />}
+      {open && <Items section={section} items={inside(moves.items, id)} shown={shown} addWord={addWord} {...shared} />}
     </div>
+  );
+}
+
+/** Chooses the section that an item goes to, where there are too many for a menu. */
+function MoveTo({ item, sections, fullOf, countOf, onMove, onClose }: {
+  item: SectionItem;
+  sections: SectionInfo[];
+  fullOf: (section: string) => string | undefined;
+  countOf: (section: string) => number;
+  onMove: (section: string) => void;
+  onClose: () => void;
+}) {
+  const [to, setTo] = React.useState<string | null>(null);
+  const items = sections.map((s) => ({ id: s.id, name: s.title, detail: plural(countOf(s.id), "item"), reason: s.id === item.in ? "It is here" : fullOf(s.id) }));
+  return (
+    <Sheet
+      open
+      kind="small"
+      title="Move to another section"
+      about={quoted(item.title)}
+      dirty={to !== null}
+      onClose={onClose}
+      onSubmit={() => to && onMove(to)}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Move</Button></>}
+    >
+      <PickOneField label="Section" required missing="Choose a section." source={{ word: ["section", "sections"], placeholder: "Search sections", items }} value={to} onChange={setTo} />
+    </Sheet>
   );
 }

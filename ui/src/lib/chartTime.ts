@@ -80,8 +80,13 @@ export function stepName(ms: number): string {
   return NAMED_STEPS[minutes] ?? (minutes % 60 === 0 ? `${minutes / 60} hours` : minutes === 1 ? "minute" : `${minutes} minutes`);
 }
 
+const isMany = (step: string) => /(minutes|hours)$/.test(step);
+
 /** "The last day is not over yet." */
-export const stillOpen = (step: string) => `The last ${step} ${/(minutes|hours)$/.test(step) ? "are" : "is"} not over yet.`;
+export const stillOpen = (step: string) => `The last ${step} ${isMany(step) ? "are" : "is"} not over yet.`;
+
+/** What each bar or point stands for: "For each day", "For every 15 minutes". */
+export const forEach = (step: string) => `For ${isMany(step) ? "every" : "each"} ${step}`;
 
 /** "The next day", "The 15 minutes before". */
 export const nextOne = (step: string) => `The next ${step}`;

@@ -3,8 +3,6 @@
 // stored, and `previous_secret_until` how long the one before a rotation is
 // still accepted.
 
-import type { AlertRecipients } from "../hooks/settings";
-
 export type WebhookAuthMode =
   | "hmac"
   | "header_token"
@@ -65,6 +63,8 @@ export interface WebhookListener {
   delivered: number;
   rejected: number;
   last_error?: string;
+  /** The last failure, kept after it works again. */
+  last_failure?: string;
   last_error_at?: string;
 }
 
@@ -201,6 +201,8 @@ export interface WebhookSource {
   created_by?: string;
   created_at: string;
   updated_at: string;
+  /** Sent with a change, so that nobody's is written over. */
+  version: string;
   /** What a create or change answered besides the source, without refusing
    * it (#2132, #2134); absent from a list or a read. */
   warnings?: string[];
@@ -290,13 +292,17 @@ export interface WebhookReread {
   since: string;
   started_by: string;
   started_at: string;
-  state: "waiting" | "running" | "finished" | "failed";
+  state: "waiting" | "running" | "finished" | "failed" | "stopped";
   updated_at: string;
   finished_at?: string;
   read: number;
+  /** How many it has to read: 0 until the mailbox said. */
+  total: number;
   counts: WebhookRereadCounts;
   /** The folder held more messages since the day than one re-read reads. */
   limited: boolean;
+  /** The day to go on from when that happened, YYYY-MM-DD. */
+  continue_from?: string;
   /** Why a failed re-read stopped. */
   error?: string;
 }
@@ -472,11 +478,14 @@ export interface WebhookSourceStorage {
   raw_segments: number;
   compacted_bytes: number;
   compacted_windows: number;
+  events: number;
 }
 
 export interface WebhookHistory {
   statuses: WebhookStatusPoint[];
   replicas: WebhookReplicaMinute[];
+  /** The most events that waited on all servers at one moment of the time. */
+  waiting: { events: number; at: string } | null;
   ack: WebhookAckPoint[];
   /** ack_edges_ms are the acknowledgement buckets' upper bounds, which a
    * point's p50 and p99 are estimated between (#2651). */
@@ -497,39 +506,6 @@ export interface WebhookHistory {
     warning: boolean;
   };
 }
-
-/** WebhookThresholds are a warning and a critical value; 0 is off. */
-export interface WebhookThresholds {
-  warning: number;
-  critical: number;
-}
-
-/** WebhookSourceRules are the per-source conditions; an absent rule takes the default. */
-export interface WebhookSourceRules {
-  refusal_minutes?: number;
-  unauthorized_percent?: WebhookThresholds;
-  ack_p99_ms?: WebhookThresholds;
-  compaction_overdue_minutes?: WebhookThresholds;
-  silent_after_minutes?: number;
-}
-
-/** WebhookAlertSettings are the webhook receiver's alerts (#2149). */
-export interface WebhookAlertSettings {
-  /** Who the alerts tell (#2909). */
-  recipients: AlertRecipients;
-  spool_fill_percent: WebhookThresholds;
-  spool_age_percent: WebhookThresholds;
-  drain_failures: WebhookThresholds;
-  drain_failing_minutes: number;
-  not_reporting_seconds: number;
-  spool_volume_free_percent: WebhookThresholds;
-  defaults: WebhookSourceRules;
-  sources: Record<string, WebhookSourceRules>;
-  updated_by?: string;
-  updated_at?: string;
-}
-
-export type WebhookAlertInput = Partial<Omit<WebhookAlertSettings, "updated_by" | "updated_at">>;
 
 /** One receiver's local spool as it last reported it (#2121). */
 export interface WebhookReplicaSpool {

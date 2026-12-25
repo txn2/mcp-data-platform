@@ -18,7 +18,7 @@ describe("notification categories", () => {
   });
 
   it("names an approval as an approval, and an unknown key as itself", () => {
-    expect(categoryLabel("approval")).toBe("Approval");
+    expect(categoryLabel("approval")).toBe("Approvals");
     expect(categoryLabel("something_new")).toBe("something_new");
   });
 });

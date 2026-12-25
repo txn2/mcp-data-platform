@@ -4,7 +4,6 @@ import {
   normalizeContentType,
   isActiveType,
   isGenericType,
-  isTextualType,
   typeFromFileName,
   detectTextType,
   resolveContentType,
@@ -50,15 +49,6 @@ describe("type predicates", () => {
       expect(isGenericType(ct)).toBe(true);
     }
     expect(isGenericType("application/json")).toBe(false);
-  });
-
-  it("classifies textual types", () => {
-    for (const ct of ["text/csv", "application/json", "application/xml", "application/yaml"]) {
-      expect(isTextualType(ct)).toBe(true);
-    }
-    for (const ct of ["image/png", "audio/mpeg", "video/mp4", "application/pdf"]) {
-      expect(isTextualType(ct)).toBe(false);
-    }
   });
 });
 

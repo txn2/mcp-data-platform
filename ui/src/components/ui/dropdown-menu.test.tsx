@@ -44,3 +44,16 @@ describe("a menu that closes", () => {
     expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
   });
 });
+
+describe("the tap that opens a menu", () => {
+  it("chooses nothing that came to lie under the finger", async () => {
+    render(<Page />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More" }), { button: 0, pointerType: "touch" });
+    const pin = await screen.findByRole("menuitem", { name: "Pin" });
+    fireEvent.click(pin, { detail: 1 });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.pointerDown(pin, { button: 0, pointerType: "touch" });
+    fireEvent.click(pin, { detail: 1 });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+});

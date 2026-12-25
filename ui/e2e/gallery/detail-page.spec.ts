@@ -15,7 +15,8 @@ const phone = (page: Page) => page.setViewportSize({ width: 390, height: 844 });
 
 test("the first screen says what it is, whether it works and what waits", async ({ page }) => {
   await expect(site(page).getByRole("heading", { level: 1, name: "Store finder" })).toBeVisible();
-  await expect(site(page).getByRole("status").first()).toHaveText(/Online.*version 14/);
+  await expect(site(page).getByRole("status").first()).toHaveText("Online");
+  await expect(site(page).getByText("Version 14, released 3 days ago")).toBeVisible();
   await expect(site(page).getByRole("group", { name: "Needs you" }).getByRole("listitem")).toHaveCount(2);
 });
 

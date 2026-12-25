@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBranding } from "@/api/portal/hooks";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -23,10 +23,10 @@ import { PhoneBar, Rail, type PanelName } from "./nav/Rail";
 import { useRemembered } from "./nav/remembered";
 import { DockedPanel, FloatingPanel } from "./nav/SidePanel";
 import { useNavBadges } from "./nav/useNavBadges";
-import { BuildNotice, OfflineNotice } from "./Notices";
+import { BuildNotice, OfflineNotice, UnverifiedNotice } from "./Notices";
 import { PageArea } from "./PageArea";
 import { PageHeading, useAbout } from "./PageHeading";
-import { PageFailed, PageLoading } from "./PageStates";
+import { PageFailed } from "./PageStates";
 import { ofOneThing, titleOf } from "./pageTitles";
 import { PortalPages } from "./PortalPages";
 import { AdminOnlyNotice, PageNotFound } from "./RouteFallbacks";
@@ -92,6 +92,9 @@ function useArrival(route: string) {
   return main;
 }
 
+/** The way to the panel of this section, while it is hidden. */
+const besideOf = ({ hidden, show }: ReturnType<typeof usePanel>, here: ReturnType<typeof panelOf>) => (hidden && here ? { label: here.button, onOpen: show } : undefined);
+
 /** The frame around every page: the bar on top, the bar on the left, the panel beside it, and what a phone gets instead (#3290). */
 export function AppShell() {
   const { currentPath, route, redirecting, navigate, goBack } = useAddress();
@@ -105,12 +108,11 @@ export function AppShell() {
   useBranding();
 
   const sections = useMemo(() => portalNavItems.filter((s) => portalSectionVisible(s.path, portal)), [portal]);
-  const badges = useNavBadges(isAdmin, !portal.external);
+  const badges = useNavBadges(!portal.external);
   const bar = useBar();
   const [bare, setBare] = useRemembered("sidebar-collapsed", false);
   const section = sectionOf(route, sections, isAdmin);
   const panel = usePanel(route, section);
-  const here = panelOf(section);
   const about = useAbout(route);
   const main = useArrival(route);
 
@@ -142,12 +144,13 @@ export function AppShell() {
     >
       <a href="#page" className="absolute -top-16 left-2 z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:top-1.5 max-md:hidden" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Go to the page</a>
       <TopBar search={phone ? undefined : <FindBox field={field} onGo={go} />} help={about} onGo={go} onSignOut={signOut} />
-      {!phone && <Rail sections={sections} at={currentPath} badges={badges} isAdmin={isAdmin} open={panel.over} onOpen={panel.toggle} onGo={go} chosen={bar.paths} bare={bare} onBare={setBare} />}
+      {!phone && <Rail sections={sections} at={currentPath} badges={badges} isAdmin={isAdmin} open={panel.over} onOpen={panel.toggle} onGo={go} chosen={bar.paths} bare={bare} onBare={setBare} adminList={panel.without} />}
       {panel.docked && <DockedPanel title={panelTitle("here", section)} onHide={panel.hide}>{drawn("here")}</DockedPanel>}
       <div ref={main} id="page" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">
         <OfflineNotice />
         <BuildNotice />
-        <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={navigate} goBack={goBack} beside={panel.hidden && here ? { label: here.button, onOpen: panel.show } : undefined} about={about} />
+        <UnverifiedNotice />
+        <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={navigate} goBack={goBack} beside={besideOf(panel, panelOf(section))} about={about} />
       </div>
       {phone && <PhoneBar sections={sections} at={currentPath} badges={badges} open={panel.over} onOpen={panel.toggle} onGo={go} onSearch={() => setFinding(true)} />}
       <FloatingPanel title={panel.over && panelTitle(panel.over, section)} wide={panel.over === "all"} bare={bare} onClose={close} onBack={from ? () => panel.step(from, null) : undefined}>
@@ -158,12 +161,6 @@ export function AppShell() {
       <Toasts />
     </div>
   );
-}
-
-/** The tab an address names in its hash. */
-function tabOf(path: string): string | undefined {
-  const at = path.indexOf("#");
-  return at >= 0 ? path.slice(at + 1) : undefined;
 }
 
 /** Administration, for administrators. The server refuses everybody else too. */
@@ -182,7 +179,6 @@ type PageProps = Pick<ReturnType<typeof useAddress>, "currentPath" | "route" | "
 function Page({ currentPath, route, redirecting, navigate, goBack, beside, about }: PageProps) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const [ownHeading, setOwnHeading] = useState(false);
-  const initialTab = tabOf(currentPath);
   const adminRoute = isAdminRoute(route);
   // A path that is being redirected is not a missing one, or somebody whose
   // link works would see a refusal for a moment. An unknown path under /admin
@@ -195,21 +191,18 @@ function Page({ currentPath, route, redirecting, navigate, goBack, beside, about
   return (
     <PageArea>
       <PageHeading title={title} quiet={refused || ofOneThing(route)} beside={beside} about={refused ? undefined : about} />
-      {/* Both stay inside the page, so the frame is still there and works.
-          Suspense holds the space while the page's code arrives; the boundary
-          catches code that never does, or a page that fails while it is drawn,
-          and is reset by going somewhere else. */}
+      {/* Inside the page, so the frame is still there and works. It catches
+          code that never arrives, or a page that fails while it is drawn, and
+          is reset by going somewhere else. Each page waits for its own code. */}
       <ErrorBoundary resetKey={route} fallback={<PageFailed onHome={() => navigate("/")} />} reloadOnChunkError>
-        <Suspense fallback={<PageLoading />}>
-          <OwnHeading.Provider value={setOwnHeading}>
-            {notFound && <PageNotFound route={route} onNavigate={navigate} />}
-            <SectionGate route={route} adminRoute={adminRoute}>
-              {adminRoute
-                ? <Administration route={route} currentPath={currentPath} initialTab={initialTab} onNavigate={navigate} onBack={goBack} />
-                : <PortalPages route={route} currentPath={currentPath} initialTab={initialTab} navigate={navigate} goBack={goBack} />}
-            </SectionGate>
-          </OwnHeading.Provider>
-        </Suspense>
+        <OwnHeading.Provider value={setOwnHeading}>
+          {notFound && <PageNotFound route={route} onNavigate={navigate} />}
+          <SectionGate route={route} adminRoute={adminRoute}>
+            {adminRoute
+              ? <Administration route={route} currentPath={currentPath} onNavigate={navigate} />
+              : <PortalPages route={route} currentPath={currentPath} navigate={navigate} goBack={goBack} />}
+          </SectionGate>
+        </OwnHeading.Provider>
       </ErrorBoundary>
     </PageArea>
   );

@@ -20,6 +20,8 @@ export interface LibraryItem {
   at: string;
   /** When the item last changed (#2734). */
   updated_at?: string;
+  /** How many a collection holds. */
+  assets?: number;
 }
 
 export interface TrashItem {
@@ -105,6 +107,15 @@ export function useFavorites(limit = 50, enabled = true) {
   });
 }
 
+/** The assets the caller has marked as a draft, the last changed first. */
+export function useMyDrafts(enabled: boolean) {
+  return useQuery({
+    queryKey: ["assets", "my-drafts"],
+    queryFn: () => apiFetch<{ items: { id: string; name: string; updated_at?: string }[]; total: number }>("/assets/list?f.scope=mine&f.status=draft&sort=-updated&per_page=5"),
+    enabled,
+  });
+}
+
 /** Whether an item is among the caller's favorites, read from the list;
  *  enabled false reads nothing, for a caller that already knows. */
 export function useIsFavorite(kind: LibraryKind, id: string, enabled = true): boolean {
@@ -143,75 +154,11 @@ export function useRecordOpen(kind: LibraryKind, id: string | undefined) {
   }, [kind, id]);
 }
 
-const everyoneQS = (everyone: boolean) => (everyone ? "&everyone=true" : "");
-
-export function useTrash(everyone: boolean) {
-  return useQuery({
-    queryKey: ["library", "trash", everyone],
-    queryFn: () => apiFetch<TrashPage>(`/trash?limit=200${everyoneQS(everyone)}`),
-  });
-}
-
 export function useRestore() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ kind, id }: { kind: LibraryKind; id: string }) =>
       apiFetch<{ status: string }>(`/trash/${kind}/${encodeURIComponent(id)}/restore`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }),
-  });
-}
-
-export function usePurge() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ kind, id }: { kind: LibraryKind; id: string }) =>
-      apiFetch<{ status: string }>(`/trash/${kind}/${encodeURIComponent(id)}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["library", "trash"] }),
-  });
-}
-
-export function useUnused(days: number, everyone: boolean) {
-  return useQuery({
-    queryKey: ["library", "unused", days, everyone],
-    queryFn: () => apiFetch<UnusedPage>(`/unused?days=${days}&limit=200${everyoneQS(everyone)}`),
-  });
-}
-
-export function useDuplicates(everyone: boolean) {
-  return useQuery({
-    queryKey: ["library", "duplicates", everyone],
-    queryFn: () =>
-      apiFetch<{ groups: DuplicateGroup[] }>(`/duplicates${everyone ? "?everyone=true" : ""}`).then((r) => r.groups),
-  });
-}
-
-export function useDismissGroup() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ digest, undo }: { digest: string; undo?: boolean }) =>
-      undo ? send(`/duplicates/dismissals/${digest}`, "DELETE") : send("/duplicates/dismissals", "POST", { digest }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["library", "duplicates"] }),
-  });
-}
-
-/** Deletes an asset (to the trash), the existing single-asset route. */
-export function useTrashAsset() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiFetch<unknown>(`/assets/${encodeURIComponent(id)}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }),
-  });
-}
-
-/** Sets an asset Deprecated with a note, through the asset status route (#2502). */
-export function useDeprecateAsset() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, note }: { id: string; note: string }) =>
-      apiFetch<unknown>(`/assets/${encodeURIComponent(id)}/status`, {
-        method: "PUT",
-        body: JSON.stringify({ status: "deprecated", note }),
-      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["library"] }),
   });
 }

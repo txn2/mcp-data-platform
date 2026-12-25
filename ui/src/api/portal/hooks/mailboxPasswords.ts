@@ -1,39 +1,49 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../client";
 
-// The mailbox sources whose password the signed-in person sets (#3129): one
-// card each on the Profile page. The password is written, never read back.
+import { ApiError, apiFetch } from "../client";
 
-/** One mailbox source naming the signed-in person as its password setter. */
+// The mailboxes whose password the signed-in person was asked for (#3129,
+// #3434). A password is sent and tried, and never read back.
+
 export interface MailboxPasswordCard {
+  /** The name of what reads the mailbox. */
   source: string;
   username: string;
   host: string;
+  /** An administrator turned reading on. */
   enabled: boolean;
   set: boolean;
   set_by?: string;
   set_at?: string;
 }
 
-const KEY = ["mailbox-passwords"] as const;
+/** What the mailbox said of the stored password. */
+export interface TriedPassword {
+  works: boolean;
+  outcome: "works" | "refused" | "unreachable";
+  message: string;
+}
 
-/** The sources whose password the signed-in person sets. */
+const KEY = ["mailbox-passwords"] as const;
+const pathOf = (source: string) => `/mailbox-passwords/${encodeURIComponent(source)}`;
+
 export function useMailboxPasswords() {
-  return useQuery({
-    queryKey: KEY,
-    queryFn: () => apiFetch<{ cards: MailboxPasswordCard[] }>("/mailbox-passwords"),
+  return useQuery({ queryKey: KEY, queryFn: () => apiFetch<{ cards: MailboxPasswordCard[] }>("/mailbox-passwords") });
+}
+
+/** Saves the password for the mailbox that the card shows. The server refuses it (409) when the source reads another one by now. */
+export function useSetMailboxPassword({ source, host, username }: MailboxPasswordCard) {
+  const qc = useQueryClient();
+  return useMutation({
+    // What was typed is not kept once it is sent.
+    gcTime: 0,
+    mutationFn: (password: string) => apiFetch<MailboxPasswordCard>(pathOf(source), { method: "PUT", body: JSON.stringify({ password, host, username }) }),
+    onSuccess: (card) => qc.setQueryData<{ cards: MailboxPasswordCard[] }>(KEY, (old) => old && { cards: old.cards.map((c) => (c.source === source ? card : c)) }),
+    onError: (e) => void (e instanceof ApiError && e.status === 409 && qc.invalidateQueries({ queryKey: KEY })),
   });
 }
 
-/** Sets or replaces one source's password. */
-export function useSetMailboxPassword(source: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (password: string) =>
-      apiFetch<MailboxPasswordCard>(`/mailbox-passwords/${encodeURIComponent(source)}`, {
-        method: "PUT",
-        body: JSON.stringify({ password }),
-      }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-  });
+/** Signs in to the mailbox with the stored password, and says how that went. */
+export function useTryMailboxPassword(source: string) {
+  return useMutation({ mutationFn: () => apiFetch<TriedPassword>(`${pathOf(source)}/try`, { method: "POST" }) });
 }

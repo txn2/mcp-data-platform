@@ -44,7 +44,7 @@ const isOver = ({ ids, max }: ListSelection) => max !== undefined && ids.size > 
 export function ChosenBar({ onClear, ...bar }: BarProps & { onClear: () => void }) {
   const { running } = bar.selection;
   return (
-    <div role="region" aria-label={`Selected in ${bar.title}`} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-card px-4 py-2.5 shadow-lg max-md:-mx-4 md:rounded-b-lg md:border-x">
+    <div role="region" aria-label={`Selected in ${bar.title}`} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-card px-4 py-2.5 shadow-lg max-md:-mx-3 max-md:px-3 md:rounded-b-lg md:border-x">
       <div className="flex min-w-0 flex-1 basis-28 flex-wrap items-center gap-x-2"><HowMany {...bar} /><TooMany {...bar.selection} /></div>
       <WhatToDo selection={bar.selection} />
       <Button type="button" variant="ghost" disabled={Boolean(running)} onClick={onClear}>Clear</Button>

@@ -66,7 +66,7 @@ export function Refused({ item, refusal, onOk }: { item: string; refusal?: Refus
         <p className="wrap-anywhere">{refusal.text}</p>
         <div className="flex flex-wrap gap-3">
           {refusal.again && <Button variant="link" className="px-0" data-focus={`again-${item}`} onClick={refusal.again}>Try again</Button>}
-          <Button variant="link" className="px-0" onClick={onOk}>OK</Button>
+          <Button variant="link" className="px-0 max-md:min-w-11" onClick={onOk}>OK</Button>
         </div>
       </div>
     </div>

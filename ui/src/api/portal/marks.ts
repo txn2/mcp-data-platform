@@ -9,6 +9,8 @@ export interface AssetStatus {
   value: AssetStatusValue;
   /** Shown with the status; a deprecated asset shows it to every reader. */
   note?: string;
+  /** The id of the asset to use in its place. */
+  replaced_by?: string;
   set_by: string;
   set_at: string;
 }

@@ -32,6 +32,8 @@ const TABLE: HistoryEntry[] = [
   { id: "t6", at: at(20 * 1440), who: auto("Nightly catalog scan"), kind: "cols", did: did`found ${"2 new columns"}: channel, till_id` },
   { id: "t7", at: at(400 * 1440), who: auto("Nightly catalog scan"), kind: "cols", did: did`found this table` },
 ];
+// Texts that are long are read when the entry is opened.
+const READ_LATE: HistoryEntry[] = [{ id: "r1", at: at(42), who: priya, kind: "text", did: did`changed the ${"description"}`, what: "description", read: () => Promise.resolve({ before: T1, after: T2 }) }];
 const KINDS = [{ value: "text", label: "Texts and links" }, { value: "tags", label: "Tags" }, { value: "people", label: "People" }, { value: "cols", label: "Columns" }];
 const NONE = "Nothing has been changed yet. Every change to the text, the tags and the people is kept here.";
 
@@ -141,6 +143,7 @@ export const history: GalleryEntry = {
     { name: "An automation: its runs", show: () => <div className="w-full"><Runs refuse /></div> },
     { name: "New while you read", show: () => <div className="w-full"><Fresh /></div> },
     { name: "Someone who can only read, longest", show: () => <div className="w-full"><TableHistory readOnly first={LONGEST} /></div> },
+    { name: "Before and after are read when it is opened", show: () => <div className="w-full">{plain({ entries: READ_LATE })}</div> },
     { name: "One", show: () => <div className="w-full">{plain({ entries: TABLE.slice(6) })}</div> },
     { name: "None", show: () => <div className="w-full">{plain({})}</div> },
     { name: "Loading", show: () => <div className="w-full">{plain({ loading: true })}</div> },

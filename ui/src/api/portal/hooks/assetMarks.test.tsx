@@ -5,17 +5,14 @@ import type { ReactNode } from "react";
 import {
   endOfDayUTC,
   useAssetLinks,
-  useAssetMarkHistory,
-  useClearAssetStatus,
-  useSetAssetStatus,
   useUnverifyAsset,
   useVerifyAsset,
 } from "./assetMarks";
 import { assetFilterParams } from "./assets";
 
-// Each status and verification change goes to its route and returns the asset
+// Each change of the verification goes to its route and returns the asset
 // as it now reads, which replaces the cached copy so the badges update at once
-// (#2502, #2503); the links route feeds the frame's link check (#2432).
+// (#2503); the links route feeds the frame's link check (#2432).
 
 function harness<T>(hook: () => T, body: unknown = { id: "a1", status: { value: "draft" } }) {
   const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })));
@@ -41,33 +38,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("status mutations", () => {
-  it("sets a status with its note, and keeps the caller's own fields on the cached asset", async () => {
-    const { result, call, invalidated, qc } = harness(() => useSetAssetStatus());
-    await result.current.mutateAsync({ id: "a1", status: "deprecated", note: "Replaced by Q4" });
-    expect(call()).toEqual({ url: "/api/v1/portal/assets/a1/status", method: "PUT", body: { status: "deprecated", note: "Replaced by Q4" } });
+describe("verification mutations", () => {
+  it("verifies with a note and an expiry", async () => {
+    const { result, call, invalidated, qc } = harness(() => useVerifyAsset());
+    await result.current.mutateAsync({ id: "a1", note: "checked", expires_at: "2027-01-31T23:59:59Z" });
+    // The caller's own fields stay on the cached asset: the route does not repeat them.
     expect(qc.getQueryData(["asset", "a1"])).toMatchObject({ status: { value: "draft" }, is_owner: false, share_permission: "editor" });
     expect(invalidated).toContainEqual(["assets"]);
     expect(invalidated).toContainEqual(["asset-mark-history", "a1"]);
-  });
-
-  it("sends no note when none is given", async () => {
-    const { result, call } = harness(() => useSetAssetStatus());
-    await result.current.mutateAsync({ id: "a1", status: "published" });
-    expect(call().body).toEqual({ status: "published" });
-  });
-
-  it("clears a status", async () => {
-    const { result, call } = harness(() => useClearAssetStatus());
-    await result.current.mutateAsync("a1");
-    expect(call()).toMatchObject({ url: "/api/v1/portal/assets/a1/status", method: "DELETE" });
-  });
-});
-
-describe("verification mutations", () => {
-  it("verifies with a note and an expiry", async () => {
-    const { result, call } = harness(() => useVerifyAsset());
-    await result.current.mutateAsync({ id: "a1", note: "checked", expires_at: "2027-01-31T23:59:59Z" });
     expect(call()).toEqual({
       url: "/api/v1/portal/assets/a1/verification",
       method: "PUT",
@@ -91,13 +69,6 @@ describe("verification mutations", () => {
 });
 
 describe("reads", () => {
-  it("reads the history's events", async () => {
-    const events = [{ kind: "status", to: "draft", actor: "a@example.com", at: "2026-11-19T00:00:00Z" }];
-    const { result, call } = harness(() => useAssetMarkHistory("a1"), { events });
-    await waitFor(() => expect(result.current.data).toEqual(events));
-    expect(call().url).toBe("/api/v1/portal/assets/a1/status/history");
-  });
-
   it("reads an asset's links", async () => {
     const links = { links: ["b"], linked_from: [{ id: "c", name: "C", content_type: "text/markdown" }] };
     const { result, call } = harness(() => useAssetLinks("a1"), links);

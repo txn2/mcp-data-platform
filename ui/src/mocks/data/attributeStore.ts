@@ -12,6 +12,7 @@ import type {
   ItemAttributeChange,
   Money,
 } from "@/api/portal/hooks/attributes";
+import { roleOf, store } from "./projectStore";
 
 // The attribute groups an Acme deployment defines and what its work holds
 // (#3156, #3157), mirroring internal/attribute. Module state, so a write
@@ -175,7 +176,12 @@ function itemOf(kind: string, id: string): Held {
   return now;
 }
 
-const manages = (kind: string, id: string) => !READ_ONLY.has(keyOf(kind, id));
+/** A Viewer reads the attributes of a project. */
+const readsOnly = (project: string) => {
+  const s = store.get(project);
+  return s !== undefined && roleOf(s) === "viewer";
+};
+const manages = (kind: string, id: string) => !READ_ONLY.has(keyOf(kind, id)) && !(kind === "project" && readsOnly(id));
 const readable = (a: AttributeDefinition, manager: boolean) => manager || a.visibility === "readers";
 
 function viewOf(g: AttributeGroup, a: AttributeDefinition, values: AttributeValue[]): AttributeView {
@@ -216,8 +222,12 @@ export function cardOf(kind: string, id: string): AttributeCard {
   const manager = manages(kind, id);
   const views = groupViews(kind, id);
   const addable = manager ? groups.filter((g) => g.kinds.includes(kind as AttributeKind) && !views.some((v) => v.key === g.key)) : [];
-  return { groups: views, can_write: manager, can_manage: manager, addable: addable.map(({ key, label, description }) => ({ key, label, description })) };
+  return { groups: views, can_write: manager, can_manage: manager, addable: addable.map(({ key, label, description }) => ({ key, label, description })), version: versionOf(kind, id) };
 }
+
+const versions = new Map<string, number>();
+/** Counts the changes of one thing's values. */
+export const versionOf = (kind: string, id: string) => String(versions.get(keyOf(kind, id)) ?? 1);
 
 function setValue(item: Held, ref: string, sent: unknown): string | undefined {
   const found = definition(ref);
@@ -251,11 +261,11 @@ export function changeItem(kind: string, id: string, change: ItemAttributeChange
   }
   if (change.remove_group) {
     const refs = Object.keys(next.values).filter((r) => r.startsWith(`${change.remove_group}.`));
-    if (refs.length > 0 && !change.clear_values) return "the group has values; clear them too";
-    for (const r of refs) delete next.values[r];
+    if (change.clear_values) for (const r of refs) delete next.values[r];
     next.groups = next.groups.filter((g) => g !== change.remove_group);
   }
   held.set(keyOf(kind, id), next);
+  versions.set(keyOf(kind, id), Number(versionOf(kind, id)) + 1);
   return undefined;
 }
 
@@ -329,6 +339,9 @@ const TESTS: Record<string, (v: AttributeValue, want: string) => boolean> = {
 };
 
 const asNeeded = (v: AttributeValue, want: string) => (typeof comparable(v) === "number" ? Number(want) : want);
+
+/** Every value held of an attribute, with what holds it: "project:prj_1". */
+export const heldValues = (ref: string) => [...held].flatMap(([at, h]) => (h.values[ref] ?? []).map((value) => ({ at, value })));
 
 /** valueText is the text of a stored value, by its id. */
 export function valueText(id: string): string | undefined {

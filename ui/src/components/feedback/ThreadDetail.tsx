@@ -12,7 +12,6 @@ import {
 import type { Thread, ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { useAuthStore } from "@/stores/auth";
 import type { PanelSheetState } from "@/components/layout/PageArea";
-import { toldText } from "@/components/inbox/waitingText";
 import { toast } from "@/lib/toast";
 import { Loading, NotLoaded, Note } from "@/components/ui/say";
 import { whyNot } from "@/lib/discussion";
@@ -20,13 +19,13 @@ import { readFailed } from "@/lib/readFailed";
 import { Quote } from "./Quote";
 import { targetOfThread } from "./targetFilter";
 import { needsClosing, STATUS_LABEL } from "./meta";
+import { sayTold } from "./told";
 import { useGone } from "./useMarks";
 import { lastSaid } from "./thread/captureContent";
 import { CaptureInsightPanel } from "./thread/CaptureInsightPanel";
 import { KnowledgeChainPanel } from "./thread/KnowledgeChainPanel";
 import { ReplyComposer } from "./thread/ReplyComposer";
 import { StatusMenu, undoableStatusEvent } from "./thread/StatusMenu";
-import { DeleteThreadDialog } from "./thread/DeleteThreadDialog";
 import { ThreadHeader } from "./thread/ThreadHeader";
 import { countMessages, ThreadTimeline } from "./thread/ThreadTimeline";
 import { ValidationPanel } from "./thread/ValidationPanel";
@@ -34,7 +33,8 @@ import { ValidationPanel } from "./thread/ValidationPanel";
 interface Props {
   threadId: string;
   canModerate: boolean;
-  onBack: () => void;
+  /** Left out where the panel shows only this. */
+  onBack?: () => void;
   onDeleted: () => void;
   /** Set while the panel is a sheet under the item (#2705). */
   sheet?: PanelSheetState | null;
@@ -124,7 +124,7 @@ function useStatusChange(threadId: string, events: ThreadEvent[] | undefined, au
       { id: threadId, status },
       {
         onSuccess: (res) =>
-          toast({ text: `Set to ${STATUS_LABEL[status]}. ${toldText(res.status_notice, author)}`, undo: undoLatest }),
+          toast({ text: `Set to ${STATUS_LABEL[status]}. ${sayTold(res.status_notice, author)}`, undo: undoLatest }),
       },
     );
   return { update, undo, undoableId, change };
@@ -170,7 +170,7 @@ function Outcome({ thread, events, rights, names, readOnly }: { thread: Thread; 
     <>
       {thread.insight_id && <KnowledgeChainPanel threadId={thread.id} />}
       {waiting && rights.isAuthor && <ValidationPanel threadId={thread.id} askedBy={asker && nameOf(names, asker)} />}
-      {waiting && !rights.isAuthor && <div data-testid="validation-waiting"><Note>Waiting for {nameOf(names, thread.author_email)} to say if it is fixed. It is in their Waiting on you list.</Note></div>}
+      {waiting && !rights.isAuthor && <div data-testid="validation-waiting"><Note>Waiting for {nameOf(names, thread.author_email)} to say if it is fixed. It waits in their Inbox.</Note></div>}
     </>
   );
 }
@@ -226,9 +226,6 @@ function useFollow(count: number, onSheet: boolean) {
   return { scroll, follow: () => { following.current = true; }, writing: () => { if (onSheet) lastAboveBox(scroll.current); } };
 }
 
-/** The open question of the thread's menu, if there is one. */
-type Doing = "" | "deleting" | "learning";
-
 const askedBy = (events: ThreadEvent[] | undefined) => lastOf(events, "validation_request")?.author_email;
 
 const peopleIn = (thread: Thread, events: ThreadEvent[] | undefined) => [thread.author_email, askedBy(events) ?? ""].filter(Boolean);
@@ -241,11 +238,10 @@ function Conversation({ thread, canModerate, onBack, onDeleted, sheet, onClose, 
   const author = nameOf(names, thread.author_email);
   const status = useStatusChange(thread.id, events, author);
   const ask = useRequestValidation();
-  const [doing, setDoing] = useState<Doing>("");
+  const del = useDeleteThread();
+  const [learning, setLearning] = useState(false);
   const { scroll, follow, writing } = useFollow(events?.length ?? 0, !!sheet);
-  const stop = () => setDoing("");
   const offers = offersOf(thread, events, rights, readOnly);
-  const learning = doing === "learning";
 
   return (
     <>
@@ -254,25 +250,48 @@ function Conversation({ thread, canModerate, onBack, onDeleted, sheet, onClose, 
         mayModerate={rights.mayModerate}
         messages={countMessages(events)}
         {...{ onBack, sheet, onClose }}
-        onDelete={offers.remove && (() => setDoing("deleting"))}
-        onLearn={offers.learn && (() => setDoing("learning"))}
-        ask={offers.ask && { name: author, onAsk: () => ask.mutate(thread.id) }}
+        {...menuOf(offers, author, {
+          remove: () => del.mutate(thread.id, { onSuccess: onDeleted }),
+          learn: () => setLearning(true),
+          ask: () => ask.mutate(thread.id),
+        })}
         statusControl={rights.mayChangeStatus && <StatusMenu status={thread.status} disabled={status.update.isPending} onChange={status.change} />}
       />
-      <Deleting open={doing === "deleting"} thread={thread} events={events} onClose={stop} onDeleted={onDeleted} />
 
       <div ref={scroll} className="grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] gap-3.5 overflow-auto px-3 py-3 md:px-4" data-testid="thread-scroll">
         <About thread={thread} />
         <OnTheList thread={thread} isAuthor={rights.isAuthor} />
-        {[status.undo, status.update, ask].map((did, i) => <NotChanged key={i} error={did.error} />)}
-        <Said thread={thread} read={eventsRead} rights={rights} status={status} readOnly={readOnly} />
+        <NotDone deleting={del.error} changing={[status.undo.error, status.update.error, ask.error]} />
+        <Said thread={thread} read={eventsRead} rights={rights} status={status} readOnly={readOnly} onGone={onDeleted} />
         <Outcome thread={thread} events={events} rights={rights} names={names} readOnly={readOnly} />
-        {learning && <CaptureInsightPanel threadId={thread.id} text={lastSaid(thread.title, events)} onClose={stop} />}
+        {learning && <CaptureInsightPanel threadId={thread.id} text={lastSaid(thread.title, events)} onClose={() => setLearning(false)} />}
       </div>
 
-      {offers.reply && !learning && <ReplyComposer threadId={thread.id} thread={thread} mayResolve={rights.mayChangeStatus} onPosted={follow} onWrite={writing} />}
+      {offers.reply && !learning && <ReplyComposer threadId={thread.id} thread={thread} after={newestOf(events)} mayResolve={rights.mayChangeStatus} onPosted={follow} onWrite={writing} />}
     </>
   );
+}
+
+/** The last message the reader has seen, so that an answer cannot pass one they have not. */
+const newestOf = (events: ThreadEvent[] | undefined) => events?.[events.length - 1]?.id;
+
+/** What did not happen, and why. */
+function NotDone({ deleting, changing }: { deleting: Error | null; changing: (Error | null)[] }) {
+  return (
+    <>
+      {deleting && <Note tone="error">It was not deleted: {whyNot(deleting)}</Note>}
+      {changing.map((error, i) => <NotChanged key={i} error={error} />)}
+    </>
+  );
+}
+
+/** The thread's menu, with only what this reader may do now. */
+function menuOf(offers: ReturnType<typeof offersOf>, author: string, act: { remove: () => void; learn: () => void; ask: () => void }) {
+  return {
+    onDelete: offers.remove && act.remove,
+    onLearn: offers.learn && act.learn,
+    ask: offers.ask && { name: author, onAsk: act.ask },
+  };
 }
 
 /** What the thread's menu offers this reader, beyond changing who sees it. */
@@ -286,10 +305,11 @@ const offersOf = (thread: Thread, events: ThreadEvent[] | undefined, rights: Rig
 const NotChanged = ({ error }: { error: Error | null }) => (error ? <Note tone="error">It was not changed: {whyNot(error)}</Note> : null);
 
 /** The messages, or that they could not be read. */
-function Said({ thread, read, rights, status, readOnly }: { thread: Thread; read: ReturnType<typeof useThreadEvents>; rights: Rights; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {
+function Said({ thread, read, rights, status, readOnly, onGone }: { /** The last message was deleted, and the conversation with it. */ onGone: () => void; thread: Thread; read: ReturnType<typeof useThreadEvents>; rights: Rights; status: ReturnType<typeof useStatusChange>; readOnly?: boolean }) {
   if (readFailed(read)) return <NotLoaded small what="This conversation" onRetry={() => void read.refetch()} />;
   return (
     <ThreadTimeline
+      onGone={onGone}
       events={read.data}
       isLoading={read.isLoading}
       {...(readOnly ? {} : { threadId: thread.id, canRemoveAny: rights.owns, undoableId: status.undoableId })}
@@ -298,10 +318,4 @@ function Said({ thread, read, rights, status, readOnly }: { thread: Thread; read
       undoing={status.undo.isPending}
     />
   );
-}
-
-function Deleting({ open, thread, events, onClose, onDeleted }: { open: boolean; thread: Thread; events: ThreadEvent[] | undefined; onClose: () => void; onDeleted: () => void }) {
-  const del = useDeleteThread();
-  if (!open) return null;
-  return <DeleteThreadDialog thread={thread} events={events} deleting={del.isPending} failed={del.isError} onClose={onClose} onConfirm={() => del.mutate(thread.id, { onSuccess: onDeleted })} />;
 }

@@ -163,10 +163,10 @@ export const mockPersonaDetails: Record<string, PersonaDetail> = {
     allow_sharing: true,
     // Read-only against the billing API, with the one destructive CRM
     // operation refused outright. The read rule is what closes the rest of
-    // acme-billing: once any rule names a connection, an operation must match
+    // acme-billing-api: once any rule names a connection, an operation must match
     // an allow rule to be reachable.
     api_routes: [
-      { connection: "acme-billing", methods: ["GET", "HEAD"], action: "allow" },
+      { connection: "acme-billing-api", methods: ["GET", "HEAD"], action: "allow" },
       {
         connection: "acme-crm",
         methods: ["DELETE"],

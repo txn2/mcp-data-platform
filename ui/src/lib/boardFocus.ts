@@ -17,6 +17,12 @@ const isLost = () => {
  */
 export function useFocusAfter(box: RefObject<HTMLElement | null>): (...names: string[]) => void {
   const wanted = useRef<string[]>([]);
+  const later = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // A look that is still to come ends with the page, not with the next drawing of it.
+  useEffect(() => {
+    const looks = later.current;
+    return () => looks.forEach(clearTimeout);
+  }, []);
   useEffect(() => {
     const names = wanted.current;
     if (!names.length) return;
@@ -28,7 +34,7 @@ export function useFocusAfter(box: RefObject<HTMLElement | null>): (...names: st
       found?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     };
     go();
-    MENU_GONE.forEach((ms) => setTimeout(() => isLost() && go(), ms));
+    MENU_GONE.forEach((ms) => later.current.add(setTimeout(() => isLost() && go(), ms)));
   });
   /** The first of these that is there takes the cursor after the next change. */
   return useCallback((...names: string[]) => {

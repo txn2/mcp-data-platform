@@ -7,6 +7,17 @@ describe("the name of a page (#3290)", () => {
     for (const i of [...portalNavItems, ...adminNavItems]) expect(pageTitleFor(i.path), i.path).toBe(i.label);
   });
 
+  it("is the section's on each of its tabs", () => {
+    expect(["settings", "descriptions", "import"].map((tab) => pageTitleFor(`/admin/catalog/${tab}`))).toEqual(["Catalog", "Catalog", "Catalog"]);
+    expect(ofOneThing("/admin/catalog/settings")).toBe(false);
+  });
+
+  it("is Automations on each of its lists, for everyone and for administrators (#3399)", () => {
+    const lists = ["/automations", "/automations/schedules", "/automations/runs", ...["", "/schedules", "/runs", "/endpoints", "/handlers"].map((l) => `/admin/automations${l}`)];
+    for (const l of lists) expect([pageTitleFor(l), ofOneThing(l)], l).toEqual(["Automations", false]);
+    expect(ofOneThing("/automations/script-001/runs")).toBe(true);
+  });
+
   it("says when there is no page, or none for this person", () => {
     expect(titleOf({ route: "/nope", notFound: true, noAccess: false })).toBe("Page not found");
     expect(titleOf({ route: "/admin/keys", notFound: false, noAccess: true })).not.toBe("Keys");

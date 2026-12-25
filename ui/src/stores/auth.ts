@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { forgetDrafts } from "@/lib/forgetDrafts";
 import { buildLoginURL } from "@/lib/loginUrl";
 import type { PortalAccess } from "@/lib/portalAccess";
 import { forgetSearches } from "@/pages/search/lately";
@@ -7,6 +8,11 @@ import { forgetSearches } from "@/pages/search/lately";
 export interface UserProfile {
   user_id: string;
   email?: string;
+  /**
+   * The address the sign-in service stated and has not verified. `email` is then
+   * one the platform made for this account alone, which nobody is shown.
+   */
+  unverified_email?: string;
   roles: string[];
   is_admin: boolean;
   persona?: string;
@@ -53,6 +59,9 @@ export interface UserProfile {
    */
   embed_hosts?: string[];
 }
+
+/** The address to show for the person who is signed in. To tell whose something is, compare with `email`. */
+export const shownAddress = (user: Pick<UserProfile, "email" | "unverified_email"> | null): string | undefined => user?.unverified_email || user?.email;
 
 type AuthMethod = "cookie" | "apikey" | null;
 
@@ -342,6 +351,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const method = get().authMethod;
     sessionStorage.removeItem(API_KEY_STORAGE);
     forgetSearches();
+    forgetDrafts();
 
     if (method === "cookie") {
       // Navigate to the server-side logout, which clears the cookie and

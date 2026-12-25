@@ -57,6 +57,8 @@ export interface SheetProps {
   startAt?: "field" | "title";
   /** For what is read or compared, not filled in. */
   wide?: boolean;
+  /** What is in it is one thing, such as a document: it takes the whole of the sheet, without room around it, and scrolls by itself. */
+  fills?: boolean;
   /** Dims the page and takes it out of use. Every kind but `side` always does. */
   modal?: boolean;
   /** What kind of thing it shows, before the title. */
@@ -128,8 +130,8 @@ function useStepStart(at: number | undefined, body: React.RefObject<HTMLElement 
  * loses what was typed without asking, and gives the cursor back to the button
  * it came from.
  */
-export function Sheet({ kind = "form", question = LOSE, startAt = "field", wide = false, ...rest }: SheetProps) {
-  return <Frame kind={kind} question={question} startAt={startAt} wide={wide} role="dialog" {...rest} />;
+export function Sheet({ kind = "form", question = LOSE, startAt = "field", wide = false, className, ...rest }: SheetProps) {
+  return <Frame kind={kind} question={question} startAt={startAt} wide={wide} className={cn(rest.fills && "md:h-[calc(100dvh-3.5rem)]", className)} role="dialog" {...rest} />;
 }
 
 type FrameProps = SheetProps & Required<Pick<SheetProps, "kind" | "question" | "startAt" | "wide">> & { role: "dialog" | "alertdialog" };
@@ -206,24 +208,33 @@ function Behind({ kind, modal, children }: { kind: Kind; modal: boolean; childre
   );
 }
 
-type InsideProps = Pick<SheetProps, "icon" | "title" | "about" | "steps" | "onSubmit" | "footer" | "failure" | "children"> & {
+/** The question whose values to keep has a box of its own. */
+const FAILURE = "rounded-md bg-error-surface px-3 py-2 wrap-anywhere has-[[data-slot=saved-first]]:bg-transparent has-[[data-slot=saved-first]]:p-0";
+
+type InsideProps = Pick<SheetProps, "icon" | "title" | "about" | "steps" | "onSubmit" | "footer" | "failure" | "fills" | "children"> & {
   body: React.RefObject<HTMLDivElement | null>;
   heading: React.RefObject<HTMLHeadingElement | null>;
   onLeave: () => void;
 };
 
-function Inside({ icon: Icon, title, about, steps, onSubmit, footer, failure, body, heading, onLeave, children }: InsideProps) {
+/** What did not work, above the buttons. */
+function Foot({ footer, failure }: Pick<SheetProps, "footer" | "failure">) {
+  if (!footer && !failure) return null;
+  return (
+    <div className="border-t px-5 py-3 max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {failure && <div role="alert" className={cn("mb-2.5", FAILURE)}>{failure}</div>}
+      <div className="flex flex-wrap items-center justify-end gap-2 max-md:*:flex-1">{footer}</div>
+    </div>
+  );
+}
+
+function Inside({ icon: Icon, title, about, steps, onSubmit, footer, failure, fills, body, heading, onLeave, children }: InsideProps) {
   useScrollStop(body, "Content");
   const inside = (
     <>
-      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto px-5 pt-1 pb-5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring max-md:px-4">{children}</div>
+      <div ref={body} data-slot="sheet-body" className={cn("min-h-0 flex-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", fills ? "flex flex-col overflow-hidden border-t" : "grid auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto px-5 pt-1 pb-5 max-md:px-4")}>{children}</div>
       <ToastPlace />
-      {(footer || failure) && (
-        <div className="border-t px-5 py-3 max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {failure && <div role="alert" className="mb-2.5 rounded-md bg-error-surface px-3 py-2 wrap-anywhere">{failure}</div>}
-          <div className="flex justify-end gap-2 max-md:*:flex-1">{footer}</div>
-        </div>
-      )}
+      <Foot footer={footer} failure={failure} />
     </>
   );
   const send = (e: React.KeyboardEvent<HTMLFormElement>) => {
@@ -261,21 +272,21 @@ function Steps({ names, at }: { names: string[]; at: number }) {
   );
 }
 
-/** The page behind is out of use, so its message at the bottom is shown in here. */
-function ToastPlace() {
+/** Shows the message at the bottom here instead: in a sheet, since the page behind is out of use, or over buttons that it would cover. */
+export function ToastPlace({ className = "mx-5 mb-2.5 max-md:mx-3" }: { className?: string }) {
   const place = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => placeForToast(place.current!), []);
-  return <div ref={place} className="empty:hidden mx-5 mb-2.5 max-md:mx-3" />;
+  return <div ref={place} className={cn("empty:hidden", className)} />;
 }
 
-type AskedProps = Omit<InsideProps, "icon" | "about" | "steps" | "onLeave"> & { id: string };
+type AskedProps = Omit<InsideProps, "fills" | "icon" | "about" | "steps" | "onLeave"> & { id: string };
 
 function Asked({ id, title, onSubmit, footer, failure, body, heading, children }: AskedProps) {
   useScrollStop(body, "Content");
   const inside = (
     <>
-      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-5 pt-1.5 pb-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
-        {failure && <div role="alert" className="rounded-md bg-error-surface px-3 py-2 wrap-anywhere">{failure}</div>}
+      <div ref={body} data-slot="sheet-body" className="grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-5 pt-1.5 pb-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
+        {failure && <div role="alert" className={FAILURE}>{failure}</div>}
         <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-3 text-soft-foreground wrap-anywhere">{children}</div>
       </div>
       <div className="flex justify-end gap-2 px-5 pt-3 pb-5 max-md:flex-col max-md:pb-[max(1.25rem,env(safe-area-inset-bottom))]">{footer}</div>

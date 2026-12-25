@@ -191,47 +191,6 @@ export interface CollectionUpdate {
   sections?: { title: string; description?: string; items: { asset_id: string }[] }[];
 }
 
-export function useUpdateCollection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...body }: { id: string } & CollectionUpdate) =>
-      apiFetch<Collection>(`/collections/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["collections"] });
-      void qc.invalidateQueries({ queryKey: ["collection"] });
-    },
-  });
-}
-
-export function useDeleteCollection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/collections/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["collections"] });
-    },
-  });
-}
-
-export function useUpdateCollectionConfig() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, config }: { id: string; config: CollectionConfig }) =>
-      apiFetch<Collection>(`/collections/${id}/config`, {
-        method: "PUT",
-        body: JSON.stringify(config),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["collection"] });
-      void qc.invalidateQueries({ queryKey: ["collections"] });
-    },
-  });
-}
-
 export function useCollectionShares(collectionId: string) {
   return useQuery({
     queryKey: ["collection-shares", collectionId],
@@ -292,13 +251,6 @@ export interface SharedPromptItem {
   permission: SharePermission;
 }
 
-export function useSharedPrompts() {
-  return useQuery({
-    queryKey: ["shared-prompts"],
-    queryFn: () => apiFetch<SharedPromptItem[]>("/shared-prompts"),
-  });
-}
-
 // --- Known-users directory for the share picker (#614) ---
 
 // DirectoryQuery is how a picker narrows the known-users directory beyond the
@@ -314,6 +266,10 @@ export interface DirectoryQuery {
   /** limit is the page size; the server caps it at 100 and defaults to 50. */
   limit?: number;
 }
+
+/** The people whom some words fit, for a picker that asks several lists at once. */
+export const findPeople = (q: string, signal?: AbortSignal) =>
+  apiFetch<import("../types").DirectoryUsersResponse>(`/users?${new URLSearchParams({ limit: "50", ...(q && { q }) })}`, { signal });
 
 // useDirectoryUsers reads the known-users directory a picker resolves a person
 // from. The response carries the TOTAL as well as the page, so a caller that

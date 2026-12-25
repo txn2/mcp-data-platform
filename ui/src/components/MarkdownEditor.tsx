@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useDeferredValue, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { Prec, type Extension } from "@codemirror/state";
@@ -50,6 +50,17 @@ interface MarkdownEditorProps {
   recent?: LinkTarget[];
   /** Asks for a picture. Without it there is no Picture button. */
   onPicture?: () => Promise<NewPicture | null>;
+  /** The values that a prompt asks for, drawn as small signs in the preview. */
+  values?: string[];
+  /** For a page with buttons of its own that work on the text. */
+  hold?: Ref<EditorHold>;
+}
+
+export interface EditorHold {
+  /** Puts text where the cursor is, in place of what is selected. */
+  insert: (text: string) => void;
+  /** Goes to the first place that has these words, and selects them. */
+  show: (words: string) => void;
 }
 
 /**
@@ -67,11 +78,8 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
   );
 }
 
-function Writer({ value, onChange, minHeight = "400px", placeholder = "Start writing. Plain text is fine.", label, max, saved, busy, onSave, recent, onPicture }: MarkdownEditorProps) {
-  const phone = useIsMobile();
-  const [chosen, setChosen] = useState<View>("write");
-  // Two panes on a phone would be a word a line each.
-  const view: View = phone && chosen === "both" ? "read" : chosen;
+function Writer({ value, onChange, minHeight = "400px", placeholder = "Start writing. Plain text is fine.", label, max, saved, busy, onSave, recent, onPicture, values, hold }: MarkdownEditorProps) {
+  const { view, views, setView } = useViews();
   const viewRef = useRef<EditorView | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [refs, setRefs] = useState<Map<string, ResolvedRef>>(NO_REFS);
@@ -81,12 +89,9 @@ function Writer({ value, onChange, minHeight = "400px", placeholder = "Start wri
     if (viewRef.current) applyEdit(viewRef.current, change);
     viewRef.current?.focus();
   };
+  useHold(hold, edit, () => setView("write"));
   const askForLink = () => { if (viewRef.current) setLinking(wordsToLink(writingIn(viewRef.current))); };
-  const picture = onPicture && (async () => {
-    const made = await onPicture();
-    if (made) edit((w) => addPicture(w, made));
-    else viewRef.current?.focus();
-  });
+  const picture = onPicture && (() => void onPicture().then((made) => edit((w) => made && addPicture(w, made))));
   const extensions = useExtensions({ label, placeholder, onLink: askForLink, onSave, onFind: find.show, onSearch: find.setSearch });
   const writes = view !== "read";
 
@@ -98,33 +103,74 @@ function Writer({ value, onChange, minHeight = "400px", placeholder = "Start wri
   };
 
   return (
-    <div ref={find.boxRef} className={cn("@container flex min-w-0 flex-col overflow-hidden rounded-md border border-input bg-card focus-within:border-ring", minHeight === "100%" && "h-full")}>
+    <div ref={find.boxRef} className={cn("@container flex w-full min-w-0 flex-col overflow-hidden rounded-md border border-input bg-card focus-within:border-ring", minHeight === "100%" && "h-full")}>
       <div className="flex flex-none items-center gap-0.5 p-1 max-md:order-2 max-md:overflow-x-auto max-md:border-t md:flex-wrap md:border-b">
-        <ShowAs label="View" value={view} onChange={setChosen} options={phone ? VIEWS.filter((v) => v.value !== "both") : VIEWS} />
+        <ShowAs label="View" value={view} onChange={setView} options={views} />
         {writes && <Tools onTool={(tool) => edit(markdownTools[tool])} onLink={askForLink} onPicture={picture} help={help} />}
       </div>
-      {help.open && writes && <Help onClose={() => { help.set(false); viewRef.current?.focus(); }} />}
-      {find.open && writes && <FindRow search={find.search} onLook={find.look} onStep={find.step} onClose={find.hide} onReplace={find.replace} />}
-      <div className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]", view === "both" && "grid-cols-2", minHeight === "100%" ? "flex-1" : "max-h-[max(70dvh,var(--least))] min-h-(--least) max-md:max-h-85 max-md:min-h-[min(var(--least),21.25rem)]")} style={{ "--least": minHeight } as React.CSSProperties}>
-        {/* Kept while the preview shows, so the cursor, the place and undo are still there on the way back. */}
-        <div className={cn("flex min-w-0 flex-col overflow-y-auto [--editor-size:var(--size-code)] max-md:[--editor-size:var(--size-field)]", !writes && "hidden")}>
-          <CodeMirror
-            className="flex flex-[1_0_auto] flex-col"
-            value={value}
-            extensions={extensions}
-            theme="none"
-            basicSetup={PLAIN}
-            indentWithTab={false}
-            onChange={(next) => { help.wrote(value); onChange(next); }}
-            onCreateEditor={(made) => { viewRef.current = made; }}
-          />
-        </div>
-        {view !== "write" && <Preview value={value} refs={refs} beside={view === "both"} />}
-      </div>
+      {writes && <Above help={help} find={find} onBack={() => viewRef.current?.focus()} />}
+      <Panes view={view} minHeight={minHeight} preview={<Preview value={value} refs={refs} values={values} beside={view === "both"} />}>
+        <CodeMirror
+          className="flex flex-[1_0_auto] flex-col"
+          value={value}
+          extensions={extensions}
+          theme="none"
+          basicSetup={PLAIN}
+          indentWithTab={false}
+          onChange={(next) => { help.wrote(value); onChange(next); }}
+          onCreateEditor={(made) => { viewRef.current = made; }}
+        />
+      </Panes>
       <Foot value={value} max={max} saved={saved} busy={busy} />
       {linking !== null && <LinkWindow words={linking} recent={recent} onAdd={link} onClose={() => setLinking(null)} />}
     </div>
   );
+}
+
+/** What is shown of the text, and what else can be. */
+function useViews() {
+  const phone = useIsMobile();
+  const [chosen, setView] = useState<View>("write");
+  // Two panes on a phone would be a word a line each.
+  if (!phone) return { view: chosen, views: VIEWS, setView };
+  return { view: chosen === "both" ? "read" as const : chosen, views: VIEWS.filter((v) => v.value !== "both"), setView };
+}
+
+/** What stands over the text while somebody writes: help, and the row to search in it. */
+function Above({ help, find, onBack }: { help: ReturnType<typeof useHelp>; find: ReturnType<typeof useFindRow>; onBack: () => void }) {
+  return (
+    <>
+      {help.open && <Help onClose={() => { help.set(false); onBack(); }} />}
+      {find.open && <FindRow search={find.search} onLook={find.look} onStep={find.step} onClose={find.hide} onReplace={find.replace} />}
+    </>
+  );
+}
+
+/** The text to write in, the text as people see it, or both. */
+function Panes({ view, minHeight, preview, children }: { view: View; minHeight: string; preview: ReactNode; children: ReactNode }) {
+  return (
+    <div className={cn("grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]", view === "both" && "grid-cols-2", minHeight === "100%" ? "flex-1" : "max-h-[max(70dvh,var(--least))] min-h-(--least) max-md:max-h-85 max-md:min-h-[min(var(--least),21.25rem)]")} style={{ "--least": minHeight } as React.CSSProperties}>
+      {/* Kept while the preview shows, so the cursor, the place and undo are still there on the way back. */}
+      <div className={cn("flex min-w-0 flex-col overflow-y-auto [--editor-size:var(--size-code)] max-md:[--editor-size:var(--size-field)]", view === "read" && "hidden")}>{children}</div>
+      {view !== "write" && preview}
+    </div>
+  );
+}
+
+/** What a page can do with the text from outside. The text is shown to write in first. */
+function useHold(hold: Ref<EditorHold> | undefined, edit: (change: (w: Writing) => Writing | null) => void, write: () => void) {
+  // A window that asked something gives the cursor back to its button first.
+  const later = useLatest((change: (w: Writing) => Writing | null) => {
+    write();
+    setTimeout(() => edit(change));
+  });
+  useImperativeHandle(hold, () => ({
+    insert: (text) => later.current(({ text: all, from, to }) => ({ text: all.slice(0, from) + text + all.slice(to), from: from + text.length, to: from + text.length })),
+    show: (words) => later.current((w) => {
+      const at = w.text.indexOf(words);
+      return at < 0 ? null : { text: w.text, from: at, to: at + words.length };
+    }),
+  }), [later]);
 }
 
 const NO_REFS = new Map<string, ResolvedRef>();
@@ -304,11 +350,11 @@ function Help({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Preview({ value, refs, beside }: { value: string; refs: Map<string, ResolvedRef>; beside: boolean }) {
+function Preview({ value, refs, values, beside }: { value: string; refs: Map<string, ResolvedRef>; values?: string[]; beside: boolean }) {
   const text = useDeferredValue(value);
   return (
     <div role="region" aria-label="Preview" tabIndex={0} className={cn("min-w-0 overflow-y-auto px-4 py-3.5 focus-visible:-outline-offset-2", beside && "border-l")}>
-      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} /> : <p className="text-muted-foreground">What you write shows here as people will see it.</p>}
+      {text.trim() ? <MarkdownRenderer content={text} bare refs={refs.size > 0 ? refs : undefined} values={values} /> : <p className="text-muted-foreground">What you write shows here as people will see it.</p>}
     </div>
   );
 }

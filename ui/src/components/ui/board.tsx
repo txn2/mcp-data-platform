@@ -3,10 +3,11 @@ import { Lock, Maximize2, type LucideIcon } from "lucide-react";
 
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { landingIn, useDrag, type Drag, type Landing } from "@/lib/boardDrag";
-import { byToast, useMoves, wordsFor, type Move, type Moves, type Notify } from "@/lib/boardMoves";
+import { byToast, useMoves, wordsFor, type Move, type Moves, type Notify, type Refusal } from "@/lib/boardMoves";
 import { inside, keyPlace, type Place, type Placed } from "@/lib/boardOrder";
+import { useLatest } from "@/lib/useLatest";
 import { cn } from "@/lib/utils";
-import { ActionMenu } from "./action-menu";
+import { ActionMenu, type Action } from "./action-menu";
 import { columnActions, Grip, itemLook, OpenName, Refused, Said, Saving, stepActions, useShown } from "./board-parts";
 
 export interface BoardColumn {
@@ -28,6 +29,10 @@ export interface BoardCard extends Placed {
   lines?: { icon: LucideIcon; text: string; warn?: boolean }[];
   /** Who, when and the rest, in one quiet row. */
   foot?: React.ReactNode;
+  /** What else can be done with it, before the moves in its menu. */
+  actions?: Action[];
+  /** Something about it that went wrong and did not move it. */
+  remark?: Refusal & { onOk: () => void };
 }
 
 export interface BoardProps<A = unknown> {
@@ -48,7 +53,7 @@ export interface BoardProps<A = unknown> {
   notify?: Notify;
   /** Which cards a filter leaves. Places are still counted among all of them. */
   visible?: (card: BoardCard) => boolean;
-  /** The column a phone starts with. */
+  /** The column a phone starts with, and goes to when this changes. */
   startAt?: string;
 }
 
@@ -59,6 +64,15 @@ interface Shared {
   canMove: boolean;
   phone: boolean;
   onOpen: (id: string) => void;
+}
+
+/** Moving comes first where it is all there is to do. */
+const menuOf = (own: Action[] | undefined, open: Action, steps: Action[][]) => (own ? [[open, ...own], ...steps] : [...steps, [open]]);
+
+function CardMenu({ card, moves, columns, canMove, onOpen, move }: Pick<Shared, "moves" | "columns" | "canMove" | "onOpen"> & { card: BoardCard; move: (to: Place) => void }) {
+  if ((!canMove && !card.actions) || moves.isSaving(card.id)) return null;
+  const steps = canMove ? [columnActions(columns, card.in, move), stepActions(moves.items, card.id, move)] : [];
+  return <ActionMenu label={`${canMove ? "Move or open" : "Actions for"} ${card.title}`} groups={menuOf(card.actions, { id: "open", label: "Open", icon: Maximize2, onSelect: () => onOpen(card.id) }, steps)} />;
 }
 
 function CardTop({ card, moves, columns, canMove, phone, onOpen }: Omit<Shared, "drag"> & { card: BoardCard }) {
@@ -81,16 +95,7 @@ function CardTop({ card, moves, columns, canMove, phone, onOpen }: Omit<Shared, 
         {card.code ? <span className="text-muted-foreground">{card.code}</span> : <OpenName item={id} name={card.title} onOpen={onOpen} className="line-clamp-6" />}
       </div>
       {saving && <Saving />}
-      {canMove && !saving && (
-        <ActionMenu
-          label={`Move or open ${card.title}`}
-          groups={[
-            columnActions(columns, card.in, move),
-            stepActions(moves.items, id, move),
-            [{ id: "open", label: "Open", icon: Maximize2, onSelect: () => onOpen(id) }],
-          ]}
-        />
-      )}
+      <CardMenu {...{ card, moves, columns, canMove, onOpen, move }} />
     </div>
   );
 }
@@ -113,6 +118,7 @@ function Card({ card, ...shared }: Shared & { card: BoardCard }) {
       ))}
       {card.foot && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">{card.foot}</div>}
       <Refused item={id} refusal={moves.refused[id]} onOk={() => { moves.dismiss(id); moves.focus(`open-${id}`); }} />
+      <Refused item={id} refusal={card.remark} onOk={() => { card.remark?.onOk(); moves.focus(`open-${id}`); }} />
     </li>
   );
 }
@@ -211,6 +217,16 @@ export function Board<A = unknown>({ label, columns, cards, onOpen, onMove, ask,
   const drag = useDrag((id, to) => void moves.move(id, to, `open-${id}`));
   const shown = useShown(moves.focus);
   const canMove = onMove !== undefined;
+  React.useEffect(() => { if (startAt) setSee(startAt); }, [startAt]);
+  // A filter that empties the column a phone shows leads to one that has
+  // something. Only a new filter does: an empty column can still be chosen.
+  const now = useLatest({ cards, columns });
+  React.useEffect(() => {
+    if (!visible) return;
+    const left = now.current.cards.filter(visible);
+    const has = (id: string) => left.some((c) => c.in === id);
+    setSee((at) => (has(at) ? at : (now.current.columns.find((c) => has(c.id))?.id ?? at)));
+  }, [visible, now]);
   const shared = { moves, drag, columns, canMove, phone, onOpen, visible, shown };
   const countOf = (id: string) => inside(cards, id).filter(visible ?? (() => true)).length;
   return (

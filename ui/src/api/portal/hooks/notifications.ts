@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { toastWithUndo, undoChange, type UndoTicket } from "@/api/changes";
+import { useStream } from "@/api/stream";
+import type { ListState } from "@/lib/list";
+import { plural } from "@/lib/values";
 import { apiFetch } from "../client";
 import { refreshWaiting } from "./waiting";
 
@@ -33,6 +37,8 @@ export interface NotificationPrefs {
   delivery_available: boolean;
   /** How long the Inbox keeps a notification, whatever is emailed. */
   inbox_retention_days: number;
+  /** When the next daily email goes out. */
+  daily_at?: string;
 }
 
 /** NotificationPrefsUpdate names the categories to change; the rest are left alone. */
@@ -62,41 +68,52 @@ export interface NotificationItem {
   automation?: string;
   excerpt?: string;
   link?: string;
+  /** The conversation it is about, for one that opens in the Inbox. */
+  thread_id?: string;
+  /** The channel a message went to: everyone in it got it. */
+  channel?: string;
   received_at: string;
   /** Not yet read in the portal (#2512). */
   unread: boolean;
 }
 
-export interface NotificationHistory {
-  data: NotificationItem[];
-  total: number;
-  page: number;
-  per_page: number;
-  /** How long the Inbox keeps a notification; zero when the server reported none. */
-  retention_days: number;
+const NOTICES = ["my-notifications"] as const;
+export const NOTICES_AT_ONCE = 20;
+
+/** What the reader was told, the newest first. */
+export const useNotices = (state: ListState) => useStream<NotificationItem, { /** How long they are kept. 0 is without end. */ retention_days: number }>({ queryKey: NOTICES, path: "/notifications/list", state, perPage: NOTICES_AT_ONCE });
+
+type Read = InfiniteData<{ items: NotificationItem[] }>;
+
+/**
+ * Marks one as read, or as not read. It stays where it is until the list is
+ * opened again, also when the list shows only what is not read.
+ */
+export function useMarkNotice() {
+  const qc = useQueryClient();
+  const put = (id: number, unread: boolean) =>
+    qc.setQueriesData<Read>({ queryKey: [...NOTICES, "/notifications/list"] }, (was) => was && { ...was, pages: was.pages.map((p) => ({ ...p, items: p.items.map((n) => (n.id === id ? { ...n, unread } : n)) })) });
+  return useMutation({
+    mutationFn: ({ id, unread }: { id: number; unread: boolean }) => markNotices([id], unread),
+    onMutate: ({ id, unread }) => put(id, unread),
+    onError: (_, { id, unread }) => put(id, !unread),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...NOTICES, "unread-count"] });
+      // A mention that is read no longer waits (#2907).
+      refreshWaiting(qc);
+    },
+  });
 }
 
-export interface NotificationHistoryQuery {
-  category?: string;
-  /** Only the notifications not yet read in the portal (#2512). */
-  unread?: boolean;
-  page?: number;
-  per_page?: number;
-}
-
-// useMyNotifications reads the caller's own notification history. The endpoint
-// is self-scoped server-side: there is no recipient parameter to pass.
-export function useMyNotifications(query: NotificationHistoryQuery = {}) {
-  const params = new URLSearchParams();
-  if (query.category) params.set("category", query.category);
-  if (query.unread) params.set("unread", "true");
-  if (query.page && query.page > 1) params.set("page", String(query.page));
-  if (query.per_page) params.set("per_page", String(query.per_page));
-  const qs = params.toString();
-
-  return useQuery({
-    queryKey: ["my-notifications", query],
-    queryFn: () => apiFetch<NotificationHistory>(`/notifications${qs ? `?${qs}` : ""}`),
+/** Marks all of them as read. */
+export function useReadAll() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<{ marked: number; undo?: UndoTicket }>("/notifications/read-all", { method: "POST" }),
+    onSuccess: ({ marked, undo }) => {
+      noticesChanged(qc);
+      toastWithUndo(`${plural(marked, "notification")} marked as read`, undo && (() => undoChange(undo)), () => noticesChanged(qc), "They are not read again");
+    },
   });
 }
 
@@ -111,22 +128,14 @@ export function useUnreadNotificationCount() {
   });
 }
 
-// useMarkNotificationsRead marks the caller's notifications read: the ids
-// given, or every one when none are.
-export function useMarkNotificationsRead() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (ids: number[] = []) =>
-      apiFetch<{ marked: number }>("/notifications/read", {
-        method: "POST",
-        body: JSON.stringify({ ids }),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["my-notifications"] });
-      // A mention read leaves Waiting on you (#2907).
-      refreshWaiting(qc);
-    },
-  });
+export const markNotices = (ids: number[], unread: boolean) =>
+  apiFetch<{ marked: number }>(`/notifications/${unread ? "unread" : "read"}`, { method: "POST", body: JSON.stringify({ ids }) });
+
+/** What marking a notification makes out of date. */
+export function noticesChanged(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ["my-notifications"] });
+  // A mention that is read no longer waits (#2907).
+  refreshWaiting(qc);
 }
 
 // useMarkReadAbout marks the reader's unread notifications about one item or
@@ -165,6 +174,8 @@ export function useNotificationPrefs() {
 export function useSetNotificationPrefs() {
   const qc = useQueryClient();
   return useMutation({
+    // One change after the other, so the last choice is the one that stays.
+    scope: { id: "notification-prefs" },
     mutationFn: (input: NotificationPrefsUpdate) =>
       apiFetch<NotificationPrefs>("/notification-prefs", {
         method: "PUT",

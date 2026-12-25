@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppendThreadEvent, useUpdateThread } from "@/api/portal/hooks";
+import { overtakenBy } from "@/api/portal/hooks/conversations";
+import { useName } from "@/api/portal/hooks/names";
 import type { Thread, ThreadStatus } from "@/api/portal/types";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/say";
 import { whyNot } from "@/lib/discussion";
+import { sayWhen } from "@/lib/values";
 import { MentionTextarea } from "../MentionTextarea";
 import { isClosed } from "../meta";
 import { targetOfThread } from "../targetFilter";
@@ -30,6 +33,8 @@ function writeDraft(threadId: string, text: string) {
 interface Props {
   threadId: string;
   thread: Thread;
+  /** The newest event that is shown. */
+  after?: string;
   /** Whether the reader may change the status. */
   mayResolve: boolean;
   /** Runs once a reply is on the thread. */
@@ -46,11 +51,11 @@ const closedNote = (mayResolve: boolean) => (mayResolve ? "This is closed. A rep
  * until something is written, then with formatting and what sends it. What was
  * started is kept while the reader looks elsewhere.
  */
-export function ReplyComposer({ threadId, thread, mayResolve, onPosted, onWrite }: Props) {
+export function ReplyComposer({ threadId, thread, after, mayResolve, onPosted, onWrite }: Props) {
   const [reply, setReply] = useState(() => readDraft(threadId));
   useEffect(() => writeDraft(threadId, reply), [threadId, reply]);
   const closed = isClosed(thread.status);
-  const { post, busy, append, update, retry } = usePost(threadId, () => {
+  const { post, busy, append, update, retry } = usePost(threadId, after, () => {
     // What was typed while it was being sent stays.
     setReply((now) => (now.startsWith(reply) ? now.slice(reply.length).trimStart() : now));
     onPosted?.();
@@ -76,7 +81,7 @@ export function ReplyComposer({ threadId, thread, mayResolve, onPosted, onWrite 
       className="grid flex-none grid-cols-[minmax(0,1fr)] gap-2 border-t px-3 py-2.5 md:px-4"
       data-testid="reply-composer"
     >
-      {append.isError && <Note tone="error">It could not be posted: {whyNot(append.error)} Your text is still here.</Note>}
+      {append.isError && <NotPosted error={append.error} />}
       {update.isError && <NotSet closed={closed} busy={update.isPending} onRetry={retry} />}
       {closed && <p className="text-muted-foreground">{closedNote(mayResolve)}</p>}
       <MentionTextarea
@@ -90,6 +95,14 @@ export function ReplyComposer({ threadId, thread, mayResolve, onPosted, onWrite 
       {started && <Send busy={busy} again={append.isError} onResolve={mayResolve && !closed ? () => send("resolved") : undefined} />}
     </form>
   );
+}
+
+/** Why a reply is not there: something failed, or somebody else wrote while it was being written. */
+function NotPosted({ error }: { error: Error }) {
+  const first = overtakenBy(error);
+  const by = useName(first?.by);
+  if (first) return <Note tone="warn" title={`${by || first.by} wrote first, ${sayWhen(new Date(first.at))}.`}>Your text is still here and was not sent. Read theirs above, then send yours if it still fits.</Note>;
+  return <Note tone="error">It could not be posted: {whyNot(error)} Your text is still here.</Note>;
 }
 
 function Send({ busy, again, onResolve }: { busy: boolean; again: boolean; onResolve?: () => void }) {
@@ -116,14 +129,14 @@ function NotSet({ closed, busy, onRetry }: { closed: boolean; busy: boolean; onR
 }
 
 /** Posts the reply, and then sets the status that goes with it. */
-function usePost(threadId: string, onPosted: () => void) {
+function usePost(threadId: string, after: string | undefined, onPosted: () => void) {
   const append = useAppendThreadEvent();
   const update = useUpdateThread();
   const [wanted, setWanted] = useState<ThreadStatus>("resolved");
   const busy = append.isPending || update.isPending;
   const post = (body: string, status?: ThreadStatus) => {
     if (!body || busy) return;
-    append.mutate({ threadId, event_type: "comment", body }, {
+    append.mutate({ threadId, event_type: "comment", body, after }, {
       onSuccess: () => {
         onPosted();
         if (!status) return;

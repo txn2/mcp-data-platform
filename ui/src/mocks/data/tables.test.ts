@@ -1,11 +1,9 @@
-import { mockWebhookSources } from "./webhooks";
 import { describe, it, expect } from "vitest";
 import { mockAssets } from "./assets";
 import { mockContent } from "./content";
 import { fixtureColumns, inspectFixture, normalizeFixture } from "./csvfixture";
 import {
   mockRegisterTable,
-  mockScratchTableList,
   mockTableRegistrations,
   tornCSVProblem,
   tornCSVRepairSummary,
@@ -93,21 +91,6 @@ describe("where a registration says it reads from", () => {
       for (const reg of registrations) {
         expect(reg.location.startsWith(`s3://${bucket}/`), `${id}: ${reg.location}`).toBe(true);
       }
-    }
-  });
-});
-
-describe("the cross-source listing", () => {
-  it("calls each source what its own page calls it", () => {
-    for (const row of mockScratchTableList(new URL("http://localhost/tables")).data) {
-      if (row.source.missing) continue;
-      const name =
-        row.source.kind === "asset"
-          ? mockAssets.find((a) => a.id === row.source.id)?.name
-          : row.source.kind === "webhook"
-            ? mockWebhookSources.find((s) => s.name === row.source.id)?.name
-            : mockResources.resources.find((r) => r.id === row.source.id)?.display_name;
-      expect(row.source.name).toBe(name);
     }
   });
 });

@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { AssetLinks, AssetMarkEvent, AssetResponse, AssetStatusValue } from "../types";
+import type { AssetLinks, AssetResponse } from "../types";
 
 /**
- * An asset's status (#2502), its Verified badge (#2503) and its links (#2432).
+ * An asset's verification (#2503) and its links (#2432).
  *
- * A status and a verification grant nothing: who can open an asset is decided
+ * A verification grants nothing: who can open an asset is decided
  * by ownership and shares alone. Each change returns the asset as it now reads,
  * which replaces the cached copy so the badges update at once.
  */
@@ -34,39 +34,6 @@ export function useApplyAsset() {
     void qc.invalidateQueries({ queryKey: ["search-assets"] });
     void qc.invalidateQueries({ queryKey: markHistoryKey(id) });
   };
-}
-
-/** Sets an asset's status, with an optional note. Owner and editors only. */
-export function useSetAssetStatus() {
-  const apply = useApplyAsset();
-  return useMutation({
-    mutationFn: ({ id, status, note }: { id: string; status: AssetStatusValue; note?: string }) =>
-      apiFetch<AssetResponse>(`/assets/${encodeURIComponent(id)}/status`, {
-        method: "PUT",
-        body: JSON.stringify(note ? { status, note } : { status }),
-      }),
-    onSuccess: (asset, { id }) => apply(asset, id),
-  });
-}
-
-/** Clears an asset's status. Owner and editors only. */
-export function useClearAssetStatus() {
-  const apply = useApplyAsset();
-  return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<AssetResponse>(`/assets/${encodeURIComponent(id)}/status`, { method: "DELETE" }),
-    onSuccess: (asset, id) => apply(asset, id),
-  });
-}
-
-/** Every change to an asset's status and verification, newest first. */
-export function useAssetMarkHistory(id: string, enabled = true) {
-  return useQuery({
-    queryKey: markHistoryKey(id),
-    queryFn: () =>
-      apiFetch<{ events: AssetMarkEvent[] }>(`/assets/${encodeURIComponent(id)}/status/history`).then((r) => r.events ?? []),
-    enabled: !!id && enabled,
-  });
 }
 
 /**

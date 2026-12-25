@@ -52,26 +52,14 @@ function key(method: string, normalizedPath: string): string {
 const ALLOWLIST = new Set<string>([
   // pkg/admin/handler.go: public (unauthenticated) branding endpoint on publicMux.
   "GET /admin/public/branding",
-  // pkg/admin/handler.go registerRoutes: the served OpenAPI document, mounted
-  // with the Swagger UI over it under docsPrefix on the same public mux. The
-  // document describes the annotated routes and so cannot describe itself.
-  "GET /admin/docs/doc.json",
-  // pkg/observability/proxy/handler.go: authenticated PromQL proxy mux.
-  "GET /observability/query",
-  "GET /observability/query_range",
   // internal/httpserver/tablehttp/tablehttp.go Routes (#1327). Registered on
   // the main mux beside the resources and portal prefix mounts, with no swagger
   // annotations of their own.
   "GET /table-connections",
-  // The cross-source listing (#1472), on the same mux.
-  "GET /tables",
-  "GET /tables/{}",
   "GET /resources/{}/tables",
   "POST /resources/{}/tables",
-  "DELETE /resources/{}/tables/{}",
   "GET /portal/assets/{}/tables",
   "POST /portal/assets/{}/tables",
-  "DELETE /portal/assets/{}/tables/{}",
   // pkg/portal/assetrefs.go refRoutePattern, on the portal's own unauthenticated
   // reference mux (internal/portal/assetrefs.PathPrefix). It takes no session by
   // design and carries no swagger annotation; the reference panel's thumbnails

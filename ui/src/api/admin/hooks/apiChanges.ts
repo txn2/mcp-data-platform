@@ -1,32 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { AlertRecipients } from "./settings";
 
-// Keeping API catalog specs current (#2469): how a spec is checked and whether
-// a change waits for review (#2483), an uploaded spec's upstream URL (#2484),
+// What vendors change in the descriptions of the API catalogs (#2469, #2483),
 // what uses an operation (#2485), and what upstreams said about a connection's
 // operations (#2486). The shapes mirror internal/apichange and
 // internal/admin/apichangeapi.
-
-/** APISpecWatch is how one spec is kept current. */
-export interface APISpecWatch {
-  /** A Go duration ("168h0m0s"), "" when the spec is checked on request only. */
-  refresh_interval: string;
-  hold_changes: boolean;
-  upstream_url: string;
-  next_check_at?: string;
-  last_checked_at?: string;
-  last_error?: string;
-  /** The id of the change waiting for review, if any. */
-  pending_change?: string;
-  updated_by?: string;
-}
-
-export interface APISpecWatchInput {
-  refresh_interval: string;
-  hold_changes: boolean;
-  upstream_url: string;
-}
 
 /** APICaller is one script, endpoint or prompt that uses an operation. */
 export interface APICaller {
@@ -77,17 +55,6 @@ export interface APIChange {
   decided_at?: string;
 }
 
-/** APIRefreshResult is what a refresh did. */
-export interface APIRefreshResult {
-  spec_name: string;
-  source_kind: string;
-  etag?: string;
-  last_fetched_at?: string;
-  operation_count: number;
-  not_modified: boolean;
-  change?: APIChange;
-}
-
 export interface APIOperationUsedBy {
   operation: string;
   used_by: APICaller[];
@@ -110,72 +77,46 @@ export interface APIUpstreamWarning {
   notified_at?: string;
 }
 
-export interface APIChangeSettings {
-  /** Who change reports and upstream warnings go to (#2909). */
-  recipients: AlertRecipients;
-}
-
 const specPath = (catalogID: string, specName: string) =>
   `/api-catalogs/${encodeURIComponent(catalogID)}/specs/${encodeURIComponent(specName)}`;
 
-const watchKey = (catalogID: string, specName: string) =>
-  ["api-catalogs", catalogID, "specs", specName, "watch"] as const;
-const changesKey = (catalogID: string, specName: string) =>
-  ["api-catalogs", catalogID, "specs", specName, "changes"] as const;
-const SETTINGS_KEY = ["settings", "api-changes"] as const;
+const oneKey = (catalogID: string) => ["api-catalogs", "one", catalogID] as const;
 
-export function useAPISpecWatch(catalogID: string, specName: string, enabled = true) {
-  return useQuery({
-    queryKey: watchKey(catalogID, specName),
-    queryFn: () => apiFetch<APISpecWatch>(`${specPath(catalogID, specName)}/watch`),
-    enabled: enabled && !!catalogID && !!specName,
-  });
-}
-
-export function useSaveAPISpecWatch() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ catalogID, specName, input }: { catalogID: string; specName: string; input: APISpecWatchInput }) =>
-      apiFetch<APISpecWatch>(`${specPath(catalogID, specName)}/watch`, {
-        method: "PUT",
-        body: JSON.stringify(input),
-      }),
-    onSuccess: (data, vars) => {
-      qc.setQueryData(watchKey(vars.catalogID, vars.specName), data);
-    },
-  });
-}
-
-export function useAPISpecChanges(catalogID: string, specName: string, enabled = true) {
-  return useQuery({
-    queryKey: changesKey(catalogID, specName),
+/** What changed at the vendor of a description, the newest first. */
+export const useVendorChanges = (catalogID: string, specName: string, enabled = true) =>
+  useQuery({
+    queryKey: [...oneKey(catalogID), "changes", specName],
     queryFn: () => apiFetch<{ changes: APIChange[] }>(`${specPath(catalogID, specName)}/changes`),
-    enabled: enabled && !!catalogID && !!specName,
+    enabled,
+  });
+
+/** The page, its connections and their operations show what a change made of them. */
+function useChanged() {
+  const qc = useQueryClient();
+  return () => Promise.all([["api-catalogs"], ["api-browse"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/** Uses a new description, or keeps the old one. Somebody else may have decided first. */
+export function useDecideVendorChange(catalogID: string) {
+  const changed = useChanged();
+  return useMutation({
+    mutationFn: ({ specName, change, use }: { specName: string; change: string; use: boolean }) =>
+      apiFetch(`${specPath(catalogID, specName)}/changes/${encodeURIComponent(change)}/${use ? "apply" : "discard"}`, { method: "POST" }),
+    onSettled: changed,
   });
 }
 
-/** useDecideAPIChange applies or discards a change waiting for review. */
-export function useDecideAPIChange() {
-  const qc = useQueryClient();
+/** What a look at the vendor found: nothing new, or a change and what became of it. */
+export interface VendorLook {
+  not_modified: boolean;
+  change?: APIChange;
+}
+
+export function useLookForChanges(catalogID: string) {
+  const changed = useChanged();
   return useMutation({
-    mutationFn: ({
-      catalogID,
-      specName,
-      changeID,
-      decision,
-    }: {
-      catalogID: string;
-      specName: string;
-      changeID: string;
-      decision: "apply" | "discard";
-    }) =>
-      apiFetch<unknown>(
-        `${specPath(catalogID, specName)}/changes/${encodeURIComponent(changeID)}/${decision}`,
-        { method: "POST" },
-      ),
-    onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ["api-catalogs", vars.catalogID] });
-    },
+    mutationFn: (specName: string) => apiFetch<VendorLook>(`${specPath(catalogID, specName)}/refresh`, { method: "POST" }),
+    onSettled: changed,
   });
 }
 
@@ -207,23 +148,5 @@ export function useConnectionWarnings(connection: string) {
         `/connection-instances/api/${encodeURIComponent(connection)}/warnings`,
       ),
     enabled: !!connection,
-  });
-}
-
-export function useAPIChangeSettings() {
-  return useQuery({
-    queryKey: SETTINGS_KEY,
-    queryFn: () => apiFetch<APIChangeSettings>("/settings/api-changes"),
-  });
-}
-
-export function useSaveAPIChangeSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: APIChangeSettings) =>
-      apiFetch<APIChangeSettings>("/settings/api-changes", { method: "PUT", body: JSON.stringify(input) }),
-    onSuccess: (data) => {
-      qc.setQueryData(SETTINGS_KEY, data);
-    },
   });
 }

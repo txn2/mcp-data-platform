@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 // The pages only an administrator reaches. Split out of AppShell so the shell
 // stays a shell: it resolves the path and paints the chrome, and each section
@@ -8,157 +8,114 @@ import { lazy, type ReactNode } from "react";
 // chunks an administrator's visit downloads — see the note on the shell's
 // imports (#1351).
 import { isInSection } from "@/lib/portalRoutes";
-import { folderAddress } from "@/pages/resources/parts/libraryUrl";
+import { lazyPage } from "./lazyPage";
 
 // Admin pages (admin only)
 // The resources page serves both sections; `admin` is what changes its scope.
-const ResourcesPage = lazy(() =>
-  import("@/pages/resources/ResourcesPage").then((m) => ({
-    default: m.ResourcesPage,
+const FilesPage = lazyPage(() =>
+  import("@/pages/resources/files/FilesPage").then((m) => ({
+    default: m.FilesPage,
   })),
 );
-const ResourceViewerPage = lazy(() =>
-  import("@/pages/resources/ResourceViewerPage").then((m) => ({
-    default: m.ResourceViewerPage,
-  })),
-);
-const AdminDomainsPage = lazy(() =>
-  import("@/pages/sites/AdminDomainsPage").then((m) => ({
-    default: m.AdminDomainsPage,
-  })),
-);
-const AdminAssetsPage = lazy(() =>
-  import("@/pages/assets/AdminAssetsPage").then((m) => ({
+const FilePage = lazyPage(() => import("@/pages/resources/file/FilePage").then((m) => ({ default: m.FilePage })));
+const AllDomainsPage = lazyPage(() => import("@/pages/sites/allDomains/AllDomainsPage").then((m) => ({ default: m.AllDomainsPage })));
+const AdminAssetsPage = lazyPage(() =>
+  import("@/pages/assets/admin/AdminAssetsPage").then((m) => ({
     default: m.AdminAssetsPage,
   })),
 );
-const AdminAssetViewerPage = lazy(() =>
-  import("@/pages/viewer/AdminAssetViewerPage").then((m) => ({
-    default: m.AdminAssetViewerPage,
-  })),
-);
-const AdminCollectionRoutes = lazy(() =>
-  import("@/pages/collections/AdminCollectionRoutes").then((m) => ({
+const AssetPage = lazyPage(() => import("@/pages/assets/page/AssetPage").then((m) => ({ default: m.AssetPage })));
+const AdminCollectionRoutes = lazyPage(() =>
+  import("@/pages/assets/admin/AdminCollectionRoutes").then((m) => ({
     default: m.AdminCollectionRoutes,
   })),
 );
-const ToolsPage = lazy(() =>
-  import("@/pages/tools/ToolsPage").then((m) => ({ default: m.ToolsPage })),
+const ToolRoutes = lazyPage(() =>
+  import("@/pages/tools/ToolRoutes").then((m) => ({ default: m.ToolRoutes })),
 );
-const AuditLogPage = lazy(() =>
-  import("@/pages/audit/AuditLogPage").then((m) => ({
-    default: m.AuditLogPage,
-  })),
-);
-const CallRoutes = lazy(() =>
+const DashboardPage = lazyPage(() => import("@/pages/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const CallRoutes = lazyPage(() =>
   import("@/pages/calls/CallRoutes").then((m) => ({ default: m.CallRoutes })),
 );
-const SessionRoutes = lazy(() =>
+const SessionRoutes = lazyPage(() =>
   import("@/pages/sessions/SessionRoutes").then((m) => ({
     default: m.SessionRoutes,
   })),
 );
-const ConfigEditorPage = lazy(() =>
-  import("@/pages/settings/ConfigEditorPage").then((m) => ({
-    default: m.ConfigEditorPage,
-  })),
-);
-const CatalogsPanel = lazy(() =>
-  import("@/pages/settings/CatalogsPanel").then((m) => ({
-    default: m.CatalogsPanel,
-  })),
+const PlatformTextPage = lazyPage(() => import("@/pages/platform-texts/PlatformTextPage").then((m) => ({ default: m.PlatformTextPage })));
+const CatalogRoutes = lazyPage(() =>
+  import("@/pages/api-catalogs/CatalogRoutes").then((m) => ({ default: m.CatalogRoutes })),
 );
 // The operation browser serves both sections; `scope` is what changes its
 // source, from the connections a caller reaches to the catalogs that exist.
-const ApisPage = lazy(() =>
+const ApisPage = lazyPage(() =>
   import("@/pages/apis/ApisPage").then((m) => ({ default: m.ApisPage })),
 );
-// The platform's own REST surface (#1742). Its own chunk carries ReDoc, which
-// is the heaviest dependency in the bundle, so nothing downloads it until an
-// administrator opens this page.
-const ApiReferencePage = lazy(() =>
-  import("@/pages/api-reference/ApiReferencePage").then((m) => ({
+// The operations of the portal itself, for people who write programs (#3460).
+const ApiReferencePage = lazyPage(() =>
+  import("@/pages/apis/reference/ApiReferencePage").then((m) => ({
     default: m.ApiReferencePage,
   })),
 );
-const ConnectionsPanel = lazy(() =>
-  import("@/pages/settings/ConnectionsPanel").then((m) => ({
-    default: m.ConnectionsPanel,
+const ConnectionRoutes = lazyPage(() =>
+  import("@/pages/connections/ConnectionRoutes").then((m) => ({
+    default: m.ConnectionRoutes,
   })),
 );
-const PersonasPanel = lazy(() =>
-  import("@/pages/settings/PersonasPanel").then((m) => ({
-    default: m.PersonasPanel,
+const PersonaRoutes = lazyPage(() => import("@/pages/personas/PersonaRoutes").then((m) => ({ default: m.PersonaRoutes })));
+const AdminPromptRoutes = lazyPage(() => import("@/pages/prompts/PromptRoutes").then((m) => ({ default: m.AdminPromptRoutes })));
+const AutomationRoutes = lazyPage(() =>
+  import("@/pages/automations/AutomationRoutes").then((m) => ({
+    default: m.AutomationRoutes,
   })),
 );
-const AdminPromptsPage = lazy(() =>
-  import("@/pages/prompts/AdminPromptsPage").then((m) => ({
-    default: m.AdminPromptsPage,
+const PlatformFeedbackPage = lazyPage(() =>
+  import("@/pages/platform-feedback/PlatformFeedbackPage").then((m) => ({
+    default: m.PlatformFeedbackPage,
   })),
 );
-const AdminScriptRoutes = lazy(() =>
-  import("@/pages/scripts/AdminScriptRoutes").then((m) => ({
-    default: m.AdminScriptRoutes,
-  })),
-);
-const AdminPlatformFeedbackRoutes = lazy(() =>
-  import("@/pages/platform-feedback/AdminPlatformFeedbackRoutes").then((m) => ({
-    default: m.AdminPlatformFeedbackRoutes,
-  })),
-);
-const OAuthClientsPage = lazy(() =>
+const OAuthClientsPage = lazyPage(() =>
   import("@/pages/oauth-clients/OAuthClientsPage").then((m) => ({
     default: m.OAuthClientsPage,
   })),
 );
-const AdminSecretRoutes = lazy(() =>
+const AdminSecretRoutes = lazyPage(() =>
   import("@/pages/secrets/AdminSecretRoutes").then((m) => ({
     default: m.AdminSecretRoutes,
   })),
 );
-const AdminWebhookRoutes = lazy(() =>
-  import("@/pages/webhooks/AdminWebhookRoutes").then((m) => ({
-    default: m.AdminWebhookRoutes,
+const WebhookRoutes = lazyPage(() =>
+  import("@/pages/webhooks/WebhookRoutes").then((m) => ({
+    default: m.WebhookRoutes,
   })),
 );
-const StoragePage = lazy(() =>
+const StoragePage = lazyPage(() =>
   import("@/pages/storage/StoragePage").then((m) => ({ default: m.StoragePage })),
 );
-const AdminTagsPage = lazy(() =>
-  import("@/pages/tags/AdminTagsPage").then((m) => ({ default: m.AdminTagsPage })),
+const TagsPage = lazyPage(() => import("@/pages/assets/admin/tags/TagsPage").then((m) => ({ default: m.TagsPage })));
+const KeysPage = lazyPage(() =>
+  import("@/pages/keys/KeysPage").then((m) => ({ default: m.KeysPage })),
 );
-const KeysPage = lazy(() =>
-  import("@/pages/settings/KeysPage").then((m) => ({ default: m.KeysPage })),
-);
-const AdminUserRoutes = lazy(() =>
-  import("@/pages/people/AdminUserRoutes").then((m) => ({
-    default: m.AdminUserRoutes,
+const UserRoutes = lazyPage(() =>
+  import("@/pages/users/UserRoutes").then((m) => ({
+    default: m.UserRoutes,
   })),
 );
-const ChangelogPage = lazy(() =>
-  import("@/pages/settings/ChangelogPage").then((m) => ({
-    default: m.ChangelogPage,
+const ChangeLogPage = lazyPage(() =>
+  import("@/pages/changelog/ChangeLogPage").then((m) => ({
+    default: m.ChangeLogPage,
   })),
 );
-const CatalogPage = lazy(() => import("@/pages/catalog/CatalogPage").then((m) => ({ default: m.CatalogPage })));
-const AdminSettingsPage = lazy(() =>
-  import("@/pages/settings/AdminSettingsPage").then((m) => ({
-    default: m.AdminSettingsPage,
-  })),
-);
+const CatalogPages = lazyPage(() => import("@/pages/catalog/CatalogPages").then((m) => ({ default: m.CatalogPages })));
+const SettingsPage = lazyPage(() => import("@/pages/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 export interface AdminPagesProps {
   route: string;
   /** The full in-app path, used to remount a tabbed page on navigation. */
   currentPath: string;
-  /** Tab named in the path's hash, for the pages that have tabs. */
-  initialTab?: string;
   /** Asset id when the path addresses one, else undefined. */
   adminAssetId?: string;
   onNavigate: (path: string, opts?: { replace?: boolean }) => void;
-  /** The shell's way back from a detail page: the entry the reader came from,
-   * or the named section when this page was opened cold. */
-  onBack: (fallback: string) => void;
 }
 
 /**
@@ -173,67 +130,27 @@ export interface AdminPagesProps {
  */
 const EXACT_PAGES: ReadonlyMap<string, (p: PageContext) => ReactNode> = new Map(
   [
-    // The dashboard hosts the merged MCP / API Gateway / Events activity views
-    // (it was a separate Audit Log page), and answers at both names.
-    ["/admin", auditPage],
-    ["/admin/audit", auditPage],
+    // The Dashboard answers at both names; its other tabs are under the second.
+    ["/admin", dashboard],
     [
       "/admin/assets",
-      (p: PageContext) => <AdminAssetsPage onNavigate={p.navigate} />,
-    ],
-    [
-      "/admin/tools",
-      (p: PageContext) => (
-        <ToolsPage key={p.currentPath} initialTab={p.initialTab} />
-      ),
+      (p: PageContext) => <AdminAssetsPage currentPath={p.currentPath} onNavigate={p.navigate} />,
     ],
     [
       "/admin/domains",
-      (p: PageContext) => <AdminDomainsPage onNavigate={p.navigate} />,
+      (p: PageContext) => <AllDomainsPage currentPath={p.currentPath} onNavigate={p.navigate} />,
     ],
-    [
-      "/admin/description",
-      () => (
-        <ConfigEditorPage
-          configKey="server.description"
-          label="Description"
-          description="Platform identity visible to MCP clients"
-        />
-      ),
-    ],
-    [
-      "/admin/agent-instructions",
-      () => (
-        <ConfigEditorPage
-          configKey="server.agent_instructions"
-          label="Agent Instructions"
-          description="Guidance for AI agents using this platform"
-          showPlatformBaseline
-          sizeBounded
-        />
-      ),
-    ],
-    ["/admin/api-catalogs", () => <CatalogsPanel />],
-    ["/admin/apis", () => <ApisPage scope="admin" />],
-    [
-      "/admin/catalog",
-      (p: PageContext) => (
-        <CatalogPage key={p.currentPath} initialTab={p.initialTab} />
-      ),
-    ],
-    ["/admin/connections", (p: PageContext) => <ConnectionsPanel onNavigate={p.navigate} />],
-    ["/admin/personas", () => <PersonasPanel />],
-    [
-      "/admin/prompts",
-      (p: PageContext) => <AdminPromptsPage onNavigate={p.navigate} />,
-    ],
-    ["/admin/keys", () => <KeysPage />],
-    ["/admin/changelog", () => <ChangelogPage />],
+    ["/admin/description", (p: PageContext) => <PlatformTextPage name="description" onNavigate={p.navigate} />],
+    ["/admin/agent-instructions", (p: PageContext) => <PlatformTextPage name="instructions" onNavigate={p.navigate} />],
+    ["/admin/apis", (p: PageContext) => <ApisPage scope="admin" currentPath={p.currentPath} onNavigate={p.navigate} />],
+    ["/admin/keys", (p: PageContext) => <KeysPage currentPath={p.currentPath} onNavigate={p.navigate} />],
+    ["/admin/oauth-clients", (p: PageContext) => <OAuthClientsPage currentPath={p.currentPath} onNavigate={p.navigate} />],
+    ["/admin/changelog", (p: PageContext) => <ChangeLogPage currentPath={p.currentPath} onNavigate={p.navigate} />],
     [
       "/admin/storage",
       (p: PageContext) => <StoragePage onNavigate={p.navigate} />,
     ],
-    ["/admin/tags", () => <AdminTagsPage />],
+    ["/admin/tags", (p: PageContext) => <TagsPage currentPath={p.currentPath} onNavigate={p.navigate} />],
   ],
 );
 
@@ -263,29 +180,30 @@ function adminResourceRoute(route: string): {
 /** What an entry in EXACT_PAGES may read. */
 interface PageContext {
   currentPath: string;
-  initialTab?: string;
   navigate: (path: string, opts?: { replace?: boolean }) => void;
 }
 
-function auditPage(p: PageContext) {
-  return (
-    <AuditLogPage
-      key={p.currentPath}
-      initialTab={p.initialTab}
-      onNavigate={p.navigate}
-    />
-  );
+function dashboard(p: PageContext) {
+  return <DashboardPage currentPath={p.currentPath} onNavigate={p.navigate} />;
 }
+
+/** Sections that each read their own part of the address. */
+const SECTIONS: [at: string, page: (route: string, p: PageContext) => ReactNode][] = [
+  ["/admin/audit", (_route, p) => dashboard(p)],
+  ["/admin/catalog", (route, p) => <CatalogPages route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/tools", (route, p) => <ToolRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/users", (route, p) => <UserRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/prompts", (route, p) => <AdminPromptRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/personas", (route, p) => <PersonaRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+];
 
 export function AdminPages({
   route,
   currentPath,
-  initialTab,
   adminAssetId,
   onNavigate: navigate,
-  onBack,
 }: AdminPagesProps) {
-  const ctx: PageContext = { currentPath, initialTab, navigate };
+  const ctx: PageContext = { currentPath, navigate };
   // One resource, or the library it was opened from, in the section that
   // carries authority over every uploader's.
   const resource = adminResourceRoute(route);
@@ -293,46 +211,24 @@ export function AdminPages({
     <>
       {EXACT_PAGES.get(route)?.(ctx)}
       {resource.browsing && (
-        <ResourcesPage admin location={currentPath} onNavigate={navigate} />
+        <FilesPage base="/admin/resources" currentPath={currentPath} onNavigate={navigate} />
       )}
       {adminAssetId && (
-        <AdminAssetViewerPage assetId={adminAssetId} onNavigate={navigate} />
+        <AssetPage key={adminAssetId} admin id={adminAssetId} currentPath={currentPath} onNavigate={navigate} />
       )}
       {resource.viewing && (
-        <ResourceViewerPage
-          resourceId={resource.viewing}
-          onBack={() => onBack("/admin/resources")}
-          onOpenFolder={(tab, path) =>
-            navigate(folderAddress("/admin/resources", tab, path))
-          }
-          onNavigate={navigate}
-          scriptPath={(id) => `/admin/automations/${encodeURIComponent(id)}`}
-          sessionPath={(id) => `/admin/sessions/${encodeURIComponent(id)}`}
-        />
+        <FilePage key={resource.viewing} base="/admin/resources" id={resource.viewing} currentPath={currentPath} onNavigate={navigate} />
       )}
-      <SubtreeSections route={route} navigate={navigate} onBack={onBack} />
-      {isInSection(route, "/admin/users") && (
-        <AdminUserRoutes route={route} onNavigate={navigate} onBack={onBack} />
+      <SubtreeSections route={route} currentPath={currentPath} navigate={navigate} />
+      {SECTIONS.find(([at]) => isInSection(route, at))?.[1](route, ctx)}
+      {isInSection(route, "/admin/connections") && (
+        <ConnectionRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
-    </>
-  );
-}
-
-// CredentialSections are the sections that hold what signs something in.
-function CredentialSections({
-  route,
-  navigate,
-  onBack,
-}: {
-  route: string;
-  navigate: AdminPagesProps["onNavigate"];
-  onBack: AdminPagesProps["onBack"];
-}) {
-  return (
-    <>
-      {route === "/admin/oauth-clients" && <OAuthClientsPage />}
-      {isInSection(route, "/admin/secrets") && (
-        <AdminSecretRoutes route={route} onNavigate={navigate} onBack={onBack} />
+      {isInSection(route, "/admin/api-catalogs") && (
+        <CatalogRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
+      )}
+      {isInSection(route, "/admin/automations") && (
+        <AutomationRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
     </>
   );
@@ -342,44 +238,36 @@ function CredentialSections({
 // Each is guarded here so mounting one does not fetch the others (#1351).
 function SubtreeSections({
   route,
+  currentPath,
   navigate,
-  onBack,
 }: {
   route: string;
+  currentPath: string;
   navigate: AdminPagesProps["onNavigate"];
-  onBack: AdminPagesProps["onBack"];
 }) {
   return (
     <>
-      {/* ReDoc 3 routes by path: each tag and operation it renders is an
-          address under the page (#2769), so the page owns its subtree and
-          stays mounted while the reader moves through it. */}
-      {isInSection(route, "/admin/api-reference") && <ApiReferencePage />}
+      {isInSection(route, "/admin/api-reference") && <ApiReferencePage currentPath={currentPath} onNavigate={navigate} />}
       {isInSection(route, "/admin/collections") && (
-        <AdminCollectionRoutes route={route} onNavigate={navigate} />
+        <AdminCollectionRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/sessions") && (
-        <SessionRoutes route={route} onNavigate={navigate} />
+        <SessionRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/calls") && (
-        <CallRoutes route={route} onNavigate={navigate} />
-      )}
-      {isInSection(route, "/admin/automations") && (
-        <AdminScriptRoutes route={route} onNavigate={navigate} />
+        <CallRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/platform-feedback") && (
-        <AdminPlatformFeedbackRoutes route={route} onNavigate={navigate} onBack={onBack} />
+        <PlatformFeedbackPage route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
-      <CredentialSections route={route} navigate={navigate} onBack={onBack} />
+      {isInSection(route, "/admin/secrets") && (
+        <AdminSecretRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
+      )}
       {isInSection(route, "/admin/settings") && (
-        <AdminSettingsPage route={route} onNavigate={navigate} />
+        <SettingsPage route={route} onNavigate={navigate} />
       )}
       {isInSection(route, "/admin/webhooks") && (
-        <AdminWebhookRoutes
-          route={route}
-          onNavigate={navigate}
-          onBack={onBack}
-        />
+        <WebhookRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
       )}
     </>
   );

@@ -1,25 +1,19 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
 import { authenticate } from "../screenshots/helpers/auth";
 
-// Asset status (#2502), the Verified badge (#2503) and links between assets
-// (#2432), against the MSW mock library.
-//
-// Links: an author links another asset with mcp:asset:<id>. In a Markdown
-// asset it is a plain link with the author's text; in an HTML asset the frame
-// (sandbox unchanged) posts the click to the portal, which follows it only to
-// an id the asset's content links. A target the reader cannot open shows the
-// request-access page. The mock library's own assets are rewritten in place:
-// the content is PUT through the mock API from the page, and the asset page is
-// reached by a client-side navigation so the in-memory mock keeps the body.
+// How an asset stands (#2502, #2503) and links between assets (#2432), against
+// the mock portal. A link in a page inside its frame is posted to the portal,
+// which follows it only to an asset that the content really links to. The
+// content is put through the mock API, and the page is reached without loading
+// it again, so that the mock keeps what was put.
 
-/** An asset the mock reader cannot open (mocks/handlers/assetMarks.ts). */
+/** An asset that the signed-in person cannot open. */
 const LOCKED = "ast-locked";
+const MORE = "More for this asset";
 
 async function putContent(page: Page, id: string, content: string) {
-  const status = await page.evaluate(
-    async ([url, body]) => (await fetch(url!, { method: "PUT", body })).status,
-    [`/api/v1/portal/assets/${id}/content`, content] as const,
-  );
+  const status = await page.evaluate(async ([url, body]) => (await fetch(url!, { method: "PUT", body })).status, [`/api/v1/portal/assets/${id}/content`, content] as const);
   expect(status).toBe(200);
 }
 
@@ -30,117 +24,88 @@ async function goTo(page: Page, path: string) {
   }, path);
 }
 
-test.describe("status and Verified", () => {
-  test("a Deprecated asset shows its note to the reader, with the Status menu for its owner", async ({ page }) => {
-    await authenticate(page);
-    await goTo(page, "/portal/assets/ast-004");
-    const banner = page.getByTestId("asset-deprecated-banner");
-    await expect(banner).toBeVisible();
-    await expect(banner).toContainText("Replaced by the KPI scorecard dashboard");
-    await expect(page.getByTestId("asset-status-badge").first()).toHaveText("Deprecated");
-    await expect(page.getByTestId("asset-status-menu")).toBeVisible();
-  });
-
-  test("an owner sets a status, and the badge follows", async ({ page }) => {
-    await authenticate(page);
-    await goTo(page, "/portal/assets/ast-003");
-    await expect(page.getByTestId("asset-status-menu")).toBeVisible();
-    await expect(page.getByTestId("asset-status-badge")).toHaveCount(0);
-    await page.getByTestId("asset-status-menu").click();
-    await expect(page.getByText("Status changes no access.")).toBeVisible();
-    await page.getByRole("menuitem", { name: /Draft/ }).click();
-    await expect(page.getByTestId("asset-status-badge").first()).toHaveText("Draft");
-  });
-
-  test("a verified asset with a newer version is marked, and an administrator sees the Verified menu", async ({ page }) => {
-    await authenticate(page);
-    await goTo(page, "/portal/assets/ast-deck");
-    await expect(page.getByTestId("asset-verified-badge").first()).toBeVisible();
-    await expect(page.getByTestId("asset-changed-since-verified")).toBeVisible();
-    await expect(page.getByTestId("asset-changed-since-verified-note")).toContainText("Verified version 1");
-    await expect(page.getByTestId("asset-verified-menu")).toBeVisible();
-  });
-
-  // The mock session is an administrator, who may change any asset's status,
-  // so a viewer's missing Status menu is held by the component tests
-  // (src/components/assetmarks/assetmarks.test.tsx) and, through the real API,
-  // by test/acceptance/issue_2502_test.go (a viewer's change answers 403).
-  test("an administrator verifies an unverified asset", async ({ page }) => {
-    await authenticate(page);
-    await goTo(page, "/portal/assets/ast-002");
-    await page.getByTestId("asset-verify").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "Note (optional)" }).fill("Checked against the pipeline export.");
-    await dialog.getByRole("button", { name: "Verify" }).click();
-    await expect(page.getByTestId("asset-verified-badge").first()).toBeVisible();
-  });
-
-  test("the Assets list filters by status", async ({ page }) => {
-    await authenticate(page);
-    await goTo(page, "/portal/assets");
-    await page.getByRole("combobox", { name: "Filter by status" }).click();
-    await page.getByRole("option", { name: "Deprecated" }).click();
-    await expect(page.getByText("KPI Scorecard Component").first()).toBeVisible();
-    const badges = page.getByTestId("asset-status-badge");
-    await expect(badges.first()).toHaveText("Deprecated");
-    expect(new Set(await badges.allTextContents())).toEqual(new Set(["Deprecated"]));
-  });
+test("an outdated asset says so, and why, before anything else", async ({ page }) => {
+  await authenticate(page);
+  await page.goto("/portal/assets/ast-004");
+  await expect(page.getByText("This asset is outdated.")).toBeVisible();
+  await expect(page.getByText(/Replaced by the KPI scorecard dashboard/).first()).toBeVisible();
 });
 
-test.describe("links between assets", () => {
-  test("a Markdown link opens the linked asset, and one the reader cannot open shows the request-access page", async ({ page }) => {
-    await authenticate(page);
-    await putContent(page, "ast-003", `# Guide\n\nSee [the regional review](mcp:asset:ast-deck).\n\nAnd [the locked one](mcp:asset:${LOCKED}).\n`);
-    await goTo(page, "/portal/assets/ast-003");
-    const link = page.getByRole("link", { name: "the regional review" });
-    await expect(link).toHaveAttribute("href", "/portal/assets/ast-deck");
-    // Nothing about the target is shown before the click.
-    await expect(page.getByText("Q3 Regional Review")).toHaveCount(0);
-    await link.click();
-    await expect(page).toHaveURL(/\/portal\/assets\/ast-deck$/);
-    await expect(page.getByText("Q3 Regional Review").first()).toBeVisible();
+test("a status is set from the menu and can be undone", async ({ page }) => {
+  await authenticate(page);
+  await page.goto("/portal/assets/ast-003?tab=details");
+  await page.getByRole("button", { name: MORE }).click();
+  await page.getByRole("menuitem", { name: "Set status…" }).click();
+  const sheet = page.getByRole("dialog", { name: "Set the status" });
+  await sheet.getByRole("radio", { name: /^Draft/ }).click();
+  await sheet.getByRole("button", { name: "Set status" }).click();
+  await expect(sheet).toHaveCount(0);
+  const parts = page.getByRole("tabpanel", { name: "Details" });
+  await expect(parts.getByText("Draft", { exact: true }).first()).toBeVisible();
+  await page.locator("[data-slot=toast]").getByRole("button", { name: "Undo" }).click();
+  await expect(parts.getByText("No status").first()).toBeVisible();
+});
 
-    await goTo(page, "/portal/assets/ast-003");
-    await page.getByRole("link", { name: "the locked one" }).click();
-    await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
-    await expect(page.getByText("It belongs to sam@example.com.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ask for access" })).toBeVisible();
-  });
+test("an asset is verified, with what was checked", async ({ page }) => {
+  await authenticate(page);
+  await page.goto("/portal/assets/ast-002?tab=details");
+  await page.getByRole("button", { name: MORE }).click();
+  await page.getByRole("menuitem", { name: "Verify…" }).click();
+  const sheet = page.getByRole("dialog", { name: "Verify this asset" });
+  await sheet.getByRole("textbox", { name: "Checks you made" }).fill("Compared with the export of the pipeline.");
+  await sheet.getByRole("button", { name: "Verify" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByText("Compared with the export of the pipeline.").first()).toBeVisible();
+});
 
-  test("a link in an HTML asset's frame opens the linked asset; an id the content does not link is ignored", async ({ page }) => {
-    await authenticate(page);
-    await putContent(
-      page,
-      "ast-001",
-      `<!DOCTYPE html><html><head><title>Links</title></head><body>
+test("an asset that changed after it was verified says which version was", async ({ page }) => {
+  await authenticate(page);
+  await page.goto("/portal/assets/ast-deck");
+  await expect(page.getByText("This asset changed after it was verified.")).toBeVisible();
+  await expect(page.getByText(/verified version 1\./)).toBeVisible();
+});
+
+test("a link in a document opens the other asset, and a closed one offers to ask for it", async ({ page }) => {
+  await authenticate(page);
+  await putContent(page, "ast-003", `# Guide\n\nSee [the regional review](mcp:asset:ast-deck).\n\nAnd [the locked one](mcp:asset:${LOCKED}).\n`);
+  await goTo(page, "/portal/assets/ast-003");
+  const link = page.getByRole("link", { name: "the regional review" });
+  await expect(link).toHaveAttribute("href", "/portal/assets/ast-deck");
+  // Nothing about the other one is told before the click.
+  await expect(page.getByText("Q3 Regional Review")).toHaveCount(0);
+  await link.click();
+  await expect(page).toHaveURL(/\/portal\/assets\/ast-deck$/);
+  await expect(page.getByRole("heading", { name: "Q3 Regional Review", level: 1 })).toBeVisible();
+
+  await goTo(page, "/portal/assets/ast-003");
+  await page.getByRole("link", { name: "the locked one" }).click();
+  await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
+  await expect(page.getByRole("button", { name: "Ask for access" })).toBeVisible();
+});
+
+test("a page in its frame opens what it links to, and nothing it does not", async ({ page }) => {
+  await authenticate(page);
+  await putContent(page, "ast-001", `<!DOCTYPE html><html><head><title>Links</title></head><body>
 <p><a id="regional" href="mcp:asset:ast-deck">Regional detail</a></p>
 <p><a id="locked" href="mcp:asset:${LOCKED}">Locked detail</a></p>
 <script>parent.postMessage({ type: "mcp-asset-link", id: "ast-002" }, "*");</script>
-</body></html>`,
-    );
-    await goTo(page, "/portal/assets/ast-001");
-    const frame = page.frameLocator('iframe[title="HTML Preview"]');
-    await expect(frame.locator("#regional")).toBeVisible();
-    // The forged message names an id the content does not link: the page stays.
-    await expect(page).toHaveURL(/\/portal\/assets\/ast-001$/);
+</body></html>`);
+  await goTo(page, "/portal/assets/ast-001");
+  const frame = page.frameLocator('iframe[title="HTML Preview"]');
+  await expect(frame.locator("#regional")).toBeVisible();
+  // The script names an asset that the page does not link to.
+  await expect(page).toHaveURL(/\/portal\/assets\/ast-001$/);
+  await frame.locator("#regional").click();
+  await expect(page).toHaveURL(/\/portal\/assets\/ast-deck$/);
 
-    await frame.locator("#regional").click();
-    await expect(page).toHaveURL(/\/portal\/assets\/ast-deck$/);
-    await expect(page.getByText("Q3 Regional Review").first()).toBeVisible();
+  await goTo(page, "/portal/assets/ast-001");
+  await frame.locator("#locked").click();
+  await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
+});
 
-    await goTo(page, "/portal/assets/ast-001");
-    await frame.locator("#locked").click();
-    await expect(page).toHaveURL(new RegExp(`/portal/assets/${LOCKED}$`));
-    await expect(page.getByText("It belongs to sam@example.com.")).toBeVisible();
-  });
-
-  test("the linked asset lists the asset linking to it under Linked from", async ({ page }) => {
-    await authenticate(page);
-    await putContent(page, "ast-003", `See [the regional review](mcp:asset:ast-deck).`);
-    await goTo(page, "/portal/assets/ast-deck");
-    await page.getByRole("button", { name: "Show details" }).click();
-    const linkedFrom = page.getByTestId("asset-linked-from");
-    await expect(linkedFrom).toBeVisible();
-    await expect(linkedFrom).toContainText("Weekly Inventory Report");
-  });
+test("what links to an asset is listed with it", async ({ page }) => {
+  await authenticate(page);
+  await putContent(page, "ast-003", "See [the regional review](mcp:asset:ast-deck).");
+  await goTo(page, "/portal/assets/ast-deck?tab=links");
+  await expect(page.getByRole("tabpanel", { name: "Links" }).getByRole("link", { name: "Weekly Inventory Report" }).first()).toBeVisible();
 });

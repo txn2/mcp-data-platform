@@ -29,6 +29,17 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: /working/i })).toBeDisabled();
   });
 
+  it("can be left while it is still worked out what the action does, and has the cursor", () => {
+    const { onConfirm, onOpenChange } = renderDialog({ checking: true });
+
+    expect(screen.getByRole("button", { name: /cancel/i })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /checking/i })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("button", { name: /checking/i }).closest("form")!);
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("runs the action and re-enables the dialog once it settles", async () => {
     const { onConfirm } = renderDialog();
 

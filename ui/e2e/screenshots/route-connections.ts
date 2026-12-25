@@ -1,193 +1,48 @@
-import { type ScreenshotRoute } from "./route-types";
-import { appears } from "./helpers/appears";
+import type { Page } from "@playwright/test";
 
-// Every connection capture: the list, the editor, the two credential blocks
-// whose fields only one auth mode has, the connection carrying both OAuth
-// config vocabularies, the two states of a graphql connection's Schema card,
-// and the create form. They live beside the manifest for the same reason the
-// persona and script routes do -- one page's states kept together, and the
-// manifest kept under its line budget.
+import { from, fromMenu, pressing } from "./helpers/opens";
+import { type ScreenshotRoute } from "./route-types";
+
+// Connections (#3461 to #3478): the list, a connection with each of its parts,
+// the editor of each kind with the ways to sign in, and the windows over them.
+
+const LIST = "/portal/admin/connections";
+
+type Before = (page: Page) => Promise<void>;
+const at = (slug: string, path: string, ...steps: Before[]): ScreenshotRoute => ({
+  slug, path: LIST + path, category: "admin",
+  ...(steps.length > 0 && { beforeCapture: async (page) => { for (const step of steps) await step(page); } }),
+});
+
 export const adminConnectionRoutes: ScreenshotRoute[] = [
-  {
-    slug: "admin-connections",
-    path: "/portal/admin/connections",
-    category: "admin",
-  },
-  {
-    // Connection editor (edit form). Select a connection, then open Edit.
-    slug: "admin-connection-edit",
-    path: "/portal/admin/connections",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const row = page.locator("text=acme-warehouse").first();
-      if (await appears(row)) {
-        await row.click();
-        await page.waitForTimeout(400);
-      }
-      const edit = page.locator("button:has-text('Edit')").first();
-      if (await appears(edit)) {
-        await edit.click();
-        await page.waitForTimeout(600);
-      }
-    },
-  },
-  {
-    // The OAuth 2.1 credential block (#1681), captured on an api connection
-    // stored in the canonical shape: auth_mode "oauth" with the grant in its
-    // own field. The editor read only the earlier oauth2_* spelling, so this
-    // connection opened with no auth configuration at all.
-    slug: "admin-connection-oauth",
-    path: "/portal/admin/connections?kind=api&name=acme-billing-api",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const edit = page.locator("button:has-text('Edit')").first();
-      if (await appears(edit)) {
-        await edit.click();
-        await page.waitForTimeout(600);
-      }
-      // The block is taller than the frame, so the capture is anchored where
-      // it reads as one form: the grant picker down to the endpoint auth style.
-      const style = page.locator("text=Endpoint auth style").first();
-      if (await appears(style)) {
-        await style.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // The token lifetime field (#2236) under the OAuth block of an api
-    // connection whose token endpoint states no expiry.
-    slug: "admin-connection-token-lifetime",
-    path: "/portal/admin/connections?kind=api&name=acme-billing-api",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const edit = page.locator("button:has-text('Edit')").first();
-      if (await appears(edit)) {
-        await edit.click();
-        await page.waitForTimeout(600);
-      }
-      const lifetime = page.locator("text=Token lifetime").first();
-      if (await appears(lifetime)) {
-        await lifetime.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // A connection carrying both OAuth config vocabularies (#1682). The values
-    // nothing reads are struck through and badged rather than listed beside the
-    // live ones as equals, which is the state an operator has to be able to see.
-    slug: "admin-connection-oauth-shadowed",
-    path: "/portal/admin/connections?kind=api&name=acme-analytics-api",
-    category: "admin",
-    beforeCapture: async (page) => {
-      // Anchored on the configuration table, where the struck-through values
-      // are: the status card's warning sits just above it.
-      const shadowed = page
-        .locator("text=OAuth Client ID (legacy key)")
-        .first();
-      if (await appears(shadowed)) {
-        await shadowed.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // The signed_jwt credential block (#1648), captured on the connection whose
-    // upstream needs it: the algorithm picker and the claims the upstream
-    // registered, which no other auth mode has.
-    slug: "admin-connection-signed-jwt",
-    // The panel reads its selection from the query string, which selects the
-    // connection without depending on where its row lands in the sidebar.
-    path: "/portal/admin/connections?kind=api&name=acme-erp-api",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const edit = page.locator("button:has-text('Edit')").first();
-      if (await appears(edit)) {
-        await edit.click();
-        await page.waitForTimeout(600);
-      }
-      // The credential block is taller than the frame, so the capture is
-      // anchored where it reads as one form: the algorithm picker and the key
-      // material at the top, down to the two timings.
-      const issuer = page.locator("text=Issuer (iss)").first();
-      if (await appears(issuer)) {
-        await issuer.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // The OAuth block on the jwt_bearer grant (#1734): the grant picker, the
-    // token endpoint and optional client credential, and the signed-assertion
-    // fields the grant adds.
-    slug: "admin-connection-jwt-bearer",
-    path: "/portal/admin/connections?kind=api&name=acme-ledger-api",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const edit = page.locator("button:has-text('Edit')").first();
-      if (await appears(edit)) {
-        await edit.click();
-        await page.waitForTimeout(600);
-      }
-      // The grant picker is already in the first frame, so it is placed at
-      // the top rather than merely brought into view: what the capture is
-      // for is the signed-assertion block beneath it.
-      const grant = page.locator("text=Grant type").first();
-      if (await appears(grant)) {
-        await grant.evaluate((el) => el.scrollIntoView({ block: "start" }));
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // The Schema card on a graphql connection that holds a schema whose last
-    // re-read the endpoint refused (#1689). The card renders the held schema
-    // -- operation count, source, read time, hash -- with the refusal beside
-    // it; it used to render this state as "the platform holds no schema", and
-    // an operator reading that re-uploads a schema the platform already has.
-    slug: "admin-connection-graphql-schema",
-    path: "/portal/admin/connections?kind=graphql&name=acme-orders-graphql",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const card = page.locator("text=operations").first();
-      if (await appears(card)) {
-        await card.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // The other Schema card state: the platform holds no schema at all, which
-    // is the only state that says so.
-    slug: "admin-connection-graphql-no-schema",
-    path: "/portal/admin/connections?kind=graphql&name=acme-partners-graphql",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const card = page.locator("text=holds no schema").first();
-      if (await appears(card)) {
-        await card.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-      }
-    },
-  },
-  {
-    // Connection create form (new gateway/Trino/S3 connection).
-    slug: "admin-connection-create",
-    path: "/portal/admin/connections",
-    category: "admin",
-    beforeCapture: async (page) => {
-      const add = page.locator("button:has-text('Add Connection')").first();
-      if (await appears(add)) {
-        await add.click();
-        await page.waitForTimeout(600);
-      }
-    },
-  },
-  {
-    // A connection whose secret has no value yet (#3199).
-    slug: "admin-connection-waiting",
-    path: "/portal/admin/connections?kind=api&name=acme-shipping",
-    category: "admin",
-  },
+  at("admin-connections", ""),
+  at("admin-connections-attention", "?f.attention=yes"),
+  at("admin-connection", "/api/shop"),
+  at("admin-connection-waiting", "/api/acme-shipping"),
+  at("admin-connection-sign-in", "/api/shop/sign-in"),
+  at("admin-connection-operations", "/api/shop/operations"),
+  at("admin-connection-mcp-tools", "/mcp/calendar/tools"),
+  at("admin-connection-settings", "/api/shop/settings"),
+  at("admin-connection-oauth-shadowed", "/api/acme-analytics-api/settings"),
+  at("admin-connection-delete", "/s3/reports", fromMenu(/^More for/, /^Delete/)),
+  // Handlers, and trying a call on them.
+  at("admin-connection-handlers", "/api/shop/handlers"),
+  at("admin-connection-handler-new", "/api/shop/handlers", fromMenu("Add handler…", /^policy/i)),
+  at("admin-connection-handler-approve", "/api/shop/handlers", pressing("Approve version 4…")),
+  at("admin-connection-test", "/api/shop/test"),
+  // GraphQL: a schema that is held while the API does not give it, and none.
+  at("admin-connection-graphql-schema", "/graphql/supplier-4/schema"),
+  at("admin-connection-graphql-no-schema", "/graphql/suppliers/schema"),
+  at("admin-connection-graphql-upload", "/graphql/suppliers/schema", pressing("Upload a schema…")),
+  // The rules that add data to the answers of an MCP server.
+  at("admin-connection-enrichment", "/mcp/calendar/enrichment"),
+  at("admin-connection-rule-new", "/mcp/calendar/enrichment", pressing("Add a rule")),
+  // The editor: what to connect, and each kind.
+  at("admin-connection-create", "/new"),
+  ...["trino", "s3", "api", "graphql", "mcp", "appdb"].map((kind) => at(`admin-connection-new-${kind}`, `/new?kind=${kind}`)),
+  at("admin-connection-edit", "/trino/warehouse/edit"),
+  at("admin-connection-oauth", "/api/acme-billing-api/edit", from("Signs in with")),
+  at("admin-connection-token-lifetime", "/api/acme-billing-api/edit", pressing("More settings"), from("Rights to ask for")),
+  at("admin-connection-signed-jwt", "/api/acme-erp-api/edit", from("Signs in with")),
+  at("admin-connection-jwt-bearer", "/api/acme-ledger-api/edit", from("Signs in with")),
 ];

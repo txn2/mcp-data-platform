@@ -22,7 +22,8 @@ function useRoom(): boolean {
 /**
  * usePanel is what stands beside the bar. A section with something to list
  * keeps its panel as a column until it is hidden, and it stays hidden then. A
- * page that wants the width (one asset, one prompt) goes without it.
+ * page that wants the width (one asset, one prompt, Settings) goes without it,
+ * which changes nothing for the other pages.
  */
 export function usePanel(route: string, section: string | undefined) {
   const room = useRoom();
@@ -48,5 +49,5 @@ export function usePanel(route: string, section: string | undefined) {
     else setOver("here");
   };
   const hide = () => setKept(false);
-  return { docked, over, from, hidden: exists && !docked && !wantsWidth, close, toggle, step, show, hide };
+  return { docked, over, from, hidden: exists && !docked && !wantsWidth, without: exists && wantsWidth, close, toggle, step, show, hide };
 }

@@ -3,9 +3,9 @@ import { useEffect } from "react";
 /**
  * useEscapeToClose closes a hand-rolled overlay on Escape, so someone who
  * opened one is never held in it with only a pointer. It is the single
- * implementation for every overlay outside Radix -- both `ModalShell` shapes
- * and `DrawerShell` -- because each of the three guards below is a bug when one
- * of them forgets it, and a private copy per overlay is how that happens.
+ * implementation for every overlay outside Radix, because each of the three
+ * guards below is a bug when one of them forgets it, and a private copy per
+ * overlay is how that happens.
  *
  * It listens in the bubble phase and defers to `defaultPrevented`, which is
  * what makes it safe under a Radix layer: `DismissableLayer` handles Escape on

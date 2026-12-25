@@ -1,10 +1,11 @@
+import { useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Marked } from "@/components/patterns/Marked";
 import { cn } from "@/lib/utils";
 import { WaitingCount } from "./NavMark";
 import type { NavBadge } from "./useNavBadges";
 
-export const ROW = "flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-12";
+export const ROW = "flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md scroll-my-4 px-1.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-12";
 
 /** One line of a panel: where it goes, and what is there. */
 export function PanelRow({ icon: Icon, label, detail, find = "", badge, here, strong, onClick }: {
@@ -18,8 +19,13 @@ export function PanelRow({ icon: Icon, label, detail, find = "", badge, here, st
   strong?: boolean;
   onClick: () => void;
 }) {
+  const row = useRef<HTMLButtonElement>(null);
+  // The panel is longer than most screens: it shows where the person is.
+  useEffect(() => {
+    if (here) row.current?.scrollIntoView?.({ block: "nearest" });
+  }, [here]);
   return (
-    <button type="button" className={cn(ROW, here && "bg-selected font-medium text-link")} aria-current={here ? "page" : undefined} onClick={onClick}>
+    <button ref={row} type="button" className={cn(ROW, here && "bg-selected font-medium text-link")} aria-current={here ? "page" : undefined} onClick={onClick}>
       {Icon && <Icon aria-hidden className={cn("size-4 shrink-0", !here && "text-muted-foreground")} />}
       <span className="min-w-0 flex-1">
         <span className={cn("line-clamp-2 wrap-anywhere", strong && "font-medium")}><Marked text={label} find={find} /></span>

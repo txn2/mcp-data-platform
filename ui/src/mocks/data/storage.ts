@@ -1,130 +1,111 @@
-import type { StorageHistory, StorageReport, StorageSettings, StoreView } from "@/api/admin/types";
+import type { StorageFile, StorageHistory, StorageReport, StorageTable, StoreView } from "@/api/admin/types";
 
-// Storage capacity for the demo portal and the page tests (#2148): a database
-// against its limit, a SeaweedFS cluster read from its master, a cloud bucket
-// against a budget and filling within a month, and two webhook spools, one on
-// a nearly full volume.
+// Where the demo platform stores data (#2148, #3448): a database that is
+// getting full, the disks of a SeaweedFS cluster, buckets with and without a
+// budget, and the webhook buffers of three servers, one of them silent.
 
 const GIB = 1024 ** 3;
-const DAY = 24 * 3600_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
-function daysFromNow(n: number): string {
-  return new Date(Date.now() + n * DAY).toISOString();
-}
+const inDays = (n: number): string => new Date(Date.now() + n * DAY).toISOString();
 
-function store(
-  s: Omit<StoreView, "free_bytes" | "percent_used" | "history_hours" | "rate_7d_min_history_hours" | "rate_30d_min_history_hours"> &
-    Partial<StoreView>,
-): StoreView {
-  const total = s.total_bytes;
+type Seed = [store: string, kind: StoreView["kind"], name: string, used: number, total: number | null, rate7: number | null, rate30: number | null, more?: Partial<StoreView>];
+
+function storeOf([store, kind, name, used, total, rate7, rate30, more]: Seed): StoreView {
+  const full = (rate: number | null) => (total !== null && rate !== null && rate > 0 ? inDays((total - used) / rate) : null);
   return {
-    free_bytes: total == null ? null : Math.max(0, total - s.used_bytes),
-    percent_used: total == null ? null : (100 * s.used_bytes) / total,
-    history_hours: 180 * 24,
-    rate_7d_min_history_hours: 24,
-    rate_30d_min_history_hours: 168,
-    ...s,
+    store, kind, name,
+    used_bytes: used * GIB,
+    total_bytes: total === null ? null : total * GIB,
+    free_bytes: total === null ? null : (total - used) * GIB,
+    percent_used: total === null ? null : (100 * used) / total,
+    rate_7d_bytes_per_day: rate7 === null ? null : rate7 * GIB,
+    rate_30d_bytes_per_day: rate30 === null ? null : rate30 * GIB,
+    history_hours: 180 * 24, rate_7d_min_history_hours: 48, rate_30d_min_history_hours: 15 * 24,
+    days_left: null, exhaustion_at: null,
+    full_at_7d: full(rate7), full_at_30d: full(rate30),
+    ...more,
   };
 }
 
-export const mockStorageSettings: StorageSettings = {
-  recipients: { people: [], personas: ["admin"], channels: ["ops-alerts"] },
-  database_limit_bytes: 100 * GIB,
-  budgets: { "acme-portal-assets": 500 * GIB },
-  seaweedfs: { master_url: "http://seaweedfs-master:9333", volume_urls: [] },
-  history_days: 180,
-  used_percent: { warning: 75, critical: 90 },
-  days_left: { warning: 30, critical: 7 },
-  updated_by: "sarah.chen@example.com",
-  updated_at: "2026-10-12T10:00:00Z",
-};
+const LONG = "regional-operations-and-store-support-files-of-all-districts";
+const TIB = 1024;
+const STORES: Seed[] = [
+  ["database", "database", "Database", 38.2, 50, 0.42, 0.31, { level: "warning" }],
+  ["seaweedfs", "seaweedfs", "SeaweedFS cluster", 1.24 * TIB, 4 * TIB, 6.1, 5.2],
+  ["bucket:acme-portal-assets", "bucket", "Bucket acme-portal-assets", 371, 500, 1.9, 1.7, { capacity_from: "budget" }],
+  ["bucket:acme-resources", "bucket", "Bucket acme-resources", 64, 64 + 2.76 * TIB, 0.8, 0.7, { capacity_from: "seaweedfs" }],
+  [`bucket:${LONG}`, "bucket", `Bucket ${LONG}`, 12, null, 0, 0],
+  ["bucket:acme-maps", "bucket", "Bucket acme-maps", 3, 20, null, null, { capacity_from: "budget", history_hours: 9 }],
+  ["spool:mcp-data-platform-0", "spool", "Webhook spool on mcp-data-platform-0", 12.4, 100, 0, 0],
+  ["spool:mcp-data-platform-1", "spool", "Webhook spool on mcp-data-platform-1", 12.7, 100, 0.02, 0.05],
+];
+
+const TABLES: [name: string, gib: number, rows: number, holds: string][] = [
+  ["audit_logs", 14.2, 48_210_334, "The record of events"], ["search_embeddings", 7.9, 1_204_120, "What search needs"], ["search_embeddings_vector_idx", 5.1, 0, ""],
+  ["script_runs", 3.3, 2_210_455, "Runs of automations"], ["audit_logs_created_at_idx", 2.2, 0, ""], ["webhook_events", 1.4, 912_004, "Webhooks"],
+  ["portal_asset_versions", 0.9, 88_310, "Assets"], ["memory_records", 0.6, 40_122, "Memory"], ["notifications", 0.4, 310_877, "Messages"], ["script_run_logs", 0.3, 1_500_220, "Runs of automations"],
+  ["knowledge_pages", 0.09, 1_240, "Knowledge"], ["config_changelog", 0.01, 62, "Settings and the Change log"], ["api_keys", 0.001, 1, "API keys"],
+];
+const tableOf = ([name, gib, rows, holds]: (typeof TABLES)[number]): StorageTable => ({ name, index: name.endsWith("_idx"), bytes: gib * GIB, rows, holds });
+
+const BUCKETS: [bucket: string, purpose: string, gib: number, objects: number, unused?: number, missing?: number][] = [
+  ["acme-portal-assets", "portal_assets", 190, 48_210, 37, 2], ["acme-portal-assets", "sites", 41, 30_415, 1_204, 0], ["acme-portal-assets", "script_outputs", 14, 2_210, 0, 0],
+  ["acme-portal-assets", "exports", 6, 340, 0, 0], ["acme-portal-assets", "thumbnails", 2, 39_870, 0, 3], ["acme-resources", "resources", 118, 9_120, 0, 0],
+  ["acme-resources", "webhooks", 64, 20_860], [LONG, "resources", 12, 812, 0, 0], ["acme-maps", "maps", 3, 4, 0, 0],
+];
+
+const DIR = "/var/spool/webhooks";
+const spool = (n: number, bytes: number, free: number, minutes: number, reporting = true) => ({
+  replica: `mcp-data-platform-${n}`, dir: DIR, bytes, max_bytes: GIB, fs_total_bytes: 100 * GIB, fs_free_bytes: free * GIB, reporting, updated_at: inDays(-minutes / 1440),
+});
 
 export function mockStorageReport(): StorageReport {
   return {
     generated_at: new Date().toISOString(),
-    history_days: mockStorageSettings.history_days,
-    stores: [
-      store({
-        store: "database", kind: "database", name: "Database", used_bytes: 41 * GIB, total_bytes: 100 * GIB,
-        rate_7d_bytes_per_day: 0.4 * GIB, rate_30d_bytes_per_day: 0.35 * GIB, rate_used: "30d",
-        days_left: 168, exhaustion_at: daysFromNow(168),
-      }),
-      store({
-        store: "seaweedfs", kind: "seaweedfs", name: "SeaweedFS cluster", used_bytes: 1.62 * 1024 * GIB,
-        total_bytes: 2 * 1024 * GIB, rate_7d_bytes_per_day: 9 * GIB, rate_30d_bytes_per_day: 7.5 * GIB,
-        rate_used: "30d", days_left: 52, exhaustion_at: daysFromNow(52), level: "warning",
-      }),
-      store({
-        store: "bucket:acme-portal-assets", kind: "bucket", name: "Bucket acme-portal-assets", used_bytes: 462 * GIB,
-        total_bytes: 500 * GIB, capacity_from: "budget", rate_7d_bytes_per_day: 2.2 * GIB, rate_30d_bytes_per_day: 1.6 * GIB, rate_used: "30d",
-        days_left: 23.7, exhaustion_at: daysFromNow(23.7), level: "critical",
-      }),
-      store({
-        store: "bucket:acme-resources", kind: "bucket", name: "Bucket acme-resources", used_bytes: 88 * GIB,
-        total_bytes: null, rate_7d_bytes_per_day: 0.2 * GIB, rate_30d_bytes_per_day: null, rate_used: "7d",
-        days_left: null, exhaustion_at: null, history_hours: 72,
-      }),
-      store({
-        store: "spool:mcp-data-platform-0", kind: "spool", name: "Webhook spool on mcp-data-platform-0",
-        used_bytes: 1.1 * GIB, total_bytes: 10 * GIB, rate_7d_bytes_per_day: null, rate_30d_bytes_per_day: null,
-        days_left: null, exhaustion_at: null, history_hours: 1.7,
-      }),
-      store({
-        store: "spool:mcp-data-platform-1", kind: "spool", name: "Webhook spool on mcp-data-platform-1",
-        used_bytes: 9.3 * GIB, total_bytes: 10 * GIB, rate_7d_bytes_per_day: 0.5 * GIB, rate_30d_bytes_per_day: 0.1 * GIB,
-        rate_used: "30d", days_left: 7, exhaustion_at: daysFromNow(7), level: "critical",
-      }),
-    ],
-    database: {
-      bytes: 41 * GIB,
-      limit_bytes: 100 * GIB,
-      tables: [
-        { name: "audit_logs", index: false, bytes: 18 * GIB, rows: 92_000_000 },
-        { name: "idx_memory_records_embedding_hnsw", index: true, bytes: 3.2 * GIB, rows: 0 },
-        { name: "call_records", index: false, bytes: 2.1 * GIB, rows: 4_400_000 },
-      ],
-    },
-    buckets: [
-      { bucket: "acme-portal-assets", purpose: "portal_assets", bytes: 410 * GIB, objects: 182_000, listed_at: daysFromNow(-0.2) },
-      { bucket: "acme-portal-assets", purpose: "thumbnails", bytes: 52 * GIB, objects: 364_000, listed_at: daysFromNow(-0.2) },
-      { bucket: "acme-resources", purpose: "webhooks", bytes: 61 * GIB, objects: 1_210_000, listed_at: daysFromNow(-0.2) },
-      { bucket: "acme-resources", purpose: "resources", bytes: 27 * GIB, objects: 9_400, listed_at: null },
-    ],
-    reconciles: [
-      { purpose: "portal_assets", orphaned: 12, dangling: 0, reconciled_at: daysFromNow(-0.2) },
-      { purpose: "resources", orphaned: 0, dangling: 2, reconciled_at: daysFromNow(-0.2) },
-    ],
-    last_scan: { duration_seconds: 412.5, objects: 1_765_400, finished_at: daysFromNow(-0.2) },
-    seaweedfs: {
-      master_url: "http://seaweedfs-master:9333",
-      capacity: { total_bytes: 2 * 1024 * GIB, used_bytes: 1.62 * 1024 * GIB, free_bytes: 0.38 * 1024 * GIB, servers: 3, unreached: [] },
-    },
-    seaweedfs_buckets: ["acme-portal", "acme-resources"],
-    spools: [
-      {
-        replica: "mcp-data-platform-0", dir: "/var/lib/mcp-data-platform/spool", bytes: 182_400, max_bytes: GIB,
-        fs_total_bytes: 10 * GIB, fs_free_bytes: 8.9 * GIB, reporting: true, updated_at: daysFromNow(-0.0001),
-      },
-      {
-        replica: "mcp-data-platform-1", dir: "/var/lib/mcp-data-platform/spool", bytes: 9_830_400, max_bytes: GIB,
-        fs_total_bytes: 10 * GIB, fs_free_bytes: 0.7 * GIB, reporting: true, updated_at: daysFromNow(-0.0001),
-      },
-    ],
+    history_days: 180,
+    stores: STORES.map(storeOf),
+    database: { bytes: 38.2 * GIB, limit_bytes: 50 * GIB, tables: TABLES.map(tableOf) },
+    buckets: BUCKETS.map(([bucket, purpose, gib, objects, unused, missing]) => ({ bucket, purpose, bytes: gib * GIB, objects, listed_at: inDays(-0.2), unused, missing })),
+    reconciles: [],
+    last_scan: { duration_seconds: 412.5, objects: 151_841, finished_at: inDays(-0.2) },
+    seaweedfs: { master_url: "http://seaweedfs-master:9333", capacity: { total_bytes: 4 * TIB * GIB, used_bytes: 1.24 * TIB * GIB, free_bytes: 2.76 * TIB * GIB, servers: 4, unreached: [] } },
+    seaweedfs_buckets: ["acme-resources"],
+    spools: [spool(0, 12_000, 87.6, 1), spool(1, 19_000, 87.3, 1), spool(2, 4_000, 70, 41, false)],
+    unread: [{ store: "spool:mcp-data-platform-2", kind: "spool", name: "Webhook spool on mcp-data-platform-2", why: "not_reporting", used_bytes: 30 * GIB, total_bytes: 100 * GIB, at: inDays(-41 / 1440) }],
+    deletes_unused: true,
+    unused_after_hours: 24,
   };
 }
 
-/** mockStorageHistory is a store's samples every six hours over the days
- * asked, growing toward its current use. */
-export function mockStorageHistory(storeKey: string, days: number): StorageHistory {
-  const s = mockStorageReport().stores.find((x) => x.store === storeKey);
-  if (!s) return { store: storeKey, days, points: [] };
-  const rate = s.rate_30d_bytes_per_day ?? s.rate_7d_bytes_per_day ?? 0;
-  const points = [];
-  const step = 6 * 3600_000;
-  const now = Date.now();
-  for (let t = now - days * DAY; t <= now; t += step) {
-    const back = (now - t) / DAY;
-    points.push({ at: new Date(t).toISOString(), used_bytes: Math.max(0, Math.round(s.used_bytes - rate * back)), total_bytes: s.total_bytes });
-  }
-  return { store: storeKey, days, points };
+/** The last measurement of each day. A store that is new has only today's. */
+export function mockStorageHistory(store: string, days: number): StorageHistory {
+  const s = mockStorageReport().stores.find((x) => x.store === store);
+  if (!s) return { store, days, points: [] };
+  const [rate7, rate30] = [s.rate_7d_bytes_per_day ?? 0, s.rate_30d_bytes_per_day ?? 0];
+  const count = s.history_hours < 24 ? 1 : days;
+  const points = Array.from({ length: count }, (_, i) => {
+    const back = count - 1 - i;
+    const at = new Date(Date.now() - back * DAY);
+    if (back > 0) at.setHours(23, 45);
+    const used = s.used_bytes - Math.min(back, 7) * rate7 - Math.max(0, back - 7) * rate30;
+    return { at: at.toISOString(), used_bytes: Math.max(Math.round(used), Math.round(s.used_bytes * 0.12)), total_bytes: s.total_bytes };
+  });
+  return { store, days, points };
+}
+
+const LISTED = 1000;
+const NAMES = ["Returns by region", "Holiday staffing plan", "Store map of the north"];
+const ENDS = ["html", "csv", "png"];
+
+/** How many files a bucket's number stands for, and those that can be listed. */
+export function mockStorageFiles(of: "unused" | "missing", bucket: string, purpose: string): { counted: number; files: StorageFile[] } {
+  const counted = mockStorageReport().buckets.find((b) => b.bucket === bucket && b.purpose === purpose)?.[of] ?? 0;
+  const files = Array.from({ length: Math.min(counted, LISTED) }, (_, i): StorageFile => {
+    const key = `artifacts/${(0x3f9a1000 + i * 7919).toString(16)}/content.${ENDS[i % ENDS.length]}`;
+    if (of === "unused") return { key, bytes: Math.round(4.2e6 / (i + 1) + 900), saved_at: inDays(-(i % 30) - 0.3) };
+    return { key, entry: { kind: "asset", id: `asset-${i + 1}`, name: NAMES[i % NAMES.length]!, part: purpose === "thumbnails" ? "picture" : "content", saved_at: inDays(-80 - i * 46), in_trash: i === 2 } };
+  });
+  return { counted, files };
 }

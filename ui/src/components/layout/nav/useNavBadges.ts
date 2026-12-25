@@ -1,6 +1,7 @@
 import { useWaiting } from "@/api/portal/hooks";
-import { useInsightStats } from "@/api/admin/hooks";
+import { useWaitingInsights } from "@/api/portal/hooks/insights";
 import { useMyWorkCount } from "@/api/portal/hooks/work";
+import { useReviews } from "@/lib/useReviews";
 import { sayCount } from "@/lib/values";
 
 /** What a nav item says about work waiting in its section. */
@@ -20,9 +21,9 @@ export function myWorkBadge(due: number): NavBadge {
   return { count: due, label: `${sayCount(due)} late or due today` };
 }
 
-/** proposalsBadge counts what people and assistants proposed for the shared knowledge. */
-function proposalsBadge(waiting: number): NavBadge {
-  return { count: waiting, label: waiting === 1 ? "1 proposal to read" : `${sayCount(waiting)} proposals to read` };
+/** insightsBadge counts what people and assistants found that waits for a review. */
+function insightsBadge(waiting: number): NavBadge {
+  return { count: waiting, label: waiting === 1 ? "1 insight to review" : `${sayCount(waiting)} insights to review` };
 }
 
 /**
@@ -34,14 +35,12 @@ function proposalsBadge(waiting: number): NavBadge {
  * out that something needs them, a request to decide, a thread to answer or
  * an insight to review, without opening the page (#617, #2907).
  */
-export function useNavBadges(isAdmin: boolean, myWork = false): Record<string, NavBadge> {
-  // The one count the Inbox's Waiting on you tab and Home show (#2907).
+export function useNavBadges(myWork = false): Record<string, NavBadge> {
+  // The one count the Inbox's Waiting for you tab and Home show (#2907).
   const waiting = useWaiting().data?.total ?? 0;
 
-  // The team-wide pending count is admin-scoped, so the fetch is gated on
-  // isAdmin to avoid a 401 poll for a non-admin reviewer (see #662).
-  const insightStats = useInsightStats({ enabled: isAdmin });
-  const knowledge = isAdmin ? (insightStats.data?.total_pending ?? 0) : 0;
+  // Only somebody who reviews is answered how many insights wait (#3339).
+  const knowledge = useWaitingInsights(useReviews());
 
   // The work assigned to the reader that is late or due today (#3261).
   const due = useMyWorkCount(myWork).data?.due ?? 0;
@@ -49,6 +48,6 @@ export function useNavBadges(isAdmin: boolean, myWork = false): Record<string, N
   return {
     "/feedback": inboxBadge(waiting),
     "/my-work": myWorkBadge(myWork ? due : 0),
-    "/knowledge": proposalsBadge(knowledge),
+    "/knowledge": insightsBadge(knowledge),
   };
 }

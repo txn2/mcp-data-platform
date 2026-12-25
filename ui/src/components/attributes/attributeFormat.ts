@@ -1,26 +1,10 @@
 import { BookOpen, Box, FileCode, FileUp, Folder, FolderKanban, Globe, LayoutGrid, Library, MessageSquare, Plug, Webhook, type LucideIcon } from "lucide-react";
 import type { AttributeKind, AttributeType, AttributeValue, AttributeView } from "@/api/portal/hooks/attributes";
-import { compareNames } from "@/lib/sortByName";
+import { sayDayAndYear } from "@/lib/values";
 
-// How attributes read in the portal (#3156, #3157): the words for their types
-// and for the kinds of work that hold them, a value as a person reads it, and
-// the address of everything that holds the same value.
-
-export const TYPE_LABEL: Record<AttributeType, string> = {
-  text: "Text",
-  long_text: "Long text",
-  whole_number: "Whole number",
-  number: "Number",
-  money: "Money",
-  yes_no: "Yes/no",
-  date: "Date",
-  choice: "Choice",
-  email: "Email",
-  phone: "Phone",
-  link: "Link",
-  person: "Person",
-  connection: "Connection",
-};
+// How attributes read in the portal (#3156, #3157): the words for the kinds of
+// work that hold them, a day as a person reads it, and the address of
+// everything that holds the same value.
 
 /** The types that may hold several values. */
 export const SEVERAL_TYPES: AttributeType[] = ["text", "choice", "email", "phone", "link", "person"];
@@ -61,15 +45,7 @@ export const attributeRef = (group: string, attribute: string) => `${group}.${at
 export function formatDay(v: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return v;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-/** shownValue is a value as a person reads it. */
-export function shownValue(type: AttributeType, v: AttributeValue): string {
-  if (v.hidden) return "A connection you cannot see";
-  const text = v.text ?? "";
-  if (type === "date") return formatDay(text);
-  return v.retired ? `${text} (retired)` : text;
+  return sayDayAndYear(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 }
 
 /** The types an address names by the stored value's id: what they hold is a person's details, or an address of its own. */
@@ -79,7 +55,7 @@ const MAX_SEGMENT = 120;
 export const VALUE_ID = /^atv_[0-9a-z]+$/i;
 
 /** plain reports whether a value reads as one part of an address. */
-const plain = (text: string) => !/[/\\|%]/.test(text) && !text.startsWith(".") && !VALUE_ID.test(text) && text.length <= MAX_SEGMENT;
+export const plain = (text: string) => !/[/\\|%]/.test(text) && !text.startsWith(".") && !VALUE_ID.test(text) && text.length <= MAX_SEGMENT;
 
 /**
  * workPath is the page listing all work with a value, undefined for a value
@@ -99,29 +75,6 @@ export function workPath(group: string, view: Pick<AttributeView, "key" | "type"
 /** wordOf is a value as an address writes it: an option by its key, so renaming the option keeps the address. */
 function wordOf(type: AttributeType, v: AttributeValue): string {
   return type === "choice" && typeof v.value === "string" ? v.value : (v.text ?? "");
-}
-
-/** sortable reports whether a list can be put in order by an attribute: one value for each item. */
-export function sortable(view: Pick<AttributeView, "type" | "multiple">): boolean {
-  return !view.multiple && view.type !== "long_text";
-}
-
-/** sortValue is what an item's value is put in order by, undefined for none. */
-function sortValue(view: AttributeView | undefined): string | number | undefined {
-  const v = view?.values[0];
-  if (!view || !v || v.hidden) return undefined;
-  if (view.type === "money" && typeof v.value === "object") return Number(v.value.amount);
-  if (NUMBER_TYPES.includes(view.type)) return Number(v.value);
-  return v.text;
-}
-
-/** compareValues puts two items in order by an attribute, one that holds none last whichever way the list runs. */
-export function compareValues(a: AttributeView | undefined, b: AttributeView | undefined, asc: boolean): number {
-  const x = sortValue(a);
-  const y = sortValue(b);
-  if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
-  const c = typeof x === "number" && typeof y === "number" ? x - y : compareNames(String(x), String(y));
-  return asc ? c : -c;
 }
 
 /** refusalText is a refused change or filter as a person reads it: the server's sentence, without the part written for an agent. */

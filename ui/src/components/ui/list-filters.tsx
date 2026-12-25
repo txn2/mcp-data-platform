@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Check, X } from "lucide-react";
 
-import { readDays, sayDays, sayFilter, writeDays } from "@/lib/list";
+import { isTime, readDays, sayDays, sayFilter, writeDays } from "@/lib/list";
 import { sayCount } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -26,6 +26,8 @@ export interface ListFilter {
    */
   kind?: "several" | "one" | "days" | "only";
   options: FilterChoice[];
+  /** The page has a control of its own for it. It is still named among what is in use. */
+  elsewhere?: boolean;
 }
 
 const MANY = 8;
@@ -46,7 +48,7 @@ interface ChoicesProps {
 /** The choices, with any that is chosen though no row has it now, so that it can be taken off. */
 function offered({ filter, chosen }: ChoicesProps): FilterChoice[] {
   const known = new Set(filter.options.map((o) => o.value));
-  return [...filter.options, ...chosen.filter((v) => !known.has(v) && !readDays(v)).map((value) => ({ value, count: 0 }))];
+  return [...filter.options, ...chosen.filter((v) => !known.has(v) && !isTime(v)).map((value) => ({ value, count: 0 }))];
 }
 
 export function FilterChoices(props: ChoicesProps) {
@@ -131,7 +133,9 @@ export interface InUse {
 }
 
 /** What narrows a list now. Each goes on its own, and the cursor moves to the next. */
-export function FiltersInUse({ items, onClear, onEmpty, children }: {
+export function FiltersInUse({ label = "Filters in use", items, onClear, onEmpty, children }: {
+  /** Where a page has a second row of them. */
+  label?: string;
   items: InUse[];
   onClear?: () => void;
   /** Where the cursor goes when the last one is removed. */
@@ -153,7 +157,7 @@ export function FiltersInUse({ items, onClear, onEmpty, children }: {
     items[i]!.onRemove();
   };
   return (
-    <div ref={box} role="group" aria-label="Filters in use" className="flex flex-wrap items-center gap-1.5">
+    <div ref={box} role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
       {items.map((item, i) => (
         <span key={item.id} className="inline-flex max-w-full min-w-0 items-center rounded-sm bg-selected pl-2.5">
           <span className="truncate">{item.label}</span>

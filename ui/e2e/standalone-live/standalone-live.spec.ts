@@ -73,7 +73,7 @@ async function clickDownload(page: Page, surface: Surface): Promise<void> {
   if (surface === "asset" || surface === "auth") {
     await page.getByRole("button", { name: "Download", exact: true }).first().click();
   } else {
-    await page.locator("#content-actions").getByRole("button", { name: "Download", exact: true }).click();
+    await page.locator("#shared-page").getByRole("button", { name: "Download", exact: true }).click();
   }
 }
 

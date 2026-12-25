@@ -37,8 +37,9 @@ export const STATUS_ABOUT: Record<ThreadStatus, string> = {
   wont_fix: "Decided against. No more reminders",
 };
 
+/** Open is not a warning by itself: only a thread that someone must close is, and that is said beside it. */
 export const STATUS_TONE: Record<ThreadStatus, Tone> = {
-  open: "warn",
+  open: "wait",
   answered: "go",
   acknowledged: "go",
   resolved: "ok",

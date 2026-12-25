@@ -39,6 +39,9 @@ interface Checked extends FieldProps {
   check: () => string;
 }
 
+/** The parts around a control that are there, by their ids. */
+const describedBy = (id: string, parts: Record<string, unknown>) => Object.keys(parts).filter((part) => parts[part]).map((part) => `${id}-${part}`).join(" ");
+
 /**
  * When a field says what is wrong: on leaving it, or when the form is sent, and
  * never while a person is still typing it for the first time. Once it has said
@@ -54,12 +57,13 @@ export function useField({ label, help, required, error, reason, blank, missing,
     return check();
   };
   const problem = wrong();
-  const latest = React.useRef(wrong);
+  const now = { wrong, needed: Boolean(required && blank && !reason) };
+  const latest = React.useRef(now);
   React.useEffect(() => {
-    latest.current = wrong;
+    latest.current = now;
   });
   React.useEffect(
-    () => form?.register(id, { label, problem: () => latest.current(), reveal: () => setShown(true) }),
+    () => form?.register(id, { label, problem: () => latest.current.wrong(), needed: () => latest.current.needed, reveal: () => setShown(true) }),
     [form, id, label],
   );
   React.useEffect(() => {
@@ -67,10 +71,9 @@ export function useField({ label, help, required, error, reason, blank, missing,
   }, [problem]);
 
   const message = (shown && problem) || error || "";
-  const described = [message && `${id}-error`, help && `${id}-help`, reason && `${id}-reason`, `${id}-note`].filter(Boolean).join(" ");
   const control: ControlProps = {
     id,
-    "aria-describedby": described,
+    "aria-describedby": describedBy(id, { error: message, help, reason, note: true }),
     "aria-invalid": message ? true : undefined,
     "aria-required": required ? true : undefined,
     disabled: reason ? true : undefined,

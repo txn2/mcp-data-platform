@@ -28,3 +28,25 @@ export function authedFetch(url: string, init?: RequestInit): Promise<Response> 
   applyCsrfHeader(headers, init?.method);
   return fetch(url, { ...init, headers, credentials: "include" });
 }
+
+/** The request with a body of JSON, unless the caller says what else it is. */
+export function asJson(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  return { ...init, headers };
+}
+
+type Member = "detail" | "error" | "message";
+
+/**
+ * What a refusal says and its whole body. The services write the sentence in
+ * different members, and `order` is where this one is looked for first.
+ *
+ * res.statusText is always "" over HTTP/2, so it cannot be the last resort: a
+ * proxy's HTML 502 would leave an error with no words in it.
+ */
+export async function readRefusal(res: Response, order: Member[] = ["detail", "error", "message"]): Promise<{ detail: string; body: unknown }> {
+  const body = (await res.json().catch(() => ({}))) as Partial<Record<Member, unknown>> | null;
+  const said = order.map((member) => body?.[member]).find((text): text is string => typeof text === "string" && text !== "");
+  return { detail: said ?? (res.statusText || `Request failed with status ${res.status}`), body };
+}

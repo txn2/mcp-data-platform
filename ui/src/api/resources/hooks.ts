@@ -5,16 +5,7 @@ import {
   type InfiniteResult,
 } from "@/api/portal/hooks/infinite";
 import { resourceFetch, resourceFetchRaw } from "./client";
-import type {
-  FacetsResponse,
-  PeopleResponse,
-  ExternalFoldersResponse,
-  Resource,
-  ResourceListResponse,
-  ResourceSort,
-  ResourceUpdate,
-  ResourceVersionListResponse,
-} from "./types";
+import type { FacetsResponse, PeopleResponse, ExternalFoldersResponse, Resource, ResourceListResponse, ResourceSort, ResourceVersionListResponse } from "./types";
 
 interface ResourceQuery {
   scope?: string;
@@ -39,17 +30,9 @@ interface ResourceQuery {
   limit?: number;
 }
 
-function resourceParams(params: ResourceQuery | undefined): URLSearchParams {
-  const sp = new URLSearchParams();
-  if (params?.scope) sp.set("scope", params.scope);
-  if (params?.scope_id) sp.set("scope_id", params.scope_id);
-  if (params?.path) sp.set("path", params.path);
-  if (params?.path && params.direct) sp.set("direct", "true");
-  if (params?.tag) sp.set("tag", params.tag);
-  if (params?.q) sp.set("q", params.q);
-  if (params?.sort) sp.set("sort", params.sort);
-  if (params?.limit) sp.set("limit", String(params.limit));
-  return sp;
+function resourceParams({ scope, scope_id, path, direct, tag, q, sort, limit }: ResourceQuery = {}): URLSearchParams {
+  const asked = { scope, scope_id, path, direct: Boolean(path && direct), tag, q, sort, limit };
+  return new URLSearchParams(Object.entries(asked).filter(([, value]) => value).map(([name, value]) => [name, String(value)]));
 }
 
 /**
@@ -125,8 +108,6 @@ export function useExternalFolders(enabled: boolean) {
 }
 
 
-
-
 export function useResources(params?: ResourceQuery) {
   const qs = resourceParams(params).toString();
 
@@ -190,47 +171,6 @@ export function useInvalidateResources(): () => Promise<void> {
   return () => qc.invalidateQueries({ queryKey: ["resources"] });
 }
 
-export function useUploadResource() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (formData: FormData) => {
-      const res = await resourceFetchRaw("", {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: res.statusText }));
-        throw new Error(body.error || res.statusText);
-      }
-      return res.json() as Promise<Resource>;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["resources"] });
-    },
-  });
-}
-
-export function useUpdateResource() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      id,
-      update,
-    }: {
-      id: string;
-      update: ResourceUpdate;
-    }) => {
-      return resourceFetch<Resource>(`/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(update),
-      });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["resources"] });
-    },
-  });
-}
-
 /**
  * ResourceDeleteError is a refused delete with its status: 409 is a file a
  * site serves from a mounted media folder (#2591), which goes only with force.
@@ -242,23 +182,6 @@ export class ResourceDeleteError extends Error {
   ) {
     super(message);
   }
-}
-
-export function useDeleteResource() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (arg: string | { id: string; force?: boolean }) => {
-      const { id, force } = typeof arg === "string" ? { id: arg, force: false } : arg;
-      const res = await resourceFetchRaw(`/${id}${force ? "?force=true" : ""}`, { method: "DELETE" });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: res.statusText }));
-        throw new ResourceDeleteError(res.status, body.detail || body.error || res.statusText);
-      }
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["resources"] });
-    },
-  });
 }
 
 /**

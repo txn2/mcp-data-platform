@@ -1,6 +1,20 @@
 // How a person is shown everywhere (#3278): a round picture with initials in a
 // color of their own, and a name.
 
+/** Whether an address is one the platform made for somebody whose own is not confirmed. Nobody has ever seen it. */
+export const isUnconfirmed = (email: string | undefined): boolean => Boolean(email?.toLowerCase().endsWith("@unverified.local"));
+
+const NOT_CONFIRMED = " (address not confirmed)";
+
+/** The address of a person as it is read, or what is wrong with it. */
+export const sayAddress = (email: string): string => (isUnconfirmed(email) ? "Address not confirmed" : email);
+
+/** The name of a person, or the address when nobody gave one. */
+export function sayPerson(name: string | undefined, email: string): string {
+  if (!isUnconfirmed(email)) return name || email;
+  return name?.endsWith(NOT_CONFIRMED) ? name : `${name || "Somebody"}${NOT_CONFIRMED}`;
+}
+
 const COLORS = 6;
 
 /** Which of the six person colors someone has, the same one every time. */

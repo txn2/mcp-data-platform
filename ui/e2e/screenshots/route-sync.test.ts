@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { routes, excludedRoutes } from "./route-manifest";
 import { KNOWN_ROUTES, PROJECT_TABS, SITE_TABS, isKnownRoute } from "../../src/lib/portalRoutes";
-import { SETTINGS_SECTIONS } from "../../src/pages/settings/settingsSections";
+import { SECTION_GROUPS } from "../../src/pages/settings/sectionList";
 
 function readSource(rel: string): string {
   return fs.readFileSync(path.resolve(__dirname, rel), "utf-8");
@@ -16,19 +16,6 @@ function bareRoute(p: string): string {
     .split("?")[0]!
     .split("#")[0]!;
   return stripped || "/";
-}
-
-/**
- * Extract the members of a string-literal union type from source, e.g.
- *   type Tab = "mcp" | "events";
- *   export type ToolDetailTab = "overview" | "tryit";
- * Returns ["mcp", "events"] / ["overview", "tryit"].
- */
-function extractUnionMembers(source: string, typeName: string): string[] {
-  const re = new RegExp(`type ${typeName}\\s*=\\s*([^;]+);`, "s");
-  const m = source.match(re);
-  if (!m) return [];
-  return [...m[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!);
 }
 
 describe("route manifest sync", () => {
@@ -67,9 +54,8 @@ describe("route manifest sync", () => {
   });
 
   it("covers every section of Settings", () => {
-    // /admin/settings opens the first.
-    const [, ...rest] = SETTINGS_SECTIONS.map((s) => `/admin/settings/${s.id}`);
-    expect(rest.filter((r) => !captured.includes(r))).toEqual([]);
+    const sections = SECTION_GROUPS.flatMap((g) => Object.keys(g.sections)).map((id) => `/admin/settings/${id}`);
+    expect(sections.filter((r) => !captured.includes(r))).toEqual([]);
   });
 
   it("covers every tab of a site and of a project", () => {
@@ -108,66 +94,15 @@ describe("route manifest sync", () => {
   // in the manifest while its tabs silently grow. These two checks read the
   // real tab keys from source and assert the manifest captures every one.
 
-  it("captures every tab of hash-routed multi-tab pages", () => {
-    const checks = [
-      {
-        file: "../../src/pages/audit/AuditLogPage.tsx",
-        typeName: "Tab",
-        routePath: "/portal/admin/audit",
-      },
-      {
-        // KnowledgeHub's hash contract lives in hubHash.ts, the module that
-        // owns the link shape other systems (the review-queue alert email)
-        // depend on.
-        file: "../../src/pages/knowledge/hubHash.ts",
-        typeName: "Tab",
-        routePath: "/portal/knowledge",
-      },
-    ];
-
-    for (const c of checks) {
-      const tabs = extractUnionMembers(readSource(c.file), c.typeName);
-      expect(
-        tabs.length,
-        `No "type ${c.typeName}" string-literal union found in ${c.file}`,
-      ).toBeGreaterThan(0);
-
-      const route = routes.find((r) => r.path === c.routePath);
-      expect(route, `Missing manifest route ${c.routePath}`).toBeTruthy();
-
-      const captured = new Set(route!.tabs ?? []);
-      const missing = tabs.filter((t) => !captured.has(t));
-      expect(
-        missing,
-        `${c.routePath} is missing tabs ${missing.join(", ")}. Update its \`tabs\` in route-manifest.ts (or remove the tab from the page).`,
-      ).toEqual([]);
-    }
+  it("covers every tab of the Dashboard and of a tool", () => {
+    // The first tab of each has its own address.
+    const uncovered = (start: string, tabs: string[]) => tabs.filter((t) => !captured.some((r) => new RegExp(`^${start}/${t}$`).test(r)));
+    expect(uncovered("/admin/audit", ["api", "health", "indexing", "events", "delivery"])).toEqual([]);
+    expect(uncovered("/admin/tools/[^/]+", ["try", "activity", "enrichment", "visibility"])).toEqual([]);
   });
 
-  it("captures every ToolDetail tab as a query-string route", () => {
-    const tabs = extractUnionMembers(
-      readSource("../../src/pages/tools/ToolDetail.tsx"),
-      "ToolDetailTab",
-    );
-    expect(tabs.length, "No ToolDetailTab union found").toBeGreaterThan(0);
-
-    // ToolsPage keeps the active tab in a `?tab=` search param (the default
-    // "overview" tab omits it), so each tab is its own manifest route.
-    const toolRoutes = routes.filter((r) =>
-      r.path.startsWith("/portal/admin/tools"),
-    );
-
-    const missing = tabs.filter((t) => {
-      const covered =
-        t === "overview"
-          ? toolRoutes.some((r) => !r.path.includes("tab="))
-          : toolRoutes.some((r) => r.path.includes(`tab=${t}`));
-      return !covered;
-    });
-
-    expect(
-      missing,
-      `ToolDetail tabs with no screenshot route: ${missing.join(", ")}. Add a /portal/admin/tools?...&tab=<tab> entry to route-manifest.ts.`,
-    ).toEqual([]);
+  it("covers every page of Knowledge and every tab of the data catalog", () => {
+    const missing = [...KNOWN_ROUTES].filter((r) => /^\/(knowledge|admin\/catalog)(\/|$)/.test(r) && !captured.some((c) => c === r));
+    expect(missing).toEqual([]);
   });
 });

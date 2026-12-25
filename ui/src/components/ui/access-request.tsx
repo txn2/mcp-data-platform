@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { CircleCheck, User } from "lucide-react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { toast } from "@/lib/toast";
+import { toastWithUndo } from "@/api/changes";
 import { Button } from "./button";
 import { Form } from "./form";
 import { Note, Say } from "./say";
@@ -20,13 +20,19 @@ export interface AskedAccess {
   item?: { kind: string; name: string };
   at: string;
   message?: string;
+  /** What they want to do with it: the answer to that stands first. */
+  wanted?: "viewer" | "editor";
+  /** It was deleted, so the request can only be declined. */
+  gone?: boolean;
+  /** It can only be opened to them, not edited: a site. */
+  viewOnly?: boolean;
 }
 
 export type AccessDecision = "viewer" | "editor" | "decline";
 
 interface Deciding {
-  /** Settles once it is saved, or is refused with the reason. */
-  onDecide: (request: AskedAccess, decision: AccessDecision, why?: string) => Promise<unknown>;
+  /** Settles once it is saved, with what takes it back, or is refused with the reason. */
+  onDecide: (request: AskedAccess, decision: AccessDecision, why?: string) => Promise<{ undo?: () => Promise<unknown> } | void>;
   /** The person can be told why it was declined. */
   tellsWhy?: boolean;
 }
@@ -69,8 +75,8 @@ function useAnswered(requests: AskedAccess[], onDecide: Deciding["onDecide"]) {
   const list = useRef<HTMLDivElement>(null);
   const decide: Deciding["onDecide"] = async (r, decision, why) => {
     const at = requests.indexOf(r);
-    await onDecide(r, decision, why);
-    toast({ text: decision === "decline" ? `Declined. ${called(r)} was told` : `${called(r)} can ${decision === "editor" ? "edit" : "open"} it now, and was told` });
+    const saved = await onDecide(r, decision, why);
+    toastWithUndo(decision === "decline" ? `Declined. ${called(r)} was told` : `${called(r)} can ${decision === "editor" ? "edit" : "open"} it now, and was told`, saved?.undo, () => undefined, "It waits for your answer again");
     setTimeout(() => {
       if (document.activeElement !== document.body) return;
       const cards = list.current?.querySelectorAll("li") ?? [];
@@ -85,7 +91,7 @@ function About({ r }: { r: AskedAccess }) {
     <div className="flex min-w-0 items-start gap-2.5">
       {r.guest ? <KindPicture icon={User} size="large" /> : <PersonPicture name={r.name} email={r.email} size="large" />}
       <div className="min-w-0 flex-1 wrap-anywhere">
-        <div><b><bdi>{called(r)}</bdi></b> asks to open {r.item ? <b><bdi>{r.item.name}</bdi></b> : "this"}</div>
+        <div><b><bdi>{called(r)}</bdi></b> asks to {r.wanted === "editor" ? "edit" : "open"} {r.item ? <b><bdi>{r.item.name}</bdi></b> : "this"}</div>
         <div className="text-xs text-muted-foreground">{r.item && `${r.item.kind}, `}<When at={r.at} />{r.guest ? ". A guest, has no account here" : r.persona && `. ${r.persona}`}</div>
       </div>
     </div>
@@ -134,10 +140,14 @@ function Answers({ r, busy, decline, tellsWhy, onDecide }: { r: AskedAccess; bus
     disabled: busy !== "" && busy !== decision,
     onClick: () => onDecide(decision),
   });
+  const edits = !r.guest && !r.viewOnly;
+  // What was asked for is the one press that stands out.
+  const look = (decision: AccessDecision) => ((edits ? (r.wanted ?? "viewer") : "viewer") === decision ? "default" : "outline");
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button {...answer("viewer")}>Let them open it</Button>
-      {!r.guest && <Button variant="outline" {...answer("editor")}>Let them edit too</Button>}
+      {r.gone && <p className="w-full text-soft-foreground">It was deleted, so the request can only be declined.</p>}
+      {!r.gone && <Button variant={look("viewer")} {...answer("viewer")}>Let them open it</Button>}
+      {!r.gone && edits && <Button variant={look("editor")} {...answer("editor")}>Let them edit too</Button>}
       <Button ref={decline} variant="ghost" {...answer("decline")}>{tellsWhy ? "Decline…" : "Decline"}</Button>
     </div>
   );

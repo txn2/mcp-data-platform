@@ -60,36 +60,6 @@ export function entityHref(type: string, id: string): string | null {
   }
 }
 
-/**
- * CatalogSubTab is a surface inside the portal's Catalog section (#1194). It is
- * declared here, with the rest of the reference route table, because which inner
- * tab a catalog reference opens is part of where that reference points.
- */
-export type CatalogSubTab = "tables" | "glossary" | "tags" | "domains" | "data_products";
-
-/**
- * CATALOG_SUB_HASHES spells each inner tab for a URL. The type members are
- * identifiers, so data_products cannot carry the hyphen the URL wants.
- */
-export const CATALOG_SUB_HASHES: Record<CatalogSubTab, string> = {
-  tables: "tables",
-  glossary: "glossary",
-  tags: "tags",
-  domains: "domains",
-  data_products: "data-products",
-};
-
-// CATALOG_SUB_BY_KIND maps a catalog reference's kind to the Catalog inner tab
-// that shows it (#1159). A kind that is not here (a dataset, a column, a schema
-// document) belongs to Tables, which is the default.
-const CATALOG_SUB_BY_KIND: Record<string, CatalogSubTab> = {
-  glossary_term: "glossary",
-  glossary_node: "glossary",
-  tag: "tags",
-  domain: "domains",
-  data_product: "data_products",
-};
-
 /** CATALOG_KINDS are the kinds of reference the platform catalog holds. */
 const CATALOG_KINDS = new Set([
   "dataset",
@@ -113,32 +83,17 @@ export function catalogKind(ref: string): string {
   return CATALOG_KINDS.has(kind) ? kind : "";
 }
 
-/** isCatalogRef reports whether a string is a platform catalog reference. */
-export function isCatalogRef(ref: string): boolean {
-  return catalogKind(ref) !== "";
-}
-
-/**
- * catalogSubForRef returns the Catalog inner tab that shows a catalog entity.
- * A definition (a glossary term or node, a tag, a domain, a data product) has
- * its own tab, so a reference to one opens where it is managed rather than on
- * Tables, which cannot show it.
- */
-export function catalogSubForRef(ref: string): CatalogSubTab {
-  return CATALOG_SUB_BY_KIND[catalogKind(ref)] ?? "tables";
-}
-
 /** CATALOG_REF_PARAM is the query parameter that deep-links one catalog entity. */
 export const CATALOG_REF_PARAM = "ref";
 
+/** COLUMN_PARAM names the column that a table's page opens at. */
+export const COLUMN_PARAM = "column";
+
 /**
- * catalogHref returns the in-app path that opens one catalog entity in the
- * Knowledge > Catalog section. A catalog reference is keyed by the whole
- * reference, not by a simple id, so it cannot go through entityHref's id-based
- * route table. A column opens its dataset.
- *
- * The inner tab rides in the hash rather than the path (#1194): Catalog is one
- * route, and a second route would remount the hub.
+ * catalogHref returns the in-app path that opens one entity of the data
+ * catalog. A catalog reference is keyed by the whole reference, not by a
+ * simple id, so it cannot go through entityHref's id-based route table. A
+ * column opens its table, at that column.
  *
  * Returns null for anything that is not a catalog reference, so a malformed
  * reference is treated as non-navigable rather than interpolated into a link.
@@ -148,14 +103,22 @@ export function catalogHref(ref: string): string | null {
   const kind = catalogKind(trimmed);
   if (!kind) return null;
   const target = kind === "column" ? columnDataset(trimmed) : trimmed;
-  const sub = catalogSubForRef(trimmed);
-  return `/knowledge/catalog?${CATALOG_REF_PARAM}=${encodeURIComponent(target)}#${CATALOG_SUB_HASHES[sub]}`;
+  const column = kind === "column" ? `&${COLUMN_PARAM}=${encodeURIComponent(columnName(trimmed))}` : "";
+  return `/knowledge/catalog?${CATALOG_REF_PARAM}=${encodeURIComponent(target)}${column}`;
+}
+
+const COLUMN = /^mcp:column:\((.*),("(?:[^"]|"")*"|[^,"]*)\)$/;
+
+/** columnName is the column that a column reference names, without the quotes of the reference. */
+function columnName(ref: string): string {
+  const name = COLUMN.exec(canonRef(ref))?.[2] ?? "";
+  return name.startsWith('"') ? name.slice(1, -1).replace(/""/g, '"') : name;
 }
 
 /** columnDataset is the dataset reference a column reference belongs to:
  * mcp:column:(trino,acme,a.b.c,amount) -> mcp:dataset:(trino,acme,a.b.c). */
 export function columnDataset(ref: string): string {
-  const m = canonRef(ref).match(/^mcp:column:\((.*),("(?:[^"]|"")*"|[^,"]*)\)$/);
+  const m = COLUMN.exec(canonRef(ref));
   return m ? displayRef(`mcp:dataset:(${m[1]})`) : ref;
 }
 
@@ -318,6 +281,9 @@ export function extractRefUrns(body: string): string[] {
   );
 }
 
+/** The types named by one id, which is the whole of the reference after its type. */
+const ID_TYPES = new Set<string>(["asset", "prompt", "collection", "knowledge_page", "script", "resource"] satisfies RefType[]);
+
 /** parseRef parses a serialized reference into its type and a fallback label. */
 export function parseRef(urn: string): ParsedRef | null {
   const trimmed = canonRef(urn);
@@ -330,31 +296,15 @@ export function parseRef(urn: string): ParsedRef | null {
   const id = rest.slice(sep + 1);
   if (!id) return null;
 
-  switch (type) {
-    case "asset":
-    case "prompt":
-    case "collection":
-    case "knowledge_page":
-    case "script":
-    case "resource":
-      return { urn: trimmed, type, id, fallbackLabel: id };
-    case "connection": {
-      const m = id.match(/^\(([^,]+),([^)]+)\)$/);
-      if (!m) return null;
-      return { urn: trimmed, type: "connection", id: "", fallbackLabel: `${m[2]} (${m[1]})` as string };
-    }
-    case "dataset":
-    case "column":
-    case "glossary_term":
-    case "glossary_node":
-    case "tag":
-    case "domain":
-    case "data_product":
-    case "schema_document":
-      return { urn: trimmed, type: "catalog", id: "", fallbackLabel: platformCatalogLabel(type, id) };
-    default:
-      return null;
-  }
+  if (ID_TYPES.has(type)) return { urn: trimmed, type: type as RefType, id, fallbackLabel: id };
+  if (CATALOG_KINDS.has(type)) return { urn: trimmed, type: "catalog", id: "", fallbackLabel: platformCatalogLabel(type, id) };
+  return type === "connection" ? connectionOf(trimmed, id) : null;
+}
+
+/** connectionOf is a connection's reference, whose key is its kind and its name: (kind,name). */
+function connectionOf(urn: string, key: string): ParsedRef | null {
+  const [, kind, name] = /^\(([^,]+),([^)]+)\)$/.exec(key) ?? [];
+  return kind && name ? { urn, type: "connection", id: "", fallbackLabel: `${name} (${kind})` } : null;
 }
 
 /**

@@ -10,7 +10,7 @@ import { Button } from "./button";
 import { ItemPicture, ItemWords } from "./picker-item";
 import { Skeleton } from "./skeleton";
 
-const LINK = "h-control md:h-6.5 px-0 no-underline hover:underline";
+const LINK = "h-control md:h-6.5 px-0 no-underline hover:underline max-md:min-w-11";
 const quiet = "px-3 py-3 text-muted-foreground";
 
 interface ListProps {

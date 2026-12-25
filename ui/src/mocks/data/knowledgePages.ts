@@ -1,4 +1,3 @@
-import type { InsightPagesResponse } from "@/api/admin/types";
 import type { KnowledgePage } from "@/api/portal/types";
 
 // mockKnowledgePages is a mutable in-memory store for the knowledge-pages MSW
@@ -42,8 +41,8 @@ export const mockKnowledgePages: KnowledgePage[] = [
     body:
       "# Customer PII Handling\n\n`email`, `phone`, and `address` are **PII**. Never join them into shared marts without masking. See the governance policy before exporting.\n",
     tags: ["governance", "pii"],
-    created_by: "marcus.webb@example.com",
-    updated_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
+    updated_by: "marcus.johnson@example.com",
     current_version: 3,
     created_at: "2026-05-20T08:00:00Z",
     updated_at: "2026-06-20T16:00:00Z",
@@ -70,8 +69,8 @@ export const mockKnowledgePages: KnowledgePage[] = [
     body:
       "# Returns and Refunds\n\nReturns post to `refunds` with a negative `amount` and a `reason_code`. They net against revenue in the reporting layer, not at ingest.\n",
     tags: ["finance", "metrics", "data-quality"],
-    created_by: "marcus.webb@example.com",
-    updated_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
+    updated_by: "marcus.johnson@example.com",
     current_version: 2,
     created_at: "2026-05-02T13:00:00Z",
     updated_at: "2026-06-12T10:45:00Z",
@@ -98,7 +97,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     body:
       "# Onboarding Checklist\n\n1. Owner assigned\n2. PII classified\n3. Freshness SLA set\n4. Description and tags applied\n5. Sample query reviewed\n",
     tags: ["onboarding", "governance"],
-    created_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
     updated_by: "sarah.chen@example.com",
     current_version: 5,
     created_at: "2026-03-30T09:30:00Z",
@@ -139,7 +138,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     summary: "inventory_snapshot is one row per SKU per store per day. The on_hand count is the end-of-day position; intraday movements are not captured here.",
     body: "# Inventory Snapshot Grain\n\ninventory_snapshot is one row per SKU per store per day. The on_hand count is the end-of-day position; intraday movements are not captured here.\n\n## Related\n\nThe authoritative data lives in mcp:dataset:(trino,acme-warehouse,iceberg.inventory.inventory_levels).\n\nRelated pages: [Supply Chain Lead Times](mcp:knowledge_page:kp-seed-14), [daily_sales Table Guide](mcp:knowledge_page:kp-seed-4).\n",
     tags: ["inventory","schema","retail","data-quality"],
-    created_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
     updated_by: "rachel.thompson@example.com",
     current_version: 2,
     created_at: "2026-05-06T09:00:00Z",
@@ -205,7 +204,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     body: "# Demand Forecast Model\n\nThe weekly demand forecast blends a 52-week seasonal baseline with a promotions uplift. Forecasts beyond 8 weeks are directional and should not drive purchase orders.\n\n## Related\n\nThe authoritative data lives in mcp:dataset:(trino,acme-warehouse,iceberg.analytics.regional_performance).\n\nRelated pages: [Supply Chain Lead Times](mcp:knowledge_page:kp-seed-14), [Promotions Attribution](mcp:knowledge_page:kp-seed-27).\n",
     tags: ["forecasting","metrics","supply-chain"],
     created_by: "amanda.lee@example.com",
-    updated_by: "marcus.webb@example.com",
+    updated_by: "marcus.johnson@example.com",
     current_version: 3,
     created_at: "2026-05-11T09:00:00Z",
     updated_at: "2026-06-22T12:00:00Z",
@@ -243,7 +242,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     summary: "Email, phone, and address are PII and must be masked in any shared mart. Unmasked access requires the pii_reader role and is logged for compliance review.",
     body: "# PII Masking Policy\n\nEmail, phone, and address are PII and must be masked in any shared mart. Unmasked access requires the pii_reader role and is logged for compliance review.\n\n## Related\n\nRelated pages: [Customer PII Handling](mcp:knowledge_page:kp-seed-3), [Data Ownership Model](mcp:knowledge_page:kp-seed-19).\n",
     tags: ["pii","governance","security","compliance"],
-    created_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
     updated_by: "rachel.thompson@example.com",
     current_version: 2,
     created_at: "2026-05-14T09:00:00Z",
@@ -309,7 +308,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     body: "# Executive Dashboard Guide\n\nThe executive dashboard reads exclusively from sales_mart and refreshes by 06:00 UTC. If a number looks wrong, check the sales_mart partition before the dashboard.\n\n## Related\n\nThe authoritative data lives in mcp:dataset:(trino,acme-warehouse,iceberg.retail.daily_sales), served from mcp:connection:(trino,acme-warehouse).\n\nRelated pages: [sales_mart Schema](mcp:knowledge_page:kp-seed-17), [Lineage and Freshness SLAs](mcp:knowledge_page:kp-seed-8).\n",
     tags: ["dashboards","reporting","lineage"],
     created_by: "amanda.lee@example.com",
-    updated_by: "marcus.webb@example.com",
+    updated_by: "marcus.johnson@example.com",
     current_version: 3,
     created_at: "2026-05-19T09:00:00Z",
     updated_at: "2026-06-25T12:00:00Z",
@@ -347,7 +346,7 @@ export const mockKnowledgePages: KnowledgePage[] = [
     summary: "Shipping cost and SLA derive from the destination zone, not the raw address. The zone is assigned at order time and frozen, so a later address edit does not change it.",
     body: "# Shipping Zones\n\nShipping cost and SLA derive from the destination zone, not the raw address. The zone is assigned at order time and frozen, so a later address edit does not change it.\n\n## Related\n\nRelated pages: [Order Lifecycle States](mcp:knowledge_page:kp-seed-25), [Supply Chain Lead Times](mcp:knowledge_page:kp-seed-14).\n",
     tags: ["shipping","supply-chain","reference"],
-    created_by: "marcus.webb@example.com",
+    created_by: "marcus.johnson@example.com",
     updated_by: "rachel.thompson@example.com",
     current_version: 2,
     created_at: "2026-05-22T09:00:00Z",
@@ -515,60 +514,5 @@ export function resolvePageRef(urn: string, source: string): ResolvedPageRef {
     label: sep > 0 ? rest.slice(sep + 1) : urn,
     exists: true,
     source,
-  };
-}
-
-// pageRefs returns a page's references, resolved.
-export function pageRefs(pageID: string): ResolvedPageRef[] {
-  return (mockPageRefs[pageID] ?? []).map((urn) => resolvePageRef(urn, "manual"));
-}
-
-// setPageRefs replaces a page's manual references, the way the PUT does.
-export function setPageRefs(pageID: string, urns: string[]): ResolvedPageRef[] {
-  mockPageRefs[pageID] = [...urns];
-  return pageRefs(pageID);
-}
-
-// pagesReferencing is the reverse lookup: the live pages that reference an
-// entity URN, which is what a governance detail view lists.
-export function pagesReferencing(urn: string): { id: string; slug: string; title: string }[] {
-  return mockKnowledgePages
-    .filter((p) => !p.deleted_at && (mockPageRefs[p.id] ?? []).includes(urn))
-    .map((p) => ({ id: p.id, slug: p.slug ?? "", title: p.title }));
-}
-
-const MAX_PASSAGE = 300;
-
-// candidatePagesFor is the two pages sharing the most words with an insight's
-// text (#3042), each with its first section, cut when it is long.
-export function candidatePagesFor(text: string): InsightPagesResponse {
-  const words = new Set(text.toLowerCase().match(/[a-z_]{5,}/g) ?? []);
-  const ranked = mockKnowledgePages
-    .filter((p) => !p.deleted_at)
-    .map((page) => ({
-      page,
-      shared: new Set((page.body.toLowerCase().match(/[a-z_]{5,}/g) ?? []).filter((w) => words.has(w))).size,
-    }))
-    .filter((r) => r.shared > 0)
-    .sort((a, b) => b.shared - a.shared)
-    .slice(0, 2);
-  return {
-    candidate_pages: ranked.map(({ page, shared }, i) => ({
-      id: page.id,
-      slug: page.slug ?? "",
-      title: page.title,
-      score: Math.min(0.95, 0.6 + shared / 20),
-      version: page.current_version,
-      size_bytes: page.body.length,
-      section: `s${i + 1}`,
-    })),
-    sections: ranked.map(({ page }, i) => ({
-      key: `s${i + 1}`,
-      page_id: page.id,
-      heading: page.body.match(/^#{1,6} .+$/m)?.[0] ?? "",
-      text: page.body.slice(0, MAX_PASSAGE),
-      size_bytes: page.body.length,
-      truncated: page.body.length > MAX_PASSAGE,
-    })),
   };
 }

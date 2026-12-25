@@ -8,6 +8,12 @@ import {
 } from "./navItems";
 
 describe("isNavActive", () => {
+  it("keeps Projects marked on the page of an attribute's value", () => {
+    expect(isNavActive("/projects", "/attributes/client-project/phase/build")).toBe(true);
+    expect(isNavActive("/projects", "/projects/prj_1/work?view=list")).toBe(true);
+    expect(isNavActive("/projects", "/projection")).toBe(false);
+  });
+
   it("lights Assets across the collections and viewer routes it owns", () => {
     for (const route of [
       "/assets",

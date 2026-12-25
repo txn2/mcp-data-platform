@@ -111,15 +111,16 @@ export function ActionMenu({
   variant = "ghost",
   size = "icon",
   tabIndex,
+  text,
   ...body
-}: MenuBody & { label: string; variant?: ButtonProps["variant"]; size?: ButtonProps["size"]; /** -1 where Tab reaches only one menu of many, as in a tree. */ tabIndex?: number }) {
+}: MenuBody & { label: string; /** Shown in place of the three dots, such as "+2". */ text?: string; variant?: ButtonProps["variant"]; size?: ButtonProps["size"]; /** -1 where Tab reaches only one menu of many, as in a tree. */ tabIndex?: number }) {
   if (isEmpty(body)) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton label={label} variant={variant} size={size} tabIndex={tabIndex}>
-          <Ellipsis aria-hidden />
-        </IconButton>
+        {text
+          ? <Button type="button" variant={variant} size="xs" aria-label={label} tabIndex={tabIndex}>{text}</Button>
+          : <IconButton label={label} variant={variant} size={size} tabIndex={tabIndex}><Ellipsis aria-hidden /></IconButton>}
       </DropdownMenuTrigger>
       <Body {...body} />
     </DropdownMenu>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alike, EMPTY_LIST, fitColumns, fromAddress, pick, pickPage, readDays, sameLook, sayDays, sayFilter, sayFound, sayTotal, splitName, spreadColumns, toAddress, writeDays, type ListState } from "./list";
+import { alike, EMPTY_LIST, fitColumns, fromAddress, pick, pickPage, readDays, readMoments, sameLook, sayDays, sayFilter, sayFound, sayDirection, sayTotal, splitName, spreadColumns, startsAt, toAddress, writeDays, type ListState, writeMoments } from "./list";
 
 const ASSETS = ["asset", "assets"] as const;
 
@@ -18,7 +18,11 @@ describe("the address of a list", () => {
   it("does not trust what a person typed in it", () => {
     expect(fromAddress("?page=-4&layout=x&f.kind=").page).toBe(1);
     expect(fromAddress("?page=2.7").page).toBe(2);
-    expect(fromAddress("?f.kind=").filters).toEqual({});
+  });
+
+  it("keeps the choice of what is not filled in", () => {
+    const state = { ...EMPTY_LIST, filters: { by: [""] } };
+    expect(fromAddress(toAddress(state))).toEqual(state);
   });
 });
 
@@ -99,4 +103,18 @@ describe("filters in words", () => {
     expect(readDays("Data")).toBeNull();
     expect(writeDays("", "")).toEqual([]);
   });
+  it("says an hour that a bar of a chart led to, which is not days", () => {
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour);
+    const hour = writeMoments(at(24, 14), at(24, 15));
+    expect(sayFilter("When", [hour])).toMatch(/^When: Dec 24(, \d{4})?, 2:00\sPM to 3:00\sPM$/);
+    expect(sayDays(writeMoments(at(24, 23), at(25, 0)))).toMatch(/11:00\sPM to 12:00\sAM$/);
+    expect(sayDays(writeMoments(at(24, 18), at(25, 6)))).toMatch(/ to Dec 25(, \d{4})?, 6:00\sAM$/);
+    expect(readDays(hour)).toBeNull();
+    expect(readMoments("2026-12-24T14:00:00Z..")).toBeNull();
+  });
+});
+
+it("starts at the problems where a column says how something stands", () => {
+  expect([startsAt("trouble"), sayDirection("trouble", "asc"), sayDirection("trouble", "desc")]).toEqual(["asc", "Problems first", "Problems last"]);
+  expect((["text", "time", "amount"] as const).map(startsAt)).toEqual(["asc", "desc", "desc"]);
 });

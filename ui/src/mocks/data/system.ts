@@ -57,6 +57,8 @@ export const mockTools: ToolInfo[] = [
   { name: "crm_search_accounts", toolkit: "acme-crm-gateway", kind: "mcp", connection: "acme-crm-gateway", hidden: false },
   { name: "crm_get_account", toolkit: "acme-crm-gateway", kind: "mcp", connection: "acme-crm-gateway", hidden: false },
   { name: "crm_list_opportunities", toolkit: "acme-crm-gateway", kind: "mcp", connection: "acme-crm-gateway", hidden: false },
+  // The tools of a calendar server, named as the gateway names them.
+  ...["list_events", "get_event", "create_event", "update_event", "delete_event", "list_calendars", "find_free_time", "invite", "answer_invitation"].map((name) => ({ name: `calendar__${name}`, toolkit: "calendar", kind: "mcp", connection: "calendar", hidden: false })),
 ];
 
 export const mockConnections: ConnectionInfo[] = [

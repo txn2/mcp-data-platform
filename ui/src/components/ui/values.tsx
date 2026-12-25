@@ -2,7 +2,7 @@ import * as React from "react";
 import { Ban, Bot, Boxes, Check, Copy, Lock, User, Users, Zap, type LucideIcon } from "lucide-react";
 
 import { useCopy } from "@/lib/useCopy";
-import { personColor, personInitials } from "@/lib/person";
+import { isUnconfirmed, personColor, personInitials, sayAddress, sayPerson } from "@/lib/person";
 import { plural, sayCount, sayMomentInFull, sayWhen, shortId } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
@@ -23,6 +23,12 @@ function Behind({ text, children, className }: { text: React.ReactNode; children
 /** A moment: how long ago for a week, then the day. The full date is one touch away. */
 export function When({ at, now, className }: { at: string | Date; now?: Date; className?: string }) {
   const [clock, setClock] = React.useState(() => new Date());
+  // Another moment is measured from now: what just happened is not "in a moment".
+  const [measured, setMeasured] = React.useState(at);
+  if (String(measured) !== String(at)) {
+    setMeasured(at);
+    setClock(new Date());
+  }
   React.useEffect(() => {
     const tick = setInterval(() => setClock(new Date()), 60_000);
     return () => clearInterval(tick);
@@ -121,14 +127,14 @@ export interface WhoProps {
 const OTHERS: Partial<Record<NonNullable<WhoProps["kind"]>, LucideIcon>> = { guest: User, invited: User, deleted: User, persona: Users, automation: Zap, assistant: Bot, portal: Boxes };
 
 const DETAIL: Record<NonNullable<WhoProps["kind"]>, (who: WhoProps, address: string) => string> = {
-  person: ({ name }, address) => (name ? address : ""),
+  person: ({ name }, address) => (name && !isUnconfirmed(address) ? address : ""),
   guest: () => "Guest",
   invited: () => "Invited, has not signed in",
   left: () => "Left",
   deleted: () => "",
   persona: ({ people }) => (people === undefined ? "" : plural(people, "person", "people")),
-  automation: ({ email }) => (email ? `Automation, for ${email}` : "Automation"),
-  assistant: (_, address) => (address ? `${address}, with an assistant` : "With an assistant"),
+  automation: ({ email }) => (email ? `Automation, for ${sayPerson("", email)}` : "Automation"),
+  assistant: (_, address) => (address ? `${sayAddress(address)}, with an assistant` : "With an assistant"),
   portal: () => "",
 };
 
@@ -136,7 +142,7 @@ function whoName({ kind, name, email, you }: WhoProps): React.ReactNode {
   if (kind === "deleted") return <span className="text-muted-foreground">Someone deleted</span>;
   if (kind === "portal") return "This portal";
   if (you) return "You";
-  return <bdi>{name || email || "Not known"}</bdi>;
+  return <bdi>{sayPerson(name, email ?? "") || "Not known"}</bdi>;
 }
 
 /** Whoever did something: a person, a persona, an automation or an assistant. */

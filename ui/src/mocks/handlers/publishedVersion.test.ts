@@ -11,7 +11,7 @@ let assets: Asset[];
 let routes: RequestHandler[];
 
 function asset(id: string, extra: Partial<Asset> = {}): Asset {
-  return { id, name: id, current_version: 5, ...extra } as Asset;
+  return { id, name: id, current_version: 5, created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-06T09:00:00Z", ...extra } as Asset;
 }
 
 beforeEach(async () => {
@@ -48,6 +48,14 @@ async function history(id: string): Promise<AssetMarkEvent[]> {
 }
 
 describe("published-version mock routes", () => {
+  it("publishes the newest only when it is the one that was looked at", async () => {
+    const r = await call("POST", "own/published-version/latest", { version: 4 });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ type: "urn:mcp-data-platform:problem:newer-version", version: 4, latest_version: 5 });
+    expect(assets[0]!.published_version).toBeUndefined();
+    expect((await call("POST", "own/published-version/latest", { version: 5 })).status).toBe(200);
+  });
+
   it("publishes a version, marks an asset with no status Published, and records both", async () => {
     const r = await call("PUT", "own/published-version", { version: 3 });
     expect(r.status).toBe(200);

@@ -46,7 +46,7 @@ function SecretBox({ control, label, lines, value, onChange, leave }: {
  * stored one stays, and a string while a new one is being typed: only then is
  * anything sent.
  */
-export function SecretField({ value, onChange, stored, min = 0, lines, ...field }: FieldProps & {
+export function SecretField({ value, onChange, stored, min = 0, lines, missing, check, ...field }: FieldProps & {
   value: string | null;
   onChange: (value: string | null) => void;
   /** What is known of the stored value, such as who set it and when. False when
@@ -55,14 +55,21 @@ export function SecretField({ value, onChange, stored, min = 0, lines, ...field 
   min?: number;
   /** For a certificate or a key of several lines. */
   lines?: boolean;
+  /** What to say when it is empty and needed. */
+  missing?: string;
+  /** What is wrong with what was typed, or "". It must not repeat it. */
+  check?: (value: string) => string;
 }) {
   const keeps = stored !== false && value === null;
   const typed = value ?? "";
   const { id, message, control, leave } = useField({
     ...field,
     blank: !keeps && typed === "",
-    missing: `Type the ${field.label.toLowerCase()}.`,
-    check: () => (!keeps && [...typed].length < min ? `${field.label} needs at least ${min} characters.` : ""),
+    missing: missing ?? `Type the ${field.label.toLowerCase()}.`,
+    check: () => {
+      if (keeps) return "";
+      return [...typed].length < min ? `${field.label} needs at least ${min} characters.` : (check?.(typed) ?? "");
+    },
   });
   const replace = () => {
     onChange("");

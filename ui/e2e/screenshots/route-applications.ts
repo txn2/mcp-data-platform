@@ -1,163 +1,65 @@
-import { type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
 import { siteRoutes } from "./route-sites";
 import { type ScreenshotRoute } from "./route-types";
 
-// openLargeDiagram opens the warehouse application's Diagram tab: twenty
-// automations over twenty tables, drawn as a large application (#2700).
-async function openLargeDiagram(page: Page) {
-  await page.getByRole("tab", { name: "Diagram" }).click();
-  await page.getByTestId("application-diagram-large").waitFor();
-}
+// Applications (#3366 to #3377) and application databases (#3467 to #3469):
+// each page, tab and window, in the states a reader meets most.
 
-// backToList puts the Parts card back on List, the tab it remembers, so the
-// captures after these open where they expect to.
-async function backToList(page: Page) {
-  await page.getByRole("tab", { name: "List" }).click();
-}
+const SHOP = "/portal/applications/app-shop";
+const WAREHOUSE = "/portal/applications/app-warehouse";
 
-// The large diagram's states (#2700): nothing selected (the band), an
-// automation selected, a table selected, and the Table view.
-const largeDiagramRoutes: ScreenshotRoute[] = [
-  {
-    slug: "application-diagram-large",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    beforeCapture: openLargeDiagram,
-    afterCapture: backToList,
-  },
-  {
-    slug: "application-diagram-large-automation",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    beforeCapture: async (page) => {
-      await openLargeDiagram(page);
-      await page.getByRole("button", { name: /^Automation Post refunds/ }).click();
-      await page.getByTestId("diagram-panel").waitFor();
-    },
-    afterCapture: backToList,
-  },
-  {
-    slug: "application-diagram-large-table",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    beforeCapture: async (page) => {
-      await openLargeDiagram(page);
-      await page.getByRole("button", { name: /^Table refund:/ }).click();
-      await page.getByTestId("diagram-panel").waitFor();
-    },
-    afterCapture: backToList,
-  },
-  {
-    slug: "application-diagram-table-view",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    beforeCapture: async (page) => {
-      await openLargeDiagram(page);
-      await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Table" }).click();
-      await page.getByTestId("diagram-table-view").waitFor();
-    },
-    afterCapture: backToList,
-  },
-];
+/** Opens a window with a button of the page. */
+const inWindow = (name: string | RegExp) => async (page: Page) => {
+  await page.getByRole("button", { name }).first().click();
+  await page.getByRole("dialog").waitFor();
+};
 
-// Each environment its own schema (#2709): the add dialog with its schema,
-// the promote dialog's list after a release lands in dev, Add parts holding a
-// site environment of no environment's name, and an application still naming
-// its schema with the prepare banner and the change it reviews.
-// settled waits out a dialog's open animation: the capture is taken as soon
-// as beforeCapture returns.
-async function settled(page: Page): Promise<void> {
-  await page.getByRole("dialog").last().waitFor();
-  await page.waitForTimeout(400);
-}
+/** Opens a window from a menu. */
+const fromMenu = (menu: string, item: string | RegExp) => async (page: Page) => {
+  await page.getByRole("button", { name: menu, exact: true }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+  await page.getByRole("dialog").waitFor();
+};
 
-const environmentRoutes: ScreenshotRoute[] = [
-  {
-    slug: "application-add-environment",
-    path: "/portal/applications/app-shop",
-    category: "user",
-    beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Add environment", exact: true }).click();
-      await page.getByRole("dialog", { name: "Add environment" }).getByLabel("Name").fill("staging");
-      await settled(page);
-    },
-  },
-  {
-    slug: "application-promote",
-    path: "/portal/applications/app-shop",
-    category: "user",
-    beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Release", exact: true }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Release", exact: true }).click();
-      await page.getByLabel("dev runs release 4").waitFor();
-      await page.getByRole("button", { name: "Promote dev to prod" }).click();
-      await page.getByTestId("promote-list").waitFor();
-      await settled(page);
-    },
-  },
-  {
-    slug: "application-add-parts-sites",
-    path: "/portal/applications/app-shop",
-    category: "user",
-    beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Add parts" }).click();
-      await page.getByRole("dialog", { name: "Add parts to shop" }).getByRole("tab", { name: /^Sites/ }).click();
-      await page.getByTestId("site-unmatched-shop-web/preview").waitFor();
-      await settled(page);
-    },
-  },
-  {
-    slug: "application-prepare-banner",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    waitFor: '[data-testid="prepare-banner"]',
-  },
-  {
-    slug: "application-prepare",
-    path: "/portal/applications/app-warehouse",
-    category: "user",
-    beforeCapture: async (page) => {
-      await page.getByTestId("prepare-banner").getByRole("button", { name: "Review the change" }).click();
-      await page.getByTestId("prepare-files").waitFor();
-      await settled(page);
-    },
-  },
-];
+const app = (slug: string, path: string, beforeCapture?: ScreenshotRoute["beforeCapture"]): ScreenshotRoute => ({ slug, path, category: "user", beforeCapture });
 
-// Applications (#2411): the listing, and one released application with its
-// parts, what a release now would change, and its releases with the changes
-// each made. The mock's "shop" application is released three times, the last a
-// rollback, so the Releases section shows every kind of entry it can hold.
+/** Runs a move to its end, so that its result is in the picture. */
+const released = async (page: Page) => {
+  await inWindow("Release…")(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Release", exact: true }).click();
+  await page.getByText("Release 16 runs in dev").waitFor({ timeout: 20_000 });
+};
+
+const DATABASE = "/portal/admin/connections/appdb/acme-shop";
+const database = (part: string, search = ""): ScreenshotRoute => ({ slug: `admin-database-${part}`, path: `${DATABASE}/${part}${search}`, category: "admin" });
+
 export const applicationRoutes: ScreenshotRoute[] = [
-  {
-    slug: "applications",
-    path: "/portal/applications",
-    category: "user",
-  },
-  {
-    slug: "application-detail",
-    path: "/portal/applications/app-shop",
-    category: "user",
-  },
-  // The Add parts dialog (#2527): a search by name across automations,
-  // assets and webhook sources, one part held by another application.
-  {
-    slug: "application-add-parts",
-    path: "/portal/applications/app-intake",
-    category: "user",
-    beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Add parts" }).click();
-      await page.getByRole("dialog", { name: "Add parts to intake" }).getByText("Already part of").first().waitFor();
-    },
-  },
-  // The Approvals queue (#2494): a pending request for a form's public use,
-  // with what changed since the version approved before.
-  {
-    slug: "approvals",
-    path: "/portal/approvals",
-    category: "user",
-  },
-  ...largeDiagramRoutes,
-  ...environmentRoutes,
+  app("applications", "/portal/applications"),
+  app("applications-by-project", "/portal/applications?group=project"),
+  app("application-new", "/portal/applications", inWindow("New application")),
+  app("application-import", "/portal/applications", fromMenu("More for this list", /^Import an application/)),
+  app("application-detail", SHOP),
+  app("application-release", SHOP, inWindow("Release…")),
+  app("application-released", SHOP, released),
+  app("application-promote", SHOP, inWindow(/^Promote release 15 to prod/)),
+  app("application-rollback", SHOP, fromMenu("More for prod", "Roll back…")),
+  app("application-add-environment", SHOP, inWindow("Add environment…")),
+  app("application-sign-in", SHOP, fromMenu("More for dev", /^Change sign-in/)),
+  app("application-signed-in", SHOP, fromMenu("More for dev", /^Signed-in people/)),
+  app("application-prepare-banner", WAREHOUSE),
+  app("application-prepare", WAREHOUSE, inWindow("Review the changes…")),
+  app("application-parts", `${SHOP}/parts`),
+  app("application-add-parts", `${SHOP}/parts`, inWindow("Add parts…")),
+  app("application-diagram", `${SHOP}/diagram`),
+  app("application-diagram-large", `${WAREHOUSE}/diagram`),
+  app("application-releases", `${SHOP}/releases`),
+  app("application-variables", `${SHOP}/variables`),
+  app("application-add-variable", `${SHOP}/variables`, inWindow("Add a variable…")),
+  app("application-secrets", `${SHOP}/secrets`),
+  database("health"),
+  database("migrations", "?schema=shop"),
+  database("console"),
+  database("maintenance"),
   ...siteRoutes,
 ];

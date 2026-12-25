@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   buildRefUrn,
   catalogHref,
-  catalogSubForRef,
   columnDataset,
   columnRef,
   quoteRefPart,
@@ -87,7 +86,7 @@ describe("parseRef", () => {
     expect(parseRef("mcp:glossary_term:net-revenue")?.fallbackLabel).toBe("net-revenue");
     expect(parseRef("mcp:tag:pii")?.type).toBe("catalog");
     expect(parseRef('mcp:schema_document:(api,billing,"openapi.json")')?.fallbackLabel).toBe("billing openapi.json");
-    expect(refHref("catalog", "", "mcp:tag:pii")).toBe("/knowledge/catalog?ref=mcp%3Atag%3Apii#tags");
+    expect(refHref("catalog", "", "mcp:tag:pii")).toBe("/knowledge/catalog?ref=mcp%3Atag%3Apii");
   });
 
   it("rejects malformed references", () => {
@@ -148,14 +147,15 @@ describe("trimRefToken", () => {
 describe("catalogHref", () => {
   it("deep-links a dataset by its whole reference", () => {
     const ref = "mcp:dataset:(trino,acme,iceberg.retail.daily_sales)";
-    expect(catalogHref(ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}#tables`);
+    expect(catalogHref(ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}`);
   });
 
-  it("opens a column on its dataset", () => {
+  it("opens a column on its dataset, at that column", () => {
     const col = "mcp:column:(trino,acme,iceberg.retail.daily_sales,amount)";
     const ds = "mcp:dataset:(trino,acme,iceberg.retail.daily_sales)";
     expect(columnDataset(col)).toBe(ds);
-    expect(catalogHref(col)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ds)}#tables`);
+    expect(catalogHref(col)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ds)}&column=amount`);
+    expect(catalogHref(columnRef(ds, 'odd,"name'))).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ds)}&column=${encodeURIComponent('odd,"name')}`);
   });
 
   it("opens a column whose name is quoted on its dataset", () => {
@@ -176,30 +176,13 @@ describe("catalogHref", () => {
   });
 
   it("tolerates surrounding whitespace", () => {
-    expect(catalogHref("  mcp:tag:pii  ")).toBe("/knowledge/catalog?ref=mcp%3Atag%3Apii#tags");
+    expect(catalogHref("  mcp:tag:pii  ")).toBe("/knowledge/catalog?ref=mcp%3Atag%3Apii");
   });
 
-  // A definition is managed on its own Catalog tab, and Tables cannot show
-  // one: a term link that landed on Tables would read a dataset that is not
-  // there.
-  it("opens each definition on the tab that manages it", () => {
-    const cases: [string, string, string][] = [
-      ["mcp:glossary_term:revenue", "glossary", "glossary"],
-      ["mcp:glossary_node:finance", "glossary", "glossary"],
-      ["mcp:tag:pii", "tags", "tags"],
-      ["mcp:domain:sales", "domains", "domains"],
-      ["mcp:data_product:orders", "data_products", "data-products"],
-    ];
-    for (const [ref, sub, hash] of cases) {
-      expect(catalogSubForRef(ref)).toBe(sub);
-      expect(catalogHref(ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}#${hash}`);
+  it("opens each definition by its reference", () => {
+    for (const ref of ["mcp:glossary_term:revenue", "mcp:glossary_node:finance", "mcp:tag:pii", "mcp:domain:sales", "mcp:data_product:orders"]) {
+      expect(catalogHref(ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}`);
     }
-  });
-
-  it("sends everything else to Tables", () => {
-    expect(catalogSubForRef("mcp:dataset:(trino,acme,a.b.c)")).toBe("tables");
-    expect(catalogSubForRef('mcp:schema_document:(api,billing,"openapi.json")')).toBe("tables");
-    expect(catalogSubForRef("not-a-ref")).toBe("tables");
   });
 });
 
@@ -218,7 +201,7 @@ describe("isCatalogRefType", () => {
 describe("refHref", () => {
   it("sends a catalog reference to the catalog tab", () => {
     const ref = "mcp:dataset:(trino,acme,sales.orders)";
-    expect(refHref("catalog", "", ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}#tables`);
+    expect(refHref("catalog", "", ref)).toBe(`/knowledge/catalog?ref=${encodeURIComponent(ref)}`);
   });
 
   it("sends an internal reference to its id-based route", () => {

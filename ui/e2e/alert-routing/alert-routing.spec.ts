@@ -26,21 +26,20 @@ test.beforeEach(async ({ page }) => {
   await signInWithKey(page);
 });
 
-test("the API Catalogs page opens API changes in Settings", async ({ page }) => {
+test("the API catalogs page opens API changes in Settings", async ({ page }) => {
   await page.goto("/portal/admin/api-catalogs");
-  await page.getByTestId("api-changes-link").getByRole("link", { name: "Open API changes" }).click();
+  await page.getByRole("main").getByRole("button", { name: /^More/ }).first().click();
+  await page.getByRole("menuitem", { name: "Who is told about changes" }).click();
   await expect(page).toHaveURL(/\/portal\/admin\/settings\/api-changes$/);
-  await expect(page.getByTestId("who-is-told")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Who is told" })).toBeVisible();
 });
 
 test("a person is added to API changes in Settings", async ({ page }) => {
   await page.goto("/portal/admin/settings/api-changes");
-  const card = page.getByTestId("who-is-told");
-  await expect(card).toBeVisible();
-  const person = card.getByRole("textbox", { name: "Add a person" });
-  await person.fill(env("ROUTING_PERSON"));
-  await person.press("Enter");
-  await expect(card.getByRole("button", { name: `Remove ${env("ROUTING_PERSON")}` })).toBeVisible();
+  await page.getByRole("group", { name: "Who is told" }).getByRole("combobox", { name: "People, personas and channels" }).click();
+  await page.keyboard.type(env("ROUTING_PERSON"));
+  await page.getByRole("option").filter({ hasText: env("ROUTING_PERSON") }).first().click();
+  await page.keyboard.press("Escape");
   const saved = page.waitForResponse(
     (r) => r.url().endsWith("/api/v1/admin/settings/api-changes") && r.request().method() === "PUT" && r.ok(),
   );
@@ -51,10 +50,11 @@ test("a person is added to API changes in Settings", async ({ page }) => {
 test("a channel's Delivery history opens filtered to it", async ({ page }) => {
   const channel = env("ROUTING_CHANNEL");
   await page.goto("/portal/admin/settings/channels");
-  await page.getByTestId(`channel-history-${channel}`).click();
-  await expect(page).toHaveURL(new RegExp(`/portal/admin/audit\\?channel=${channel}#delivery$`));
+  await page.getByRole("button", { name: `More for ${channel}` }).click();
+  await page.getByRole("menuitem", { name: "Delivery history" }).click();
+  await expect(page).toHaveURL(/\/portal\/admin\/audit\/delivery\?f\.ch=/);
   await expect(page.getByRole("tab", { name: "Delivery history" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("combobox", { name: "Filter by channel" })).toHaveText(channel);
+  await expect(page.getByRole("button", { name: new RegExp(`Channel.*${channel}`) }).first()).toBeVisible();
   const rows = page.getByRole("row").filter({ hasText: channel });
   await expect(rows.first()).toBeVisible();
 });

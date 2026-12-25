@@ -204,7 +204,7 @@ function Grid({ columns, kinds, rows, query, order, onSort, onOpen }: {
     if (!window.getSelection()?.toString()) onOpen(at);
   };
   return (
-    <Table scrolls={false} className="w-max min-w-full">
+    <Table data-grid scrolls={false} className="w-max min-w-full">
       <TableHeader>
         <TableRow className="bg-background hover:bg-background">
           <TableHead className={cn(HEAD, "left-0 z-[3] w-14 max-lg:min-w-14! px-3 text-right max-md:first:z-[3]")}>Row</TableHead>

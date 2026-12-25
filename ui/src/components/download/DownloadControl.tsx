@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { Download, FileCode } from "lucide-react";
 import { SplitButton } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { DownloadProgress } from "@/lib/download";
 
 type ButtonProps = ComponentProps<typeof Button>;
@@ -26,7 +27,7 @@ export function DownloadControl({ progress, onClick, onOriginal, disabled, title
   icon?: boolean;
   className?: string;
 }) {
-  const shared = { type: "button", variant, className, title, disabled, "aria-label": icon ? "Download" : undefined, "data-testid": "download", onClick } as const;
+  const shared = { type: "button", variant, className: cn("max-md:min-w-11", className), title, disabled, "aria-label": icon ? "Download" : undefined, "data-testid": "download", onClick } as const;
   const busy = progress && "Downloading…";
   const face = <><Download aria-hidden />{!icon && "Download"}</>;
   if (!onOriginal) return <Button {...shared} size={icon ? "icon" : size} busy={icon ? undefined : busy} aria-disabled={busy ? true : undefined}>{face}</Button>;

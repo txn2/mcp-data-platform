@@ -1,5 +1,4 @@
 import type {
-  ScratchTable,
   TableColumn,
   TableConnection,
   TableRegistration,
@@ -102,6 +101,45 @@ export const mockTableRegistrations: Record<string, TableRegistration[]> = {
       // Registered with the correction on, so this table corrects its file:
       // the state the panel renders a second badge for (#1577).
       repair: true,
+    },
+    {
+      id: "reg_5d41e0",
+      source_kind: "asset",
+      source_id: "ast-008",
+      connection: "acme-scratch",
+      catalog: "scratch",
+      schema: "uploads",
+      table: "analyst_regional_sales_october",
+      location: "s3://portal-assets/assets/",
+      columns: sourceColumns("asset", "ast-008"),
+      registered_by: "alice@example.com",
+      registered_at: "2026-08-02T14:12:00Z",
+      query_table: "scratch.uploads.analyst_regional_sales_october",
+      sample_sql: "SELECT * FROM scratch.uploads.analyst_regional_sales_october",
+      stale: true,
+      follow: false,
+      format: "csv",
+      repair: false,
+    },
+    {
+      id: "reg_9b70c3",
+      source_kind: "asset",
+      source_id: "ast-008",
+      connection: "acme-scratch",
+      catalog: "scratch",
+      schema: "uploads",
+      table: "analyst_regional_sales_checked",
+      location: "s3://portal-assets/assets/",
+      columns: sourceColumns("asset", "ast-008"),
+      registered_by: "alice@example.com",
+      registered_at: "2026-08-01T14:12:00Z",
+      query_table: "scratch.uploads.analyst_regional_sales_checked",
+      sample_sql: "SELECT * FROM scratch.uploads.analyst_regional_sales_checked",
+      stale: true,
+      follow: true,
+      format: "csv",
+      repair: false,
+      follow_error: "Line 41: “n/a” does not fit the type of the column “sales”.",
     },
   ],
   // A pinned registration left behind by a later revision: the file has a
@@ -275,240 +313,4 @@ export function mockDropTable(sourceID: string, registrationID: string): void {
     return;
   }
   mockTableRegistrations[sourceID] = rows.filter((r) => r.id !== registrationID);
-}
-
-// --- the cross-source listing (#1472) ---
-
-// scratchTableSources names the file behind each registration, the way the
-// listing route does by reading the two source stores. A source id with no
-// entry here stands for a record that is gone, which the listing marks so the
-// reader is not sent to a page that answers "no such file".
-//
-// Each name is the one its own page carries. A listing that renames the file it
-// links to sends the reader looking for something that is not there (#1617).
-const scratchTableSources: Record<
-  string,
-  { name: string; canModify: boolean; description?: string }
-> = {
-  "ast-008": { name: "Regional Sales Summary", canModify: true },
-  "res-015": { name: "Business Glossary Export", canModify: true },
-  // Somebody else's upload: visible because the reader reaches the connection,
-  // and not theirs to drop. Its table follows the file and its last follow
-  // failed, which is the listing's fourth state.
-  "res-008": { name: "Seasonal Factors", canModify: false },
-  // Name and description are res-011's own, from ./resources: the listing
-  // must not rename or re-describe the file it links to.
-  "res-011": {
-    name: "Store List",
-    canModify: true,
-    description:
-      "Western region stores with location codes, street addresses, opening dates, and square footage.",
-  },
-  // A webhook source's table is created and removed with the source (#1870),
-  // so nobody is offered to unregister it here.
-  "email-events": {
-    name: "email-events",
-    canModify: false,
-    description: "Events posted to /hooks/email-events, one partition per compaction window.",
-  },
-};
-
-// longNamedRegistration is the row that makes #1796's case: a table registered
-// from a file whose own contents became the table name -- the common shape for
-// a registered spreadsheet -- so its qualified name runs past 90 characters. Under the listing's old `table-layout: auto` it painted straight
-// over the Connection and Source cells beside it.
-const longNamedRegistration: TableRegistration = {
-  id: "reg_c71b45",
-  source_kind: "resource",
-  source_id: "res-011",
-  connection: "acme-scratch",
-  catalog: "scratch",
-  schema: "uploads",
-  table:
-    "analyst_store_list_western_region_locations_addresses_opening_dates_by_store_code",
-  location: "s3://acme-platform/resources/global/exports/v/rev-3/",
-  columns: [
-    { name: "store_code", type: "VARCHAR" },
-    { name: "region", type: "VARCHAR" },
-    { name: "city", type: "VARCHAR" },
-    { name: "state", type: "VARCHAR" },
-    { name: "address", type: "VARCHAR" },
-    { name: "opened_on", type: "VARCHAR" },
-    { name: "square_feet", type: "VARCHAR" },
-  ],
-  registered_by: "marcus.johnson@example.com",
-  registered_at: "2026-09-14T08:41:00Z",
-  query_table:
-    "scratch.uploads.analyst_store_list_western_region_locations_addresses_opening_dates_by_store_code",
-  sample_sql:
-    "SELECT * FROM scratch.uploads.analyst_store_list_western_region_locations_addresses_opening_dates_by_store_code",
-  stale: false,
-  follow: true,
-  format: "csv",
-  repair: false,
-};
-
-// orphanedRegistration is a table whose file is no longer on the platform.
-// Deleting a file unregisters its tables, so this is the residue of a cleanup
-// that did not complete -- rare, and the one row a reader has to be told about
-// rather than shown plainly.
-const orphanedRegistration: TableRegistration = {
-  id: "reg_a04e12",
-  source_kind: "resource",
-  source_id: "res-deleted",
-  connection: "acme-scratch",
-  catalog: "scratch",
-  schema: "uploads",
-  table: "analyst_q1_promo_codes",
-  location: "s3://acme-platform/resources/global/reference/v/rev-1/",
-  columns: [
-    { name: "code", type: "VARCHAR" },
-    { name: "discount_pct", type: "VARCHAR" },
-  ],
-  registered_by: "alice@example.com",
-  registered_at: "2026-07-02T11:05:00Z",
-  query_table: "scratch.uploads.analyst_q1_promo_codes",
-  stale: true,
-  follow: false,
-  format: "csv",
-  repair: false,
-};
-
-// webhookRegistration is the table of an inbound webhook source (#1870): a
-// view over every window the source has received, created with the source.
-const webhookColumns = [
-  "received_at", "landed_at", "event_id", "event_type", "key", "content_hash", "replica", "payload", "dt", "hour", "minute",
-];
-const webhookRegistration: TableRegistration = {
-  id: "reg_wh_email",
-  source_kind: "webhook",
-  source_id: "email-events",
-  connection: "acme-scratch-resources",
-  catalog: "scratch_resources",
-  schema: "uploads",
-  table: "webhook_email_events",
-  location: "s3://managed-resources/webhooks/email-events/",
-  columns: webhookColumns.map((name) => ({
-    name,
-    type: name === "received_at" || name === "landed_at" ? "timestamp(6)" : "varchar",
-  })),
-  registered_by: "admin@example.com",
-  registered_at: "2026-09-10T15:20:00Z",
-  query_table: "scratch_resources.uploads.webhook_email_events",
-  sample_sql:
-    "SELECT received_at, event_id, event_type, key, payload FROM scratch_resources.uploads.webhook_email_events\nWHERE dt = format_datetime(current_timestamp AT TIME ZONE 'UTC', 'yyyy-MM-dd')\nORDER BY received_at DESC",
-  stale: false,
-  follow: false,
-  format: "parquet",
-  repair: false,
-};
-
-// convertedRegistrations are tables that read a converted copy of their file,
-// one per state the listing and a table's page render (#3173, #3176): the copy
-// made, the first conversion running, and one that failed.
-const convertedBase = {
-  source_kind: "resource" as const,
-  source_id: "res-015",
-  connection: "acme-scratch",
-  catalog: "scratch",
-  schema: "uploads",
-  registered_by: "alice@example.com",
-  stale: false,
-  follow: true,
-  format: "parquet" as const,
-  repair: false,
-  converted: true,
-  converted_because:
-    "The CSV is compressed, or too large to read directly. The copy is made again with each new version of the file.",
-};
-const convertedRegistrations: TableRegistration[] = [
-  {
-    ...convertedBase,
-    id: "reg_copy01",
-    table: "analyst_glossary_copy",
-    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy01/",
-    columns: sourceColumns("resource", "res-015"),
-    registered_at: "2026-08-17T10:00:00Z",
-    query_table: "scratch.uploads.analyst_glossary_copy",
-    sample_sql: "SELECT * FROM scratch.uploads.analyst_glossary_copy",
-  },
-  {
-    ...convertedBase,
-    id: "reg_copy02",
-    table: "analyst_glossary_archive",
-    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy02/",
-    columns: [],
-    registered_at: "2026-08-17T09:00:00Z",
-    query_table: "scratch.uploads.analyst_glossary_archive",
-    state: "converting",
-    read_bytes: 812_000_000,
-    total_bytes: 2_100_000_000,
-    conversion: "Converting the file: 38% (812 MB of 2.1 GB). The table appears when the conversion finishes.",
-  },
-  {
-    ...convertedBase,
-    id: "reg_copy03",
-    table: "analyst_glossary_drafts",
-    location: "s3://acme-platform/resources/global/reference/_tables/reg_copy03/",
-    columns: [],
-    registered_at: "2026-08-17T08:00:00Z",
-    query_table: "scratch.uploads.analyst_glossary_drafts",
-    state: "failed",
-    total_bytes: 2_100_000_000,
-    conversion_error: "Line 8,214 has 5 values and the header names 4.",
-    conversion: "The conversion to Parquet failed: Line 8,214 has 5 values and the header names 4.",
-  },
-];
-
-/** scratchTableRows is every registration the listing spans, newest first. */
-function scratchTableRows(): ScratchTable[] {
-  const perSource = Object.values(mockTableRegistrations).flat();
-  const all = [...perSource, ...convertedRegistrations, longNamedRegistration, orphanedRegistration, webhookRegistration];
-  return all
-    .map(asScratchTable)
-    .sort((a, b) => b.registered_at.localeCompare(a.registered_at));
-}
-
-/** asScratchTable adds what only a cross-source read can answer. */
-function asScratchTable(reg: TableRegistration): ScratchTable {
-  const source = scratchTableSources[reg.source_id];
-  return {
-    ...reg,
-    source: {
-      kind: reg.source_kind,
-      id: reg.source_id,
-      name: source?.name,
-      description: source?.description,
-      missing: !source,
-    },
-    can_unregister: Boolean(source?.canModify) && reg.registered_by === "alice@example.com",
-  };
-}
-
-/** mockScratchTableList serves one page of the listing, with its facets. */
-export function mockScratchTableList(url: URL): {
-  data: ScratchTable[];
-  total: number;
-  page: number;
-  per_page: number;
-} {
-  const kind = url.searchParams.get("kind") ?? "";
-  const connection = url.searchParams.get("connection") ?? "";
-  const q = (url.searchParams.get("q") ?? "").toLowerCase();
-  const perPage = Number(url.searchParams.get("per_page")) || 25;
-  const page = Number(url.searchParams.get("page")) || 1;
-
-  const matched = scratchTableRows().filter(
-    (row) =>
-      (!kind || row.source_kind === kind) &&
-      (!connection || row.connection === connection) &&
-      (!q || row.query_table.toLowerCase().includes(q)),
-  );
-  const start = (page - 1) * perPage;
-  return { data: matched.slice(start, start + perPage), total: matched.length, page, per_page: perPage };
-}
-
-/** mockScratchTable reads one registration by id, or undefined for a miss. */
-export function mockScratchTable(id: string): ScratchTable | undefined {
-  return scratchTableRows().find((row) => row.id === id);
 }

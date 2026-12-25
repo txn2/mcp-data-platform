@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { FeedbackTarget, Thread } from "@/api/portal/types";
+import type { FeedbackTarget } from "@/api/portal/types";
 import { FeedbackPanel } from "@/components/feedback/FeedbackPanel";
 import { NewThreadForm } from "@/components/feedback/NewThreadForm";
-import { DeleteThreadDialog } from "@/components/feedback/thread/DeleteThreadDialog";
 import { ThreadKindBadge, ThreadStatusBadge } from "@/components/feedback/ThreadBadges";
 import { STATUSES, THREAD_KINDS } from "@/components/feedback/meta";
 import { Button } from "@/components/ui/button";
@@ -48,16 +47,6 @@ function Item() {
   );
 }
 
-function AskDelete() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>Delete this feedback</Button>
-      {open && <DeleteThreadDialog thread={{ id: "x", first_message: "Which product line is this?", kind: "question" } as unknown as Thread} events={[]} deleting={false} failed={false} onClose={() => setOpen(false)} onConfirm={() => setOpen(false)} />}
-    </>
-  );
-}
-
 export const feedback: GalleryEntry = {
   id: "feedback",
   title: "Feedback panel",
@@ -82,6 +71,5 @@ export const feedback: GalleryEntry = {
         </>
       ),
     },
-    { name: "Asked before it is deleted", show: () => <AskDelete /> },
   ],
 };

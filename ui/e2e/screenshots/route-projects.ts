@@ -1,8 +1,15 @@
+import type { Page } from "@playwright/test";
+
 import { type ScreenshotRoute } from "./route-types";
 
+/** A phone shows one column of the board at a time. */
+async function showColumn(page: Page, name: RegExp) {
+  const column = page.getByRole("group", { name: "Column" }).getByRole("button", { name });
+  if (await column.isVisible()) await column.click();
+}
+
 // Projects (#2892): the list with a sub-project under its parent, one project
-// on each of its tabs, and the dialogs that start a project and link work.
-// The mock caller leads every project.
+// on each of its pages, and the sheets that start a project and add work.
 export const projectRoutes: ScreenshotRoute[] = [
   { slug: "projects", path: "/portal/projects", category: "user" },
   {
@@ -20,8 +27,9 @@ export const projectRoutes: ScreenshotRoute[] = [
     path: "/portal/projects/prj_web",
     category: "user",
     beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Link existing" }).click();
-      await page.getByRole("dialog", { name: "Add to Northwind website" }).waitFor();
+      await page.getByRole("button", { name: "Add", exact: true }).first().click();
+      await page.getByRole("menuitem", { name: "Something that exists…" }).click();
+      await page.getByRole("dialog", { name: "Add to this project" }).waitFor();
     },
   },
   { slug: "project-knowledge", path: "/portal/projects/prj_web/knowledge/kp_web_decisions", category: "user" },
@@ -33,9 +41,10 @@ export const projectRoutes: ScreenshotRoute[] = [
     path: "/portal/projects/prj_web/work",
     category: "user",
     beforeCapture: async (page) => {
-      await page.getByRole("region", { name: /^Backlog,/ }).getByRole("button", { name: "Actions for WEB-21" }).click();
+      await showColumn(page, /^Backlog/);
+      await page.getByRole("button", { name: "Move or open Booking form in Spanish" }).click();
       await page.getByRole("menuitem", { name: "Archive…" }).click();
-      await page.getByRole("dialog", { name: "Archive WEB-21" }).waitFor();
+      await page.getByRole("dialog", { name: "Archive “Booking form in Spanish”?" }).waitFor();
     },
   },
   {
@@ -43,21 +52,21 @@ export const projectRoutes: ScreenshotRoute[] = [
     path: "/portal/projects/prj_web/work",
     category: "user",
     beforeCapture: async (page) => {
-      await page.getByRole("region", { name: /^Closed,/ }).getByRole("button", { name: "Archive closed before…" }).click();
-      const dialog = page.getByRole("dialog", { name: "Archive closed work items" });
-      await dialog.getByLabel("Closed before").fill("2027-01-01");
-      await dialog.getByText("2 work items closed before this date.").waitFor();
+      await showColumn(page, /^Closed/);
+      await page.getByRole("button", { name: "Archive closed items…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Archive closed items" });
+      await dialog.getByRole("button", { name: /^Archive \d+ work items?$/ }).waitFor();
     },
   },
-  { slug: "project-work-archived-item", path: "/portal/projects/prj_web/work/WEB-31", category: "user" },
+  { slug: "project-work-archived-item", path: "/portal/projects/prj_web/work/WEB-33", category: "user" },
   { slug: "project-work-item", path: "/portal/projects/prj_web/work/WEB-26", category: "user" },
+  { slug: "project-epic", path: "/portal/projects/prj_web/work/WEB-2", category: "user" },
   { slug: "my-work", path: "/portal/my-work", category: "user" },
   { slug: "project-timeline", path: "/portal/projects/prj_web/timeline", category: "user" },
   { slug: "project-knowledge-list", path: "/portal/projects/prj_web/knowledge", category: "user" },
   { slug: "project-resources", path: "/portal/projects/prj_web/resources", category: "user" },
   { slug: "project-team", path: "/portal/projects/prj_web/team", category: "user" },
   { slug: "project-details", path: "/portal/projects/prj_web/details", category: "user" },
-  { slug: "projects-filtered", path: "/portal/projects?attr=client-project.service-level:is:standard%7Cretainer", category: "user" },
+  { slug: "projects-filtered", path: "/portal/projects?f.a%3Aclient-project.service-level=standard", category: "user" },
   { slug: "attribute-work", path: "/portal/attributes/client-project/billing-code/ACME-2041", category: "user" },
-  { slug: "admin-settings-attributes", path: "/portal/admin/settings/attributes", category: "admin" },
 ];

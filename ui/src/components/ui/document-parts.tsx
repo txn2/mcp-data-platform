@@ -32,6 +32,11 @@ export function DocumentCard({ title, sub, tools, titleRef, bare = false, classN
   );
 }
 
+/** A text as it was written, in a box that scrolls when it is long. */
+export function TextBox({ label, children }: { /** "The text after the change" */ label: string; children: React.ReactNode }) {
+  return <div role="region" aria-label={label} tabIndex={0} className="max-h-[60vh] overflow-y-auto rounded-md border px-3 py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring">{children}</div>;
+}
+
 /** Two or three ways to see the same thing, one of them chosen. */
 export function ShowAs<V extends string>({ label, value, onChange, options, focus = false, className }: {
   /** What is chosen, for a screen reader. */

@@ -16,6 +16,8 @@ export interface DiagramLinks {
   facts?: (node: DiagramNode) => React.ReactNode;
   /** More to do with it, beside Open. */
   actions?: (node: DiagramNode) => React.ReactNode;
+  /** How much is before and after one, where more is known than is drawn. */
+  reaches?: (node: DiagramNode) => React.ReactNode;
   /** Everything that is known, when only a part of it is drawn. Links are listed from
    * here, and those that are not drawn say so. */
   known?: DiagramFacts;
@@ -116,7 +118,8 @@ export function DiagramPanel({ node, state, words, links }: { node: DiagramNode;
         <Links key={`from ${node.id}`} title={words.from} links={neighborsOf(node.id, "from", state, words, links)} nothing={nothing(words.start)} onGo={go} />
         <Links key={`to ${node.id}`} title={words.to} links={neighborsOf(node.id, "to", state, words, links)} nothing={nothing(words.end)} onGo={go} />
       </div>
-      {before.size + after.size > 0 && <p className="text-xs text-muted-foreground">Through any number of steps: {before.size.toLocaleString("en-US")} before it, {after.size.toLocaleString("en-US")} after it.</p>}
+      {links.reaches?.(node)}
+      {!links.reaches && before.size + after.size > 0 && <p className="text-xs text-muted-foreground">Through any number of steps: {before.size.toLocaleString("en-US")} before it, {after.size.toLocaleString("en-US")} after it.</p>}
       <Actions node={node} links={links} />
     </aside>
   );

@@ -18,7 +18,8 @@ test("a vendor page runs none of its markup and loads nothing from the vendor", 
   await authenticate(page);
   await page.goto("/portal/knowledge/pages/kp-vendor-stripe-overview");
   await expect(page.getByRole("heading", { name: "When to use the Stripe API", level: 1 })).toBeVisible();
-  await expect(page.getByText(/From Stripe · read-only/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/It changes when Stripe brings out a new version/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
 
   // The Markdown image is named, not fetched; the diagram is not drawn.
   await expect(page.getByText("A picture on another site is not shown here:")).toBeVisible();

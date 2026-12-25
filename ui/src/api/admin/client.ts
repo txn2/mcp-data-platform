@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/stores/auth";
 import { buildLoginURL } from "@/lib/loginUrl";
-import { applyCsrfHeader } from "@/api/csrf";
+import { asJson, authedFetch, readRefusal } from "@/api/authed";
 
 const BASE_URL = "/api/v1/admin";
 
@@ -68,47 +68,19 @@ function redirectedForSignInRecently(): boolean {
   }
 }
 
-// apiFetchAt is the shared authenticated JSON fetch. It attaches the
-// session credential (cookie or X-API-Key), routes 401s through the
-// session-expiry recovery, and normalizes error bodies into ApiError.
-// The base is a parameter so non-admin authenticated surfaces (e.g. the
-// observability proxy under /api/v1/observability) reuse the exact same
-// auth + error handling instead of forking it.
+// apiFetchAt is the shared authenticated JSON fetch: the session's credential,
+// the recovery of a session that ended, and a refusal as an ApiError. The base
+// is a parameter so that the other surfaces an administrator reads (such as the
+// observability proxy under /api/v1/observability) go through it too.
 async function apiFetchAt<T>(base: string, path: string, init?: RequestInit): Promise<T> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(init?.headers as Record<string, string>),
-  };
-
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-  applyCsrfHeader(headers, init?.method);
-
-  const res = await fetch(`${base}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
-
+  const res = await authedFetch(`${base}${path}`, asJson(init));
   if (!res.ok) {
-    if (res.status === 401) {
-      handleUnauthorized();
-    }
-    const body = await res.json().catch(() => ({} as Record<string, unknown>));
-    // res.statusText is always "" over HTTP/2 (the protocol dropped reason
-    // phrases), so it cannot be the last resort. A non-JSON error body, such
-    // as a proxy's HTML 502 or a gateway timeout page, would otherwise
-    // produce an empty message and an error UI that renders a bare icon.
-    const detail = (typeof body.detail === "string" && body.detail)
-      || (typeof body.error === "string" && body.error)
-      || (typeof body.message === "string" && body.message)
-      || res.statusText
-      || `Request failed with status ${res.status}`;
+    if (res.status === 401) handleUnauthorized();
+    const { detail, body } = await readRefusal(res);
     throw new ApiError(res.status, detail, body);
   }
-
+  // A deletion answers with nothing.
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -117,26 +89,8 @@ function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function apiFetchRaw(path: string, init?: RequestInit): Promise<Response> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-  applyCsrfHeader(headers, init?.method);
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
-
-  if (res.status === 401) {
-    handleUnauthorized();
-  }
-
+  const res = await authedFetch(`${BASE_URL}${path}`, init);
+  if (res.status === 401) handleUnauthorized();
   return res;
 }
 

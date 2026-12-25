@@ -45,7 +45,7 @@ export function SheetHandle({ sheet }: { sheet: PanelSheetState }) {
         dragged.current = true;
         sheet.setSize(moved < 0 ? "full" : "default");
       }}
-      className="h-5 w-full flex-none touch-none rounded-none"
+      className="h-5 w-full flex-none max-md:h-11 touch-none rounded-none"
     >
       <span aria-hidden className="h-1 w-9 rounded-full bg-muted-foreground/50" />
     </Button>

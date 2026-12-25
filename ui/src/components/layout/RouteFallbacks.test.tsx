@@ -96,19 +96,45 @@ describe("AdminOnlyNotice", () => {
 });
 
 describe("SectionHiddenNotice", () => {
-  const me = (portal: object) => fetched.mockImplementation(async () => new Response(JSON.stringify({ ...USER, portal }), { status: 200 }));
-  const look = () => fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+  const PAGE = { has_access: false, owner_email: "", asked_today: 0, can_ask: true };
+  const sent: { url: string; body: unknown }[] = [];
+  const answers = (portal: object) =>
+    fetched.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") sent.push({ url: String(url), body: JSON.parse(String(init.body)) as unknown });
+      return new Response(JSON.stringify(String(url).includes("/access-requests/") ? PAGE : { ...USER, portal }), { status: 200 });
+    });
+  const show = (section: string, path: string, portal: object) => {
+    useAuthStore.setState({ user: { ...USER, portal: portal as never } });
+    answers(portal);
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queries}><SectionHiddenNotice section={section} path={path} /></QueryClientProvider>);
+  };
+  const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+  beforeEach(() => { sent.length = 0; });
 
   it("looks again, and goes in only when the person goes on", async () => {
-    useAuthStore.setState({ user: { ...USER, portal: { automations: false } as never } });
-    render(<SectionHiddenNotice section="Automations" path="/automations" />);
-    me({ automations: false });
-    look();
+    show("Automations", "/automations", { automations: false });
+    await look();
     expect(await screen.findByText("Looked just now: no change.")).toBeInTheDocument();
 
-    me({ automations: true });
-    look();
+    answers({ automations: true });
+    await look();
     fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
     await waitFor(() => expect(useAuthStore.getState().user?.portal).toMatchObject({ automations: true }));
+  });
+
+  it.each([["Scratch tables", "/scratch-tables", "scratch_tables"], ["Applications", "/applications", "automations"], ["Prompts", "/prompts", "prompts"]])("asks for %s by the name that the server has for it", async (section, path, asked) => {
+    show(section, path, { [asked]: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for access" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ section: asked });
+  });
+
+  it("lets a person from outside ask for more access, without a section", async () => {
+    show("Prompts", "/prompts", { prompts: false, external: true });
+    fireEvent.change(await screen.findByLabelText(/^What do you need, and for what\?/), { target: { value: "The prompts." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send the request" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ message: "The prompts.", wanted: undefined });
   });
 });

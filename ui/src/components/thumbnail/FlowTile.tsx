@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { ScriptFlow } from "@/api/portal/hooks/scriptFlow";
+import type { ScriptFlow } from "./flow/graph";
 import { THUMB_HEIGHT, THUMB_WIDTH } from "@/lib/thumbnailSupport";
-import { layoutFlow, type FlowLayout } from "@/pages/scripts/flow/flowLayout";
-import { FlowTileSvg, StructureTileSvg } from "@/pages/scripts/flow/FlowTileSvg";
-import { layoutStructure, type StructureLayout } from "@/pages/scripts/flow/structureLayout";
-import { defaultFolded, fold } from "@/pages/scripts/flow/structureModel";
+import { layoutFlow, type FlowLayout } from "./flow/flowLayout";
+import { FlowTileSvg, StructureTileSvg } from "./flow/FlowTileSvg";
+import { layoutStructure, type StructureLayout } from "./flow/structureLayout";
+import { defaultFolded, fold } from "./flow/structureModel";
 
 /**
  * FLOW_TILE_TYPE is the content type a script's flow graph reaches the tile

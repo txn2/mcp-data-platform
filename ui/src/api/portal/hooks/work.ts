@@ -1,5 +1,11 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+
+import { bulk, type UndoTicket } from "@/api/changes";
+import { useServerList } from "@/api/list";
+import type { ListState } from "@/lib/list";
 import { apiFetch } from "../client";
+import { headerKey, projectPath, PROJECTS } from "./projectHeader";
+import type { ProjectRole, ProjectStatus } from "./projects";
 
 // A project's epics and work items (#3259, #3260), its archived work items
 // (#3575), and the reader's own work across projects (#3261). The server decides what each reader is shown: every
@@ -19,6 +25,8 @@ export interface WorkRef {
   reference: string;
   title: string;
   due?: string;
+  state?: WorkState;
+  assignee?: string;
   /** archived marks a work item that is in the archive. */
   archived?: boolean;
 }
@@ -63,6 +71,8 @@ export interface Epic {
   updated_at: string;
   portal_url?: string;
   history?: WorkChange[];
+  /** The items that a close moved to another epic. */
+  moved?: string[];
 }
 
 export interface WorkItem {
@@ -97,6 +107,8 @@ export interface WorkItem {
   updated_at: string;
   portal_url?: string;
   history?: WorkChange[];
+  /** The items that this one blocks. */
+  waiting?: WorkRef[];
 }
 
 export interface Board {
@@ -114,102 +126,44 @@ export interface Board {
   hidden: number;
 }
 
-export type ArchiveOutcome = WorkOutcome | "backlog";
-export type ArchiveSort = "archived" | "closed" | "reference" | "title";
-
-/** ArchiveFilter narrows and orders a project's archive: each field left out means any. Dates are YYYY-MM-DD, both ends in the range. */
-export interface ArchiveFilter {
-  q?: string;
-  epic?: string;
-  /** An address, "me" for the reader's own, "none" for unassigned. */
-  assignee?: string;
-  /** "backlog" is an item archived from Backlog, which has no outcome. */
-  outcome?: ArchiveOutcome;
-  closed_from?: string;
-  closed_to?: string;
-  archived_from?: string;
-  archived_to?: string;
-  /** archived when left out. */
-  sort?: ArchiveSort;
-  /** desc when left out. */
-  order?: "asc" | "desc";
-  offset?: number;
-}
-
-/** ArchivePage is one page of a project's archived work items. */
-export interface ArchivePage {
-  items: WorkItem[];
-  total: number;
-  limit: number;
-  offset: number;
-  can_archive: boolean;
-}
-
-/** ArchiveResult is what archiving or restoring several items came to: the ones changed, and the ones left as they were with why. */
+/** The items changed, and the ones left as they were with why. */
 export interface ArchiveResult {
   items: WorkItem[];
   refused: { ref: string; reason: string }[];
+  undo?: UndoTicket;
 }
 
-/** Clearing is the work items closed before a date: how many there are, or how many were archived. */
+/** The work items closed before a day: how many there are, or how many were archived. */
 export interface Clearing {
   closed_before: string;
   count: number;
   archived: boolean;
+  undo?: UndoTicket;
 }
 
-/** WorkView is one epic or one work item: exactly one of the two is set. */
+/** One epic or one work item: exactly one of the two is set. */
 export interface WorkView {
   epic?: Epic;
   work_item?: WorkItem;
 }
 
-export interface WorkGroup {
-  key: string;
-  label: string;
-  items: WorkItem[];
-}
-
-/** MyWorkCount is the reader's open work: due counts what is late or due today. */
+/** The reader's open work: `due` counts what is late or due today. */
 export interface MyWorkCount {
   open: number;
   late: number;
   due: number;
 }
 
-export interface MyWork {
-  count: number;
-  late: number;
-  due: number;
-  groups: WorkGroup[];
-}
-
-/** BoardFilter narrows a board: each field left out means any. */
-export interface BoardFilter {
-  epic?: string;
-  state?: WorkState[];
-  /** An address, "me" for the reader's own, "none" for unassigned. */
-  assignee?: string;
-  late?: boolean;
-  q?: string;
-  /** closed "all" holds every closed item, not only those closed in the last 14 days. */
-  closed?: "all";
-}
-
-export interface ItemInput {
+export interface NewItem {
   epic?: string;
   title: string;
   text?: string;
-  state?: WorkState;
   assignee?: string;
   due?: string;
-  blocked_reason?: string;
-  blocked_by?: string;
-  outcome?: WorkOutcome;
 }
 
-/** EpicInput is a new epic: dated, open until it is closed, or ongoing, with no due date. */
-export interface EpicInput {
+/** A new epic: dated, open until it is closed, or ongoing, with no due date. */
+export interface NewEpic {
   title: string;
   text?: string;
   ongoing?: boolean;
@@ -217,10 +171,11 @@ export interface EpicInput {
   due?: string;
 }
 
-/** WorkPatch is a change: a field left out is kept, an empty string clears it. */
+/** A change: a field left out is kept, an empty string clears it. */
 export interface WorkPatch {
   title?: string;
   text?: string;
+  /** The version the change is based on. The save is refused when somebody else saved since. */
   base_version?: number;
   state?: WorkState;
   blocked_reason?: string;
@@ -228,185 +183,166 @@ export interface WorkPatch {
   outcome?: WorkOutcome;
   assignee?: string;
   epic?: string;
-  /** rank places a work item in its column; before and after place it beside another, by reference (one of the two). */
-  rank?: number;
+  /** Puts an item beside another one of its column, one of the two. */
   before?: string;
   after?: string;
   status?: EpicStatus;
   owner?: string;
   sub_project?: string;
   due?: string;
+  /** Where the open items of an epic go when it is closed, and how many the reader was shown. */
+  move_open_to?: string;
+  open?: number;
 }
 
-/** POLL_SECONDS is how often a board reads again when the server does not say. */
-export const POLL_SECONDS = 15;
-
-const json = (body: unknown): RequestInit => ({
-  body: JSON.stringify(body),
-  headers: { "Content-Type": "application/json" },
-});
-
-const projectPath = (project: string) => `/projects/${encodeURIComponent(project)}`;
-
-/** boardQuery is a filter as the board route reads it. */
-export function boardQuery(f: BoardFilter): string {
-  const p = new URLSearchParams();
-  if (f.epic) p.set("epic", f.epic);
-  for (const s of f.state ?? []) p.append("state", s);
-  if (f.assignee) p.set("assignee", f.assignee);
-  if (f.late) p.set("late", "true");
-  if (f.q) p.set("q", f.q);
-  if (f.closed) p.set("closed", f.closed);
-  const s = p.toString();
-  return s ? `?${s}` : "";
-}
-
-/** archiveQuery is a filter as the archive route reads it. */
-export function archiveQuery(f: ArchiveFilter): string {
-  const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v));
-  const s = p.toString();
-  return s ? `?${s}` : "";
-}
-
-export const workKeys = {
-  all: ["work"] as const,
-  board: (project: string, f: BoardFilter) => ["work", "board", project, boardQuery(f)] as const,
-  one: (project: string, ref: string) => ["work", "one", project, ref] as const,
-  archive: (project: string, f: ArchiveFilter) => ["work", "archive", project, archiveQuery(f)] as const,
-  closedBefore: (project: string, date: string) => ["work", "closed-before", project, date] as const,
-  epics: (project: string) => ["work", "epics", project] as const,
-  mine: ["work", "mine"] as const,
-  count: ["work", "mine", "count"] as const,
-};
+const POLL_SECONDS = 15;
+const WORK = ["work"] as const;
+const boardKey = (project: string) => [...WORK, project, "board"] as const;
+const gone = (e: unknown) => (e as { status?: number }).status === 404;
+const twice = (n: number, e: unknown) => n < 2 && !gone(e);
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 /**
- * useBoard is a project's board. It reads again every poll_seconds while the
- * page is in view (decision 6: the portal has no live channel); a hidden tab
- * does not poll.
+ * A project's board. It is read again every few seconds while the page is in
+ * view, so that what others move is seen. A hidden tab does not ask.
  */
-export function useBoard(project: string, filter: BoardFilter = {}) {
+export function useBoard(project: string, whole = false) {
   return useQuery({
-    queryKey: workKeys.board(project, filter),
-    queryFn: () => apiFetch<Board>(`${projectPath(project)}/work${boardQuery(filter)}`),
-    enabled: project !== "",
+    queryKey: [...boardKey(project), whole],
+    queryFn: () => apiFetch<Board>(`${projectPath(project)}/work${whole ? "?closed=all" : ""}`),
     placeholderData: keepPreviousData,
     refetchInterval: (q) => (q.state.data?.poll_seconds || POLL_SECONDS) * 1000,
     refetchIntervalInBackground: false,
-    retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404,
+    retry: twice,
   });
 }
 
-/** useWork is one epic or work item of a project, by reference or id. */
-export function useWork(project: string, ref: string) {
+export const readWork = (project: string, ref: string) => apiFetch<WorkView>(`${projectPath(project)}/work/${encodeURIComponent(ref)}`);
+
+export function useWork(project: string, ref: string, enabled = true) {
   return useQuery({
-    queryKey: workKeys.one(project, ref),
-    queryFn: () => apiFetch<WorkView>(`${projectPath(project)}/work/${encodeURIComponent(ref)}`),
-    enabled: project !== "" && ref !== "",
-    retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404,
+    queryKey: [...WORK, project, "one", ref],
+    queryFn: () => readWork(project, ref),
+    enabled,
+    // Others change it while it is read.
+    refetchInterval: (q) => (q.state.error ? false : POLL_SECONDS * 1000),
+    refetchIntervalInBackground: false,
+    retry: twice,
   });
 }
 
-/** useEpics is a project's epics, the open ones only when asked. */
-export function useEpics(project: string, open = false) {
-  return useQuery({
-    queryKey: [...workKeys.epics(project), open],
-    queryFn: () => apiFetch<{ epics: Epic[] }>(`${projectPath(project)}/epics${open ? "?open=true" : ""}`).then((r) => r.epics ?? []),
-    enabled: project !== "",
-  });
+/** What a work item said in one of its versions. */
+export const readWorkVersion = (id: string, version: string) => apiFetch<{ title: string; body: string }>(`/knowledge-pages/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}`);
+
+export interface TeamPerson {
+  email: string;
+  name: string;
+  role: ProjectRole;
 }
 
-/** useChangeWork changes an epic or a work item of the project it is in. */
+/** Everyone work can be given to, also those on the team through a persona. */
+export const useProjectPeople = (project: string, enabled = true) =>
+  useQuery({ queryKey: [...PROJECTS, project, "people"], queryFn: () => apiFetch<{ people: TeamPerson[]; total: number }>(`${projectPath(project)}/people`), enabled, staleTime: 60_000 });
+
+interface WorkProjects {
+  /** The projects the rows are in, and what the reader may do there. */
+  projects: Record<string, { name: string; status: ProjectStatus; can_write: boolean; can_archive: boolean }>;
+}
+
+/** The work items of a project, or the ones in its archive. */
+export const useWorkList = (project: string, state: ListState, { archived = false, ...more }: { archived?: boolean; perPage?: number; enabled?: boolean } = {}) =>
+  useServerList<WorkItem, WorkProjects>({ queryKey: [...WORK, project, "list"], path: `${projectPath(project)}/work/list${archived ? "?archived=true" : ""}`, state, people: [], ...more });
+
+/** The work items of every project the reader opens. */
+export const useAllWork = (state: ListState, more: { perPage?: number; enabled?: boolean } = {}) =>
+  useServerList<WorkItem, WorkProjects>({ queryKey: [...WORK, "all"], path: "/work/list", state, refetchInterval: POLL_SECONDS * 4000, ...more });
+
+/** The open work items of a project that fit some words. */
+export const findWork = (project: string, text: string, signal?: AbortSignal) => {
+  const q = new URLSearchParams([["per_page", "30"], ...["backlog", "todo", "blocked"].map((s) => ["f.state", s]), ...(text ? [["q", text]] : [])]);
+  return apiFetch<{ items: WorkItem[]; total: number }>(`${projectPath(project)}/work/list?${q}`, { signal });
+};
+
+/** Puts a changed item where it is shown, so that the page has it before the next read. */
+function putItem(qc: QueryClient, x: WorkItem) {
+  qc.setQueriesData<Board>({ queryKey: boardKey(x.project) }, (b) => b && { ...b, items: b.items.map((i) => (i.id === x.id ? { ...i, ...x } : i)).sort((p, q) => p.rank - q.rank) });
+}
+
+/** A change of a project's work: its lists, its board, and the numbers beside its tabs. */
+export function useWorkRefresh() {
+  const qc = useQueryClient();
+  return (project: string) => Promise.all([qc.invalidateQueries({ queryKey: WORK }), qc.invalidateQueries({ queryKey: headerKey(project) })]);
+}
+
+export const patchWork = (project: string, ref: string, patch: WorkPatch) => apiFetch<WorkView>(`${projectPath(project)}/work/${encodeURIComponent(ref)}`, { method: "PATCH", body: JSON.stringify(patch) });
+
+export interface WorkSave {
+  project: string;
+  ref: string;
+  patch: WorkPatch;
+}
+
+/** Changes an epic or a work item. What came back is shown before the lists are read again. */
 export function useChangeWork() {
   const qc = useQueryClient();
+  const refresh = useWorkRefresh();
   return useMutation({
-    mutationFn: ({ project, ref, patch }: { project: string; ref: string; patch: WorkPatch }) =>
-      apiFetch<WorkView>(`${projectPath(project)}/work/${encodeURIComponent(ref)}`, { method: "PATCH", ...json(patch) }),
-    onSettled: () => qc.invalidateQueries({ queryKey: workKeys.all }),
+    mutationFn: ({ project, ref, patch }: WorkSave) => patchWork(project, ref, patch),
+    onSuccess: (view, { project, ref }) => {
+      if (view.work_item) putItem(qc, view.work_item);
+      qc.setQueryData([...WORK, project, "one", ref], view);
+    },
+    onSettled: (_view, _error, { project }) => void refresh(project),
   });
 }
 
-/** useCreateItem adds a work item to a project, in Ongoing work unless an epic is named. */
-export function useCreateItem(project: string) {
-  const qc = useQueryClient();
+/** The same change for several items of a project. */
+export const changeWorkOf = (project: string, ids: Iterable<string>, patch: WorkPatch) => bulk(`${projectPath(project)}/work/bulk`, "change", ids, patch);
+
+export function useNewItem(project: string) {
+  const refresh = useWorkRefresh();
   return useMutation({
-    mutationFn: (input: ItemInput) => apiFetch<WorkItem>(`${projectPath(project)}/work`, { method: "POST", ...json(input) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: workKeys.all }),
+    mutationFn: (input: NewItem) => apiFetch<WorkItem & { undo?: UndoTicket }>(`${projectPath(project)}/work`, post(input)),
+    onSuccess: () => refresh(project),
   });
 }
 
-/** useCreateEpic adds an epic to a project. */
-export function useCreateEpic(project: string) {
-  const qc = useQueryClient();
+export function useNewEpic(project: string) {
+  const refresh = useWorkRefresh();
   return useMutation({
-    mutationFn: (input: EpicInput) => apiFetch<Epic>(`${projectPath(project)}/epics`, { method: "POST", ...json(input) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: workKeys.all }),
+    mutationFn: (input: NewEpic) => apiFetch<Epic & { undo?: UndoTicket }>(`${projectPath(project)}/epics`, post(input)),
+    onSuccess: () => refresh(project),
   });
 }
 
-/** useArchive is one page of a project's archived work items. */
-export function useArchive(project: string, filter: ArchiveFilter) {
-  return useQuery({
-    queryKey: workKeys.archive(project, filter),
-    queryFn: () => apiFetch<ArchivePage>(`${projectPath(project)}/work-archive${archiveQuery(filter)}`),
-    enabled: project !== "",
-    placeholderData: keepPreviousData,
-    retry: (n, e) => n < 2 && (e as { status?: number }).status !== 404,
-  });
-}
-
-/** useArchiveItems archives work items of a project, or restores them, by reference or id. */
+/** Puts work items away, or back on the board. */
 export function useArchiveItems(project: string, to: "archive" | "restore") {
-  const qc = useQueryClient();
+  const refresh = useWorkRefresh();
   return useMutation({
-    mutationFn: (refs: string[]) => apiFetch<ArchiveResult>(`${projectPath(project)}/work-${to}`, { method: "POST", ...json({ refs }) }),
-    // Not awaited: the caller hears the answer before the board is read again.
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: workKeys.all });
-    },
+    mutationFn: (refs: string[]) => apiFetch<ArchiveResult>(`${projectPath(project)}/work-${to}`, post({ refs })),
+    onSuccess: () => refresh(project),
   });
 }
 
-/** useClosedBefore is how many work items of a project were closed before a date and are not archived. */
-export function useClosedBefore(project: string, date: string) {
-  return useQuery({
-    queryKey: workKeys.closedBefore(project, date),
-    queryFn: () => apiFetch<Clearing>(`${projectPath(project)}/work-archive/closed-before?date=${encodeURIComponent(date)}`),
-    enabled: project !== "" && date !== "",
-    gcTime: 0,
-  });
-}
+const beforePath = (project: string) => `${projectPath(project)}/work-archive/closed-before`;
 
-/** useArchiveClosedBefore archives the work items closed before a date, when they are still as many as the reader was shown. */
-export function useArchiveClosedBefore(project: string) {
-  const qc = useQueryClient();
+/** How many work items were closed before a day and are still on the board. */
+export const useClosedBefore = (project: string, date: string) =>
+  useQuery({ queryKey: [...WORK, project, "closed-before", date], queryFn: () => apiFetch<Clearing>(`${beforePath(project)}?${new URLSearchParams({ date })}`), enabled: date !== "", gcTime: 0 });
+
+/** Archives them, when they are still as many as the reader was shown. */
+export function useArchiveClosed(project: string) {
+  const refresh = useWorkRefresh();
   return useMutation({
-    mutationFn: ({ date, count }: { date: string; count: number }) => apiFetch<Clearing>(`${projectPath(project)}/work-archive/closed-before`, { method: "POST", ...json({ date, count }) }),
-    // Not awaited: the caller hears the answer before the board is read again.
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: workKeys.all });
-    },
+    mutationFn: (sent: { date: string; count: number }) => apiFetch<Clearing>(beforePath(project), post(sent)),
+    onSettled: () => void refresh(project),
   });
 }
 
-/** useMyWork is the open work assigned to the reader in every project they open (#3261). */
-export function useMyWork() {
-  return useQuery({
-    queryKey: workKeys.mine,
-    queryFn: () => apiFetch<MyWork>("/my-work"),
-    refetchInterval: POLL_SECONDS * 1000,
-    refetchIntervalInBackground: false,
-  });
-}
-
-/**
- * useMyWorkCount is the count the My work nav item shows (#3261): the open
- * work assigned to the reader that is late or due today. It reads again every
- * 15 seconds while the page is in view; a hidden tab does not poll.
- */
+/** What the menu says beside My work: how much of the reader's own work is late or due today. */
 export function useMyWorkCount(enabled = true) {
   return useQuery({
-    queryKey: workKeys.count,
+    queryKey: [...WORK, "mine", "count"],
     queryFn: () => apiFetch<MyWorkCount>("/my-work/count"),
     enabled,
     refetchInterval: POLL_SECONDS * 1000,

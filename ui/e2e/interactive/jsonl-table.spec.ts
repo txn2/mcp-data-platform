@@ -10,8 +10,8 @@ import { authenticate } from "../screenshots/helpers/auth";
 // row dialog, and keeps the record list one toggle away. An event log, whose
 // lines differ in shape, still opens on the record list.
 
-/** The asset viewer's content region, which the toggle and the table are in. */
-const viewer = (page: Page) => page.getByTestId("viewer-content");
+/** The document of the asset, which the toggle and the table are in. */
+const viewer = (page: Page) => page.getByRole("region", { name: "Content" });
 
 /** The first row under the headings. */
 const firstRow = (page: Page) => page.getByRole("row").nth(1);

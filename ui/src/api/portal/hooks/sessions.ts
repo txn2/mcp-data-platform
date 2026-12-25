@@ -1,86 +1,116 @@
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+
+import { useServerList, useSteps } from "@/api/list";
+import { apiFetch as adminFetch } from "@/api/admin/client";
+import type { AuditEvent } from "@/api/admin/types";
+import type { ListState } from "@/lib/list";
+import type { OpenRow } from "@/lib/useListAddress";
 import { apiFetch } from "../client";
-import type {
-  AuditEvent,
-  SessionDetail,
-  SessionKind,
-  SessionListResponse,
-} from "@/api/admin/types";
 
-// The caller's own sessions. The wire shape is the operator surface's, because
-// it is the same read model narrowed to one caller: the types are imported
-// rather than restated so the two views cannot describe a session differently.
-//
-// There is no user parameter. The server scopes every read to the
-// authenticated caller and answers another user's session id as not-found, so
-// a user facet here would be a control that does nothing.
+// Sessions (#3311, #3312): the reader's own, and everyone's for an
+// administrator. Both are read the same way; the server says whose they are.
 
-export interface MySessionListParams {
-  page?: number;
-  perPage?: number;
-  kind?: SessionKind | "";
-  hasAssets?: boolean;
-  hasFailures?: boolean;
-  startTime?: string;
-  endTime?: string;
+export type SessionKind = "agent" | "portal" | "script" | "transport";
+
+export interface SessionRow {
+  id: string;
+  /** What it was about, in the words that `title_from` names. */
+  title: string;
+  title_from: "purpose" | "script" | "tried" | "tool";
+  kind: SessionKind;
+  /** An address, or an API key. */
+  person: string;
+  persona?: string;
+  started_at: string;
+  last_active_at: string;
+  calls: number;
+  failed: number;
+  assets: number;
+  insights: number;
+  running: boolean;
 }
 
-/** Builds the query string the portal sessions list endpoint accepts. */
-function sessionQuery(params: MySessionListParams): string {
-  const search = new URLSearchParams();
-  if (params.page) search.set("page", String(params.page));
-  if (params.perPage) search.set("per_page", String(params.perPage));
-  if (params.kind) search.set("kind", params.kind);
-  if (params.hasAssets) search.set("has_assets", "true");
-  if (params.hasFailures) search.set("has_failures", "true");
-  if (params.startTime) search.set("start_time", params.startTime);
-  if (params.endTime) search.set("end_time", params.endTime);
-  const qs = search.toString();
-  return qs ? `?${qs}` : "";
+export interface SessionPage extends SessionRow {
+  tools: string[];
+  connections: string[];
+  saved_assets: { id: string; name: string; content_type: string; version: number; created_at: string; deleted_at?: string }[];
+  saved_insights: { id: string; category: string; text: string; status: string; created_at: string }[];
+  retention_days: number;
+  script?: { id: string; name: string; version: number; status: string };
 }
 
-export function useMySessions(params: MySessionListParams = {}) {
-  return useQuery({
-    queryKey: ["my-sessions", params],
-    queryFn: () =>
-      apiFetch<SessionListResponse>(`/sessions${sessionQuery(params)}`),
-    // No poll: the list is a rollup over every event in the window, and a
-    // session is read after the fact. It refetches on focus and on any
-    // filter or page change, and paging must not blank the table meanwhile.
-    placeholderData: keepPreviousData,
+export interface SessionStep {
+  event_id: string;
+  /** Opens the page of the call, for a query or a request. */
+  call_id?: string;
+  at: string;
+  tool: string;
+  /** The name of the tool: its own when the platform no longer has it. */
+  tool_title: string;
+  purpose?: string;
+  connection?: string;
+  failed: boolean;
+  /** It ran nothing: it waits for a person, or was only planned. */
+  held: boolean;
+  error?: string;
+  duration_ms: number;
+  /** Where in the automation's code it is written. */
+  line?: number;
+}
+
+const LOOKS_AGAIN = 5_000;
+const keyOf = (all: boolean) => ["activity", all ? "everyone" : "own", "sessions"] as const;
+const pathOf = (id: string) => `/sessions/${encodeURIComponent(id)}`;
+const fetchFor = (all: boolean) => (all ? adminFetch : apiFetch);
+
+export const useSessionList = (all: boolean, state: ListState) =>
+  useServerList<SessionRow, { retention_days: number; filling: boolean }>({ queryKey: keyOf(all), path: "/sessions/list", admin: all, state, people: ["person"], grows: true });
+
+/** One session. While it runs it is read again by itself. */
+export const useSession = (all: boolean, id: string) =>
+  useQuery({
+    queryKey: [...keyOf(all), "one", id],
+    queryFn: () => fetchFor(all)<SessionPage>(`${pathOf(id)}/page`),
+    refetchInterval: (q) => (q.state.data?.running ? LOOKS_AGAIN : false),
   });
+
+type StepRow = SessionStep & { id: string };
+const STEPS = { in: "items", id: (s: StepRow) => s.event_id };
+
+interface StepsAsked {
+  all: boolean;
+  id: string;
+  state: ListState;
+  open: OpenRow;
+  running: boolean;
 }
 
-export function useMySession(sessionId: string, page = 1, perPage = 25) {
-  return useQuery({
-    queryKey: ["my-sessions", sessionId, page, perPage],
-    queryFn: () =>
-      apiFetch<SessionDetail>(
-        `/sessions/${encodeURIComponent(sessionId)}?page=${page}&per_page=${perPage}`,
-      ),
-    enabled: Boolean(sessionId),
-    placeholderData: keepPreviousData,
-  });
+/** Which way the page beside is, when the open step is the first or the last of its page. */
+function overTheEdge(at: number, rows: StepRow[], page: number, last: number): -1 | 0 | 1 {
+  if (at === 0 && page > 1) return -1;
+  return at >= 0 && at === rows.length - 1 && page < last ? 1 : 0;
 }
 
-// useMyAuditEvent reads one of the caller's own calls in full: the parameters it
-// carried, the reason stated for it, and the error text when it failed, none
-// of which the timeline entry holds (#1797).
-//
-// Named apart from useMyCall, which reads the call catalog: they are different
-// records, and that difference is the reason this exists. It is not
-// GET /portal/calls/{id}. A call record is written only for the sql,
-// api and graphql kinds, so most of a session's rows -- search,
-// list_connections, manage_resource, manage_table -- have none, and a
-// drill-down that opened for two rows in eleven is not a drill-down. This reads
-// the audit event itself, scoped to the caller: somebody else's event is
-// not-found, the same answer an id that was never issued gets.
-export function useMyAuditEvent(eventId: string | null) {
-  return useQuery({
-    queryKey: ["my-audit-event", eventId],
-    queryFn: () => apiFetch<AuditEvent>(`/events/${encodeURIComponent(eventId ?? "")}`),
-    // The call on show stays while the next one is read.
-    placeholderData: keepPreviousData,
-    enabled: Boolean(eventId),
-  });
+/** The steps of a session, and the way from the open one to its neighbors, also over the edge of a page. */
+export function useSessionSteps({ all, id, state, open, running }: StepsAsked) {
+  const from = { queryKey: [...keyOf(all), "one", id, "steps"], path: `${pathOf(id)}/steps`, rows: STEPS, admin: all };
+  const list = useServerList<StepRow>({ ...from, state, refetchInterval: running && LOOKS_AGAIN });
+  const { rows, total, perPage = 50 } = list;
+  const at = rows.findIndex((r) => r.id === open.id);
+  const over = overTheEdge(at, rows, state.page, Math.ceil(total / perPage));
+  const beside = useServerList<StepRow>({ ...from, state: { ...state, page: state.page + over }, enabled: over !== 0 }).rows;
+  const before = over < 0 ? beside : [];
+  const after = over > 0 ? beside : [];
+  const line = [...before, ...rows, ...after];
+  const here = before.length + at;
+  const beyond = at < 0 ? undefined : { previous: line[here - 1]?.id, next: line[here + 1]?.id, position: (state.page - 1) * perPage + at + 1, total };
+  return { list, steps: useSteps({ open, state, list: { ...list, rows: [] } }, beyond) };
 }
+
+/** Everything recorded about one step. */
+export const useStep = (all: boolean, id: string | null) =>
+  useQuery({
+    queryKey: [...keyOf(all), "step", id],
+    queryFn: () => fetchFor(all)<AuditEvent>(`${all ? "/audit/events" : "/events"}/${encodeURIComponent(id!)}`),
+    enabled: id !== null,
+  });

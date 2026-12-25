@@ -1,251 +1,233 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, apiFetchRaw } from "../client";
-import type { AlertRecipients } from "./settings";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-// Platform feedback (#2820, #2885): what agents report the platform could not
-// do for them (blocked) and what they propose would make them faster or more
-// capable (improvement), the settings that let them post, the posts an
-// administrator reads and answers, and how often agents were prompted to post.
+import { toastWithUndo, undoChange, type BulkResult, type UndoTicket } from "@/api/changes";
+import { listQuery, useServerList, type ListPlace } from "@/api/list";
+import type { WorkItem, WorkView } from "@/api/portal/hooks/work";
+import { apiFetch as portalFetch } from "@/api/portal/client";
+import type { ListState } from "@/lib/list";
+import { apiFetch } from "../client";
 
-export type PlatformFeedbackStatus = "open" | "planned" | "done" | "declined";
+// Platform feedback (#3498 to #3501): what AI agents report that they could
+// not do here, what they propose, and how often they are asked to report.
 
-export const PLATFORM_FEEDBACK_STATUSES: PlatformFeedbackStatus[] = ["open", "planned", "done", "declined"];
+export type PostKind = "blocked" | "improvement";
+export type PostStatus = "open" | "planned" | "done" | "declined";
+export type BenefitKind = "possible" | "fewer_steps" | "fewer_calls" | "fewer_tokens";
 
-/** The two kinds of post (#2885). */
-export type PlatformFeedbackKind = "blocked" | "improvement";
-
-/** What an improvement claims it would buy, in the order the ranked list prefers. */
-export type PlatformFeedbackBenefitKind = "possible" | "fewer_steps" | "fewer_calls" | "fewer_tokens";
-
-/** The prompt periods the Prompts and posts tab offers, in days. */
-export const PLATFORM_FEEDBACK_PROMPT_PERIODS = [7, 30, 90] as const;
-
-export interface PlatformFeedbackSettings {
-  enabled: boolean;
-  /** Who a new post is sent to (#2909). */
-  recipients: AlertRecipients;
-  /** Personas that may post; empty is every persona except service accounts. */
-  personas: string[];
-  session_limit: number;
-  persona_daily_limit: number;
-}
-
-export interface PlatformFeedbackSettingsView extends PlatformFeedbackSettings {
-  updated_by?: string;
-  updated_at?: string;
-}
-
-export interface PlatformFeedbackItem {
+export interface Post {
   id: string;
-  kind: PlatformFeedbackKind;
+  kind: PostKind;
+  /** Of a blocked one. */
   trying_to: string;
   blocked_by: string;
-  tool: string;
   suggestion: string;
-  /** An improvement's fields (#2885). */
+  /** Of an improvement. */
   observed?: string;
   proposal?: string;
   benefit?: string;
-  benefit_kind?: PlatformFeedbackBenefitKind | "";
-  status: PlatformFeedbackStatus;
-  /** The release a done item shipped in. */
+  benefit_kind?: BenefitKind | "";
+  tool: string;
+  status: PostStatus;
   status_release?: string;
-  /** Why a declined item was declined. */
   status_reason?: string;
-  /** Who last set the status, and when (#3109). */
   status_changed_by?: string;
   status_changed_at?: string;
   report_count: number;
-  /** How many distinct personas and sessions reported it. */
   personas: number;
   sessions: number;
   created_at: string;
   last_reported_at: string;
+  persona_names: string[];
+  /** The worst that became of its messages. */
+  delivery: "failed" | "waiting" | "sent" | "none";
+  /** The work item that was made from it. */
+  task?: string;
 }
 
-export interface PlatformFeedbackStats {
-  /** Open blocked posts. */
-  open: number;
-  improvements_open: number;
-  reports_this_week: number;
-  refused_this_week: number;
-  /** Deliveries that failed and have not been made since, and the posts they are of. */
-  delivery_failures: number;
-  blocked_failed: number;
-  improvements_failed: number;
-  /** Results that carried a prompt to post, this week. */
-  prompts_this_week: number;
+/** What became of the message about a post. */
+export interface Told {
+  channel?: string;
+  person?: string;
+  /** Missing where the channel was deleted. */
+  kind?: string;
+  /** inbox: a person who sees it in the portal only. */
+  status: "failed" | "waiting" | "sent" | "inbox";
+  tries: number;
+  error?: string;
+  at: string;
+  can_resend?: boolean;
 }
 
-/** A status change: a release for done, a reason for declined. */
-export interface PlatformFeedbackStatusChange {
-  status: PlatformFeedbackStatus;
-  release?: string;
-  reason?: string;
+export interface PostPage extends Post {
+  channels: Told[];
+  people: Told[];
+  /** The settings name a channel now. */
+  has_channels: boolean;
+  place: ListPlace;
 }
 
-/** The prompts each kind counts. */
-export interface PlatformFeedbackPromptKinds {
-  refusal: number;
-  missing: number;
-  gate: number;
-  pattern: number;
-}
-
-/** One persona's prompts shown and posts made over a period. */
-export interface PlatformFeedbackPersonaPrompts {
+export interface PostReport {
   persona: string;
-  prompts: PlatformFeedbackPromptKinds;
-  shown: number;
-  posts: number;
-}
-
-export interface PlatformFeedbackPrompts {
-  days: number;
-  personas: PlatformFeedbackPersonaPrompts[];
-}
-
-export interface PlatformFeedbackList {
-  posts: PlatformFeedbackItem[];
-  total: number;
-  stats: PlatformFeedbackStats;
-  facets: PlatformFeedbackFacets;
-}
-
-/** A kind's posts by status and every tool they name, whatever the filter (#2923). */
-export interface PlatformFeedbackFacets extends Record<PlatformFeedbackStatus, number> {
-  tools: string[];
-}
-
-export interface PlatformFeedbackReport {
-  persona: string;
+  /** "Unknown" when none was recorded. */
+  persona_title: string;
   calls: string[] | null;
   reported_at: string;
 }
 
-export interface PlatformFeedbackDelivery {
-  channel: string;
-  /** The notification's state: pending, sending, sent or failed. */
-  status: string;
-  attempts: number;
-  last_error?: string;
-  sent_at?: string;
+type ByKind = Record<PostKind, number>;
+
+/** What stands above the lists. */
+export interface FeedbackWeek {
+  enabled: boolean;
+  /** False where the server has no database to keep the posts in. */
+  recorded: boolean;
+  open: ByKind;
+  undelivered: ByKind;
+  reports: ByKind;
+  asked: number;
+  not_accepted: number;
+  reasons: { reason: string; name: string; count: number }[];
 }
 
-export interface PlatformFeedbackDetail extends PlatformFeedbackItem {
-  reports: PlatformFeedbackReport[];
-  deliveries: PlatformFeedbackDelivery[];
+export interface Asked {
+  id: string;
+  /** Empty for a call without a known persona. Several are joined by a plus sign. */
+  persona: string;
+  title: string;
+  refusal: number;
+  missing: number;
+  gate: number;
+  pattern: number;
+  all: number;
+  reports: number;
+  /** Missing where nobody was asked. */
+  per_100?: number;
 }
 
-export interface PlatformFeedbackFilter {
-  kind?: PlatformFeedbackKind;
-  /** Order by demand: reports, personas, sessions, then the benefit claimed. */
-  rank?: boolean;
-  status?: string;
-  tool?: string;
-  q?: string;
-  /** Only posts with a delivery that has not been made. */
-  deliveryFailed?: boolean;
-  limit?: number;
-  offset?: number;
+interface AskedAnswer {
+  days: number;
+  sums: { asked: number; reports: number };
+  /** Missing where the record does not reach back that far. */
+  before?: { asked: number; reports: number };
 }
 
-// noContent sends a change the server answers with 204, and throws the
-// server's refusal.
-async function noContent(path: string, method: string, body: unknown): Promise<void> {
-  const res = await apiFetchRaw(path, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const b = (await res.json().catch(() => ({}))) as { detail?: string };
-    throw new Error(b.detail || `request failed: ${res.status}`);
-  }
+export interface Release {
+  version: string;
+  current?: boolean;
+  since?: string;
 }
 
-const SETTINGS = ["settings", "platform-feedback"] as const;
-const SETTINGS_PATH = "/settings/platform-feedback";
-const POSTS = ["platform-feedback"] as const;
-const POSTS_PATH = "/platform-feedback";
+const FEEDBACK = ["platform-feedback"] as const;
+const PATH = "/platform-feedback";
+const at = (id: string) => `${PATH}/${encodeURIComponent(id)}`;
 
-export function usePlatformFeedbackSettings() {
-  return useQuery({
-    queryKey: SETTINGS,
-    queryFn: () => apiFetch<PlatformFeedbackSettingsView>(SETTINGS_PATH),
-  });
-}
+export const useWeek = () => useQuery({ queryKey: [...FEEDBACK, "week"], queryFn: () => apiFetch<FeedbackWeek>(`${PATH}/week`) });
 
-export function useSetPlatformFeedbackSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: PlatformFeedbackSettings) =>
-      apiFetch<PlatformFeedbackSettingsView>(SETTINGS_PATH, { method: "PUT", body: JSON.stringify(input) }),
-    onSuccess: (data) => qc.setQueryData(SETTINGS, data),
-  });
-}
+/** The state asks for one kind always: the numbers beside the filters follow it. */
+export const usePosts = (state: ListState) => useServerList<Post>({ queryKey: FEEDBACK, path: `${PATH}/posts/list`, state, admin: true });
 
-export function usePlatformFeedbackList(filter: PlatformFeedbackFilter = {}) {
-  const params = new URLSearchParams();
-  if (filter.kind) params.set("kind", filter.kind);
-  if (filter.rank) params.set("rank", "true");
-  if (filter.status) params.set("status", filter.status);
-  if (filter.tool) params.set("tool", filter.tool);
-  if (filter.q) params.set("q", filter.q);
-  if (filter.deliveryFailed) params.set("delivery", "failed");
-  if (filter.limit) params.set("limit", String(filter.limit));
-  if (filter.offset) params.set("offset", String(filter.offset));
-  const qs = params.toString();
-  return useQuery({
-    queryKey: [...POSTS, "list", filter],
-    queryFn: () => apiFetch<PlatformFeedbackList>(`${POSTS_PATH}${qs ? `?${qs}` : ""}`),
-  });
-}
+export const useAsked = (days: number, state: ListState) =>
+  useServerList<Asked, AskedAnswer>({ queryKey: FEEDBACK, path: `${PATH}/asked/list?days=${days}`, state, admin: true, rows: { in: "items", id: (r: Asked) => r.persona || "unknown" } });
 
-export function usePlatformFeedbackPost(id: string) {
-  return useQuery({
-    queryKey: [...POSTS, "post", id],
-    queryFn: () => apiFetch<PlatformFeedbackDetail>(`${POSTS_PATH}/${encodeURIComponent(id)}`),
-  });
-}
+const SOON = 10_000;
 
-// useSetPlatformFeedbackStatus sets a post's status. The route answers the post
-// as stored (#3109), so the open post and every loaded list row show the answer
-// at once, without waiting on a read. The lists on screen are then read again:
-// which posts a status filter holds, and the counts beside it, are the
-// server's to compute.
-export function useSetPlatformFeedbackStatus(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (change: PlatformFeedbackStatusChange) =>
-      apiFetch<PlatformFeedbackDetail>(`${POSTS_PATH}/${encodeURIComponent(id)}/status`, {
-        method: "PUT",
-        body: JSON.stringify(change),
-      }),
-    onSuccess: (stored) => {
-      qc.setQueryData([...POSTS, "post", id], stored);
-      const { reports: _reports, deliveries: _deliveries, ...item } = stored;
-      qc.setQueriesData<PlatformFeedbackList>({ queryKey: [...POSTS, "list"] }, (page) =>
-        page && { ...page, posts: page.posts.map((p) => (p.id === id ? { ...p, ...item } : p)) },
-      );
-      void qc.invalidateQueries({ queryKey: [...POSTS, "list"] });
+/** One post, with its place in the list that `state` describes. */
+export const usePost = (id: string, state: ListState) =>
+  useQuery({
+    queryKey: [...FEEDBACK, "post", id, listQuery({ ...state, page: 1 })],
+    queryFn: () => {
+      const query = listQuery({ ...state, page: 1 });
+      return apiFetch<PostPage>(`${at(id)}/page${query && `?${query}`}`);
     },
+    refetchInterval: ({ state: { data } }) => (data?.channels.some((c) => c.status === "waiting") ? SOON : false),
   });
+
+const REPORTS = 20;
+export const usePostReports = (id: string) =>
+  useInfiniteQuery({
+    queryKey: [...FEEDBACK, "reports", id],
+    queryFn: ({ pageParam }) => apiFetch<{ items: PostReport[]; total: number; page: number; per_page: number }>(`${at(id)}/reports?page=${pageParam}&per_page=${REPORTS}`),
+    initialPageParam: 1,
+    getNextPageParam: ({ page, per_page, total }) => (page * per_page < total ? page + 1 : undefined),
+    placeholderData: keepPreviousData,
+  });
+
+export const useReleases = () => useQuery({ queryKey: [...FEEDBACK, "releases"], queryFn: () => apiFetch<Release[]>(`${PATH}/releases`) });
+
+export interface Mark {
+  action: PostStatus;
+  ids: string[];
+  args?: { release?: string; reason?: string };
 }
 
-/** How often agents of each persona were prompted to post, and posted, over days. */
-export function usePlatformFeedbackPrompts(days: number) {
-  return useQuery({
-    queryKey: [...POSTS, "prompts", days],
-    queryFn: () => apiFetch<PlatformFeedbackPrompts>(`${POSTS_PATH}/prompts?days=${days}`),
-  });
-}
-
-export function useResendPlatformFeedback(id: string) {
+const useRefresh = () => {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (channel: string) =>
-      noContent(`${POSTS_PATH}/${encodeURIComponent(id)}/resend`, "POST", { channel }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [...POSTS, "post", id] }),
+  return () => qc.invalidateQueries({ queryKey: FEEDBACK });
+};
+
+/** Gives posts another status. */
+export function useMark() {
+  const refresh = useRefresh();
+  const change = useMutation({
+    mutationFn: ({ action, ids, args = {} }: Mark) => apiFetch<BulkResult & { posts: Post[]; undo?: UndoTicket }>(`${PATH}/posts/bulk`, { method: "POST", body: JSON.stringify({ action, ids, args }) }),
+    onSuccess: () => refresh(),
   });
+  return { ...change, refresh };
+}
+
+/** Sends the message about a post to a channel again. */
+export function useResend(id: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (channel: string) => apiFetch(`${at(id)}/resend`, { method: "POST", body: JSON.stringify({ channel }) }),
+    onSuccess: () => refresh(),
+  });
+}
+
+/** The work item that was made from a post. 404 where the reader cannot open its project. */
+export const useTask = (task: string | undefined) =>
+  useQuery({ queryKey: [...FEEDBACK, "task", task], queryFn: () => portalFetch<WorkView>(`/work/${encodeURIComponent(task!)}`), enabled: Boolean(task) });
+
+const keepTask = (id: string, task: string) => apiFetch<Post>(`${at(id)}/task`, { method: "PUT", body: JSON.stringify({ task }) });
+
+/** Forgets which work item was made from a post. The work item stays. */
+export function useForgetTask(id: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: () => keepTask(id, ""),
+    onSuccess: () => refresh(),
+  });
+}
+
+/**
+ * Makes a work item of a post, in two steps: the work item, then that the post
+ * knows it. A second try after the first step makes no second work item.
+ */
+export function useMakeTask(id: string) {
+  const qc = useQueryClient();
+  const refresh = useRefresh();
+  const made = useMutation({
+    mutationFn: ({ project, ...body }: { project: string; title: string; text: string }) =>
+      portalFetch<WorkItem & { undo?: UndoTicket }>(`/projects/${encodeURIComponent(project)}/work`, { method: "POST", body: JSON.stringify(body) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["work"] }),
+  });
+  const kept = useMutation({ mutationFn: (item: string) => keepTask(id, item), onSuccess: () => refresh() });
+  const takeBack = async (item: WorkItem & { undo?: UndoTicket }) => {
+    await keepTask(id, "");
+    await (item.undo ? undoChange(item.undo) : portalFetch(`/projects/${encodeURIComponent(item.project)}/work-archive`, { method: "POST", body: JSON.stringify({ refs: [item.id] }) }));
+  };
+  return {
+    busy: made.isPending || kept.isPending,
+    /** The work item exists, and the post does not know it yet. */
+    item: made.data,
+    error: made.error ?? kept.error,
+    run: async (input: { project: string; title: string; text: string }) => {
+      const item = made.data ?? (await made.mutateAsync(input));
+      await kept.mutateAsync(item.id);
+      toastWithUndo(`${item.reference} was created in ${item.project_name}`, () => takeBack(item), () => {
+        void refresh();
+        void qc.invalidateQueries({ queryKey: ["work"] });
+      }, "The work item was taken back");
+    },
+  };
 }

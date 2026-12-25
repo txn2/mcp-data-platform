@@ -31,7 +31,7 @@ interface Props {
   onNavigate?: (path: string) => void;
 }
 
-const NOUNS: Partial<Record<ProjectKind, string>> = { asset: "asset", resource: "file", automation: "automation", prompt: "prompt" };
+const NOUNS: Partial<Record<ProjectKind, string>> = { asset: "asset", resource: "file", automation: "automation", prompt: "prompt", application: "application" };
 
 /** Which of the items each project the reader is on has. */
 function holdsOf(tags: Record<string, { id?: string }[]>): Holds {

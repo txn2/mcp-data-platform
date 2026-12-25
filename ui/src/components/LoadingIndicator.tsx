@@ -1,17 +1,10 @@
 import { useBranding } from "@/api/portal/hooks";
+import { resolvePortalLogo } from "@/lib/portalLogo";
 import { useResolvedDark } from "@/stores/theme";
 
 export function LoadingIndicator() {
   const { data: branding } = useBranding();
-  const isDark = useResolvedDark();
-
-  const base = import.meta.env.BASE_URL;
-  const defaultLogo = isDark
-    ? `${base}images/activity-svgrepo-com-white.svg`
-    : `${base}images/activity-svgrepo-com.svg`;
-  const logo = isDark
-    ? branding?.portal_logo_dark || branding?.portal_logo || defaultLogo
-    : branding?.portal_logo_light || branding?.portal_logo || defaultLogo;
+  const logo = resolvePortalLogo(branding ?? undefined, useResolvedDark());
 
   return (
     <div className="flex min-h-[200px] flex-col items-center justify-center gap-3">

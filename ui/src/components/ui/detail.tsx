@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronRight, Lock, Trash2 } from "lucide-react";
+import { ChevronRight, Lock, SearchX, Trash2 } from "lucide-react";
 
 import { PageHeader, type Crumb } from "@/components/patterns/PageHeader";
 import { useElementWidth } from "@/hooks/useElementWidth";
@@ -21,7 +21,7 @@ export interface DetailTab {
 }
 
 /** Why there is no page to show: it was deleted, or it is not there for this reader. */
-export type Gone = { kind: "deleted"; by?: React.ReactNode; restore?: React.ReactNode } | { kind: "closed" };
+export type Gone = { kind: "deleted"; by?: React.ReactNode; restore?: React.ReactNode } | { kind: "closed" } | { kind: "unknown"; why: React.ReactNode };
 
 export interface DetailPageProps {
   /** Where it belongs, the widest first. */
@@ -29,8 +29,12 @@ export interface DetailPageProps {
   name: string;
   /** What kind of thing it is, inside a sentence: "site". */
   word: string;
-  /** Whether it works, and since when or for how long. */
+  /** Whether it works. `why` is the reason for that and nothing else: other facts go in `line`. */
   status?: { word: string; tone?: Tone; why?: React.ReactNode };
+  /** A small button or sign beside its name, such as a star. */
+  marks?: React.ReactNode;
+  /** The few facts people look for first, beside the status where there is room: one `<span>` for each. */
+  line?: React.ReactNode;
   /** The main action, others there is room for, and the menu with the rest. */
   actions?: React.ReactNode;
   needs?: Need[];
@@ -56,12 +60,20 @@ export interface DetailPageProps {
 
 const BESIDE = 820;
 
+/** The status and the first facts, on one line where there is room. */
+const Under = ({ wait, status, line }: Pick<DetailPageProps, "status" | "line"> & { wait: boolean }) => (
+  <div className="flex flex-wrap gap-x-3.5 gap-y-0.5">
+    <span role="status" className="empty:hidden">{wait ? "Loading…" : status && <Status {...status} className="[&>span:last-child]:text-foreground" />}</span>
+    {!wait && line}
+  </div>
+);
+
 /**
  * One thing: what it is, whether it works, what waits for the reader and what
  * can be done with it. Facts are changed where they are read.
  */
 export function DetailPage(props: DetailPageProps) {
-  const { crumbs, name, word, status, actions, needs = [], notice, about, load, within } = props;
+  const { crumbs, name, word, status, marks, line, actions, needs = [], notice, about, load, within } = props;
   if (props.gone) return <NotHere {...props} gone={props.gone} />;
   if (load === "failed") return <NoPage crumbs={crumbs} within={within} title={name || `This ${word}`}><NotLoaded what={`This ${word}`} onRetry={props.onAgain} /></NoPage>;
   const wait = load === "loading";
@@ -72,7 +84,8 @@ export function DetailPage(props: DetailPageProps) {
         crumbs={crumbs}
         within={within}
         title={name}
-        subtitle={<span role="status">{wait ? "Loading…" : status && <Status {...status} className="[&>span:last-child]:text-foreground" />}</span>}
+        marks={!wait && marks}
+        subtitle={<Under wait={wait} status={status} line={line} />}
         actions={actions}
       />
       {!wait && <NeedsYou needs={needs} />}
@@ -143,6 +156,7 @@ function NotHere({ crumbs, name, word, gone, within }: DetailPageProps & { gone:
       </NoPage>
     );
   }
+  if (gone.kind === "unknown") return <NoPage crumbs={crumbs} within={within} title={name}><Say icon={SearchX} title={`This ${word} was not found`} actions={back}>{gone.why}</Say></NoPage>;
   return (
     <NoPage crumbs={crumbs} within={within} title={name}>
       <Say icon={Trash2} title={`This ${word} was deleted`} actions={<>{gone.restore}{back}</>}>{gone.by}{!gone.restore && " It cannot be restored."}</Say>

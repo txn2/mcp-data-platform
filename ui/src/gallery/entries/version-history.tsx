@@ -54,6 +54,11 @@ const huge = (version: number) => Array.from({ length: 4000 }, (_, i) => `Row ${
 /** What a version holds. Null is one that could not be read. */
 type Read = (version: number) => string | null;
 
+/** Reading one again, after it could not be read, works. */
+let served: Promise<unknown> | undefined;
+const serve = () => (served ??= Promise.all([import("@/mocks/browser"), import("msw")]).then(([{ worker }, { http, HttpResponse }]) =>
+  worker.use(http.get("/api/v1/portal/assets/gallery/versions/:version/content", ({ params }) => HttpResponse.text(page(Number(params.version) - 80))))));
+
 function Client({ read, versions, children }: { read?: Read; versions: AssetVersion[]; children: React.ReactNode }) {
   const [client] = React.useState(() => {
     const made = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } });
@@ -65,6 +70,7 @@ function Client({ read, versions, children }: { read?: Read; versions: AssetVers
     }
     return made;
   });
+  React.useEffect(() => void serve(), []);
   return <QueryClientProvider client={client}><div className="w-full min-w-0">{children}</div></QueryClientProvider>;
 }
 

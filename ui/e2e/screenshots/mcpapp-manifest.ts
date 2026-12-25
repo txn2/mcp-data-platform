@@ -1,50 +1,32 @@
 /**
- * The MCP Apps shipped with the platform, as screenshot subjects.
+ * The tiles shipped with the platform, as screenshot subjects.
  *
- * An MCP App is a self-contained HTML document the platform serves as a UI
- * resource; an MCP client renders it in an iframe and talks to it over
- * postMessage. That is the whole contract, so capturing one needs no running
- * platform and no MCP client -- only the document, the `app-config` the server
- * injects into it, and a host that answers the same three messages a client
- * answers. `mcpapp.spec.ts` is that host.
+ * A tile (MCP App) is one HTML document the platform serves as a UI resource;
+ * an assistant shows it in a frame and talks to it over postMessage. So a
+ * picture needs no running platform, only the document, the configuration the
+ * server writes into it and a client that answers: `mcpapp-host.ts`.
  *
- * The fixture data below is the ACME Corp deployment the rest of the
- * screenshot corpus shows, so the apps read as the same deployment the portal
- * screenshots come from. It is example data: no real company, address, or
- * credential appears in it.
+ * The data is the ACME Corp deployment the rest of the pictures show. It is
+ * example data: no real company, address or credential appears in it.
  */
 
 export interface McpAppRoute {
-  /** Capture slug; the file lands as `app-<slug>-<theme>.webp`. */
+  /** The picture is `app-<slug>-<theme>.webp`. */
   slug: string;
-  /** Directory under `apps/` holding the app's index.html. */
+  /** Directory under `apps/` holding the tile's index.html. */
   dir: string;
-  /** The tool whose result this app renders. */
-  toolName: string;
-  /** What the server injects into `<script id="app-config">` at serve time. */
+  /** What the server writes into the tile's `app-config`. */
   config: Record<string, unknown>;
-  /** The tool result the host pushes, as the app would receive it. */
+  /** The tool's result. */
   data: unknown;
-  /**
-   * The panel the host offers. Width is host-controlled (these apps lay out
-   * at the conversation width); height is a starting value only -- the app
-   * reports its own through `ui/notifications/size-changed` and the capture
-   * resizes to it, exactly as a client does.
-   */
-  size: { width: number; height: number };
-  /**
-   * A selector that exists only once the app has rendered its tool result.
-   * It must be content-bearing: `body` matches an app that received nothing,
-   * which would be captured as a blank panel by a passing test.
-   */
+  /** What the server adds for the tile alone (`_meta`). */
+  tile?: Record<string, unknown>;
+  /** The width the assistant gives; the tile says its own height. */
+  width: number;
+  /** A text that is there only once the result is shown. */
   waitFor: string;
-  /**
-   * Extra views of the same app, each a click inside the iframe. An app with
-   * tabs is not documented by its first tab alone, and its tabs are only
-   * populated once the tool result arrives, so they are captured here rather
-   * than being separate fixtures. The base view is always captured too.
-   */
-  views?: { suffix: string; click: string }[];
+  /** Further pictures of the same tile, each after a press on a text in it. */
+  views?: { suffix: string; press: string }[];
 }
 
 const brand = {
@@ -58,16 +40,18 @@ export const mcpApps: McpAppRoute[] = [
   {
     slug: "platform-info",
     dir: "platform-info",
-    toolName: "platform_info",
     config: brand,
-    size: { width: 900, height: 500 },
-    waitFor: "#content",
-    views: [
-      {
-        suffix: "agent-instructions",
-        click: '.tab-btn[data-tab="agent-instructions"]',
-      },
-    ],
+    width: 760,
+    waitFor: "You are connected to ACME Corp",
+    views: [{ suffix: "agent-instructions", press: "What the assistant was told" }],
+    tile: {
+      connections: ["warehouse", "lakehouse", "orders", "weather"],
+      questions: [
+        "How did the stores do last week?",
+        "Which products are low in stock?",
+        "Draw the revenue of the last 12 months",
+      ],
+    },
     data: {
       name: "ACME Corp Data Platform",
       version: "1.126.7",
@@ -113,11 +97,15 @@ export const mcpApps: McpAppRoute[] = [
   {
     slug: "query-results",
     dir: "query-results",
-    toolName: "trino_query",
     config: {},
-    size: { width: 900, height: 500 },
-    // A cell from the result, so the wait proves the table rendered rows.
-    waitFor: "text=Southeast",
+    width: 760,
+    waitFor: "Southeast",
+    tile: {
+      sql: "SELECT region, count(*) AS stores, sum(revenue) AS revenue, sum(units) AS units\nFROM sales_by_store\nGROUP BY region",
+      connection: "warehouse",
+      ran: "August 29 at 10:12 AM UTC",
+      sums: ["stores", "revenue", "units"],
+    },
     data: {
       columns: [
         { name: "region", type: "varchar" },
@@ -135,7 +123,6 @@ export const mcpApps: McpAppRoute[] = [
       stats: {
         row_count: 5,
         duration_ms: 412,
-        query_id: "20260829_101204_00042_ac9xq",
       },
     },
   },

@@ -4,18 +4,20 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page, type Request } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
 
-// The Source view of a single-line HTML asset (#1839). ast-oneline is the mock
+// Writing in the text of a single-line HTML asset (#1839). ast-oneline is the mock
 // library's report saved the way an agent saves one: every element on one line,
 // inline <style> and <script> included. These run in a browser because the
 // claims are about what a browser does: the editor's width decides whether it
-// opens wrapped, the Preview is what must not change when the source is
+// opens wrapped, the page is what must not change when its source is
 // formatted, and Tidy up checks its own HTML output by laying both versions out.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) =>
   readFileSync(path.join(here, "../../src/test/fixtures/source-format", name), "utf8");
 
-const viewToggle = (page: Page) => page.getByRole("group", { name: "Content view" });
+const content = (page: Page) => page.getByRole("region", { name: "Content" });
+const writeIn = (page: Page) => content(page).getByRole("button", { name: "Edit the HTML" }).click();
+const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
 const editor = (page: Page) => page.locator(".cm-editor");
 
 /** Every content write the page sends, recorded from the moment it opens. */
@@ -44,7 +46,7 @@ async function openReport(page: Page): Promise<void> {
 
 /** Waits for the preview frame to have run the report's script. */
 async function expectReportRendered(page: Page): Promise<void> {
-  const frame = page.getByTestId("viewer-content").frameLocator("iframe");
+  const frame = content(page).frameLocator("iframe");
   await expect(frame.locator("#bars .bar")).toHaveCount(4);
   await expect(frame.locator("#detail tbody tr")).toHaveCount(4);
 }
@@ -55,8 +57,7 @@ async function expectReportRendered(page: Page): Promise<void> {
  * next, so it is left out.
  */
 async function previewShot(page: Page): Promise<Buffer> {
-  return page
-    .getByTestId("viewer-content")
+  return content(page)
     .frameLocator("iframe")
     .locator("html")
     .screenshot({ animations: "disabled" });
@@ -69,11 +70,11 @@ async function replaceBuffer(page: Page, text: string): Promise<void> {
   await page.keyboard.insertText(text);
 }
 
-test("a single-line report opens wrapped in Source, with nothing written", async ({ page }) => {
+test("a single-line report opens wrapped, with nothing written", async ({ page }) => {
   const writes = recordContentWrites(page);
   await openReport(page);
 
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
+  await writeIn(page);
 
   await expect(page.getByRole("button", { name: "Wrap lines" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".cm-content")).toHaveClass(/cm-lineWrapping/);
@@ -87,11 +88,11 @@ test("a single-line report opens wrapped in Source, with nothing written", async
   const unwrapped = await editor(page).locator(".cm-scroller").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(unwrapped).toBeGreaterThan(1000);
 
-  // Switching views writes nothing, and Save has nothing to store.
-  await viewToggle(page).getByRole("button", { name: "Preview" }).click();
+  // Leaving writes nothing, and Save has nothing to store.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expectReportRendered(page);
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await writeIn(page);
+  await expect(save(page)).toBeDisabled();
   expect(writes).toHaveLength(0);
 });
 
@@ -101,7 +102,7 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   await openReport(page);
   const before = await previewShot(page);
 
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
+  await writeIn(page);
   await expect(editor(page)).toBeVisible();
   // The formatter is not part of the page until Tidy up is pressed.
   expect(prettier).toHaveLength(0);
@@ -113,16 +114,14 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   expect(prettier.length).toBeGreaterThan(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   // Formatted, not saved: the document is dirty and nothing has been written.
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(save(page)).toBeEnabled();
   expect(writes).toHaveLength(0);
 
-  await page.getByRole("button", { name: "Save" }).click();
-  const summary = page.getByRole("dialog", { name: "What changed?" });
-  await summary.getByRole("textbox", { name: "Change summary" }).fill("Formatted the source");
+  await page.getByRole("textbox", { name: "Describe the change" }).fill("Formatted the source");
   const saved = page.waitForResponse(
     (res) => res.request().method() === "PUT" && /\/assets\/ast-oneline\/content$/.test(res.url()),
   );
-  await summary.getByRole("button", { name: "Save" }).click();
+  await save(page).click();
   expect((await saved).ok()).toBe(true);
   expect(writes).toHaveLength(1);
   const stored = writes[0]!.postData() ?? "";
@@ -130,9 +129,11 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
   expect(stored).toContain("      .kpis {\n        display: grid;\n");
   expect(stored).toContain("\n      const total = rows.reduce((s, r) => s + r.revenue, 0);\n");
 
-  // A save returns the page to Preview, rendering the stored version.
-  await expect(viewToggle(page).getByRole("button", { name: "Preview" })).toHaveAttribute("aria-pressed", "true");
+  // A save goes back to the page, which shows the stored version.
   await expectReportRendered(page);
+  // The notice of the save stands over the bottom of the preview.
+  await page.getByRole("button", { name: "Close this message" }).click();
+  await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
   const after = await previewShot(page);
   expect(after.equals(before), "the preview changed after Tidy up and Save").toBe(true);
 });
@@ -140,7 +141,7 @@ test("Tidy up reindents the report, Save stores it, and the preview renders the 
 test("Tidy up refuses output that would display differently, and leaves the buffer", async ({ page }) => {
   const writes = recordContentWrites(page);
   await openReport(page);
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
+  await writeIn(page);
 
   // An element the page's own stylesheet sets to white-space: pre. Prettier
   // reflows its text; the render check sees the difference.
@@ -155,7 +156,7 @@ test("Tidy up refuses output that would display differently, and leaves the buff
 
 test("Tidy up leaves unparseable HTML as it was and names the problem", async ({ page }) => {
   await openReport(page);
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
+  await writeIn(page);
 
   await replaceBuffer(page, "<p>unclosed</div>");
   await page.getByRole("button", { name: "Tidy up" }).click();
@@ -168,11 +169,11 @@ test("Tidy up leaves unparseable HTML as it was and names the problem", async ({
 test("undo takes Tidy up back, and the document is unchanged again", async ({ page }) => {
   const writes = recordContentWrites(page);
   await openReport(page);
-  await viewToggle(page).getByRole("button", { name: "Source" }).click();
+  await writeIn(page);
 
   await page.getByRole("button", { name: "Tidy up" }).click();
   await expect(page.locator(".cm-line").first()).toHaveText("<!DOCTYPE html>");
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(save(page)).toBeEnabled();
   // Wrapping in between is a change of display, not of history.
   await page.getByRole("button", { name: "Wrap lines" }).click();
 
@@ -180,6 +181,6 @@ test("undo takes Tidy up back, and the document is unchanged again", async ({ pa
   await page.keyboard.press("ControlOrMeta+z");
 
   await expect(page.locator(".cm-line").first()).toContainText('<!DOCTYPE html><html lang="en"><head>');
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
   expect(writes).toHaveLength(0);
 });

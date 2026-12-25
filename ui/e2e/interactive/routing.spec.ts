@@ -48,16 +48,18 @@ test.describe("A path the portal has no page for", () => {
   // behind it, so Back would land there and redirect forward again -- Back
   // would appear to do nothing.
   test("leaves Back working after a redirect", async ({ page }) => {
+    // Its heading is that of all assets; "Collections" is a heading only until the page has loaded.
+    const collections = page.getByRole("tablist", { name: "Parts of Assets" }).getByRole("tab", { name: "Collections" });
     await authenticate(page);
     await page.goto("/portal/collections");
-    await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
+    await expect(collections).toHaveAttribute("aria-selected", "true");
 
     await page.goto("/portal/assets/");
     await expect(page).toHaveURL(/\/portal\/assets$/);
 
     await page.goBack();
     await expect(page).toHaveURL(/\/portal\/collections$/);
-    await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
+    await expect(collections).toHaveAttribute("aria-selected", "true");
   });
 
   test("drops a trailing slash from a section that exists without one", async ({ page }) => {
@@ -75,7 +77,7 @@ test.describe("A path the portal has no page for", () => {
     await page.goto("/portal/scripts/script-001/runs/run-001?x=1#source");
 
     await expect(page).toHaveURL(/\/portal\/automations\/script-001\/runs\/run-001\?x=1#source$/);
-    await expect(page.getByRole("heading", { name: "Automation", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Daily Sales Report", level: 1 })).toBeVisible();
 
     await page.goto("/portal/admin/scripts");
     await expect(page).toHaveURL(/\/portal\/admin\/automations$/);
@@ -89,8 +91,8 @@ test.describe("A path the portal has no page for", () => {
     await page.goto("/portal/automations");
     await expect(page.getByRole("heading", { name: "Automations", level: 1 })).toBeVisible();
 
-    await page.getByRole("row").filter({ hasText: "Daily Sales Report" }).click();
-    await expect(page.getByRole("heading", { name: "Daily Sales Report" })).toBeVisible();
+    await page.getByRole("link", { name: "Daily Sales Report" }).click();
+    await expect(page.getByRole("heading", { name: "Daily Sales Report", level: 1 })).toBeVisible();
     await expect(page.getByText("There is no page at this address")).toHaveCount(0);
   });
 });

@@ -5,9 +5,10 @@ import { Check, LoaderCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Hint } from "./hint";
+import { IN_TEXT } from "./in-text";
 
-// Every size is as high as a finger needs on a phone (--control-height), and
-// differs only beside a mouse. aria-disabled is how a button that says why it
+// Every size is as high as a finger needs on a phone (--control-height), and as
+// wide, however short its word is. They differ only beside a mouse. aria-disabled is how a button that says why it
 // cannot be used stays reachable, so both forms of "off" look the same.
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-55 aria-disabled:cursor-default aria-disabled:opacity-55 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -22,10 +23,12 @@ const buttonVariants = cva(
         link: "text-link underline underline-offset-2 hover:decoration-2",
       },
       size: {
-        default: "h-control px-3",
-        xs: "h-control gap-1 px-2 text-xs md:h-7 [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-control px-3",
-        lg: "h-field px-4",
+        default: "h-control px-3 max-md:min-w-11",
+        xs: "h-control gap-1 px-2 text-xs max-md:min-w-11 md:h-7 [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-control px-3 max-md:min-w-11",
+        lg: "h-field px-4 max-md:min-w-11",
+        /** A link button inside a sentence, which looks like InnerLink inText. */
+        text: `h-auto border-0 px-0 align-baseline font-[inherit] whitespace-normal no-underline hover:underline ${IN_TEXT}`,
         icon: "size-control",
         "icon-xs": "size-control md:size-6 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-control md:size-7",

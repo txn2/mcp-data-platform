@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
@@ -22,6 +22,8 @@ export interface ConfirmDialogProps {
   busyLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  /** What it does is still being worked out: only the answer that does it waits. */
+  checking?: boolean;
   /** Why the last try failed, and what is still true. */
   error?: ReactNode;
   /** The name of the thing. One too long for a title gets a box of its own. */
@@ -59,7 +61,7 @@ function Affected({ label, items }: { label: string; items: string[] }) {
 }
 
 /** Runs what was confirmed once at a time, and keeps what a refused promise said. */
-function useRun(open: boolean, loading: boolean, onConfirm: ConfirmDialogProps["onConfirm"]) {
+function useRun(open: boolean, loading: boolean, checking: boolean, onConfirm: ConfirmDialogProps["onConfirm"]) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
   const [typed, setTyped] = useState("");
@@ -70,7 +72,7 @@ function useRun(open: boolean, loading: boolean, onConfirm: ConfirmDialogProps["
   }, [open]);
   const running = busy || loading;
   const run = async () => {
-    if (running || !onConfirm) return;
+    if (running || checking || !onConfirm) return;
     setBusy(true);
     setRefused("");
     try {
@@ -90,40 +92,61 @@ function useRun(open: boolean, loading: boolean, onConfirm: ConfirmDialogProps["
  * that changes nothing. It stays while the work runs, so the result is seen,
  * and a failure is said in it with a way to try again.
  */
-export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = "Confirm", cancelLabel, busyLabel, destructive = false, loading = false, error, name, affected, typeName = false, blocked = false, other, onConfirm }: ConfirmDialogProps) {
-  const { running, refused, run, typed, setTyped } = useRun(open, loading, onConfirm);
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  const { open, onOpenChange, title, loading = false, checking = false, error, name = "", typeName, blocked, onConfirm } = props;
+  const { running, refused, run, typed, setTyped } = useRun(open, loading, checking, onConfirm);
   const safe = useRef<HTMLButtonElement>(null);
   const failure = running ? null : error || refused;
-  const waits = typeName && !typedRight(typed, name ?? "");
+  const close = () => onOpenChange(false);
   return (
     <Sheet
       kind="question"
       open={open}
-      onClose={() => onOpenChange(false)}
+      onClose={close}
       title={title}
       busy={running}
       safe={safe}
       failure={failure}
       onSubmit={blocked ? undefined : () => void run()}
-      footer={
-        <>
-          <Button ref={safe} type="button" variant="outline" className="max-md:order-last" disabled={running} onClick={() => onOpenChange(false)}>
-            {cancelLabel ?? (blocked ? "Close" : "Cancel")}
-          </Button>
-          {other && <Button type="button" variant="outline" disabled={running} onClick={other.onPress}>{other.label}</Button>}
-          {!blocked && <Act destructive={destructive} running={running} failed={Boolean(failure)} off={waits} label={confirmLabel} doing={busyLabel ?? sayDoing(confirmLabel)} />}
-        </>
-      }
+      footer={<Answers {...props} safe={safe} running={running} failed={Boolean(failure)} off={typeName === true && !typedRight(typed, name)} onSafe={close} />}
     >
-      {hasOwnBox(name) && <p className="rounded-md border px-2.5 py-2 text-foreground">{name}</p>}
-      {description && <div>{description}</div>}
-      {affected && affected.items.length > 0 && <Affected {...affected} />}
-      {typeName && name !== undefined && <TextField label={`To go on, type “${wordToType(name)}”`} required value={typed} onChange={(v) => { if (!running) setTyped(v); }} />}
+      <Said {...props} typed={typed} onType={(text) => { if (!running) setTyped(text); }} />
     </Sheet>
   );
 }
 
-function Act({ destructive, running, failed, off, label, doing }: { destructive: boolean; running: boolean; failed: boolean; off: boolean; label: string; doing: string }) {
+/** What happens, what else it touches, and the name to type where one is asked for. */
+function Said({ name, description, affected, typeName, typed, onType }: ConfirmDialogProps & { typed: string; onType: (text: string) => void }) {
+  return (
+    <>
+      {hasOwnBox(name) && <p className="rounded-md border px-2.5 py-2 text-foreground">{name}</p>}
+      {description && <div>{description}</div>}
+      {affected && affected.items.length > 0 && <Affected {...affected} />}
+      {typeName && name !== undefined && <TextField label={`To go on, type “${wordToType(name)}”`} required value={typed} onChange={onType} />}
+    </>
+  );
+}
+
+interface AnswersProps extends ConfirmDialogProps {
+  safe: RefObject<HTMLButtonElement | null>;
+  running: boolean;
+  failed: boolean;
+  /** The name is not typed yet. */
+  off: boolean;
+  onSafe: () => void;
+}
+
+function Answers({ confirmLabel = "Confirm", busyLabel = sayDoing(confirmLabel), blocked, cancelLabel = blocked ? "Close" : "Cancel", destructive = false, checking = false, other, safe, running, failed, off, onSafe }: AnswersProps) {
+  return (
+    <>
+      <Button ref={safe} type="button" variant="outline" className="max-md:order-last" disabled={running} onClick={onSafe}>{cancelLabel}</Button>
+      {other && <Button type="button" variant="outline" disabled={running} onClick={other.onPress}>{other.label}</Button>}
+      {!blocked && <Act destructive={destructive} running={running} checking={checking} failed={failed} off={off} label={confirmLabel} doing={busyLabel} />}
+    </>
+  );
+}
+
+function Act({ destructive, running, checking, failed, off, label, doing }: { destructive: boolean; running: boolean; checking: boolean; failed: boolean; off: boolean; label: string; doing: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const ran = useRef(false);
   // The buttons were off while it ran, so the cursor comes back to this one.
@@ -132,7 +155,7 @@ function Act({ destructive, running, failed, off, label, doing }: { destructive:
     ran.current = running;
   }, [running, failed]);
   return (
-    <Button ref={button} type="submit" variant={destructive ? "destructive" : "default"} busy={running && doing} disabled={running || off}>
+    <Button ref={button} type="submit" variant={destructive ? "destructive" : "default"} busy={running ? doing : checking && "Checking…"} disabled={running || checking || off}>
       {failed ? "Try again" : label}
     </Button>
   );

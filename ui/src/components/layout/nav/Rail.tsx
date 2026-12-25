@@ -25,12 +25,16 @@ const sectionAt = (sections: PortalSection[], at: string) => sections.find((s) =
  * The bar on the left: the sections the reader chose, then Favorites, More and
  * Admin. It never holds more than fits, so nothing is ever below its edge.
  */
-export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen, bare, onBare }: Props & {
+export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen, bare, onBare, adminList = false }: Props & {
   chosen: string[];
   /** Only icons, for more room. */
   bare: boolean;
   onBare: (bare: boolean) => void;
+  /** The page has no list of the admin pages beside it, so Admin opens that instead of the first of them. */
+  adminList?: boolean;
 }) {
+  const inAdmin = at.startsWith("/admin");
+  const lists = inAdmin && adminList ? { "aria-expanded": open === "admin", "aria-haspopup": "dialog" as const } : undefined;
   const here = sectionAt(sections, at);
   return (
     <nav aria-label="Sections" className="flex min-h-0 flex-col border-r bg-card px-1.5 pt-1.5 pb-1 max-md:hidden">
@@ -42,7 +46,7 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
       <div className="mt-1 grid gap-0.5 border-t pt-1">
         <BarButton icon={Star} label="Favorites" bare={bare} on={open === "favorites"} aria-expanded={open === "favorites"} aria-haspopup="dialog" onClick={() => onOpen("favorites")} />
         <BarButton icon={Menu} label="More" bare={bare} on={open === "all"} aria-expanded={open === "all"} aria-haspopup="dialog" onClick={() => onOpen("all")} />
-        {isAdmin && <BarButton icon={Shield} label="Admin" bare={bare} on={at.startsWith("/admin")} aria-current={at.startsWith("/admin") ? "page" : undefined} onClick={() => onGo("/admin")} />}
+        {isAdmin && <BarButton icon={Shield} label="Admin" bare={bare} on={inAdmin} aria-current={inAdmin ? "page" : undefined} {...lists} onClick={() => (lists ? onOpen("admin") : onGo("/admin"))} />}
         <IconButton label={bare ? "Show the names" : "Only icons"} className="w-full text-muted-foreground" onClick={() => onBare(!bare)}>
           {bare ? <ChevronsRight /> : <ChevronsLeft />}
         </IconButton>

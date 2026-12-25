@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authedFetch } from "./authed";
+import { asJson, authedFetch, readRefusal } from "./authed";
 import { useAuthStore } from "@/stores/auth";
 
 // authedFetch carries the session's credential. The Parquet viewer hands it a
@@ -30,5 +30,26 @@ describe("authedFetch", () => {
     await authedFetch("/c", { headers: { Accept: "text/plain" } });
     expect(sentHeaders()).toEqual({ accept: "text/plain" });
     expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe("include");
+  });
+});
+
+describe("a refusal", () => {
+  const answer = (body: string, statusText = "") => new Response(body, { status: 502, statusText });
+
+  it("says what the service wrote, where it writes it first", async () => {
+    const body = JSON.stringify({ detail: "the long one", error: "the short one" });
+    expect((await readRefusal(answer(body))).detail).toBe("the long one");
+    expect(await readRefusal(answer(body), ["error", "detail"])).toEqual({ detail: "the short one", body: { detail: "the long one", error: "the short one" } });
+  });
+
+  it.each([["<html>502</html>", "", "Request failed with status 502"], ["null", "Bad Gateway", "Bad Gateway"], ['{"detail":{"a":1}}', "", "Request failed with status 502"]])("always says something for %s", async (body, statusText, says) => {
+    expect((await readRefusal(answer(body, statusText))).detail).toBe(says);
+  });
+});
+
+describe("a request with a body", () => {
+  it("is JSON unless the caller names another type", () => {
+    expect(new Headers(asJson({ method: "POST" }).headers).get("content-type")).toBe("application/json");
+    expect(new Headers(asJson({ headers: { "content-type": "text/csv" } }).headers).get("content-type")).toBe("text/csv");
   });
 });

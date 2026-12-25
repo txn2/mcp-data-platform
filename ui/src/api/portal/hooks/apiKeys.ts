@@ -15,6 +15,18 @@ export interface MyAPIKey {
   roles: string[];
   expires_at?: string;
   expired?: boolean;
+  /** An administrator made it for the person. */
+  made_by_admin?: boolean;
+  /** It has the roles listed here, not those of the person. */
+  own_roles?: boolean;
+  /** One in the configuration file cannot be revoked here. */
+  set_in?: "portal" | "file";
+  /** Made while the address of the person was not verified. It is refused until they say that they made it. */
+  unconfirmed?: boolean;
+  made_at?: string;
+  last_used_at?: string;
+  /** Uses are known from this day on only. Left out when they are known from the start. */
+  use_known_since?: string;
 }
 
 export interface MyAPIKeyListResponse {
@@ -47,6 +59,8 @@ export function useMyAPIKeys() {
 export function useCreateMyAPIKey() {
   const qc = useQueryClient();
   return useMutation({
+    // The answer holds the key, which is kept nowhere.
+    gcTime: 0,
     mutationFn: (body: MyAPIKeyCreateRequest) =>
       apiFetch<MyAPIKeyCreated>("/api-keys", {
         method: "POST",
@@ -55,6 +69,15 @@ export function useCreateMyAPIKey() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: myAPIKeysKey });
     },
+  });
+}
+
+/** Says that the person made the key themselves, so that it works. */
+export function useConfirmMyAPIKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => apiFetch<{ status: string }>(`/api-keys/${encodeURIComponent(name)}/confirm`, { method: "POST" }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: myAPIKeysKey }),
   });
 }
 

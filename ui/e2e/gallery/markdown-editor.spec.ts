@@ -88,12 +88,6 @@ test("a link is found with the keyboard, and the cursor goes back to the text", 
 });
 
 test("the portal is searched, and a web address is taken as it is", async ({ page }) => {
-  // The mocked server does not answer a search of assets.
-  await page.addInitScript(() => {
-    const real = window.fetch;
-    window.fetch = (input, init) => (String(input).includes("/assets/search") ? Promise.resolve(Response.json({ data: [], total: 0 })) : real(input, init));
-  });
-  await page.reload();
   const place = part(page, "A page");
   await place.getByRole("button", { name: "Link" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a link" });

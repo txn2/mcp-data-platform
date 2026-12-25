@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink, GitBranch, Link, Share2, Trash2 } from "lucide-react";
+import { ExternalLink, GitBranch, Link, Share2, Star, Trash2 } from "lucide-react";
 
 import { SectionCard } from "@/components/patterns/SectionCard";
 import { ActionMenu, SplitButton } from "@/components/ui/action-menu";
@@ -8,6 +8,7 @@ import { ListField } from "@/components/ui/choice-field";
 import { DetailPage, type DetailPageProps, type DetailTab } from "@/components/ui/detail";
 import { EditFact, SideFact, type EditFactProps } from "@/components/ui/detail-fact";
 import { DetailRows, SideCard, SideLinks, type Need } from "@/components/ui/detail-parts";
+import { StepButtons } from "@/components/ui/list-sheet";
 import { Note } from "@/components/ui/say";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -122,7 +123,8 @@ function Site(props: Partial<DetailPageProps>) {
         within
         name="Store finder"
         word="site"
-        status={{ word: "Online", why: "Visitors see version 14, released 3 days ago" }}
+        status={{ word: "Online" }}
+        line={<><span>Version 14, released 3 days ago</span><span>Owner: Priya Shah</span></>}
         actions={actions}
         about={<About text={ABOUT} />}
         facts={<SiteFacts />}
@@ -166,6 +168,12 @@ function Ways() {
   );
 }
 
+/** One after the other, each on its own page. */
+function OneAfterAnother() {
+  const [at, setAt] = useState(1);
+  return <Site name={PEOPLE[at]!} status={undefined} facts={undefined} tabs={undefined} about="J and K go through them too." actions={<StepButtons steps={{ at, total: PEOPLE.length, onStep: (by) => setAt(at + by) }} />} />;
+}
+
 export const detailPage: GalleryEntry = {
   id: "detail-page",
   title: "Detail pages",
@@ -173,12 +181,13 @@ export const detailPage: GalleryEntry = {
   use: "For one thing that has its own address. The first screen says what it is, whether it works, what waits for the reader and what can be done. What people come for is the first tab.",
   avoid: "Not for a quick look from a list: use the drawer. Not for a page that is only settings: use the settings page.",
   specimens: [
-    { name: "One thing", show: () => <Site within={false} needs={NEEDS.slice(0, 2)} /> },
+    { name: "One thing", show: () => <Site within={false} marks={<Button type="button" variant="ghost" size="icon" aria-label="Star" onClick={say("your favorites")}><Star aria-hidden /></Button>} needs={NEEDS.slice(0, 2)} /> },
     { name: "Something is wrong, and much waits", show: () => <Site name={LONG_NAME} needs={NEEDS} status={{ word: "Offline", tone: "bad", why: "Visitors have seen a message since yesterday, 4:12 PM" }} about={<About text={`${ABOUT} `.repeat(6)} />} facts={<SiteFacts long />} mainFact={`Owner ${LONG_WORD}`} /> },
     { name: "New, with nothing filled in", show: () => <Site name="Q" status={{ word: "New", tone: "wait", why: "Created just now by you" }} about={<About text="" />} facts={<SiteFacts empty />} tabs={undefined}><Note>Nothing is released yet. Visitors see an empty page until the first release.</Note></Site> },
     { name: "Only to look at", show: () => <Site name="Shift planner" notice={<Note>This site has a new address, and the old one still works.</Note>} actions={<Button type="button" variant="outline"><ExternalLink aria-hidden />Open the site</Button>} about={<About text={ABOUT} canEdit={false} />} facts={<SiteFacts canEdit={false} empty />} /> },
     { name: "Changing a fact", show: () => <Facts /> },
     { name: "A few ways to see one thing", show: () => <Ways /> },
+    { name: "One after the other", show: () => <OneAfterAnother /> },
     { name: "Loading", show: () => <Site name="Opening hours" load="loading" /> },
     { name: "Did not load", show: () => <Site name="Price list" load="failed" onAgain={() => {}} /> },
     { name: "Deleted", show: () => <Site name="Holiday page" gone={{ kind: "deleted", by: "Priya Shah deleted it yesterday." }} /> },

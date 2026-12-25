@@ -28,12 +28,45 @@ export function sayWhen(at: Date, now: Date = new Date()): string {
   const days = Math.round((midnight(now) - midnight(at)) / DAY);
   if (days === 0 || far < 6 * HOUR) return soon(far, gone >= 0);
   if (Math.abs(days) <= 7) return nearDay(days);
-  return at.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+  return sayShortDate(at, now);
 }
+
+/** "in 19 days", "tomorrow", "in 5 hours", for an end that is near enough to count the days. */
+export function sayTimeTo(at: Date, now: Date = new Date()): string {
+  const days = Math.round((midnight(at) - midnight(now)) / DAY);
+  return days > 1 ? `in ${plural(days, "day")}` : sayWhen(at, now);
+}
+
+/** "Dec 3", with the year when it is another one. */
+export function sayShortDate(at: Date, now: Date = new Date()): string {
+  return at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+
+/** "Dec 3, 2026", for a day that is the value itself. */
+export const sayDayAndYear = (at: Date): string => at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/** "Dec 26", for a month of a year. */
+export const sayMonth = (at: Date): string => at.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+
+/** "January 2028", for a month in a sentence. */
+export const sayMonthOf = (at: Date): string => at.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+/** "December 3", for a sentence. */
+export function sayDate(at: Date, now: Date = new Date()): string {
+  return at.toLocaleDateString("en-US", { month: "long", day: "numeric", year: at.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+
+/** "Monday", for a day of this week. */
+export const sayWeekdayAlone = (at: Date): string => at.toLocaleDateString("en-US", { weekday: "long" });
+
+/** "Monday, March 1", for a day in the near future. */
+export const sayWeekday = (at: Date): string => at.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+/** "December 3, 3:18 PM", where the minute matters. */
+export const sayDateAndHour = (at: Date, now?: Date): string => `${sayDate(at, now)}, ${sayHour(at)}`;
+
+/** "3:14 PM" */
+export const sayHour = (at: Date): string => at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 /** The whole moment, with the reader's own time zone. */
 export function sayMomentInFull(at: Date): string {
@@ -62,6 +95,9 @@ export function sayCount(n: number): string {
   const [by, unit] = n < 999.95e6 ? [1e6, "million"] : [1e9, "billion"];
   return `${Number((n / by).toFixed(1)).toLocaleString("en-US")} ${unit}`;
 }
+
+/** Every digit: an amount, a measure. */
+export const sayNumber = (n: number): string => n.toLocaleString("en-US");
 
 /** An identifier by its two ends, which is how it is compared by eye. */
 export const shortId = (id: string): string => (id.length > 17 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);

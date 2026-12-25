@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { basedOn, toastWithUndo } from "@/api/changes";
 import { apiFetch } from "../client";
 
 // A catalog's vendor knowledge (#2880): the archive of pages and automations
@@ -11,6 +12,8 @@ export type KnowledgeItemChange = "added" | "changed" | "removed";
 /** KnowledgeChangeItem is one page or automation an update adds, changes or removes. */
 export interface KnowledgeChangeItem {
   name: string;
+  /** Of a page. */
+  title?: string;
   /** An automation's kind; absent for a page. */
   kind?: "template" | "library";
   change: KnowledgeItemChange;
@@ -50,6 +53,7 @@ export interface KnowledgeChange {
 export interface KnowledgePageView {
   slug: string;
   title: string;
+  summary?: string;
   version: number;
   status: "serving" | "held" | "skipped";
   reason?: string;
@@ -59,6 +63,7 @@ export interface KnowledgePageView {
 export interface KnowledgeAutomationView {
   name: string;
   kind: "template" | "library";
+  description?: string;
   version?: number;
   status: "serving" | "held" | "skipped";
   reason?: string;
@@ -75,11 +80,15 @@ export interface CatalogKnowledge {
   refresh_interval_seconds: number;
   vendor: string;
   entry: string;
+  /** Left out: the portal looks only when it is asked to. */
+  next_check_at?: string;
   last_checked_at?: string;
   last_result: "" | "unchanged" | "applied" | "held" | "failed" | "untrusted";
   last_error?: string;
   last_applied_at?: string;
   updated_by?: string;
+  /** Changes with every save of the settings. */
+  revision?: string;
   connections: { name: string; trusted: boolean }[];
   trusted: boolean;
   pages: KnowledgePageView[];
@@ -102,46 +111,62 @@ export interface KnowledgeCheckResult {
 }
 
 const path = (catalogID: string) => `/api-catalogs/${encodeURIComponent(catalogID)}/knowledge`;
-const key = (catalogID: string) => ["api-catalogs", catalogID, "knowledge"] as const;
+const key = (catalogID: string) => ["api-catalogs", "one", catalogID, "knowledge"] as const;
 
-export function useCatalogKnowledge(catalogID: string) {
-  return useQuery({
-    queryKey: key(catalogID),
-    queryFn: () => apiFetch<CatalogKnowledge>(path(catalogID)),
-    enabled: !!catalogID,
-  });
-}
+export const readKnowledge = (catalogID: string) => apiFetch<CatalogKnowledge>(path(catalogID));
 
-function useKnowledgeMutation<TIn, TOut>(fn: (catalogID: string, input: TIn) => Promise<TOut>) {
+export const useCatalogKnowledge = (catalogID: string, enabled = true) =>
+  useQuery({ queryKey: key(catalogID), queryFn: () => readKnowledge(catalogID), enabled });
+
+/** The page, and what the portal says about the knowledge elsewhere, read again. */
+function useRefresh(catalogID: string) {
   const qc = useQueryClient();
+  return () => Promise.all([["api-catalogs", "one", catalogID], ["knowledge-pages"], ["vendor-templates"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/** Sets it up or changes it. The settings of before can be put back, an address only by typing it again. */
+export function useSaveKnowledge(catalogID: string) {
+  const refresh = useRefresh(catalogID);
+  const put = (input: CatalogKnowledgeInput, revision?: string) =>
+    apiFetch<CatalogKnowledge>(path(catalogID), { method: "PUT", headers: basedOn(revision), body: JSON.stringify(input) });
   return useMutation({
-    mutationFn: ({ catalogID, input }: { catalogID: string; input: TIn }) => fn(catalogID, input),
-    onSettled: (_d, _e, { catalogID }) => qc.invalidateQueries({ queryKey: key(catalogID) }),
+    mutationFn: async ({ was, input }: { was: CatalogKnowledge; input: CatalogKnowledgeInput }) => ({ was, input, now: await put(input, was.revision) }),
+    onSuccess: ({ was: { hold, refresh_interval_seconds, configured }, input, now }) => {
+      void refresh();
+      if (input.url === undefined && configured) toastWithUndo("The changes are saved", () => put({ hold, refresh_interval_seconds }, now.revision), () => void refresh());
+    },
   });
 }
 
-export function useSaveCatalogKnowledge() {
-  return useKnowledgeMutation((catalogID, input: CatalogKnowledgeInput) =>
-    apiFetch<CatalogKnowledge>(path(catalogID), { method: "PUT", body: JSON.stringify(input) }),
-  );
+export function useRemoveKnowledge(catalogID: string) {
+  const refresh = useRefresh(catalogID);
+  return useMutation({ mutationFn: (revision?: string) => apiFetch(path(catalogID), { method: "DELETE", headers: basedOn(revision) }), onSettled: refresh });
 }
 
-export function useRemoveCatalogKnowledge() {
-  return useKnowledgeMutation((catalogID, _input: void) =>
-    apiFetch<void>(path(catalogID), { method: "DELETE" }),
-  );
+/** Reads the file of the vendor now. It goes on when the page is closed. */
+export function useLookForKnowledge(catalogID: string) {
+  const refresh = useRefresh(catalogID);
+  return useMutation({ mutationKey: [...key(catalogID), "look"], mutationFn: () => apiFetch<KnowledgeCheckResult>(`${path(catalogID)}/check`, { method: "POST" }), onSettled: refresh });
 }
 
-/** useKnowledgeAction checks now, accepts the held update or discards it. */
-export function useKnowledgeAction() {
-  return useKnowledgeMutation((catalogID, action: "check" | "accept" | "discard") =>
-    apiFetch<KnowledgeCheckResult | void>(`${path(catalogID)}/${action}`, { method: "POST" }),
-  );
+/** Uses the update that waits, or throws it away. Somebody else may have decided first. */
+export function useDecideKnowledge(catalogID: string) {
+  const refresh = useRefresh(catalogID);
+  return useMutation({
+    mutationFn: ({ change, use }: { change: string; use: boolean }) => apiFetch(`${path(catalogID)}/${use ? "accept" : "discard"}?change=${encodeURIComponent(change)}`, { method: "POST" }),
+    onSettled: refresh,
+  });
 }
 
-/** useVendorPageVisibility hides a vendor page or restores it. */
-export function useVendorPageVisibility() {
-  return useKnowledgeMutation((catalogID, input: { slug: string; action: "hide" | "restore" }) =>
-    apiFetch<void>(`${path(catalogID)}/pages/${encodeURIComponent(input.slug)}/${input.action}`, { method: "POST" }),
-  );
+/** Hides a page of the vendor, or shows it again. */
+export function useHideVendorPage(catalogID: string) {
+  const refresh = useRefresh(catalogID);
+  const set = (slug: string, hide: boolean) => apiFetch(`${path(catalogID)}/pages/${encodeURIComponent(slug)}/${hide ? "hide" : "restore"}`, { method: "POST" });
+  return useMutation({
+    mutationFn: ({ slug, hide }: { slug: string; hide: boolean; said: string }) => set(slug, hide),
+    onSuccess: (_, { slug, hide, said }) => {
+      void refresh();
+      toastWithUndo(said, () => set(slug, !hide), () => void refresh());
+    },
+  });
 }

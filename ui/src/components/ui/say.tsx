@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronRight, Check, Clock, Copy, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ChevronRight, Check, Clock, Copy, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { useCopy } from "@/lib/useCopy";
 import { cn } from "@/lib/utils";
@@ -152,13 +152,14 @@ export function Result({ children, ok = true }: { children?: React.ReactNode; ok
   );
 }
 
-const NOTES = { plain: "bg-muted", warn: "bg-warn-surface", error: "bg-error-surface" };
+const NOTES = { plain: "bg-muted", info: "bg-selected", warn: "bg-warn-surface", error: "bg-error-surface" };
 
 /** A note where it matters: beside a field, above a button, over a list. */
 export function Note({ tone = "plain", title, children, className }: { tone?: keyof typeof NOTES; title?: React.ReactNode; children?: React.ReactNode; className?: string }) {
+  const Icon = tone === "info" ? Info : TriangleAlert;
   return (
     <div role={tone === "error" ? "alert" : undefined} className={cn("flex min-w-0 gap-2.5 rounded-md px-3 py-2.5", NOTES[tone], className)}>
-      {tone !== "plain" && <TriangleAlert aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone === "warn" ? "text-warn" : "text-destructive")} />}
+      {tone !== "plain" && <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone === "warn" && "text-warn", tone === "error" && "text-destructive")} />}
       <div className="min-w-0 flex-1 wrap-anywhere">
         {title && <div className="font-semibold">{title}</div>}
         {children}

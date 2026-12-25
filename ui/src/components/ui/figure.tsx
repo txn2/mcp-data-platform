@@ -10,9 +10,17 @@ import { Skeleton } from "./skeleton";
 
 const box = "grid min-w-0 content-start gap-0.5 rounded-lg border bg-card px-3.5 py-3";
 
-/** Up to four figures beside each other, two on a phone. More of them wrap. */
+/** The most figures in a line, by how many there are, so that two lines hold as many each. The width of
+ * a card is at least the share it would have in such a line, less a pixel for rounding. */
+const IN_LINE = {
+  4: "md:grid-cols-[repeat(auto-fit,minmax(max(10rem,calc((100%-2.25rem)/4-1px)),1fr))]",
+  3: "md:grid-cols-[repeat(auto-fit,minmax(max(10rem,calc((100%-1.5rem)/3-1px)),1fr))]",
+};
+
+/** Up to four figures beside each other, two on a phone. More of them stand in even lines. */
 export function Figures({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]", className)}>{children}</div>;
+  const count = React.Children.toArray(children).length;
+  return <div className={cn("grid grid-cols-2 gap-3", IN_LINE[count === 5 || count === 6 ? 3 : 4], className)}>{children}</div>;
 }
 
 function Difference({ change }: { change: Change }) {
@@ -53,7 +61,7 @@ function Shown({ shown, onOpen, label }: Pick<FigureCardProps, "shown" | "onOpen
       role="link"
       aria-label={`${shown}, show ${label}`}
       data-figure-focus
-      className={cn(look, "min-h-control min-w-control max-w-full cursor-pointer justify-self-start rounded-md text-left outline-none hover:text-link max-md:-my-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring md:min-h-0")}
+      className={cn(look, "min-h-control max-w-full max-md:min-w-11! cursor-pointer justify-self-start rounded-md text-left outline-none hover:text-link max-md:-my-2 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring md:min-h-0")}
       onClick={onOpen}
     >
       {shown}
@@ -80,7 +88,7 @@ export function FigureCard({ label, shown, of, change, none = "Not measured", wh
   let body = (
     <>
       <Shown shown={shown} onOpen={onOpen} label={label} />
-      {of && <p className="text-xs text-muted-foreground">{of}</p>}
+      {of && <div className="text-xs text-muted-foreground">{of}</div>}
       {change && <Difference change={change} />}
     </>
   );
@@ -143,6 +151,16 @@ function fullness(percent: number): ChartTone {
   return percent >= WARN ? "warn" : 1;
 }
 
+/** How much of something is used, as a bar. Words beside it say the same. */
+export function Meter({ label, percent, tone, says, children }: { label: string; percent: number; tone: ChartTone; says?: string; children?: React.ReactNode }) {
+  return (
+    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(percent))} aria-valuetext={says} className="relative h-3 overflow-hidden rounded-md bg-muted">
+      <i className="block h-full" style={{ width: `${Math.min(100, Math.max(percent ? 1 : 0, percent))}%`, background: toneColor(tone) }} />
+      {children}
+    </div>
+  );
+}
+
 export interface CapacityProps {
   title: string;
   used: number;
@@ -177,10 +195,9 @@ export function Capacity({ title, used, limit, format = formatBytes, over, told,
         <p className="text-xs text-muted-foreground">{unlimited}</p>
       ) : (
         <>
-          <div role="meter" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(percent))} aria-valuetext={says(percent)} className="relative h-3 overflow-hidden rounded-md bg-muted">
-            <i className="block h-full" style={{ width: `${Math.min(100, Math.max(used ? 1 : 0, percent))}%`, background: toneColor(fullness(percent)) }} />
+          <Meter label={title} percent={percent} tone={fullness(percent)} says={says(percent)}>
             <i className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${WARN}%` }} />
-          </div>
+          </Meter>
           <p>
             {percent >= WARN && <TriangleAlert className="mr-1 inline size-3.5 align-[-0.125em]" aria-hidden />}
             {says(percent)} {told && <span className="text-xs text-muted-foreground">{told}</span>}

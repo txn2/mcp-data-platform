@@ -4,8 +4,6 @@ import {
   assetThumbnailSrc,
   captureFamily,
   CAPTURE_BY_RENDERER_KIND,
-  collectionItemThumbnailSrc,
-  collectionMosaicSrc,
   isThemeable,
   isThumbnailSupported,
   resourceThumbnailBehind,
@@ -428,54 +426,6 @@ describe("assetThumbnailSrc", () => {
 // item's field names and against whichever asset route the reader is entitled
 // to. Before #1468 it built its own URL and never asked for a variant, so every
 // thumbnail in a collection was the light capture in both color modes.
-describe("collectionItemThumbnailSrc", () => {
-  const PORTAL = "/api/v1/portal/assets";
-  const ADMIN = "/api/v1/admin/assets";
-  const item = {
-    asset_id: "ast-1",
-    asset_thumbnail_s3_key: "k/a/.thumbnail.png",
-    asset_thumbnail_version: 6,
-  };
-  const themed = {
-    ...item,
-    asset_thumbnail_dark_s3_key: "k/a/.thumbnail_dark.png",
-    asset_thumbnail_dark_version: 5,
-  };
-
-  it("carries the version of the capture it points at", () => {
-    expect(collectionItemThumbnailSrc(item, PORTAL)).toBe(`${PORTAL}/ast-1/thumbnail?c=6`);
-  });
-
-  it("asks for the dark variant and its own version when the portal is dark", () => {
-    expect(collectionItemThumbnailSrc(themed, PORTAL, true)).toBe(
-      `${PORTAL}/ast-1/thumbnail?variant=dark&c=5`,
-    );
-  });
-
-  // An administrator reading a collection they do not own gets its tiles from
-  // the admin route (#1292), and has a color mode of their own.
-  it("asks the admin route for the dark variant too", () => {
-    expect(collectionItemThumbnailSrc(themed, ADMIN, true)).toBe(
-      `${ADMIN}/ast-1/thumbnail?variant=dark&c=5`,
-    );
-  });
-
-  it("falls back to the light capture when the asset has no dark variant", () => {
-    expect(collectionItemThumbnailSrc(item, PORTAL, true)).toBe(`${PORTAL}/ast-1/thumbnail?c=6`);
-  });
-
-  it("is undefined when no capture has been recorded, which is what shows the icon", () => {
-    expect(collectionItemThumbnailSrc({ asset_id: "ast-1" }, PORTAL)).toBeUndefined();
-  });
-
-  // An item served by a deployment that predates the join carrying the version
-  // still resolves to a URL rather than "undefined" in the query string.
-  it("uses version zero when the item carries no capture version", () => {
-    expect(
-      collectionItemThumbnailSrc({ asset_id: "ast-1", asset_thumbnail_s3_key: "k.png" }, PORTAL),
-    ).toBe(`${PORTAL}/ast-1/thumbnail?c=0`);
-  });
-});
 
 describe("renderer generation in the other tile URLs (#1789)", () => {
   it("is on a resource's tile URL", () => {
@@ -490,34 +440,10 @@ describe("renderer generation in the other tile URLs (#1789)", () => {
       }),
     ).toBe("/api/v1/resources/res-1/thumbnail?c=2026-08-02T00%3A00%3A00Z&r=2");
   });
-
-  it("is on a collection item's tile URL", () => {
-    expect(
-      collectionItemThumbnailSrc(
-        { asset_id: "ast-1", asset_thumbnail_s3_key: "k", asset_thumbnail_version: 6, asset_thumbnail_renderer: 2 },
-        "/api/v1/portal/assets",
-      ),
-    ).toBe("/api/v1/portal/assets/ast-1/thumbnail?c=6&r=2");
-  });
 });
 
 // A collection has a dark mosaic of its members' dark tiles (#1789), stored
 // beside the light one, and the route falls back to the light one.
-describe("collectionMosaicSrc", () => {
-  it("asks for the dark mosaic in a dark portal", () => {
-    expect(collectionMosaicSrc({ id: "c1", thumbnail_s3_key: "k" }, true)).toBe(
-      "/api/v1/portal/collections/c1/thumbnail?variant=dark",
-    );
-  });
-
-  it("asks for the light mosaic in a light portal", () => {
-    expect(collectionMosaicSrc({ id: "c1", thumbnail_s3_key: "k" })).toBe("/api/v1/portal/collections/c1/thumbnail");
-  });
-
-  it("is undefined for a collection with no mosaic, which shows the folder icon", () => {
-    expect(collectionMosaicSrc({ id: "c1" }, true)).toBeUndefined();
-  });
-});
 
 // A tile is drawn from the version readers are served (#2510): with version 3
 // published and 5 newest, a tile of 3 is current for the owner too, and a tile

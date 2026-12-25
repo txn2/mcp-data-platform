@@ -89,6 +89,11 @@ function Place({ title, about, start, max, written = start, fails = false, high 
   );
 }
 
+function Prompt() {
+  const [text, setText] = React.useState("Compare the sales of {{store}} in {{month}} with the month before.");
+  return <MarkdownEditor label="Text of the prompt" value={text} onChange={setText} minHeight="120px" values={["store", "month"]} />;
+}
+
 const PAGE = { title: "Knowledge page", about: "People and assistants see this page when they search for the topic." };
 const COLLECTION = { title: "Collection description", about: "Shown at the top of the collection.", max: 1000 };
 
@@ -106,6 +111,7 @@ export const markdownEditor: GalleryEntry = {
     { name: "Could not save", show: () => <Place {...PAGE} start={TEXT} written={`${TEXT}\n\nAdded today.`} fails high="160px" /> },
     { name: "The longest", show: () => <Place {...PAGE} start={LONGEST} /> },
     { name: "Many", show: () => <Place {...PAGE} start={MANY} /> },
+    { name: "With the values of a prompt", show: () => <Prompt /> },
     { name: "To read only", show: () => <MarkdownEditor label="Description" value={TEXT.replace("# ", "### ")} onChange={() => {}} readOnly /> },
     { name: "To read only, empty", show: () => <MarkdownEditor label="Description" value="" onChange={() => {}} readOnly /> },
   ],

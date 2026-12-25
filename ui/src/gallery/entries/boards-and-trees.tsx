@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { BookOpen, Check, CircleAlert, FileText, Globe, LayoutGrid, MessageSquareText, Table, Zap } from "lucide-react";
+import { Archive, BookOpen, CalendarDays, Check, CircleAlert, FileText, Globe, LayoutGrid, MessageSquareText, Table, Trash2, Zap } from "lucide-react";
 
 import { Board, type BoardCard, type BoardColumn } from "@/components/ui/board";
 import { Sections, type SectionInfo, type SectionItem } from "@/components/ui/board-sections";
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingRows, NotLoaded } from "@/components/ui/say";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField } from "@/components/ui/text-field";
-import { Tree } from "@/components/ui/tree";
+import { Tree, type TreeProps } from "@/components/ui/tree";
 import { Who } from "@/components/ui/values";
 import type { Move, Notify } from "@/lib/boardMoves";
 import { put, type Placed } from "@/lib/boardOrder";
@@ -100,6 +100,21 @@ function useBlockedQuestion() {
   return { ask, question };
 }
 
+/** What a page can do with its cards itself, and what went wrong with the first of them. */
+function OwnActions() {
+  const [wrong, setWrong] = useState(true);
+  const { notify, notice, open } = useNotice();
+  const cards = cardsOf(4).map((c, i): BoardCard => ({
+    ...c,
+    actions: [
+      { id: "day", label: "Set a day…", icon: CalendarDays, onSelect: () => open("the day") },
+      { id: "archive", label: "Archive…", icon: Archive, reason: c.in === "todo" ? "Only from Closed or Backlog" : undefined, onSelect: () => open("the archive") },
+    ],
+    remark: wrong && i === 0 ? { text: "It is closed, but your note was not saved.", onOk: () => setWrong(false) } : undefined,
+  }));
+  return <div className="w-full min-w-0"><Board label="Work with actions" columns={WORK} cards={cards} startAt="todo" onOpen={open} notify={notify} />{notice}</div>;
+}
+
 function Work({ n = 11, long, refuses, readOnly, only, label = "Work" }: { n?: number; long?: boolean; refuses?: boolean; readOnly?: boolean; only?: string; label?: string }) {
   const { items, setItems, save } = useOrder(cardsOf(n, long), refuses ? BUSY : undefined);
   const { notify, notice, open } = useNotice();
@@ -144,13 +159,19 @@ const PAGES: TreeNode[] = [
 const LONG_PAGES = PAGES.map((x) => (x.id === "p2" ? { ...x, title: LONG_NAME } : x.id === "p10" ? { ...x, title: LONG_WORD } : x));
 const MANY_PAGES = [...PAGES, ...Array.from({ length: 200 }, (_, i) => page(`m${i}`, `Store ${String(i + 1).padStart(3, "0")}`, i % 4 ? `m${i - (i % 4)}` : "p11"))];
 
-function Pages({ start, at = "p3", refuses, readOnly, label = "Pages" }: { start: TreeNode[]; at?: string; refuses?: boolean; readOnly?: boolean; label?: string }) {
+const OWN: Partial<TreeProps> = {
+  bare: true,
+  first: { id: "p0", reason: "“About this project” always stands first." },
+  more: () => ({ destructive: [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => {} }] }),
+};
+
+function Pages({ start, at = "p3", refuses, readOnly, own, label = "Pages" }: { start: TreeNode[]; at?: string; refuses?: boolean; readOnly?: boolean; /** In a card of a page, with a first one that stays and an action of the page. */ own?: boolean; label?: string }) {
   const { items, onMove } = useOrder(start, refuses ? "Jordan Lee changed the order a moment ago." : undefined);
   const { notify, notice } = useNotice();
   const [current, setCurrent] = useState(at);
   return (
     <div className="w-full max-w-80">
-      <Tree label={label} nodes={items} current={current} onOpen={setCurrent} onMove={readOnly ? undefined : onMove} onAdd={readOnly ? undefined : (where) => notify(where ? `This would add a page under “${items.find((x) => x.id === where)!.title}”.` : "This would ask for the name of the new page.")} notify={notify} />
+      <Tree label={label} nodes={items} current={current} onOpen={setCurrent} onMove={readOnly ? undefined : onMove} onAdd={readOnly ? undefined : (where) => notify(where ? `This would add a page under “${items.find((x) => x.id === where)!.title}”.` : "This would ask for the name of the new page.")} notify={notify} {...(own && OWN)} />
       {notice}
     </div>
   );
@@ -216,12 +237,14 @@ export const boardsAndTrees: GalleryEntry = {
     { name: "A move that is refused", show: () => <Work n={5} refuses label="Refusing work" /> },
     { name: "A column that nobody can move into", show: () => <Stages /> },
     { name: "A board with long names", show: () => <Work long label="Long work" /> },
+    { name: "Cards with actions of the page, and a remark", show: () => <OwnActions /> },
     { name: "200 cards", show: () => <Work n={200} label="Much work" /> },
     { name: "One card", show: () => <Work n={1} label="One item" /> },
     { name: "A filter, for someone who can only read", show: () => <Work readOnly only="store" label="Filtered work" /> },
     { name: "Pages", show: () => <Pages start={PAGES} /> },
     { name: "8 levels, with long names", show: () => <Pages start={LONG_PAGES} at="p10" label="Deep pages" /> },
     { name: "A page that is not moved", show: () => <Pages start={PAGES} refuses label="Refusing pages" /> },
+    { name: "Pages in a card, the first one stays", show: () => <Pages start={PAGES} own label="Pages of a project" /> },
     { name: "215 pages, read only", show: () => <Pages start={MANY_PAGES} at="p12" readOnly label="Many pages" /> },
     { name: "No pages", show: () => <Pages start={[]} label="Empty pages" /> },
     { name: "Sections", show: () => <Collection /> },

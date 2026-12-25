@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { useDirectoryNames } from "@/api/portal/hooks";
 import { scanMentions, splitBody } from "@/lib/mentions";
+import { sayAddress, sayPerson } from "@/lib/person";
 import { cn } from "@/lib/utils";
 
 // MdNode is the part of an mdast node the two plugins below read and write.
@@ -93,8 +94,8 @@ export function CommentBody({
       const raw = String((props as Record<string, unknown>)["data-raw"] ?? "");
       if (!delivered.has(email)) return <span>{raw}</span>;
       return (
-        <span title={email} className="rounded-sm bg-selected px-1 font-medium text-link">
-          @{names[email] || email}
+        <span title={sayAddress(email)} className="rounded-sm bg-selected px-1 font-medium text-link">
+          @{sayPerson(names[email], email)}
         </span>
       );
     },
@@ -104,7 +105,7 @@ export function CommentBody({
   return (
     <div
       className={cn(
-        "prose prose-sm max-w-none leading-normal wrap-anywhere text-sm text-foreground prose-headings:my-1.5 prose-headings:text-sm prose-headings:text-foreground prose-a:text-link prose-strong:text-foreground prose-code:text-foreground prose-p:my-1 prose-pre:my-1 prose-pre:bg-muted prose-pre:text-foreground prose-ol:my-1 prose-ul:my-1 marker:text-muted-foreground",
+        "prose prose-sm max-w-none leading-normal wrap-anywhere text-sm text-foreground prose-headings:my-1.5 prose-headings:text-sm prose-headings:text-foreground prose-a:text-link prose-strong:text-foreground prose-code:text-foreground prose-p:my-1 prose-pre:my-1 prose-pre:bg-muted prose-pre:text-foreground [&_pre_code]:text-xs prose-ol:my-1 prose-ul:my-1 marker:text-muted-foreground",
         className,
       )}
       data-testid="comment-body"

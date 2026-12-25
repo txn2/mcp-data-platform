@@ -1,5 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, apiFetchRaw } from "../client";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "../client";
 import {
   useOffsetInfiniteQuery,
   toPaginated,
@@ -8,9 +8,7 @@ import {
 import type { ResolvedRef } from "@/lib/entityRefs";
 import type {
   KnowledgePage,
-  KnowledgePageInput,
   KnowledgePageListResponse,
-  KnowledgePageVersionsResponse,
   ScoredKnowledgePage,
   SearchResponse,
 } from "../types";
@@ -25,7 +23,7 @@ import { compareOrdinal } from "@/lib/sortByName";
 // request (which the store silently collapsed to 20), while still paginating
 // beyond that. The tag facet is derived from the loaded pages and so widens as
 // more load (#972).
-export const KNOWLEDGE_PAGE_SIZE = 100;
+const KNOWLEDGE_PAGE_SIZE = 100;
 
 const knowledgePageKey = (p: KnowledgePage): string => p.id;
 
@@ -56,37 +54,46 @@ export function useInfiniteKnowledgePages(params?: {
 
 // --- Unified knowledge search (#661) ---
 
+interface SearchParams {
+  entityUrns?: string[];
+  sources?: string[];
+  status?: string;
+  limit?: number;
+  attributes?: string[];
+}
+
+function searchQuery(q: string, { entityUrns = [], sources = [], attributes = [], status, limit }: SearchParams): string {
+  const sp = new URLSearchParams();
+  if (q) sp.set("q", q);
+  for (const [name, values] of [["entity_urns", entityUrns], ["sources", sources], ["attr", attributes]] as const) {
+    for (const value of values) sp.append(name, value);
+  }
+  if (status) sp.set("status", status);
+  if (limit) sp.set("limit", String(limit));
+  return sp.toString();
+}
+
+const some = (list?: string[]) => (list?.length ?? 0) > 0;
+
 // useSearch fans one query across every source the caller can access (internal
 // knowledge pages, the catalog, memory, insights, assets, prompts,
 // endpoints, connections), returning results grouped by source with a coverage
 // summary. It is the REST surface over the same router behind the MCP search
 // tool. Disabled (no request) until query or entityUrns is non-empty, so an
 // empty query falls back to the page's browse experience.
-export function useSearch(
-  query: string,
-  params?: { entityUrns?: string[]; sources?: string[]; status?: string; limit?: number; attributes?: string[] },
-) {
+export function useSearch(query: string, params?: SearchParams) {
   const q = query.trim();
-  const sp = new URLSearchParams();
-  if (q) sp.set("q", q);
-  for (const urn of params?.entityUrns ?? []) sp.append("entity_urns", urn);
-  for (const src of params?.sources ?? []) sp.append("sources", src);
-  for (const term of params?.attributes ?? []) sp.append("attr", term);
-  if (params?.status) sp.set("status", params.status);
-  if (params?.limit) sp.set("limit", String(params.limit));
-
-  const hasEntityURNs = (params?.entityUrns?.length ?? 0) > 0;
-  const filtered = (params?.attributes?.length ?? 0) > 0;
+  const filtered = some(params?.attributes);
   return useQuery({
     queryKey: ["unified-search", q, params],
     // Free-text searches wait for the minimum query length; an entity-URN lookup
     // is exact, so it is exempt, and an attribute filter finds work with no
     // words at all (#3156).
-    enabled: q.length >= MIN_SEARCH_LEN || hasEntityURNs || filtered,
+    enabled: q.length >= MIN_SEARCH_LEN || some(params?.entityUrns) || filtered,
     // A filter the server refuses is refused again; anything else gets the
     // usual few tries, never one after another without end.
     ...(filtered ? { retry: false } : {}),
-    queryFn: () => apiFetch<SearchResponse>(`/search?${sp.toString()}`),
+    queryFn: () => apiFetch<SearchResponse>(`/search?${searchQuery(q, params ?? {})}`),
   });
 }
 
@@ -108,71 +115,6 @@ export function useSearchKnowledgePages(query: string, params?: { limit?: number
     queryKey: ["search-knowledge-pages", q, params],
     queryFn: () => apiFetch<ScoredKnowledgePage[]>(`/knowledge-pages/search?${search.toString()}`),
     enabled: q.length >= MIN_SEARCH_LEN,
-  });
-}
-
-export function useKnowledgePageVersions(id: string | null) {
-  return useQuery({
-    queryKey: ["knowledge-page-versions", id],
-    queryFn: () => apiFetch<KnowledgePageVersionsResponse>(`/knowledge-pages/${id}/versions`),
-    enabled: !!id,
-  });
-}
-
-export function useCreateKnowledgePage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: KnowledgePageInput) =>
-      apiFetch<KnowledgePage>(`/knowledge-pages`, { method: "POST", body: JSON.stringify(input) }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["knowledge-pages"] });
-    },
-  });
-}
-
-export function useUpdateKnowledgePage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: KnowledgePageInput }) =>
-      apiFetch<KnowledgePage>(`/knowledge-pages/${id}`, { method: "PUT", body: JSON.stringify(input) }),
-    onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ["knowledge-pages"] });
-      void qc.invalidateQueries({ queryKey: ["knowledge-page", vars.id] });
-      void qc.invalidateQueries({ queryKey: ["knowledge-page-versions", vars.id] });
-    },
-  });
-}
-
-/**
- * useRestoreBuiltinPages un-hides every hidden built-in knowledge page (#1390),
- * refreshed to the running release. Returns {restored} so the caller can say
- * whether anything came back.
- */
-export function useRestoreBuiltinPages() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      apiFetch<{ restored: number }>(`/knowledge-pages/restore-builtin`, { method: "POST" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["knowledge-pages"] });
-    },
-  });
-}
-
-export function useDeleteKnowledgePage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      // apiFetchRaw does not throw on non-2xx, so check explicitly: a failed
-      // delete must reject (not silently fire onSuccess and look deleted).
-      const res = await apiFetchRaw(`/knowledge-pages/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        throw new Error(`Delete failed (${res.status})`);
-      }
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["knowledge-pages"] });
-    },
   });
 }
 
@@ -201,147 +143,8 @@ export function useResolveRefs(urns: string[]) {
   });
 }
 
-/**
- * PageEntityRef is a knowledge page's reference, resolved and access-filtered by
- * the server: only references the viewer can access are returned, each with its
- * display label. The id of an inaccessible entity is never included.
- */
-export interface PageEntityRef {
-  urn: string;
-  type: string;
-  label: string;
-  exists: boolean;
-  source: string;
-}
-
-/** useKnowledgePageRefs lists a page's stored entity references (#664). */
-export function useKnowledgePageRefs(id: string) {
-  return useQuery({
-    queryKey: ["knowledge-page-refs", id],
-    queryFn: () => apiFetch<{ refs: PageEntityRef[] }>(`/knowledge-pages/${id}/refs`),
-    enabled: !!id,
-  });
-}
-
-export interface LineageInsight {
-  id: string;
-  text: string;
-  category: string;
-  status: string;
-  confidence: string;
-  captured_by: string;
-}
-
-export interface LineageChangeset {
-  id: string;
-  change_type: string;
-  created_at: string;
-  rolled_back: boolean;
-  source_insight_ids: string[];
-}
-
-export interface KnowledgePageLineage {
-  insights: LineageInsight[];
-  changesets: LineageChangeset[];
-}
-
-/** useKnowledgePageLineage returns the insights a page was synthesized from (#678). */
-export function useKnowledgePageLineage(id: string) {
-  return useQuery({
-    queryKey: ["knowledge-page-lineage", id],
-    queryFn: () => apiFetch<KnowledgePageLineage>(`/knowledge-pages/${id}/lineage`),
-    enabled: !!id,
-  });
-}
-
-/**
- * useSetKnowledgePageRefs replaces a page's manual references with the given URNs
- * (promoted/inline refs are preserved server-side). Requires apply_knowledge.
- */
-export function useSetKnowledgePageRefs(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (urns: string[]) =>
-      apiFetch<{ refs: PageEntityRef[] }>(`/knowledge-pages/${id}/refs`, {
-        method: "PUT",
-        body: JSON.stringify({ refs: urns }),
-      }),
-    // Seed the cache from the response so a follow-up edit reads the new set
-    // immediately (no stale-closure overwrite between mutations).
-    onSuccess: (data) => {
-      qc.setQueryData(["knowledge-page-refs", id], data);
-    },
-  });
-}
-
-/**
- * KnowledgeGraphNode is one vertex of the corpus graph: a knowledge page, or an
- * entity some page references. Its id is the entity's serialized reference URN
- * (mcp:knowledge_page:<id> for a page), so page and entity vertices share one
- * namespace and a page-to-page reference lands on the page's own node.
- */
-export interface KnowledgeGraphNode {
-  id: string;
-  type: string;
-  label: string;
-  /** False for a reference whose target no longer exists (a broken reference). */
-  exists: boolean;
-  /** True for a node backed by a knowledge page in this listing. */
-  page: boolean;
-  tags?: string[];
-  updated_at?: string;
-  /** On a script's node, how many files its runs produced that the viewer
-   * cannot open (#1985): neither drawn nor named. */
-  hidden_outputs?: number;
-  /** On a script's node, true when its runs wrote more files than the graph
-   * reads; the drawn outputs and the count cover the 50 most recent. */
-  more_outputs?: boolean;
-}
-
-/** KnowledgeGraphEdge is one stored reference, from a page to what it
- * references, or from a script to a file its runs produced. */
-export interface KnowledgeGraphEdge {
-  source: string;
-  target: string;
-  type: string;
-  /** How the reference came to be: promoted, manual, or inline for a page's
-   * citation; produced for a script's output (#1985). */
-  ref_source: string;
-}
-
-/**
- * KnowledgeGraphResponse is the corpus graph. Entities the viewer cannot access
- * are absent (neither node nor edge). Truncation is explicit: `truncated` with a
- * human-readable `notice`, never a silent cut.
- */
-export interface KnowledgeGraphResponse {
-  nodes: KnowledgeGraphNode[];
-  edges: KnowledgeGraphEdge[];
-  total_pages: number;
-  truncated: boolean;
-  notice?: string;
-}
-
-/**
- * useKnowledgeGraph loads the knowledge corpus as a graph (#1162): the pages and
- * the entities they reference, in one access-filtered request. The tag filter is
- * applied server-side (it narrows which pages are in the graph at all); free-text
- * search is a client-side focus over the returned nodes, so it does not refetch.
- */
-export function useKnowledgeGraph(params?: { tag?: string; limit?: number }) {
-  const sp = new URLSearchParams();
-  if (params?.tag) sp.set("tag", params.tag);
-  if (params?.limit) sp.set("limit", String(params.limit));
-  const qs = sp.toString();
-  return useQuery({
-    queryKey: ["knowledge-graph", params?.tag ?? "", params?.limit ?? 0],
-    queryFn: () => apiFetch<KnowledgeGraphResponse>(`/knowledge-pages/graph${qs ? `?${qs}` : ""}`),
-    staleTime: 30_000,
-  });
-}
-
 /** KnowledgeBacklink is a knowledge page that references an entity (reverse lookup). */
-export interface KnowledgeBacklink {
+interface KnowledgeBacklink {
   id: string;
   slug: string;
   title: string;

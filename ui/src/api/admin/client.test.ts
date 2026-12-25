@@ -37,6 +37,14 @@ describe("apiFetch error handling", () => {
     );
   }
 
+  it("answers nothing when a deletion does", async () => {
+    global.fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+    const apiFetch = await loadApiFetch();
+    await expect(apiFetch("/config/entries/x", { method: "DELETE" })).resolves.toBeUndefined();
+    const portal = await import("../portal/client");
+    await expect(portal.apiFetch("/list-views/1", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+
   it("surfaces body.error when body.detail is missing (gateway test endpoint shape)", async () => {
     // The gateway test-connection endpoint returns 503 with
     // {healthy:false, error: "..."} — the previous client only read

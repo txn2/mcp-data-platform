@@ -41,36 +41,7 @@ export interface ProducersResponse {
   total: number;
 }
 
-// ProducedItem is one file a script has produced or modified.
-export interface ProducedItem {
-  target_kind: ProducedTargetKind;
-  target_id: string;
-  /** Absent when the file no longer exists, which `deleted` reports. */
-  name?: string;
-  /** The address the file's row records as its owner, for an asset or a
-   * collection. A transfer moves the script and, unless asked to, leaves this
-   * as it was (#1588), so a file whose owner is not the script's owner is one
-   * the script's owner cannot open. Absent for a resource, which is filed by
-   * library, and for a deleted file. */
-  owner_email?: string;
-  created: boolean;
-  first_write_at: string;
-  last_write_at: string;
-  write_count: number;
-  last_version: number;
-  deleted?: boolean;
-}
-
-export interface ProducedResponse {
-  data: ProducedItem[];
-  total: number;
-}
-
 const producersKey = (kind: ProducedTargetKind, id: string) => ["portal", "producers", kind, id];
-// scriptProducedKey is the query a script's "Files written" list reads. It is
-// exported so the transfer, which can change whose those files are, can
-// invalidate it.
-export const scriptProducedKey = (scriptId: string) => ["portal", "script-produced", scriptId];
 
 // producersPath is the route that answers "what wrote this?" for either kind.
 // One path shape for both keeps the two panels asking the same question.
@@ -84,17 +55,5 @@ export function useProducers(kind: ProducedTargetKind, id: string | undefined) {
     queryKey: producersKey(kind, id ?? ""),
     enabled: Boolean(id),
     queryFn: () => apiFetch<ProducersResponse>(producersPath(kind, id ?? "")),
-  });
-}
-
-// useScriptProduced lists everything one script has produced or modified,
-// across every run. It is drawn from the producer relation rather than walked
-// out of the run history, so a file a run modified without declaring it as an
-// output appears too.
-export function useScriptProduced(scriptId: string | undefined) {
-  return useQuery({
-    queryKey: scriptProducedKey(scriptId ?? ""),
-    enabled: Boolean(scriptId),
-    queryFn: () => apiFetch<ProducedResponse>(`/scripts/${scriptId ?? ""}/produced`),
   });
 }

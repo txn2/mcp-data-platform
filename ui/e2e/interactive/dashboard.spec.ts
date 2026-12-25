@@ -1,148 +1,113 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
 
-// Interactive coverage for the admin observability Dashboard (MCP / API
-// Gateway / Events tabs). These encode the failures reported during the
-// rebuild as regressions: empty dashboards on certain presets, blank views
-// after switching back to a tab, and broken drilldowns. Runs against MSW so
-// the data is rich and deterministic.
+// The Dashboard (#3435 to #3440), as an administrator uses it: is something
+// wrong, what, since when, and the way to the rows and to the repair.
 
-const PRESETS = ["1h", "6h", "24h", "7d"] as const;
+const PHONE = { width: 390, height: 844 };
 
-async function gotoDashboard(page: Page): Promise<void> {
+async function open(page: Page, path = "/admin") {
   await authenticate(page);
-  await page.goto("/portal/admin");
-  await expect(page.getByRole("tab", { name: "MCP", exact: true })).toBeVisible();
+  await page.goto(`/portal${path}`);
+  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
 }
 
-// The dashboard's tab bar is the shared ui/tabs primitive (#1207), so its
-// items are tabs rather than buttons.
-async function clickTab(page: Page, name: string): Promise<void> {
-  await page.getByRole("tab", { name, exact: true }).click();
-}
+const tab = (page: Page, name: RegExp | string) => page.getByRole("tab", { name });
+const attention = (page: Page) => page.getByRole("region", { name: "Needs attention" });
 
-const totalCalls = (page: Page) => page.getByRole("group", { name: "Total Calls" }).getByRole("paragraph").first();
-/** When something is used: an hour of each day of the week is one cell. */
-const week = (page: Page) => page.getByRole("slider", { name: /^Calls by day and hour/ });
+test("what is wrong stands first, and leads to its requests", async ({ page }) => {
+  await open(page);
+  await expect(attention(page).getByRole("heading", { name: "5 things need attention" })).toBeVisible();
+  await expect(attention(page).getByText("File storage does not answer")).toBeVisible();
+  await attention(page).getByRole("button", { name: "See the requests" }).click();
+  await expect(page).toHaveURL(/\/admin\/audit\/api\/acme-billing-api\?at=1h$/);
+  await expect(tab(page, /^API Gateway/)).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(tab(page, "MCP")).toHaveAttribute("aria-selected", "true");
+});
 
-test.describe("Admin Dashboard", () => {
-  test.beforeEach(async ({ page }) => {
-    await gotoDashboard(page);
+test("a number leads to exactly the calls it counted", async ({ page }) => {
+  await open(page, "/admin?at=24h");
+  const failed = page.getByRole("link", { name: /, show Failed$/ });
+  const count = ((await failed.textContent()) ?? "").trim();
+  await failed.click();
+  await expect(page.getByRole("button", { name: "Remove Result: Failed" })).toBeVisible();
+  await expect(page.getByText(new RegExp(`^${count} of [\\d,]+ events$`))).toBeVisible();
+});
+
+test("the tabs are gone through by keyboard, and an event opens and closes", async ({ page }) => {
+  await open(page);
+  await tab(page, "MCP").focus();
+  for (const name of [/^API Gateway/, /^Health/, /^Indexing/, /^Events/]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(tab(page, name)).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/audit\/events$/);
+  const first = page.getByRole("table").getByRole("link").first();
+  await first.press("Enter");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("About this call")).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(sheet.getByText(/^2 of /)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+});
+
+test("messages that failed for one reason are sent again together", async ({ page }) => {
+  await open(page, "/admin/audit/delivery");
+  await page.getByRole("button", { name: "Send them again…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Send 52" }).click();
+  await expect(page.getByText("52 messages are being sent again")).toBeVisible();
+  await expect(page.getByText("52 messages were sent again")).toBeVisible({ timeout: 20_000 });
+});
+
+test("a failed item is tried again, and one is taken off after a question", async ({ page }) => {
+  await open(page, "/admin/audit/indexing");
+  await page.getByRole("button", { name: "Try again: Q4 Revenue Dashboard" }).click();
+  await expect(page.getByText("1 item is being indexed again")).toBeVisible();
+  await page.getByRole("button", { name: "More for Query playbook for 2026.pdf" }).click();
+  await page.getByRole("menuitem", { name: "Take it off this list…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take off the list" }).click();
+  await expect(page.getByRole("button", { name: "Try again: Query playbook for 2026.pdf" })).toHaveCount(0);
+});
+
+test("a copy of the platform shows how it changed", async ({ page }) => {
+  await open(page, "/admin/audit/health");
+  await expect(page.getByText("Memory is almost full")).toBeVisible();
+  await page.getByRole("button", { name: /^Show how it changed: .*9wlzt$/ }).click();
+  await expect(page.locator('[data-slot="chart"] svg').first()).toBeVisible();
+});
+
+test("numbers that do not come leave the rest of the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = (input, init) => (String(input instanceof Request ? input.url : input).includes("/dashboard/mcp") ? Promise.resolve(new Response("{}", { status: 503 })) : real(input, init));
   });
+  await open(page);
+  await expect(page.getByText("The numbers of the calls could not be loaded")).toBeVisible({ timeout: 20_000 });
+  await expect(attention(page)).toBeVisible();
+  await tab(page, "Events").click();
+  await expect(page.getByRole("table")).toBeVisible();
+});
 
-  test("Health tab shows a card per node", async ({ page }) => {
-    await clickTab(page, "Health");
-    await expect(page.getByText("per-node runtime health")).toBeVisible();
-    // The 3 mock nodes appear by pod name (the display default).
-    await expect(page.getByText("mcp-data-platform-7d9f8c5b4-abcde")).toBeVisible();
-    await expect(page.getByText("mcp-data-platform-7d9f8c5b4-fghij")).toBeVisible();
-    await expect(page.getByText("mcp-data-platform-7d9f8c5b4-klmno")).toBeVisible();
-    // Node 2 has a short uptime -> "restarted" health badge.
-    await expect(page.getByText("restarted")).toBeVisible();
-    await expect(page.getByText("healthy").first()).toBeVisible();
-    // Each node has a chart of its CPU and one of its memory.
-    await expect(page.getByText("CPU (cores)").first()).toBeVisible();
-    await expect(page.getByText("Memory (RSS)").first()).toBeVisible();
-    await expect(page.locator('[data-slot="chart"] svg').first()).toBeVisible();
-  });
+test("addresses of the earlier Dashboard open the same tab", async ({ page }) => {
+  await authenticate(page);
+  await page.goto("/portal/admin#health");
+  await expect(page).toHaveURL(/\/admin\/audit\/health$/);
+  await page.goto("/portal/admin/audit?channel=ops-alerts#delivery");
+  await expect(page).toHaveURL(/\/admin\/audit\/delivery\?/);
+  await expect(page.getByRole("button", { name: "Remove Channel: ops-alerts" })).toBeVisible();
+});
 
-  test("MCP tab shows data on every time-range preset", async ({ page }) => {
-    // Regression: the MCP dashboard previously rendered all "-" on some
-    // presets. Every preset must show a non-empty Total Calls value.
-    for (const preset of PRESETS) {
-      await page.getByRole("button", { name: preset, exact: true }).click();
-      await expect(totalCalls(page)).toHaveText(/\d/);
+test.describe("on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+  test("nothing is wider than the screen, on any tab", async ({ page }) => {
+    for (const path of ["/admin", "/admin/audit/api", "/admin/audit/health", "/admin/audit/indexing", "/admin/audit/events", "/admin/audit/delivery"]) {
+      await open(page, path);
+      await expect(attention(page)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
     }
-  });
-
-  test("MCP tab renders all visualization panels", async ({ page }) => {
-    await expect(page.getByText("Usage Rhythm")).toBeVisible();
-    await expect(page.getByText("Top Tools")).toBeVisible();
-    await expect(page.getByText("By Persona")).toBeVisible();
-    await expect(page.getByText("By Toolkit")).toBeVisible();
-    await expect(page.getByText("Latency", { exact: true })).toBeVisible();
-    await expect(week(page).locator("[data-moment]")).toHaveCount(168);
-  });
-
-  test("switching tabs and back keeps MCP data loaded", async ({ page }) => {
-    // Regression: clicking back to MCP previously showed a blank/"-" view.
-    await clickTab(page, "API Gateway");
-    await expect(page.getByText("Traffic Flow")).toBeVisible();
-    await clickTab(page, "Events");
-    await clickTab(page, "MCP");
-    await expect(totalCalls(page)).toHaveText(/\d/);
-  });
-
-  test("API Gateway tab renders inbound/outbound, status mix, and flow", async ({ page }) => {
-    await clickTab(page, "API Gateway");
-    await expect(page.getByText("Inbound requests")).toBeVisible();
-    // Exact: the outbound stat card's label is a prefix of the
-    // "Outbound calls by principal" panel heading beside it (#1615).
-    await expect(page.getByText("Outbound calls", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Outbound calls by principal" }),
-    ).toBeVisible();
-    await expect(page.getByText("Status Mix")).toBeVisible();
-    await expect(page.getByText("Traffic Flow")).toBeVisible();
-    const sankey = page.locator('svg[aria-label="Connection to operation traffic flow"]');
-    await expect(sankey).toBeVisible();
-    // Sankey fills its container width and the bottom node label is within bounds.
-    const flowBox = await sankey.boundingBox();
-    const panelBox = await sankey
-      .locator("xpath=ancestor::div[@data-slot='card'][1]")
-      .boundingBox();
-    expect(flowBox!.width).toBeGreaterThan(panelBox!.width - 40);
-    await expect(week(page).locator("[data-moment]")).toHaveCount(168);
-    await expect(page.getByText("Top connections by request volume")).toBeVisible();
-  });
-
-  test("API Gateway drilldown: connection -> endpoint -> back", async ({ page }) => {
-    await clickTab(page, "API Gateway");
-    // Click the salesforce row (the list <button>, not the sankey SVG label).
-    const row = page
-      .getByRole("button")
-      .filter({ hasText: "salesforce" })
-      .first();
-    await row.click();
-    await expect(page.getByText("Total requests")).toBeVisible();
-    await expect(page.getByText("Error rate")).toBeVisible();
-    await expect(page.getByText("Top endpoints by request volume")).toBeVisible();
-    // This connection's own traffic, split by the persona that caused it, so an
-    // operator reads "this is one ingestion account" here rather than inferring
-    // it from the connection total (#1615).
-    await expect(
-      page.getByRole("heading", { name: "Outbound calls by principal" }),
-    ).toBeVisible();
-    // Drill into an endpoint.
-    await page.getByRole("button").filter({ hasText: "listContacts" }).first().click();
-    await expect(page.getByText("Status class")).toBeVisible();
-    await expect(page.getByText("Identity")).toBeVisible();
-    // Breadcrumb back to root. Scope to <main> so it does not match the
-    // sidebar's "Connections" nav item (which would navigate away).
-    await page.locator("main").getByRole("button", { name: "Connections", exact: true }).click();
-    await expect(page.getByText("Top connections by request volume")).toBeVisible();
-  });
-
-  test("API Gateway presets all render without error", async ({ page }) => {
-    await clickTab(page, "API Gateway");
-    for (const preset of PRESETS) {
-      await page.getByRole("button", { name: preset, exact: true }).click();
-      await expect(page.getByText("Top connections by request volume")).toBeVisible();
-    }
-  });
-
-  test("Events tab renders the audit table", async ({ page }) => {
-    await clickTab(page, "Events");
-    await expect(page.locator("main").getByText("Timestamp")).toBeVisible();
-    await expect(page.locator("main").getByText("Tool", { exact: true })).toBeVisible();
-  });
-
-  test("Events tab narrows to one connection", async ({ page }) => {
-    await clickTab(page, "Events");
-    await page.getByRole("combobox", { name: "Filter by connection", exact: true }).click();
-    await page.getByRole("option", { name: "acme-warehouse", exact: true }).click();
-    const rows = page.locator("main table tbody tr");
-    await expect(rows.filter({ hasText: "acme-warehouse" }).first()).toBeVisible();
-    await expect(rows.filter({ hasNotText: "acme-warehouse" })).toHaveCount(0);
   });
 });

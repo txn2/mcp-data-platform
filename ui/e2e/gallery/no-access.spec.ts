@@ -26,9 +26,10 @@ test("a request is sent with its reason, and then says what happens next", async
   const card = shown(page, "A thing someone else owns");
   await card.getByLabel(/Why do you need access/).fill("For the meeting on Monday.");
   await card.getByRole("button", { name: "Ask for access" }).click();
-  await expect(card.getByText("You asked just now.")).toBeVisible();
+  await expect(card.getByText("You asked just now, to look at it.")).toBeVisible();
   await expect(card.getByText("You wrote: “For the meeting on Monday.”")).toBeVisible();
-  await expect(card.getByRole("heading", { name: /You cannot open/ })).toBeFocused();
+  // The button is gone, so the cursor is on what was said in its place.
+  await expect(card.locator(":focus")).toContainText("You asked just now, to look at it.");
 });
 
 test("a request that failed keeps the text", async ({ page }) => {

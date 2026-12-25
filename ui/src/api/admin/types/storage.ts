@@ -1,7 +1,4 @@
-// Storage capacity (#2148), as /api/v1/admin/storage and
-// /api/v1/admin/settings/storage return it.
-
-import type { AlertRecipients } from "../hooks/settings";
+// Storage capacity (#2148), as /api/v1/admin/storage returns it.
 
 /** StoreKind is what a store is. */
 export type StoreKind = "database" | "seaweedfs" | "bucket" | "spool";
@@ -30,6 +27,9 @@ export interface StoreView {
   rate_used?: "7d" | "30d";
   days_left: number | null;
   exhaustion_at: string | null;
+  /** When it is full by the growth of 7 and of 30 days; null when it does not grow, or was measured for too short a time. */
+  full_at_7d: string | null;
+  full_at_30d: string | null;
   level?: "warning" | "critical";
 }
 
@@ -38,6 +38,8 @@ export interface StorageTable {
   index: boolean;
   bytes: number;
   rows: number;
+  /** What is in it, in a few words. */
+  holds: string;
 }
 
 export interface StorageBucketUsage {
@@ -46,6 +48,49 @@ export interface StorageBucketUsage {
   bytes: number;
   objects: number;
   listed_at: string | null;
+  /** Missing until the files were compared with the entries for the first time. */
+  unused?: number;
+  missing?: number;
+}
+
+/** A place that could not be read now, with its last numbers. */
+export interface StorageUnread {
+  store: string;
+  kind: StoreKind;
+  name: string;
+  why: "no_answer" | "not_reporting";
+  used_bytes: number;
+  total_bytes: number | null;
+  at: string;
+}
+
+/** What a missing file belongs to. */
+export interface StorageEntry {
+  kind: "asset" | "resource" | "collection" | "automation" | "site" | "table" | "map";
+  id: string;
+  name: string;
+  part: "content" | "version" | "picture" | "copy";
+  version?: number;
+  saved_at: string;
+  in_trash?: boolean;
+}
+
+export interface StorageFile {
+  key: string;
+  bytes?: number;
+  saved_at?: string;
+  entry?: StorageEntry;
+}
+
+export interface StorageFiles {
+  items: StorageFile[];
+  total: number;
+  all: number;
+  page: number;
+  per_page: number;
+  /** How many there are. Only the first 1,000 can be listed. */
+  counted: number;
+  counted_at?: string;
 }
 
 export interface StorageReconcile {
@@ -82,6 +127,9 @@ export interface StorageReport {
   /** The buckets whose endpoint answers as SeaweedFS; empty when none does. */
   seaweedfs_buckets: string[];
   spools: StorageSpool[];
+  unread: StorageUnread[];
+  deletes_unused: boolean;
+  unused_after_hours: number;
 }
 
 export interface StoragePoint {
@@ -101,18 +149,3 @@ export interface Thresholds {
   warning: number;
   critical: number;
 }
-
-export interface StorageSettings {
-  /** Who the alerts tell (#2909). */
-  recipients: AlertRecipients;
-  database_limit_bytes: number;
-  budgets: Record<string, number>;
-  seaweedfs: { master_url: string; volume_urls: string[] };
-  history_days: number;
-  used_percent: Thresholds;
-  days_left: Thresholds;
-  updated_by?: string;
-  updated_at?: string;
-}
-
-export type StorageSettingsInput = Partial<Omit<StorageSettings, "updated_by" | "updated_at">>;

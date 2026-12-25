@@ -12,8 +12,8 @@ import type { PaginatedResponse } from "../types";
 // created_at/updated_at DESC ordering, with the server returning a full-set
 // `total`. These helpers accumulate those pages into one merged list plus the
 // controls a "Load more" affordance and the useInfiniteScroll hook consume, so
-// every list (assets, collections, feedback, resources, knowledge pages, users,
-// changelog) shares one implementation rather than reinventing paging per page.
+// every list (assets, collections, feedback, resources, knowledge pages,
+// users) shares one implementation rather than reinventing paging per page.
 
 // nextOffset returns the offset for the next page: the count of rows already
 // fetched (the server offset, not the de-duplicated row count), or undefined

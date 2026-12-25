@@ -28,6 +28,9 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce",
     colorScheme: "light",
+    // A step whose control is not there fails in seconds, not at the test's timeout.
+    actionTimeout: 10_000,
+    navigationTimeout: 45_000,
   },
   workers: 1,
   retries: 0,

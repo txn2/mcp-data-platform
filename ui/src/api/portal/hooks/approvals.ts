@@ -1,9 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import { refreshWaiting } from "./waiting";
-import { handlersKey } from "./scriptHandlers";
 import type { StoredFileKind } from "./fileVersions";
-import { scriptsKey } from "./scriptKeys";
 
 // Approvals (#2437, #2494): a request for an administrator's decision. A form
 // is served to callers with no session only at a version an administrator
@@ -64,6 +61,8 @@ export interface ApprovalRequest {
   source_sha256: string;
   requester_email: string;
   requester_persona?: string;
+  /** An assistant asked in the person's name. */
+  by_agent?: boolean;
   reason?: string;
   changes: ApprovalChanges;
   status: ApprovalStatus;
@@ -113,6 +112,8 @@ export interface ApprovalFile {
   approved_before?: { version: number; by: string; at?: string };
   /** needed_by are the automations whose runs asked, with how many of them wait. */
   needed_by: { script_id: string; script: string; owner: string; runs: number; waiting: number }[];
+  /** others is how many automations of other people need it too, for a reader who does not decide. */
+  others?: number;
 }
 
 /** FileApprovalState is where one version of a file stands, for its own page. */
@@ -204,18 +205,6 @@ export interface ApprovalPage {
   per_page: number;
 }
 
-/** useApprovalPage reads one page of the caller's requests, or of everyone's for an administrator (#3556). */
-export function useApprovalPage(filter: { status: ApprovalStatus | ""; kind: ApprovalKind | ""; page: number; perPage: number }) {
-  const q = new URLSearchParams({ page: String(filter.page), per_page: String(filter.perPage) });
-  if (filter.status) q.set("status", filter.status);
-  if (filter.kind) q.set("kind", filter.kind);
-  return useQuery({
-    queryKey: [...approvalsKey, "page", filter.status, filter.kind, filter.page, filter.perPage],
-    queryFn: () => apiFetch<ApprovalPage>(`/approvals?${q.toString()}`),
-    placeholderData: keepPreviousData,
-  });
-}
-
 /**
  * useApproval reads one request the caller may read, whatever its status: the
  * one an approval email links to (#2725). A request they may not read answers
@@ -227,56 +216,6 @@ export function useApproval(id: string) {
     queryFn: () => apiFetch<ApprovalRequest>(`/approvals/${encodeURIComponent(id)}`),
     enabled: !!id,
     retry: false,
-  });
-}
-
-/** RECENT_DECISION_DAYS is how far back the Pending list's empty state looks (#2725). */
-export const RECENT_DECISION_DAYS = 7;
-
-/** useRecentDecisions lists the requests decided in the last days, most recent first, under the caller's read rule. */
-export function useRecentDecisions(enabled: boolean, days = RECENT_DECISION_DAYS) {
-  return useQuery({
-    queryKey: [...approvalsKey, "recent", days],
-    queryFn: () => {
-      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-      return apiFetch<{ requests: ApprovalRequest[]; count: number }>(
-        `/approvals?decided_since=${encodeURIComponent(since)}`,
-      ).then((r) => r.requests);
-    },
-    enabled,
-  });
-}
-
-/** useRequestApproval asks the administrators to approve a version of a form. */
-export function useRequestApproval(scriptId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { version: number; reason: string }) =>
-      apiFetch<ApprovalRequest>("/approvals", {
-        method: "POST",
-        body: JSON.stringify({ script: scriptId, version: input.version, reason: input.reason }),
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: approvalsKey }),
-  });
-}
-
-/** useDecideApproval approves or denies a request, or withdraws one the reader's own run waits on. */
-export function useDecideApproval() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; decision: "approve" | "deny" | "withdraw"; comment: string; calls?: number; until?: string }) =>
-      apiFetch<ApprovalRequest>(`/approvals/${input.id}/decide`, {
-        method: "POST",
-        body: JSON.stringify({ decision: input.decision, comment: input.comment, calls: input.calls, until: input.until }),
-      }),
-    onSuccess: (r) => {
-      void queryClient.invalidateQueries({ queryKey: approvalsKey });
-      void queryClient.invalidateQueries({ queryKey: handlersKey(r.script_id) });
-      // The runs that waited on it move on.
-      const waited = r.file ? r.file.needed_by.map((n) => n.script_id) : r.subject_kind === "plan" ? [r.script_id] : [];
-      for (const id of waited) void queryClient.invalidateQueries({ queryKey: [...scriptsKey, id, "runs"] });
-      refreshWaiting(queryClient);
-    },
   });
 }
 
@@ -323,9 +262,4 @@ export function useOpenFormPreview(scriptId: string) {
     mutationFn: (input: { version?: number; source?: string }) =>
       apiFetch<OpenedPreview>(`/scripts/${scriptId}/form-preview`, { method: "POST", body: JSON.stringify(input) }),
   });
-}
-
-/** definesForm reports whether source defines form_spec(req) and form_submit(req, values). */
-export function definesForm(source: string): boolean {
-  return /^def form_spec\(/m.test(source) && /^def form_submit\(/m.test(source);
 }

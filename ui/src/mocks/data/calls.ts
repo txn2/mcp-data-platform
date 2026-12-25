@@ -1,6 +1,6 @@
 import type { AuditEvent, CallKind, CallRecord, FileSent } from "@/api/admin/types";
 import type { ProvenanceCall } from "@/api/portal/types";
-import type { CallerPersonaShare, CallerShare, TopCallers } from "@/api/admin/indexjobs";
+import type { Caller, TopCallers } from "@/api/admin/hooks/indexing";
 import { MOCK_CALLER_EMAIL, mockAuditEvents } from "./audit";
 
 // The mock call catalog is derived from the mock audit events exactly as the
@@ -92,14 +92,14 @@ function apiTarget(event: AuditEvent): string[] {
   return [`api:${event.connection}:${resolved}${suffix}`];
 }
 
-/** Extracts the dataset a mock SQL statement reads, in URN form. */
+/** Extracts the dataset a mock SQL statement reads, as its reference. */
 function targetsOf(event: AuditEvent, kind: CallKind): string[] {
   if (kind === "api") return apiTarget(event);
   const sql = String(event.parameters?.["sql"] ?? "");
   const match = sql.match(/FROM\s+([a-zA-Z_][\w.]*)/i);
   if (!match) return [];
   const name = match[1]!.split(".").length === 3 ? match[1]! : `iceberg.${match[1]!}`;
-  return [`urn:li:dataset:(urn:li:dataPlatform:trino,${name},PROD)`];
+  return [`mcp:dataset:(trino,${event.connection},${name})`];
 }
 
 /** A statement that only reads, matching the server's own pattern. */
@@ -176,6 +176,12 @@ function applyCitations(records: CallRecord[]): void {
   captured.satisfied_by = "capture";
   captured.artifacts = [CAPTURE_ARTIFACT];
   captured.reuse_count = 2;
+  // And a request, whose reviewer decides whether what it sent is published too.
+  const request = records.find((r) => r.kind === "api" && r.success && r.user_id === MOCK_CALLER_EMAIL && r.operation_id === "GET /v1/invoices/{id}");
+  if (!request) return;
+  request.satisfied_by = "capture";
+  request.artifacts = [CAPTURE_ARTIFACT];
+  request.reuse_count = 1;
 }
 
 /**
@@ -203,7 +209,7 @@ export function citedProvenanceCalls(assetId: string): ProvenanceCall[] {
     .filter((r) => r.artifacts?.some((a) => a.id === assetId))
     .map((r) => ({
       event_id: r.event_id,
-      kind: r.kind,
+      kind: r.kind === "graphql" ? ("tool" as const) : r.kind,
       tool: r.tool_name,
       connection: r.connection,
       statement: r.statement,
@@ -263,11 +269,21 @@ function deriveOutcomes(records: CallRecord[]): void {
   }
 }
 
+/** One of the cited calls has a query of 200 lines and a long reason, so that both are seen. */
+function applyLongest(records: CallRecord[]): void {
+  const call = records.filter((r) => r.artifacts)[1];
+  if (!call) return;
+  const columns = Array.from({ length: 196 }, (_, i) => `  sum(CASE WHEN store_id = ${101 + i} THEN net_sales END) AS store_${101 + i}`);
+  call.statement = `SELECT\n${columns.join(",\n")}\nFROM retail.store_transactions\nWHERE week_start = DATE '2026-12-14'`;
+  call.purpose = "Net sales of every store in the north, the center and the south for the week before the holidays, side by side, for the regional managers who compare them on Monday morning";
+}
+
 function buildRecords(): CallRecord[] {
   const records = mockAuditEvents
     .filter((event) => RECORDED_TOOLS[event.tool_name])
     .map((event) => toRecord(event, RECORDED_TOOLS[event.tool_name]!));
   applyCitations(records);
+  applyLongest(records);
   deriveOutcomes(records);
   return records.sort(
     (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at),
@@ -276,50 +292,21 @@ function buildRecords(): CallRecord[] {
 
 export const mockCallRecords: CallRecord[] = buildRecords();
 
-/** The assets the fixture's records cite, for the conformance check. */
-export const mockCitingAssets = CITING_ASSETS;
-
 /**
  * Who wrote the fixture's catalog, counted from its records the way the server
  * counts call_records (#1980): the ten largest callers (a principal under one
- * persona) and personas, largest first. The marks are read from the persona
+ * persona), largest first. The marks are read from the persona
  * fixtures at the request, as the server reads the live persona.
  */
 export function mockTopCallers(serviceAccount: (persona: string) => boolean): TopCallers {
   const total = mockCallRecords.length;
-  const byCaller = new Map<string, CallerShare>();
-  const byPersona = new Map<string, CallerPersonaShare>();
-  const mark = (persona: string) => ({
-    service_account: serviceAccount(persona),
-    excluded_by_config: false,
-  });
-  for (const r of mockCallRecords) {
-    const persona = r.persona ?? "";
-    const userID = r.user_id ?? "";
-    const callerKey = `${userID}\u0000${persona}`;
-    const caller = byCaller.get(callerKey) ?? {
-      user_id: userID,
-      user_email: r.user_email,
-      persona,
-      records: 0,
-      share: 0,
-      ...mark(persona),
-    };
+  const by = new Map<string, Caller>();
+  for (const { persona = "", user_id = "", user_email } of mockCallRecords) {
+    const key = `${user_id}\u0000${persona}`;
+    const caller = by.get(key) ?? { user_id, user_email, persona, records: 0, share: 0, service_account: serviceAccount(persona), excluded_by_config: false };
     caller.records++;
-    byCaller.set(callerKey, caller);
-    const row = byPersona.get(persona) ?? { persona, records: 0, share: 0, ...mark(persona) };
-    row.records++;
-    byPersona.set(persona, row);
+    by.set(key, caller);
   }
-  const largest = <T extends CallerPersonaShare>(rows: Iterable<T>): T[] =>
-    [...rows]
-      .map((row) => ({ ...row, share: total > 0 ? row.records / total : 0 }))
-      .sort((a, b) => b.records - a.records || a.persona.localeCompare(b.persona))
-      .slice(0, 10);
-  return {
-    total,
-    principals: largest(byCaller.values()),
-    personas: largest(byPersona.values()),
-    counted_at: new Date().toISOString(),
-  };
+  const principals = [...by.values()].map((c) => ({ ...c, share: total > 0 ? c.records / total : 0 })).sort((a, b) => b.records - a.records || a.persona.localeCompare(b.persona)).slice(0, 10);
+  return { total, principals, counted_at: new Date().toISOString() };
 }

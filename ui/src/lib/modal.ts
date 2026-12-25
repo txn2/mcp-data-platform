@@ -1,10 +1,8 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The geometry every centered modal in the portal shares, whether it is built
- * on Radix Dialog (`components/ui/dialog.tsx`) or is one of the hand-rolled
- * overlays (`components/ModalShell.tsx`). It lives here, below both, so a modal
- * cannot be half-fixed by taking one route or the other.
+ * The geometry that every centered modal in the portal shares
+ * (`components/ui/dialog.tsx`).
  *
  * A centered overlay whose panel has no height bound is unusable once its
  * content outgrows the viewport: the panel spills past both edges, and
@@ -21,9 +19,6 @@ import { cn } from "@/lib/utils";
  *      the top edge reachable;
  *   3. the panel is capped at the viewport and lays out as a column, so a
  *      header and footer stay put while the body scrolls.
- *
- * Side drawers (full-height panels pinned to an edge) are a different shape
- * and do not use this -- see `patterns/DrawerShell`.
  */
 const MODAL_OVERLAY = "fixed inset-0 z-50 overflow-y-auto bg-scrim";
 const MODAL_ROW = "flex min-h-full items-start justify-center p-4";

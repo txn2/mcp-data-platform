@@ -9,7 +9,6 @@ import { NotLoaded } from "@/components/ui/say";
 import { readFailed } from "@/lib/readFailed";
 import { cn } from "@/lib/utils";
 import { useDraftGuard } from "./draftGuard";
-import { GeneralFeedbackNotice } from "./GeneralFeedbackNotice";
 import { isClosed } from "./meta";
 import { NewThreadForm } from "./NewThreadForm";
 import { SheetHandle } from "./SheetControls";
@@ -133,7 +132,6 @@ function ListPage({ flow, frame, readOnly, ...list }: ListProps & { flow?: boole
 function NewThread(props: ComponentProps<typeof NewThreadForm>) {
   return (
     <>
-      {props.target.type === "standalone" && <div className="border-b px-4 py-2"><GeneralFeedbackNotice /></div>}
       <div className="min-h-0 flex-1"><NewThreadForm {...props} /></div>
     </>
   );

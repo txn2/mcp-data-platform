@@ -1,9 +1,10 @@
-import { RefreshCw, WifiOff, type LucideIcon } from "lucide-react";
+import { MailWarning, RefreshCw, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { currentBuildWatch, readerIsBusy, type BuildWatch } from "@/lib/buildWatch";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth";
 
 // BuildNotice is the one line a page shows when the platform was upgraded
 // while it was open and reloading now would cost the reader something (#2727):
@@ -48,7 +49,7 @@ export function BuildNotice({
 }
 
 /** One line over the page about the portal itself. */
-function Notice({ icon: Icon, warn, actions, children }: { icon: LucideIcon; warn?: boolean; actions: React.ReactNode; children: React.ReactNode }) {
+function Notice({ icon: Icon, warn, actions, children }: { icon: LucideIcon; warn?: boolean; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div role="status" className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b px-4 py-2 md:px-6", warn ? "bg-warn-surface" : "bg-selected")}>
       <Icon className="size-4 shrink-0" aria-hidden />
@@ -85,6 +86,17 @@ export function OfflineNotice() {
   return (
     <Notice warn icon={WifiOff} actions={<Button variant="outline" busy={trying && "Trying"} onClick={again}>Try now</Button>}>
       <b>No connection.</b> What you see may be old. The portal tries again by itself.
+    </Notice>
+  );
+}
+
+/** Shown while the sign-in service has not verified the reader's address: what belongs to the address stays closed until then. */
+export function UnverifiedNotice() {
+  const address = useAuthStore((s) => s.user?.unverified_email);
+  if (!address) return null;
+  return (
+    <Notice warn icon={MailWarning}>
+      <b>Your sign-in service has not verified <bdi className="wrap-anywhere">{address}</bdi>.</b> Until it has, things owned by or shared with this address are not open to you. Ask an administrator to verify it.
     </Notice>
   );
 }

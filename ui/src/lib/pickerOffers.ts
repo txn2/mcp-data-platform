@@ -65,6 +65,19 @@ function useTelling(source: PickSource, text: string, on: boolean): string {
   return told;
 }
 
+/**
+ * A page that asks through a hook has nothing until the next answer is there.
+ * The last answer stays on hand until then, so that a line somebody is about to
+ * press does not go away and come back.
+ */
+function useLastAnswer(source: PickSource): PickSource {
+  const last = React.useRef<PickItem[]>([]);
+  React.useEffect(() => { if (!source.loading) last.current = source.items ?? []; });
+  if (!source.onSearch || !source.loading) return source;
+  const held = last.current;
+  return { ...source, items: [...held, ...(source.items ?? []).filter((i) => !held.some((h) => h.id === i.id))] };
+}
+
 /** What is on hand and still fits, while the server has not answered yet. */
 const meanwhile = (items: PickItem[], text: string) => (text ? items.filter((i) => finds(i, text)) : items);
 
@@ -84,7 +97,8 @@ function ofPage(source: PickSource, text: string, told: string): Offers {
   return ofServer({ failed, retry: onRetry }, told === text && !loading, items, source.total ?? items.length, text);
 }
 
-export function useOffers(source: PickSource, typed: string, on: boolean): Offers {
+export function useOffers(given: PickSource, typed: string, on: boolean): Offers {
+  const source = useLastAnswer(given);
   const text = tidy(typed);
   const { answer, failed, retry } = useSearch(source, text, on);
   const told = useTelling(source, text, on);

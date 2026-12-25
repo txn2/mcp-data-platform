@@ -64,7 +64,8 @@ export function WrittenText(props: WrittenTextProps) {
   );
 }
 
-function Reading({ text }: { text: string }) {
+/** Written text, folded when it is long. */
+export function Reading({ text }: { text: string }) {
   const [all, setAll] = React.useState(false);
   const long = text.length > LONG_TEXT;
   const box = React.useRef<HTMLDivElement>(null);

@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
-import { gotoFolder, openNamed } from "../screenshots/helpers/resources";
 
 // Viewing a PDF used to let the PDF act on the reader (#1783).
 //
@@ -18,8 +17,7 @@ import { gotoFolder, openNamed } from "../screenshots/helpers/resources";
 // served by a fixture built to be hostile: two pages, real text, and that open
 // action (src/mocks/data/pdfFixture.ts).
 
-const RESOURCES = "/portal/admin/resources";
-const RESOURCE = "Query Playbook";
+const FILE = "/portal/admin/resources/res-003";
 const NEEDLE = "predicate pushdown";
 
 /**
@@ -44,10 +42,7 @@ async function printCount(page: Page): Promise<number> {
 async function openPdf(page: Page): Promise<void> {
   await trapPrint(page);
   await authenticate(page);
-  // res-003 is filed in Global (#1872: reached by a search there, opened with a
-  // double-click).
-  await gotoFolder(page, RESOURCES, "global");
-  await openNamed(page, RESOURCE);
+  await page.goto(FILE);
   // The page indicator only appears once the document is open and paginated,
   // so waiting for it is waiting for a rendered document rather than a frame.
   await expect(page.getByTestId("pdf-page-indicator")).toBeVisible({ timeout: 30_000 });

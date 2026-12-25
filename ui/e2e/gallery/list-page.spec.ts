@@ -10,6 +10,14 @@ const list = (page: Page) => specimen(page, "A list");
 const shot = async (page: Page, name: string) => {
   if (process.env.GALLERY_SHOTS) await page.screenshot({ path: `${process.env.GALLERY_SHOTS}/${name}.png` });
 };
+/** The filters that have no room in the bar are behind one button. */
+async function onlyStarred(page: Page) {
+  await list(page).getByRole("button", { name: "More filters" }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await filters.getByRole("group", { name: "Starred" }).getByRole("checkbox").check();
+  await filters.getByRole("button", { name: /^Show / }).click();
+  await expect(filters).toHaveCount(0);
+}
 const phone = (page: Page) => page.setViewportSize({ width: 390, height: 844 });
 
 test("the count is exact, or says that it is not", async ({ page }) => {
@@ -30,7 +38,7 @@ test("a filter stays open while several are chosen, and each goes on its own", a
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(owner).toBeFocused();
-  await list(page).getByRole("button", { name: "Starred" }).click();
+  await onlyStarred(page);
   const remove = list(page).getByRole("button", { name: /^Remove Owner: / });
   await expect(remove).toBeVisible();
   await remove.press("Enter");
@@ -114,7 +122,7 @@ test("a list is kept under a name, and says when it no longer is as saved", asyn
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Sales only");
   await page.getByRole("dialog").getByRole("button", { name: "Save view" }).click();
   await expect(list(page).getByRole("heading", { name: "Sales only" })).toBeVisible();
-  await list(page).getByRole("button", { name: "Starred" }).click();
+  await onlyStarred(page);
   await expect(list(page).getByRole("heading", { name: "Sales only changed" })).toBeVisible();
   await list(page).getByRole("button", { name: "Back to the saved view" }).click();
   await expect(list(page).getByRole("heading", { name: "Sales only", exact: true })).toBeVisible();
@@ -163,4 +171,24 @@ test("on a phone a long name keeps its end", async ({ page }) => {
   await expect(row.locator("bdi").first()).toHaveText(/… store 003$/);
   await row.scrollIntoViewIfNeeded();
   await shot(page, "long-390");
+});
+
+test("a list of what happened stands in days, and a row opens beside it", async ({ page }) => {
+  const days = specimen(page, "Day by day, and one row beside it");
+  await expect(days.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+  await days.getByRole("button", { name: "Show 3 new changes" }).click();
+  await expect(days.getByRole("heading", { name: "Changes" })).toBeFocused();
+  await days.getByRole("link").first().click();
+  const sheet = page.getByRole("dialog", { name: "Change" });
+  await page.keyboard.press("j");
+  await expect(sheet.getByText("2 of 9")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(days.getByRole("link").nth(1)).toBeFocused();
+});
+
+test("what a row says narrows the list, and the cursor goes to what takes that off", async ({ page }) => {
+  const days = specimen(page, "Day by day, and one row beside it");
+  await days.getByRole("button", { name: /^Actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Only changes of this person" }).click();
+  await expect(days.getByRole("button", { name: /^Remove Person: / })).toBeVisible();
 });

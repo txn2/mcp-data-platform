@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
-import { portalNavItems } from "../../src/components/layout/nav/navItems";
 
 // Interactive coverage for the feedback thread UI. Runs against MSW with seeded
 // threads on ast-001 (asset) and a standalone channel. Exercises: opening the
 // per-asset drawer, creating a thread (asserting the POST), replying, changing
-// status, and the standalone channel page.
+// status. The Inbox has inbox.spec.ts.
 
 // The asset-viewer toolbar Feedback button (scoped to main so it never matches
 // an entry of the bar).
@@ -126,78 +125,8 @@ test.describe("Feedback panel", () => {
   });
 });
 
-// The Inbox (#617, renamed from Feedback by #1798): full-width, opening on
-// Waiting on you (#2907), with the Recent activity feed and the General
-// standalone channel under tabs.
-test.describe("Inbox page", () => {
-  test("Recent tab lists activity across my items", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback#recent");
-    await expect(page.getByTestId("about-this-page")).toContainText(
-      portalNavItems.find((i) => i.path === "/feedback")!.purpose,
-    );
-    // Recent's rows carry the target's display label and the thread's title,
-    // or for a thread without one its first message (#2513).
-    await expect(page.getByText("Q4 Revenue Dashboard").first()).toBeVisible();
-    await expect(page.getByText("We don't use that term")).toBeVisible();
-    await expect(page.getByText("A glossary up front would help new readers.")).toBeVisible();
-  });
-
-  test("opens a thread in the slide-over with a link back to the item", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback#recent");
-    await page.getByText("We don't use that term").click();
-    await expect(page.getByRole("button", { name: /Go to asset/i })).toBeVisible();
-  });
-
-  test("navigates to the target item from the activity row", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback#recent");
-    await page.getByText("A glossary up front would help new readers.").click();
-    await page.getByRole("button", { name: /Go to collection/i }).click();
-    await expect(page).toHaveURL(/\/collections\/col-001/);
-  });
-
-  test("General tab shows the standalone channel", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback");
-    await page.getByRole("tab", { name: /General/ }).click();
-    await expect(page.getByText("The Monday refresh landed Tuesday again this week.")).toBeVisible();
-  });
-
-  // What needs the reader is one list, not a second tab strip under the
-  // Inbox's own (#1798, #2907): each entry says what kind it is.
-  test("Waiting on you lists feedback and mentions in one list", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback");
-
-    const list = page.getByRole("list", { name: "Waiting on you" });
-    await expect(list.getByText("Feedback", { exact: true }).first()).toBeVisible();
-    await expect(list.getByText("Mention", { exact: true }).first()).toBeVisible();
-    // One tab strip on the page: the Inbox's own.
-    await expect(page.getByRole("tablist")).toHaveCount(1);
-  });
-
-  test("New feedback button posts to the General channel", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback");
-    await page.getByRole("button", { name: /New feedback/ }).click();
-    await expect(page.getByText(/Posting to the General channel/)).toBeVisible();
-
-    await page.getByPlaceholder("Write your feedback").fill("Please add a data dictionary.");
-    const [resp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes("/threads") && r.request().method() === "POST"),
-      page.getByRole("button", { name: "Post", exact: true }).click(),
-    ]);
-    expect(resp.status()).toBe(201);
-    // Lands on the General tab with the posted thread open in the slide-over;
-    // the list behind it shows the thread by the same first line (#2513).
-    await expect(page.getByTestId("comment-body").getByText("Please add a data dictionary.")).toBeVisible();
-  });
-});
-
 // @-mention tagging (#627): the composer's audience-scoped type-ahead, the
-// chip a stored mention renders as, and the mentions inbox.
+// chip a stored mention renders as.
 test.describe("Mentions", () => {
   test("type-ahead offers the audience and inserts a mention token", async ({ page }) => {
     await openAssetFeedback(page);
@@ -228,12 +157,5 @@ test.describe("Mentions", () => {
     // The timeline's chip: the collapsed sidebar names the signed-in account
     // with the same title (#2215).
     await expect(page.getByTestId("comment-body").getByTitle("sarah.chen@example.com")).toHaveText("@Sarah Chen");
-  });
-
-  test("a thread that named me waits on me as a mention", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/feedback");
-    const list = page.getByRole("list", { name: "Waiting on you" });
-    await expect(list.getByText(/mentioned you on "Q4 Revenue Dashboard"/)).toBeVisible();
   });
 });

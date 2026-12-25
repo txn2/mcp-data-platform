@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STATUS_WORDS, toneOf } from "./status";
-import { sayCount, sayDuration, sayWhen, shortId } from "./values";
+import { sayCount, sayDate, sayDateAndHour, sayDuration, sayWeekday, sayWhen, shortId } from "./values";
 
 const NOW = new Date(2026, 11, 22, 16, 10);
 const back = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
@@ -61,4 +61,14 @@ it("gives one word one tone, wherever it is listed", () => {
   }
   expect(toneOf("Failed")).toBe("bad");
   expect(toneOf("no such word")).toBe("off");
+});
+
+describe("a day in a sentence", () => {
+  const now = new Date(2026, 11, 24);
+  it("has its year only when that is another one", () => {
+    expect(sayDate(new Date(2026, 11, 3, 15, 18), now)).toBe("December 3");
+    expect(sayDate(new Date(2025, 0, 2), now)).toBe("January 2, 2025");
+    expect(sayWeekday(new Date(2027, 2, 1))).toBe("Monday, March 1");
+    expect(sayDateAndHour(new Date(2026, 11, 3, 15, 18), now)).toMatch(/^December 3, 3:18\sPM$/);
+  });
 });

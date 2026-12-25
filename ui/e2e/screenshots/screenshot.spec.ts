@@ -63,6 +63,10 @@ const FAILURE_MARKERS = [
   "TypeError:",
   "ReferenceError:",
   "Cannot read properties of",
+  // The mock server did not start, for example while one of its files is changed.
+  "cannot be reached just now",
+  // What a page or a card says when its content did not load.
+  "Try again in a moment.",
 ] as const;
 
 async function assertNothingBroken(page: Page, name: string): Promise<void> {
@@ -73,6 +77,18 @@ async function assertNothingBroken(page: Page, name: string): Promise<void> {
       `${name}: the page shows "${marker}", so this capture would be committed as a broken screenshot`,
     ).toBe(false);
   }
+  await expect(page.locator("[data-slot=skeleton]"), `${name}: the page is still loading`).toHaveCount(0);
+}
+
+/** Addresses made from where the portal runs name the mock server here; a reader sees the example portal. */
+async function showExampleAddress(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const here = window.location.origin;
+    const shown = (text: string) => text.replaceAll(here, "https://portal.example.com");
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) if (walk.currentNode.nodeValue?.includes(here)) walk.currentNode.nodeValue = shown(walk.currentNode.nodeValue);
+    for (const f of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) if (f.value.includes(here)) f.value = shown(f.value);
+  });
 }
 
 test.describe("Portal Screenshots", () => {
@@ -85,6 +101,8 @@ test.describe("Portal Screenshots", () => {
       colorScheme: "light",
     });
     page = await context.newPage();
+    // A capture that types something leaves a page that asks before it is left.
+    page.on("dialog", (d) => void d.accept());
 
     const hasBranding = config.portalTitle || config.platformName || config.portalLogo;
     if (hasBranding) {
@@ -140,6 +158,9 @@ test.describe("Portal Screenshots", () => {
           if (route.clientNav) {
             await navigateClientSide(page, url);
           } else {
+            // An address that differs only after its "#" is not loaded again:
+            // the last capture's window would still be open.
+            await page.goto("about:blank");
             await page.goto(url, { waitUntil: "domcontentloaded" });
             await page
               .waitForSelector("nav", { timeout: 10_000 })
@@ -148,6 +169,7 @@ test.describe("Portal Screenshots", () => {
 
           await waitForPageReady(page, route);
           await assertNothingBroken(page, name);
+          await showExampleAddress(page);
 
           await page.screenshot({
             path: path.join(OUTPUT_DIR, theme, `${name}.png`),

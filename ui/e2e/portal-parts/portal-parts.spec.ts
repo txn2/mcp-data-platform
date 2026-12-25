@@ -32,6 +32,12 @@ async function signIn(page: Page, at = "/portal/"): Promise<void> {
 
 const openAsset = (page: Page) => page.goto(`/portal/assets/${env("PARTS_ASSET")}`);
 
+/** Chooses a line of the asset's own menu. */
+async function choose(page: Page, line: string): Promise<void> {
+  await page.getByRole("button", { name: "More for this asset" }).click();
+  await page.getByRole("menuitem", { name: line, exact: true }).click();
+}
+
 test("a refused key stays to be put right, and a good one signs in", async ({ page }) => {
   await page.goto("/portal/?login=api_key");
   await keyBox(page).fill("not-a-key");
@@ -104,8 +110,7 @@ test("the person who asked opens it", async ({ page }) => {
 test("an item is added to a project", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  await page.getByRole("button", { name: "Add to…" }).click();
-  await page.getByRole("menuitem", { name: /project/i }).click();
+  await choose(page, "Add to a project…");
   const dialog = page.getByRole("dialog", { name: "Add to project" });
   await dialog.getByRole("searchbox").fill(env("PARTS_PROJECT"));
   await dialog.getByText(env("PARTS_PROJECT")).first().click();
@@ -116,19 +121,18 @@ test("an item is added to a project", async ({ page }) => {
 test("a document is changed in the editor and an earlier version is made current", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  await page.getByText("Source", { exact: true }).click();
+  await page.getByRole("region", { name: "Content" }).getByRole("button", { name: "Edit the text" }).click();
   const box = page.getByRole("textbox").filter({ hasText: "First words" });
   await box.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(`\n\n${env("PARTS_WORDS")}`);
+  await page.getByRole("textbox", { name: "Describe the change" }).fill("Added a line");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  const summary = page.getByRole("dialog", { name: "What changed?" });
-  await summary.getByRole("textbox").fill("Added a line");
-  await summary.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(summary).toHaveCount(0);
+  await expect(said(page)).toContainText("Saved as a new version");
 
   await page.reload();
-  await page.getByRole("button", { name: "Show details" }).click();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: /^Versions/ }).click();
   await page.getByRole("button", { name: "What changed in version 2" }).click();
   await expect(page.getByTestId("version-compare-lines")).toContainText(env("PARTS_WORDS"));
   await page.keyboard.press("Escape");
@@ -141,18 +145,15 @@ test("a document is changed in the editor and an earlier version is made current
 test("deleting asks first, and Cancel keeps the item", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  const ask = async () => {
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
-    return page.getByRole("dialog", { name: /^Delete/ }).or(page.getByRole("alertdialog", { name: /^Delete/ }));
-  };
-  let question = await ask();
-  await expect(question).toContainText("It moves to Trash");
-  await question.getByRole("button", { name: "Cancel" }).click();
+  const question = page.getByRole("dialog", { name: /^Move .* to Trash\?$/ });
+  await choose(page, "Move to Trash…");
+  await expect(question).toContainText("You can restore it from Trash for 30 days.");
+  await question.getByRole("button", { name: "Keep it" }).click();
   await expect(question).toHaveCount(0);
   await expect(heading(page)).toContainText(env("PARTS_NAME"));
-  question = await ask();
-  await question.getByRole("button", { name: "Delete asset" }).click();
-  await expect(question).toHaveCount(0);
+  await choose(page, "Move to Trash…");
+  await question.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page.getByText(`${env("PARTS_NAME")}” is in Trash`)).toBeVisible();
 });
 
 test("a phone has the bar below, search and no sideways scrolling", async ({ browser }) => {

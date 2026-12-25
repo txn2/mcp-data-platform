@@ -47,6 +47,8 @@ export interface HistoryEntry {
   what?: string;
   before?: string;
   after?: string;
+  /** Reads before and after when the entry is opened, where the list has not got them. */
+  read?: () => Promise<{ before: string; after: string }>;
   /** Entries next to each other with the same word stand together as one line. */
   same?: string;
   /** What that line says: "started it 14 times, all done". */

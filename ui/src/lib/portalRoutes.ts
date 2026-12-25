@@ -13,7 +13,8 @@
 // switch because the switch is spread across six section components that each
 // own their own matching, and none of them can see whether another matched.
 
-import { SETTINGS_SECTIONS } from "@/pages/settings/settingsSections";
+import { catalogRedirect, referenceRedirect, promptRedirect } from "./oldAddresses";
+import { peopleRedirect } from "./peopleRedirect";
 
 /** ADMIN_PREFIX is the segment that makes a route the administrator's. */
 const ADMIN_PREFIX = "/admin";
@@ -26,12 +27,12 @@ export const PROJECT_TABS = ["work", "timeline", "knowledge", "resources", "team
 
 /**
  * PROJECT_PAGES are the addresses under a tab that name something in it: one
- * epic or work item by its reference, one knowledge page and its editor, and
+ * epic or work item by its reference, one knowledge page, and
  * each folder of Resources (#2996). A tab with none is only its own address.
  */
 const PROJECT_PAGES: Partial<Record<(typeof PROJECT_TABS)[number], string>> = {
   work: "/[^/]+",
-  knowledge: "/[^/]+(?:/edit)?",
+  knowledge: "/[^/]+",
   resources: "(?:/[^/]+)+",
 };
 
@@ -49,6 +50,23 @@ export const SITE_ROUTES = {
   releaseFile: /^\/sites\/([^/]+)\/releases\/(\d+)\/file\/(.+)$/,
   file: /^\/sites\/([^/]+)\/(file|newfile)\/(.+)$/,
 } as const;
+
+/** The tabs of an application, by the last part of their address. The first tab has none. */
+export const APPLICATION_TABS = ["parts", "diagram", "releases", "variables", "secrets"] as const;
+export const APPLICATION_ROUTE = new RegExp(`^/applications/([^/]+)(?:/(${APPLICATION_TABS.join("|")}))?$`);
+
+/** The parts of an automation, by the last part of their address. The overview has none (#3405). */
+export const AUTOMATION_PARTS = ["runs", "submissions", "handlers", "source", "tests", "flow", "versions", "libraries", "files", "access", "used-by"] as const;
+const AUTOMATION_ROUTE = new RegExp(`^(?:/admin)?/automations/[^/]+(?:/(?:${AUTOMATION_PARTS.join("|")}))?$`);
+
+/** CONNECTION_PARTS are the parts of a connection's page after its overview, each with an address of its own (#3462). */
+export const CONNECTION_PARTS = ["sign-in", "operations", "tools", "enrichment", "schema", "health", "migrations", "maintenance", "console", "handlers", "test", "settings", "edit"] as const;
+
+/** CONNECTION_ROUTE is one connection by its kind and name, with one of its parts. */
+export const CONNECTION_ROUTE = new RegExp(`^/admin/connections/([^/]+)/([^/]+)(?:/(${CONNECTION_PARTS.join("|")}))?$`);
+
+/** CATALOG_ROUTE is one API catalog with one of its parts, and one of its API descriptions (#3457). */
+export const CATALOG_ROUTE = /^\/admin\/api-catalogs\/([^/]+)(?:\/(descriptions(?:\/([^/]+))?|knowledge))?$/;
 
 // KNOWN_ROUTES are the paths the shell renders a page for exactly. A section
 // with a detail view lists its index here and its detail pattern below.
@@ -72,7 +90,17 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/profile",
   "/knowledge",
   "/knowledge/pages",
+  "/knowledge/trash",
+  "/knowledge/new",
+  "/knowledge/graph",
   "/knowledge/catalog",
+  "/knowledge/catalog/glossary",
+  "/knowledge/catalog/tags",
+  "/knowledge/catalog/domains",
+  "/knowledge/catalog/data-products",
+  "/knowledge/insights",
+  "/knowledge/changes",
+  "/knowledge/memory",
   "/prompts",
   "/scratch-tables",
   "/automations",
@@ -106,6 +134,9 @@ export const KNOWN_ROUTES: readonly string[] = [
   "/admin/platform-feedback",
   "/admin/webhooks",
   "/admin/catalog",
+  "/admin/catalog/settings",
+  "/admin/catalog/descriptions",
+  "/admin/catalog/import",
   "/admin/changelog",
   "/admin/settings",
   "/admin/storage",
@@ -130,6 +161,8 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/collections\/[^/]+\/edit$/,
   /^\/collections\/[^/]+\/assets\/.+$/,
   /^\/knowledge\/pages\/.+$/,
+  // One insight, changeset or memory (#3338 to #3341).
+  /^\/knowledge\/(?:insights|changes|memory)\/[^/]+$/,
   /^\/prompts\/.+$/,
   // One managed resource is exactly one segment; browsing the library is at
   // least two, starting with "lib" (#1530). Keeping the two shapes disjoint is
@@ -139,9 +172,10 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   // One registered table (#1472): the address the Scratch Tables listing opens
   // on row click, so a registration can be linked to rather than only found.
   /^\/scratch-tables\/[^/]+$/,
-  /^\/automations\/[^/]+$/,
-  // One application (#2411).
-  /^\/applications\/[^/]+$/,
+  // One automation and each of its parts, also among the administration pages (#3405).
+  AUTOMATION_ROUTE,
+  // One application, and each of its tabs (#2411, #3369).
+  APPLICATION_ROUTE,
   // One project, and each of its tabs with what the tab opens.
   /^\/projects\/[^/]+$/,
   ...PROJECT_TABS.map((tab) => new RegExp(`^/projects/[^/]+/${tab}(?:${PROJECT_PAGES[tab] ?? ""})?$`)),
@@ -157,38 +191,44 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
   /^\/automations\/[^/]+\/runs\/[^/]+$/,
   // One vendor template (#2880).
   /^\/automations\/templates\/[^/]+\/[^/]+$/,
-  // A tag, operation or section of the API reference: ReDoc 3 gives each an
-  // address under the page (#2769).
+  // One operation of the portal, and the addresses of the page before (#3460).
   /^\/admin\/api-reference\/.+$/,
+  /^\/admin\/prompts\/[^/]+(?:\/edit)?$/,
   /^\/admin\/assets\/.+$/,
   /^\/admin\/collections\/.+$/,
   /^\/admin\/resources\/[^/]+$/,
   /^\/admin\/resources\/lib\/[^/]+(\/[^/]+)*$/,
   /^\/admin\/sessions\/.+$/,
   /^\/admin\/calls\/.+$/,
-  // The administrator's script section matches the same two shapes the
-  // owner's does (#1407): one script, and one run of one script. Both are
-  // matched exactly rather than as "anything under /admin/automations", so a path
-  // under a script that names no page gets the not-found page instead of a
-  // blank one.
-  /^\/admin\/automations\/[^/]+$/,
+  // One run of one automation (#1407).
   /^\/admin\/automations\/[^/]+\/runs\/[^/]+$/,
   // One endpoint under the Endpoints tab (#2208); the tab itself is the
   // one-segment shape above.
   /^\/admin\/automations\/endpoints\/[^/]+$/,
   // One platform feedback post (#2820).
   /^\/admin\/platform-feedback\/[^/]+$/,
-  // One person under Users (#2269).
-  /^\/admin\/users\/[^/]+$/,
-  // One secret's editor; /admin/secrets/new is the same shape (#2051).
+  // The tabs of the Dashboard, and one connection of its API Gateway tab.
+  /^\/admin\/audit\/(api|health|indexing|events|delivery)$/,
+  /^\/admin\/audit\/api\/[^/]+$/,
+  // A tool, and the tabs of its page.
+  /^\/admin\/tools\/[^/]+(\/(try|activity|enrichment|visibility))?$/,
+  // One user, and what they can use (#3485).
+  /^\/admin\/users\/[^/]+(\/use)?$/,
+  // One persona, and the tabs of its page (#3480 to #3483).
+  /^\/admin\/personas\/[^/]+(\/(people|instructions|tools|api|portal))?$/,
+  // One secret; /admin/secrets/new is the same shape (#2051).
   /^\/admin\/secrets\/[^/]+$/,
+  // One connection, one of its parts, its editor, and adding one (#3462, #3470).
+  /^\/admin\/connections\/new$/,
+  CONNECTION_ROUTE,
+  CATALOG_ROUTE,
   // One webhook source, and its editor; /admin/webhooks/new is the first
   // shape, which the section tells apart from a source (#1870).
   /^\/admin\/webhooks\/[^/]+$/,
   /^\/admin\/webhooks\/[^/]+\/edit$/,
-  // One settings section (#2093), matched by name so a path naming no section
-  // gets the not-found page.
-  new RegExp(`^/admin/settings/(${SETTINGS_SECTIONS.map((s) => s.id).join("|")})$`),
+  // One section of Settings (#2093). Settings itself says that there is none of
+  // a name, beside the list of those there are (#3502).
+  /^\/admin\/settings\/[^/]+$/,
 ];
 
 // ALIASES are paths that named a real surface and no longer do. Each redirects
@@ -204,9 +244,9 @@ const KNOWN_PATTERNS: readonly RegExp[] = [
 // prototype if either ever became a route shape.
 const ALIASES: ReadonlyMap<string, string> = new Map([
   ["/shared", "/assets"],
-  ["/knowledge-pages", "/knowledge#knowledge"],
-  ["/my-knowledge", "/knowledge#insights"],
-  ["/admin/knowledge", "/knowledge#insights"],
+  ["/knowledge-pages", "/knowledge/pages"],
+  ["/my-knowledge", "/knowledge/insights"],
+  ["/admin/knowledge", "/knowledge/insights"],
   // Project fields became attribute groups (#3156).
   ["/admin/settings/projects", "/admin/settings/attributes"],
 ]);
@@ -288,24 +328,200 @@ export function canonicalRoute(route: string): string | null {
 }
 
 /**
+ * connectionRedirect is the page of the connection that an old address of the
+ * list names (`?kind=mcp&name=chat`, with `rules=open` for its enrichment
+ * rules), and the list with its filters under the names they have now.
+ */
+function connectionRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  if (url.pathname !== "/admin/connections") return null;
+  const q = url.searchParams;
+  const [kind, name] = [q.get("kind"), q.get("name")];
+  if (kind && name) {
+    const rules = q.get("rules") === "open" ? "/enrichment" : "";
+    for (const key of ["kind", "name", "rules", "type", "project", "q"]) q.delete(key);
+    const rest = q.toString();
+    return `${url.pathname}/${encodeURIComponent(kind)}/${encodeURIComponent(name)}${rules}${rest ? `?${rest}` : ""}${url.hash}`;
+  }
+  if (!["type", "project"].some((key) => q.has(key))) return null;
+  for (const [was, is] of [["type", "f.kind"], ["project", "f.project"]] as const) {
+    for (const value of q.getAll(was)) q.append(is, value);
+    q.delete(was);
+  }
+  return `${url.pathname}?${q}${url.hash}`;
+}
+
+// The parts of Knowledge were tabs named in the hash. The email about insights
+// that wait names one of them, so each opens the page it has now.
+const KNOWLEDGE_HASHES: ReadonlyMap<string, string> = new Map([
+  ["#search", "/knowledge"],
+  ["#knowledge", "/knowledge"],
+  ["#insights", "/knowledge/insights"],
+  ["#review", "/knowledge/insights?of=review"],
+  ["#memory", "/knowledge/memory"],
+  ["#changesets", "/knowledge/changes"],
+]);
+
+const CATALOG_PATH = "/knowledge/catalog";
+
+/** The lists of the data catalog were tabs in the hash too. One table or definition is still named by `ref`. */
+function dataCatalogRedirect({ search, searchParams, hash }: URL): string | null {
+  const part = /^#(tables|glossary|tags|domains|data-products)$/.exec(hash)?.[1];
+  if (!part) return null;
+  if (searchParams.has("ref") || part === "tables") return CATALOG_PATH + search;
+  return `${CATALOG_PATH}/${part}`;
+}
+
+/** The administrators' catalog had its tabs in the hash as well, and in `?tab=`. */
+function scansRedirect(path: string): string | null {
+  const { pathname, hash, searchParams } = new URL(path, "http://portal");
+  if (pathname !== "/admin/catalog") return null;
+  const tab = hash.slice(1) || searchParams.get("tab");
+  if (tab === "scans") return pathname;
+  const part = tab === "documents" ? "descriptions" : tab;
+  return part === "settings" || part === "descriptions" || part === "import" ? `${pathname}/${part}` : null;
+}
+
+/** knowledgeRedirect is the page that a tab of Knowledge in an old address has now. */
+function knowledgeRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  if (url.pathname === CATALOG_PATH) return dataCatalogRedirect(url);
+  return url.pathname === "/knowledge" ? (KNOWLEDGE_HASHES.get(url.hash) ?? null) : null;
+}
+
+// The tabs of the Dashboard were named in the hash. Events could be narrowed to
+// one tool and the Delivery history to one channel.
+const DASHBOARD_HASHES: ReadonlyMap<string, string> = new Map([
+  ["#overview", "/admin"],
+  ["#apigateway", "/admin/audit/api"],
+  ["#health", "/admin/audit/health"],
+  ["#indexing", "/admin/audit/indexing"],
+  ["#events", "/admin/audit/events"],
+  ["#delivery", "/admin/audit/delivery"],
+  ["#notifications", "/admin/audit/delivery"],
+]);
+
+/** dashboardRedirect is the address that a tab of the Dashboard in an old one has now. */
+function dashboardRedirect(path: string): string | null {
+  const { pathname, hash, searchParams: q } = new URL(path, "http://portal");
+  if (pathname !== "/admin" && pathname !== "/admin/audit") return null;
+  const to = DASHBOARD_HASHES.get(hash);
+  if (!to) return null;
+  for (const [was, is] of [["tool", "f.tool"], ["channel", "f.ch"]] as const) {
+    const value = q.get(was);
+    if (value) q.append(is, value);
+    q.delete(was);
+  }
+  const query = q.toString();
+  return query ? `${to}?${query}` : to;
+}
+
+/** toolRedirect is the page of the tool that an old address of the list names (`?selected=trino_query&tab=tryit`). */
+function toolRedirect(path: string): string | null {
+  const { pathname, searchParams: q } = new URL(path, "http://portal");
+  const name = q.get("selected");
+  if (pathname !== "/admin/tools" || !name) return null;
+  const tab = q.get("tab") ?? "";
+  const part = tab === "tryit" ? "/try" : ["activity", "enrichment", "visibility"].includes(tab) ? `/${tab}` : "";
+  return `${pathname}/${encodeURIComponent(name)}${part}`;
+}
+
+/** The page of a library led to the automations that load an older version of it with `?behind_on=` (#3252). */
+function automationListRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  const library = url.searchParams.get("behind_on");
+  if (!library || !/^(\/admin)?\/(automations|scripts)$/.test(url.pathname)) return null;
+  url.searchParams.delete("behind_on");
+  url.searchParams.append("f.behind_on", library);
+  return `${url.pathname.replace("scripts", "automations")}?${url.searchParams}${url.hash}`;
+}
+
+/** The list of sites used to name its project `?project=`. */
+function siteListRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  const project = url.searchParams.get("project");
+  if (url.pathname !== "/sites" || !project) return null;
+  url.searchParams.delete("project");
+  url.searchParams.delete("sub");
+  url.searchParams.append("f.project", project);
+  return `${url.pathname}?${url.searchParams}${url.hash}`;
+}
+
+const OLD_ENDS: Record<string, (v: string) => string> = { after: (v) => `${v}..`, before: (v) => `..${v}`, between: (v) => v };
+
+/** "client.region:is:North|South" is two values of one filter. */
+function attributeFilter(attr: string, prefix = "f.attr."): [string, string][] {
+  const parts = attr.split(":");
+  const key = prefix + parts[0]!;
+  const value = parts.slice(2).join(":");
+  const end = value && OLD_ENDS[parts[1]!];
+  if (end) return [[key, end(value)]];
+  if (parts[1] === "is" && value) return value.split("|").map((v) => [key, v]);
+  return [parts[1] === "not_set" ? [key, ""] : ["old", parts[0]!]];
+}
+
+/**
+ * The list of applications used to say `?show=attention`, `?project=` and `?attr=<group>.<attribute>:is:<value>|<value>`.
+ * What the list cannot narrow by any more, such as `:set`, goes along as `?old=`, so that the page says so.
+ */
+function applicationListRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  const q = url.searchParams;
+  if (url.pathname !== "/applications" || !["show", "project", "attr"].some((key) => q.has(key))) return null;
+  if (q.get("show") === "attention") q.append("f.attention", "yes");
+  for (const project of q.getAll("project")) q.append("f.project", project);
+  for (const [key, value] of q.getAll("attr").flatMap((attr) => attributeFilter(attr))) q.append(key, value);
+  for (const key of ["show", "project", "attr"]) q.delete(key);
+  return `${url.pathname}${q.size ? `?${q}` : ""}${url.hash}`;
+}
+
+/**
+ * The list of projects used to say `?attr=<group>.<attribute>:is:<value>|<value>` too, and the editor of a page of a
+ * project had an address of its own.
+ */
+function projectRedirect(path: string): string | null {
+  const url = new URL(path, "http://portal");
+  const [, page] = /^(\/projects\/[^/]+\/knowledge\/[^/]+)\/edit$/.exec(url.pathname) ?? [];
+  if (page) return `${page}?edit=1`;
+  const q = url.searchParams;
+  if (url.pathname !== "/projects" || !q.has("attr")) return null;
+  for (const [key, value] of q.getAll("attr").flatMap((attr) => attributeFilter(attr, "f.a:"))) q.append(key, value);
+  q.delete("attr");
+  return `${url.pathname}${q.size ? `?${q}` : ""}${url.hash}`;
+}
+
+/** Older emails name a request `/approvals?request=<id>`. */
+function approvalRedirect(path: string): string | null {
+  const { pathname, searchParams } = new URL(path, "http://portal");
+  const id = searchParams.get("request");
+  return pathname === "/approvals" && id ? `/approvals/${encodeURIComponent(id)}` : null;
+}
+
+/** Old addresses that a page of its own took over, each with where it is now. */
+const REDIRECTS = [approvalRedirect, applicationListRedirect, automationListRedirect, connectionRedirect, knowledgeRedirect, scansRedirect, siteListRedirect, dashboardRedirect, toolRedirect, peopleRedirect, catalogRedirect, referenceRedirect, promptRedirect, projectRedirect];
+
+/**
  * redirectFor is where a full path (route plus any query string and hash)
  * should be sent, or null when it is rendered where it is.
  *
- * The query string and hash the reader arrived with go along, unless the
- * target names its own tab: a run link mailed under /scripts before the section
+ * The query string and hash the reader arrived with go along: a run link mailed under /scripts before the section
  * became Automations (#1912) keeps whatever it carried after the path.
  */
 export function redirectFor(path: string): string | null {
+  for (const redirect of REDIRECTS) {
+    const moved = redirect(path);
+    if (moved) return moved;
+  }
   const cut = path.search(/[?#]/);
   const route = cut >= 0 ? path.slice(0, cut) : path;
   const target = canonicalRoute(route);
-  if (!target || cut < 0 || target.includes("#")) return target;
+  if (!target || cut < 0) return target;
   return target + path.slice(cut);
 }
 
 /**
  * Routes that hide the docked panel: the detail, viewer and editor views,
- * where the content wants the width of the page.
+ * where the content wants the width of the page, and Settings.
  *
  * The resource shapes are matched by their own predicate rather than listed
  * here: browsing the library is a route under /resources too, and it is a list
@@ -316,8 +532,9 @@ const COLLAPSING_ROUTES: readonly RegExp[] = [
   /^\/admin\/assets\/.+$/,
   /^\/collections\/.+\/assets\/.+$/,
   /^\/shared\/assets\/.+$/,
-  /^\/prompts\/.+$/,
-  /^\/admin\/personas$/,
+  /^\/(?:admin\/)?prompts\/.+$/,
+  // Settings has a list of its own, and what is told now stands beside the form.
+  /^\/admin\/settings(?:\/[^/]*)?$/,
 ];
 
 /**

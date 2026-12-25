@@ -34,7 +34,7 @@ export function nearSections<T extends Named>(path: string, sections: readonly T
 }
 
 /** A part of an address as it was typed, or as it stands when it cannot be read. */
-function readable(part: string): string {
+export function readable(part: string): string {
   try {
     return decodeURIComponent(part);
   } catch {

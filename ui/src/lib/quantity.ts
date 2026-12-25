@@ -22,6 +22,7 @@ export const SIZE: Unit[] = [
   { id: "KB", size: 1024, one: "KB", many: "KB" },
   { id: "MB", size: 1024 ** 2, one: "MB", many: "MB" },
   { id: "GB", size: 1024 ** 3, one: "GB", many: "GB" },
+  { id: "TB", size: 1024 ** 4, one: "TB", many: "TB" },
 ];
 
 export const showNumber = (n: number): string => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
@@ -56,7 +57,7 @@ const WORD = /(\d{1,3}(?:[, ]\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*([a-z]+)/gi;
 
 function unitOf(word: string, units: Unit[]): Unit | undefined {
   const w = word.toLowerCase();
-  const short: Record<string, string> = { hr: "h", hrs: "h", min: "m", mins: "m", sec: "s", secs: "s", k: "KB", kib: "KB", m: "MB", mib: "MB", g: "GB", gib: "GB" };
+  const short: Record<string, string> = { hr: "h", hrs: "h", min: "m", mins: "m", sec: "s", secs: "s", k: "KB", kib: "KB", m: "MB", mib: "MB", g: "GB", gib: "GB", t: "TB", tib: "TB" };
   return (
     units.find((u) => [u.id, u.one, u.many].some((n) => n.toLowerCase() === w)) ??
     units.find((u) => u.id === short[w])

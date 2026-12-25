@@ -23,6 +23,11 @@ interface Props {
   // readOnly is why the discussion can be read but not joined, shown where the
   // reply box would be: an archived work item (#3575).
   readOnly?: string;
+  // words is the form at the end of a text (#3323): "Comment", or how many
+  // conversations are open.
+  words?: boolean;
+  /** Draws the page's own way to open it, such as a line of a menu. It gets nothing where the reader has no Feedback. */
+  children?: (open?: () => void) => ReactNode;
 }
 
 // FeedbackButton is the single drop-in entry point a viewer mounts in its
@@ -36,10 +41,11 @@ interface Props {
 // threads routes refuse it.
 export function FeedbackButton(props: Props) {
   const { feedback } = usePortalAccess();
-  return feedback ? <FeedbackToggle {...props} /> : null;
+  if (!feedback) return props.children?.() ?? null;
+  return <FeedbackToggle {...props} />;
 }
 
-function FeedbackToggle({ target, canModerate = false, compact = false, readOnly }: Props) {
+function FeedbackToggle({ target, canModerate = false, compact = false, readOnly, words = false, children }: Props) {
   // A notification's link names the thread it is about (#2906): the panel
   // opens on it, and opening it marks the reader's rows about it read.
   const [linked] = useState(threadInHash);
@@ -56,15 +62,7 @@ function FeedbackToggle({ target, canModerate = false, compact = false, readOnly
 
   return (
     <>
-      {compact ? (
-        <CompactButton openCount={openCount} onOpen={() => setOpen(true)} />
-      ) : (
-        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} title="Feedback">
-          <MessageSquare />
-          Feedback
-          {openCount > 0 && <Badge className="px-1.5 text-xs">{openCount}</Badge>}
-        </Button>
-      )}
+      {children ? children(() => setOpen(true)) : <Opener compact={compact} words={words} openCount={openCount} onOpen={() => setOpen(true)} />}
 
       {open && placePanel(
           <FeedbackPanel
@@ -78,6 +76,19 @@ function FeedbackToggle({ target, canModerate = false, compact = false, readOnly
           slot,
         )}
     </>
+  );
+}
+
+/** What opens the panel, in the form the page asked for. */
+function Opener({ compact, words, openCount, onOpen }: { compact: boolean; words: boolean; openCount: number; onOpen: () => void }) {
+  if (compact) return <CompactButton openCount={openCount} onOpen={onOpen} />;
+  if (words) return <Button type="button" variant="ghost" onClick={onOpen}><MessageSquare aria-hidden />{openCount > 0 ? `Comments ${openCount}` : "Comment"}</Button>;
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={onOpen} title="Feedback">
+      <MessageSquare />
+      Feedback
+      {openCount > 0 && <Badge className="px-1.5 text-xs">{openCount}</Badge>}
+    </Button>
   );
 }
 

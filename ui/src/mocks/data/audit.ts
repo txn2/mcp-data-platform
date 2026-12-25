@@ -1,10 +1,4 @@
-import type {
-  AuditEvent,
-  TimeseriesBucket,
-  BreakdownEntry,
-  Overview,
-  PerformanceStats,
-} from "@/api/admin/types";
+import type { AuditEvent } from "@/api/admin/types";
 
 // ---------------------------------------------------------------------------
 // Seeded PRNG (mulberry32) — deterministic mock data across page loads
@@ -380,6 +374,8 @@ function generateEvents(count: number): AuditEvent[] {
     const daysAgo = Math.floor(rand() * rand() * 7);
     const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
     const timestamp = businessHourTimestamp(baseDate);
+    // Nothing is recorded before it happens: the hours still to come are yesterday's.
+    if (timestamp > now) timestamp.setDate(timestamp.getDate() - 1);
     const source = pickSource(tool.kind);
     const sessionID = sessionIDFor(source);
     const user = claimSession(sessionID, drawn);
@@ -697,118 +693,3 @@ function filesSentEvents(): AuditEvent[] {
 export const mockAuditEvents = [...generateEvents(500), ...automationEvents(), ...withheldEvents(), ...filesSentEvents()].sort(
   (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
 );
-
-// ---------------------------------------------------------------------------
-// Timeseries — 24 hourly buckets with business-hours bell curve
-// ---------------------------------------------------------------------------
-
-function generateTimeseries(): TimeseriesBucket[] {
-  const buckets: TimeseriesBucket[] = [];
-  const now = new Date();
-  now.setMinutes(0, 0, 0);
-
-  // Target ~4,827 total calls distributed by hourly pattern
-  const targetTotal = 4827;
-  const scale = targetTotal / hourlyTotal;
-
-  for (let i = 23; i >= 0; i--) {
-    const bucket = new Date(now.getTime() - i * 60 * 60 * 1000);
-    const hour = bucket.getHours();
-    const baseCount = Math.round(hourlyPattern[hour]! * scale);
-    // Add slight jitter
-    const count = Math.max(1, baseCount + seededInt(-3, 3));
-    const errorCount = Math.round(count * 0.037 + (rand() - 0.5) * 2);
-    const errors = Math.max(0, Math.min(errorCount, count));
-    buckets.push({
-      bucket: bucket.toISOString(),
-      count,
-      success_count: count - errors,
-      error_count: errors,
-      avg_duration_ms: seededInt(80, 200) + rand() * 40,
-    });
-  }
-
-  return buckets;
-}
-
-export const mockTimeseries = generateTimeseries();
-
-// ---------------------------------------------------------------------------
-// Breakdowns — tool, user, persona, connection, toolkit
-// ---------------------------------------------------------------------------
-
-export const mockToolBreakdown: BreakdownEntry[] = [
-  { dimension: "trino_query", count: 1689, success_rate: 0.943, avg_duration_ms: 245.7 },
-  { dimension: "search", count: 869, success_rate: 0.991, avg_duration_ms: 67.3 },
-  { dimension: "trino_describe_table", count: 531, success_rate: 0.978, avg_duration_ms: 89.4 },
-  { dimension: "fetch", count: 434, success_rate: 0.967, avg_duration_ms: 78.2 },
-  { dimension: "s3_list", count: 362, success_rate: 0.994, avg_duration_ms: 42.1 },
-  { dimension: "s3_object", count: 338, success_rate: 0.953, avg_duration_ms: 156.8 },
-  { dimension: "trino_browse", count: 193, success_rate: 1.0, avg_duration_ms: 28.3 },
-];
-
-export const mockUserBreakdown: BreakdownEntry[] = [
-  { dimension: "marcus.johnson@example.com", count: 724, success_rate: 0.958, avg_duration_ms: 167.2 },
-  { dimension: "amanda.lee@example.com", count: 676, success_rate: 0.964, avg_duration_ms: 152.8 },
-  { dimension: "rachel.thompson@example.com", count: 579, success_rate: 0.971, avg_duration_ms: 98.4 },
-  { dimension: "lisa.chang@example.com", count: 531, success_rate: 0.952, avg_duration_ms: 178.3 },
-  { dimension: "emily.watson@example.com", count: 483, success_rate: 0.983, avg_duration_ms: 87.6 },
-  { dimension: "sarah.chen@example.com", count: 386, success_rate: 0.969, avg_duration_ms: 134.5 },
-  { dimension: "kevin.wilson@example.com", count: 338, success_rate: 0.976, avg_duration_ms: 72.1 },
-  { dimension: "david.park@example.com", count: 290, success_rate: 0.962, avg_duration_ms: 95.3 },
-  { dimension: "carlos.rodriguez@example.com", count: 290, success_rate: 0.955, avg_duration_ms: 103.7 },
-  { dimension: "jennifer.martinez@example.com", count: 241, success_rate: 0.979, avg_duration_ms: 68.9 },
-  { dimension: "brian.taylor@example.com", count: 193, success_rate: 0.984, avg_duration_ms: 54.2 },
-  { dimension: "mike.davis@example.com", count: 96, success_rate: 0.990, avg_duration_ms: 45.8 },
-];
-
-export const mockPersonaBreakdown: BreakdownEntry[] = [
-  { dimension: "data-engineer", count: 1931, success_rate: 0.958, avg_duration_ms: 165.4 },
-  { dimension: "inventory-analyst", count: 1062, success_rate: 0.977, avg_duration_ms: 93.1 },
-  { dimension: "admin", count: 386, success_rate: 0.969, avg_duration_ms: 134.5 },
-  { dimension: "store-manager", count: 434, success_rate: 0.980, avg_duration_ms: 64.7 },
-  { dimension: "regional-director", count: 580, success_rate: 0.959, avg_duration_ms: 99.5 },
-  { dimension: "finance-executive", count: 434, success_rate: 0.981, avg_duration_ms: 62.8 },
-];
-
-export const mockConnectionBreakdown: BreakdownEntry[] = [
-  { dimension: "acme-warehouse", count: 2413, success_rate: 0.952, avg_duration_ms: 189.3 },
-  { dimension: "acme-data-lake", count: 531, success_rate: 0.975, avg_duration_ms: 78.9 },
-  { dimension: "acme-reports", count: 338, success_rate: 0.968, avg_duration_ms: 124.5 },
-  { dimension: "acme-staging", count: 241, success_rate: 0.963, avg_duration_ms: 156.2 },
-];
-
-export const mockToolkitBreakdown: BreakdownEntry[] = [
-  { dimension: "trino", count: 2654, success_rate: 0.954, avg_duration_ms: 185.2 },
-  { dimension: "search", count: 1304, success_rate: 0.982, avg_duration_ms: 69.8 },
-  { dimension: "s3", count: 869, success_rate: 0.972, avg_duration_ms: 95.4 },
-];
-
-// ---------------------------------------------------------------------------
-// Overview & Performance — headline metrics
-// ---------------------------------------------------------------------------
-
-export const mockOverview: Overview = {
-  total_calls: 4827,
-  success_rate: 0.963,
-  avg_duration_ms: 142,
-  unique_users: 12,
-  unique_tools: 20,
-  enrichment_rate: 0.78,
-  error_count: 178,
-};
-
-export const mockPerformance: PerformanceStats = {
-  p50_ms: 67,
-  p95_ms: 345,
-  p99_ms: 892,
-  avg_ms: 142,
-  max_ms: 2847,
-  avg_response_chars: 3842.6,
-  avg_request_chars: 287.4,
-};
-
-// Re-export lists for handler filtering
-export const mockToolNames = [...new Set(toolDefs.map((t) => t.name))];
-export const mockUsers = acmeUsers.map((u) => u.email);
-export const mockToolkitKinds = ["trino", "search", "s3"];

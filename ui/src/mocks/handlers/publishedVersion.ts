@@ -1,5 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type { Asset } from "@/api/portal/types";
+import { versionsOfAsset } from "../data/assetHistory";
+import { problem } from "./answers";
 import { MOCK_READER, record, type AssetMarkState } from "./assetMarks";
 
 /**
@@ -58,9 +60,17 @@ export function publishedVersionHandlers(state: Pick<AssetMarkState, "assets" | 
       return publish(asset, version);
     }),
 
-    http.post(`${PORTAL_BASE}/assets/:id/published-version/latest`, ({ params }) => {
+    http.post(`${PORTAL_BASE}/assets/:id/published-version/latest`, async ({ params, request }) => {
       const asset = editable(params.id as string);
       if (asset instanceof Response) return asset;
+      const { version = 0 } = (await request.json().catch(() => ({}))) as { version?: number };
+      const now = asset.current_version;
+      if (version && version !== now) {
+        const last = versionsOfAsset(asset).find((v) => v.version === now);
+        return problem(409, `${asset.name} has version ${now} now, and you looked at version ${version}. Look at version ${now} first. Nothing was changed.`, {
+          type: "urn:mcp-data-platform:problem:newer-version", version, latest_version: now, changed_by: last?.created_by, changed_at: last?.created_at,
+        });
+      }
       return publish(asset, asset.current_version);
     }),
 

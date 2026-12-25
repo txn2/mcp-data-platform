@@ -12,7 +12,7 @@ import { authenticate } from "../screenshots/helpers/auth";
 test("Export PDF downloads the deck the platform printed (#1983)", async ({ page }) => {
   await authenticate(page);
   await page.goto("/portal/assets/ast-deck");
-  await expect(page.getByTestId("viewer-content").locator("iframe")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Content" }).locator("iframe")).toBeVisible();
 
   const requested = page.waitForRequest((req) => req.url().endsWith("/api/v1/portal/assets/ast-deck/pdf"));
   const download = page.waitForEvent("download");

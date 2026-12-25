@@ -1,153 +1,114 @@
 import { http, HttpResponse } from "msw";
-import type { CallRecord } from "@/api/admin/types";
-import { MOCK_CALLER_EMAIL } from "../data/audit";
+
+import type { CallPage, CallReview, CallRow } from "@/api/portal/hooks/calls";
+import { MOCK_CALLER_EMAIL, mockAuditEvents } from "../data/audit";
 import { mockCallRecords, mockTopCallers } from "../data/calls";
+import { mockServices } from "../data/operations";
 import { mockPersonaDetails } from "../data/personas";
+import { KEPT_DAYS, mockSessions } from "../data/sessions";
+import { mockTitleOf } from "../data/toolStore";
+import { mockList, type MockList } from "../serverList";
 
-const ADMIN_BASE = "/api/v1/admin";
-const PORTAL_BASE = "/api/v1/portal";
+// Calls (#3313, #3314). A person's own routes find only their own: another
+// person's call is not there, which is also all that they are told.
 
-// The portal call routes are scoped to the caller server-side, so the mock
-// scopes them too: a mock that returned every record would make the user
-// surface look right while hiding the one behavior that surface exists to have.
+const PLACES = [
+  { base: "/api/v1/admin", all: true },
+  { base: "/api/v1/portal", all: false },
+];
 
-/** Applies the list facets both call endpoints accept. */
-function applyFilters(url: URL, records: CallRecord[]): CallRecord[] {
-  let filtered = records;
-  const equals: [string, (r: CallRecord) => string | undefined][] = [
-    ["user_id", (r) => r.user_id],
-    ["kind", (r) => r.kind],
-    ["connection", (r) => r.connection],
-    ["outcome", (r) => r.outcome],
-    ["session_id", (r) => r.session_id],
-  ];
-  for (const [param, read] of equals) {
-    const want = url.searchParams.get(param);
-    if (want) filtered = filtered.filter((r) => read(r) === want);
-  }
-  const target = url.searchParams.get("target");
-  if (target) filtered = filtered.filter((r) => r.targets.includes(target));
-
-  const q = url.searchParams.get("q")?.toLowerCase();
-  if (q) {
-    filtered = filtered.filter((r) =>
-      `${r.purpose ?? ""} ${r.statement ?? ""} ${r.path ?? ""}`.toLowerCase().includes(q),
-    );
-  }
-  if (url.searchParams.get("queue") === "promotable") {
-    // The queue is the records that answered something and carry no decision
-    // yet, most re-run first: the same rule the store applies.
-    filtered = filtered
-      .filter((r) => r.outcome === "satisfied" && !r.promoted_urn && !r.rejected_at)
-      .sort((a, b) => b.reuse_count - a.reuse_count);
-  }
-  return filtered;
+function reviewOf(c: CallRow): CallReview | undefined {
+  if (c.promoted_urn) return "published";
+  if (c.rejected_at) return "declined";
+  if (c.outcome !== "satisfied") return undefined;
+  return c.kind === "graphql" ? "never" : "waiting";
 }
 
-/** One page of a filtered list, in the envelope both surfaces use. */
-function listPage(url: URL, records: CallRecord[]) {
-  const page = parseInt(url.searchParams.get("page") ?? "1", 10);
-  const perPage = parseInt(url.searchParams.get("per_page") ?? "25", 10);
-  const filtered = applyFilters(url, records);
-  const start = (page - 1) * perPage;
+const withReview = (c: CallRow): CallRow => ({ ...c, review: reviewOf(c) });
+const byText = (of: (c: CallRow) => string | undefined) => (a: CallRow, b: CallRow) => (of(a) ?? "").localeCompare(of(b) ?? "");
+const personOf = (c: CallRow) => c.user_email || c.user_id;
 
-  return HttpResponse.json({
-    data: filtered.slice(start, start + perPage),
-    total: filtered.length,
-    page,
-    per_page: perPage,
-  });
+const listOf = (all: boolean): MockList<CallRow> => ({
+  text: (c) => [c.purpose, c.statement, c.path, all ? personOf(c) : undefined],
+  filters: {
+    connection: (c) => [c.connection], tool: (c) => [c.tool_name], session: (c) => [c.session_id],
+    result: (c) => [c.outcome], review: (c) => [c.review], kind: (c) => [c.kind],
+    ...(all && { person: (c: CallRow) => [personOf(c)] }),
+  },
+  labels: { tool: mockTitleOf },
+  times: { at: (c) => c.created_at },
+  sorts: {
+    at: byText((c) => c.created_at), connection: byText((c) => c.connection), result: byText((c) => c.outcome),
+    kind: byText((c) => c.kind), review: byText((c) => c.review), person: byText(personOf), reuse: (a, b) => a.reuse_count - b.reuse_count,
+  },
+});
+
+/** The calls that wait, the most used first. */
+const waiting = (mine: CallRow[]) => mine.map(withReview).filter((c) => c.review === "waiting").sort((a, b) => b.reuse_count - a.reuse_count);
+
+/** The operation as its service describes it, found by its name or by its line. */
+function askedOf({ kind, connection, operation_id: id }: CallRow): CallPage["asked"] {
+  const op = kind === "api" ? mockServices.find((s) => s.name === connection)?.ops.find((o) => o.operation_id === id || `${o.method} ${o.path}` === id) : undefined;
+  return op && { operation_id: op.operation_id, spec: op.spec || undefined, method: op.method, path: op.path, summary: op.summary || undefined };
 }
 
-/** The record with this id, when the caller may read it. */
-function findRecord(id: string, callerID?: string): CallRecord | undefined {
-  const record = mockCallRecords.find((r) => r.id === id);
-  if (!record) return undefined;
-  // A record that is not the caller's own is not found, not forbidden: the
-  // portal must not tell a reader that someone else's call exists.
-  return callerID && record.user_id !== callerID ? undefined : record;
+/** What a request sent, as it would be published. */
+function valuesOf(call: CallRow): CallPage["values"] {
+  if (call.kind !== "api" || call.arguments_not_kept) return undefined;
+  const { path_params, query_params, headers, body } = (mockAuditEvents.find((e) => e.id === call.event_id)?.parameters ?? {}) as NonNullable<CallPage["values"]>;
+  return path_params || query_params || headers || body ? { path_params, query_params, headers, body } : undefined;
 }
 
-function notFound() {
-  return HttpResponse.json(
-    { title: "Not Found", status: 404, detail: "call record not found" },
-    { status: 404 },
-  );
+function pageOf(call: CallRow, mine: CallRow[], all: boolean): CallPage {
+  const queue = waiting(mine);
+  const at = queue.findIndex((c) => c.id === call.id);
+  const reads = call.kind === "sql" ? call.targets : [];
+  const blocked = call.kind === "sql" && reads.length === 0 ? "reads_nothing" : call.kind === "api" && !call.operation_id ? "not_described" : undefined;
+  return {
+    ...withReview(call), reads, blocked, asked: askedOf(call), values: valuesOf(call), can_take_back: all || (call.promoted_by ?? call.rejected_by) === MOCK_CALLER_EMAIL, tool_title: mockTitleOf(call.tool_name), retention_days: KEPT_DAYS,
+    session_title: mockSessions.find((s) => s.id === call.session_id)?.title,
+    queue: { total: queue.length, position: at + 1, previous: queue[at - 1]?.id, next: at < 0 ? undefined : queue[at + 1]?.id },
+  };
 }
 
-/** The detail read, scoped the way the server scopes it. */
-function detailOrNotFound(id: string, callerID?: string) {
-  const record = findRecord(id, callerID);
-  return record ? HttpResponse.json(record) : notFound();
-}
+const problem = (status: number, detail: string, more: object = {}) => HttpResponse.json({ title: status === 404 ? "Not Found" : "Conflict", status, detail, ...more }, { status });
 
-/** Publishes a record, recording what it became on the fixture itself. */
-function promote(id: string, actor: string, callerID?: string) {
-  const record = findRecord(id, callerID);
-  if (!record) return notFound();
-  if (record.outcome !== "satisfied" || record.promoted_urn || record.rejected_at) {
-    return HttpResponse.json(
-      { title: "Conflict", status: 409, detail: "record is not promotable" },
-      { status: 409 },
-    );
-  }
-  record.promoted_urn =
-    record.kind === "sql"
-      ? (record.targets[0] ?? `mcp:dataset:(trino,${record.connection},unknown)`)
-      : `example:${record.connection}:${record.operation_id}`;
-  record.promoted_at = new Date().toISOString();
-  record.promoted_by = actor;
-  return HttpResponse.json(record);
-}
+/** What each action does to a call that stands as it must, and what it says otherwise. */
+const ACTS: Record<string, { from: CallReview; run: (c: CallRow, by: string, note: string) => void }> = {
+  promote: { from: "waiting", run: (c, by) => Object.assign(c, { promoted_urn: c.targets[0] ?? c.reference, promoted_at: new Date().toISOString(), promoted_by: by }) },
+  reject: { from: "waiting", run: (c, by, note) => Object.assign(c, { rejected_at: new Date().toISOString(), rejected_by: by, rejection_note: note }) },
+  unpublish: { from: "published", run: (c) => Object.assign(c, { promoted_urn: undefined, promoted_at: undefined, promoted_by: undefined }) },
+  "put-back": { from: "declined", run: (c) => Object.assign(c, { rejected_at: undefined, rejected_by: undefined, rejection_note: undefined }) },
+};
 
-/** Declines a record, with the note the reviewer gave. */
-async function reject(id: string, actor: string, body: Request, callerID?: string) {
-  const record = findRecord(id, callerID);
-  if (!record) return notFound();
-  const payload = (await body.json().catch(() => ({}))) as { note?: string };
-  record.rejected_at = new Date().toISOString();
-  record.rejected_by = actor;
-  record.rejection_note = payload.note ?? "";
-  return HttpResponse.json(record);
+function refusal(call: CallRow, from: CallReview) {
+  const review = reviewOf(call);
+  if (from !== "waiting") return problem(409, `nothing was changed: this call is not ${from} any more`);
+  if (review !== "published" && review !== "declined") return problem(409, "only a call that something was made from can be published");
+  return problem(409, "somebody else was faster", { review, decided_by: call.promoted_by ?? call.rejected_by, decided_at: call.promoted_at ?? call.rejected_at });
 }
-
-const ADMIN_ACTOR = "admin@example.com";
 
 export const callHandlers = [
-  http.get(`${ADMIN_BASE}/calls`, ({ request }) =>
-    listPage(new URL(request.url), mockCallRecords),
-  ),
-  // Declared before the one-record route so the literal path wins, as the
-  // server's mux does.
-  http.get(`${ADMIN_BASE}/calls/top-callers`, () =>
-    HttpResponse.json(
-      mockTopCallers((persona) => mockPersonaDetails[persona]?.service_account ?? false),
-    ),
-  ),
-  http.get(`${ADMIN_BASE}/calls/:id`, ({ params }) =>
-    detailOrNotFound(String(params.id)),
-  ),
-  http.post(`${ADMIN_BASE}/calls/:id/promote`, ({ params }) =>
-    promote(String(params.id), ADMIN_ACTOR),
-  ),
-  http.post(`${ADMIN_BASE}/calls/:id/reject`, ({ params, request }) =>
-    reject(String(params.id), ADMIN_ACTOR, request),
-  ),
-
-  // The caller's own calls. Scoped here the way the server scopes them.
-  http.get(`${PORTAL_BASE}/calls`, ({ request }) =>
-    listPage(
-      new URL(request.url),
-      mockCallRecords.filter((r) => r.user_id === MOCK_CALLER_EMAIL),
-    ),
-  ),
-  http.get(`${PORTAL_BASE}/calls/:id`, ({ params }) =>
-    detailOrNotFound(String(params.id), MOCK_CALLER_EMAIL),
-  ),
-  http.post(`${PORTAL_BASE}/calls/:id/promote`, ({ params }) =>
-    promote(String(params.id), MOCK_CALLER_EMAIL, MOCK_CALLER_EMAIL),
-  ),
-  http.post(`${PORTAL_BASE}/calls/:id/reject`, ({ params, request }) =>
-    reject(String(params.id), MOCK_CALLER_EMAIL, request, MOCK_CALLER_EMAIL),
-  ),
+  http.get("/api/v1/admin/calls/top-callers", () => HttpResponse.json(mockTopCallers((persona) => mockPersonaDetails[persona]?.service_account ?? false))),
+  ...PLACES.flatMap(({ base, all }) => {
+    const mine: CallRow[] = all ? mockCallRecords : mockCallRecords.filter((c) => c.user_id === MOCK_CALLER_EMAIL);
+    const find = (id: unknown) => mine.find((c) => c.id === String(id));
+    return [
+      http.get(`${base}/calls/list`, ({ request }) => mockList(request, mine.map(withReview), listOf(all), { retention_days: KEPT_DAYS })),
+      http.get(`${base}/calls/:id/page`, ({ params }) => {
+        const call = find(params.id);
+        return call ? HttpResponse.json(pageOf(call, mine, all)) : problem(404, `This call is not here. A call that nothing came of is deleted after ${KEPT_DAYS} days.`);
+      }),
+      ...Object.entries(ACTS).map(([name, act]) =>
+        http.post(`${base}/calls/:id/${name}`, async ({ params, request }) => {
+          const call = find(params.id);
+          if (!call) return problem(404, "call not found");
+          if (reviewOf(call) !== act.from) return refusal(call, act.from);
+          const { note = "" } = (await request.json().catch(() => ({}))) as { note?: string };
+          act.run(call, MOCK_CALLER_EMAIL, note);
+          return HttpResponse.json(call);
+        }),
+      ),
+    ];
+  }),
 ];

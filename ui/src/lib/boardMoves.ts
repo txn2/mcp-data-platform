@@ -24,6 +24,9 @@ export interface Refusal {
   again?: () => void;
 }
 
+/** An error marked `final` would be the same again: "Try again" is not offered for it. */
+export const isFinal = (error: unknown) => (error as { final?: boolean } | null)?.final === true;
+
 export interface MoveWords {
   /** "Backlog, 2 of 5": where it stands, for the one who moved it. */
   at: (items: Placed[], id: string) => string;
@@ -130,7 +133,7 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
     } catch (e) {
       const follow = isAt(id);
       setMoving((all) => all.filter((m) => m !== mine));
-      refuse(id, { text: `${words.back(from.in)} ${why(e)}`, again: () => void save(move, back) });
+      refuse(id, { text: `${words.back(from.in)} ${why(e)}`, again: isFinal(e) ? undefined : () => void save(move, back) });
       if (follow) {
         onReveal?.(from.in);
         focus(back);

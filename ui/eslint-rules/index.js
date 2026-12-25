@@ -46,8 +46,8 @@ const noBareNameSort = {
 // no-one-off-control (#3267): the shared components in src/components/ui are
 // the only place a control is drawn by hand. A page that draws its own button
 // or formats its own date looks and works a little differently from the rest,
-// so each is refused with the name of the part to use. What exists today is in
-// eslint-suppressions.json, and `make ratchet-check` refuses a longer list.
+// so each is refused with the name of the part to use. Nothing is exempt in
+// eslint-suppressions.json, and `make ratchet-check` keeps it so.
 
 const CONTROLS = {
   button: "Button from @/components/ui/button",
@@ -91,7 +91,7 @@ const noOneOffControl = {
     schema: [],
     messages: {
       control: "A <{{tag}}> drawn by hand. Use {{use}}.",
-      overlay: "An overlay built by hand. Use Sheet from @/components/ui/sheet, which handles focus, Escape and phones.",
+      overlay: "An overlay built by hand. Use Sheet from @/components/ui/sheet, which handles focus, Escape and phones, or ExpandedView from @/components/ui/expanded-view for a page's content over the whole window.",
       dialog: "The browser's own {{name}}. Use ConfirmDialog from @/components/ConfirmDialog.",
       format: "A date or number formatted in place. Use When or Count from @/components/ui/values, or sayWhen, sayDuration and sayCount from @/lib/values.",
     },

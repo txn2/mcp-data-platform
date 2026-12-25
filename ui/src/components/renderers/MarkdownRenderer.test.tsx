@@ -265,3 +265,12 @@ describe("MarkdownRenderer entity chips", () => {
     }
   });
 });
+
+describe("the values of a prompt", () => {
+  it("draws the ones it asks for as signs, and leaves other braces and code alone", () => {
+    const { container } = render(<MarkdownRenderer bare content={"Sales of {{store}} and {{other}}, `{{store}}`"} values={["store"]} />);
+    expect(container.textContent).toContain("{{other}}");
+    expect(container.querySelector("code")?.textContent).toBe("{{store}}");
+    expect(container.querySelectorAll("p > *:not(code)")).toHaveLength(1);
+  });
+});
