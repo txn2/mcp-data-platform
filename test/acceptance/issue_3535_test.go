@@ -58,14 +58,15 @@ func TestIssue3535_AClosedSiteSaysUntilWhen(t *testing.T) {
 	s.promote(t, "dev", "prod") // dev is always online
 	host := s.host("prod")
 	cookie := signIn2604(t, host, emailAdminKC2604, passAdminKC2604)
-	back := time.Now().Add(26 * time.Hour).UTC().Format(time.RFC3339)
+	// Noon of tomorrow, whatever the hour is now.
+	back := time.Now().UTC().Truncate(24 * time.Hour).Add(36 * time.Hour).Format(time.RFC3339)
 	s.setEnv(t, s.key, "prod", map[string]any{"status": "offline", "message": "We are moving <b>shelves</b>", "back_at": back})
 	shut := pollUntil2518(t, func() (pageResponse, bool) {
 		r := onHost(t, host, http.MethodGet, "/", withCookie2559(cookie), "")
 		return r, r.status == http.StatusServiceUnavailable
 	})
 	oneCard(t, "the closed site", shut.body)
-	says3532(t, "the closed site", shut.body, s.name+" is closed for now", "We are moving &lt;b&gt;shelves&lt;/b&gt;", "Expected back tomorrow at ")
+	says3532(t, "the closed site", shut.body, s.name+" is closed for now", "We are moving &lt;b&gt;shelves&lt;/b&gt;", "Expected back tomorrow at 12:00 PM")
 }
 
 func TestIssue3535_AnAddressWithoutASite(t *testing.T) {
