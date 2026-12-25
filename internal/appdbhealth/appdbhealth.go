@@ -18,6 +18,7 @@ package appdbhealth
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -40,6 +41,9 @@ type Report struct {
 	Blocking    []Blocked         `json:"blocking"`
 	Replication []Replica         `json:"replication"`
 	Statements  StatementsSection `json:"statements"`
+	// Drift is the last comparison with the migrations, nil when there was
+	// none.
+	Drift *DriftState `json:"drift,omitempty"`
 	// Errors names each section the database did not answer, with the
 	// toolkit's summary of why. Empty when the report is complete.
 	Errors []SectionError `json:"errors"`
@@ -57,7 +61,10 @@ type Server struct {
 	// CacheHitRatio is the share of block reads served from shared buffers.
 	CacheHitRatio float64 `json:"cache_hit_ratio"`
 	InRecovery    bool    `json:"in_recovery"`
-	StatsReset    string  `json:"stats_reset,omitempty"`
+	// Tables is how many tables the database holds. The report lists the
+	// largest 200.
+	Tables     int64  `json:"tables"`
+	StatsReset string `json:"stats_reset,omitempty"`
 }
 
 // Extension is one installed extension.
@@ -137,14 +144,23 @@ type Session struct {
 	// Query is the session's current or last statement. It can repeat a
 	// literal: it is shown to the administrator and kept nowhere.
 	Query string `json:"query"`
+	// MayStop is whether the platform sends this session a signal: it is
+	// logged in to this database as one of the connection's roles.
+	MayStop bool `json:"may_stop"`
 }
 
 // Blocked is a backend waiting on a lock others hold.
 type Blocked struct {
-	PID       int64   `json:"pid"`
-	User      string  `json:"user"`
-	BlockedBy []int64 `json:"blocked_by"`
-	Seconds   float64 `json:"seconds"`
+	PID         int64   `json:"pid"`
+	User        string  `json:"user"`
+	Application string  `json:"application"`
+	BlockedBy   []int64 `json:"blocked_by"`
+	Seconds     float64 `json:"seconds"`
+	// Query is the statement that waits, shown as a session's is.
+	Query   string `json:"query"`
+	MayStop bool   `json:"may_stop"`
+	// Holders are the sessions of BlockedBy, one that ended since left out.
+	Holders []Session `json:"holders"`
 }
 
 // Replica is one standby streaming from the server.
@@ -162,6 +178,8 @@ type StatementsSection struct {
 	// or installed and not loaded by shared_preload_libraries.
 	Note string      `json:"note,omitempty"`
 	Top  []Statement `json:"top"`
+	// Since is when the counting started, "" when the server does not say.
+	Since string `json:"since,omitempty"`
 	// HiddenOtherRoles counts the statements of other roles whose text this
 	// connection's role cannot read; they are left out of Top (#2528).
 	HiddenOtherRoles int64 `json:"hidden_other_roles"`
@@ -207,6 +225,7 @@ const (
 	SectionBlocking    = "blocking"
 	SectionReplication = "replication"
 	SectionStatements  = "statements"
+	SectionDrift       = "drift"
 )
 
 // statStatements is the extension the statements section reads.
@@ -226,6 +245,9 @@ func Read(ctx context.Context, q Querier, connection string, o Options) *Report 
 	}
 	rd := reader{ctx: ctx, q: q, connection: connection, r: r}
 	rd.section(SectionServer, serverSQL, rd.server)
+	if len(r.Errors) > 0 {
+		return r // a database that does not answer is asked once, not once a section
+	}
 	rd.section(SectionExtensions, extensionsSQL, rd.extension)
 	rd.section(SectionConnections, connectionsSQL, rd.connectionState)
 	rd.section(SectionTables, tablesSQL, rd.table)
@@ -234,6 +256,7 @@ func Read(ctx context.Context, q Querier, connection string, o Options) *Report 
 	rd.section(SectionIndexes, invalidIndexesSQL, rd.invalidIndex)
 	rd.section(SectionSessions, sessionsSQL(o.LongRunning), rd.session)
 	rd.section(SectionBlocking, blockingSQL, rd.blocked)
+	rd.holders()
 	if !r.Server.InRecovery {
 		rd.section(SectionReplication, replicationSQL, rd.replica)
 	}
@@ -267,7 +290,7 @@ func (rd *reader) server(x row) {
 	rd.r.Server = Server{
 		Version: x.str("version"), VersionNo: x.num("version_num"), Database: x.str("database"),
 		SizeBytes: x.num("size_bytes"), TransactionIDAge: x.num("xid_age"),
-		CacheHitRatio: x.float("cache_hit_ratio"), InRecovery: x.flag("in_recovery"), StatsReset: x.str("stats_reset"),
+		CacheHitRatio: x.float("cache_hit_ratio"), InRecovery: x.flag("in_recovery"), Tables: x.num("tables"), StatsReset: x.str("stats_reset"),
 	}
 	rd.r.Connections.Max = x.num("max_connections")
 }
@@ -312,17 +335,67 @@ func (rd *reader) duplicateIndex(x row) {
 	})
 }
 
-func (rd *reader) session(x row) {
-	rd.r.Sessions = append(rd.r.Sessions, Session{
+func (rd *reader) session(x row) { rd.r.Sessions = append(rd.r.Sessions, sessionOf(x)) }
+
+func sessionOf(x row) Session {
+	return Session{
 		PID: x.num("pid"), User: x.str("usename"), Application: x.str("application"), State: x.str("state"),
 		Seconds: x.float("seconds"), StateSeconds: x.float("state_seconds"), Wait: x.str("wait"), Query: x.str("query"),
-	})
+	}
 }
 
 func (rd *reader) blocked(x row) {
 	rd.r.Blocking = append(rd.r.Blocking, Blocked{
-		PID: x.num("pid"), User: x.str("usename"), BlockedBy: x.nums("blocked_by"), Seconds: x.float("seconds"),
+		PID: x.num("pid"), User: x.str("usename"), Application: x.str("application"), BlockedBy: x.nums("blocked_by"),
+		Seconds: x.float("seconds"), Query: x.str("query"), Holders: []Session{},
 	})
+}
+
+// holders names the sessions others wait for (#3467), asked only when some
+// session waits. One in another database, which holds a lock on something the
+// whole server shares, is named without its database: the platform stops
+// none there.
+func (rd *reader) holders() {
+	pids := []any{}
+	for _, b := range rd.r.Blocking {
+		for _, pid := range b.BlockedBy {
+			if !slices.Contains(pids, any(pid)) {
+				pids = append(pids, pid)
+			}
+		}
+	}
+	if len(pids) == 0 {
+		return
+	}
+	rows, err := query(rd.ctx, rd.q, rd.connection, holdersSQL, pids)
+	if err != nil {
+		rd.r.Errors = append(rd.r.Errors, SectionError{Section: SectionBlocking, Error: err.Error()})
+		return
+	}
+	for _, x := range rows {
+		h := sessionOf(x)
+		h.MayStop = x.flag("here")
+		for i, b := range rd.r.Blocking {
+			if slices.Contains(b.BlockedBy, h.PID) {
+				rd.r.Blocking[i].Holders = append(rd.r.Blocking[i].Holders, h)
+			}
+		}
+	}
+}
+
+// MarkStoppable says of every session of the report whether the platform may
+// stop it, which it may when the session is logged in as one of roles, the
+// connection's own.
+func (r *Report) MarkStoppable(roles []string) {
+	for i, x := range r.Sessions {
+		r.Sessions[i].MayStop = slices.Contains(roles, x.User)
+	}
+	for i, b := range r.Blocking {
+		r.Blocking[i].MayStop = slices.Contains(roles, b.User)
+		for j, h := range b.Holders {
+			b.Holders[j].MayStop = h.MayStop && slices.Contains(roles, h.User)
+		}
+	}
 }
 
 func (rd *reader) replica(x row) {
@@ -359,6 +432,10 @@ func (rd *reader) statements(o Options) {
 		})
 	}
 	rd.section(SectionStatements, hiddenStatementsSQL, func(x row) { rd.r.Statements.HiddenOtherRoles = x.num("n") })
+	// An older extension has no such view; the ranking stands without it.
+	if since, err := query(rd.ctx, rd.q, rd.connection, statementsSinceSQL); err == nil && len(since) == 1 {
+		rd.r.Statements.Since = since[0].str("since")
+	}
 }
 
 // platformIDs is the query id of every statement the platform runs on the
@@ -374,7 +451,8 @@ func (rd *reader) platformIDs(o Options) []any {
 	}
 	own := []string{
 		serverSQL, extensionsSQL, connectionsSQL, tablesSQL, unusedIndexesSQL, duplicateIndexesSQL,
-		invalidIndexesSQL, sessionsSQL(o.LongRunning), blockingSQL, replicationSQL, statementsSQL, hiddenStatementsSQL,
+		invalidIndexesSQL, sessionsSQL(o.LongRunning), blockingSQL, holdersSQL, replicationSQL,
+		statementsSQL, hiddenStatementsSQL, statementsSinceSQL,
 	}
 	got, err := ids.PlatformQueryIDs(rd.ctx, rd.connection, own)
 	if err != nil {
@@ -405,6 +483,25 @@ type Problem struct {
 	Table     string  `json:"table,omitempty"`
 	Index     string  `json:"index,omitempty"`
 	PID       int64   `json:"pid,omitempty"`
+	// Indexes are the indexes of a finding that is of several.
+	Indexes []string `json:"indexes,omitempty"`
+	// SizeBytes is the size of the index or table the finding is of.
+	SizeBytes int64 `json:"size_bytes,omitempty"`
+	// BlockedBy are the processes a blocked one waits for, the sessions of
+	// which are in the report's Blocking.
+	BlockedBy []int64 `json:"blocked_by,omitempty"`
+}
+
+// DriftState is what the last comparison of the structure with the migrations
+// found (#3467). The report does not compare: that builds the structure in a
+// test database.
+type DriftState struct {
+	CheckedAt time.Time `json:"checked_at"`
+	// Differences is how many things differ, and Schemas in which schemas.
+	Differences int      `json:"differences"`
+	Schemas     []string `json:"schemas"`
+	// Unchecked are the schemas with migrations that could not be compared.
+	Unchecked []string `json:"unchecked"`
 }
 
 // The kinds of problem.
@@ -418,6 +515,7 @@ const (
 	ProblemDuplicateIndex    = "duplicate_index"
 	ProblemBlocking          = "blocking"
 	ProblemLongRunning       = "long_running"
+	ProblemDrift             = "drift"
 )
 
 // The statuses a report is judged to, and the advice level.

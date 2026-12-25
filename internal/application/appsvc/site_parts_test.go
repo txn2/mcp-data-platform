@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ const sitePart = "marketing/prod"
 // fakeSites answers the site calls an application makes and records each pin
 // it is asked to apply.
 type fakeSites struct {
+	mu       sync.Mutex
 	owner    string
 	ownerErr error
 	// latest is what StepRelease answers for an environment step does not
@@ -50,6 +52,8 @@ func (f *fakeSites) EnvironmentOwner(_ context.Context, site, environment string
 }
 
 func (f *fakeSites) StepRelease(_ context.Context, _, environment string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.askedStep = append(f.askedStep, environment)
 	if n, ok := f.step[environment]; ok {
 		return n, f.latestErr
@@ -144,6 +148,13 @@ func TestAddPart_ASite(t *testing.T) {
 		require.ErrorAs(t, err, &r)
 		assert.Contains(t, r.Msg, "the site has no such environment")
 		assert.Contains(t, r.Msg, sitePart)
+	})
+	t.Run("only its owner is told that a site has no such environment", func(t *testing.T) {
+		svc, _, sites := siteFixture(t)
+		sites.owner, sites.ownerErr = joe.Email, errors.New("the site has no such environment")
+		_, err := svc.AddPart(ctx, jane, "shop", application.KindSite, sitePart)
+		require.ErrorIs(t, err, application.ErrNotAllowed)
+		assert.NotContains(t, err.Error(), "no such environment")
 	})
 	t.Run("a part belongs to one application", func(t *testing.T) {
 		svc, _, _ := siteFixture(t)
@@ -314,11 +325,11 @@ func TestApplySitePins_OnlySiteParts(t *testing.T) {
 	}
 
 	svc, _, sites := siteFixture(t)
-	require.NoError(t, svc.applySitePins(ctx, admin, pins))
+	require.NoError(t, svc.applySitePins(ctx, admin, pins, siteBack))
 	assert.Equal(t, []pinCall{{admin.Email, "marketing", "prod", 2}, {admin.Email, "blog", "dev", 5}}, sites.pins)
 
 	svc.Sites = nil
-	require.NoError(t, svc.applySitePins(ctx, admin, pins), "a deployment with no sites has nothing to point")
+	require.NoError(t, svc.applySitePins(ctx, admin, pins, siteBack), "a deployment with no sites has nothing to point")
 }
 
 func TestReadable_ASite(t *testing.T) {

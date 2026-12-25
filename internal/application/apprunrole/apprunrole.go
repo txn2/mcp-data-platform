@@ -10,8 +10,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appmove"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
@@ -52,21 +54,60 @@ func Over(db *sql.DB, sealer *fieldcrypt.RestFieldEncryptor) Lookups {
 	return New(appstore.New(db), sealer)
 }
 
+// Moves holds the application a schema belongs to while its migrations are
+// applied or taken back by whichever way, one with the application's own
+// releases, promotions and rollbacks (#3584).
+func Moves(db *sql.DB) postgreskit.Moves {
+	h := hooks{store: appstore.New(db)}
+	return postgreskit.Moves{
+		Hold: appmove.Over(db).Governing(func(ctx context.Context, connection, schema string) (string, error) {
+			a, err := h.holding(ctx, connection, schema)
+			return a.ID, err
+		}),
+		Still:   appmove.StillHeld,
+		Schemas: h.schemas,
+	}
+}
+
 type hooks struct {
 	store  application.Store
 	sealer appsvc.Sealer
 }
 
-// holder is the name of the application holding schema on connection.
-func (h hooks) holder(ctx context.Context, connection, schema string) (string, error) {
+// holding is the application holding schema on connection, an empty one for
+// none.
+func (h hooks) holding(ctx context.Context, connection, schema string) (*application.Application, error) {
 	a, err := h.store.Holding(ctx, connection, schema)
 	if errors.Is(err, application.ErrNotFound) {
-		return "", nil
+		return &application.Application{}, nil
 	}
 	if err != nil {
-		return "", err
+		return &application.Application{}, err
 	}
-	return a.Name, nil
+	return a, nil
+}
+
+// holder is the name of the application holding schema on connection.
+func (h hooks) holder(ctx context.Context, connection, schema string) (string, error) {
+	a, err := h.holding(ctx, connection, schema)
+	return a.Name, err
+}
+
+// schemas is every schema the application holding schema applies its
+// migrations to, the one they are kept under first; none for a schema no
+// application holds.
+func (h hooks) schemas(ctx context.Context, connection, schema string) ([]string, error) {
+	a, err := h.holding(ctx, connection, schema)
+	if err != nil || a.Schema == "" {
+		return nil, err
+	}
+	out := []string{a.Schema}
+	for i := range a.Environments {
+		if s := application.EnvironmentSchema(a, &a.Environments[i]); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }
 
 // reads reports whether the caller may edit the application holding schema

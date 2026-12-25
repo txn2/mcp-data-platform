@@ -26,12 +26,15 @@ type memStore struct {
 	runRoles map[string]application.RunRole
 	failSet  error
 	vars     map[string][]application.Variable
+	// back is the release each environment was rolled back to last, by
+	// "<application>/<environment>".
+	back map[string]int
 	// failEnvSchema fails SetEnvironmentSchema.
 	failEnvSchema error
 }
 
 func newMem() *memStore {
-	return &memStore{apps: map[string]*application.Application{}, releases: map[string][]application.Release{}, held: map[string]int{}}
+	return &memStore{apps: map[string]*application.Application{}, releases: map[string][]application.Release{}, held: map[string]int{}, back: map[string]int{}}
 }
 
 func (m *memStore) Create(_ context.Context, a *application.Application) error {
@@ -82,7 +85,12 @@ func (m *memStore) Page(ctx context.Context, limit, offset int) ([]application.A
 }
 
 func (m *memStore) Update(_ context.Context, a *application.Application) error {
-	m.apps[a.ID].Description, m.apps[a.ID].OwnerEmail, m.apps[a.ID].ContractVersion = a.Description, a.OwnerEmail, a.ContractVersion
+	m.apps[a.ID].Description, m.apps[a.ID].OwnerEmail = a.Description, a.OwnerEmail
+	return nil
+}
+
+func (m *memStore) SetContract(_ context.Context, id string, version int, _ string) error {
+	m.apps[id].ContractVersion = version
 	return nil
 }
 
@@ -292,6 +300,7 @@ type fakeSources map[string]bool
 func (f fakeSources) Exists(_ context.Context, name string) (bool, error) { return f[name], nil }
 
 type fakeSchema struct {
+	back             appschema.Back // the last rollback asked for
 	applied, pending []int
 	failRelease      error
 	kept             string
@@ -352,7 +361,9 @@ func (f *fakeSchema) ApplyIn(_ context.Context, at appschema.Target, _ string, u
 	return &appschema.Applied{Versions: done, Head: top(f.others[at.Schema])}, nil
 }
 
-func (f *fakeSchema) RollbackIn(_ context.Context, at appschema.Target, _ string, to int) (*appschema.Reverted, error) {
+func (f *fakeSchema) RollbackIn(_ context.Context, at appschema.Target, _ string, back appschema.Back) (*appschema.Reverted, error) {
+	to := back.To
+	f.back = back
 	f.calls = append(f.calls, fmt.Sprintf("rollback %s %d", at.Schema, to))
 	if f.kept != "" {
 		return &appschema.Reverted{Versions: []int{}, Head: 9, Kept: f.kept}, nil
@@ -531,7 +542,7 @@ func TestCreateRefusesAConnectionThatIsNoApplicationDatabase(t *testing.T) {
 }
 
 func TestAddPart_OwnershipAndExclusivity(t *testing.T) {
-	svc, _, _, _, _ := fixture()
+	svc, store, _, _, _ := fixture()
 	ctx := context.Background()
 	_, err := svc.Create(ctx, jane, application.Application{Name: "shop"})
 	require.NoError(t, err)
@@ -547,16 +558,18 @@ func TestAddPart_OwnershipAndExclusivity(t *testing.T) {
 	require.ErrorIs(t, err, application.ErrNotAllowed, "webhook sources are an administrator's")
 	_, err = svc.AddPart(ctx, admin, "shop", application.KindSource, "missing")
 	require.ErrorAs(t, err, &refusedErr)
-	_, err = svc.AddPart(ctx, jane, "shop", application.KindAsset, "nope")
-	require.ErrorAs(t, err, &refusedErr)
+	for _, actor := range []application.Actor{jane, admin} {
+		_, err = svc.AddPart(ctx, actor, "shop", application.KindAsset, "as1")
+		require.ErrorAs(t, err, &refusedErr, "an asset can no longer be added, by anyone (#3367)")
+		assert.Contains(t, err.Error(), "pages belong in a site")
+	}
 	_, err = svc.AddPart(ctx, joe, "shop", application.KindAsset, "as1")
 	require.ErrorIs(t, err, application.ErrNotAllowed, "joe does not edit jane's application")
 
 	a, err := svc.AddPart(ctx, jane, "shop", application.KindScript, scriptA)
 	require.NoError(t, err)
 	assert.Len(t, a.Parts, 1)
-	_, err = svc.AddPart(ctx, jane, "shop", application.KindAsset, "as1")
-	require.NoError(t, err)
+	holdAsset(t, store)
 	_, err = svc.AddPart(ctx, admin, "shop", application.KindSource, "orders-hook")
 	require.NoError(t, err)
 
@@ -582,9 +595,17 @@ func released(t *testing.T) (*Service, *memStore, *fakeScripts, *fakeAssets, *fa
 	require.NoError(t, err)
 	_, err = svc.AddPart(ctx, jane, "shop", application.KindScript, scriptA)
 	require.NoError(t, err)
-	_, err = svc.AddPart(ctx, jane, "shop", application.KindAsset, "as1")
-	require.NoError(t, err)
+	holdAsset(t, store)
 	return svc, store, scripts, assets, schema
+}
+
+// holdAsset makes the asset as1 a part of the application shop as a version before
+// #3367 did, which keeps working.
+func holdAsset(t *testing.T, store *memStore) {
+	t.Helper()
+	a, err := store.GetByName(context.Background(), "shop")
+	require.NoError(t, err)
+	require.NoError(t, store.AddPart(context.Background(), a.ID, application.Part{Kind: application.KindAsset, ID: "as1"}))
 }
 
 func TestRelease(t *testing.T) {

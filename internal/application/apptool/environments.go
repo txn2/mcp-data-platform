@@ -7,7 +7,7 @@ import (
 )
 
 func (t *Tool) promote(ctx context.Context, actor application.Actor, in Input) (any, error) {
-	return t.Service.Promote(ctx, actor, in.Application, in.Environment)
+	return t.Service.Promote(ctx, actor, in.Application, in.Environment, in.Release)
 }
 
 func (t *Tool) addEnvironment(ctx context.Context, actor application.Actor, in Input) (any, error) {

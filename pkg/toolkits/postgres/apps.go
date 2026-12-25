@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -59,6 +60,68 @@ func (t *Toolkit) SetApplications(
 		return
 	}
 	t.apps.Store(&applications{holder: holder, runRole: runRole})
+}
+
+// Moves is how the application a schema belongs to is held while its
+// migrations change (#3584).
+type Moves struct {
+	// Hold takes the application, or refuses while a release or another
+	// apply has it; Still is asked before each migration whether it is held.
+	Hold  func(ctx context.Context, connection, schema string) (held context.Context, release func(), err error)
+	Still func(ctx context.Context) error
+	// Schemas is the schemas the migrations kept for schema apply to, the one
+	// they are kept under first: the application's and its environments'.
+	Schemas func(ctx context.Context, connection, schema string) ([]string, error)
+}
+
+// move is an application held; still fails once it no longer is.
+type move struct {
+	still   func() error
+	release func()
+}
+
+// SetMoves installs m. Without it an apply holds only the schema's own lock.
+func (t *Toolkit) SetMoves(m Moves) { t.moves.Store(&m) }
+
+func (t *Toolkit) holdMove(ctx context.Context, connection, schema string) (move, error) {
+	m := t.moves.Load()
+	if m == nil {
+		return move{still: func() error { return nil }, release: func() {}}, nil
+	}
+	held, release, err := m.Hold(ctx, connection, schema)
+	if err != nil {
+		return move{}, err
+	}
+	return move{still: func() error { return m.Still(held) }, release: release}, nil
+}
+
+// pendingEverywhere refuses adding version to schema when it is applied, or
+// below what is, in any schema the migrations apply to: an environment's
+// schema applies a migration before the application's does.
+func (t *Toolkit) pendingEverywhere(ctx context.Context, c *conn, schema string, version int) error {
+	schemas := []string{schema}
+	if m := t.moves.Load(); m != nil {
+		all, err := m.Schemas(ctx, c.cfg.ConnectionName, schema)
+		if err != nil {
+			return fmt.Errorf("appdb: reading the schemas the migrations apply to: %w", err)
+		}
+		if len(all) > 0 && all[0] != schema {
+			return &RefusedError{Code: CodeInvalidStatement, msg: fmt.Sprintf(
+				"%s: schema %q is an environment's, and its migrations are kept under %q; add the migration there", errPrefix, schema, all[0])}
+		}
+		schemas = append(schemas, all...)
+	}
+	slices.Sort(schemas)
+	for _, s := range slices.Compact(schemas) {
+		applied, err := c.readLedger(ctx, c.reader(), s)
+		if err != nil {
+			return c.failure(ctx, err)
+		}
+		if err := addable(version, applied); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applications is the installed lookups, nil for none.

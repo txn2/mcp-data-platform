@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/callerof"
 	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/internal/pgoutbox"
 
@@ -19,7 +19,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -356,17 +355,13 @@ func (t *Toolkit) schemaAdd(ctx context.Context, c *conn, in schemaInput) (any, 
 	if err != nil {
 		return nil, fmt.Errorf(errReadMigrations, err)
 	}
-	applied, err := c.readLedger(ctx, c.reader(), in.Schema)
-	if err != nil {
-		return nil, c.failure(ctx, err)
-	}
-	if err := addable(in.Version, applied); err != nil {
+	if err := t.pendingEverywhere(ctx, c, in.Schema, in.Version); err != nil {
 		return nil, err
 	}
 	m := Migration{
 		Connection: in.Connection, Schema: in.Schema, Version: in.Version, Name: strings.TrimSpace(in.Name),
 		Up: in.Up, Down: in.Down, Transactional: transactional,
-		Checksum: ChecksumOf(in.Up, in.Down, transactional), Author: actorOf(ctx),
+		Checksum: ChecksumOf(in.Up, in.Down, transactional), Author: callerof.Name(ctx),
 	}
 	if holds(migrations, m) {
 		return map[string]any{"migration": refsOf([]Migration{m})[0], "status": StatePending, "unchanged": true}, nil
@@ -375,9 +370,9 @@ func (t *Toolkit) schemaAdd(ctx context.Context, c *conn, in schemaInput) (any, 
 	if err != nil {
 		return nil, err
 	}
-	replaced, err := t.migrations.Put(ctx, m)
+	replaced, err := t.putPending(ctx, c, m)
 	if err != nil {
-		return nil, fmt.Errorf("appdb: saving the migration: %w", err)
+		return nil, err
 	}
 	event := EventAdded
 	if replaced {
@@ -385,6 +380,23 @@ func (t *Toolkit) schemaAdd(ctx context.Context, c *conn, in schemaInput) (any, 
 	}
 	t.recordAdded(ctx, m, event, reviewDetail(in, m.Author, findings))
 	return map[string]any{"migration": refsOf([]Migration{m})[0], "status": StatePending, "replaced": replaced, "findings": findings}, nil
+}
+
+// putPending saves m while no release or apply runs, when it is still pending
+// (#3584): the review before it can take a while.
+func (t *Toolkit) putPending(ctx context.Context, c *conn, m Migration) (replaced bool, err error) {
+	mv, err := t.holdMove(ctx, m.Connection, m.Schema)
+	if err != nil {
+		return false, err
+	}
+	defer mv.release()
+	if err := t.pendingEverywhere(ctx, c, m.Schema, m.Version); err != nil {
+		return false, err
+	}
+	if replaced, err = t.migrations.Put(ctx, m); err != nil {
+		return false, fmt.Errorf("appdb: saving the migration: %w", err)
+	}
+	return replaced, nil
 }
 
 // checkAdd refuses an add missing what a migration needs, or whose SQL would
@@ -550,7 +562,7 @@ func (t *Toolkit) schemaChange(ctx context.Context, c *conn, in schemaInput) (an
 	if err != nil {
 		return nil, fmt.Errorf(errReadMigrations, err)
 	}
-	o := ApplyOptions{Connection: in.Connection, Schema: in.Schema, Actor: actorOf(ctx), Timeout: timeout}
+	o := ApplyOptions{Connection: in.Connection, Schema: in.Schema, Actor: callerof.Name(ctx), Timeout: timeout}
 	event := EventApplied
 	if in.Command == schemaDown {
 		event = EventReverted
@@ -565,6 +577,13 @@ func (t *Toolkit) schemaChange(ctx context.Context, c *conn, in schemaInput) (an
 		if in.ToVersion != nil {
 			to = *in.ToVersion
 		}
+		// What is applied now is what the caller asked to take back; a down
+		// that waited for another one does not take back the next (#3584).
+		var applied []Applied
+		if applied, err = c.readLedger(ctx, c.reader(), in.Schema); err != nil {
+			return nil, c.failure(ctx, err)
+		}
+		o.Only = revertTargets(applied, to)
 		done, err = t.Revert(ctx, o, migrations, to)
 	}
 	if err != nil {
@@ -593,10 +612,7 @@ func versionsOf(ms []Migration) []int {
 // mayApply refuses apply and down to a caller outside the administrators and
 // the personas the connection's schema_apply_personas names.
 func mayApply(ctx context.Context, c *conn) error {
-	if caller, ok := mcpcontext.GetCaller(ctx); ok && caller.IsAdmin {
-		return nil
-	}
-	if personaname.HoldsAny(mcpcontext.GetPersona(ctx), c.cfg.SchemaApplyPersonas) {
+	if callerof.AdminOr(ctx, c.cfg.SchemaApplyPersonas) {
 		return nil
 	}
 	return &RefusedError{Code: CodeApplyNotAllowed, msg: fmt.Sprintf(
@@ -606,18 +622,6 @@ func mayApply(ctx context.Context, c *conn) error {
 
 // CodeApplyNotAllowed refuses an apply to a caller without the grant.
 const CodeApplyNotAllowed = "apply_not_allowed"
-
-// actorOf is who is making the call, as the ledger and the history name them.
-func actorOf(ctx context.Context) string {
-	caller, ok := mcpcontext.GetCaller(ctx)
-	if !ok {
-		return ""
-	}
-	if caller.Email != "" {
-		return caller.Email
-	}
-	return caller.UserID
-}
 
 // record appends one event to a migration's history. A failure to record is
 // not the command's failure: the change happened, and the ledger in the
@@ -642,7 +646,7 @@ func (t *Toolkit) recordAdded(ctx context.Context, m Migration, event, detail st
 func eventOf(ctx context.Context, m Migration, event string) MigrationEvent {
 	return MigrationEvent{
 		Connection: m.Connection, Schema: m.Schema, Version: m.Version, Event: event,
-		Actor: actorOf(ctx), Checksum: m.Checksum,
+		Actor: callerof.Name(ctx), Checksum: m.Checksum,
 	}
 }
 

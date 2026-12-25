@@ -4,8 +4,10 @@ import (
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appanswer"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 )
 
@@ -153,19 +155,28 @@ func (h *handler) removeEnvironment(w http.ResponseWriter, r *http.Request) {
 	h.answer(w, a, err)
 }
 
+// promoteRequest is the body of a promotion; it may be left out.
+type promoteRequest struct {
+	// Release is the one {env} ran when it was looked at. When it runs another
+	// one now, nothing is promoted. Without it, what {env} runs is promoted.
+	Release int `json:"release,omitempty" example:"8"`
+}
+
 // promote copies an environment's release to the next.
 //
 // @Summary      Promote an application environment
-// @Description  The environment after {env} runs the release {env} runs. It applies no migration: an application's migrations move with its first environment. For administrators.
-// @Param        app  path  string  true  "Application name or id"
-// @Param        env  path  string  true  "The environment promoted from"
+// @Description  The environment after {env} runs the release {env} runs. The migrations of that release that the next environment's schema does not have are applied to it first, and applied lists them; when one fails, nothing is promoted and the environment keeps the release it ran. The sites that call the next environment move with it. GET .../environments/{env}/preview?action=promote answers all of it before. With release, the one that was looked at, nothing is promoted when {env} runs another one now: 409 with both. While another move of the application runs: 409, and nothing is changed. For administrators.
+// @Param        app   path  string          true   "Application name or id"
+// @Param        env   path  string          true   "The environment promoted from"
+// @Param        body  body  promoteRequest  false  "The release that was looked at"
 // @Success      200  {object}  appsvc.Promoted
 // @Tags         Applications
+// @Accept       json
 // @Produce      json
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Newer
 // @Failure      422  {object}  migrationProblem
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -175,15 +186,19 @@ func (h *handler) promote(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := h.cfg.Service.Promote(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv))
-	h.record(r, actor, apptool.CmdPromote, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv)}, err)
+	req, ok := decode[promoteRequest](w, r)
+	if !ok {
+		return
+	}
+	p, err := h.cfg.Service.Promote(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req.Release)
+	h.record(r, actor, apptool.CmdPromote, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "release": req.Release}, err)
 	h.answer(w, p, err)
 }
 
 // rollbackEnvironment moves one environment back.
 //
 // @Summary      Roll back an application environment
-// @Description  {env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. For administrators.
+// @Description  {env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. The migrations the releases since applied are taken back when each has a down migration; one applied beside the releases never is: 422 names it, and so it does a migration the earlier release needs and the schema does not have. Right after a rollback of {env}, a second one names to_release, which is answered with the rollback that was made, or running; with neither it is refused (422), since it may be the same request sent again. With running and reverts, what the preview showed, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators.
 // @Param        app   path  string           true  "Application name or id"
 // @Param        env   path  string           true  "Environment"
 // @Param        body  body  rollbackRequest  true  "The release"
@@ -205,7 +220,7 @@ func (h *handler) rollbackEnvironment(w http.ResponseWriter, r *http.Request) {
 	if !ok || !ok2 {
 		return
 	}
-	rel, err := h.cfg.Service.RollbackIn(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req.ToRelease)
+	rel, err := h.cfg.Service.RollbackShown(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), req.back())
 	h.record(r, actor, apptool.CmdRollback, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "to_release": req.ToRelease}, err)
 	h.answer(w, rel, err)
 }
@@ -337,6 +352,7 @@ func (h *handler) preparePlan(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Newer
 // @Failure      422  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -364,8 +380,12 @@ type prepareRefusal struct {
 	Plan   *appprepare.Plan `json:"plan"`
 }
 
-// answerRefused writes a refused save with its plan.
+// answerRefused writes a refused save with its plan, and for a file that was
+// changed meanwhile who did it.
 func (*handler) answerRefused(w http.ResponseWriter, plan *appprepare.Plan, err error) {
-	code := status(err)
+	if basedon.Write(w, err) {
+		return
+	}
+	code := appanswer.Status(err)
 	httpjson.WriteJSON(w, code, prepareRefusal{Status: code, Detail: err.Error(), Plan: plan})
 }

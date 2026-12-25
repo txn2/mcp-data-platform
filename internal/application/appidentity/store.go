@@ -62,6 +62,8 @@ type Store interface {
 	session(ctx context.Context, idHash string) (*Session, error)
 	touch(ctx context.Context, idHash string, now time.Time) error
 	Sessions(ctx context.Context, appID, env string, now time.Time) ([]Session, error)
+	// SessionCounts is how many live sessions each environment has.
+	SessionCounts(ctx context.Context, appID string, now time.Time) (map[string]int, error)
 	EndSession(ctx context.Context, appID, env, id string, now time.Time) (bool, error)
 	EndSessions(ctx context.Context, appID, env string, now time.Time) (int, error)
 	endByHash(ctx context.Context, idHash string, now time.Time) error
@@ -91,6 +93,7 @@ func scanProvider(s scanner) (*Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.Version = VersionOf(&p)
 	return &p, nil
 }
 
@@ -132,7 +135,45 @@ func (s *PostgresStore) Providers(ctx context.Context, appID string) ([]Provider
 // PutProvider stores an environment's provider, replacing the one it had,
 // and sets p's UpdatedAt to the time stored.
 func (s *PostgresStore) PutProvider(ctx context.Context, p *Provider) error {
-	err := s.db.QueryRowContext(ctx, `INSERT INTO application_identity_providers (`+providerColumns+`)
+	err := s.changing(ctx, p.ApplicationID, p.Environment, func(tx *sql.Tx) error { return putProvider(ctx, tx, p) })
+	if err != nil {
+		return err
+	}
+	p.Version = VersionOf(p)
+	return nil
+}
+
+// changing runs write holding the environment, so of two people who change its
+// provider at once the second is told, and refuses one that began from another
+// provider than the one there now.
+func (s *PostgresStore) changing(ctx context.Context, appID, env string, write func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("changing the identity provider: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM application_environments WHERE application_id = $1 AND name = $2 FOR NO KEY UPDATE`, appID, env); err != nil {
+		return fmt.Errorf("changing the identity provider: %w", err)
+	}
+	cur, err := scanProvider(tx.QueryRowContext(ctx, `SELECT `+providerColumns+` FROM application_identity_providers
+		WHERE application_id = $1 AND environment = $2`, appID, env))
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("reading the identity provider: %w", err)
+	}
+	if err := checkBase(ctx, cur); err != nil {
+		return err
+	}
+	if err := write(tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("changing the identity provider: %w", err)
+	}
+	return nil
+}
+
+func putProvider(ctx context.Context, tx *sql.Tx, p *Provider) error {
+	err := tx.QueryRowContext(ctx, `INSERT INTO application_identity_providers (`+providerColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW())
 		ON CONFLICT (application_id, environment) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id,
 			client_secret_ref = EXCLUDED.client_secret_ref, scopes = EXCLUDED.scopes, claim_subject = EXCLUDED.claim_subject,
@@ -151,8 +192,13 @@ func (s *PostgresStore) PutProvider(ctx context.Context, p *Provider) error {
 
 // DeleteProvider removes an environment's provider and ends its sessions.
 func (s *PostgresStore) DeleteProvider(ctx context.Context, appID, env string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM application_identity_providers WHERE application_id = $1 AND environment = $2`, appID, env); err != nil {
-		return fmt.Errorf("removing the identity provider: %w", err)
+	if err := s.changing(ctx, appID, env, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM application_identity_providers WHERE application_id = $1 AND environment = $2`, appID, env); err != nil {
+			return fmt.Errorf("removing the identity provider: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	if _, err := s.EndSessions(ctx, appID, env, time.Now()); err != nil {
 		return err
@@ -248,6 +294,31 @@ func (s *PostgresStore) touch(ctx context.Context, idHash string, now time.Time)
 		return fmt.Errorf("recording the session's request: %w", err)
 	}
 	return nil
+}
+
+// SessionCounts implements Store.
+func (s *PostgresStore) SessionCounts(ctx context.Context, appID string, now time.Time) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT environment, COUNT(*) FROM application_sessions
+		WHERE application_id = $1 AND ended_at IS NULL AND expires_at > $2
+		  AND last_seen_at + make_interval(secs => idle_seconds) > $2
+		GROUP BY environment`, appID, now)
+	if err != nil {
+		return nil, fmt.Errorf("counting sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int{}
+	for rows.Next() {
+		var env string
+		var n int
+		if err := rows.Scan(&env, &n); err != nil {
+			return nil, fmt.Errorf("counting sessions: %w", err)
+		}
+		out[env] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("counting sessions: %w", err)
+	}
+	return out, nil
 }
 
 // Sessions lists an environment's live sessions, newest first.

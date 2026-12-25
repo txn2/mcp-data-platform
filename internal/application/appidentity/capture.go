@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
 
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
@@ -119,13 +117,13 @@ func (s *Service) ServeCapture(w http.ResponseWriter, r *http.Request, t Target,
 		return
 	}
 	account := digest(user.ID + "\n" + t.ApplicationID + "\n" + t.Environment + "\n" + person.Issuer + "\n" + person.Subject)
-	v := captureView{Host: t.Host, Application: t.Application, Person: nameOf(person), Issuer: hostOf(person.Issuer), User: user.Email, Account: account}
+	v := captureView{Target: t, Person: nameOf(person), Issuer: service(person.Issuer), User: user.Email, Account: account}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		if a, err := s.Store.captureAccount(r.Context(), user.ID, t.ApplicationID, t.Environment); err == nil {
 			v.Confirmed = a.Issuer == person.Issuer && a.Subject == person.Subject
 		}
-		capturePage(w, http.StatusOK, v)
+		s.capturePage(w, http.StatusOK, v)
 	case http.MethodPost:
 		s.confirmCapture(w, r, v, user.Forget, &CaptureAccount{
 			UserID: user.ID, ApplicationID: t.ApplicationID, Environment: t.Environment,
@@ -141,25 +139,28 @@ func (s *Service) ServeCapture(w http.ResponseWriter, r *http.Request, t Target,
 // confirms it, and ends the platform sign-in on this address with forget.
 func (s *Service) confirmCapture(w http.ResponseWriter, r *http.Request, v captureView, forget func(), account *CaptureAccount) {
 	if !SameOrigin(r) {
-		http.Error(w, "an account is confirmed from its own page", http.StatusForbidden)
+		s.answer(w, r, v.Target, text{http.StatusForbidden, "an account is confirmed from its own page", pageframe.Card{
+			Heading: "Nothing was saved", At: v.Target.Host, Lines: lines("An account is chosen on its own page. Open that page and choose it there."),
+			Actions: []pageframe.Action{{Label: "Open the page", Href: PathCapture, Primary: true}},
+		}})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxTokenBytes)
 	if r.PostFormValue(fieldAccount) != v.Account {
 		// Either sign-in changed since the page was shown: show who it is now.
-		capturePage(w, http.StatusConflict, v)
+		v.Changed = true
+		s.capturePage(w, http.StatusConflict, v)
 		return
 	}
 	if err := s.Store.confirmCaptureAccount(r.Context(), account); err != nil {
-		slog.WarnContext(r.Context(), "application sign-in: confirming a capture account failed", "error", logsan.SanitizeForLog(err.Error()))
-		http.Error(w, "the account could not be confirmed; try again in a moment", http.StatusServiceUnavailable)
+		s.notStored(w, r, v.Target, err)
 		return
 	}
 	if forget != nil {
 		forget()
 	}
 	v.Confirmed = true
-	capturePage(w, http.StatusOK, v)
+	s.capturePage(w, http.StatusOK, v)
 }
 
 // navigated reports whether a browser window asked, never a script's fetch
@@ -185,35 +186,6 @@ func hostOf(issuer string) string {
 		return u.Host
 	}
 	return issuer
-}
-
-// captureView is what the confirm page shows.
-type captureView struct {
-	Host, Application, Person, Issuer, User, Account string
-	Confirmed                                        bool
-}
-
-var captureFrame = pageframe.New(`{{if .Confirmed}}<h1>Your account is confirmed</h1>
-<p>Page captures you ask for here are drawn as this account while it is signed in. You can close this page.</p>
-{{else}}<h1>Use this account for page captures?</h1>
-<p>Page captures you ask for here, or an agent asks for as you, will show what this account sees.</p>{{end}}
-<dl class="facts"><div><dt>Account in {{.Application}}</dt><dd>{{.Person}} ({{.Issuer}})</dd></div><div><dt>Platform account</dt><dd>{{.User}}</dd></div></dl>
-{{if .Confirmed}}<p class="quiet">Stop using it in the portal, where you capture a page of the site.</p>
-{{else}}<div class="actions"><form method="post" action="` + PathCapture + `"><input type="hidden" name="` + fieldAccount + `" value="{{.Account}}"><button type="submit" class="btn primary">Confirm</button></form></div>{{end}}
-`)
-
-// capturePolicy lets the page draw itself and post its own form.
-const capturePolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-
-func capturePage(w http.ResponseWriter, status int, v captureView) {
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", capturePolicy)
-	h.Set("X-Content-Type-Options", "nosniff")
-	// A window the site's own page opened cannot read or press this one.
-	h.Set("Cross-Origin-Opener-Policy", "same-origin")
-	w.WriteHeader(status)
-	_ = captureFrame.Execute(w, pageframe.Page{Title: "Page captures of " + v.Application, Brand: pageframe.Brand{Name: v.Host}, Body: v})
 }
 
 // person is who the session names.

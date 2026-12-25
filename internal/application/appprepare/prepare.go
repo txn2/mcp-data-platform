@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbehavior"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
@@ -59,6 +63,9 @@ type Preparer struct {
 	// statements rewritten once its new version is saved, so the next save
 	// still replays them (#2709). Nil rewrites none.
 	Recordings scriptrec.Store
+	// StillHeld is application.MoveLock's: it is asked before each migration
+	// is replaced (#3584). Nil on a deployment that holds no application.
+	StillHeld func(ctx context.Context) error
 }
 
 // The kinds of file a plan lists.
@@ -88,8 +95,11 @@ type File struct {
 	// Version is the version changed: a script's current version, a
 	// migration's own.
 	Version int `json:"version" example:"4"`
-	// Names is how many names of the schema or its roles it holds.
-	Names  int    `json:"names" example:"3"`
+	// Names is how many names of the schema or its roles it holds, 0 for a
+	// script that only loads a library's new version.
+	Names int `json:"names" example:"3"`
+	// Before and After are the text. A migration's holds its way back too,
+	// under a line that starts with "-- Down".
 	Before string `json:"before"`
 	After  string `json:"after"`
 	// Replayed is the recorded runs the save gate replayed against the new
@@ -101,6 +111,14 @@ type File struct {
 	Refusal string `json:"refusal,omitempty"`
 	// Saved is the version saved, 0 until it is.
 	Saved int `json:"saved,omitempty"`
+
+	// up and down are what a migration is saved as.
+	up, down string
+	// tested is a script's new text with the libraries there are now: a
+	// version that the save makes first cannot be loaded before. loads is what
+	// the script loads now.
+	tested string
+	loads  []scriptlib.Ref
 }
 
 // Plan is what prepare does to one application.
@@ -117,6 +135,10 @@ type Plan struct {
 	// Ready is true when nothing names the schema or its roles, so an
 	// environment can be added.
 	Ready bool `json:"ready"`
+	// Version goes with the save, in the If-Match header: a file that changed
+	// since the plan was read refuses it, so what is saved is what was reviewed
+	// (#3371).
+	Version string `json:"version" example:"9d1f0c3a7be24651"`
 	// Saved is true when the plan's changes were saved.
 	Saved bool `json:"saved"`
 }
@@ -170,14 +192,24 @@ func (p *Preparer) Plan(ctx context.Context, a *application.Application, caller 
 	}
 	for i := range plan.Files {
 		f := &plan.Files[i]
+		application.Enter(ctx, application.StepTesting, i, len(plan.Files))
 		if f.Kind == KindMigration {
 			continue
 		}
-		sc, err := p.Scripts.GetByID(ctx, f.ID)
+		sc, err := p.script(ctx, f.ID)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s %s: %w", f.Kind, f.Name, err)
+			return nil, err
 		}
-		p.check(ctx, f, sc, caller, schemas(a))
+		text := f.After
+		if f.Kind == KindScript {
+			text = f.tested
+		}
+		p.check(ctx, f, sc, proposal{text: text, caller: caller, names: schemas(a)})
+		if f.Kind == KindLibrary && f.Version != sc.Version {
+			f.Refusal = fmt.Sprintf("the application loads version %d of the library %s, and version %d is the newest; "+
+				"load the newest version first, since a new version made from version %d would leave out what changed after it",
+				f.Version, f.Name, sc.Version, f.Version)
+		}
 	}
 	return plan, nil
 }
@@ -190,12 +222,20 @@ func rewrite(names []string) func(string) string {
 	}
 }
 
-// check puts f's new text through the save gate against sc, recording what
+// proposal is a new text of a file, who saves it, and the names prepare removes
+// from its SQL.
+type proposal struct {
+	text   string
+	caller scriptsave.Caller
+	names  []string
+}
+
+// check puts the text of n, f's new one, through the save gate against sc, recording what
 // it made of it. The recorded runs it replays see their statements rewritten
 // as the source was.
-func (p *Preparer) check(ctx context.Context, f *File, sc *script.Script, caller scriptsave.Caller, names []string) scriptsave.Result {
+func (p *Preparer) check(ctx context.Context, f *File, sc *script.Script, n proposal) scriptsave.Result {
 	res := p.Gate.Check(ctx, scriptsave.Request{
-		Existing: sc, Name: sc.Name, Source: f.After, Params: sc.Params, Caller: caller, RecordingText: rewrite(names),
+		Existing: sc, Name: sc.Name, Source: n.text, Params: sc.Params, Caller: n.caller, RecordingText: rewrite(n.names),
 		ChangeSummary: "prepared for environments of their own: the schema qualifier removed from its SQL (#2709)",
 	})
 	f.Replayed, f.Differences, f.Refusal = res.Replayed, res.Differences, res.Refusal
@@ -212,105 +252,56 @@ func (p *Preparer) read(ctx context.Context, a *application.Application) (*Plan,
 	}
 	names := schemas(a)
 	libs := map[scriptlib.Ref]bool{}
+	parts := []*loading{}
 	for _, part := range a.Parts {
 		if part.Kind != application.KindScript {
 			continue
 		}
-		sc, err := p.Scripts.GetByID(ctx, part.ID)
-		if err != nil || sc == nil {
-			return nil, fmt.Errorf("reading script %s: %w", part.ID, err)
+		sc, err := p.script(ctx, part.ID)
+		if err != nil {
+			return nil, err
 		}
 		after, n, loads := schemaref.Script(sc.Source, names)
 		plan.addValues(KindScript, sc.Name, schemaref.Values(sc.Source, names))
 		for _, ref := range loads {
 			libs[ref] = true
 		}
-		if n > 0 {
-			plan.Files = append(plan.Files, File{Kind: KindScript, ID: sc.ID, Name: sc.Name, Version: sc.Version, Names: n, Before: sc.Source, After: after})
-			plan.Counts.Scripts++
-		}
+		parts = append(parts, &loading{sc: sc, after: after, names: n, loads: loads})
 	}
-	if err := p.readLibraries(ctx, plan, libs, names); err != nil {
+	found, err := p.readLibraries(ctx, plan, libs, names)
+	if err != nil {
 		return nil, err
 	}
+	plan.addScripts(parts, found)
+	plan.Files = append(plan.Files, found.files...)
 	if err := p.readMigrations(ctx, a, plan); err != nil {
 		return nil, err
 	}
 	plan.Ready = plan.Counts.Total() == 0
+	plan.Version = versionOf(plan.Files)
 	return plan, nil
 }
 
-// readLibraries adds each loaded library version that names a schema.
-func (p *Preparer) readLibraries(ctx context.Context, plan *Plan, libs map[scriptlib.Ref]bool, names []string) error {
-	if p.Libraries == nil {
-		return nil
+// script reads a script or a library, refusing one that is not there.
+func (p *Preparer) script(ctx context.Context, id string) (*script.Script, error) {
+	sc, err := p.Scripts.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("reading script %s: %w", id, err)
 	}
-	refs := make([]scriptlib.Ref, 0, len(libs))
-	for ref := range libs {
-		refs = append(refs, ref)
+	if sc == nil {
+		return nil, &application.RefusedError{Msg: fmt.Sprintf("the script %s was deleted; remove it from the application first", id)}
 	}
-	slices.SortFunc(refs, compareRefs)
-	for _, ref := range refs {
-		source, err := p.Libraries.LibrarySource(ctx, ref.Name, ref.Version)
-		if err != nil {
-			continue // a load the script cannot make fails its own save; prepare names what it can read
-		}
-		after, n, _ := schemaref.Script(source, names)
-		plan.addValues(KindLibrary, ref.Name, schemaref.Values(source, names))
-		if n == 0 {
-			continue
-		}
-		lib, err := p.Libraries.LibraryNamed(ctx, ref.Name)
-		if err != nil {
-			return fmt.Errorf("reading library %s: %w", ref.Name, err)
-		}
-		plan.Files = append(plan.Files, File{Kind: KindLibrary, ID: lib.ID, Name: ref.Name, Version: ref.Version, Names: n, Before: source, After: after})
-		plan.Counts.Libraries++
-	}
-	return nil
+	return sc, nil
 }
 
-func compareRefs(x, y scriptlib.Ref) int {
-	if x.Name != y.Name {
-		if x.Name < y.Name {
-			return -1
-		}
-		return 1
+// versionOf is the version of a plan: which files it changes, from what and to
+// what.
+func versionOf(files []File) string {
+	texts := make([][]any, 0, len(files))
+	for _, f := range files {
+		texts = append(texts, []any{f.Kind, f.ID, f.Version, f.Before, f.After})
 	}
-	return x.Version - y.Version
-}
-
-// readMigrations adds each pending migration that names the schema or a
-// role; an applied one stays as its ledger records it.
-func (p *Preparer) readMigrations(ctx context.Context, a *application.Application, plan *Plan) error {
-	if p.Migrations == nil || p.Schema == nil {
-		return nil
-	}
-	st, err := p.Schema.StateIn(ctx, appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: a.Schema})
-	if err != nil {
-		return fmt.Errorf("reading the schema's migrations: %w", err)
-	}
-	ms, err := p.Migrations.List(ctx, a.Connection, a.Schema)
-	if err != nil {
-		return fmt.Errorf("reading the schema's migrations: %w", err)
-	}
-	for _, m := range ms {
-		if !slices.Contains(st.Pending, m.Version) {
-			continue
-		}
-		up, n := migrationText(m.Up, a.Schema)
-		_, d := migrationText(m.Down, a.Schema)
-		plan.addValues(KindMigration, m.Name, schemaref.ValuesIn(m.Up, []string{a.Schema}))
-		if n+d == 0 {
-			continue
-		}
-		plan.Files = append(plan.Files, File{
-			Kind: KindMigration, ID: fmt.Sprint(m.Version), Name: m.Name, Version: m.Version, Names: n + d,
-			Before: m.Up, After: up, Replayed: []string{}, Differences: []scriptbehavior.Difference{},
-		})
-		plan.Counts.Migrations++
-	}
-	return nil
+	return application.VersionOf(texts)
 }
 
 // Save saves what Plan proposes: each library a new version, each script a
@@ -328,7 +319,13 @@ func (p *Preparer) Save(ctx context.Context, a *application.Application, caller 
 			return plan, ErrNotReady
 		}
 	}
-	sv := &saving{caller: caller, author: author, moved: map[string]int{}, names: schemas(a)}
+	if err := basedon.Check(ctx, plan.Version, "", time.Time{}); err != nil {
+		return nil, fmt.Errorf("saving prepare's changes: %w", err)
+	}
+	// The version was the plan's: each file is compared with the plan as it is saved.
+	ctx = basedon.Without(ctx)
+	application.Enter(ctx, application.StepSaving, 0, 0)
+	sv := &saving{caller: caller, author: author, moved: map[scriptlib.Ref]int{}, names: schemas(a)}
 	if err := p.saveKind(ctx, plan, KindLibrary, sv); err != nil {
 		return plan, err
 	}
@@ -342,12 +339,12 @@ func (p *Preparer) Save(ctx context.Context, a *application.Application, caller 
 	return plan, nil
 }
 
-// saving is one save of a plan: who saves it, the library versions saved so
-// far, and the schemas the application runs in.
+// saving is one save of a plan: who saves it, the version saved so far for
+// each library version that scripts load, and the schemas the application runs in.
 type saving struct {
 	caller scriptsave.Caller
 	author script.Author
-	moved  map[string]int
+	moved  map[scriptlib.Ref]int
 	names  []string
 }
 
@@ -361,10 +358,10 @@ func (p *Preparer) saveKind(ctx context.Context, plan *Plan, kind string, sv *sa
 			continue
 		}
 		if err := p.saveScript(ctx, f, sv); err != nil {
-			return err
+			return changedMeanwhile(err, f, plan)
 		}
 		if kind == KindLibrary {
-			sv.moved[f.Name] = f.Saved
+			sv.moved[scriptlib.Ref{Name: f.Name, Version: f.Version}] = f.Saved
 			continue
 		}
 		if err := p.rewriteRecordings(ctx, f, sv.names); err != nil {
@@ -377,55 +374,61 @@ func (p *Preparer) saveKind(ctx context.Context, plan *Plan, kind string, sv *sa
 // saveScript gives f's script or library a new version holding its prepared
 // text, its library loads moved to the versions just saved.
 func (p *Preparer) saveScript(ctx context.Context, f *File, sv *saving) error {
-	sc, err := p.Scripts.GetByID(ctx, f.ID)
+	sc, err := p.script(ctx, f.ID)
 	if err != nil {
-		return fmt.Errorf("reading %s %s: %w", f.Kind, f.Name, err)
+		return err
 	}
-	if f.Kind == KindScript && len(sv.moved) > 0 {
-		_, _, loads := schemaref.Script(f.After, nil)
-		f.After = schemaref.WithLoads(f.After, sv.moved, loads)
+	if f.Kind == KindScript {
+		f.After = schemaref.WithLoads(f.tested, sv.moved, f.loads)
 	}
-	res := p.check(ctx, f, sc, sv.caller, sv.names)
+	res := p.check(ctx, f, sc, proposal{text: f.After, caller: sv.caller, names: sv.names})
 	if res.Refused() {
 		return fmt.Errorf("prepare saves nothing more: the save gate refuses %s %s: %s: %w", f.Kind, f.Name, res.Refusal, ErrNotReady)
 	}
 	next := *sc
 	res.Apply(&next)
-	if err := p.Scripts.UpdateWithVersion(ctx, &next, sv.author); err != nil {
+	// The check takes minutes. The store compares the version with the plan's
+	// while it holds the row, so a version saved meanwhile stays (#3584).
+	if err := p.Scripts.UpdateWithVersion(basedon.With(ctx, strconv.Itoa(f.Version)), &next, sv.author); err != nil {
 		return fmt.Errorf("saving %s %s: %w", f.Kind, f.Name, err)
 	}
 	f.Saved = next.Version
 	return nil
 }
 
-// saveMigrations replaces each pending migration the plan changes.
-func (p *Preparer) saveMigrations(ctx context.Context, a *application.Application, plan *Plan, author script.Author) error {
-	if p.Migrations == nil {
-		return nil
-	}
-	ms, err := p.Migrations.List(ctx, a.Connection, a.Schema)
-	if err != nil {
-		return fmt.Errorf("reading the schema's migrations: %w", err)
-	}
-	for i := range plan.Files {
-		f := &plan.Files[i]
-		if f.Kind != KindMigration {
-			continue
+// savedSoFar says what of the plan was saved, empty for nothing.
+func (plan *Plan) savedSoFar() string {
+	saved := []string{}
+	for _, f := range plan.Files {
+		if f.Saved > 0 {
+			saved = append(saved, fmt.Sprintf("%s %s version %d", f.Kind, f.Name, f.Saved))
 		}
-		at := slices.IndexFunc(ms, func(m postgreskit.Migration) bool { return m.Version == f.Version })
-		if at < 0 {
-			continue
-		}
-		m := ms[at]
-		m.Up = f.After
-		m.Down, _ = migrationText(m.Down, a.Schema)
-		m.Checksum, m.Author = postgreskit.ChecksumOf(m.Up, m.Down, m.Transactional), author.Email
-		if _, err := p.Migrations.Put(ctx, m); err != nil {
-			return fmt.Errorf("saving migration %d: %w", m.Version, err)
-		}
-		f.Saved = m.Version
 	}
-	return nil
+	if len(saved) == 0 {
+		return ""
+	}
+	return "Saved before that, and it stays: " + strings.Join(saved, ", ") + "."
+}
+
+// changedMeanwhile is err, and for a file that somebody saved since the plan
+// was read, who that was and what of the plan was saved before it.
+func changedMeanwhile(err error, f *File, plan *Plan) error {
+	stale, ok := errors.AsType[*basedon.StaleError](err)
+	if !ok {
+		return err
+	}
+	who, stays := "", "Nothing was saved."
+	if stale.By != "" {
+		who = " by " + stale.By
+	}
+	if saved := plan.savedSoFar(); saved != "" {
+		stays = saved
+	}
+	now, _ := strconv.Atoi(stale.Current)
+	return &basedon.NewerError{
+		Of: f.Name, Asked: f.Version, Current: now, By: stale.By, At: stale.At,
+		Says: fmt.Sprintf("The %s %s was changed%s while prepare worked, so that version stays and prepare stopped. %s Look at the changes again.", f.Kind, f.Name, who, stays),
+	}
 }
 
 // rewriteRecordings stores again, with the statements rewritten as f's source

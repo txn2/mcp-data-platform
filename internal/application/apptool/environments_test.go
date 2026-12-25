@@ -51,6 +51,8 @@ func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application
 	return nil
 }
 
+func (*envs) LastRollback(context.Context, string, string) (int, error) { return 0, nil }
+
 func (e *envs) SetEnvironmentSchema(_ context.Context, id, name string, held application.HeldSchema, _ string) error {
 	env, _, _ := e.app(id).EnvironmentNamed(name)
 	env.Schema = held.Schema
@@ -70,13 +72,14 @@ func (e *envs) SetEnvironmentRules(_ context.Context, id, name string, r applica
 
 func (e *envs) Variables(context.Context, string) ([]application.Variable, error) { return e.vars, nil }
 
-func (e *envs) SetVariable(_ context.Context, _ string, v application.Variable) error {
-	e.vars = append(e.vars, v)
-	return nil
-}
-
-func (e *envs) DeleteVariable(_ context.Context, _, env, name string) error {
-	e.vars = slices.DeleteFunc(e.vars, func(v application.Variable) bool { return v.Name == name && v.Environment == env })
+func (e *envs) SaveVariable(_ context.Context, _ string, c application.VariableChange) error {
+	e.vars = slices.DeleteFunc(e.vars, func(v application.Variable) bool {
+		_, set := c.Set[v.Environment]
+		return v.Name == c.Name && (set || slices.Contains(c.Remove, v.Environment))
+	})
+	for env, value := range c.Set {
+		e.vars = append(e.vars, application.Variable{Environment: env, Name: c.Name, Value: value, UpdatedBy: c.By})
+	}
 	return nil
 }
 
@@ -102,9 +105,18 @@ func TestTool_EnvironmentsAndVariables(t *testing.T) {
 	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev"})
 	require.True(t, isErr)
 	assert.Contains(t, text, "APPROVAL_REQUIRED")
-	text, isErr = call(t, adm, map[string]any{"command": "rollback", "application": "shop", "environment": "stage"})
+	back := map[string]any{"command": "rollback", "application": "shop", "environment": "stage"}
+	text, isErr = call(t, adm, back)
+	require.True(t, isErr)
+	assert.Contains(t, text, "stage has no earlier release to roll back to", "no person is asked about a rollback that cannot be made")
+	stage := &st.apps["shop"].Environments[1]
+	require.Equal(t, "stage", stage.Name)
+	stage.Release, st.releases = 2, []application.Release{{Number: 1}, {Number: 2}}
+	text, isErr = call(t, adm, back)
 	require.True(t, isErr)
 	assert.Contains(t, text, "APPROVAL_REQUIRED")
+	assert.Equal(t, 2, stage.Release)
+	stage.Release, st.releases = 0, st.releases[:1]
 
 	text, isErr = call(t, adm, map[string]any{"command": "set_environment", "application": "shop", "environment": "stage"})
 	require.True(t, isErr)
@@ -113,6 +125,9 @@ func TestTool_EnvironmentsAndVariables(t *testing.T) {
 	require.True(t, isErr)
 	assert.Contains(t, text, "APPROVAL_REQUIRED")
 	st.apps["shop"].Environments[1].WhoMayRelease = releasepolicy.Anyone // a person, in the portal
+	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev", "release": 3})
+	require.True(t, isErr)
+	assert.Contains(t, text, "dev has release 1 now, and you looked at release 3.")
 	text, isErr = call(t, adm, map[string]any{"command": "promote", "application": "shop", "environment": "dev"})
 	require.False(t, isErr, text)
 	assert.Contains(t, text, `"to":"stage"`)

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -78,6 +79,16 @@ func (k *kit) Query(_ context.Context, s postgres.Statement) (*postgres.Result, 
 	if strings.Contains(s.SQL, "pg_cancel_backend") || strings.Contains(s.SQL, "pg_terminate_backend") {
 		return &postgres.Result{Rows: k.signalRows}, nil
 	}
+	switch {
+	case strings.Contains(s.SQL, ")::text AS tables"):
+		return &postgres.Result{Columns: []postgres.Column{{Name: "tables"}}, Rows: [][]any{{`[{"schema":"public","name":"orders","size_bytes":9},{"schema":"public","name":"stores","size_bytes":2}]`}}}, nil
+	case strings.Contains(s.SQL, ")::text AS names"):
+		return &postgres.Result{Rows: [][]any{{`[{"schema":"public","table":"orders","column":"","type":"table","text":"orders"}]`}}}, nil
+	case strings.Contains(s.SQL, ")::text AS schemas"):
+		return &postgres.Result{Rows: [][]any{{`[{"name":"public","exists":true,"tables":2}]`}}}, nil
+	case strings.Contains(s.SQL, "VACUUM|ANALYZE|REINDEX"):
+		return &postgres.Result{Rows: [][]any{{int64(7), "orders_app", "VACUUM", 61.5, true}}}, nil
+	}
 	return &postgres.Result{}, nil
 }
 
@@ -86,6 +97,8 @@ func (k *kit) TestLeftovers(context.Context, string) (*postgres.TestLeftovers, e
 }
 
 func (k *kit) RemoveTestLeftovers(context.Context, string) (int, error) { return 2, k.maintErr }
+
+func (*kit) LedgerSchema(string) string { return "mcp_schema" }
 
 func (*kit) ConnectionRoles(string) []string { return []string{"orders_app"} }
 
@@ -122,11 +135,25 @@ func (s *store) Put(_ context.Context, m postgres.Migration) (bool, error) {
 }
 func (*store) Record(context.Context, postgres.MigrationEvent) error { return nil }
 
-type audits struct{ events []middleware.AuditEvent }
+type audits struct {
+	mu     sync.Mutex
+	events []middleware.AuditEvent
+}
 
 func (a *audits) Log(_ context.Context, e middleware.AuditEvent) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.events = append(a.events, e)
 	return nil
+}
+
+func (a *audits) last() (middleware.AuditEvent, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.events) == 0 {
+		return middleware.AuditEvent{}, false
+	}
+	return a.events[len(a.events)-1], true
 }
 
 type settings struct {
@@ -167,7 +194,7 @@ func newRig(t *testing.T, k *kit, st *store) *rig {
 		})
 	}
 	Register(r.mux, wrap, Config{
-		Kit: func() Kit { return k }, Store: st, Watch: watch, Audit: r.audit,
+		Kit: func() Kit { return k }, DB: db, Store: st, Watch: watch, Audit: r.audit,
 		Actor: func(*http.Request) string { return "admin@example.com" },
 	})
 	return r
@@ -205,6 +232,16 @@ func TestHealthAndHistory(t *testing.T) {
 	rec, body := r.do(http.MethodGet, shopBase+"/health", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "shop", body["connection"])
+	assert.Equal(t, "drift", first(t, body, "errors")["section"], "the report stands without the last comparison")
+
+	r.mock.ExpectQuery(`FROM appdb_health_samples`).WillReturnRows(sqlmock.NewRows([]string{"connection", "sampled_at", "summary"}).
+		AddRow("shop", time.Now(), `{"reachable":true,"drift_objects":2,"drift":[{"schema":"public","checked":true,"differences":[{},{}]},{"schema":"old","checked":false}]}`))
+	_, body = r.do(http.MethodGet, shopBase+"/health", "")
+	assert.Equal(t, "warning", body["status"])
+	assert.Equal(t, "drift", first(t, body, "findings")["kind"])
+	drift, _ := body["drift"].(map[string]any)
+	assert.Equal(t, []any{"public"}, drift["schemas"])
+	assert.Equal(t, []any{"old"}, drift["unchecked"])
 
 	r.mock.ExpectQuery(`FROM appdb_health_samples`).WillReturnRows(sqlmock.NewRows([]string{"connection", "sampled_at", "summary"}))
 	rec, body = r.do(http.MethodGet, shopBase+"/health/history?days=3", "")
@@ -404,4 +441,13 @@ func TestAConnectionIsTakenOnBeforeItIsLookedUp(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, shopBase+"/drift", http.NoBody))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []string{"appdb/shop"}, asked)
+}
+
+// first is the first row of a list in an answer.
+func first(t *testing.T, body map[string]any, list string) map[string]any {
+	t.Helper()
+	rows, _ := body[list].([]any)
+	require.NotEmpty(t, rows, list)
+	row, _ := rows[0].(map[string]any)
+	return row
 }

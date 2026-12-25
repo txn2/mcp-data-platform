@@ -46,45 +46,9 @@ func DefaultSchema(appSchema, env string) string {
 	return appSchema + "_" + strings.ReplaceAll(env, "-", "_")
 }
 
-// envSchema is the schema e runs in: its own, or the application's for one
-// that names none.
-func envSchema(a *application.Application, e *application.Environment) string {
-	if e == nil || e.Schema == "" {
-		return a.Schema
-	}
-	return e.Schema
-}
-
 // schemaTarget is where e's migrations apply.
 func schemaTarget(a *application.Application, e *application.Environment) appschema.Target {
-	return appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: envSchema(a, e)}
-}
-
-// exclusive reports whether no environment of a but the one at i runs in its
-// schema. A rollback reverts the migrations of a schema only its own
-// environment runs in: one environments share (as every environment of an
-// application did before #2709) is left alone, as it was then.
-func exclusive(a *application.Application, i int) bool {
-	if i < 0 || i >= len(a.Environments) {
-		return len(a.Environments) == 0
-	}
-	schema := envSchema(a, &a.Environments[i])
-	for j := range a.Environments {
-		if j != i && envSchema(a, &a.Environments[j]) == schema {
-			return false
-		}
-	}
-	return true
-}
-
-// usedBy is the environment of a running in schema, "" for none.
-func usedBy(a *application.Application, schema string) string {
-	for i := range a.Environments {
-		if envSchema(a, &a.Environments[i]) == schema {
-			return a.Environments[i].Name
-		}
-	}
-	return ""
+	return appschema.Target{Connection: a.Connection, Source: a.Schema, Schema: application.EnvironmentSchema(a, e)}
 }
 
 // newEnvironmentSchema gives e, being added to a, its own schema (#2709):
@@ -106,7 +70,7 @@ func (s *Service) newEnvironmentSchema(ctx context.Context, actor application.Ac
 	if err := s.mayBuild(ctx, a, schema); err != nil {
 		return err
 	}
-	held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: envSchema(a, a.Last()), schema: schema, failed: "was not added"})
+	held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: application.EnvironmentSchema(a, a.Last()), schema: schema, failed: "was not added"})
 	if err != nil {
 		return err
 	}
@@ -143,24 +107,11 @@ func (s *Service) buildOwnSchema(ctx context.Context, actor application.Actor, a
 	return &held, nil
 }
 
-// sharing is the environments of a but the last that run in the
-// application's schema, as every environment did before #2709 and as one
-// existing when the schema was added did before #3151.
-func sharing(a *application.Application) []*application.Environment {
-	var out []*application.Environment
-	for i := 0; i < len(a.Environments)-1; i++ {
-		if envSchema(a, &a.Environments[i]) == a.Schema {
-			out = append(out, &a.Environments[i])
-		}
-	}
-	return out
-}
-
 // mayGiveOwnSchemas refuses taking on a schema when an environment of a but
 // the last could not be given a schema of its own (#3151): a is the
 // application with the schema it is taking on.
 func (s *Service) mayGiveOwnSchemas(ctx context.Context, a *application.Application) error {
-	for _, e := range sharing(a) {
+	for _, e := range application.Sharing(a) {
 		if err := s.mayBuild(ctx, a, DefaultSchema(a.Schema, e.Name)); err != nil {
 			return fmt.Errorf("environment %s would get schema %s of its own: %w", e.Name, DefaultSchema(a.Schema, e.Name), err)
 		}
@@ -177,7 +128,7 @@ func (s *Service) giveOwnSchemas(ctx context.Context, actor application.Actor, a
 	if s.Environments == nil {
 		return nil
 	}
-	for _, e := range sharing(a) {
+	for _, e := range application.Sharing(a) {
 		schema := DefaultSchema(a.Schema, e.Name)
 		held, err := s.buildOwnSchema(ctx, actor, a, ownSchema{env: e.Name, from: a.Schema, schema: schema, failed: "still shares schema " + a.Schema})
 		if err != nil {
@@ -203,19 +154,19 @@ func stillShares(env string, err error) error {
 // The rows stay in the shared schema, with the environments still running
 // there; the last environment never moves. Refused while a job of env runs.
 func (s *Service) moveToOwnSchema(ctx context.Context, actor application.Actor, store application.EnvironmentStore, a *application.Application, env string) error {
-	e, i, err := environment(a, env)
+	e, i, err := application.EnvironmentOf(a, env)
 	if err != nil {
 		return err
 	}
-	shared := envSchema(a, e)
+	shared := application.EnvironmentSchema(a, e)
 	switch {
 	case a.Schema == "":
 		return refused("application %q holds no schema, so environment %s has none to move off", a.Name, e.Name)
-	case exclusive(a, i):
+	case application.Exclusive(a, i):
 		return refused("%s runs in schema %s of its own already", e.Name, shared)
 	case i == len(a.Environments)-1:
 		return refused("%s is application %q's last environment and keeps schema %s with its rows; move %s onto a schema of its own instead",
-			e.Name, a.Name, shared, strings.Join(sharers(a, i), ", "))
+			e.Name, a.Name, shared, strings.Join(application.Sharers(a, i), ", "))
 	}
 	if err := s.idle(ctx, a, e.Name); err != nil {
 		return err
@@ -228,24 +179,14 @@ func (s *Service) moveToOwnSchema(ctx context.Context, actor application.Actor, 
 	if err != nil {
 		return err
 	}
-	if err := store.SetEnvironmentSchema(ctx, a.ID, e.Name, *held, actor.Email); err != nil {
+	if err = s.stillHeld(ctx); err == nil {
+		err = store.SetEnvironmentSchema(ctx, a.ID, e.Name, *held, actor.Email)
+	}
+	if err != nil {
 		s.dropRunRole(ctx, a.Connection, schema)
 		return fmt.Errorf("environment %s was not moved; schema %s was built and is left for an administrator to drop: %w", e.Name, schema, err)
 	}
 	return nil
-}
-
-// sharers is the other environments of a running in the schema the one at i
-// runs in.
-func sharers(a *application.Application, i int) []string {
-	schema := envSchema(a, &a.Environments[i])
-	var out []string
-	for j := range a.Environments {
-		if j != i && envSchema(a, &a.Environments[j]) == schema {
-			out = append(out, a.Environments[j].Name)
-		}
-	}
-	return out
 }
 
 // idle refuses a move while a run of one of a's scripts is running in env,
@@ -287,7 +228,7 @@ func (s *Service) schemaFree(ctx context.Context, a *application.Application, sc
 	if len(schema) > maxEnvSchemaBytes {
 		return refused("schema %q is %d bytes; an environment's schema is at most %d, so its run role's name fits; name a shorter one", schema, len(schema), maxEnvSchemaBytes)
 	}
-	if env := usedBy(a, schema); env != "" {
+	if env := application.UsedBy(a, schema); env != "" {
 		return refused("schema %s is environment %s's; each new environment runs in a schema of its own", schema, env)
 	}
 	other, err := s.Store.Holding(ctx, a.Connection, schema)
@@ -306,12 +247,12 @@ func (s *Service) schemaFree(ctx context.Context, a *application.Application, sc
 // it. A failure is logged: the role is left, and logs in to nothing the
 // platform hands out.
 func (s *Service) forgetEnvironmentSchema(ctx context.Context, a *application.Application, removed *application.Environment) {
-	schema := envSchema(a, removed)
+	schema := application.EnvironmentSchema(a, removed)
 	if s.Roles == nil || schema == "" || schema == a.Schema {
 		return
 	}
 	for i := range a.Environments {
-		if a.Environments[i].Name != removed.Name && envSchema(a, &a.Environments[i]) == schema {
+		if a.Environments[i].Name != removed.Name && application.EnvironmentSchema(a, &a.Environments[i]) == schema {
 			return
 		}
 	}
@@ -332,6 +273,7 @@ func (s *Service) applyToEnvironment(ctx context.Context, actor application.Acto
 	if err != nil {
 		return nil, err
 	}
+	ctx = context.WithoutCancel(ctx) // what it applied is of no use without them, whether or not its caller waits
 	s.grantRunRole(ctx, a, at.Schema)
 	// A source waiting for an outbox these migrations created is enabled
 	// (#3152).
@@ -340,17 +282,19 @@ func (s *Service) applyToEnvironment(ctx context.Context, actor application.Acto
 }
 
 // revertEnvironment reverts the migrations of the schema the environment at
-// i runs in above version to, when that schema is its own; ok is false when
-// it shares the schema and nothing was reverted.
-func (s *Service) revertEnvironment(ctx context.Context, actor application.Actor, a *application.Application, i, to int) (rev *appschema.Reverted, ok bool, err error) {
-	if a.Schema == "" || !exclusive(a, i) {
-		return nil, false, nil
+// i runs in, when that schema is its own; ok is false when it shares the
+// schema and nothing was reverted. What was applied before the schema was
+// added is never taken back (#2539).
+func (s *Service) revertEnvironment(ctx context.Context, actor application.Actor, a *application.Application, i int, back appschema.Back) (rev *appschema.Reverted, ok bool, err error) {
+	if a.Schema == "" || !application.Exclusive(a, i) {
+		return &appschema.Reverted{Versions: []int{}}, false, nil
 	}
 	var e *application.Environment
 	if i >= 0 && i < len(a.Environments) {
 		e = &a.Environments[i]
 	}
-	rev, err = s.Schema.RollbackIn(ctx, schemaTarget(a, e), actorName(actor, a), max(to, a.SchemaAdoptedVersion))
+	back.To = max(back.To, a.SchemaAdoptedVersion)
+	rev, err = s.Schema.RollbackIn(ctx, schemaTarget(a, e), actorName(actor, a), back)
 	return rev, err == nil, err
 }
 
@@ -378,7 +322,7 @@ func (s *Service) prepared(ctx context.Context, a *application.Application) erro
 	}
 	return refused("application %q is not ready for an environment of its own: %d scripts, %d libraries and %d pending "+
 		"migrations name schema %s or its roles, which from a new environment would reach this one's data. Prepare the "+
-		"application first (manage_application command prepare, or Prepare on the application's page): it removes them, "+
+		"application first (manage_application command prepare, or Add environment on the application's page, which offers it): it removes them, "+
 		"replays each changed script's recent runs to show the answers are the same, and saves new versions to release",
 		a.Name, c.Scripts, c.Libraries, c.Migrations, a.Schema)
 }
@@ -408,6 +352,12 @@ func (s *Service) Prepare(ctx context.Context, actor application.Actor, ref stri
 	if !actor.Admin {
 		return nil, errPrepareNeedsAdmin
 	}
+	// It replaces pending migrations, which no move may be applying (#3584).
+	ctx, done, err := s.held(ctx, &a)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	plan, err := s.Preparer.Save(ctx, a, caller, script.Author{Email: actor.Email, Roles: slices.Clone(actor.Roles), Subject: actor.Subject})
 	if errors.Is(err, appprepare.ErrNotReady) {
 		return plan, &RefusedError{Msg: err.Error()}

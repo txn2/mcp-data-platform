@@ -12,7 +12,7 @@ import (
 // numbers alone, never a part's name or a finding's text.
 type Counts struct {
 	// Known is false when the status, or where a schema's migrations stand,
-	// could not be read in time: a zero then says nothing.
+	// could not be read or was not read yet: a zero then says nothing.
 	Known bool `json:"known" example:"true"`
 	// Problems are the status's problems, and Blocking the findings that
 	// would refuse a release.
@@ -53,6 +53,31 @@ type Listed struct {
 	PartCount    int                       `json:"part_count" example:"4"`
 	Environments []application.Environment `json:"environments"`
 	Counts       Counts                    `json:"counts"`
+	// CountsState says what counts hold: read, reading (they are read now and
+	// counts are what was read before, if anything was) or failed.
+	CountsState string `json:"counts_state" example:"read" enums:"read,reading,failed"`
+	// CountsReadAt is when counts were read, absent before the first time.
+	CountsReadAt *time.Time `json:"counts_read_at,omitempty"`
+}
+
+// The states counts are in (#3583).
+const (
+	StateRead    = "read"
+	StateReading = "reading"
+	StateFailed  = "failed"
+)
+
+// Status is an application's counts, what they are and when they were read.
+type Status struct {
+	Counts
+	State  string
+	ReadAt *time.Time
+}
+
+// With is the entry with its counts.
+func (l Listed) With(st Status) Listed {
+	l.Counts, l.CountsState, l.CountsReadAt = st.Counts, st.State, st.ReadAt
+	return l
 }
 
 // Of is a's entry in the list, before its counts are read.

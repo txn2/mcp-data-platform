@@ -153,7 +153,8 @@ func (t *Tool) Register(server *mcp.Server) {
 
 const description = "Applications: one record naming what a system built on the platform is made of — an " +
 	"application database schema with its migrations, managed scripts (an endpoint or a form is its script's " +
-	"binding), webhook sources and portal assets — released together as a pinned set. A release applies the " +
+	"binding), webhook sources and site environments for its pages — released together as a pinned set (portal assets " +
+	"added before v1.200.0 stay parts; a new one is refused, its pages belong in a site). A release applies the " +
 	"pending migrations and pins each script's and asset's newest version: from then on endpoints, schedules, " +
 	"events and runs execute the pinned script version and the portal serves the pinned asset version, so saving " +
 	"a script or an asset changes nothing live until the next release. AN AUTOMATION NEVER RELEASES: a script changes " +
@@ -243,7 +244,7 @@ func baseSchema() map[string]any {
 			"save":        map[string]any{keyType: typBool, keyDesc: "prepare: save the changes prepare shows as new versions (administrators); omitted shows them."},
 			"owner_email": str("update: move the application to another owner (administrators)."),
 			"kind":        map[string]any{keyType: typString, keyEnum: application.Kinds, keyDesc: "add_part, remove_part: the kind of part."},
-			"part_id":     str("add_part, remove_part, set_part: the script's id, the asset's id, the webhook source's name, or for kind schema \"<connection>/<schema>\" (the schema alone when you reach one application database connection)."),
+			"part_id":     str("add_part, remove_part, set_part: the script's id, the webhook source's name, for kind site \"<site>/<environment>\" (remove_part also takes an asset's id), or for kind schema \"<connection>/<schema>\" (the schema alone when you reach one application database connection)."),
 			"note":        str("release: what the release is for."),
 			"release_mode": map[string]any{
 				keyType: typString, keyEnum: []string{application.ModeLinked, application.ModeCoupled},
@@ -259,7 +260,7 @@ func baseSchema() map[string]any {
 				keyDesc: "release: site parts (\"<site>/<environment>\") to move one step in this release, linked or not; a rollback of the release returns them.",
 			},
 			"force":      map[string]any{keyType: typBool, keyDesc: "release: release over a site part whose release does not accept the contract (administrator); the release records each one."},
-			"to_release": num("rollback: the release whose pins to restore; the one before the current release when omitted."),
+			"to_release": num("rollback: the release whose pins to restore; the one before the release that runs when omitted. Right after a rollback name it, or release."),
 			keyEnvironment: str("promote: the environment whose release moves to the next. rollback: the environment moved back (the last when omitted). " +
 				"add_environment, remove_environment, set_environment: the environment. set_variable, delete_variable: the environment the variable " +
 				"belongs to, omitted for the application-wide default."),
@@ -269,8 +270,10 @@ func baseSchema() map[string]any {
 			"own_schema":      map[string]any{keyType: typBool, keyDesc: "set_environment (true): move an environment that shares its schema onto <schema>_<env> of its own, built from the migrations with no rows; the rows stay with the last environment, which never moves. Refused while a job of the environment runs."},
 			keyVariable:       str("set_variable, delete_variable: the variable's NAME (uppercase letters, digits and underscores)."),
 			"value":           str("set_variable: the value, plain text up to 8 KiB; {{secret:<name>}} references a stored secret."),
-			"release":         num("export: the release to export; the current release when omitted."),
-			"bundle":          str("import: the managed resource holding the bundle, by id or mcp:// URI."),
+			"release": num("export: the release to export; the current release when omitted. promote: the release environment ran when you looked; when it runs another one now, nothing is promoted and the answer names both. " +
+				"rollback: the release environment runs and you take back; the same call sent twice then goes back once."),
+			"bundle": str("import: the managed resource holding the bundle, by id or mcp:// URI. An import approves nothing: " +
+				"forms_waiting in the answer names each form for people without a sign-in whose version waits for an administrator to read and approve it."),
 			"map": map[string]any{
 				keyType: "object", "additionalProperties": map[string]any{keyType: typString},
 				keyDesc: "import: for each connection and secret name the bundle names, the name on this deployment it becomes.",
@@ -376,7 +379,7 @@ func (t *Tool) handlers() map[string]handler {
 			})
 		},
 		CmdRollback: func(ctx context.Context, actor application.Actor, in Input) (any, error) {
-			return s.RollbackIn(ctx, actor, in.Application, in.Environment, in.ToRelease)
+			return s.RollbackShown(ctx, actor, in.Application, in.Environment, application.Back{To: in.ToRelease, Running: in.Release})
 		},
 		CmdPromote: t.promote,
 		CmdPrepare: func(ctx context.Context, actor application.Actor, in Input) (any, error) {

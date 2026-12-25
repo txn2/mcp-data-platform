@@ -177,20 +177,21 @@ func TestCallback_Refusals(t *testing.T) {
 	}{
 		"no binder cookie": {binder: false, want: http.StatusBadRequest, message: "started in another browser"},
 		"a provider error": {
-			binder: true, want: http.StatusForbidden, message: "did not sign you in",
+			binder: true, want: http.StatusForbidden, message: "did not let you in. You may have canceled",
 			mutate: func(_ *harness, _ url.Values, r *http.Request) { r.URL.RawQuery = "error=access_denied" },
 		},
 		"another host": {
-			binder: true, want: http.StatusBadRequest, message: "started for another address",
+			binder: true, want: http.StatusBadRequest, message: "started in another browser or at another address",
 			mutate: func(_ *harness, _ url.Values, r *http.Request) { r.Host = "other.pages.example.net" },
 		},
-		"a wrong nonce":      {binder: true, want: http.StatusForbidden, message: "does not belong to this sign-in", claims: jwt.MapClaims{"nonce": "x"}},
-		"another audience":   {binder: true, want: http.StatusForbidden, message: "another audience", claims: jwt.MapClaims{"aud": "someone-else"}},
-		"an expired token":   {binder: true, want: http.StatusForbidden, message: "expired", claims: jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()}},
-		"another issuer":     {binder: true, want: http.StatusForbidden, message: "another provider", claims: jwt.MapClaims{"iss": "https://evil.example"}},
-		"another client":     {binder: true, want: http.StatusForbidden, message: "another client", claims: jwt.MapClaims{"azp": "other"}},
-		"an unverified mail": {binder: true, want: http.StatusForbidden, message: "is not verified", claims: jwt.MapClaims{"email_verified": false}},
-		"no subject":         {binder: true, want: http.StatusForbidden, message: "names no person", claims: jwt.MapClaims{"sub": ""}},
+		"a wrong nonce":      {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"nonce": "x"}},
+		"another audience":   {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"aud": "someone-else"}},
+		"an expired token":   {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"exp": time.Now().Add(-time.Hour).Unix()}},
+		"another issuer":     {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"iss": "https://evil.example"}},
+		"another client":     {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"azp": "other"}},
+		"an unverified mail": {binder: true, want: http.StatusForbidden, message: "is not confirmed at", claims: jwt.MapClaims{"email_verified": false}},
+		"no subject":         {binder: true, want: http.StatusForbidden, message: "SIGNIN-09", claims: jwt.MapClaims{"sub": ""}},
+		"no mail":            {binder: true, want: http.StatusForbidden, message: "SIGNIN-11", claims: jwt.MapClaims{"email": "", "email_verified": false}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -224,7 +225,8 @@ func TestCallback_Refusals(t *testing.T) {
 			assert.Equal(t, tc.want, w.Code, w.Body.String())
 			assert.Contains(t, w.Body.String(), tc.message)
 			assert.Empty(t, h.store.sessions, "a refused sign-in stores no session")
-			assert.Equal(t, pagePolicy, w.Header().Get("Content-Security-Policy"))
+			assert.True(t, strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "default-src 'none'"))
+			assert.NotContains(t, w.Body.String(), "ID token", "the page is for the person, and the log for who runs this")
 		})
 	}
 }
@@ -238,7 +240,7 @@ func TestCallback_AStateIsUsedOnce(t *testing.T) {
 	require.Equal(t, http.StatusFound, h.callback(q, binder).Code)
 	again := h.callback(q, binder)
 	assert.Equal(t, http.StatusBadRequest, again.Code)
-	assert.Contains(t, again.Body.String(), "no longer valid", "a replayed callback is refused")
+	assert.Contains(t, again.Body.String(), "too old or was already used", "a replayed callback is refused")
 
 	h.now = h.now.Add(signInTTL + time.Minute)
 	q2, b2 := h.start("/")
@@ -251,12 +253,12 @@ func TestCallback_TheProviderRefusingTheCode(t *testing.T) {
 	q, binder := h.start("/")
 	h.idp.tokenErr = "invalid_grant"
 	w := h.callback(q, binder)
-	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "no longer valid")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), "too old or was already used")
 	h.idp.tokenErr = "server_error"
 	q, binder = h.start("/")
 	w = h.callback(q, binder)
-	assert.Contains(t, w.Body.String(), "refused the sign-in")
+	assert.Contains(t, w.Body.String(), "SIGNIN-09")
 	assert.NotContains(t, w.Body.String(), h.idp.secret)
 }
 
@@ -266,7 +268,9 @@ func TestCallback_AnUnreadableSecret(t *testing.T) {
 	q, binder := h.start("/")
 	w := h.callback(q, binder)
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "client secret cannot be read")
+	assert.Contains(t, w.Body.String(), "partner is not set up correctly")
+	assert.Contains(t, w.Body.String(), "SIGNIN-14")
+	assert.NotContains(t, w.Body.String(), "secret")
 }
 
 func TestSession_EndsIdleExpiredAndEnded(t *testing.T) {
@@ -323,7 +327,7 @@ func TestServe_NoProviderAndUnknownPaths(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.svc.Serve(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+host+PathStart, http.NoBody), Target{ApplicationID: appID, Environment: "prod", Host: host})
 	assert.Equal(t, http.StatusNotFound, w.Code)
-	assert.Contains(t, w.Body.String(), "names no identity provider")
+	assert.Contains(t, w.Body.String(), "SIGNIN-01")
 	w = httptest.NewRecorder()
 	h.svc.Serve(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+host+"/_auth/app/other", http.NoBody), h.target())
 	assert.Equal(t, http.StatusNotFound, w.Code)
@@ -340,7 +344,7 @@ func TestStart_AnUnreachableProvider(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.svc.Serve(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+host+PathStart, http.NoBody), h.target())
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-	assert.Contains(t, w.Body.String(), "could not be reached")
+	assert.Contains(t, w.Body.String(), "does not answer just now. The fault is not yours.")
 }
 
 func TestBearer(t *testing.T) {

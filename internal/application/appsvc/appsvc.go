@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
+	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
@@ -53,12 +56,15 @@ type Schema interface {
 	// environment runs in with the application's migrations (#2709).
 	StateIn(ctx context.Context, at appschema.Target) (*appschema.State, error)
 	ApplyIn(ctx context.Context, at appschema.Target, actor string, upTo int) (*appschema.Applied, error)
-	RollbackIn(ctx context.Context, at appschema.Target, actor string, to int) (*appschema.Reverted, error)
+	RollbackIn(ctx context.Context, at appschema.Target, actor string, back appschema.Back) (*appschema.Reverted, error)
 	Baseline(ctx context.Context, at appschema.Target, actor string, upTo int) error
 }
 
 // Service is the application operations.
 type Service struct {
+	// Moves lets one move of an application run at a time (#3584); nil is a
+	// test of one caller.
+	Moves application.MoveLock
 	// MoveApprovals reads and files a person's decision on an agent's move
 	// into an environment only people release into (#2968); nil refuses the
 	// move.
@@ -116,6 +122,11 @@ type Service struct {
 	// Outboxes reads and enables the application's postgres outbox sources
 	// waiting for their table (#3152); nil reads none.
 	Outboxes appoutbox.Store
+	// Counts keeps every application's counts for the lists (#3583); nil
+	// keeps them in memory.
+	Counts   applisting.Store
+	counting sync.Once
+	board    *applisting.Board
 }
 
 // Webhooks reads webhook handlers (scriptevents.PostgresStore).
@@ -138,9 +149,7 @@ type Sites interface {
 }
 
 // RefusedError is an operation refused for a reason the caller can act on.
-type RefusedError struct{ Msg string }
-
-func (e *RefusedError) Error() string { return e.Msg }
+type RefusedError = application.RefusedError
 
 // The words a pin's failure is written with.
 const (
@@ -175,7 +184,7 @@ func (s *Service) Create(ctx context.Context, actor application.Actor, a applica
 	if err := a.Validate(); err != nil {
 		return nil, &RefusedError{Msg: err.Error()}
 	}
-	if err := checkEnvironments(a.Environments); err != nil {
+	if err := application.CheckEnvironments(a.Environments); err != nil {
 		return nil, err
 	}
 	if err := application.CheckNewName(a.Name); err != nil {
@@ -228,6 +237,7 @@ func (s *Service) Update(ctx context.Context, actor application.Actor, ref strin
 	if err := a.Validate(); err != nil {
 		return nil, &RefusedError{Msg: err.Error()}
 	}
+	a.ChangedBy = actor.Email
 	if err := s.Store.Update(ctx, a); err != nil {
 		return nil, err
 	}
@@ -241,6 +251,11 @@ func (s *Service) Delete(ctx context.Context, actor application.Actor, ref strin
 	if err != nil {
 		return err
 	}
+	ctx, done, err := s.held(ctx, &a)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if err := approvedLast(actor, a); err != nil {
 		return err
 	}
@@ -282,16 +297,21 @@ func (s *Service) AddPartMode(ctx context.Context, actor application.Actor, ref 
 	if err != nil {
 		return nil, err
 	}
-	mode, err := partMode(kind, p.ReleaseMode)
+	mode, err := application.PartMode(kind, p.ReleaseMode)
 	if err != nil {
 		return nil, err
 	}
 	if kind == application.KindSchema {
+		ctx, done, err := s.held(ctx, &a)
+		if err != nil {
+			return nil, err
+		}
+		defer done()
 		return s.addSchema(ctx, actor, a, id)
 	}
-	id = currentSitePart(kind, id)
+	id = application.CurrentSitePart(kind, id)
 	if kind == application.KindSite {
-		if err := siteCalls(a, id); err != nil {
+		if err := application.SiteCalls(a, id); err != nil {
 			return nil, err
 		}
 	}
@@ -320,13 +340,18 @@ func (s *Service) taken(ctx context.Context, kind, id string) error {
 	return application.ErrPartTaken
 }
 
+// errNoNewAssets refuses an asset as a new part, through every door: the tool,
+// the portal and an import (#3367). An asset that is a part already stays one.
+var errNoNewAssets = refused("an asset can no longer be added to an application; pages belong in a site, " +
+	"whose environments are added as parts. Assets that are parts already keep working")
+
 // mayAdd checks that the part exists and that the actor owns it.
 func (s *Service) mayAdd(ctx context.Context, actor application.Actor, kind, id string) error {
 	switch kind {
 	case application.KindScript:
 		return s.mayAddScript(ctx, actor, id)
 	case application.KindAsset:
-		return s.mayAddAsset(ctx, actor, id)
+		return errNoNewAssets
 	case application.KindSource:
 		return s.mayAddSource(ctx, actor, id)
 	case application.KindSite:
@@ -344,19 +369,20 @@ func (s *Service) mayAddSite(ctx context.Context, actor application.Actor, id st
 		return refused("this deployment has no sites")
 	}
 	owner, err := s.Sites.EnvironmentOwner(ctx, name, env)
+	if owner != "" && !actor.Admin && !strings.EqualFold(owner, actor.Email) {
+		return fmt.Errorf("site %q is added to an application by its owner or an administrator: %w", name, application.ErrNotAllowed)
+	}
 	if err != nil {
 		return refused("site part %q: %s", id, err.Error())
-	}
-	if !actor.Admin && !strings.EqualFold(owner, actor.Email) {
-		return fmt.Errorf("site %q is added to an application by its owner or an administrator: %w", name, application.ErrNotAllowed)
 	}
 	return nil
 }
 
 // applySitePins points each site part's environment at the release pins
 // hold. An application release or rollback is an administrator's, so it
-// stands in for the environment's own approval.
-func (s *Service) applySitePins(ctx context.Context, actor application.Actor, pins []application.Pin) error {
+// stands in for the environment's own approval. again is how a person points a
+// site that failed at its release.
+func (s *Service) applySitePins(ctx context.Context, actor application.Actor, pins []application.Pin, again string) error {
 	for _, p := range pins {
 		if p.Kind != application.KindSite || s.Sites == nil {
 			continue
@@ -366,7 +392,7 @@ func (s *Service) applySitePins(ctx context.Context, actor application.Actor, pi
 			continue
 		}
 		if err := s.Sites.ApplyPin(ctx, actor.Email, name, env, p.Version); err != nil {
-			return fmt.Errorf("the release was recorded, but site %s was not pointed at release %d, which releasing again does: %w", p.PartID, p.Version, err)
+			return &application.SiteLeftError{PartID: p.PartID, Release: p.Version, Again: again, Err: err}
 		}
 	}
 	return nil
@@ -379,17 +405,6 @@ func (s *Service) mayAddScript(ctx context.Context, actor application.Actor, id 
 	}
 	if !actor.Admin && !sc.OwnedBy(actor.Email) {
 		return fmt.Errorf("script %q is added to an application by its owner or an administrator: %w", sc.Name, application.ErrNotAllowed)
-	}
-	return nil
-}
-
-func (s *Service) mayAddAsset(ctx context.Context, actor application.Actor, id string) error {
-	as, err := s.asset(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !actor.Admin && !strings.EqualFold(as.OwnerEmail, actor.Email) {
-		return fmt.Errorf("asset %q is added to an application by its owner or an administrator: %w", as.Name, application.ErrNotAllowed)
 	}
 	return nil
 }
@@ -442,20 +457,13 @@ func (s *Service) RemovePart(ctx context.Context, actor application.Actor, ref, 
 	if err != nil {
 		return nil, err
 	}
-	if err := approvedLast(actor, a); err != nil {
+	ctx, done, err := s.held(ctx, &a)
+	if err != nil {
 		return nil, err
 	}
-	// Removing a part the current release pins puts its newest version live,
-	// which is what a release does.
-	if !actor.Admin && a.CurrentRelease > 0 {
-		cur, err := s.Store.Release(ctx, a.ID, a.CurrentRelease)
-		if err != nil {
-			return nil, err
-		}
-		if cur.PinOf(kind, id) > 0 || kind == application.KindSchema {
-			return nil, fmt.Errorf("removing a part the current release pins changes what the application serves, "+
-				"which is for administrators: %w", application.ErrNotAllowed)
-		}
+	defer done()
+	if err := s.mayTakeOut(ctx, actor, a, kind, id); err != nil {
+		return nil, err
 	}
 	if kind == application.KindSchema {
 		return s.removeSchema(ctx, a, id)
@@ -464,6 +472,27 @@ func (s *Service) RemovePart(ctx context.Context, actor application.Actor, ref, 
 		return nil, err
 	}
 	return s.Store.Get(ctx, a.ID)
+}
+
+// mayTakeOut refuses taking out a part to one who may not change what is live.
+// Removing a part the current release pins puts its newest version live, which
+// is what a release does.
+func (s *Service) mayTakeOut(ctx context.Context, actor application.Actor, a *application.Application, kind, id string) error {
+	if err := approvedLast(actor, a); err != nil {
+		return err
+	}
+	if actor.Admin || a.CurrentRelease == 0 {
+		return nil
+	}
+	cur, err := s.Store.Release(ctx, a.ID, a.CurrentRelease)
+	if err != nil {
+		return err
+	}
+	if cur.PinOf(kind, id) > 0 || kind == application.KindSchema {
+		return fmt.Errorf("removing a part the current release pins changes what the application serves, "+
+			"which is for administrators: %w", application.ErrNotAllowed)
+	}
+	return nil
 }
 
 // Status is where an application stands: its record, its current release,
@@ -509,37 +538,70 @@ func (s *Service) StatusOf(ctx context.Context, ref string) (*Status, error) {
 			return nil, err
 		}
 	}
-	pins, problems := s.newestPins(ctx, a, nil)
-	st.Problems = problems
+	// Each part of the status is read on its own, all of them together: an
+	// application with many parts takes the longest of them, not their sum
+	// (#3583).
+	var (
+		reads        sync.WaitGroup
+		pins         []application.Pin
+		schemaBroken string
+	)
+	reads.Go(func() {
+		var unpinned []pinProblem
+		pins, unpinned = s.newestPins(ctx, a, nil)
+		st.Problems = problemTexts(unpinned)
+	})
+	reads.Go(func() { st.Migrations, schemaBroken = s.migrationState(ctx, a) })
+	reads.Go(func() { st.Schema = s.SchemaOf(ctx, a, st.Current) })
+	reads.Go(func() { st.Prepare = s.toPrepare(ctx, a) })
+	reads.Go(func() { st.Findings = s.findings(ctx, a) })
+	reads.Go(func() { st.SiteParts = s.sitePartViews(ctx, a) })
+	reads.Go(func() {
+		st.ScriptParts = scriptparts.Views(ctx, a, scriptparts.Deps{
+			Release: s.Store.Release, Script: s.script,
+			Schedules: s.Schedules, Bindings: s.Diagrams.Bindings, EventSources: s.eventSources,
+		})
+	})
+	reads.Wait()
 	var prev []application.Pin
 	if st.Current != nil {
 		prev = st.Current.Pins
 	}
-	st.Pending = application.Diff(withoutSites(prev, unmoved(a, nil)), pins)
-	if a.Schema != "" && s.Schema != nil {
-		if m, err := s.Schema.State(ctx, a.Connection, a.Schema); err == nil {
-			st.Migrations = m
-		} else {
-			st.Problems = append(st.Problems, "schema "+a.Connection+"/"+a.Schema+": "+err.Error())
-		}
+	st.Pending = application.Diff(application.WithoutSites(prev, application.Unmoved(a, nil)), pins)
+	if schemaBroken != "" {
+		st.Problems = append(st.Problems, schemaBroken)
 	}
-	st.Schema = s.SchemaOf(ctx, a, st.Current)
-	if a.Schema != "" && s.Preparer != nil {
-		if c, err := s.Preparer.Named(ctx, a); err == nil {
-			st.Prepare = &c
-		}
-	}
-	st.Findings = s.findings(ctx, a)
 	if st.Findings == nil {
 		st.Findings = []appdiagram.Finding{}
 	}
 	st.Problems = append(st.Problems, appdiagram.Problems(&appdiagram.Diagram{Findings: st.Findings})...)
-	st.SiteParts = s.sitePartViews(ctx, a)
-	st.ScriptParts = scriptparts.Views(ctx, a, scriptparts.Deps{
-		Release: s.Store.Release, Script: s.script,
-		Schedules: s.Schedules, Bindings: s.Diagrams.Bindings, EventSources: s.eventSources,
-	})
 	return st, nil
+}
+
+// migrationState is where the last environment's schema stands, or why it
+// could not be read; nil and "" for an application without one.
+func (s *Service) migrationState(ctx context.Context, a *application.Application) (state *appschema.State, problem string) {
+	if a.Schema == "" || s.Schema == nil {
+		return nil, ""
+	}
+	state, err := s.Schema.State(ctx, a.Connection, a.Schema)
+	if err != nil {
+		return nil, "schema " + a.Connection + "/" + a.Schema + labelSep + err.Error()
+	}
+	return state, ""
+}
+
+// toPrepare is how much has to change before the application takes another
+// environment, nil when nothing asks.
+func (s *Service) toPrepare(ctx context.Context, a *application.Application) *appprepare.Counts {
+	if a.Schema == "" || s.Preparer == nil {
+		return nil
+	}
+	c, err := s.Preparer.Named(ctx, a)
+	if err != nil {
+		return nil
+	}
+	return &c
 }
 
 // newestPins pins each part a release moves at its newest version, naming
@@ -551,21 +613,21 @@ func (s *Service) StatusOf(ctx context.Context, ref string) (*Status, error) {
 // (#2709): what the first environment runs with this release is what a
 // promote moves the later one to, and what a rollback to it returns. Only a
 // site with no part calling the first environment is pinned one step on.
-func (s *Service) newestPins(ctx context.Context, a *application.Application, named map[string]bool) (pins []application.Pin, problems []string) {
-	pins, problems = []application.Pin{}, []string{}
-	land, _ := landing(a)
+func (s *Service) newestPins(ctx context.Context, a *application.Application, named map[string]bool) (pins []application.Pin, problems []pinProblem) {
+	pins = []application.Pin{}
+	land, _ := application.Landing(a)
 	later := []application.Part{}
 	add := func(p application.Part) {
 		pin, problem := s.newestPin(ctx, p)
 		if problem != "" {
-			problems = append(problems, problem)
+			problems = append(problems, pinProblem{part: p, text: problem})
 		} else if pin.Version > 0 {
 			pins = append(pins, pin)
 		}
 	}
 	for _, p := range a.Parts {
 		switch {
-		case !moves(p, named):
+		case !application.Moves(p, named):
 		case application.CallsLater(p, land):
 			later = append(later, p)
 		default:
@@ -656,22 +718,27 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	if !actor.Admin {
 		return nil, errNeedsAdmin
 	}
+	if n := utf8.RuneCountInString(o.Note); n > application.MaxNote {
+		return nil, refused("the note has %d characters; at most %d are kept", n, application.MaxNote)
+	}
 	a, err := s.Find(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	ctx, done, err := s.held(ctx, &a)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	application.Enter(ctx, application.StepChecking, 0, 0)
 	plan, err := s.releasePins(ctx, a, o)
 	if err != nil {
 		return nil, err
 	}
 	named, pins := plan.named, plan.pins
-	var decidedBy string
-	if len(a.Environments) > 0 {
-		// The person decides this release: its number and the versions it
-		// pins, so a save after they were asked is not released on their word.
-		if decidedBy, err = s.gate(ctx, actor, a, &a.Environments[0], Move{Action: MoveRelease, Detail: pinsDetail(pins)}); err != nil {
-			return nil, err
-		}
+	decidedBy, err := s.releaseGate(ctx, actor, a, pins)
+	if err != nil {
+		return nil, err
 	}
 	// A part loading one of the application's libraries at a version other
 	// than the one this release pins is refused; the other findings are
@@ -680,7 +747,7 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	if err := blocking(found); err != nil {
 		return nil, err
 	}
-	env, running := landing(a)
+	env, running := application.Landing(a)
 	prev, err := s.releaseOf(ctx, a, running)
 	if err != nil {
 		return nil, err
@@ -692,12 +759,14 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	if err := s.releaseSchema(ctx, actor, a, &rel); err != nil {
 		return nil, err
 	}
-	rel.Changes.Parts = application.Diff(withoutSites(prev.Pins, unmoved(a, named)), pins)
+	ctx = context.WithoutCancel(ctx) // what it applied is recorded when its caller has gone
+	application.Enter(ctx, application.StepSwitching, 0, 0)
+	rel.Changes.Parts = application.Diff(application.WithoutSites(prev.Pins, application.Unmoved(a, named)), pins)
 	s.servedBefore(ctx, rel.Changes.Parts)
 	rel.Changes.Findings = appdiagram.Problems(&appdiagram.Diagram{Findings: found})
-	recorded, err := s.Store.Record(ctx, a.ID, application.Recorded{Release: rel, After: running, Environment: env})
+	recorded, err := s.recordRelease(ctx, a.ID, application.Recorded{Release: rel, After: running, Environment: env})
 	if err != nil {
-		return nil, err
+		return nil, application.Unrecorded(err, rel.Changes.Applied, "were applied")
 	}
 	if err := s.afterRecord(ctx, actor, a, o.Contract != nil, application.PinsCalling(a, pins, env)); err != nil {
 		return nil, err
@@ -705,16 +774,34 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	return recorded, nil
 }
 
+// releaseGate asks for a person where only people release: they decide this
+// release, its number and the versions it pins, so a save after they were
+// asked is not released on their word.
+func (s *Service) releaseGate(ctx context.Context, actor application.Actor, a *application.Application, pins []application.Pin) (decidedBy string, err error) {
+	if len(a.Environments) == 0 {
+		return "", nil
+	}
+	return s.gate(ctx, actor, a, &a.Environments[0], Move{Action: MoveRelease, Detail: pinsDetail(pins)})
+}
+
 // afterRecord finishes a recorded release: the contract it declared becomes
 // the application's (#2679), and each site part it moves is pointed at its
 // pin.
 func (s *Service) afterRecord(ctx context.Context, actor application.Actor, a *application.Application, contract bool, pins []application.Pin) error {
 	if contract {
-		if err := s.Store.Update(ctx, a); err != nil {
+		if err := s.Store.SetContract(ctx, a.ID, a.ContractVersion, actor.Email); err != nil {
 			return fmt.Errorf("the release was recorded, but its contract %d was not saved: %w", a.ContractVersion, err)
 		}
 	}
-	return s.applySitePins(ctx, actor, pins)
+	return s.applySitePins(ctx, actor, pins, "releasing again does")
+}
+
+// siteBack is how a person points a site a rollback left where it was.
+const siteBack = "rolling back the site itself does (on its page in the portal, or manage_site)"
+
+// promoteAgain is how a person points a site a promotion to env left.
+func promoteAgain(release int, env string) string {
+	return fmt.Sprintf("promoting release %d again does (in the portal: the menu of %s)", release, env)
 }
 
 // releaseSchema applies the application's pending migrations for a release,
@@ -749,24 +836,13 @@ func actorName(actor application.Actor, a *application.Application) string {
 	return actor.Email + " (application " + a.Name + ")"
 }
 
-// Rollback restores the pins of an earlier release — to, or the release
-// before the current one when to is 0 — and reverts the migrations applied
-// since when each has a down migration; the rollback records which it
-// reverted, or why it reverted none.
-func (s *Service) Rollback(ctx context.Context, actor application.Actor, ref string, to int) (*application.Release, error) {
-	return s.rollbackDecided(ctx, actor, ref, to, "")
-}
-
-// rollbackDecided is Rollback recorded with how a person decided it.
-func (s *Service) rollbackDecided(ctx context.Context, actor application.Actor, ref string, to int, decidedBy string) (*application.Release, error) {
-	if !actor.Admin {
-		return nil, errNeedsAdmin
-	}
-	a, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	target, err := s.rollbackTarget(ctx, a, to)
+// rollbackLast restores the pins of an earlier release of an application that
+// is held — back.To, or the release before the current one for 0 — and reverts
+// the migrations applied since when each has a down migration; the rollback
+// records which it reverted, or why it reverted none, and how a person
+// decided it.
+func (s *Service) rollbackLast(ctx context.Context, actor application.Actor, a *application.Application, back application.Back, decidedBy string) (*application.Release, error) {
+	target, err := s.rollbacks().Target(ctx, a, back.To)
 	if err != nil {
 		return nil, err
 	}
@@ -786,34 +862,24 @@ func (s *Service) rollbackDecided(ctx context.Context, actor application.Actor, 
 	// environment runs in (#2709); one it shares is left alone. Migrations
 	// applied before the schema was added were applied by no release, and no
 	// rollback reverts them (#2539).
-	reverted, ok, err := s.revertEnvironment(ctx, actor, a, len(a.Environments)-1, target.MigrationVersion)
+	reverted, ok, err := s.revertEnvironment(ctx, actor, a, len(a.Environments)-1,
+		appschema.Back{To: target.MigrationVersion, Needs: target.MigrationVersion, From: prev.MigrationVersion, Shown: back.Reverts})
 	if err != nil {
-		return nil, fmt.Errorf("nothing was rolled back: %w", err)
+		return nil, notRolledBack(err)
 	}
 	if ok {
 		rel.Changes.Reverted, rel.Changes.MigrationsKept, rel.MigrationVersion = reverted.Versions, reverted.Kept, reverted.Head
 	}
 	rel.Changes.Parts = application.Diff(prev.Pins, target.Pins)
-	recorded, err := s.Store.Record(ctx, a.ID, application.Recorded{Release: rel, After: a.CurrentRelease})
+	ctx = context.WithoutCancel(ctx) // what it took back is recorded when its caller has gone
+	recorded, err := s.recordRelease(ctx, a.ID, application.Recorded{Release: rel, After: a.CurrentRelease})
 	if err != nil {
-		return nil, err
+		return nil, application.Unrecorded(err, rel.Changes.Reverted, "were taken back")
 	}
-	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, rollbackSitePins(a, prev, target), lastName(a))); err != nil {
+	if err := s.applySitePins(ctx, actor, application.PinsCalling(a, application.RollbackSitePins(a, prev, target), application.LastName(a)), siteBack); err != nil {
 		return nil, err
 	}
 	return recorded, nil
-}
-
-// rollbackTarget is the release a rollback restores: to, or the one before
-// the current release when to is 0.
-func (s *Service) rollbackTarget(ctx context.Context, a *application.Application, to int) (*application.Release, error) {
-	if to == 0 {
-		to = a.CurrentRelease - 1
-	}
-	if to <= 0 || to >= a.CurrentRelease {
-		return nil, refused("application %q has no earlier release to roll back to (current release %d)", a.Name, a.CurrentRelease)
-	}
-	return s.Store.Release(ctx, a.ID, to)
 }
 
 // pinsReadable refuses pins whose version can no longer be read.

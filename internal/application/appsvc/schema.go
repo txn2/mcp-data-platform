@@ -347,9 +347,9 @@ func (s *Service) environmentSchemas(ctx context.Context, a *application.Applica
 	out := make([]EnvironmentSchema, 0, len(a.Environments))
 	for i := range a.Environments {
 		e := &a.Environments[i]
-		es := EnvironmentSchema{Environment: e.Name, Schema: envSchema(a, e), Pending: []int{}}
+		es := EnvironmentSchema{Environment: e.Name, Schema: application.EnvironmentSchema(a, e), Pending: []int{}}
 		for j := range a.Environments {
-			if j != i && envSchema(a, &a.Environments[j]) == es.Schema {
+			if j != i && application.EnvironmentSchema(a, &a.Environments[j]) == es.Schema {
 				es.Shared = a.Environments[j].Name
 				break
 			}

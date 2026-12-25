@@ -6,6 +6,7 @@ package scriptparts
 
 import (
 	"context"
+	"errors"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
@@ -19,10 +20,13 @@ const (
 	HandlerWebhook  = "webhook"
 )
 
-// The states a script part is read in, the application service's part states.
+// The states a script part is read in.
 const (
 	StateOK      = "ok"
 	StateDeleted = "deleted"
+	// StateUnreadable is a script the platform could not read just now, which
+	// says nothing of whether it is there (#3584).
+	StateUnreadable = "unreadable"
 )
 
 // Current is the key a release pin is listed under for an application that
@@ -49,7 +53,7 @@ type Handler struct {
 // reason.
 type View struct {
 	ID            string         `json:"id" example:"5b0c..."`
-	State         string         `json:"state" example:"ok"`
+	State         string         `json:"state" enums:"ok,deleted,unreadable" example:"ok"`
 	Reason        string         `json:"reason,omitempty"`
 	Name          string         `json:"name,omitempty" example:"Nightly order sync"`
 	LatestVersion *int           `json:"latest_version"`
@@ -62,7 +66,8 @@ type Schedules interface {
 	ListSchedules(ctx context.Context, filter script.ScheduleFilter) ([]script.Schedule, error)
 }
 
-// Deps is what a view reads. Release and Script are required; a nil
+// Deps is what a view reads. Release and Script are required, and Script
+// refuses a script that is not there; a nil
 // Schedules, Bindings or EventSources lists none of that kind.
 type Deps struct {
 	Release      func(ctx context.Context, applicationID string, number int) (*application.Release, error)
@@ -96,7 +101,10 @@ func Views(ctx context.Context, a *application.Application, d Deps) []View {
 		}
 		sc, err := d.Script(ctx, p.ID)
 		if err != nil {
-			v.State, v.Reason = StateDeleted, "the script no longer exists, or cannot be read: "+err.Error()
+			v.State, v.Reason = StateUnreadable, "the script could not be read; try again"
+			if _, gone := errors.AsType[*application.RefusedError](err); gone {
+				v.State, v.Reason = StateDeleted, "the script no longer exists"
+			}
 			out = append(out, v)
 			continue
 		}

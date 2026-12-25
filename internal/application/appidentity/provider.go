@@ -18,6 +18,7 @@
 package appidentity
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -26,6 +27,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 )
 
 // SecretUse is the reserved name a stored secret's allow_connections must
@@ -87,6 +92,8 @@ type Provider struct {
 	SignedOutRedirect string    `json:"signed_out_redirect,omitempty" example:"/"`
 	UpdatedBy         string    `json:"updated_by,omitempty"`
 	UpdatedAt         time.Time `json:"updated_at,omitzero"`
+	// Version goes with a change of it, in the If-Match header.
+	Version string `json:"version" example:"4b1c0f2e99a7d035"`
 }
 
 // Normalize fills the defaults and trims what a paste brings.
@@ -152,13 +159,26 @@ func (p *Provider) Validate() error {
 	return nil
 }
 
+// The schemes a web address has.
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
+// web reports whether u is an address of the web.
+func web(u *url.URL) bool { return u.Scheme == schemeHTTPS || u.Scheme == schemeHTTP }
+
+// paramClientID names the client at the provider, in a request and in the
+// settings.
+const paramClientID = "client_id"
+
 func (p *Provider) validIssuer() error {
 	u, err := url.Parse(p.Issuer)
 	if err != nil || p.Issuer == "" {
 		return refused("issuer: an https address of an OpenID Connect provider")
 	}
 	switch {
-	case u.Host == "" || (u.Scheme != "https" && u.Scheme != "http"):
+	case u.Host == "" || !web(u):
 		return refused("issuer: an https address of an OpenID Connect provider")
 	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
 		return refused("issuer: an address with no credentials, query or fragment")
@@ -191,9 +211,21 @@ func (p *Provider) validSession() error {
 }
 
 func (p *Provider) validFields() error {
-	for _, f := range []string{p.Issuer, p.ClientID, p.ClientSecret, p.ClaimSubject, p.ClaimEmail, p.ClaimName, p.ClaimRoles, p.SignedOutRedirect} {
-		if len(f) > maxField || strings.ContainsAny(f, "\r\n\x00") {
-			return refused("a field is longer than %d characters or holds a control character", maxField)
+	for _, f := range [][2]string{
+		{"issuer", p.Issuer},
+		{paramClientID, p.ClientID},
+		{"client_secret", p.ClientSecret},
+		{"claim_subject", p.ClaimSubject},
+		{"claim_email", p.ClaimEmail},
+		{"claim_name", p.ClaimName},
+		{"claim_roles", p.ClaimRoles},
+		{"signed_out_redirect", p.SignedOutRedirect},
+	} {
+		if n := utf8.RuneCountInString(f[1]); n > maxField {
+			return refused("%s: has %d characters; up to %d are allowed", f[0], n, maxField)
+		}
+		if strings.ContainsAny(f[1], "\r\n\x00") {
+			return refused("%s: holds a line break or another control character", f[0])
 		}
 	}
 	return nil
@@ -215,4 +247,24 @@ func LocalPath(v string) bool {
 func (p *Provider) Stamp() string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{p.Issuer, p.ClientID, p.ClientSecret, strings.Join(p.Scopes, " "), fmt.Sprint(p.RequireVerifiedEmail)}, "\n")))
 	return hex.EncodeToString(sum[:])
+}
+
+// VersionOf is the version of an environment's provider, p nil for none.
+func VersionOf(p *Provider) string {
+	if p == nil {
+		return application.VersionOf("no provider")
+	}
+	return application.VersionOf([]any{p.Stamp(), p.ClaimSubject, p.ClaimEmail, p.ClaimName, p.ClaimRoles, p.SessionSeconds, p.IdleSeconds, p.SignedOutRedirect, p.UpdatedAt.UnixMicro()})
+}
+
+// checkBase refuses a change that began from another provider than cur.
+func checkBase(ctx context.Context, cur *Provider) error {
+	by, at := "", time.Time{}
+	if cur != nil {
+		by, at = cur.UpdatedBy, cur.UpdatedAt
+	}
+	if err := basedon.Check(ctx, VersionOf(cur), by, at); err != nil {
+		return fmt.Errorf("changing the sign-in service: %w", err)
+	}
+	return nil
 }

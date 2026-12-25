@@ -57,17 +57,20 @@ func TestList_OneUnreachableDatabaseHoldsUpNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc, store, _, _, schema := fixture()
 		svc.Schema = &downSchema{schema, "down"}
+		defer time.Sleep(time.Hour) // the reads in the background reach their limit
 		for id, s := range map[string]string{"app_1": "up", "app_2": "down", "app_3": ""} {
 			store.apps[id] = &application.Application{ID: id, Name: id, Connection: "orders", Schema: s}
 		}
 		began := time.Now()
 		list, err := svc.List(t.Context())
 		require.NoError(t, err)
-		assert.LessOrEqual(t, time.Since(began), countLimit)
+		assert.Less(t, time.Since(began), time.Second)
 		require.Len(t, list, 3)
 		for _, a := range list {
 			if a.ID == "app_2" {
 				assert.Equal(t, applisting.Unknown(), a.Counts)
+				assert.Equal(t, applisting.StateReading, a.CountsState)
+				assert.Nil(t, a.CountsReadAt, "nothing was read yet")
 				continue
 			}
 			st, err := svc.StatusOf(t.Context(), a.ID)
@@ -78,19 +81,20 @@ func TestList_OneUnreachableDatabaseHoldsUpNothing(t *testing.T) {
 	})
 }
 
-// Past the limit on the whole list, what is not read yet is unknown.
+// Any number of applications nothing answers for are listed within a second.
 func TestList_IsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc, store, _, _, schema := fixture()
 		svc.Schema = &downSchema{schema, "down"}
-		for i := range 5 * countsAtOnce {
+		defer time.Sleep(time.Hour) // the reads in the background reach their limit
+		for i := range 40 {
 			id := fmt.Sprintf("app_%02d", i)
 			store.apps[id] = &application.Application{ID: id, Name: id, Connection: "orders", Schema: "down"}
 		}
 		began := time.Now()
 		list, err := svc.List(t.Context())
 		require.NoError(t, err)
-		assert.LessOrEqual(t, time.Since(began), countsLimit)
+		assert.Less(t, time.Since(began), time.Second)
 		for _, a := range list {
 			assert.False(t, a.Counts.Known)
 		}

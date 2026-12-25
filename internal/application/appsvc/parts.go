@@ -2,7 +2,10 @@ package appsvc
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
@@ -80,28 +83,45 @@ type PartView struct {
 // (whose definition everyone signed in reads), an asset only when view says
 // the caller opens it, and a webhook source by its name.
 func (s *Service) Describe(ctx context.Context, actor application.Actor, parts []application.Part, view AssetViewer) []PartView {
-	out := make([]PartView, 0, len(parts))
-	for _, p := range parts {
-		v := PartView{Kind: p.Kind, ID: p.ID, State: PartOK, AddedBy: p.AddedBy, AddedAt: p.AddedAt}
-		switch p.Kind {
-		case application.KindScript:
-			s.describeScript(ctx, &v)
-		case application.KindAsset:
-			s.describeAsset(ctx, actor, &v, view)
-		case application.KindSource:
-			s.describeSource(ctx, actor, &v)
-		case application.KindSchema, application.KindSite:
-			v.Name = p.ID
-		}
-		out = append(out, v)
+	out := make([]PartView, len(parts))
+	reads := errgroup.Group{}
+	reads.SetLimit(partsAtOnce)
+	for i, p := range parts {
+		out[i] = PartView{Kind: p.Kind, ID: p.ID, State: PartOK, AddedBy: p.AddedBy, AddedAt: p.AddedAt}
+		reads.Go(func() error {
+			s.fill(ctx, actor, &out[i], view)
+			return nil
+		})
 	}
+	_ = reads.Wait() // a part that cannot be read says so in its own row
 	return out
+}
+
+// partsAtOnce is how many parts are read together (#3373).
+const partsAtOnce = 4
+
+// fill reads what a page shows of one part, by its kind.
+func (s *Service) fill(ctx context.Context, actor application.Actor, v *PartView, view AssetViewer) {
+	switch v.Kind {
+	case application.KindScript:
+		s.describeScript(ctx, v)
+	case application.KindAsset:
+		s.describeAsset(ctx, actor, v, view)
+	case application.KindSource:
+		s.describeSource(ctx, actor, v)
+	case application.KindSchema, application.KindSite:
+		v.Name = v.ID
+	}
 }
 
 func (s *Service) describeScript(ctx context.Context, v *PartView) {
 	sc, err := s.script(ctx, v.ID)
 	if err != nil {
-		v.State = PartDeleted
+		// A script that could not be read just now has no version here, and
+		// is not said to be deleted (#3584).
+		if _, gone := errors.AsType[*RefusedError](err); gone {
+			v.State = PartDeleted
+		}
 		return
 	}
 	v.Name, v.Description, v.OwnerEmail = scriptparts.Name(sc), sc.Description, sc.OwnerEmail
@@ -174,7 +194,7 @@ func (s *Service) describeSource(ctx context.Context, actor application.Actor, v
 // MarkWaiting fills each webhook source part of a that waits for its outbox
 // table with what it waits for (#3152).
 func (s *Service) MarkWaiting(ctx context.Context, a *application.Application, parts []PartView) []PartView {
-	waits := appoutbox.Waits(ctx, s.Outboxes, a, func(e *application.Environment) string { return envSchema(a, e) })
+	waits := appoutbox.Waits(ctx, s.Outboxes, a, func(e *application.Environment) string { return application.EnvironmentSchema(a, e) })
 	for i := range parts {
 		if parts[i].Kind == application.KindSource {
 			parts[i].Waiting = waits[parts[i].ID]

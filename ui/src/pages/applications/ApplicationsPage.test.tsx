@@ -1,205 +1,159 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
-import { mockApplicationBundle } from "@/mocks/data/applications";
-import { renderWithQuery, serveApplications, signIn } from "@/test/applicationHarness";
-import { ApplicationsPage } from "./ApplicationsPage";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+import { findApp, mockApps } from "@/mocks/data/apps";
+import { act, at, begin, button, end, menu, open, pick, press, type } from "./testPage";
+
+beforeEach(() => begin());
+afterEach(end);
+
+const LIST = "/applications";
+const row = async (name: string) => (await screen.findByRole("link", { name })).closest("tr")!;
+const search = (q: string) => `${LIST}?q=${q}`;
+
+describe("the list", () => {
+  it("says what is wrong with an application, and how old the counts are", async () => {
+    findApp("app-loyalty")!.counted = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    open(search("loyalty"));
+    const loyalty = await row("loyalty-cards");
+    expect(loyalty).toHaveTextContent("1 problem stops a release");
+    expect(loyalty).toHaveTextContent("Counted 3 hours ago");
+  });
+
+  it("does not wait for a status that is still being read, and says when one cannot be read", async () => {
+    open(search("store-finder"));
+    expect(await row("store-finder")).toHaveTextContent("Reading the status");
+    end();
+    begin();
+    open(search("price-labels"));
+    expect(await row("price-labels")).toHaveTextContent("Status not available");
+    await menu("Actions for price-labels", "Load the status again");
+  });
+
+  it("asks again while a status is being read, and stops then", async () => {
+    const app = findApp("app-finder")!;
+    const sent = open(search("store-finder"));
+    await row("store-finder");
+    app.counts = "read";
+    await waitFor(async () => expect(await row("store-finder")).not.toHaveTextContent("Reading the status"), { timeout: 9000 });
+    expect(sent.filter((s) => s.path.includes("/application-list")).length).toBeGreaterThan(1);
+  });
+
+  it("shows only what needs attention, in its address too", async () => {
+    open(LIST);
+    fireEvent.click(await screen.findByRole("button", { name: /^Needs attention \d+$/ }));
+    await waitFor(() => expect(at()).toBe(`${LIST}?f.attention=yes`));
+    expect(await row("loyalty-cards")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "returns-desk" })).toBeNull();
+  });
+
+  it("lists the other things to know about an application behind a number", async () => {
+    open(search("loyalty"));
+    const loyalty = await row("loyalty-cards");
+    const more = within(loyalty).getByRole("button", { name: /^\d more to know about loyalty-cards$/ });
+    fireEvent.keyDown(more, { key: "Enter" });
+    expect((await screen.findAllByRole("menuitem")).length).toBe(Number(more.textContent!.replace("+", "")));
+  });
+
+  it("says that a filter of an older link is not there any more", async () => {
+    open(`${LIST}?old=region`);
+    expect(await screen.findByText(/^The link also had a filter by “.*” that does not exist any more\.$/)).toBeInTheDocument();
+    await press("Close this note");
+    expect(at()).toBe(LIST);
+  });
+
+  it("puts an application under each of its projects", async () => {
+    open(`${LIST}?group=project&q=warehouse`);
+    await screen.findAllByRole("link", { name: "warehouse" });
+    expect(screen.getAllByRole("link", { name: "warehouse" })).toHaveLength(2);
+    expect(screen.getByText("Store openings")).toBeInTheDocument();
+    expect(screen.getByText("Weekly reporting")).toBeInTheDocument();
+  });
+
+  it("says what failed and loads again", async () => {
+    let down = true;
+    open(LIST, http.get("*/api/v1/portal/application-list", () => (down ? HttpResponse.json({ detail: "down" }, { status: 503 }) : undefined)));
+    const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 9000 });
+    down = false;
+    fireEvent.click(again);
+    expect(await row("shop")).toBeInTheDocument();
+  });
+
+  it("offers the import to administrators only", async () => {
+    begin("lee.park@example.com", false);
+    open(LIST);
+    await row("shop");
+    expect(await button("New application")).toBeInTheDocument();
+    await menu("More for this list");
+    await screen.findAllByRole("menuitem");
+    expect(screen.queryByRole("menuitem", { name: /^Import/ })).toBeNull();
+  });
 });
 
-/** choose picks an option of a Radix select, opened from the keyboard: jsdom has no PointerEvent. */
-async function choose(control: RegExp, option: RegExp) {
-  fireEvent.keyDown(screen.getByLabelText(control), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("option", { name: option }));
-}
+describe("a new application", () => {
+  it("is made with a free name, its environments in order, and a schema of its own", async () => {
+    const sent = open(LIST);
+    await press("New application");
+    await screen.findByRole("dialog", { name: "New application" });
+    type(/^Name(?!,)/, "warehouse");
+    expect((await screen.findAllByText(/An application with this name exists/, undefined, { timeout: 4000 })).length).toBeGreaterThan(0);
+    type(/^Name(?!,)/, "Gift Cards");
+    expect(screen.getByLabelText(/^Name(?!,)/)).toHaveValue("gift-cards");
+    expect(await screen.findByText(/The name will be gift-cards\. This name is available\./, undefined, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: /own database tables/ })).getByRole("radio", { name: /^Yes/ }));
+    await pick(/^Database/, /acme-shop/);
+    await act("Create application");
+    await waitFor(() => expect(findApp("gift-cards")).toBeDefined());
+    expect(sent.find((s) => s.method === "POST" && s.path.endsWith("/applications"))?.body).toMatchObject({ name: "gift-cards", connection: "acme-shop", environments: ["dev", "prod"] });
+    expect(await screen.findByRole("heading", { level: 1, name: "gift-cards" })).toBeInTheDocument();
+  });
+});
 
-function renderPage() {
-  const onNavigate = vi.fn();
-  renderWithQuery(<ApplicationsPage onNavigate={onNavigate} />);
-  return onNavigate;
-}
+describe("an import", () => {
+  const BUNDLE = { format: "mcp-data-platform.application", format_version: 2, application: { name: "shop-copy", description: "Takes orders" }, release: 4, scripts: [{ name: "orders-api" }, { name: "nightly-report" }], names: { connections: ["other-warehouse"] } };
+  const choose = async (content: unknown) => {
+    await menu("More for this list", /^Import an application/);
+    const window = await screen.findByRole("dialog");
+    const file = new File([typeof content === "string" ? content : JSON.stringify(content)], "shop.json", { type: "application/json" });
+    fireEvent.change(window.querySelector('input[type="file"]')!, { target: { files: [file] } });
+  };
 
-describe("ApplicationsPage", () => {
-  it("lists every application with its owner and current release", async () => {
-    serveApplications();
-    signIn("j.martinez@example.com", false);
-    renderPage();
-
-    const shop = await screen.findByTestId("application-row-app-shop");
-    expect(shop).toHaveTextContent("shop");
-    expect(shop).toHaveTextContent("sarah.chen@example.com");
-    expect(shop).toHaveTextContent("3");
-    expect(screen.getByTestId("application-row-app-intake")).toHaveTextContent("None");
+  it("wants each name of the other portal matched before it starts", async () => {
+    open(LIST, http.get("*/api/v1/portal/project-connections", () => HttpResponse.json({ connections: [{ name: "acme-warehouse" }] })));
+    await row("shop");
+    await choose(BUNDLE);
+    expect(await screen.findByText(/No connection here has this name\./)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(/still needs? a match/);
+    await act("Import application");
+    expect(await screen.findByText("Choose a connection.")).toBeInTheDocument();
+    expect(findApp("shop-copy")).toBeUndefined();
+    await pick(/^other-warehouse/, /acme-warehouse/);
+    await act("Import application");
+    expect(await screen.findByText("“shop-copy” is imported", undefined, { timeout: 9000 })).toBeInTheDocument();
+    expect(mockApps().some((a) => a.application.name === "shop-copy")).toBe(true);
   });
 
-  it("covers every page of the list, in the table and in Needs attention (#3043)", async () => {
-    const counts = { known: true, problems: 0, blocking: 0, unreleased: 0, migrations: [] };
-    const all = Array.from({ length: 130 }, (_, i) => ({
-      id: `app-${i}`, name: `app-${i}`, description: "", owner_email: "sarah.chen@example.com", connection: "", schema: "",
-      schema_adopted_version: 0, current_release: 1, created_by: "sarah.chen@example.com", created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z", part_count: 0, environments: [], counts: { ...counts, problems: i === 129 ? 1 : 0 },
-    }));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: string) => {
-        const url = new URL(input, window.location.origin);
-        if (!url.pathname.endsWith("/portal/applications")) return new Response("{}", { status: 404 });
-        const offset = Number(url.searchParams.get("offset"));
-        const page = all.slice(offset, offset + Number(url.searchParams.get("limit")));
-        return new Response(JSON.stringify({ applications: page, total: all.length }), { status: 200 });
-      }),
-    );
-    signIn("j.martinez@example.com", false);
-    renderPage();
-    expect(await screen.findByTestId("application-row-app-129")).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^application-row-/)).toHaveLength(130);
-    fireEvent.click(screen.getByRole("button", { name: /^Needs attention 1/ }));
-    expect(screen.getAllByTestId(/^application-row-/)).toHaveLength(1);
-    window.history.replaceState(null, "", window.location.pathname);
+  it("says which forms wait for an approval, before it and after it", async () => {
+    open(LIST);
+    await row("shop");
+    const form = { name: "gift-request", source: "def form_spec(req):\n    return {}\n\ndef form_submit(req, values):\n    return None\n", handlers: { endpoints: [{ name: "gifts", auth_mode: "public" }, { name: "gifts-staff", auth_mode: "authenticated" }] } };
+    const api = { name: "orders-api", source: "def handle(req):\n    return {}\n", handlers: { endpoints: [{ name: "orders", auth_mode: "public" }] } };
+    await choose({ ...BUNDLE, scripts: [form, api], names: {} });
+    expect(await screen.findByText("1 form will wait for an approval.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(/approved version 1: \/forms\/gifts$|approved version 1: \/forms\/gifts(?!-)/);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("/forms/orders");
+    await act("Import application");
+    expect(await screen.findByText("1 form waits for the approval of an administrator:", undefined, { timeout: 9000 })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("version 1, at /forms/gifts. Only people who are signed in can open it until then.");
+    expect(screen.getByRole("link", { name: "gifts" })).toHaveAttribute("href", expect.stringContaining("/automations/au-hours/handlers"));
   });
 
-  it("opens an application from its row", async () => {
-    serveApplications();
-    signIn("j.martinez@example.com", false);
-    const onNavigate = renderPage();
-
-    fireEvent.click(await screen.findByTestId("application-row-app-shop"));
-    expect(onNavigate).toHaveBeenCalledWith("/applications/app-shop");
-  });
-
-  it("offers Import to administrators only", async () => {
-    serveApplications();
-    signIn("j.martinez@example.com", false);
-    const { unmount } = renderWithQuery(<ApplicationsPage onNavigate={vi.fn()} />);
-    await screen.findByTestId("application-row-app-shop");
-    expect(screen.getByRole("button", { name: "New application" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
-    unmount();
-
-    signIn("admin@example.com", true);
-    renderPage();
-    await screen.findByTestId("application-row-app-shop");
-    expect(screen.getByRole("button", { name: "Import" })).toBeInTheDocument();
-  });
-
-  it("creates an application from the dialog and opens it", async () => {
-    const sent = serveApplications();
-    signIn("j.martinez@example.com", false);
-    const onNavigate = renderPage();
-    await screen.findByTestId("application-row-app-shop");
-
-    fireEvent.click(screen.getByRole("button", { name: "New application" }));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "ledger" } });
-    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "The books" } });
-    await choose(/^Database$/, /^acme-shop/);
-    fireEvent.change(screen.getByLabelText("New schema name"), { target: { value: "ledger" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("/applications/app-ledger"));
-    const post = sent.find((r) => r.method === "POST" && r.path === "/api/v1/portal/applications");
-    expect(post?.body).toEqual({
-      name: "ledger",
-      description: "The books",
-      environments: ["dev", "prod"],
-      connection: "acme-shop",
-      schema: "ledger",
-    });
-  });
-
-  // #2491: what each field accepts is said before Create, not after.
-  it("guides the new application: name rule, no database, held schemas", async () => {
-    const sent = serveApplications();
-    signIn("j.martinez@example.com", false);
-    const onNavigate = renderPage();
-    await screen.findByTestId("application-row-app-shop");
-    fireEvent.click(screen.getByRole("button", { name: "New application" }));
-
-    expect(screen.getByText(/lowercase letters, digits and hyphens, starting with a letter; at most 63/i)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Order System" } });
-    expect(screen.getByText(/Not a valid name/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
-
-    // No database is a choice, and the schema is asked for only with one.
-    expect(screen.getByLabelText("Database")).toHaveTextContent("None (no database)");
-    expect(screen.queryByLabelText("Schema")).toBeNull();
-
-    // A schema another application holds is listed and cannot be chosen.
-    await choose(/^Database$/, /^acme-shop/);
-    fireEvent.keyDown(screen.getByLabelText("Schema"), { key: "Enter" });
-    const held = screen.getByRole("option", { name: "shop (held by shop)" });
-    expect(held).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("option", { name: "public" })).not.toHaveAttribute("aria-disabled");
-    fireEvent.keyDown(held, { key: "Escape" });
-
-    fireEvent.click(screen.getByRole("button", { name: "About applications" }));
-    expect(onNavigate).toHaveBeenCalledWith("/knowledge/pages/platform-applications");
-
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "order-system" } });
-    await choose(/^Database$/, /^None \(no database\)/);
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() =>
-      expect(sent.some((r) => r.method === "POST" && r.path === "/api/v1/portal/applications")).toBe(true),
-    );
-    const post = sent.find((r) => r.method === "POST" && r.path === "/api/v1/portal/applications");
-    expect(post?.body).toEqual({ name: "order-system", description: "", environments: ["dev", "prod"] });
-  });
-
-  it("shows the server's refusal when the name is taken", async () => {
-    serveApplications();
-    signIn("j.martinez@example.com", false);
-    renderPage();
-    await screen.findByTestId("application-row-app-shop");
-
-    fireEvent.click(screen.getByRole("button", { name: "New application" }));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "shop" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-
-    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
-  });
-
-  it("imports a bundle with one name field per name it refers to", async () => {
-    const sent = serveApplications();
-    signIn("admin@example.com", true);
-    const onNavigate = renderPage();
-    await screen.findByTestId("application-row-app-shop");
-
-    fireEvent.click(screen.getByRole("button", { name: "Import" }));
-    const file = new File([JSON.stringify(mockApplicationBundle)], "shop.json", {
-      type: "application/json",
-    });
-    fireEvent.change(screen.getByLabelText("Bundle"), { target: { files: [file] } });
-
-    // Every name, prefilled with itself.
-    const connection = (await screen.findByLabelText("acme-shop")) as HTMLInputElement;
-    expect(connection.value).toBe("acme-shop");
-    expect((screen.getByLabelText("stripe-key") as HTMLInputElement).value).toBe("stripe-key");
-    expect((screen.getByLabelText("billing-events") as HTMLInputElement).value).toBe(
-      "billing-events",
-    );
-
-    fireEvent.change(connection, { target: { value: "orders" } });
-    const buttons = screen.getAllByRole("button", { name: "Import" });
-    fireEvent.click(buttons[buttons.length - 1]!);
-
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("/applications/shop"));
-    const post = sent.find((r) => r.path === "/api/v1/portal/applications/import");
-    expect(post?.body).toEqual({
-      bundle: mockApplicationBundle,
-      map: { "acme-shop": "orders", "billing-events": "billing-events", "stripe-key": "stripe-key" },
-    });
-  });
-
-  it("refuses a file that is not a bundle", async () => {
-    serveApplications();
-    signIn("admin@example.com", true);
-    renderPage();
-    await screen.findByTestId("application-row-app-shop");
-
-    fireEvent.click(screen.getByRole("button", { name: "Import" }));
-    const file = new File(["not json"], "x.json", { type: "application/json" });
-    fireEvent.change(screen.getByLabelText("Bundle"), { target: { files: [file] } });
-
-    expect(await screen.findByText("This file is not an application bundle.")).toBeInTheDocument();
+  it("says why a file cannot be used", async () => {
+    open(LIST);
+    await row("shop");
+    await choose({ ...BUNDLE, format_version: 99 });
+    expect((await screen.findAllByText(/newer version/i)).length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Import application" })).toHaveAttribute("aria-disabled", "true");
   });
 });

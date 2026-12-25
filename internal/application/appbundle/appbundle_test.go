@@ -111,6 +111,7 @@ func (*world) Page(context.Context, int, int) ([]application.Application, int, e
 	return nil, 0, nil
 }
 func (*world) Update(context.Context, *application.Application) error          { return nil }
+func (*world) SetContract(context.Context, string, int, string) error          { return nil }
 func (*world) Delete(context.Context, string) error                            { return nil }
 func (*world) RemovePart(context.Context, string, string, string) error        { return nil }
 func (*world) Releases(context.Context, string) ([]application.Release, error) { return nil, nil }
@@ -248,11 +249,6 @@ func (a assets) Get(_ context.Context, id string) (*portaldomain.Asset, error) {
 	return x, nil
 }
 
-func (a assets) Insert(_ context.Context, as portaldomain.Asset) error {
-	a.w.assets[as.ID] = &as
-	return nil
-}
-
 func (a assets) GetByVersion(_ context.Context, id string, v int) (*portaldomain.AssetVersion, error) {
 	for _, x := range a.w.assetVers[id] {
 		if x.Version == v {
@@ -316,7 +312,7 @@ func (schema) ApplyIn(context.Context, appschema.Target, string, int) (*appschem
 	return &appschema.Applied{Versions: []int{}, Head: 1}, nil
 }
 
-func (schema) RollbackIn(context.Context, appschema.Target, string, int) (*appschema.Reverted, error) {
+func (schema) RollbackIn(context.Context, appschema.Target, string, appschema.Back) (*appschema.Reverted, error) {
 	return &appschema.Reverted{}, nil
 }
 
@@ -371,7 +367,7 @@ func bundler(w *world) *Bundler {
 		Service: svc, Migrations: migs{w}, Bindings: hbindings{w}, Schedules: hschedules{w}, Webhooks: hwebhooks{w},
 		FormConnection: func(context.Context, string) (string, error) { return "warehouse", nil },
 		Blobs:          blobs{w}, Lander: lander{w}, Claims: func(context.Context) resource.Claims { return resource.Claims{} },
-		Scripts: sc, Assets: as, AssetVersions: as, Bucket: "portal", Prefix: "p",
+		Scripts: sc, AssetVersions: as, Bucket: "portal", Prefix: "p",
 		Handlers:            w.handlerService(),
 		HasSchemaConnection: func(_ context.Context, name string) bool { return name == "orders-prod" },
 		SaveGate:            &gate{w: w}, Recordings: recs{w},
@@ -497,6 +493,18 @@ func TestExport_WritesTheReleaseAndNamesWhatItUses(t *testing.T) {
 	require.ErrorContains(t, err, "no release to export")
 }
 
+// A release goes to the first environment, so an application can have releases
+// and none in its last environment: the refusal says to promote (#3584).
+func TestExport_SaysWhichEnvironmentRunsNoRelease(t *testing.T) {
+	w := source(t)
+	w.apps["app_shop"].CurrentRelease = 0
+	w.apps["app_shop"].Environments = []application.Environment{{Name: "dev", Release: 1}, {Name: "prod"}}
+	_, err := bundler(w).Export(context.Background(), admin, "shop", 0)
+	require.ErrorContains(t, err, `prod of application "shop" runs no release yet; promote one to it, or name the release to export`)
+	_, err = bundler(w).Export(context.Background(), admin, "shop", 1)
+	require.NoError(t, err)
+}
+
 func TestExport_RefusesAPasswordMigration(t *testing.T) {
 	w := source(t)
 	w.migrations[0].Up = "CREATE ROLE app LOGIN PASSWORD 'canary-2412'"
@@ -548,7 +556,9 @@ func TestImport_CreatesTheApplicationAtTheRelease(t *testing.T) {
 	assert.True(t, im.Created)
 	assert.Equal(t, application.ActionImport, im.Release.Action)
 	assert.Equal(t, map[string]string{"shop-api": partCreated}, im.Scripts)
-	assert.Equal(t, map[string]string{"storefront": partCreated}, im.Assets)
+	assert.Empty(t, im.Assets, "an asset can no longer become a part (#3367)")
+	assert.Equal(t, []LeftOut{{Kind: application.KindAsset, Name: "storefront"}}, im.LeftOut)
+	assert.Equal(t, 2, im.SchedulesOff)
 
 	app := w.apps["app_shop"]
 	assert.Equal(t, "orders-prod", app.Connection, "the schema is on the mapped connection")
@@ -588,10 +598,10 @@ func TestImport_CreatesTheApplicationAtTheRelease(t *testing.T) {
 	assert.Equal(t, "0 12 * * *", schedules[0].CronSpec)
 	assert.False(t, schedules[0].Enabled)
 	assert.Equal(t, "0 3 * * *", schedules[1].CronSpec)
-	assert.True(t, schedules[1].Enabled)
+	assert.False(t, schedules[1].Enabled, "a schedule an import adds is off, though it is on in the bundle (#3368)")
 	require.Len(t, webhooks, 1)
 	assert.Equal(t, "orders-hook", webhooks[0].Source, "the webhook source is mapped")
-	require.Len(t, w.assets, 1)
+	require.Empty(t, w.assets)
 
 	// A later import of the same release finds every part unchanged.
 	out, err = b.Import(ctx, admin, "mcp:resource:r1", fullMap)
@@ -600,12 +610,54 @@ func TestImport_CreatesTheApplicationAtTheRelease(t *testing.T) {
 	require.True(t, ok)
 	assert.False(t, im.Created)
 	assert.Equal(t, partUnchanged, im.Scripts["shop-api"])
-	assert.Equal(t, partUnchanged, im.Assets["storefront"])
+	assert.Zero(t, im.SchedulesOff)
 	again, againSchedules, againWebhooks := w.held("shop-api")
 	assert.Len(t, again, 2, "an endpoint the script holds by name is changed in place, not added")
 	assert.Len(t, againSchedules, 2, "a schedule it holds with the cadence and args is matched, not added")
 	assert.Len(t, againWebhooks, 1)
 	assert.False(t, again[1].Enabled, "and keeps the bundle's state")
+}
+
+// An import into an application that has the page as a part from before #3367
+// gives it a new version, one that stops after it wrote something says what it
+// had made, and a release pinning a site exports without the site, naming it
+// (#3368).
+func TestImport_WhatStaysAndWhatIsLeftOut(t *testing.T) {
+	ctx := adminCtx()
+	w := source(t)
+	w.releases["app_shop"][0].Pins = append(w.releases["app_shop"][0].Pins, application.Pin{Kind: application.KindSite, PartID: "shop-web/prod", Version: 3})
+	out, err := bundler(w).Export(ctx, admin, "shop", 0)
+	require.NoError(t, err)
+	ex, ok := out.(*Exported)
+	require.True(t, ok)
+	assert.Contains(t, ex.Notes, "site shop-web/prod is not in the bundle; publish it on the other deployment after the import")
+	var bundle Bundle
+	require.NoError(t, json.Unmarshal(w.landed, &bundle))
+	bundle.Assets[0].Content = []byte("<h1>new shop</h1>")
+
+	w = source(t)
+	w.migrations, w.scripts[apiID].Status, w.scripts[apiID].Enabled = nil, script.StatusActive, true
+	w.schedules, w.bindings, w.webhooks = map[string]*script.Schedule{}, map[string]*epbinding.Binding{}, map[string]*scriptevents.Handler{}
+	same := maps.Clone(fullMap)
+	same["orders"], same["stripe-key"] = "orders", "stripe-key"
+	var steps []string
+	b := bundler(w)
+	b.HasSchemaConnection = func(context.Context, string) bool { return true }
+	im, err := b.ImportBundle(application.WithSteps(ctx, func(s application.Step) { steps = append(steps, s.Name) }), admin, &bundle, same)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"storefront": partNewVer}, im.Assets)
+	assert.Equal(t, []LeftOut{{Kind: application.KindSite, Name: "shop-web/prod"}}, im.LeftOut)
+	assert.Subset(t, steps, []string{application.StepChecking, application.StepCreating, application.StepParts, application.StepReleasing})
+
+	w = newWorld()
+	b = bundler(w)
+	b.Handlers = nil
+	_, err = b.ImportBundle(ctx, admin, &bundle, fullMap)
+	stopped, ok := errors.AsType[*StoppedError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "shop", stopped.Imported.Application)
+	assert.Equal(t, map[string]string{"shop-api": partCreated}, stopped.Imported.Scripts)
+	assert.Nil(t, stopped.Imported.Release)
 }
 
 func TestImport_Refusals(t *testing.T) {
@@ -713,7 +765,6 @@ func TestImportAndExport_RefuseWhatADeploymentCannotHold(t *testing.T) {
 	}{
 		"no migrations": {func(b *Bundler) { b.Migrations = nil }, "keeps no migrations"},
 		"no handlers":   {func(b *Bundler) { b.Handlers = nil }, "cannot keep handlers, which script shop-api has"},
-		"no assets":     {func(b *Bundler) { b.Blobs = nil }, "no asset storage"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

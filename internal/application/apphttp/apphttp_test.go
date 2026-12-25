@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appanswer"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
@@ -83,6 +84,8 @@ func (s *store) Update(_ context.Context, a *application.Application) error {
 	s.find(a.ID).Description = a.Description
 	return nil
 }
+
+func (*store) SetContract(context.Context, string, int, string) error { return nil }
 
 func (s *store) Delete(_ context.Context, id string) error {
 	delete(s.apps, s.find(id).Name)
@@ -182,7 +185,11 @@ func (scripts) GetVersion(context.Context, string, int) (*script.Version, error)
 	return &script.Version{}, nil
 }
 
-type bundles struct{ imported *appbundle.Bundle }
+// bundles keeps what was imported; stop ends an import after its first script.
+type bundles struct {
+	imported *appbundle.Bundle
+	stop     error
+}
 
 func (*bundles) Bundle(_ context.Context, actor application.Actor, ref string, _ int) (*appbundle.Bundle, error) {
 	if !actor.Admin {
@@ -195,6 +202,9 @@ func (b *bundles) ImportBundle(_ context.Context, _ application.Actor, bundle *a
 	b.imported = bundle
 	if bundle == nil {
 		return nil, &appsvc.RefusedError{Msg: "no bundle"}
+	}
+	if b.stop != nil {
+		return nil, &appbundle.StoppedError{Imported: &appbundle.Imported{Application: bundle.Application.Name, Scripts: map[string]string{"orders-api": "created"}}, Err: b.stop}
 	}
 	return &appbundle.Imported{Application: bundle.Application.Name}, nil
 }
@@ -323,6 +333,12 @@ func TestRoutes(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, http.StatusUnprocessableEntity, sv.do(t, "POST", Prefix+"/import", `{}`).Code)
 	assert.Equal(t, http.StatusBadRequest, sv.do(t, "POST", Prefix+"/import", `nope`).Code)
+	// An import that stopped after it made something says what is there (#3368).
+	sv.b.stop = &appsvc.RefusedError{Msg: "script stock-api could not be saved"}
+	w = sv.do(t, "POST", Prefix+"/import", `{"bundle":{"format":"x","application":{"name":"shop"},"release":1}}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	assert.Contains(t, w.Body.String(), `"detail":"script stock-api could not be saved"`)
+	assert.Contains(t, w.Body.String(), `"scripts":{"orders-api":"created"}`)
 
 	assert.Equal(t, http.StatusOK, sv.do(t, "DELETE", Prefix+"/shop/parts/script/11111111-1111-1111-1111-111111111111", "").Code)
 	assert.Equal(t, http.StatusNotFound, sv.do(t, "DELETE", Prefix+"/shop/parts/script/x", "").Code)
@@ -355,8 +371,8 @@ func TestWithoutBundlesAndStatus(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), c.method, c.path, strings.NewReader(c.body)))
 		assert.Equal(t, http.StatusUnprocessableEntity, w.Code, c.path)
 	}
-	assert.Equal(t, http.StatusInternalServerError, status(errors.New("boom")))
-	assert.Equal(t, http.StatusConflict, status(application.ErrStale))
+	assert.Equal(t, http.StatusInternalServerError, appanswer.Status(errors.New("boom")))
+	assert.Equal(t, http.StatusConflict, appanswer.Status(application.ErrStale))
 	assert.NotPanics(t, func() { Register(http.NewServeMux(), nil, Config{}) })
 }
 
@@ -394,6 +410,26 @@ func TestAFailedMigrationIsAnsweredToThePersonReleasing(t *testing.T) {
 	}
 	body, _ := answered(fmt.Errorf("nothing was rolled back: %w", failed))
 	assert.NotContains(t, body, "stays_applied", "a rollback reverts; nothing says what stays")
+}
+
+// A page decides by the code of a refusal and by can_force, not by its words
+// (#3371).
+func TestAReleaseRefusedForASite(t *testing.T) {
+	for code, force := range map[string]bool{application.SiteContract: true, application.SiteNotReady: false} {
+		w := httptest.NewRecorder()
+		Answer(w, nil, fmt.Errorf("releasing: %w", &application.SiteRefusedError{
+			Msg: "nothing was released", Code: code, CanForce: force, Sites: []application.RefusedSite{{PartID: "store-web/prod"}},
+		}))
+		assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		assert.Equal(t, "urn:mcp-data-platform:problem:"+code, body["type"])
+		assert.Equal(t, force, body["can_force"], "false is said, not left out")
+		assert.Equal(t, []any{map[string]any{"part_id": "store-web/prod"}}, body["sites"])
+	}
+	w := httptest.NewRecorder()
+	Answer(w, nil, &application.RefusedError{Msg: "no"})
+	assert.NotContains(t, w.Body.String(), "can_force", "any other refusal says nothing of force")
 }
 
 // TestDatabasesRoute is the route the New application dialog fills its

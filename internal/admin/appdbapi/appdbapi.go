@@ -8,6 +8,7 @@ package appdbapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -77,6 +78,7 @@ type Kit interface {
 	ListConnections() []toolkit.ConnectionDetail
 	TestLeftovers(ctx context.Context, connection string) (*postgres.TestLeftovers, error)
 	RemoveTestLeftovers(ctx context.Context, connection string) (int, error)
+	LedgerSchema(connection string) string
 }
 
 // wrapped is the postgres toolkit with its two transaction adapters.
@@ -103,6 +105,9 @@ type Config struct {
 	Store appdbdrift.Store
 	// Watch is the sampling service: the history and the settings.
 	Watch *appdbwatch.Service
+	// DB is the platform's database: which application has a schema, and what
+	// maintenance the audit log holds.
+	DB *sql.DB
 	// Audit records every action; nil records none.
 	Audit middleware.AuditLogger
 	// Actor names who made a request: the administrator's address, or their
@@ -130,8 +135,13 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	route := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, wrap(f)) }
 	route("GET "+base+"/health", h.health)
 	route("GET "+base+"/health/history", h.history)
+	route("GET "+base+"/health/days", h.days)
+	route("GET "+base+"/tables/list", h.tables)
+	route("GET "+base+"/names", h.names)
+	route("GET "+base+"/schemas", h.schemas)
 	route("GET "+base+"/drift", h.drift)
 	route("POST "+base+"/adopt", h.adopt)
+	route("GET "+base+"/maintenance", h.maintenanceDone)
 	route("POST "+base+"/maintenance", h.maintenance)
 	route("POST "+base+"/backends/{pid}/{signal}", h.signal)
 	route("GET "+base+"/test-databases", h.testDatabases)
@@ -165,7 +175,7 @@ func (h *handler) kitFor(w http.ResponseWriter, r *http.Request) (Kit, string, b
 // health handles GET .../appdb/{name}/health.
 //
 // @Summary      Read an application database's health
-// @Description  Reads the database's own statistics views now: server version and extensions, table and index sizes, row estimates, dead tuples and the last vacuum and analyze of each table, unused, duplicate and invalid indexes, transaction id age, connections against max_connections, long-running and idle-in-transaction sessions, blocking lock chains, the cache hit ratio, replication lag, and the application's statements pg_stat_statements ranks first when it is installed (the platform's own statements left out, and those of other roles whose text the connection cannot read counted in hidden_other_roles). status (healthy, warning, critical) and findings judge the report against the health settings by the rule the alerts are posted by: a finding past an alert threshold carries its level and the threshold, and advice no alert is posted for (an unused or duplicate index, a blocked session, a long-running statement) is level info. Session and statement text can repeat a literal and is served here alone: it is never stored, logged or sent in an alert. A section the database refused is listed under errors and the rest of the report stands.
+// @Description  Reads the database's own statistics views now: server version and extensions, table and index sizes, row estimates, dead tuples and the last vacuum and analyze of each table, unused, duplicate and invalid indexes, transaction id age, connections against max_connections, long-running and idle-in-transaction sessions, blocking lock chains, the cache hit ratio, replication lag, and the application's statements pg_stat_statements ranks first when it is installed (the platform's own statements left out, and those of other roles whose text the connection cannot read counted in hidden_other_roles). status (healthy, warning, critical) and findings judge the report against the health settings by the rule the alerts are posted by: a finding past an alert threshold carries its level and the threshold, and advice no alert is posted for (an unused or duplicate index, a blocked session, a long-running statement) is level info. A finding is told by its kind and its numbers; title and detail are one way to say it. The structure that differs from the migrations is a finding from the last comparison (drift, with when it was made), not compared again here. blocking names the sessions others wait for (holders), and may_stop is whether the platform may stop a session, which it may for the connection's own roles in this database. Session and statement text can repeat a literal and is served here alone: it is never stored, logged or sent in an alert. A section the database refused is listed under errors and the rest of the report stands.
 // @Tags         Connections
 // @Produce      json
 // @Param        name  path  string  true  "Application database connection name"
@@ -188,6 +198,12 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 	report := appdbhealth.Read(r.Context(), kit, name, appdbhealth.Options{
 		LongRunning: time.Duration(view.LongRunningSeconds) * time.Second,
 	})
+	report.MarkStoppable(kit.ConnectionRoles(name))
+	if report.Drift, err = h.cfg.Watch.LastDrift(r.Context(), name, view.Interval()); err != nil {
+		report.Errors = append(report.Errors, appdbhealth.SectionError{
+			Section: appdbhealth.SectionDrift, Error: "the last comparison with the migrations could not be read",
+		})
+	}
 	appdbwatch.Assess(report, view.Settings)
 	httpjson.WriteJSON(w, http.StatusOK, report)
 }
@@ -308,57 +324,6 @@ func (h *handler) adopt(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, res)
 	}
-}
-
-// maintenanceRequest is one maintenance command.
-type maintenanceRequest struct {
-	// Command is analyze, vacuum, vacuum_full or reindex.
-	Command string `json:"command"`
-	// Table is table or schema.table; analyze and vacuum act on the whole
-	// database without one.
-	Table          string `json:"table,omitempty"`
-	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
-}
-
-// maintenance handles POST .../appdb/{name}/maintenance.
-//
-// @Summary      Run maintenance on an application database
-// @Description  Runs analyze, vacuum (with ANALYZE), vacuum_full (VACUUM FULL, which holds an ACCESS EXCLUSIVE lock on the table while it rewrites it) or reindex (REINDEX TABLE CONCURRENTLY) outside a transaction, as the connection's own login, under a 5 second lock_timeout. vacuum_full and reindex need a table. Creating or dropping an index is a schema change and is refused naming manage_schema.
-// @Tags         Connections
-// @Accept       json
-// @Produce      json
-// @Param        name  path  string              true  "Application database connection name"
-// @Param        body  body  maintenanceRequest  true  "The command"
-// @Success      200  {object}  appdbops.Outcome
-// @Failure      400  {object}  httpjson.ProblemDetail
-// @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail  "The connection waits for a secret that has no value yet"
-// @Failure      503  {object}  httpjson.ProblemDetail
-// @Security     ApiKeyAuth
-// @Security     BearerAuth
-// @Router       /admin/connection-instances/appdb/{name}/maintenance [post]
-func (h *handler) maintenance(w http.ResponseWriter, r *http.Request) {
-	kit, name, ok := h.kitFor(w, r)
-	if !ok {
-		return
-	}
-	var req maintenanceRequest
-	if !decode(w, r, &req) {
-		return
-	}
-	timeout := defaultMaintenance
-	if req.TimeoutSeconds > 0 {
-		timeout = min(time.Duration(req.TimeoutSeconds)*time.Second, maxMaintenance)
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout+time.Minute)
-	defer cancel()
-	out, err := appdbops.Maintain(ctx, kit, appdbops.Request{Connection: name, Command: req.Command, Table: req.Table, Timeout: timeout})
-	h.record(r, toolMaintenance, sourceAdmin, map[string]any{keyConnection: name, "command": req.Command, "table": req.Table}, err)
-	if err != nil {
-		writeFailure(w, err)
-		return
-	}
-	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // testDatabases handles GET .../appdb/{name}/test-databases.
@@ -586,32 +551,48 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // as 503. Not 502, whose body a CDN in front of the deployment replaces
 // (#1704). Every text is a value-free summary.
 func writeFailure(w http.ResponseWriter, err error) {
+	httpjson.WriteError(w, failureStatus(err), err.Error())
+}
+
+func failureStatus(err error) int {
 	var refused *appdbconsole.RefusedError
 	var toolkitRefused *postgres.RefusedError
 	var failed *postgres.FailedError
 	switch {
 	case errors.As(err, &refused), errors.As(err, &toolkitRefused), errors.Is(err, appdbops.ErrSchemaChange),
 		errors.Is(err, appdbops.ErrTableRequired), errors.Is(err, appdbdrift.ErrTooLarge):
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return http.StatusBadRequest
 	case errors.As(err, &failed) && failed.Code == postgres.CodeStatementFailed:
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
-	default:
-		httpjson.WriteError(w, http.StatusServiceUnavailable, err.Error())
+		return http.StatusBadRequest
 	}
+	return http.StatusServiceUnavailable
 }
 
-// record audits one action. Best-effort: a failed write is warned and the
-// request stands.
+// record audits one action.
 func (h *handler) record(r *http.Request, tool, source string, params map[string]any, opErr error) {
+	h.recordEvent(r, event{id: audit.NewEventID(), tool: tool, source: source, params: params, err: opErr})
+}
+
+// event is one action as the audit log keeps it.
+type event struct {
+	id, tool, source string
+	params           map[string]any
+	took             time.Duration
+	err              error
+}
+
+// recordEvent audits one action. Best-effort: a failed write is warned and the
+// request stands.
+func (h *handler) recordEvent(r *http.Request, e event) {
 	if h.cfg.Audit == nil {
 		return
 	}
 	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: tool, ToolkitKind: postgres.Kind,
-		Source: source, Transport: "http", EventKind: string(audit.EventTypeAdmin),
-		Authorized: true, Success: opErr == nil, Parameters: params,
+		ID: e.id, Timestamp: time.Now().UTC(), ToolName: e.tool, ToolkitKind: postgres.Kind,
+		Source: e.source, Transport: "http", EventKind: string(audit.EventTypeAdmin),
+		Authorized: true, Success: e.err == nil, Parameters: e.params, DurationMS: e.took.Milliseconds(),
 	}
-	if c, ok := params[keyConnection].(string); ok {
+	if c, ok := e.params[keyConnection].(string); ok {
 		ev.Connection = c
 	}
 	if who := h.cfg.Actor(r); who != "" {
@@ -620,10 +601,10 @@ func (h *handler) record(r *http.Request, tool, source string, params map[string
 			ev.UserEmail = who
 		}
 	}
-	if opErr != nil {
-		ev.ErrorMessage = opErr.Error()
+	if e.err != nil {
+		ev.ErrorMessage = e.err.Error()
 	}
 	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.Warn("application database action audit failed", "tool", tool, "error", logsan.SanitizeForLog(err.Error()))
+		slog.Warn("application database action audit failed", "tool", e.tool, "error", logsan.SanitizeForLog(err.Error()))
 	}
 }

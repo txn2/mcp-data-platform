@@ -25,6 +25,8 @@ const (
 	MinIntervalSeconds = 10
 	// MaxHistoryDays bounds how long samples are kept.
 	MaxHistoryDays = 3650
+	// MaxIntervalSeconds is the longest interval, a day.
+	MaxIntervalSeconds = 24 * 60 * 60
 )
 
 // The default thresholds of each condition, a warning and a critical level.
@@ -104,6 +106,8 @@ func (s Settings) Validate() error {
 	switch {
 	case s.IntervalSeconds != 0 && s.IntervalSeconds < MinIntervalSeconds:
 		return fmt.Errorf("interval_seconds must be at least %d", MinIntervalSeconds)
+	case s.IntervalSeconds > MaxIntervalSeconds:
+		return fmt.Errorf("interval_seconds must be at most %d", MaxIntervalSeconds)
 	case s.HistoryDays < 0 || s.HistoryDays > MaxHistoryDays:
 		return fmt.Errorf("history_days must be between 1 and %d", MaxHistoryDays)
 	case s.LongRunningSeconds < 0:
@@ -125,6 +129,11 @@ func (s Settings) validThresholds() error {
 		}
 		if t.Warning > 0 && t.Critical > 0 && t.Critical < t.Warning {
 			return fmt.Errorf("the %s critical threshold must not be below its warning", name)
+		}
+	}
+	for name, t := range map[string]levelalert.Thresholds{"connections_percent": s.ConnectionsPercent, "dead_tuple_percent": s.DeadTuplePercent} {
+		if t.Warning > percent || t.Critical > percent {
+			return fmt.Errorf("the %s thresholds are percentages, at most 100; 0 is off", name)
 		}
 	}
 	return nil

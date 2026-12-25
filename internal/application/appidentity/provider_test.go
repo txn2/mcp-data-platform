@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
@@ -20,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
@@ -254,7 +257,7 @@ func TestViewerJSONAndSameOrigin(t *testing.T) {
 }
 
 func TestReachRefusal(t *testing.T) {
-	assert.True(t, strings.Contains(reachRefusal(errors.New("blocked: loopback")), "Private provider addresses"))
+	assert.True(t, strings.Contains(reachRefusal(errors.New("blocked: loopback")), "Private address ranges"))
 	assert.Equal(t, "x", reachRefusal(errors.New("x")))
 }
 
@@ -277,15 +280,6 @@ func TestKeys_ECAndUnknown(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, priv.PublicKey.Equal(pub))
 	assert.ErrorContains(t, tokenRefusal(errors.New("x")), "refused")
-}
-
-func TestPages(t *testing.T) {
-	v := viewUnreachable("https://auth.example.com/realms/x")
-	assert.Contains(t, v.Message, "auth.example.com could not be reached")
-	assert.Contains(t, viewUnreachable("").Message, "could not be reached")
-	w := httptest.NewRecorder()
-	page(w, http.StatusOK, viewRefused("<script>x</script>", Target{Host: "h"}))
-	assert.NotContains(t, w.Body.String(), "<script>x", "a message is escaped")
 }
 
 func TestEndpointIdentity_NoApplicationEnvironment(t *testing.T) {
@@ -312,16 +306,20 @@ func TestPages_EscapeEveryValue(t *testing.T) {
 		assert.NotContains(t, w.Body.String(), "<script", name)
 		assert.Contains(t, w.Body.String(), "&lt;script&gt;", name)
 	}
-	for name, v := range map[string]view{
-		"refused": viewRefused(bad, tg), "link": viewInvalidLink(tg), "signed out": viewSignedOut(tg), "no provider": viewNoProvider(tg),
-	} {
+	s := &Service{From: pageframe.Deployment{Portal: "https://data.example.com/portal/"}, Now: time.Now, keys: newKeyCache(http.DefaultClient, time.Now)}
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+host+PathStart, http.NoBody)
+	r.Header.Set("Accept", "text/html")
+	for k := range wordsOf {
 		w := httptest.NewRecorder()
-		page(w, http.StatusOK, v)
-		check(name, w)
+		s.notSignedIn(w, r, tg, &trouble{kind: k, email: bad, said: bad, issuer: bad, returnTo: "/"})
+		check(fmt.Sprint(k), w)
 	}
+	w := httptest.NewRecorder()
+	s.signedOut(w, r, tg, &Provider{Issuer: bad})
+	check("signed out", w)
 	for _, confirmed := range []bool{false, true} {
 		w := httptest.NewRecorder()
-		capturePage(w, http.StatusOK, captureView{Host: bad, Application: bad, Person: bad, Issuer: bad, User: bad, Account: bad, Confirmed: confirmed})
+		s.capturePage(w, http.StatusOK, captureView{Target: tg, Person: bad, Issuer: bad, User: bad, Account: bad, Confirmed: confirmed})
 		check("captures", w)
 	}
 }

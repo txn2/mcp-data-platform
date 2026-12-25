@@ -122,6 +122,9 @@ func (c *conn) readLedger(ctx context.Context, q ledgerReader, schema string) ([
 type Drift struct {
 	Version int    `json:"version"`
 	Reason  string `json:"reason"`
+	// Kind is Reason as one word: unknown (the platform holds no such
+	// migration), changed, or skipped (a later one is applied).
+	Kind string `json:"kind"`
 }
 
 // Compare reads the ledger against the platform's migrations: the ones still
@@ -142,9 +145,9 @@ func Compare(migrations []Migration, applied []Applied) (pending []Migration, dr
 		m, ok := byVersion[a.Version]
 		switch {
 		case !ok:
-			drift = append(drift, Drift{Version: a.Version, Reason: "the ledger records it as applied and the platform holds no such migration"})
+			drift = append(drift, Drift{Version: a.Version, Kind: "unknown", Reason: "the ledger records it as applied and the platform holds no such migration"})
 		case m.Checksum != a.Checksum:
-			drift = append(drift, Drift{Version: a.Version, Reason: "its checksum in the ledger differs from the migration the platform holds: " +
+			drift = append(drift, Drift{Version: a.Version, Kind: "changed", Reason: "its checksum in the ledger differs from the migration the platform holds: " +
 				"the applied migration or the ledger was changed, and a fix is a new migration"})
 		}
 	}
@@ -154,7 +157,7 @@ func Compare(migrations []Migration, applied []Applied) (pending []Migration, dr
 			continue
 		}
 		if m.Version < latest {
-			drift = append(drift, Drift{Version: m.Version, Reason: fmt.Sprintf(
+			drift = append(drift, Drift{Version: m.Version, Kind: "skipped", Reason: fmt.Sprintf(
 				"it is pending below version %d, which is applied; give it a version above the latest applied", latest)})
 			continue
 		}
@@ -170,6 +173,15 @@ type LedgerStatus struct {
 	Applied []Applied
 	Pending []Migration
 	Drift   []Drift
+}
+
+// LedgerSchema is the schema of connection's database that holds the ledger,
+// "" for a connection the toolkit does not serve.
+func (t *Toolkit) LedgerSchema(connection string) string {
+	if c, ok := t.lookup(connection); ok {
+		return c.cfg.LedgerSchema
+	}
+	return ""
 }
 
 // Status reads the ledger and compares it with the platform's migrations.
@@ -243,6 +255,22 @@ type ApplyOptions struct {
 	// MarkOnly writes each migration's ledger row without running it: a
 	// baseline adopted from a schema that already exists (#2406).
 	MarkOnly bool
+	// Only is the versions a revert was decided on: it takes back exactly
+	// them, or nothing (#3584). Nil takes back whatever is above its version.
+	Only []int
+}
+
+// CodeMigrationsChanged refuses a revert whose migrations are not the ones it
+// was decided on.
+const CodeMigrationsChanged = "migrations_changed"
+
+// onlyThose refuses reverting targets when only names others.
+func onlyThose(targets, only []int) error {
+	if only == nil || slices.Equal(slices.Sorted(slices.Values(targets)), slices.Sorted(slices.Values(only))) {
+		return nil
+	}
+	return &RefusedError{Code: CodeMigrationsChanged, msg: fmt.Sprintf(
+		"%s: migrations %v would be reverted, not %v: the schema changed meanwhile, so nothing was reverted", errPrefix, targets, only)}
 }
 
 // revertMigrations are the migrations a revert undoes, newest first; one with

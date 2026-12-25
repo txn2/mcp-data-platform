@@ -81,10 +81,10 @@ func TestCapture_AnAccountIsConfirmedFromItsPageByItsOwner(t *testing.T) {
 
 	done, forgot := h.confirmAs(platformUser, cookie, http.MethodPost, account, fromThePage)
 	require.Equal(t, http.StatusOK, done.Code)
-	assert.Contains(t, done.Body.String(), "Your account is confirmed")
+	assert.Contains(t, done.Body.String(), "Pictures use this account now")
 	assert.True(t, forgot, "the platform sign-in is forgotten on the application's address")
 	again, _ := h.confirmAs(platformUser, cookie, http.MethodGet, "", nil)
-	assert.Contains(t, again.Body.String(), "Your account is confirmed")
+	assert.Contains(t, again.Body.String(), "Pictures use this account now")
 
 	got, err := h.svc.CapturePerson(ctx, platformUser, appID, envDev)
 	require.NoError(t, err)

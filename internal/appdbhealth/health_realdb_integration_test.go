@@ -180,7 +180,7 @@ func TestHealth_RealDB_DuplicateAndInvalidIndexes(t *testing.T) {
 // the query id, so a platform statement first run before the platform tagged
 // its statements keeps its untagged text while every tagged run adds to it.
 // The ranking leaves those entries out by query id: the health report's own
-// server and table reads, each first run untagged, are absent after two
+// server, table and index reads, each first run untagged, are absent after two
 // reads, and the application's statement is ranked. The toolkit's own
 // statements are held to the same by TestPlatformQueryIDs_RealDB.
 func TestHealth_RealDB_StatementsRecordedBeforeTheTag(t *testing.T) {
@@ -196,10 +196,10 @@ func TestHealth_RealDB_StatementsRecordedBeforeTheTag(t *testing.T) {
 		require.NoError(t, err)
 
 		untagged := func(sql string) string { return strings.TrimSpace(strings.TrimPrefix(sql, sqltag.Platform)) }
-		_, err = target.Exec(untagged(serverSQL))
-		require.NoError(t, err)
-		_, err = target.Exec(untagged(tablesSQL))
-		require.NoError(t, err)
+		for _, first := range []string{serverSQL, tablesSQL, unusedIndexesSQL, duplicateIndexesSQL, invalidIndexesSQL} {
+			_, err = target.Exec(untagged(first))
+			require.NoError(t, err)
+		}
 		for range 3 {
 			_, err = target.Exec(`SELECT count(*), pg_sleep(0.02) FROM t WHERE id > 10`)
 			require.NoError(t, err)
@@ -229,7 +229,7 @@ func TestHealth_RealDB_StatementsRecordedBeforeTheTag(t *testing.T) {
 
 		app := false
 		for _, s := range r.Statements.Top {
-			assert.NotContains(t, s.Query, "current_setting", "the server read is the platform's own: %+v", s)
+			assert.NotContains(t, s.Query, "current_setting", "the server and index reads are the platform's own: %+v", s)
 			assert.NotContains(t, s.Query, "pg_stat_user_tables", "the table read is the platform's own: %+v", s)
 			app = app || strings.Contains(s.Query, "FROM t WHERE id >")
 		}

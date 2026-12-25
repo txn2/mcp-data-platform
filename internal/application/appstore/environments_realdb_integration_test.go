@@ -4,6 +4,8 @@ package appstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
@@ -93,10 +96,10 @@ func TestRealDB_EnvironmentsHoldTheirOwnRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"dev", "stage", "prod"}, names)
 
-	require.NoError(t, s.SetVariable(ctx, app.ID, application.Variable{Name: "API_BASE", Value: "https://sandbox.example.com", UpdatedBy: owner}))
-	require.NoError(t, s.SetVariable(ctx, app.ID, application.Variable{Environment: "prod", Name: "API_BASE", Value: "https://pay.example.com", UpdatedBy: owner}))
-	require.NoError(t, s.SetVariable(ctx, app.ID, application.Variable{Environment: "stage", Name: "KEY", Value: "{{secret:k}}", UpdatedBy: owner}))
-	require.NoError(t, s.SetVariable(ctx, app.ID, application.Variable{Environment: "prod", Name: "API_BASE", Value: "https://pay2.example.com", UpdatedBy: owner}))
+	require.NoError(t, s.SaveVariable(ctx, app.ID, application.VariableChange{Name: "API_BASE", Set: map[string]string{"": "https://sandbox.example.com"}, By: owner}))
+	require.NoError(t, s.SaveVariable(ctx, app.ID, application.VariableChange{Name: "API_BASE", Set: map[string]string{"prod": "https://pay.example.com"}, By: owner}))
+	require.NoError(t, s.SaveVariable(ctx, app.ID, application.VariableChange{Name: "KEY", Set: map[string]string{"stage": "{{secret:k}}"}, By: owner}))
+	require.NoError(t, s.SaveVariable(ctx, app.ID, application.VariableChange{Name: "API_BASE", Set: map[string]string{"prod": "https://pay2.example.com"}, By: owner}))
 
 	dev, err := s.ForScript(ctx, api.ID, "dev")
 	require.NoError(t, err)
@@ -131,7 +134,7 @@ func TestRealDB_EnvironmentsHoldTheirOwnRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, none.OK)
 
-	require.NoError(t, s.DeleteVariable(ctx, app.ID, "prod", "API_BASE"))
+	require.NoError(t, s.SaveVariable(ctx, app.ID, application.VariableChange{Name: "API_BASE", Remove: []string{"prod"}, By: owner}))
 	last, err = s.ForScript(ctx, api.ID, "")
 	require.NoError(t, err)
 	assert.Equal(t, "https://sandbox.example.com", last.Variables["API_BASE"], "the default once prod's own is removed")
@@ -237,4 +240,39 @@ func TestRealDB_SetEnvironmentSchema(t *testing.T) {
 
 	err = s.SetEnvironmentSchema(ctx, app.ID, "qa", application.HeldSchema{Connection: "orders", Schema: "orders_qa", Role: "r"}, owner)
 	require.Error(t, err, "an environment the application lacks")
+}
+
+// A promotion that says which release was looked at moves nothing when the
+// environment it comes from runs another one by then (#3584).
+func TestRealDB_PromoteWhatWasLookedAt(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := New(db)
+	app := &application.Application{Name: "shop", OwnerEmail: owner, CreatedBy: owner, Environments: []application.Environment{{Name: "dev"}, {Name: "prod"}}}
+	require.NoError(t, s.Create(ctx, app))
+	api := newScript(ctx, t, scriptstore.New(db), "shop-api")
+	require.NoError(t, s.AddPart(ctx, app.ID, application.Part{Kind: application.KindScript, ID: api.ID, AddedBy: owner}))
+	for after := range 2 {
+		_, err := s.Record(ctx, app.ID, application.Recorded{After: after, Environment: "dev", Release: application.Release{
+			Action: application.ActionRelease, CreatedBy: owner, Pins: []application.Pin{{Kind: application.KindScript, PartID: api.ID, Version: 1}},
+		}})
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "dev", Number: 1, Expect: 2, By: owner, Action: application.ActionRollback}))
+	promote := func(release int) error {
+		return s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", From: "dev", Number: release, By: owner, Action: application.MovePromote})
+	}
+	err := testdb.Meanwhile(t, db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE application_environments SET release = 2 WHERE application_id = $1 AND name = 'dev'`, app.ID)
+		return err
+	}, func() error { return promote(1) })
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, []any{"dev", 1, 2, owner}, []any{newer.Of, newer.Asked, newer.Current, newer.By})
+	got, err := s.Get(ctx, app.ID)
+	require.NoError(t, err)
+	assert.Zero(t, got.Environments[1].Release, "prod did not move")
+
+	require.NoError(t, promote(2))
+	require.ErrorIs(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", From: "qa", Number: 1, Expect: 2, By: owner}), appenv.ErrNoEnvironment)
 }

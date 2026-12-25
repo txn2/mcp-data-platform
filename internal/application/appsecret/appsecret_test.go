@@ -55,7 +55,7 @@ func (f *fakeApps) Owning(ctx context.Context, _, id string) (*application.Appli
 	return nil, application.ErrNotFound
 }
 
-func (f *fakeApps) SetSecretConnections(_ context.Context, id string, conns []string) error {
+func (f *fakeApps) SetSecretConnections(_ context.Context, id string, conns []string, _ string) error {
 	if f.setErr != nil {
 		return f.setErr
 	}

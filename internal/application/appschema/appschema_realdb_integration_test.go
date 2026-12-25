@@ -79,7 +79,7 @@ func TestRelease_RealDB(t *testing.T) {
 		assert.Equal(t, []int{2, 3}, applied.Versions)
 		assert.True(t, tableExists(t, tk, "orders"))
 
-		reverted, err := s.Rollback(ctx, "shop", "shop", "admin@example.com", 1)
+		reverted, err := s.Rollback(ctx, "shop", "shop", "admin@example.com", Back{To: 1, From: 3})
 		require.NoError(t, err)
 		assert.Equal(t, []int{3, 2}, reverted.Versions)
 		assert.Equal(t, 1, reverted.Head)
@@ -89,7 +89,7 @@ func TestRelease_RealDB(t *testing.T) {
 		put(t, store, 2, "CREATE TABLE carts (id bigint PRIMARY KEY)", "")
 		_, err = s.Release(ctx, "shop", "shop", "admin@example.com")
 		require.NoError(t, err)
-		kept, err := s.Rollback(ctx, "shop", "shop", "admin@example.com", 1)
+		kept, err := s.Rollback(ctx, "shop", "shop", "admin@example.com", Back{To: 1, From: 3})
 		require.NoError(t, err)
 		assert.Empty(t, kept.Versions)
 		assert.Equal(t, "migration 2 has no down migration, so no migration was reverted", kept.Kept)

@@ -44,21 +44,25 @@ func TestPinsByEnvironment(t *testing.T) {
 // TestViews_WithNoHandlerReaders lists a script with no handlers, and a
 // script that cannot be read with its reason.
 func TestViews_WithNoHandlerReaders(t *testing.T) {
-	a := &application.Application{Parts: []application.Part{{Kind: application.KindScript, ID: "s1"}, {Kind: application.KindScript, ID: "gone"}, {Kind: application.KindAsset, ID: "a1"}}}
+	a := &application.Application{Parts: []application.Part{{Kind: application.KindScript, ID: "s1"}, {Kind: application.KindScript, ID: "gone"}, {Kind: application.KindScript, ID: "unread"}, {Kind: application.KindAsset, ID: "a1"}}}
 	d := Deps{Release: releases{}.read, Script: func(_ context.Context, id string) (*script.Script, error) {
 		if id == "s1" {
 			return &script.Script{ID: "s1", Name: "sync", DisplayName: "Order sync", Version: 4}, nil
 		}
-		return nil, errors.New("missing")
+		if id == "gone" {
+			return nil, &application.RefusedError{Msg: "no script with id"}
+		}
+		return nil, errors.New("dial tcp 10.0.0.7:5432")
 	}}
 	views := Views(context.Background(), a, d)
-	assert.Len(t, views, 2)
+	assert.Len(t, views, 3)
 	assert.Equal(t, "Order sync", views[0].Name)
 	assert.Equal(t, 4, *views[0].LatestVersion)
 	assert.Equal(t, []Handler{}, views[0].Handlers)
 	assert.Equal(t, map[string]int{}, views[0].Pinned)
 	assert.Equal(t, StateDeleted, views[1].State)
-	assert.Contains(t, views[1].Reason, "missing")
+	assert.Equal(t, StateUnreadable, views[2].State, "a database that did not answer deleted nothing")
+	assert.NotContains(t, views[2].Reason, "10.0.0.7")
 	assert.Equal(t, "sync", Name(&script.Script{Name: "sync"}))
 }
 

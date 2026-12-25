@@ -103,7 +103,7 @@ func TestRollback_ReturnsOnlyWhatTheReleaseMoved(t *testing.T) {
 		{Kind: application.KindSite, PartID: "admin/stage", Version: 2},
 		{Kind: application.KindScript, PartID: "s", Version: 1},
 	}}
-	got := rollbackSitePins(a, current, target)
+	got := application.RollbackSitePins(a, current, target)
 	assert.ElementsMatch(t, []application.Pin{
 		{Kind: application.KindSite, PartID: "admin/stage", Version: 2},
 		{Kind: application.KindScript, PartID: "s", Version: 1},
@@ -125,6 +125,11 @@ func TestRelease_AContractThatBreaksAFrontEndIsRefused(t *testing.T) {
 	var r *RefusedError
 	require.ErrorAs(t, err, &r)
 	assert.Contains(t, r.Msg, "marketing/prod would serve release 2, which works with contract =2, not 4")
+	var refusal *application.SiteRefusedError
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, application.SiteContract, refusal.Code)
+	assert.True(t, refusal.CanForce)
+	assert.Equal(t, []application.RefusedSite{{PartID: sitePart, Release: 2, Works: "=2", Contract: 4}}, refusal.Sites)
 	a, _ := store.GetByName(ctx, "shop")
 	assert.Zero(t, a.ContractVersion, "a refused release declares nothing")
 
@@ -180,4 +185,24 @@ func TestStatusOf_NamesEachSitePart(t *testing.T) {
 	st, err = svc.StatusOf(ctx, "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []SitePartView{}, st.SiteParts, "[] never null")
+}
+
+// TestRelease_ASiteWithNothingToMoveTo: force does not pass a site with no
+// release to move to, and the refusal's code says so; with another part in the
+// way too, the refusal is not the site's.
+func TestRelease_ASiteWithNothingToMoveTo(t *testing.T) {
+	svc, _, sites := siteFixture(t)
+	ctx := context.Background()
+	part := application.Part{Kind: application.KindSite, ID: sitePart}
+	sites.latest = 0
+	_, unpinned := svc.newestPins(ctx, &application.Application{Parts: []application.Part{part}}, map[string]bool{sitePart: true})
+	var refusal *application.SiteRefusedError
+	require.ErrorAs(t, unpinnedRefusal(unpinned), &refusal)
+	assert.Equal(t, application.SiteNotReady, refusal.Code)
+	assert.False(t, refusal.CanForce)
+	assert.Equal(t, []application.RefusedSite{{PartID: sitePart}}, refusal.Sites)
+
+	both := unpinnedRefusal(append(unpinned, pinProblem{part: application.Part{Kind: application.KindScript, ID: "s"}, text: "script s: gone"}))
+	require.NotErrorAs(t, both, &refusal)
+	require.ErrorContains(t, both, "script s: gone")
 }

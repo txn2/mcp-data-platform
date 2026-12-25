@@ -222,3 +222,35 @@ func TestReadsIsWhoeverMayEditTheHolder(t *testing.T) {
 	assert.False(t, h.Reads(as("owner@example.com", false), "orders", "none"), "a schema no application holds")
 	assert.False(t, h.Reads(context.Background(), "orders", "shop"), "a call that carries no caller")
 }
+
+// staged is a store whose one application runs dev in a schema of its own.
+type staged struct {
+	application.Store
+	err error
+}
+
+func (s staged) Holding(_ context.Context, _, schema string) (*application.Application, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	if schema != "shop" && schema != "shop_dev" {
+		return nil, application.ErrNotFound
+	}
+	return &application.Application{ID: "app_1", Schema: "shop", Environments: []application.Environment{{Name: "dev", Schema: "shop_dev"}, {Name: "prod"}}}, nil
+}
+
+// The schemas a migration applies to are the application's and its
+// environments', the application's first (#3584).
+func TestSchemas(t *testing.T) {
+	ctx := context.Background()
+	for _, of := range []string{"shop", "shop_dev"} {
+		got, err := hooks{store: staged{}}.schemas(ctx, "orders", of)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"shop", "shop_dev"}, got, of)
+	}
+	got, err := hooks{store: staged{}}.schemas(ctx, "orders", "nobodys")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	_, err = hooks{store: staged{err: errors.New("down")}}.schemas(ctx, "orders", "shop")
+	require.ErrorContains(t, err, "down")
+}

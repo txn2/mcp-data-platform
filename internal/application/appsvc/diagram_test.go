@@ -41,10 +41,13 @@ func libraryShop(t *testing.T) (*Service, *fakeScripts) {
 	ctx := context.Background()
 	_, err := svc.Create(ctx, jane, application.Application{Name: "shop"})
 	require.NoError(t, err)
-	for _, p := range [][2]string{{application.KindScript, scriptA}, {application.KindScript, libScript}, {application.KindAsset, "as1"}} {
+	for _, p := range [][2]string{{application.KindScript, scriptA}, {application.KindScript, libScript}} {
 		_, err = svc.AddPart(ctx, jane, "shop", p[0], p[1])
 		require.NoError(t, err)
 	}
+	store, ok := svc.Store.(*memStore)
+	require.True(t, ok)
+	holdAsset(t, store)
 	_, err = svc.Release(ctx, admin, "shop", "")
 	require.NoError(t, err)
 	return svc, scripts
@@ -112,8 +115,8 @@ func TestFindings_InGetAndAtRelease(t *testing.T) {
 	assert.Contains(t, st.Problems, st.Findings[0].Message)
 
 	_, err = svc.Release(ctx, admin, "shop", "")
-	require.ErrorContains(t, err, "loads library helpers at version 1")
-	require.ErrorContains(t, err, `load("lib:helpers@2"`)
+	require.ErrorContains(t, err, "nothing was released: “shop-api” uses version 1 of the library “helpers”. This application has version 2. "+
+		"Change the number in the automation to 2.")
 
 	scripts.scripts[scriptA].Version = 2
 	scripts.sources[scriptA] = "load(\"lib:helpers@2\", \"fmt\")\n\ndef main():\n    \"\"\"Runs.\"\"\"\n    platform.result(fmt(1))\n"
@@ -130,7 +133,7 @@ func TestFindings_InGetAndAtRelease(t *testing.T) {
 	scripts.sources[scriptA+"@3"] = "load(\"lib:helpers@1\", \"fmt\")\n\ndef main():\n    \"\"\"Runs.\"\"\"\n    platform.result(fmt(1))\n"
 	introduced := svc.FindingsIntroduced(ctx, scriptA, 2)
 	require.Len(t, introduced, 1, "loading the library at 1 again is new at version 3")
-	assert.Contains(t, introduced[0], "application shop: script shop-api loads library helpers at version 1")
+	assert.Contains(t, introduced[0], "application shop: “shop-api” uses version 1 of the library “helpers”")
 }
 
 func detailOf(d *appdiagram.Diagram, id string) []string {

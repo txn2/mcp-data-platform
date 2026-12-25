@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
@@ -109,6 +110,11 @@ type Application struct {
 	// to the next, and the last is what /endpoints/<name> and every handler
 	// naming no environment run (#2696).
 	Environments []Environment `json:"environments"`
+	// Version goes with a save of the description, the owner or the contract
+	// version, which is refused when somebody else saved since (#3369).
+	Version string `json:"version,omitempty" example:"9f2c41d07ab35e18"`
+	// ChangedBy is who an update is made by; never read back.
+	ChangedBy string `json:"-"`
 }
 
 // Environment is one place the application runs (#2696).
@@ -129,6 +135,9 @@ type Environment struct {
 	Schema    string    `json:"schema" example:"orders_dev"`
 	UpdatedBy string    `json:"updated_by" example:"jane@example.com"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Version goes with a save of the environment's rules, as an
+	// application's does with its own (#3370).
+	Version string `json:"version,omitempty" example:"0c81e6f2b9d4a753"`
 	// Held is the run role created for a new environment's schema, stored
 	// with it; never read back or serialized.
 	Held *HeldSchema `json:"-"`
@@ -169,7 +178,10 @@ type Move struct {
 	Environment string
 	Number      int
 	Expect      int
-	By          string
+	// From is the environment a promotion takes Number from, and must still
+	// run it when the move is made; "" does not ask that.
+	From string
+	By   string
 	// Action is MovePromote or MoveRollback for a move between environments,
 	// what the application's history calls it (#3159).
 	Action string
@@ -237,14 +249,17 @@ type EnvironmentStore interface {
 	// failing with ErrStale when it no longer runs m.Expect. Setting the last
 	// environment's release makes it current and holds its pins.
 	SetEnvironmentRelease(ctx context.Context, applicationID string, m Move) error
+	// LastRollback is the release the environment was moved back to, when that
+	// was the last move made there with a promotion or a rollback, else 0.
+	LastRollback(ctx context.Context, applicationID, name string) (int, error)
 	// SetEnvironmentRules changes who may release into it and what it runs.
 	SetEnvironmentRules(ctx context.Context, applicationID, name string, r EnvironmentRules, by string) error
 	// SetEnvironmentSchema makes the environment run in held's schema and
 	// stores held's run role (#3151).
 	SetEnvironmentSchema(ctx context.Context, applicationID, name string, held HeldSchema, by string) error
 	Variables(ctx context.Context, applicationID string) ([]Variable, error)
-	SetVariable(ctx context.Context, applicationID string, v Variable) error
-	DeleteVariable(ctx context.Context, applicationID, environment, name string) error
+	// SaveVariable gives one variable its values, all or nothing (#3376).
+	SaveVariable(ctx context.Context, applicationID string, c VariableChange) error
 }
 
 // Part is one member of an application.
@@ -324,6 +339,19 @@ type Release struct {
 	Pins      []Pin     `json:"pins"`
 }
 
+// Normalize makes what a release did not change empty lists.
+func (c *Changes) Normalize() {
+	if c.Parts == nil {
+		c.Parts = []PinChange{}
+	}
+	if c.Applied == nil {
+		c.Applied = []int{}
+	}
+	if c.Reverted == nil {
+		c.Reverted = []int{}
+	}
+}
+
 // PinOf is the version the release pins the part at, 0 for none.
 func (r *Release) PinOf(kind, id string) int {
 	if r == nil {
@@ -367,6 +395,22 @@ var nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 // MaxDescription bounds the description.
 const MaxDescription = 2000
 
+// MaxNote bounds a release's note, in characters, and MaxContract the contract
+// version an application declares.
+const (
+	MaxNote     = 2000
+	MaxContract = 9999
+)
+
+// CheckContract refuses a contract version outside of 0, for none, to
+// MaxContract.
+func CheckContract(version int) error {
+	if version < 0 || version > MaxContract {
+		return refused("the contract version is a whole number from 1 to %d, or 0 for none", MaxContract)
+	}
+	return nil
+}
+
 // CheckNewName refuses a name an application cannot be given, created or
 // renamed (#2875): one that is not a lowercase slug, and one holding "--",
 // which is <site>--<env>, a site environment's address on the pages domain
@@ -386,8 +430,8 @@ func (a *Application) Validate() error {
 	if !nameRE.MatchString(a.Name) {
 		return fmt.Errorf("name %q: a lowercase letter, then lowercase letters, digits and hyphens, at most 63", a.Name)
 	}
-	if len(a.Description) > MaxDescription {
-		return fmt.Errorf("description: at most %d bytes", MaxDescription)
+	if n := utf8.RuneCountInString(a.Description); n > MaxDescription {
+		return fmt.Errorf("the description has %d characters; at most %d are kept", n, MaxDescription)
 	}
 	if (a.Connection == "") != (a.Schema == "") {
 		return errors.New("connection and schema are named together, or neither")
@@ -514,6 +558,8 @@ type Store interface {
 	Page(ctx context.Context, limit, offset int) (apps []Application, total int, err error)
 	// Update writes the description and owner.
 	Update(ctx context.Context, a *Application) error
+	// SetContract writes the contract version alone.
+	SetContract(ctx context.Context, applicationID string, version int, by string) error
 	// Delete removes the application, its parts and releases, and clears the
 	// released version its parts were held at.
 	Delete(ctx context.Context, id string) error
@@ -553,7 +599,7 @@ var (
 	varNameRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 )
 
-// MaxVariableValue is the most bytes a variable's value holds.
+// MaxVariableValue is the most characters a variable's value holds.
 const MaxVariableValue = 8 << 10
 
 // CheckEnvironment refuses an environment name the store would not hold.
@@ -572,8 +618,8 @@ func CheckVariable(v Variable) error {
 	if !varNameRE.MatchString(v.Name) {
 		return fmt.Errorf("variable %q: an uppercase letter or underscore, then uppercase letters, digits and underscores, at most 64", v.Name)
 	}
-	if len(v.Value) > MaxVariableValue {
-		return fmt.Errorf("variable %s: at most %d bytes", v.Name, MaxVariableValue)
+	if n := utf8.RuneCountInString(v.Value); n > MaxVariableValue {
+		return fmt.Errorf("the value of %s has %d characters; at most %d are kept", v.Name, n, MaxVariableValue)
 	}
 	return nil
 }

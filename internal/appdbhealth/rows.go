@@ -2,6 +2,7 @@ package appdbhealth
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
@@ -69,6 +70,9 @@ func (r row) num(name string) int64 {
 		return v
 	case float64:
 		return int64(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return n
 	case string:
 		n, _ := strconv.ParseInt(v, decimal, int64Bits)
 		return n
