@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -29,7 +28,8 @@ func (r *Runner) scanFiles(ctx context.Context, ok checked) (*Response, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, scanBudget)
 	defer cancel()
-	told := map[string]any{}
+	told := map[string]string{}
+	verdicts := map[string]string{}
 	var kept []string
 	for _, u := range ok.uploads {
 		if !scanned[u.Field] {
@@ -39,7 +39,8 @@ func (r *Runner) scanFiles(ctx context.Context, ok checked) (*Response, error) {
 		if !refused {
 			continue
 		}
-		if told[u.Field] == nil {
+		verdicts[u.Field+"\x00"+u.Name] = scanFault(refusal)
+		if told[u.Field] == "" {
 			told[u.Field] = scanMessage(u, refusal)
 		}
 		kept = append(kept, fmt.Sprintf("file field %q: %s", u.Field, refusal.Error()))
@@ -50,7 +51,7 @@ func (r *Runner) scanFiles(ctx context.Context, ok checked) (*Response, error) {
 	if len(kept) == 0 {
 		return nil, nil //nolint:nilnil // no refusal, and nothing to record
 	}
-	resp := jsonResponse(http.StatusUnprocessableEntity, map[string]any{keyErrors: told})
+	resp := refusedFields(told, ok.spec.FileFaults(ok.uploads, func(f epform.Field, u epform.Upload) string { return verdicts[f.Name+"\x00"+u.Name] }))
 	return &resp, errors.New("the submission was refused: " + strings.Join(kept, "; "))
 }
 
@@ -58,9 +59,20 @@ func (r *Runner) scanFiles(ctx context.Context, ok checked) (*Response, error) {
 func scanMessage(u epform.Upload, refusal *filescan.RefusedError) string {
 	switch {
 	case refusal.Verdict == filescan.VerdictInfected:
-		return u.Label() + " was not accepted: the virus scan found it infected"
+		return u.Label() + " was refused, because a virus was found in it."
 	case refusal.Retry():
-		return u.Label() + " was not accepted: it could not be checked for viruses; try again later"
+		return u.Label() + " could not be checked for viruses. Try again later."
 	}
-	return u.Label() + " was not accepted: it is too large to be checked for viruses"
+	return u.Label() + " is too large to be checked for viruses."
+}
+
+// scanFault is the refusal for the page, which shows it beside the file.
+func scanFault(refusal *filescan.RefusedError) string {
+	switch {
+	case refusal.Verdict == filescan.VerdictInfected:
+		return epform.FaultVirus
+	case refusal.Retry():
+		return epform.FaultUnchecked
+	}
+	return epform.FaultUnscanned
 }

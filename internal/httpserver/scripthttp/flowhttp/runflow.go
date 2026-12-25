@@ -10,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stepwords"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -42,6 +43,8 @@ type runFlowResponse struct {
 	Error string           `json:"error,omitempty"`
 	Graph scriptflow.Graph `json:"graph"`
 	flowrun.Overlay
+	// StepNames names each step in plain words, by its id (#3408).
+	StepNames map[string]stepwords.Words `json:"step_names"`
 	// CallsTruncated is true when the run made more calls than one overlay
 	// reads; the first ones are drawn.
 	CallsTruncated bool `json:"calls_truncated"`
@@ -97,6 +100,7 @@ func (h *Handler) runFlow(w http.ResponseWriter, r *http.Request) {
 		ScriptID: run.ScriptID, RunID: run.ID, Version: run.Version, Status: run.Status,
 		Cause: run.Cause, Error: run.Error, Graph: g,
 		Overlay:        flowrun.Draw(g, calls, runFacts(run)),
+		StepNames:      stepwords.Of(g),
 		CallsTruncated: truncated,
 	})
 }

@@ -63,12 +63,14 @@ type Caller struct {
 	EmailVerified bool
 	Name          string
 	Claims        map[string]any
-	// Admin, Persona and APIKey are whether the caller is the administrator,
-	// the persona their roles resolve to and the name of the API key the
-	// request carried; an authenticated endpoint admits by them (#2259).
-	Admin   bool
-	Persona string
-	APIKey  string
+	// Admin, Persona, APIKey and APIKeyID are whether the caller is the
+	// administrator, the persona their roles resolve to, and the name and id of
+	// the API key the request carried, the id empty for a key of the
+	// configuration file; an authenticated endpoint admits by them (#2259).
+	Admin    bool
+	Persona  string
+	KeyName  string
+	APIKeyID string
 }
 
 // Request is one request to an endpoint, as the HTTP surface read it.
@@ -377,7 +379,7 @@ func typeName(v starlark.Value) string {
 
 // errorResponse is a JSON {"error": msg} at status.
 func errorResponse(status int, msg string) Response {
-	body, _ := json.Marshal(map[string]string{"error": msg}) // a map of strings always marshals
+	body, _ := json.Marshal(map[string]string{keyError: msg}) // a map of strings always marshals
 	return Response{Status: status, Header: http.Header{headerContentType: {mediaJSON}}, Body: body}
 }
 

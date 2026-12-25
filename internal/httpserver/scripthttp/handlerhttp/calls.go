@@ -7,10 +7,15 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
+	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 )
 
 // pathConnection is the path value a connection route names its connection by.
 const pathConnection = "connection"
+
+// maxTestBytes bounds a tested call with an answer to change: 200,000
+// characters of it, four bytes each at most, beside the call.
+const maxTestBytes = 1 << 20
 
 // Tester answers the test panel (callrun.Evaluator).
 type Tester interface {
@@ -32,11 +37,11 @@ func (h *Handler) registerCalls(mux *http.ServeMux, wrap func(http.Handler) http
 // handlerScripts lists the scripts a tool-call handler of a kind can run.
 //
 // @Summary      List the scripts a tool-call handler can run
-// @Description  The scripts the Add handler dialog offers for kind policy, transform or watch (#2650): those that run (not libraries) whose latest version defines the kind's entry, matching q, at most 50, each with its latest version, the version approved for handlers and whether that version defines the entry too. looked is how many scripts were read to find them. An administrator's only.
+// @Description  The scripts the Add handler dialog offers for kind policy, transform or watch (#2650): those that run (not libraries) whose latest version defines the kind's entry, matching q, at most 50, each with its first line, projects, parameters, latest version, the version approved for handlers and whether that version defines the entry too, and whether it already holds the most handlers of the kind. others match q and are not written for the kind (#3463). looked is how many scripts were read to find them. An administrator's only.
 // @Tags         Scripts
 // @Produce      json
 // @Param        kind  query  string  true   "policy, transform or watch"
-// @Param        q     query  string  false  "A part of a script's name or description"
+// @Param        q     query  string  false  "Words of the name, the first line of the description, the owner or a project"
 // @Success      200  {object}  scripthandler.HandlerScripts
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
@@ -93,7 +98,7 @@ type ConnectionHandlerList struct {
 // connectionHandlers lists a connection's tool-call handlers.
 //
 // @Summary      List a connection's tool-call handlers
-// @Description  Every policy, transform and watch that applies to the connection, as its page lists them: policies, transforms in the order they run, then watches, each with its match (operations, personas, users, conditions), settings, state, the version it runs and who approved it, the version waiting for approval, and stats, its last 24 hours from the audit rows of the calls it matched (matched, denied, held, errors, queued, p50_ms, p99_ms). An administrator's only.
+// @Description  Every policy, transform and watch that applies to the connection, as its page lists them: policies, transforms in the order they run, then watches, each with its match (operations, personas, users, conditions), settings, state, the version it runs and who approved it, the version waiting for approval, automation (its name, first line and owner), cannot_run (why the version it runs cannot be a handler of its kind, empty when it can), version (what a change of it is based on, sent as If-Match to PUT /portal/handlers/{id}) and stats, its last 24 hours from the audit rows of the calls it matched (matched, denied, held, errors, queued, p50_ms, p99_ms). An administrator's only.
 // @Tags         Scripts
 // @Produce      json
 // @Param        connection  path  string  true  "Connection name"
@@ -109,8 +114,29 @@ func (h *Handler) connectionHandlers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := h.deps.Handlers.ConnectionHandlers(r.Context(), r.PathValue(pathConnection), c)
-	write(w, r, http.StatusOK, ConnectionHandlerList{Connection: h.deps.Handlers.CallName(r.PathValue(pathConnection)), Data: list}, err)
+	h.writeConnection(w, r, c)
+}
+
+// writeConnection answers the handlers of the connection in the path, each with
+// the version a change of it is based on.
+func (h *Handler) writeConnection(w http.ResponseWriter, r *http.Request, c scripthandler.Caller) {
+	name := r.PathValue(pathConnection)
+	list, err := h.deps.Handlers.ConnectionHandlers(r.Context(), name, c)
+	if facts := h.deps.Handlers.Facts; err == nil && facts != nil && len(list) > 0 {
+		ids := make([]string, 0, len(list))
+		for _, one := range list {
+			id, _ := one[fieldHandler].(string)
+			ids = append(ids, id)
+		}
+		versions, readErr := facts.Versions(r.Context(), ids)
+		if readErr != nil {
+			err = notRead(readErr)
+		}
+		for i, one := range list {
+			one["version"] = versions[ids[i]]
+		}
+	}
+	write(w, r, http.StatusOK, ConnectionHandlerList{Connection: h.deps.Handlers.CallName(name), Data: list}, err)
 }
 
 // TestRequest is a call the test panel asks about.
@@ -126,7 +152,7 @@ type TestRequest struct {
 // testCall answers the test panel.
 //
 // @Summary      Test a call against a connection's handlers
-// @Description  What every handler on the connection would make of a call, without the upstream being called or any count or allowance spent; a handler's own reads run. Answers the outcome (runs, held or denied), each matching handler in order with what it did and how long it took, a refusal's reason, a hold's approvers and message, and, given a result, what the transforms would make of it. An administrator's only.
+// @Description  What every handler on the connection would make of a call, without the upstream being called or any count or allowance spent; a handler's own reads run. Answers the outcome (runs, held or denied), each matching handler in order with what it did, how long it took and why its code failed, not_applying (every other handler on the connection with why: off, person, operation or condition), the persona the person holds (person_known false for an address nobody has), a refusal's reason (protected_column when the statement uses a column a transform protects), the watches it would start, a hold's approvers and message, and, given a result, what the transforms would make of it. An administrator's only.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
@@ -153,7 +179,7 @@ func (h *Handler) testCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body TestRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes*4)).Decode(&body); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTestBytes)).Decode(&body); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not a call: "+err.Error())
 		return
 	}
@@ -176,7 +202,7 @@ type OrderRequest struct {
 // orderTransforms sets the order a connection's transforms run in.
 //
 // @Summary      Order a connection's transforms
-// @Description  Sets the order the connection's transforms run in: ids, first to last. Answers the connection's handlers as GET /portal/connections/{connection}/handlers does. An administrator's only.
+// @Description  Sets the order the connection's transforms run in: ids, first to last, each of the ones the connection has now. A transform has one order: on a transform that works on several connections it counts for all of them. Answers the connection's handlers as GET /portal/connections/{connection}/handlers does. An administrator's only.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
@@ -200,10 +226,9 @@ func (h *Handler) orderTransforms(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not an order: "+err.Error())
 		return
 	}
-	if err := h.deps.Handlers.OrderTransforms(r.Context(), body.IDs, c); err != nil {
+	if err := h.deps.Handlers.OrderTransforms(r.Context(), r.PathValue(pathConnection), body.IDs, c); err != nil {
 		write(w, r, http.StatusOK, nil, err)
 		return
 	}
-	list, err := h.deps.Handlers.ConnectionHandlers(r.Context(), r.PathValue(pathConnection), c)
-	write(w, r, http.StatusOK, ConnectionHandlerList{Connection: h.deps.Handlers.CallName(r.PathValue(pathConnection)), Data: list}, err)
+	h.writeConnection(w, r, c)
 }

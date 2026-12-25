@@ -1,6 +1,7 @@
 package script_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -166,4 +167,14 @@ func TestSortColumns_ExcludesLastRun(t *testing.T) {
 func TestRunVersion(t *testing.T) {
 	assert.Equal(t, 3, (&script.Script{Version: 3}).RunVersion())
 	assert.Equal(t, 2, (&script.Script{Version: 3, ReleasedVersion: 2}).RunVersion())
+}
+
+// A tag is measured in characters, whatever alphabet it is written in (#3419).
+func TestValidateTags_CountsCharacters(t *testing.T) {
+	if err := script.ValidateTags([]string{strings.Repeat("価", 100)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := script.ValidateTags([]string{strings.Repeat("価", 100+1)}); err == nil {
+		t.Fatal("a longer tag was accepted")
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,17 +34,25 @@ const (
 	DefaultTimezone = "UTC"
 )
 
-// FireDateToken is the one token a schedule's bound parameters may carry. It
-// expands, at materialization, to the date of the fire in the schedule's own
-// timezone.
+// FireDateToken is the day of the fire in the schedule's own timezone, the
+// token a schedule's bound parameters carry. "${fire_date-7}" is a day before
+// it, and lastMonthFirst and lastMonthLast are the ends of the month
+// before the fire's: together the ranges the portal offers for a date_range
+// that follows the run (#3407).
 //
-// The vocabulary is deliberately one entry long. Its whole job is to pin
-// time-dependence into the run record: a script that computed today's date
-// itself would produce a different answer every time it ran, and a run nobody
-// can reproduce is not a governed run. Everything else a date needs — a
-// previous day, a month boundary — is arithmetic the script does on this value
-// through the date module, where it is visible in the source a reviewer read.
-const FireDateToken = "${fire_date}" // #nosec G101 -- a parameter token, not a credential
+// Their whole job is to pin time-dependence into the run record: a script that
+// computed today's date itself would produce a different answer every time it
+// ran, and a run nobody can reproduce is not a governed run. Everything else a
+// date needs is arithmetic the script does on these values through the date
+// module, where it is visible in the source a reviewer read.
+const (
+	FireDateToken  = "${fire_date}" // #nosec G101 -- a parameter token, not a credential
+	lastMonthFirst = "${last_month_first}"
+	lastMonthLast  = "${last_month_last}"
+)
+
+// daysBefore matches a day before the fire's, at most 999 days before it.
+var daysBefore = regexp.MustCompile(`\$\{fire_date-([1-9]\d{0,2})\}`)
 
 // tokenPattern matches any ${...} token, so an unrecognized one is refused at
 // authoring time rather than reaching a script as a literal.
@@ -92,6 +101,10 @@ type Schedule struct {
 	Params map[string]any `json:"params,omitempty"`
 
 	Enabled bool `json:"enabled"`
+
+	// EndsOn is the last day the schedule fires, read in its timezone, empty
+	// for one that has no end (#3410). A fire on the day itself still happens.
+	EndsOn string `json:"ends_on,omitempty" example:"2026-12-31"`
 
 	// NextRunAt is when the next fire is due, and zero when the expression has
 	// no further fire at all. It is the materializer's efficiency index, not
@@ -161,11 +174,22 @@ func (s Schedule) MarshalJSON() ([]byte, error) {
 type Cron struct {
 	schedule cron.Schedule
 	loc      *time.Location
+	// end is the instant from which nothing fires, zero for never.
+	end time.Time
 }
 
-// Next returns the first fire strictly after t.
+// Next returns the first fire strictly after t, zero when there is none.
 func (c Cron) Next(t time.Time) time.Time {
-	return c.schedule.Next(t.In(c.loc))
+	at := c.schedule.Next(t.In(c.loc))
+	if c.past(at) {
+		return time.Time{}
+	}
+	return at
+}
+
+// past reports whether at is after the last day.
+func (c Cron) past(at time.Time) bool {
+	return !c.end.IsZero() && !at.Before(c.end)
 }
 
 // Location returns the zone the expression is read in.
@@ -219,7 +243,7 @@ func ParseCron(spec, timezone string) (Cron, error) {
 	if err != nil {
 		return Cron{}, err
 	}
-	parsed, err := cron.ParseStandard(spec)
+	parsed, err := parseSpec(spec)
 	if err != nil {
 		return Cron{}, fmt.Errorf("the cadence %q is not a cron expression: %w", spec, err)
 	}
@@ -278,7 +302,7 @@ func (s *Schedule) Validate(params []Param) error {
 	if s.ScriptID == "" {
 		return errors.New("a schedule needs a script")
 	}
-	cronSpec, err := ParseCron(s.CronSpec, s.Timezone)
+	cronSpec, err := s.Cron()
 	if err != nil {
 		return err
 	}
@@ -299,6 +323,9 @@ type ScheduleRequest struct {
 	// existing schedule's state alone; a new schedule with nothing said is on,
 	// because setting a schedule is asking for it to run.
 	Enabled *bool
+	// EndsOn is the last day it fires, empty for no end; nil leaves an existing
+	// schedule's.
+	EndsOn *string
 	// Actor is who is making the change, recorded on the row.
 	Actor string
 }
@@ -329,7 +356,10 @@ func BuildSchedule(sc *Script, prev *Schedule, req ScheduleRequest, now time.Tim
 		sched.Timezone = DefaultTimezone
 	}
 	if prev != nil {
-		sched.ID, sched.CreatedBy, sched.Enabled = prev.ID, prev.CreatedBy, prev.Enabled
+		sched.ID, sched.CreatedBy, sched.Enabled, sched.EndsOn = prev.ID, prev.CreatedBy, prev.Enabled, prev.EndsOn
+	}
+	if req.EndsOn != nil {
+		sched.EndsOn = strings.TrimSpace(*req.EndsOn)
 	}
 	if req.Enabled != nil {
 		sched.Enabled = *req.Enabled
@@ -337,7 +367,7 @@ func BuildSchedule(sc *Script, prev *Schedule, req ScheduleRequest, now time.Tim
 	if err := sched.Validate(contract); err != nil {
 		return nil, err
 	}
-	cronSpec, err := ParseCron(sched.CronSpec, sched.Timezone)
+	cronSpec, err := sched.Cron()
 	if err != nil {
 		return nil, err
 	}
@@ -345,6 +375,9 @@ func BuildSchedule(sc *Script, prev *Schedule, req ScheduleRequest, now time.Tim
 	// being replaced: changing a cadence means the old cadence's next fire is
 	// no longer a fire this schedule has.
 	sched.NextRunAt = cronSpec.Next(now)
+	if sched.NextRunAt.IsZero() && (prev == nil || req.EndsOn != nil) {
+		return nil, fmt.Errorf("the schedule would never start a run: it ends on %s, before its first one", sched.EndsOn)
+	}
 	return sched, nil
 }
 
@@ -379,6 +412,10 @@ type ScheduleFire struct {
 func (s *Schedule) NextFire(c Cron, now time.Time) ScheduleFire {
 	if s.NextRunAt.IsZero() || s.NextRunAt.After(now) {
 		return ScheduleFire{Next: s.NextRunAt}
+	}
+	// A release that knew no last day may have stored a fire after it.
+	if c.past(s.NextRunAt) {
+		return ScheduleFire{}
 	}
 	fire, missed := s.NextRunAt, 0
 	for range maxCatchupWalk {
@@ -426,19 +463,56 @@ func BindScheduleParams(defs []Param, raw map[string]any, fire time.Time, loc *t
 	return BindParams(defs, expanded)
 }
 
-// expandToken substitutes the token vocabulary inside one bound value. Only
-// strings carry tokens; every other JSON scalar passes through untouched.
+// expandToken substitutes the token vocabulary inside one bound value: a
+// string, or the ends of a date range. Every other value passes through
+// untouched.
 func expandToken(value any, fire time.Time, loc *time.Location) (any, error) {
+	if ends, ok := value.(map[string]any); ok {
+		out := make(map[string]any, len(ends))
+		for key, end := range ends {
+			text, isText := end.(string)
+			if !isText {
+				out[key] = end
+				continue
+			}
+			v, err := expandToken(text, fire, loc)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = v
+		}
+		return out, nil
+	}
 	s, ok := value.(string)
 	if !ok {
 		return value, nil
 	}
-	s = strings.ReplaceAll(s, FireDateToken, fire.In(loc).Format(DateLayout))
+	s = expandDays(s, fire.In(loc))
 	if leftover := tokenPattern.FindString(s); leftover != "" {
-		return nil, fmt.Errorf("the value contains %s, which is not a token this platform defines (%w); the only one a schedule may use is %s",
-			leftover, ErrUnknownToken, FireDateToken)
+		return nil, fmt.Errorf("the value contains %s, which is not a token this platform defines (%w); a schedule may use %s, ${fire_date-7} for a day before it, %s and %s",
+			leftover, ErrUnknownToken, FireDateToken, lastMonthFirst, lastMonthLast)
 	}
 	return s, nil
+}
+
+// noon is the hour a day is reckoned at, far from every change of the clocks.
+const noon = 12
+
+// expandDays replaces the day tokens in s for a fire on day.
+func expandDays(s string, day time.Time) string {
+	if !strings.Contains(s, "${") {
+		return s
+	}
+	first := time.Date(day.Year(), day.Month(), 1, noon, 0, 0, 0, time.UTC)
+	s = strings.NewReplacer(
+		FireDateToken, day.Format(DateLayout),
+		lastMonthFirst, first.AddDate(0, -1, 0).Format(DateLayout),
+		lastMonthLast, first.AddDate(0, 0, -1).Format(DateLayout),
+	).Replace(s)
+	return daysBefore.ReplaceAllStringFunc(s, func(token string) string {
+		n, _ := strconv.Atoi(daysBefore.FindStringSubmatch(token)[1]) // the pattern matched digits
+		return time.Date(day.Year(), day.Month(), day.Day()-n, noon, 0, 0, 0, time.UTC).Format(DateLayout)
+	})
 }
 
 // Materialization is what one attempt to create a scheduled run produced.

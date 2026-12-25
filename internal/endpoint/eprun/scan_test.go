@@ -41,20 +41,23 @@ func scanFixture(t *testing.T, source, addr string) (f *fixture, token string, s
 
 func TestScan_AFileThatIsNotCleanRefusesTheSubmission(t *testing.T) {
 	for name, tc := range map[string]struct {
-		addr       string
-		data       []byte
-		told, kept string
+		addr   string
+		data   []byte
+		told   string
+		reason string
+		kept   string
 	}{
-		"infected":     {filescantest.Start(t, filescantest.Detecting), infectedPNG, "the virus scan found it infected", "the file is infected: Test.File"},
-		"scanner down": {filescantest.Down(t), pngFile, "it could not be checked for viruses; try again later", "the file scanner could not be reached"},
-		"too large":    {filescantest.Start(t, filescantest.Detecting), append(append([]byte{}, pngFile...), make([]byte, 3000)...), "it is too large to be checked for viruses", "larger than the file scanner takes"},
+		"infected":     {filescantest.Start(t, filescantest.Detecting), infectedPNG, "was refused, because a virus was found in it.", "virus", "the file is infected: Test.File"},
+		"scanner down": {filescantest.Down(t), pngFile, "could not be checked for viruses. Try again later.", "unchecked", "the file scanner could not be reached"},
+		"too large":    {filescantest.Start(t, filescantest.Detecting), append(append([]byte{}, pngFile...), make([]byte, 3000)...), "is too large to be checked for viruses.", "too_large_to_check", "larger than the file scanner takes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, token, stored := scanFixture(t, scannedForm, tc.addr)
 			ct, body := multipartSubmission(t, token, "Ana", map[string][]byte{"my logo.png": tc.data})
 			resp, out := postMultipart(t, f, ct, body)
 			require.Equal(t, http.StatusUnprocessableEntity, resp.Status, string(resp.Body))
-			assert.Equal(t, map[string]any{"photos": `"my logo.png" was not accepted: ` + tc.told}, out["errors"])
+			assert.Equal(t, map[string]any{"photos": `"my logo.png" ` + tc.told}, out["errors"])
+			assert.Equal(t, map[string]any{"photos": []any{map[string]any{"index": 0.0, "name": "my logo.png", "reason": tc.reason}}}, out["files"], "the page marks the file itself (#3534)")
 			assert.NotContains(t, string(resp.Body), "Test.File", "a submitter is not told the signature")
 			assert.Empty(t, stored.saved, "a refused file is not stored")
 			assert.Empty(t, stored.events, "and neither is its submission")

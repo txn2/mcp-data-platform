@@ -73,8 +73,13 @@ decision. Adding or changing one checks that the version it will run (the latest
 when `approve` is set or none is approved, else the approved one) defines its
 kind's entry, `decide(call)`, `transform(call, result)` or `main()`, and refuses
 it naming the version otherwise, the refusal a save of the script gives (#2650). An administrator's save of the script approves the version it saved
-(recorded as self-approved); anyone else's save files a request administrators
-decide under **Approvals**, and the approved version keeps running meanwhile. A
+(recorded as self-approved), except when the script has code since the approved
+version that somebody else saved and nobody approved. Then the save files a
+request, and its answer (`handler_approval`) names the version and the person of
+that code. An administrator who replaces the whole source with `update` and names
+the version it is based on (`base_version`, or `If-Match` in the portal) has read
+it, and approves the result. Anyone else's save files a request administrators
+decide under **Approvals**. The approved version keeps running meanwhile. A
 script nobody has approved runs nothing.
 
 Its own tool calls go through the same chain as a person's, under those roles,
@@ -288,7 +293,7 @@ Who is emailed about any request in the queue (#2725):
   reader may not read, or one deleted, reads "This request can't be shown."
   with **Open your Inbox**. A link from an email sent before #2907,
   `/portal/approvals?request=<id>`, opens the same page. The same request is
-  listed in its approver's Inbox under Waiting on you, decided there in place.
+  listed in its approver's Inbox under Waiting for you, decided there in place.
 
 With nothing pending, the Approvals page says "Nothing is waiting for a
 decision." and lists the requests decided in the last 7 days, each with who
@@ -320,14 +325,20 @@ wrote them.
 `connection`, `operations`, `personas`, `users`, `conditions` (`in` `path`,
 `body` or `query`, `name`, `equals`), `args`, `timeout_ms`, `on_failure`,
 `items_path`, `writes`, `plan`, `plan_margin`, `protected` and `order`; a change
-sends only what it changes. `approve: true` approves the script's latest version for handlers as
-the administrator. `handler_get` adds the latest failures for an administrator.
+sends only what it changes. `approve: true` approves `version`, the one whose
+code you read, for handlers as the administrator. Without `version` it is refused
+(400), and the refusal names the version to read. When a newer one was saved
+since, nothing is approved or changed, and the answer names both. `handler_get`
+adds the latest failures for an administrator.
 
 `handler_test` is the test panel for an agent: every handler on `connection`
 that would match a call (`tool`, `arguments`, `as_user` or `as_persona`, `at`,
 and a `result` for a transform to change) in order, what each said, the ones
 that do not apply, and the outcome, without calling the upstream and without
-spending a counter or an allowance. A handler's own reads do run.
+spending a counter or an allowance. A handler's own reads do run. Each entry of
+`not_applying` has its reason in `why`, `watched_by` names the watches that would run
+afterwards, `protected_column` the column a refused statement reads, and `persona` the
+persona the call was judged with (`person_known` says whether the person was found).
 
 `manage_approval` `submit` with `kind` `call` files a held call; `list` takes
 `kind` (`call`, `plan`, `handler_version`, `form`, `site`) and `purpose`; `decide`
@@ -342,20 +353,20 @@ sends. A waiting run ends `approved`, `declined`, `withdrawn` or `expired`.
 
 ## In the portal
 
-- A connection's page has a **Handlers** section for administrators: its
+- A connection's page has a **Handlers** tab for administrators: its
   policies, its transforms in order (moved up and down there), and its watches,
   each with its script and the version it runs, who it applies to, what it
   matches, On or Off and its last 24 hours (matched, held, denied, errors, p50
   and p99). **Add handler** chooses the kind and the script; **Test a call** is
   the test panel.
-- A script's **Handlers** section lists its policies, transforms and watches
+- An automation's **Handlers** tab lists its policies, transforms and watches
   beside its other handlers. A newer version waiting for approval is said above
   them, with **Approve version N** for an administrator. Opening one shows what
   it matches, its version and, for an administrator, Edit, Turn on or off and
   its failures.
 - A policy's form asks **In an automation**: decide each call as it is made, or
   plan the whole run first, with **Extra room on a second run (%)**.
-- An automation's **Run history** shows a planned run's status (Waiting for
+- An automation's **Runs** tab shows a planned run's status (Waiting for
   approval, Approved, Declined, Withdrawn, Expired) and what it planned or sent.
   Opening one follows the plan, its request and the run that sent it.
 - **Approvals** filters by type (Calls, Plans, Handler versions, Forms, Sites). A held

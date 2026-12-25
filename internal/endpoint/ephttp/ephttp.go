@@ -70,7 +70,7 @@ const challengeKey = "challenge"
 const HeaderBotCheck = "X-Bot-Check"
 
 // allowedRequestHeaders are the headers a cross-origin request may send.
-const allowedRequestHeaders = "Content-Type, Authorization, X-API-Key, " + HeaderBotCheck + ", " + epform.ViewerHeader
+const allowedRequestHeaders = "Content-Type, Authorization, X-API-Key, " + HeaderBotCheck + ", " + epform.ViewerHeader + ", " + epform.SendHeader
 
 // originOpaque is the Origin a sandboxed frame's requests carry. A form
 // embedded in an asset is framed with the asset's sandbox, so its page's
@@ -104,6 +104,19 @@ type Checker interface {
 // presented and refused for a reason other than its absence (a browser
 // session without its CSRF token), which is answered 403 rather than 401.
 var ErrForbidden = errors.New("the request's credential was refused")
+
+// ErrUnavailable is what Authenticate returns for a credential that could not
+// be checked, answered 503 so that the caller tries again with it.
+var ErrUnavailable = errors.New("the request's credential could not be checked just now; try again in a moment")
+
+// PersonRefusedError is ErrForbidden for a person who is signed in, so that a page
+// can say as whom.
+type PersonRefusedError struct{ Email, Why string }
+
+func (e PersonRefusedError) Error() string { return e.Why + ": " + ErrForbidden.Error() }
+
+// Unwrap is ErrForbidden.
+func (PersonRefusedError) Unwrap() error { return ErrForbidden }
 
 // Handler answers the routes.
 type Handler struct {
@@ -210,6 +223,10 @@ type PageRoute struct {
 	Caller func(r *http.Request) (*eprun.Caller, error)
 	// SignIn sends a browser with no viewer to sign in, for a page.
 	SignIn func(w http.ResponseWriter, r *http.Request)
+	// Refuse answers a refusal of the platform's with a page (#3537) and
+	// reports whether it did; nil, or false, answers the JSON every endpoint
+	// answers.
+	Refuse func(w http.ResponseWriter, r *http.Request, status int, why error) bool
 	// CookiePrefix is what the application's cookies are written under on
 	// this origin (#2555): eprun.CookiePrefixSecure over https,
 	// eprun.CookiePrefixPlain over http, "" where a handler reads and sets
@@ -227,6 +244,15 @@ type pageKey struct{}
 func pageOf(r *http.Request) *PageRoute {
 	p, _ := r.Context().Value(pageKey{}).(*PageRoute)
 	return p
+}
+
+// refuse answers a refusal of the platform's: why is what a program is told,
+// or, joined to it, what the refusal was.
+func refuse(w http.ResponseWriter, r *http.Request, status int, says string, why ...error) {
+	if page := pageOf(r); page != nil && page.Refuse != nil && page.Refuse(w, r, status, errors.Join(append(why, errors.New(says))...)) {
+		return
+	}
+	httpjson.WriteError(w, status, says)
 }
 
 // ServePage answers one request on an application's page origin. An endpoint
@@ -261,7 +287,7 @@ func (h *Handler) serveIn(w http.ResponseWriter, r *http.Request, env, name, res
 	}
 	page := pageOf(r)
 	if page != nil && t.ApplicationID() != page.Application {
-		httpjson.WriteError(w, http.StatusNotFound, "no endpoint answers at this path")
+		refuse(w, r, http.StatusNotFound, "no endpoint answers at this path")
 		return
 	}
 	b := t.Binding
@@ -313,12 +339,12 @@ func (h *Handler) routed(w http.ResponseWriter, r *http.Request, t *eprun.Target
 	}
 	if !b.Answers(r.Method) {
 		w.Header().Set("Allow", allow(b))
-		httpjson.WriteError(w, http.StatusMethodNotAllowed, "this endpoint does not answer "+r.Method)
+		refuse(w, r, http.StatusMethodNotAllowed, "this endpoint does not answer "+r.Method)
 		return nil, false
 	}
 	params, ok := b.Match(rest)
 	if !ok {
-		httpjson.WriteError(w, http.StatusNotFound, "no endpoint answers at this path")
+		refuse(w, r, http.StatusNotFound, "no endpoint answers at this path")
 		return nil, false
 	}
 	// One client's limit is taken before the endpoint's, so a client past its
@@ -350,11 +376,11 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, name, env stri
 	}
 	switch {
 	case errors.Is(err, epbinding.ErrNotFound) || errors.Is(err, eprun.ErrNoEnvironment) || (err == nil && !t.Binding.Enabled):
-		httpjson.WriteError(w, http.StatusNotFound, "no endpoint answers at this path")
+		refuse(w, r, http.StatusNotFound, "no endpoint answers at this path")
 		return nil, false
 	case err != nil:
 		reqlog.Failed(r, "endpoint: resolving the endpoint failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "the endpoint could not be read")
+		refuse(w, r, http.StatusInternalServerError, "the endpoint could not be read")
 		return nil, false
 	}
 	return t, true
@@ -378,7 +404,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, t *eprun.Target)
 	case epbinding.AuthApplication:
 		return h.application(w, r, t)
 	}
-	httpjson.WriteError(w, http.StatusServiceUnavailable, "the endpoint's access mode is not one this platform answers")
+	refuse(w, r, http.StatusServiceUnavailable, "the endpoint's access mode is not one this platform answers")
 	return nil, false
 }
 
@@ -393,11 +419,11 @@ func (h *Handler) checked(w http.ResponseWriter, r *http.Request, t *eprun.Targe
 	switch {
 	case botcheck.Refusal(err):
 		h.refused(b, eprefusal.ReasonBotCheck)
-		httpjson.WriteError(w, http.StatusForbidden, err.Error())
+		refuse(w, r, http.StatusForbidden, err.Error())
 		return false
 	case err != nil:
 		slog.WarnContext(r.Context(), "endpoint: the bot check could not be made", logKeyError, logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "the bot check could not be made")
+		refuse(w, r, http.StatusServiceUnavailable, "the bot check could not be made")
 		return false
 	}
 	return true
@@ -407,9 +433,12 @@ func (h *Handler) authenticated(w http.ResponseWriter, r *http.Request, t *eprun
 	b := t.Binding
 	caller, err := h.caller(r, t)
 	switch {
+	case errors.Is(err, ErrUnavailable):
+		refuse(w, r, http.StatusServiceUnavailable, ErrUnavailable.Error())
+		return nil, false
 	case errors.Is(err, ErrForbidden):
 		h.refused(b, eprefusal.ReasonCredential)
-		httpjson.WriteError(w, http.StatusForbidden, "the request's credential was refused")
+		refuse(w, r, http.StatusForbidden, "the request's credential was refused")
 		return nil, false
 	case err != nil || caller == nil:
 		h.refused(b, eprefusal.ReasonCredential)
@@ -418,12 +447,12 @@ func (h *Handler) authenticated(w http.ResponseWriter, r *http.Request, t *eprun
 			return nil, false
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="endpoints"`)
-		httpjson.WriteError(w, http.StatusUnauthorized, "this endpoint answers an authenticated caller: a platform API key or a browser session")
+		refuse(w, r, http.StatusUnauthorized, "this endpoint answers an authenticated caller: a platform API key or a browser session")
 		return nil, false
 	}
-	if !b.Admits(epbinding.Caller{Admin: caller.Admin, Persona: caller.Persona, APIKey: caller.APIKey}) {
+	if !b.Admits(epbinding.Caller{Admin: caller.Admin, Persona: caller.Persona, APIKey: caller.KeyName, APIKeyID: caller.APIKeyID}) {
 		h.refused(b, eprefusal.ReasonCaller)
-		httpjson.WriteError(w, http.StatusForbidden, "this endpoint does not admit this caller")
+		refuse(w, r, http.StatusForbidden, "this endpoint does not admit this caller")
 		return nil, false
 	}
 	if !h.callerLimits.allow(b.Name, b.CallerRateLimit, callerKey(caller)) {
@@ -459,7 +488,7 @@ func (h *Handler) caller(r *http.Request, t *eprun.Target) (*eprun.Caller, error
 	if call := callOf(r); call != nil {
 		return call.Caller, nil
 	}
-	caller, err := h.Authenticate(r)
+	caller, err := h.Authenticate(withoutCookies(r, t))
 	if err == nil && caller == nil && t.Form && r.Header.Get(epform.ViewerHeader) != "" {
 		return h.viewer(r.Header.Get(epform.ViewerHeader), t.Binding.Name)
 	}
@@ -467,6 +496,18 @@ func (h *Handler) caller(r *http.Request, t *eprun.Target) (*eprun.Caller, error
 		return h.viewer(r.URL.Query().Get(epform.EndpointViewerParam), t.Binding.Name)
 	}
 	return caller, err
+}
+
+// withoutCookies is r for the authenticator: a form's own page says who sends
+// it with a viewer token, never with the browser's session, but it sends with
+// XMLHttpRequest, which cannot leave the cookies out (#3534).
+func withoutCookies(r *http.Request, t *eprun.Target) *http.Request {
+	if !t.Form || r.Header.Get(epform.SendHeader) == "" || r.Header.Get("Cookie") == "" {
+		return r
+	}
+	out := r.Clone(r.Context())
+	out.Header.Del("Cookie")
+	return out
 }
 
 // viewer is the caller a viewer token names (#2177, #2457): who a signed-in
@@ -491,17 +532,17 @@ func (h *Handler) refused(b *epbinding.Binding, reason string) {
 // status is the error it answered, zero when it read the body.
 func readBody(w http.ResponseWriter, r *http.Request, limit int) (body []byte, status int) {
 	if r.ContentLength > int64(limit) {
-		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the request body is larger than the %d bytes this endpoint takes", limit))
+		refuse(w, r, http.StatusRequestEntityTooLarge, fmt.Sprintf("the request body is larger than the %d bytes this endpoint takes", limit))
 		return nil, http.StatusRequestEntityTooLarge
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)))
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
-		httpjson.WriteError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the request body is larger than the %d bytes this endpoint takes", limit))
+		refuse(w, r, http.StatusRequestEntityTooLarge, fmt.Sprintf("the request body is larger than the %d bytes this endpoint takes", limit))
 		return nil, http.StatusRequestEntityTooLarge
 	case err != nil:
-		httpjson.WriteError(w, http.StatusBadRequest, "the request body could not be read")
+		refuse(w, r, http.StatusBadRequest, "the request body could not be read")
 		return nil, http.StatusBadRequest
 	}
 	return body, 0
@@ -563,7 +604,7 @@ func cors(w http.ResponseWriter, r *http.Request, b *epbinding.Binding, form, si
 	preflight := r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
 	if !listed {
 		if preflight {
-			httpjson.WriteError(w, http.StatusForbidden, "this endpoint does not answer requests from "+logsan.SanitizeForLog(origin))
+			refuse(w, r, http.StatusForbidden, "this endpoint does not answer requests from "+logsan.SanitizeForLog(origin))
 			return false
 		}
 		return true
@@ -591,7 +632,7 @@ func allow(b *epbinding.Binding) string {
 func tooMany(w http.ResponseWriter, r *http.Request, rpm int) {
 	httpobs.MarkRateLimited(r, httpobs.LimiterEndpoint)
 	w.Header().Set("Retry-After", strconv.Itoa(max(1, (60+rpm-1)/rpm)))
-	httpjson.WriteError(w, http.StatusTooManyRequests, "too many requests to this endpoint; wait and send it again")
+	refuse(w, r, http.StatusTooManyRequests, "too many requests to this endpoint; wait and send it again")
 }
 
 // limiters is one token-bucket limiter per endpoint, rebuilt when the
@@ -652,22 +693,22 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request, t *eprun.T
 		return nil, false
 	}
 	if h.Identity == nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, noApplicationIdentity)
+		refuse(w, r, http.StatusServiceUnavailable, noApplicationIdentity, ErrNoApplicationIdentity)
 		return nil, false
 	}
 	caller, err := h.Identity.Caller(r, t.ApplicationID(), t.Environment, b.TokenAudiences)
 	switch {
 	case errors.Is(err, ErrNoApplicationIdentity):
-		httpjson.WriteError(w, http.StatusServiceUnavailable, noApplicationIdentity)
+		refuse(w, r, http.StatusServiceUnavailable, noApplicationIdentity, ErrNoApplicationIdentity)
 		return nil, false
 	case errors.Is(err, ErrForbidden):
 		h.refused(b, eprefusal.ReasonCredential)
-		httpjson.WriteError(w, http.StatusForbidden, "the request's credential was refused")
+		refuse(w, r, http.StatusForbidden, "the request's credential was refused")
 		return nil, false
 	case err != nil:
 		h.refused(b, eprefusal.ReasonCredential)
 		w.Header().Set("WWW-Authenticate", `Bearer realm="endpoints", error="invalid_token"`)
-		httpjson.WriteError(w, http.StatusUnauthorized, "the bearer token was refused: "+err.Error())
+		refuse(w, r, http.StatusUnauthorized, "the bearer token was refused: "+err.Error())
 		return nil, false
 	case caller == nil:
 		h.refused(b, eprefusal.ReasonCredential)
@@ -679,7 +720,7 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request, t *eprun.T
 			return nil, false
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="endpoints"`)
-		httpjson.WriteError(w, http.StatusUnauthorized, "this endpoint answers a person signed in through its application's identity provider")
+		refuse(w, r, http.StatusUnauthorized, "this endpoint answers a person signed in through its application's identity provider")
 		return nil, false
 	}
 	key := caller.Issuer + "|" + caller.Subject

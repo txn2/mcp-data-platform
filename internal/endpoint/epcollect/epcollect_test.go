@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -41,7 +42,10 @@ type fakeWriter struct {
 	err    error
 }
 
-func (f *fakeWriter) Deliver(_ context.Context, _ whsource.Source, ev whevent.Event, _ []byte) error {
+func (f *fakeWriter) Deliver(ctx context.Context, _ whsource.Source, ev whevent.Event, _ []byte) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -206,7 +210,10 @@ func (l listed) List(context.Context) ([]whsource.Source, error) { return l.list
 
 type recordAudit struct{ events []middleware.AuditEvent }
 
-func (r *recordAudit) Log(_ context.Context, e middleware.AuditEvent) error {
+func (r *recordAudit) Log(ctx context.Context, e middleware.AuditEvent) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	r.events = append(r.events, e)
 	return nil
 }

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"time"
 	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/exporttrunc"
 )
 
 // dateLayout is the one form a date field takes, the one an HTML date input
@@ -147,10 +149,10 @@ func jsonScalar(v any) (string, error) {
 // they were sent.
 func Check(spec Spec, issued time.Time, submitted map[string][]string, files []Upload, now time.Time) (values map[string]any, errs map[string]string, err error) {
 	if first(submitted[HoneypotField]) != "" {
-		return nil, nil, refused("a field people do not see was filled in")
+		return nil, nil, refused(ReasonHidden, "a field people do not see was filled in")
 	}
-	if now.Sub(issued) < time.Duration(spec.MinFillSeconds)*time.Second {
-		return nil, nil, refused("the form came back sooner than a person fills it in; wait a moment and send it again")
+	if wait := time.Duration(spec.MinFillSeconds)*time.Second - now.Sub(issued); wait > 0 {
+		return nil, nil, refusal{code: ReasonEarly, wait: wait, reason: "the form came back sooner than a person fills it in; wait a moment and send it again"}
 	}
 	errs = spec.undeclared(submitted)
 	byField := spec.uploadsByField(files, errs)
@@ -178,7 +180,7 @@ func (s Spec) undeclared(submitted map[string][]string) map[string]string {
 	errs := map[string]string{}
 	for name := range submitted {
 		if _, ok := s.field(name); !ok && name != TokenField && name != HoneypotField {
-			errs[name] = "this form has no such field"
+			errs[name] = "This form has no such field."
 		}
 	}
 	return errs
@@ -192,9 +194,9 @@ func (s Spec) uploadsByField(files []Upload, errs map[string]string) map[string]
 		f, ok := s.field(u.Field)
 		switch {
 		case !ok:
-			errs[u.Field] = "this form has no such field"
+			errs[u.Field] = "This form has no such field."
 		case f.Type != TypeFile:
-			errs[u.Field] = "this field takes no files"
+			errs[u.Field] = "This takes no files."
 		}
 		byField[u.Field] = append(byField[u.Field], u)
 	}
@@ -226,12 +228,12 @@ func (f Field) check(prefill any, values []string) (value any, refusal string) {
 		return f.checkBox(values)
 	}
 	if len(values) > 1 {
-		return nil, "this field takes one value"
+		return nil, "This takes one answer."
 	}
 	v := first(values)
 	if v == "" {
 		if f.Required {
-			return nil, "this field is required"
+			return nil, f.missing()
 		}
 		return "", ""
 	}
@@ -246,7 +248,7 @@ func (f Field) checkOne(prefill any, v string) (value any, refusal string) {
 		return nil, msg
 	}
 	if utf8.RuneCountInString(v) > f.MaxLength {
-		return nil, fmt.Sprintf("this is longer than %d characters", f.MaxLength)
+		return nil, fmt.Sprintf("This can have up to %s characters. Take out %s.", exporttrunc.Thousands(f.MaxLength), exporttrunc.Thousands(utf8.RuneCountInString(v)-f.MaxLength))
 	}
 	return v, ""
 }
@@ -257,19 +259,19 @@ func (f Field) checkShape(prefill any, v string) string {
 	switch f.Type {
 	case TypeDate:
 		if _, err := time.Parse(dateLayout, v); err != nil {
-			return "this is not a date (YYYY-MM-DD)"
+			return "This is not a day. It should look like 2026-12-31."
 		}
 	case TypeSingleChoice:
 		if !f.offers(v) {
-			return "this is not one of the choices"
+			return notOffered
 		}
 	case TypeHidden:
 		if fmt.Sprint(prefill) != v {
-			return "this field was changed"
+			return "This value may not be changed."
 		}
 	case TypeEmail:
 		if addr, err := mail.ParseAddress(v); err != nil || addr.Address != v {
-			return "this is not an email address"
+			return "This is not a whole address. It should look like name@example.com."
 		}
 	}
 	return ""
@@ -279,11 +281,9 @@ func (f Field) checkNumber(v string) (value any, refusal string) {
 	n, err := strconv.ParseFloat(v, floatBits)
 	switch {
 	case err != nil:
-		return nil, "this is not a number"
-	case f.Min != nil && n < *f.Min:
-		return nil, "this is less than " + strconv.FormatFloat(*f.Min, 'f', -1, floatBits)
-	case f.Max != nil && n > *f.Max:
-		return nil, "this is more than " + strconv.FormatFloat(*f.Max, 'f', -1, floatBits)
+		return nil, "This has to be a number."
+	case (f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max):
+		return nil, f.inRange()
 	}
 	if i, err := strconv.ParseInt(v, intBase, intBits); err == nil {
 		return i, ""
@@ -298,14 +298,14 @@ func (f Field) checkMany(values []string) (value any, refusal string) {
 			continue
 		}
 		if !f.offers(v) {
-			return nil, fmt.Sprintf("%q is not one of the choices", v)
+			return nil, notOffered
 		}
 		if !slices.Contains(chosen, v) {
 			chosen = append(chosen, v)
 		}
 	}
 	if f.Required && len(chosen) == 0 {
-		return nil, "choose at least one"
+		return nil, f.missing()
 	}
 	out := make([]any, len(chosen))
 	for i, v := range chosen {
@@ -316,21 +316,55 @@ func (f Field) checkMany(values []string) (value any, refusal string) {
 
 func (f Field) checkBox(values []string) (value any, refusal string) {
 	if len(values) > 1 {
-		return nil, "this field takes one value"
+		return nil, "This takes one answer."
 	}
 	switch first(values) {
 	case "", "false", "off", "0":
 		if f.Required {
-			return nil, "this box must be ticked"
+			return nil, f.missing()
 		}
 		return false, ""
 	case "true", "on", "1", "yes":
 		return true, ""
 	}
-	return nil, "this is not a ticked or unticked box"
+	return nil, "This is not a ticked or unticked box."
 }
 
 // offers reports whether a choice field offers the value.
 func (f Field) offers(v string) bool {
 	return slices.ContainsFunc(f.Choices, func(c Choice) bool { return c.Value == v })
+}
+
+// notOffered refuses a value a choice field does not offer.
+const notOffered = "This is not one of the choices."
+
+// missing asks for the answer a required field was sent without.
+func (f Field) missing() string {
+	switch f.Type {
+	case TypeNumber:
+		return "Type a number."
+	case TypeDate:
+		return "Choose the day."
+	case TypeSingleChoice:
+		return "Choose one."
+	case TypeMultipleChoice:
+		return "Choose at least one."
+	case TypeCheckbox:
+		return "Tick this box to send the form."
+	case TypeFile:
+		return "Choose a file."
+	}
+	return "Type your answer."
+}
+
+// inRange says which numbers a number field takes.
+func (f Field) inRange() string {
+	say := func(n *float64) string { return strconv.FormatFloat(*n, 'f', -1, floatBits) }
+	switch {
+	case f.Min == nil:
+		return "Type " + say(f.Max) + " or less."
+	case f.Max == nil:
+		return "Type " + say(f.Min) + " or more."
+	}
+	return "Type a number from " + say(f.Min) + " to " + say(f.Max) + "."
 }

@@ -119,6 +119,44 @@ func TestAdmits(t *testing.T) {
 	assert.True(t, Binding{Callers: []string{}}.Admits(Caller{Admin: true, Persona: "admin"}), "the administrator is unrestricted")
 }
 
+// A stored key and one of the configuration file can have the same name; the
+// entry is for one of the two (#3421).
+func TestAdmitsTheKeyThatSignedIn(t *testing.T) {
+	stored, inFile := Caller{APIKey: "etl", APIKeyID: "k-1"}, Caller{APIKey: "etl"}
+	ofStored := Binding{Callers: []string{"api_key:etl"}, CallerKeyIDs: map[string]string{"etl": "k-1"}}
+	ofFile := Binding{Callers: []string{"api_key:etl"}}
+	assert.True(t, ofStored.Admits(stored))
+	assert.False(t, ofStored.Admits(inFile))
+	assert.False(t, ofStored.Admits(Caller{APIKey: "etl", APIKeyID: "k-2"}), "a later key of the name")
+	assert.True(t, ofFile.Admits(inFile))
+	assert.False(t, ofFile.Admits(stored))
+}
+
+// An entry whose key was deleted stays to be seen and lets nobody in, whatever
+// a new key is called (#3421).
+func TestADeletedKeyAdmitsNobody(t *testing.T) {
+	b := good()
+	b.Callers = []string{CallerDeletedKey + "etl", "persona:analyst"}
+	require.NoError(t, b.Validate())
+	assert.False(t, b.Admits(Caller{APIKey: "etl"}))
+	assert.False(t, b.Admits(Caller{APIKey: "deleted_key:etl"}))
+	assert.True(t, b.Admits(Caller{Persona: "analyst", APIKey: "etl"}))
+}
+
+// A limit for one caller that nobody chose follows a lower limit for all
+// (#3411); one that was asked for is refused instead.
+func TestBuild_TheCallerLimitFollowsALowerLimit(t *testing.T) {
+	sc := &script.Script{ID: "s1", Source: "def handle(req):\n    return {}\n"}
+	b, err := Build(sc, nil, Request{Name: "prices", AuthMode: AuthAuthenticated, RateLimit: 60}, time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 60, b.CallerRateLimit)
+	b, err = Build(sc, b, Request{RateLimit: 30}, time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 30, b.CallerRateLimit)
+	_, err = Build(sc, b, Request{CallerRateLimit: 31}, time.Now())
+	require.ErrorContains(t, err, "caller_rate_limit must be from 1")
+}
+
 // good is a binding Validate accepts.
 func good() Binding {
 	return Binding{

@@ -40,6 +40,9 @@ type Viewer struct {
 	// EmailUnverified is true when the identity provider said it has not
 	// verified Email (a site's own address, #2559).
 	EmailUnverified bool `json:"v,omitempty"`
+	// Stated is the address they signed in with when it is not verified, to
+	// tell them. It decides nothing.
+	Stated string `json:"s,omitempty"`
 	// Roles are the roles the person signed in with, from which a site works
 	// out their persona again on every request (#2604).
 	Roles []string `json:"r,omitempty"`
@@ -95,11 +98,11 @@ func OpenViewer(key []byte, endpoint, token string, now time.Time) (Viewer, erro
 	}
 	switch {
 	case vb.Endpoint != endpoint:
-		return Viewer{}, refused("its viewer token was issued for another form")
+		return Viewer{}, refused(ReasonViewer, "its viewer token was issued for another form")
 	case now.Unix() > vb.Expires:
-		return Viewer{}, refused("its viewer token has expired; open the page again")
+		return Viewer{}, refused(ReasonViewer, "its viewer token has expired; open the page again")
 	case vb.Viewer.UserID == "" && vb.Viewer.Email == "":
-		return Viewer{}, refused("its viewer token names nobody")
+		return Viewer{}, refused(ReasonViewer, "its viewer token names nobody")
 	}
 	return vb.Viewer, nil
 }
@@ -110,17 +113,17 @@ func readViewer(key []byte, token string) (viewerBody, error) {
 	body, sig, ok := strings.Cut(token, ".")
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	if !ok || len(token) > maxTokenLen || err != nil || !hmac.Equal(got, mac(key, body)) {
-		return viewerBody{}, refused("its viewer token is not one this platform issued, or was changed")
+		return viewerBody{}, refused(ReasonViewer, "its viewer token is not one this platform issued, or was changed")
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
-		return viewerBody{}, refused("its viewer token cannot be read")
+		return viewerBody{}, refused(ReasonViewer, "its viewer token cannot be read")
 	}
 	var vb viewerBody
 	if err := json.Unmarshal(payload, &vb); err != nil {
-		return viewerBody{}, refused("its viewer token cannot be read")
+		return viewerBody{}, refused(ReasonViewer, "its viewer token cannot be read")
 	}
 	return vb, nil
 }
 
-var errNoViewerKey = refused("this deployment cannot sign a viewer token: it needs auth.browser_session.signing_key")
+var errNoViewerKey = refused(ReasonViewer, "this deployment cannot sign a viewer token: it needs auth.browser_session.signing_key")

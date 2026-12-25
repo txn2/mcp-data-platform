@@ -130,6 +130,9 @@ type Param struct {
 	Min     any    `json:"min,omitempty"`
 	Max     any    `json:"max,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
+	// PatternHelp says in words what the pattern asks for: a form shows it at
+	// the field, and a refused value is answered with it (#3407).
+	PatternHelp string `json:"pattern_help,omitempty" example:"An order number is ORD- and 5 digits"`
 
 	// Bind takes the parameter's value from the authenticated caller rather
 	// than from the request: "caller.<claim>" reads that claim, which for an

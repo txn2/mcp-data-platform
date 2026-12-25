@@ -176,7 +176,10 @@ What platform execution DOES add, and what this document does not minimize:
   state stay with the owner and an administrator, with a run grant (#1846)
   letting another principal run it. How it is going is everyone's too (#1994):
   its cadence and next fire, and each run's status, timing, cause and error,
-  so the person a scheduled report runs for can see whether it ran. What a run
+  so the person a scheduled report runs for can see whether it ran. The error of
+  a run that a watch or an integration started is for administrators: the calls
+  it saw are not the reader's. Everybody else reads that it failed, when, the
+  kind of the failure and the line of the code (`error_withheld`). What a run
   was given, printed and wrote -- its parameters, log, outputs, state and
   result, the values a schedule binds, and who requested it -- stays with the
   owner, an administrator and whoever requested that run. The roles a version's author held
@@ -584,7 +587,7 @@ The consequences:
 ### Reading is a surface too, and it grants nothing
 
 The people who own the automations are frequently not administrators; the
-portal's script pages (`ui/src/pages/scripts/`, over
+portal's script pages (`ui/src/pages/automations/`, over
 `internal/httpserver/scripthttp`) are their surface, and the admin section
 mounts the same detail page for every script.
 
@@ -662,7 +665,7 @@ source safe to index for every reader.
 
 ### Checking an edit: validate, and a draft run as yourself
 
-**Validate** (`POST /api/v1/portal/scripts/{id}/validate`, or `manage_script
+**Check** (`POST /api/v1/portal/scripts/{id}/validate`, or `manage_script
 validate`) is a static read. It parses the source, reports the capabilities,
 connections and destinations it reaches and the findings against it, and
 executes nothing, stores nothing, and touches no record

@@ -20,7 +20,7 @@ func PortalIdentityOf(isAdmin func([]string) bool, resolver portal.PersonaResolv
 		id := &PortalIdentity{
 			UserID: user.UserID, Email: user.Email, Roles: user.Roles,
 			AuthType: user.AuthType, Claims: user.Claims,
-			IsAdmin: isAdmin(user.Roles),
+			IsAdmin: isAdmin(user.Roles), APIKeyID: user.APIKeyID,
 		}
 		if resolver != nil {
 			if pi := resolver(user.Roles); pi != nil {

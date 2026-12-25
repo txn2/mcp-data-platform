@@ -97,21 +97,21 @@ func TestCheck_Files(t *testing.T) {
 		assert.Contains(t, errs[field], want)
 	}
 	big := Upload{Field: "photos", Name: "big.png", Data: append(append([]byte{}, pngBytes...), make([]byte, 100)...)}
-	refusedOn(t, "photos", "larger than 100 bytes", big)
-	refusedOn(t, "photos", "is application/pdf, which this field does not take", pdfNamedPNG)
+	refusedOn(t, "photos", "is larger than 100 B.", big)
+	refusedOn(t, "photos", "is application/pdf, which cannot be sent here.", pdfNamedPNG)
 	three := Upload{Field: "photos", Name: "x.png", Data: pngBytes}
-	refusedOn(t, "photos", "at most 2 files", three, three, three)
-	refusedOn(t, "photos", "required")
+	refusedOn(t, "photos", "Up to 2 files can be sent.", three, three, three)
+	refusedOn(t, "photos", "Choose a file.")
 	refusedOn(t, "elsewhere", "no such field", Upload{Field: "elsewhere", Name: "a.png", Data: pngBytes}, three)
 	refusedOn(t, "name", "takes no files", Upload{Field: "name", Name: "a.png", Data: pngBytes}, three)
 
 	_, errs, _ = Check(spec, issued, map[string][]string{"name": {"Ann"}, "photos": {"a.png"}}, []Upload{three}, later)
-	assert.Equal(t, "this field takes files", errs["photos"])
+	assert.Equal(t, "This takes files.", errs["photos"])
 
 	one := Spec{Fields: []Field{{Name: "cv", Type: TypeFile}}}
 	one.normalize()
 	_, errs, _ = Check(one, issued, nil, []Upload{{Field: "cv", Data: pngBytes}, {Field: "cv", Data: pngBytes}}, later)
-	assert.Equal(t, "this field takes at most 1 file", errs["cv"])
+	assert.Equal(t, "Up to 1 file can be sent.", errs["cv"])
 	_, errs, _ = Check(one, issued, nil, []Upload{{Field: "cv", Data: append(bytes.Repeat([]byte("a"), int(DefaultMaxFileBytes)), 'a')}}, later)
 	assert.Contains(t, errs["cv"], "a file is larger than")
 }
@@ -168,12 +168,27 @@ func TestAccepts(t *testing.T) {
 	assert.False(t, exact.accepts("text/plain"))
 }
 
-// A file over a field the upload limit cut short names the setting; one over
-// the field's own limit names the field's (#3572).
-func TestTooLarge_NamesWhichLimit(t *testing.T) {
-	u := Upload{Name: "cv.pdf"}
-	spec := Spec{Fields: []Field{{Name: "cv", Type: TypeFile, MaxBytes: 4 << 20}}}
-	assert.Equal(t, `"cv.pdf" is larger than 4194304 bytes`, spec.Fields[0].tooLarge(u))
-	assert.Equal(t, `"cv.pdf": file exceeds 2 MB limit, which an administrator changes in Admin > Settings > Resources`,
-		spec.UploadsWithin(2 << 20).Fields[0].tooLarge(u))
+// #3534: each file that cannot be sent is named by its place and why, with what
+// the platform itself found, and a file that can be sent is not.
+func TestFileFaults(t *testing.T) {
+	spec := photos()
+	big := append(append([]byte{}, pngBytes...), make([]byte, 100)...)
+	files := []Upload{
+		{Field: "photos", Name: "good.png", Data: pngBytes},
+		{Field: "photos", Name: "big.png", Data: big},
+		{Field: "photos", Name: "c.png", Data: []byte("%PDF-1.7\n%")},
+		{Field: "photos", Name: "ill.png", Data: pngBytes},
+		{Field: "name", Name: "a.png", Data: pngBytes},
+		{Field: "elsewhere", Name: "a.png", Data: pngBytes},
+	}
+	got := spec.FileFaults(files, func(_ Field, u Upload) string {
+		if u.Name == "ill.png" {
+			return FaultVirus
+		}
+		return ""
+	})
+	assert.Equal(t, map[string][]FileFault{"photos": {
+		{Index: 1, Name: "big.png", Reason: FaultSize}, {Index: 2, Name: "c.png", Reason: FaultType}, {Index: 3, Name: "ill.png", Reason: FaultVirus},
+	}}, got)
+	assert.Empty(t, spec.FileFaults(files[:1], nil))
 }

@@ -1,6 +1,8 @@
 package epformcard
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -40,33 +42,44 @@ func TestEmbeddedPage(t *testing.T) {
 	}
 }
 
-// TestRenderedCard draws the card naming the form, light and dark, in place
-// of an embedded page, and declines anything else.
-func TestRenderedCard(t *testing.T) {
-	u, _ := url.Parse("https://platform.example.com/forms/signup?form_embed=abc")
-	f, ok := RenderedCard(u, false, nil)
-	if !ok || f.ContentType != "text/html; charset=utf-8" {
-		t.Fatalf("RenderedCard = %+v, %v", f, ok)
+// TestRendered draws the card in place of an embedded page, light and dark,
+// under the name the form gave itself, and declines anything else.
+func TestRendered(t *testing.T) {
+	c := For(nil, "https://platform.example.com/")
+	c.Title = func(_ context.Context, endpoint string) (string, error) {
+		if endpoint == "broken" {
+			return "", errors.New("down")
+		}
+		return map[string]string{"signup": `Join <us> "now"`}[endpoint], nil
 	}
-	body := string(f.Body)
-	for _, want := range []string{">Form<", ">signup<", "prefers-color-scheme: dark"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the card lacks %q", want)
+	draw := func(c Cards, endpoint string) string {
+		u, _ := url.Parse("https://platform.example.com/forms/" + endpoint + "?form_embed=abc")
+		f, ok := c.Rendered(u, false, nil)
+		if !ok || f.ContentType != "text/html; charset=utf-8" {
+			t.Fatalf("Rendered(%s) = %+v, %v", endpoint, f, ok)
+		}
+		return string(f.Body)
+	}
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"its name, escaped", draw(c, "signup"), "<b class=\"name\">Join &lt;us&gt; &#34;now&#34;</b>"},
+		{"its address", draw(c, "signup"), "<b>platform.example.com/forms/signup</b>"},
+		{"a small frame", draw(c, "signup"), "Open it to fill in the form"},
+		{"a dark page", draw(c, "signup"), "prefers-color-scheme: dark"},
+		{"no name", draw(c, "untitled"), "<b class=\"name\">untitled</b>"},
+		{"a name that cannot be read", draw(c, "broken"), "<b class=\"name\">broken</b>"},
+		{"nothing known", draw(For(nil, ""), "signup"), "<b class=\"name\">signup</b>"},
+	} {
+		if !strings.Contains(tc.body, tc.want) {
+			t.Errorf("%s: the card lacks %q: %s", tc.name, tc.want, tc.body)
+		}
+		if strings.Contains(tc.body, "form_embed") {
+			t.Errorf("%s: the card says the embed marker", tc.name)
 		}
 	}
-	if strings.Contains(strings.ToLower(body), "not found") {
-		t.Error("the card reads not found")
-	}
 	other, _ := url.Parse("https://platform.example.com/portal/refs/x")
-	if _, ok := RenderedCard(other, true, nil); ok {
+	if _, ok := c.Rendered(other, true, nil); ok {
 		t.Error("a reference was substituted")
-	}
-}
-
-// TestCard_EscapesTheName: the name is HTML-escaped wherever it is written.
-func TestCard_EscapesTheName(t *testing.T) {
-	body := string(Card(`a"<b>`))
-	if strings.Contains(body, `<b>`) || strings.Contains(body, `"a"`) {
-		t.Errorf("the name reached the card unescaped: %s", body)
 	}
 }

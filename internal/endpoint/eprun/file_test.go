@@ -47,12 +47,16 @@ func (*library) FileURI(_ whsource.Source, f epcollect.File) string {
 	return "mcp://persona/admin/" + f.EventID + "/" + f.Field + "/" + f.Name
 }
 
-func (l *library) PutFile(_ context.Context, src whsource.Source, f epcollect.File) (uri, id string, err error) {
+func (l *library) PutFile(ctx context.Context, src whsource.Source, f epcollect.File) (epcollect.SavedFile, error) {
+	if ctx.Err() != nil {
+		return epcollect.SavedFile{}, fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if l.saved == nil {
 		l.saved = map[string][]byte{}
 	}
+	_, there := l.saved[f.Name]
 	l.saved[f.Name] = f.Data
-	return l.FileURI(src, f), "res-" + f.Name, nil
+	return epcollect.SavedFile{URI: l.FileURI(src, f), ID: "res-" + f.Name, Created: !there}, nil
 }
 
 func (l *library) DeleteFile(context.Context, string) error { l.removed++; return nil }
@@ -130,7 +134,7 @@ func TestFiles_ASubmissionsFilesAreSavedOnlyWhenAccepted(t *testing.T) {
 	ct, body = multipartSubmission(t, token, "Ana", map[string][]byte{"notes.txt": []byte("plain text")})
 	resp, out = postMultipart(t, f, ct, body)
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Status)
-	assert.Contains(t, fieldError(t, out, "photos"), "which this field does not take")
+	assert.Contains(t, fieldError(t, out, "photos"), "which cannot be sent here.")
 	assert.Len(t, lib.saved, 1, "only the accepted submission's file was saved")
 }
 
@@ -169,7 +173,7 @@ func TestFiles_AreHeldToTheUploadLimitInForce(t *testing.T) {
 	ct, body := multipartSubmission(t, token, "Ana", map[string][]byte{"logo.png": pngFile})
 	resp, out := postMultipart(t, f, ct, body)
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Status)
-	assert.Equal(t, `"logo.png": file exceeds 10 B limit, which an administrator changes in Admin > Settings > Resources`, fieldError(t, out, "photos"))
+	assert.Equal(t, `"logo.png" is larger than 10 B.`, fieldError(t, out, "photos"))
 
 	limit = 1 << 20
 	resp, _ = postMultipart(t, f, ct, body)

@@ -188,6 +188,8 @@ func (c Check) validateProvider() error {
 		return fmt.Errorf("provider %q is not pow, turnstile or hcaptcha", c.Provider)
 	}
 	switch {
+	case strings.ContainsAny(c.SiteKey, " \t\r\n"):
+		return errors.New("a site key has no spaces")
 	case len(c.SiteKey) > maxSiteKeyLen:
 		return fmt.Errorf("site_key is longer than %d characters", maxSiteKeyLen)
 	case len(c.SecretName) > maxSecretNameLen:

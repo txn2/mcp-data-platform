@@ -60,7 +60,10 @@ type Deps struct {
 	// reads as run.state and saves with platform.save_state. Nil leaves the
 	// state routes unmounted and a draft reading {}, which is the shape of a
 	// deployment that keeps no state.
-	States script.StateStore
+	States interface {
+		script.StateStore
+		ReplacedState(ctx context.Context, scriptID string) (st *script.State, found bool, err error)
+	}
 
 	// DryRuns records and resolves the accounts of draft executions (#1364).
 	// Nil runs drafts without keeping an account of them, which leaves every
@@ -94,6 +97,10 @@ type Deps struct {
 	// reaches, which a connection-typed parameter is chosen from (#1361). Nil
 	// leaves the choices route unmounted.
 	Connections connchoicehttp.Enumerator
+
+	// GrantPrincipals is who access can be given to, for the picker (#3421).
+	// Nil leaves its route unmounted.
+	GrantPrincipals func(ctx context.Context) ([]scriptgrant.Principal, error)
 
 	// Audit records administrative script writes — today the owner transfer
 	// (#1404). Nil leaves the transfer working and unrecorded, which is what a

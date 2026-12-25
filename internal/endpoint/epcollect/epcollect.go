@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,8 @@ const (
 	KeyFields    = "fields"
 	KeySensitive = "sensitive"
 	KeySubmitter = "submitter"
+	// KeyQuestions is each field as the person read it (#3415).
+	KeyQuestions = "questions"
 )
 
 // eventIDBytes is how many random bytes a submission's event id holds.
@@ -97,14 +100,15 @@ func (c *Collector) CanSeal() bool {
 }
 
 // Store writes sub to its form's source and returns once it is durable. Its
-// files are saved first, and removed again when the event is not stored, so
-// a submission that was not stored keeps none of them.
+// files are saved first, and those this call created are removed again when the
+// event is not stored. One it found is left: an earlier try of the same
+// submission may be stored with it.
 func (c *Collector) Store(ctx context.Context, sub Submission) error {
 	src, ok := c.Sources.FormSource(ctx, sub.ScriptID)
 	if !ok {
 		return ErrNoSource
 	}
-	var saved []string
+	var created []string
 	if len(sub.Files) > 0 {
 		if !c.CanSaveFiles() {
 			return ErrCannotSaveFiles
@@ -113,7 +117,7 @@ func (c *Collector) Store(ctx context.Context, sub Submission) error {
 		if err != nil {
 			return err
 		}
-		saved = ids
+		created = ids
 	}
 	event, body, err := c.Event(sub, src.Name)
 	if err == nil {
@@ -123,7 +127,7 @@ func (c *Collector) Store(ctx context.Context, sub Submission) error {
 		}
 	}
 	if err != nil {
-		c.removeFiles(ctx, saved)
+		c.removeFiles(ctx, created)
 		return err
 	}
 	return nil
@@ -143,7 +147,7 @@ func (c *Collector) Event(sub Submission, source string) (whevent.Event, []byte,
 	for _, f := range sub.Spec.Fields {
 		fields = append(fields, f.Name)
 	}
-	payload := map[string]any{KeyEndpoint: sub.Endpoint, KeyVersion: sub.Version, KeyValues: values, KeyFields: fields}
+	payload := map[string]any{KeyEndpoint: sub.Endpoint, KeyVersion: sub.Version, KeyValues: values, KeyFields: fields, KeyQuestions: questions(sub)}
 	if len(sensitive) > 0 {
 		payload[KeySensitive] = sensitive
 	}
@@ -158,17 +162,55 @@ func (c *Collector) Event(sub Submission, source string) (whevent.Event, []byte,
 	}
 	id, at := sub.EventID, sub.ReceivedAt
 	if id == "" {
-		if id, err = newEventID(); err != nil {
+		if id, err = NewEventID(); err != nil {
 			return whevent.Event{}, nil, err
 		}
 	}
 	if at.IsZero() {
-		at = c.now().UTC()
+		at = c.now()
 	}
 	return whevent.Event{
-		ReceivedAt: at, EventID: id, EventType: EventType, Key: key,
+		ReceivedAt: at.UTC(), EventID: id, EventType: EventType, Key: key,
 		ContentHash: contentHash(body), Payload: body,
 	}, body, nil
+}
+
+// Question is a field as the person who answered it read it.
+type Question struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Type  string `json:"type"`
+	// Chosen is the words of each choice that was taken, by its value.
+	Chosen map[string]string `json:"chosen,omitempty"`
+}
+
+func questions(sub Submission) []Question {
+	out := make([]Question, 0, len(sub.Spec.Fields))
+	for _, f := range sub.Spec.Fields {
+		q := Question{Name: f.Name, Label: f.Label, Type: f.Type}
+		if q.Label == "" {
+			q.Label = f.Name
+		}
+		if !f.Sensitive {
+			q.Chosen = chosen(f, sub.Values[f.Name])
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+func chosen(f epform.Field, v any) map[string]string {
+	taken := values(v)
+	var out map[string]string
+	for _, c := range f.Choices {
+		if slices.Contains(taken, c.Value) && c.Label != "" && c.Label != c.Value {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[c.Value] = c.Label
+		}
+	}
+	return out
 }
 
 // seal is values with each sensitive one replaced by the ciphertext of its
@@ -288,10 +330,28 @@ func contentHash(payload []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func newEventID() (string, error) {
+// NewEventID is the id a submission is stored under.
+func NewEventID() (string, error) {
 	b := make([]byte, eventIDBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generating the submission's id: %w", err)
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// values are what an answer to a choice holds, one or several.
+func values(v any) []string {
+	switch t := v.(type) {
+	case string:
+		return []string{t}
+	case []string:
+		return t
+	case []any:
+		out := make([]string, len(t))
+		for i, one := range t {
+			out[i] = fmt.Sprint(one)
+		}
+		return out
+	}
+	return nil
 }

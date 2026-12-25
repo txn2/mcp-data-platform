@@ -15,7 +15,8 @@ type FailureStreak struct {
 	// finished run succeeded, or failed and was looked at (#3170).
 	Failed int
 	// SameError is how many of those, newest first, ended on the same last
-	// error line as the newest one. A failure that repeats word for word is
+	// error line as the newest one, up to the first that has other readers
+	// (AdminsOnly). A failure that repeats word for word is
 	// one the next run is unlikely to get past on its own.
 	SameError int
 	// LastError is the newest failure's last error line, which names what
@@ -28,6 +29,8 @@ type FailureStreak struct {
 	LastFailedVersion int
 	LastFailedAt      *time.Time
 	LastCause         string
+	// LastTrigger is what started it, which says who may read its error.
+	LastTrigger string
 	// LastCheckpoint is the state the newest failed run committed from its
 	// last platform.checkpoint, nil when it committed none (#2003): how far it
 	// got before it failed.

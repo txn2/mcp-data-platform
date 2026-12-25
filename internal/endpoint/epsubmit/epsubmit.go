@@ -71,6 +71,10 @@ type Reader struct {
 	Query   Querier
 	Sealer  epcollect.Sealer
 	Audit   middleware.AuditLogger
+	// Files answers which of the resources still exist, and People the
+	// addresses of the people whose name holds a word (#3415).
+	Files  func(ctx context.Context, ids []string) (map[string]bool, error)
+	People func(ctx context.Context, word string) ([]string, error)
 }
 
 // Submission is one stored submission.

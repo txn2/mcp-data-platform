@@ -27,8 +27,8 @@ const (
 // stubStates is the state store: one state per script, reset by SetState with
 // the revision moved, and failing on demand.
 type stubStates struct {
-	states map[string]*script.State
-	err    error
+	states, replaced map[string]*script.State
+	err              error
 	// setBy records who the last reset was attributed to.
 	setBy string
 }
@@ -43,6 +43,11 @@ func (s *stubStates) GetState(_ context.Context, scriptID string) (*script.State
 		return st, nil
 	}
 	return script.EmptyState(scriptID), nil
+}
+
+func (s *stubStates) ReplacedState(_ context.Context, scriptID string) (st *script.State, found bool, err error) {
+	st, found = s.replaced[scriptID]
+	return st, found, s.err
 }
 
 func (s *stubStates) SetState(_ context.Context, scriptID string, value map[string]any, by string) (*script.State, error) {

@@ -40,13 +40,16 @@ const (
 var AuthModes = []string{AuthAuthenticated, AuthPublic, AuthBotCheck, AuthApplication}
 
 // Callers an authenticated endpoint names: every authenticated caller, the
-// callers whose persona is the named one, or the named API key.
+// callers whose persona is the named one, or the named API key. The database
+// turns the entry of a key that is deleted into CallerDeletedKey (#3421), which
+// admits nobody and stays until somebody takes it out.
 const (
-	CallersAll      = "*"
-	CallerPersona   = "persona:"
-	CallerAPIKey    = "api_key:"
-	maxCallers      = 50
-	maxCallerLength = 200
+	CallersAll       = "*"
+	CallerPersona    = "persona:"
+	CallerAPIKey     = "api_key:"
+	CallerDeletedKey = "deleted_key:"
+	maxCallers       = 50
+	maxCallerLength  = 200
 )
 
 // Response modes (#2517). An api endpoint's answer is held to the sandbox
@@ -139,6 +142,10 @@ type Binding struct {
 	// administrator: "*" for every authenticated caller, "persona:<name>" and
 	// "api_key:<name>". Empty admits no one but the administrator.
 	Callers []string `json:"callers" example:"persona:analyst"`
+	// CallerKeyIDs are the ids of the stored keys that Callers names, by name;
+	// a key without one is of the configuration file (#3421). The database
+	// keeps it as Callers is written.
+	CallerKeyIDs map[string]string `json:"-"`
 	// BotCheck is the named bot check a bot_check endpoint requires.
 	BotCheck string `json:"bot_check,omitempty" example:"default"`
 	// TokenAudiences are the audiences an application endpoint accepts a
@@ -218,6 +225,8 @@ type Caller struct {
 	// APIKey is the name of the API key the request carried, empty for a
 	// browser session.
 	APIKey string
+	// APIKeyID is that key's id, empty for a key of the configuration file.
+	APIKeyID string
 }
 
 // Admits reports whether an authenticated endpoint admits c: the
@@ -232,7 +241,7 @@ func (b Binding) Admits(c Caller) bool {
 			return true
 		case strings.HasPrefix(entry, CallerPersona) && personaname.Holds(c.Persona, strings.TrimPrefix(entry, CallerPersona)):
 			return true
-		case c.APIKey != "" && entry == CallerAPIKey+c.APIKey:
+		case c.APIKey != "" && entry == CallerAPIKey+c.APIKey && b.CallerKeyIDs[c.APIKey] == c.APIKeyID:
 			return true
 		}
 	}
@@ -332,6 +341,10 @@ func apply(b *Binding, req Request) {
 	setInt(&b.MaxBodyBytes, req.MaxBodyBytes)
 	setInt(&b.RateLimit, req.RateLimit)
 	setInt(&b.CallerRateLimit, req.CallerRateLimit)
+	if req.CallerRateLimit == 0 {
+		// Nobody chose it: it never stands in the way of a lower limit for all.
+		b.CallerRateLimit = min(b.CallerRateLimit, max(b.RateLimit, 1))
+	}
 	if req.IPRateLimit != nil {
 		b.IPRateLimit = *req.IPRateLimit
 	}
@@ -392,11 +405,14 @@ func (b Binding) Validate() error {
 	return nil
 }
 
+// ValidName reports whether an endpoint can have the name.
+func ValidName(name string) bool { return len(name) <= maxNameLen && namePattern.MatchString(name) }
+
 func (b Binding) validateName() error {
 	if b.Name == "" {
 		return errors.New("an endpoint needs a name: the segment of /endpoints/{name} it answers at")
 	}
-	if len(b.Name) > maxNameLen || !namePattern.MatchString(b.Name) {
+	if !ValidName(b.Name) {
 		return fmt.Errorf("endpoint name %q must be at most %d lowercase letters, digits, hyphens and underscores, "+
 			"starting with a letter or digit", b.Name, maxNameLen)
 	}
@@ -487,8 +503,10 @@ func (b Binding) validateCallers() error {
 			continue
 		}
 		name, ok := strings.CutPrefix(c, CallerPersona)
-		if !ok {
-			name, ok = strings.CutPrefix(c, CallerAPIKey)
+		for _, kind := range []string{CallerAPIKey, CallerDeletedKey} {
+			if !ok {
+				name, ok = strings.CutPrefix(c, kind)
+			}
 		}
 		if !ok || name == "" || len(c) > maxCallerLength || strings.ContainsAny(name, " \t\n") {
 			return fmt.Errorf(`caller %q must be "*", "persona:<name>" or "api_key:<name>"`, c)

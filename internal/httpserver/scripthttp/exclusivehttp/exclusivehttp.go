@@ -46,7 +46,7 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 type exclusiveRequest struct {
 	// Exclusive is off, refuse or queue; true and false are read as refuse
 	// and off.
-	Exclusive *runexclusive.Mode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue"`
+	Exclusive *runexclusive.Mode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue" validate:"required"`
 }
 
 // exclusiveResponse reports the saved setting.

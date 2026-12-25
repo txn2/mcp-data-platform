@@ -200,32 +200,32 @@ func TestCheck_RefusesEachFieldItGetsWrong(t *testing.T) {
 	_, errs, err = Check(contact(), issued, bad, nil, later)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
-		"name":     "this is longer than 20 characters",
-		"email":    "this is not an email address",
-		"age":      "this is less than 18",
-		"start":    "this is not a date (YYYY-MM-DD)",
-		"plan":     "this is not one of the choices",
-		"topics":   `"c" is not one of the choices`,
-		"agree":    "this box must be ticked",
-		"customer": "this field was changed",
-		"color":    "this form has no such field",
-		"message":  "this field takes one value",
+		"name":     "This can have up to 20 characters. Take out 1.",
+		"email":    "This is not a whole address. It should look like name@example.com.",
+		"age":      "Type a number from 18 to 120.",
+		"start":    "This is not a day. It should look like 2026-12-31.",
+		"plan":     "This is not one of the choices.",
+		"topics":   "This is not one of the choices.",
+		"agree":    "Tick this box to send the form.",
+		"customer": "This value may not be changed.",
+		"color":    "This form has no such field.",
+		"message":  "This takes one answer.",
 	}, errs)
 
 	_, errs, _ = Check(contact(), issued, map[string][]string{"age": {"x"}, "agree": {"maybe"}}, nil, later)
-	assert.Equal(t, "this field is required", errs["name"])
-	assert.Equal(t, "this is not a number", errs["age"])
-	assert.Equal(t, "this is not a ticked or unticked box", errs["agree"])
+	assert.Equal(t, "Type your answer.", errs["name"])
+	assert.Equal(t, "This has to be a number.", errs["age"])
+	assert.Equal(t, "This is not a ticked or unticked box.", errs["agree"])
 
 	over := map[string][]string{"age": {"121.5"}, "agree": {"1", "1"}}
 	_, errs, _ = Check(contact(), issued, over, nil, later)
-	assert.Equal(t, "this is more than 120", errs["age"])
-	assert.Equal(t, "this field takes one value", errs["agree"])
+	assert.Equal(t, "Type a number from 18 to 120.", errs["age"])
+	assert.Equal(t, "This takes one answer.", errs["agree"])
 
 	required := contact()
 	required.Fields[6].Required = true
 	_, errs, _ = Check(required, issued, map[string][]string{}, nil, later)
-	assert.Equal(t, "choose at least one", errs["topics"])
+	assert.Equal(t, "Choose at least one.", errs["topics"])
 
 	fractional := map[string][]string{"name": {"Ann"}, "email": {"a@example.com"}, "agree": {"yes"}, "age": {"30.5"}, "customer": {"c-42"}}
 	values, errs, _ = Check(contact(), issued, fractional, nil, later)
@@ -256,4 +256,60 @@ func TestCheck_TheHoneypotAndTheMinimumFillTime(t *testing.T) {
 func TestLoginURL(t *testing.T) {
 	assert.Equal(t, "/portal/auth/login?return_to=%2Fforms%2Fa%3Fx%3D1%26return_to%3Dhttps%3A%2F%2Fother.example.com",
 		LoginURL("/forms/a?x=1&return_to=https://other.example.com"))
+}
+
+// #3534: a refusal says which one it is, and an early one how long to wait.
+func TestRefusal(t *testing.T) {
+	issued := time.Unix(1_800_000_000, 0)
+	slow := contact()
+	slow.MinFillSeconds = 60
+	_, _, err := Check(slow, issued, nil, nil, issued.Add(19500*time.Millisecond))
+	reason, wait := Refusal(err)
+	assert.Equal(t, ReasonEarly, reason)
+	assert.Equal(t, 41, wait, "rounded up, so that waiting as long as it says is enough")
+
+	_, _, err = Check(slow, issued, map[string][]string{HoneypotField: {"x"}}, nil, issued.Add(time.Hour))
+	reason, wait = Refusal(err)
+	assert.Equal(t, ReasonHidden, reason)
+	assert.Zero(t, wait)
+
+	key := []byte("0123456789abcdef0123456789abcdef")
+	tok, err := Sign(key, "contact", contact(), issued)
+	require.NoError(t, err)
+	_, _, err = Open(key, "contact", tok, issued.Add(TokenTTL+time.Second))
+	reason, _ = Refusal(err)
+	assert.Equal(t, ReasonOld, reason)
+	_, _, err = Open(key, "contact", "x", issued)
+	reason, _ = Refusal(err)
+	assert.Equal(t, ReasonToken, reason)
+	reason, _ = Refusal(assert.AnError)
+	assert.Empty(t, reason)
+}
+
+// #3534: a required field sent empty asks for its answer in the words of its
+// type, and a range names the ends it has.
+func TestMissingAndRange(t *testing.T) {
+	for typ, want := range map[string]string{
+		TypeText: "Type your answer.", TypeEmail: "Type your answer.", TypeNumber: "Type a number.", TypeDate: "Choose the day.",
+		TypeSingleChoice: "Choose one.", TypeMultipleChoice: "Choose at least one.", TypeCheckbox: "Tick this box to send the form.", TypeFile: "Choose a file.",
+	} {
+		assert.Equal(t, want, Field{Type: typ}.missing(), typ)
+	}
+	low, high := 0.5, 500.0
+	assert.Equal(t, "Type 0.5 or more.", Field{Min: &low}.inRange())
+	assert.Equal(t, "Type 500 or less.", Field{Max: &high}.inRange())
+	assert.Equal(t, "Type a number from 0.5 to 500.", Field{Min: &low, Max: &high}.inRange())
+}
+
+// #3534: the form's name is one line and its introduction is bounded.
+func TestValidate_TitleAndIntroduction(t *testing.T) {
+	s := contact()
+	s.Title, s.Introduction = strings.Repeat("ü", 200), strings.Repeat("ü", 2000)
+	require.NoError(t, s.Validate())
+	s.Title += "x"
+	require.ErrorContains(t, s.Validate(), "title")
+	s.Title = "two\nlines"
+	require.ErrorContains(t, s.Validate(), "one line")
+	s.Title, s.Introduction = "x", s.Introduction+"x"
+	require.ErrorContains(t, s.Validate(), "introduction")
 }

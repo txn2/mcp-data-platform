@@ -23,7 +23,7 @@ test("criterion changesets: the Changesets tab opens for a signed-in apply_knowl
   await page.locator("#kc-login").click();
 
   await expect(page).toHaveURL(/\/portal\/knowledge/);
-  await expect(page.getByPlaceholder("Filter by Entity URN...")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Changesets", selected: true })).toBeVisible();
   const landed = signIns.length;
   // Long enough for the tab's fetches and one refresh of the list to answer.
   await page.waitForTimeout(5000);

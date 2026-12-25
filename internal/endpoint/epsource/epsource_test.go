@@ -3,6 +3,7 @@ package epsource
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -29,7 +30,10 @@ type fakeAdmin struct {
 
 func (f *fakeAdmin) List(context.Context) ([]whsource.Source, error) { return f.list, f.listErr }
 
-func (f *fakeAdmin) CreateForm(_ context.Context, src whsource.Source) (whsource.Source, error) {
+func (f *fakeAdmin) CreateForm(ctx context.Context, src whsource.Source) (whsource.Source, error) {
+	if ctx.Err() != nil {
+		return whsource.Source{}, fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if f.createEr != nil {
 		return whsource.Source{}, f.createEr
 	}
@@ -37,7 +41,10 @@ func (f *fakeAdmin) CreateForm(_ context.Context, src whsource.Source) (whsource
 	return src, nil
 }
 
-func (f *fakeAdmin) SetDecryptPersonas(_ context.Context, name string, p []string) (whsource.Source, error) {
+func (f *fakeAdmin) SetDecryptPersonas(ctx context.Context, name string, p []string) (whsource.Source, error) {
+	if ctx.Err() != nil {
+		return whsource.Source{}, fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if f.personas == nil {
 		f.personas = map[string][]string{}
 	}

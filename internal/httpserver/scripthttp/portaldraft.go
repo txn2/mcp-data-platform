@@ -9,10 +9,12 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbehavior"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave/plainwords"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripttest"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/draftview"
+	"github.com/txn2/mcp-data-platform/internal/platform/runcontrol"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdraft"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlint"
@@ -104,6 +106,7 @@ type validateResponse struct {
 	// report of its tests (#1939, #1940), and Differences what it does
 	// differently from the saved version (#1942).
 	SaveRefusal string                      `json:"save_refusal,omitempty"`
+	Refusals    []plainwords.Refusal        `json:"refusals"`
 	Tests       *scripttest.Report          `json:"tests,omitempty"`
 	Differences []scriptbehavior.Difference `json:"differences"`
 }
@@ -120,6 +123,7 @@ type validateResponse struct {
 // @Success      200  {object}  validateResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -140,10 +144,15 @@ func (h *Handler) portalValidateSource(w http.ResponseWriter, r *http.Request, u
 		Existing: sc, Name: sc.Name, Source: source, Params: sc.Params,
 		Caller: saveCaller(user),
 	})
+	refusals := plainwords.OfSource(source)
+	if refusals == nil {
+		refusals = plainwords.Of(gated)
+	}
 	report := scriptlint.Merge(scriptlint.WithDestinationCheck(scriptrun.Validate(source), h.deps.Destinations), gated.Lint)
 	httpjson.WriteJSON(w, http.StatusOK, validateResponse{
 		OK:                    report.OK && !gated.Refused(),
 		SaveRefusal:           gated.Refusal,
+		Refusals:              refusals,
 		Tests:                 gated.Tests,
 		Differences:           gated.Differences,
 		Findings:              report.Findings,
@@ -174,6 +183,7 @@ func (h *Handler) portalValidateSource(w http.ResponseWriter, r *http.Request, u
 // @Success      200  {object}  draftview.Response
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
@@ -194,7 +204,7 @@ func (h *Handler) portalDryRunSource(w http.ResponseWriter, r *http.Request, use
 	}
 	source := script.DraftSource(req.Source, sc)
 	if detail := scriptlint.DraftRefusal(source, h.deps.Destinations); detail != "" {
-		httpjson.WriteError(w, http.StatusBadRequest, detail)
+		refuseCode(w, detail, plainwords.OfSource(source))
 		return
 	}
 	// Values bind against the LIVE record's contract, which is the contract the
@@ -208,7 +218,7 @@ func (h *Handler) portalDryRunSource(w http.ResponseWriter, r *http.Request, use
 		Source: source, Name: sc.Name, Script: sc, Params: params,
 		// The live state, so the draft reads what a platform run created now
 		// would read; what it would have saved is reported, never written.
-		State: h.liveState(r.Context(), sc),
+		State: runcontrol.LiveState(r.Context(), h.deps.States, sc),
 		Identity: scriptdraft.Identity{
 			UserID: user.UserID, Email: user.Email, Roles: user.Roles,
 			AuthType:  user.AuthType,
@@ -261,7 +271,7 @@ func (h *Handler) recordDryRun(ctx context.Context, ran executedDraft) {
 	}
 	err := h.deps.DryRuns.RecordDryRun(ctx, &script.DryRun{
 		ID: ran.runID, ScriptID: ran.script.ID, SourceSHA256: script.SourceDigest(ran.source),
-		RequestedBy: ran.user.owner(), Status: ran.result.Status, Error: ran.result.Error,
+		RequestedBy: ran.user.Owner(), Status: ran.result.Status, Error: ran.result.Error,
 		Log: ran.result.Log, LogTruncated: ran.result.LogTruncated,
 		Metrics: ran.result.Metrics, Outputs: ran.result.Outputs,
 		StateWritten: ran.result.State,

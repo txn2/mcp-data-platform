@@ -145,7 +145,8 @@ writes the instant in UTC.
 
 The fire time of a run is an instant like any other. In a script scheduled with
 the timezone `Europe/Berlin`, this is the day it ran there, the date the
-schedule's `${fire_date}` is:
+schedule's `${fire_date}` is ([the other days a schedule's values can
+hold](running.md#days-that-follow-the-run)):
 
 ```python
 SHOP_ZONE = "Europe/Berlin"

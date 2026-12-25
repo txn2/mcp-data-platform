@@ -65,7 +65,11 @@ type Person struct {
 	Email    string
 	AuthType string
 	APIKey   string
+	APIKeyID string
 	Roles    []string
+	// Stated is the address they signed in with when it is not verified, to
+	// tell them.
+	Stated string
 }
 
 // Sent is the part of manage_script's input only handler_call reads.

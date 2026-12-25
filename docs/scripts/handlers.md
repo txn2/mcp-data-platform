@@ -14,7 +14,7 @@ and cleared on the settings page, not with the handler commands:
 | Kind | Starts the script | The script defines | Settings | Who adds one |
 |---|---|---|---|---|
 | `endpoint` | Each request to `/endpoints/<endpoint>/...` ([Endpoints](endpoints.md)) | `handle(req)`, or `form_spec(req)` and `form_submit(req, values)` on a form | `endpoint`, `methods`, `path`, `auth_mode` and the rest of the [endpoint settings](endpoints.md#binding-a-script); a form adds `connection` and `decrypt_personas` | An administrator; a form's owner on their own form |
-| `schedule` | Each fire of a cadence ([Running one on a schedule](running.md#running-one-on-a-schedule)) | `main()` | `cron`, `timezone`, `args` | The script's owner or an administrator |
+| `schedule` | Each fire of a cadence ([Running one on a schedule](running.md#running-one-on-a-schedule)) | `main()` | `cron`, `timezone`, `args`, `ends_on` | The script's owner or an administrator |
 | `webhook` | Each event a webhook source stores ([Running one for each event](running.md#running-one-for-each-event-a-webhook-source-stores)) | `main()`, reading `run.event` | `event_source` | The script's owner or an administrator; anyone but an administrator only for the source of a form whose script they own |
 | `data` | Each new version of a resource or an asset ([Running one for each version of a file](running.md#running-one-for-each-version-of-a-file)) | `main()`, reading `run.data` | `file`, `approvers` | The file's owner, on a script they own, or an administrator |
 
@@ -64,6 +64,15 @@ webhook handler and dropped the column, and added the read-only view
 {"command": "handler_set", "name": "daily-sales", "kind": "schedule",
  "cron": "0 7 * * 1-5", "timezone": "America/Los_Angeles", "args": {"report_date": "${fire_date}"}}
 ```
+
+`cron` takes a standard five-field expression or a descriptor (`@daily`,
+`@hourly`, `@every 30m`). `L` as the day of the month is its last day, whichever
+that is: `0 7 L * *` is 07:00 on the last day of every month, and the day of the
+week is then `*`. `ends_on` is the last day the schedule fires, `2026-12-31`,
+read in its timezone: a fire on that day still happens. An empty text removes
+it, and leaving it out keeps it. `args` may hold the
+[days that follow the fire](running.md#days-that-follow-the-run), such as
+`${fire_date}`.
 
 `handler_set` answers with the handler it set, its id in `handler`. What it
 does with no `handler` depends on the kind:
@@ -158,28 +167,35 @@ portal's editor alike.
 
 ## In the portal
 
-A script's page has a **Handlers** section in place of the separate endpoint,
-schedule and events sections it had before. Each handler is a row with its type
-badge (**Endpoint**, **Form**, **Schedule**, **Webhook**, **Data event**,
-**Policy**, **Transform** or **Watch**), what it answers to (an endpoint's path, a schedule
-in words, "Each event of" a webhook handler's source, "Each new version of" a data event
-handler's file, a tool-call handler's
-connection and operations) and **On** or **Off**. Opening a row shows that kind's controls: an
-endpoint's settings, the schedule builder with Pause and Resume, a webhook
-handler's switch with how its event runs stand, and Delete. **Add handler**
-offers each kind, and shows the reason beside a kind the viewer may not add.
-Adding an endpoint to a form offers **Preview form** and **Request public
-access** first.
+An automation's page has a **Handlers** tab. It lists them in groups: at fixed
+times, from outside, when a file changes, on calls to a connection, and tasks of
+the portal. Each row says what it answers to (an endpoint's path, a schedule in
+words, "Each event of" a webhook handler's source, "Each new version of" a data
+event handler's file, a tool-call handler's operations and connection) and has a
+switch. It opens in its place to show the settings, how it was used and its
+failures, with the controls to change and to delete it. **Add handler…** offers
+each kind, and shows the reason beside a kind the viewer may not add. See
+[Automations in the portal](../portal/scripts.md#handlers).
 
-The Automations list shows each script's type badges beside its name and
-narrows by **Filter by type**: Endpoint, Form, Schedule, Webhook, Data
-event, Policy, Transform, Watch, or None for a script with no handler. A script with a form and a schedule shows both badges
-and is listed under both. The schedule and endpoint columns show a script's
-first one and say how many more it has.
+The Automations list says what starts each automation and filters by it: a
+schedule, a form, an endpoint, a webhook, a data event, a policy, a transform, a
+watch, a task of the portal, or nothing. An automation with a form and a
+schedule is found under both.
 
 **Admin > Automations > Handlers** (`/portal/admin/automations/handlers`) lists
-every handler of every script, filtered by type, a search over the script's name
-and the target, owner, and state (On or Off); a row opens its script.
+every handler of every script, a page at a time. The search looks through what
+starts the automation, its name, its owner and the reason of a problem; the
+filters are the type, the owner, the state, the source, file or connection, and
+the automation. **Need attention** holds the handlers that are on and cannot
+start their automation, and those of which some events started nothing, each
+with the reason. Several handlers are turned on or off at once.
+
+A policy, a transform or a watch can be tried on past calls before it is saved.
+A policy's code runs on the newest five calls of the last 7 days that the choice
+fits, and a transform's on an answer sent along; for a watch no code runs, and
+each call says whether it would start a run. Nothing is sent, counted or stored.
+What the code reads it does read, with the rights of the administrator who asks,
+and the audit log records the try.
 
 ## Routes
 
@@ -187,9 +203,18 @@ and the target, owner, and state (On or Off); a row opens its script.
 |---|---|
 | `GET /api/v1/portal/scripts/{id}/handlers` | The script's handlers, each as its kind describes it with `type`; `add`, each kind with whether the caller may add one and why not; `endpoint`, where a page would answer and a form's connections; `sources`, the webhook sources the caller may name; `max_per_kind` |
 | `POST /api/v1/portal/scripts/{id}/handlers` | Adds a handler: `kind` and that kind's settings, named as `manage_script` names them (201) |
-| `GET`, `PUT`, `DELETE /api/v1/portal/handlers/{id}` | Reads, changes or deletes one handler |
+| `GET`, `PUT`, `DELETE /api/v1/portal/handlers/{id}` | Reads, changes or deletes one handler. A `PUT` with the handler's `version` in `If-Match` is answered 409 when somebody changed the handler since |
 | `POST /api/v1/portal/handlers/{id}/enable`, `.../disable` | Turns one handler on or off |
+| `POST /api/v1/portal/handlers/bulk` | Turns up to 500 handlers on or off by id (`action` is `enable` or `disable`); each is allowed or refused as its own route does |
+| `GET /api/v1/admin/handlers/list` | The administrators' list, a page at a time: `q`, `f.show` (`attention`, `off`), `f.type`, `f.owner`, `f.state`, `f.source`, `f.automation`, `sort`, `page`, `per_page` |
+| `POST /api/v1/admin/scripts/{id}/call-try` | Tries a policy, a transform or a watch on past calls, administrators only |
 | `GET /api/v1/admin/handlers` | Every handler, administrators only; `type` (repeatable), `search`, `owner`, `enabled`, `limit` (default and most 500) and `offset`; answers `data` and `total` |
+
+A handler carries `version`, what a change of it is based on, `created_at` and
+`created_by`. One that starts runs has `runs` (how many, and the last one), an
+endpoint, a policy and a transform have `calls`, a webhook handler has its
+`source` with the events that wait or were skipped, and a data event handler has
+`file_now` unless its file was deleted.
 
 The portal routes are the script's owner's and an administrator's. A refusal by
 a kind's rule answers 403, a handler or script that does not exist 404, and a

@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrename"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
 // maxBodyBytes bounds the one-field body of a rename.
@@ -26,14 +27,17 @@ type Deps struct {
 	Renamer *scriptrename.Renamer
 	// Caller is who made the request, nil for nobody signed in.
 	Caller func(r *http.Request) *scriptrename.Actor
+	// Edit applies mutate to the automation in the path for its owner or an
+	// administrator, writing any refusal itself (names.go).
+	Edit func(w http.ResponseWriter, r *http.Request, mutate func(*script.Script)) (*script.Script, bool)
 }
 
 // Handler serves the routes.
 type Handler struct{ deps Deps }
 
 // ForPortal is the handler over renamer for the portal's callers.
-func ForPortal(renamer *scriptrename.Renamer, user func(*http.Request) *scripthttp.PortalIdentity) *Handler {
-	return New(Deps{Renamer: renamer, Caller: func(r *http.Request) *scriptrename.Actor {
+func ForPortal(renamer *scriptrename.Renamer, scripts *scripthttp.Handler, user func(*http.Request) *scripthttp.PortalIdentity) *Handler {
+	return New(Deps{Renamer: renamer, Edit: scripts.EditOwned, Caller: func(r *http.Request) *scriptrename.Actor {
 		u := user(r)
 		if u == nil {
 			return nil
@@ -56,12 +60,13 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 	}
 	mux.Handle("GET /api/v1/portal/scripts/{id}/rename", wrap(http.HandlerFunc(h.preview)))
 	mux.Handle("PUT /api/v1/portal/scripts/{id}/name", wrap(http.HandlerFunc(h.rename)))
+	mux.Handle("PUT /api/v1/portal/scripts/{id}/names", wrap(http.HandlerFunc(h.names)))
 }
 
 // renameRequest renames a script.
 type renameRequest struct {
 	// Name is the script's new name.
-	Name string `json:"name" example:"sync-invoices"`
+	Name string `json:"name" example:"sync-invoices" validate:"required"`
 }
 
 // refusal is a rename refused (RFC 9457 problem details), with the versions
@@ -114,6 +119,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
 // @Failure      422  {object}  refusal

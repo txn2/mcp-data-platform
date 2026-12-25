@@ -61,6 +61,30 @@ func TestForm_AViewerTokenIsTheCallerOfAnAuthenticatedForm(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code, "an endpoint that is not a form takes no viewer token")
 }
 
+// #3534: a form's page names its sending and says who sends with a viewer
+// token. The browser's cookies, which it cannot leave out, are not read: a
+// session is refused on a write that carries no CSRF token.
+func TestForm_ANamedSendingIsNotReadWithItsCookies(t *testing.T) {
+	f := formFixture()
+	f.mux = http.NewServeMux()
+	var cookies []string
+	var nobody *eprun.Caller
+	(&Handler{Runner: f.runner, Checker: f.checker, ViewerKey: viewerKey, Authenticate: func(r *http.Request) (*eprun.Caller, error) {
+		cookies = append(cookies, r.Header.Get("Cookie"))
+		if r.Header.Get("Cookie") != "" {
+			return nil, ErrForbidden
+		}
+		return nobody, nil
+	}}).Mount(f.mux)
+	named := http.Header{epform.ViewerHeader: {viewer(t, "apply")}, epform.SendHeader: {"0123456789abcdef"}, "Cookie": {"session=x"}}
+	rec := f.do("POST", "/endpoints/apply/1", named, "x")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "ann@example.com", fields(t, rec)["caller"])
+	assert.Equal(t, http.StatusForbidden, f.do("POST", "/endpoints/orders/1", named, "x").Code, "an endpoint that is no form reads them")
+	assert.Equal(t, []string{"", "session=x"}, cookies)
+	assert.Equal(t, http.StatusForbidden, f.do("POST", "/endpoints/apply/1", http.Header{"Cookie": {"session=x"}}, "x").Code)
+}
+
 // #2177: a form's page inside an asset runs at an opaque origin; a form
 // answers its requests, never with credentials, and another endpoint does not.
 func TestForm_AnswersTheOpaqueOriginOfAnEmbeddedPage(t *testing.T) {

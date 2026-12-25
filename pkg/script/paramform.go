@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
@@ -15,6 +16,7 @@ import (
 const (
 	maxParamLabelLen   = 200
 	maxParamPatternLen = 500
+	maxPatternHelp     = 200
 	// maxListItems bounds a list parameter's length. A value set larger than
 	// this is a table, and a table belongs in a queried source.
 	maxListItems = 1000
@@ -50,6 +52,12 @@ func validateFormShape(p Param) error {
 		if _, err := regexp.Compile(p.Pattern); err != nil {
 			return fmt.Errorf("parameter %q: pattern does not compile: %w", p.Name, err)
 		}
+	}
+	if p.PatternHelp != "" && p.Pattern == "" {
+		return fmt.Errorf("parameter %q: pattern_help describes a pattern, and there is none", p.Name)
+	}
+	if utf8.RuneCountInString(p.PatternHelp) > maxPatternHelp {
+		return fmt.Errorf("parameter %q: pattern_help is at most %d characters", p.Name, maxPatternHelp)
 	}
 	return validateBounds(p, elem)
 }
@@ -164,6 +172,9 @@ func checkConstraints(p Param, typ string, v any) error {
 	if p.Pattern != "" && typ == ParamTypeString {
 		s, _ := v.(string)
 		if !matchesPattern(p.Pattern, s) {
+			if p.PatternHelp != "" {
+				return fmt.Errorf("value %q does not fit: %s", s, p.PatternHelp)
+			}
 			return fmt.Errorf("value %q does not match the pattern %s", s, p.Pattern)
 		}
 	}

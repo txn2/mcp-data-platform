@@ -30,6 +30,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/runwait"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -74,14 +75,17 @@ type PortalIdentity struct {
 	// Claims are the caller's claims, an API key's attributes among them: a
 	// parameter bound to caller.<claim> takes its value from here (#1846).
 	Claims map[string]any
+	// APIKeyID is the id of the API key the request came with, empty for a key
+	// of the configuration file and for every other credential (#3421).
+	APIKeyID string
 }
 
 // caller is this caller in the terms a run grant names.
 func (p *PortalIdentity) caller() scriptgrant.Caller {
-	return scriptgrant.Caller{UserID: p.UserID, Persona: p.Persona, Roles: p.Roles}
+	return scriptgrant.Caller{UserID: p.UserID, KeyID: p.APIKeyID, Persona: p.Persona, Roles: p.Roles}
 }
 
-// owner is the identity a script's owner is compared against: the caller's
+// Owner is the identity a script's owner is compared against: the caller's
 // email, falling back to their user id when the credential carries no email
 // (an OIDC token without an email claim). It is the same fallback the script
 // tool applies when it records an owner, so a script authored through the tool
@@ -89,7 +93,7 @@ func (p *PortalIdentity) caller() scriptgrant.Caller {
 //
 // It is empty only for a caller the platform cannot name at all, and an empty
 // identity matches no owner.
-func (p *PortalIdentity) owner() string {
+func (p *PortalIdentity) Owner() string {
 	if p.Email != "" {
 		return p.Email
 	}
@@ -166,7 +170,7 @@ func (h *Handler) RegisterPortal(mux *http.ServeMux, wrap func(http.Handler) htt
 	}
 	// Who else may run it (#1846), which is the owner's to decide.
 	if h.deps.Grants != nil {
-		granthttp.New(granthttp.Deps{Grants: h.deps.Grants, Owned: h.OwnedByCaller, Audit: h.auditGrantAct}).Register(mux, wrap)
+		granthttp.New(granthttp.Deps{Grants: h.deps.Grants, Owned: h.OwnedByCaller, Audit: h.auditGrantAct, Known: h.deps.GrantPrincipals}).Register(mux, wrap)
 	}
 	// What starts it (#2441): its endpoints, schedules and webhook sources.
 	if h.deps.Handlers != nil {
@@ -203,6 +207,8 @@ func (h *Handler) RegisterPortal(mux *http.ServeMux, wrap func(http.Handler) htt
 	mux.Handle("POST /api/v1/portal/scripts/{id}/runs", wrap(h.portalHandler(h.portalRunScript)))
 	mux.Handle("POST /api/v1/portal/scripts/{id}/runs/{runID}/cancel", wrap(h.portalHandler(h.portalCancelRun)))
 	mux.Handle("PUT /api/v1/portal/scripts/{id}/runs/{runID}/looked", wrap(h.portalHandler(h.portalMarkLookedAt)))
+	// The same by the run's id alone, for a list of runs (#3401).
+	mux.Handle("PUT /api/v1/portal/scripts/runs/{runID}/looked", wrap(h.portalHandler(h.portalMarkRunLookedAt)))
 }
 
 // connectionCaller is the connection choices' caller: the portal user, for a
@@ -267,6 +273,9 @@ type portalRun struct {
 	// is expected to succeed (#1859); both absent on any other status.
 	Cause     string `json:"cause,omitempty" example:"upstream"`
 	Retryable bool   `json:"retryable,omitempty"`
+	// ErrorWithheld marks an error that only an administrator reads: of a run
+	// that a watch or an integration started.
+	ErrorWithheld bool `json:"error_withheld,omitempty"`
 	// Liveness is what a running run's worker is doing (#1860): executing,
 	// unresponsive (it stopped reporting), or lease_expired. Absent on any
 	// other status, so a run whose worker is gone never reads as running.
@@ -305,8 +314,13 @@ func (p *portalRun) failing() bool {
 // requested the run has it (#1994): how it went, and not who asked for it, the
 // progress lines the script reported, which are its own words, the note of
 // whoever looked at it, the approval request, which they may not read, or the
-// files the run was about.
+// files the run was about. The error of a run that administrators alone read is
+// left out as well: it can repeat what the run was given.
 func forReader(p portalRun) portalRun {
+	if runstate.AdminsOnly(p.Trigger) {
+		p.ErrorWithheld = p.Error != ""
+		p.Error = ""
+	}
 	p.RequestedBy = ""
 	p.LookedNote = ""
 	p.RequestID = ""
@@ -430,7 +444,7 @@ func (h *Handler) portalListScripts(w http.ResponseWriter, r *http.Request, user
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	filter := scriptlist.Filter(user.owner(), user.IsAdmin, r.URL.Query())
+	filter := scriptlist.Filter(user.Owner(), user.IsAdmin, r.URL.Query())
 	granted, err := h.grantedFilter(r, user, &filter)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to list scripts")
@@ -450,7 +464,7 @@ func (h *Handler) portalListScripts(w http.ResponseWriter, r *http.Request, user
 		})
 	}
 	h.attachSchedules(r.Context(), rows)
-	h.attachLastRuns(r.Context(), rows)
+	h.attachLastRuns(r.Context(), rows, user)
 	h.attachEndpoints(r.Context(), rows)
 	h.attachHandlerTypes(r.Context(), rows)
 
@@ -617,7 +631,7 @@ func (h *Handler) attachEndpoints(ctx context.Context, rows []portalScriptRow) {
 // attachLastRuns fills in the most recent run of each row in one query: in
 // full for a row the caller owns, and as forReader has it for any other
 // (#1994).
-func (h *Handler) attachLastRuns(ctx context.Context, rows []portalScriptRow) {
+func (h *Handler) attachLastRuns(ctx context.Context, rows []portalScriptRow, user *PortalIdentity) {
 	if h.deps.LatestRuns == nil {
 		return
 	}
@@ -635,7 +649,7 @@ func (h *Handler) attachLastRuns(ctx context.Context, rows []portalScriptRow) {
 			continue
 		}
 		summary := summarizeRun(&run)
-		if !rows[i].Owned || runstate.AdminsOnly(run.Trigger) {
+		if !rows[i].Owned || adminsOnly(&run, user) {
 			summary = forReader(summary)
 		}
 		rows[i].LastRun = &summary
@@ -703,7 +717,7 @@ func (h *Handler) portalGetScript(w http.ResponseWriter, r *http.Request, user *
 	// which the page reads from the same flag and the routes enforce.
 	// The last run and the saved state are acting-side reading too (#2027):
 	// a run's outputs name assets that may not be shared with this reader.
-	owned := user.IsAdmin || ownsEmail(contract.OwnerEmail, user.owner())
+	owned := user.IsAdmin || ownsEmail(contract.OwnerEmail, user.Owner())
 	source, draftParams := h.liveRecord(r, contract.ID)
 	httpjson.WriteJSON(w, http.StatusOK, portalScriptResponse{
 		Contract:    contract.ForReader(owned),
@@ -833,12 +847,14 @@ func adminsOnly(run *script.Run, user *PortalIdentity) bool {
 
 // readerDetail is one run as forReader has it, for the detail route.
 func readerDetail(r *script.Run) portalRunDetail {
+	metrics := r.Metrics
+	metrics.Files = nil // the files it was about, which forReader leaves out
 	return portalRunDetail{
 		portalRun:    forReader(summarizeRun(r)),
 		ScriptID:     r.ScriptID,
 		ScheduledFor: r.ScheduledFor,
 		Attempt:      r.Attempt,
-		Metrics:      r.Metrics,
+		Metrics:      metrics,
 		StateRead:    map[string]any{},
 		CreatedAt:    r.CreatedAt,
 		Reclaims:     r.Reclaims,
@@ -853,7 +869,7 @@ func detailRun(r *script.Run) portalRunDetail {
 		ScriptID:             r.ScriptID,
 		ScheduledFor:         r.ScheduledFor,
 		Attempt:              r.Attempt,
-		Params:               r.Params,
+		Params:               audit.SanitizeParameters(r.Params),
 		Log:                  r.Log,
 		LogTruncated:         r.LogTruncated,
 		Metrics:              r.Metrics,
@@ -974,7 +990,7 @@ func (h *Handler) portalListOwnRuns(w http.ResponseWriter, r *http.Request, user
 	if r.URL.Query().Get("scope") == scriptlist.ScopeMine && !user.IsAdmin {
 		// The scope alone: the facet axes narrow which scripts a reader asked
 		// to see, and a run listing is not filtered by them.
-		scripts, err := h.deps.Scripts.List(r.Context(), scriptlist.Filter(user.owner(), false, url.Values{"scope": {scriptlist.ScopeMine}}))
+		scripts, err := h.deps.Scripts.List(r.Context(), scriptlist.Filter(user.Owner(), false, url.Values{"scope": {scriptlist.ScopeMine}}))
 		if err != nil {
 			httpjson.WriteError(w, http.StatusInternalServerError, "failed to list scripts")
 			return
@@ -1018,7 +1034,7 @@ func readsRunInFull(run *script.Run, user *PortalIdentity) bool {
 	if user.IsAdmin {
 		return true
 	}
-	return !adminsOnly(run, user) && (ownsEmail(run.ScriptOwner, user.owner()) || ownsEmail(run.RequestedBy, user.owner()))
+	return !adminsOnly(run, user) && (ownsEmail(run.ScriptOwner, user.Owner()) || ownsEmail(run.RequestedBy, user.Owner()))
 }
 
 // portalListRuns returns an owned script's run history, newest first.
@@ -1054,7 +1070,7 @@ func (h *Handler) portalListRuns(w http.ResponseWriter, r *http.Request, user *P
 	out := make([]portalRun, 0, len(runs))
 	for i := range runs {
 		summary := summarizeRun(&runs[i])
-		if (!owned && !ownsEmail(runs[i].RequestedBy, user.owner())) || adminsOnly(&runs[i], user) {
+		if (!owned && !ownsEmail(runs[i].RequestedBy, user.Owner())) || adminsOnly(&runs[i], user) {
 			summary = forReader(summary)
 		}
 		out = append(out, summary)
@@ -1067,7 +1083,7 @@ func (h *Handler) portalListRuns(w http.ResponseWriter, r *http.Request, user *P
 // portalGetRun returns one run in full, including the log it captured.
 //
 // @Summary      Get one script run
-// @Description  Returns one run with its parameters, metrics, outputs, and the bounded log the run captured, for the script's owner, administrators and whoever requested that run. Anyone else signed in gets its status, timing, metrics, cause and error with withheld true, and its parameters, log, outputs, state and result left out.
+// @Description  Returns one run with its parameters, metrics, outputs, and the bounded log the run captured, for the script's owner, administrators and whoever requested that run. Anyone else signed in gets its status, timing, metrics, cause and error with withheld true, but error_withheld in place of the cause and error when a watch or an integration started it, and its parameters, log, outputs, state and result left out.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id     path  string  true  "Script ID"
@@ -1093,7 +1109,7 @@ func (h *Handler) portalGetRun(w http.ResponseWriter, r *http.Request, user *Por
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to get run")
 		return
 	}
-	if (!ownsScript(sc, user) && !ownsEmail(run.RequestedBy, user.owner())) || adminsOnly(run, user) {
+	if (!ownsScript(sc, user) && !ownsEmail(run.RequestedBy, user.Owner())) || adminsOnly(run, user) {
 		httpjson.WriteJSON(w, http.StatusOK, readerDetail(run))
 		return
 	}
@@ -1135,7 +1151,7 @@ func (h *Handler) ReadableRun(w http.ResponseWriter, r *http.Request, user *Port
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to get run")
 		return nil, false
 	}
-	if run.ScriptID != sc.ID || (!ownsScript(sc, user) && !ownsEmail(run.RequestedBy, user.owner())) || adminsOnly(run, user) {
+	if run.ScriptID != sc.ID || (!ownsScript(sc, user) && !ownsEmail(run.RequestedBy, user.Owner())) || adminsOnly(run, user) {
 		httpjson.WriteError(w, http.StatusNotFound, errRunNot)
 		return nil, false
 	}
@@ -1273,7 +1289,7 @@ func (h *Handler) requester(w http.ResponseWriter, r *http.Request) (requester s
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 		return "", false, false
 	}
-	return user.owner(), user.IsAdmin, true
+	return user.Owner(), user.IsAdmin, true
 }
 
 // OwnedByCaller is ownedScript for a route mounted outside this package
@@ -1289,7 +1305,7 @@ func (h *Handler) OwnedByCaller(w http.ResponseWriter, r *http.Request) (scriptI
 	if !ok {
 		return "", "", false
 	}
-	return sc.ID, user.owner(), true
+	return sc.ID, user.Owner(), true
 }
 
 // EditOwned applies mutate to the script in the path for its owner or an
@@ -1312,7 +1328,7 @@ func (h *Handler) EditOwned(w http.ResponseWriter, r *http.Request, mutate func(
 // ownsScript reports whether the caller may read a script's runs and source:
 // its owner, or an administrator.
 func ownsScript(sc *script.Script, user *PortalIdentity) bool {
-	return user.IsAdmin || ownsEmail(sc.OwnerEmail, user.owner())
+	return user.IsAdmin || ownsEmail(sc.OwnerEmail, user.Owner())
 }
 
 // ownsEmail compares an owner with a caller, requiring both to be identified.

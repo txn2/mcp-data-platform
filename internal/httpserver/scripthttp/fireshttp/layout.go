@@ -131,7 +131,7 @@ func Build(schedules []script.Schedule, scripts map[string]*script.Script, viewe
 	for i := range schedules {
 		s := &schedules[i]
 		sc := scripts[s.ScriptID]
-		c, err := script.ParseCron(s.CronSpec, s.Timezone)
+		c, err := s.Cron()
 		if err != nil {
 			refused = append(refused, unreadable{ScriptID: s.ScriptID, ScriptName: displayName(sc), Reason: err.Error()})
 			continue

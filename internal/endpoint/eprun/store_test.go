@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -27,9 +28,17 @@ func (f formSource) FormSource(context.Context, string) (whsource.Source, bool) 
 type deliveries struct {
 	events []whevent.Event
 	err    error
+	// during runs while one is being delivered.
+	during func()
 }
 
-func (d *deliveries) Deliver(_ context.Context, _ whsource.Source, ev whevent.Event, _ []byte) error {
+func (d *deliveries) Deliver(ctx context.Context, _ whsource.Source, ev whevent.Event, _ []byte) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
+	if d.during != nil {
+		d.during()
+	}
 	if d.err != nil {
 		return d.err
 	}

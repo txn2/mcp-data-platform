@@ -34,9 +34,8 @@ func TestRealDB_APreviewExpiresAndGoesWithItsScript(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"analyst"}, rec.Roles)
 	assert.Equal(t, 1, rec.Version)
-	owner, err := s.Owner(ctx, opened.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "jane@example.com", owner)
+	assert.Equal(t, "jane@example.com", rec.CreatedBy)
+	assert.Equal(t, sc.ID, rec.ScriptID)
 
 	s.now = func() time.Time { return time.Now().Add(TTL + time.Minute) }
 	_, err = s.Get(ctx, opened.ID)

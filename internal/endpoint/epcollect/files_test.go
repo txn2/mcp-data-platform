@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -27,21 +28,28 @@ func (*fakeFiles) FileURI(src whsource.Source, file File) string {
 	return "mcp://persona/admin/webhooks/" + src.Name + "/attachments/" + file.EventID + "/" + file.Field + "/" + file.Name
 }
 
-func (f *fakeFiles) PutFile(_ context.Context, src whsource.Source, file File) (uri, id string, err error) {
+func (f *fakeFiles) PutFile(ctx context.Context, src whsource.Source, file File) (SavedFile, error) {
+	if ctx.Err() != nil {
+		return SavedFile{}, fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if file.Name == f.failOn {
-		return "", "", errors.New("bucket unavailable")
+		return SavedFile{}, errors.New("bucket unavailable")
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.saved == nil {
 		f.saved = map[string]File{}
 	}
-	id = "res-" + file.Field + "-" + file.Name
+	id := "res-" + file.Field + "-" + file.Name
+	_, there := f.saved[id]
 	f.saved[id] = file
-	return f.FileURI(src, file), id, nil
+	return SavedFile{URI: f.FileURI(src, file), ID: id, Created: !there}, nil
 }
 
-func (f *fakeFiles) DeleteFile(_ context.Context, id string) error {
+func (f *fakeFiles) DeleteFile(ctx context.Context, id string) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removed = append(f.removed, id)
@@ -137,6 +145,41 @@ func TestFiles_NotStoredKeepsNone(t *testing.T) {
 
 	c = &Collector{Sources: fakeSources{src: formSrc()}, Writer: &fakeWriter{}}
 	require.ErrorIs(t, c.Store(t.Context(), sub), ErrCannotSaveFiles)
+}
+
+// #3584: a try that fails after an earlier one stored the same submission
+// leaves the files the stored event names, whichever way it fails.
+func TestFiles_AFailedRetryKeepsWhatIsStored(t *testing.T) {
+	first := []epform.Upload{{Field: "photos", Name: "a.png", Data: pngData}}
+	both := []epform.Upload{first[0], {Field: "photos", Name: "b.png", Data: pngData}}
+	for _, tt := range []struct {
+		name    string
+		again   []epform.Upload
+		failOn  string
+		deliver error
+		want    string
+	}{
+		{"the event is not stored", first, "", errors.New("spool full"), "spool full"},
+		{"the event is not stored with a file more", both, "", errors.New("spool full"), "spool full"},
+		{"another file is not saved", both, "b.png", nil, "bucket unavailable"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			files, w := &fakeFiles{}, &fakeWriter{}
+			c := &Collector{Sources: fakeSources{src: formSrc()}, Writer: w, Files: files}
+			store := func(uploads []epform.Upload) error {
+				sub := checked(t, uploads)
+				sub.EventID, sub.ReceivedAt = "ev1", time.Unix(1_800_000_000, 0)
+				_, err := c.Prepare(t.Context(), &sub, uploads)
+				require.NoError(t, err)
+				return c.Store(t.Context(), sub)
+			}
+			require.NoError(t, store(first))
+			files.failOn, w.err = tt.failOn, tt.deliver
+			require.ErrorContains(t, store(tt.again), tt.want)
+			assert.Contains(t, files.saved, "res-photos-a.png", "the stored event names it")
+			assert.NotContains(t, files.saved, "res-photos-b.png", "no stored event names it")
+		})
+	}
 }
 
 func TestFiles_PrepareRefusals(t *testing.T) {

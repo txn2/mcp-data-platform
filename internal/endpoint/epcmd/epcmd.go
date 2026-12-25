@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -109,6 +110,16 @@ type Request struct {
 	Visible map[string]*script.Script
 	Admin   bool
 	Actor   string
+	// Version is the version of a form whose code an administrator read, which
+	// opening the form to callers with no session approves. It is needed only
+	// when none is approved.
+	Version int
+	// Serves is the version the script's last environment serves when that is
+	// not the one the script itself names, 0 otherwise (#3584).
+	Serves int
+	// Unapproved opens a form no version of which is approved without
+	// approving one: it answers nobody with no session until one is.
+	Unapproved bool
 	// Limit is how many bindings a listing returns, bounded by the store.
 	Limit int
 	// Opener is who opens a form_preview, with the identity its drafts run
@@ -124,6 +135,9 @@ type Handler struct {
 	// CheckUsable reports why a binding cannot name a bot check: none has
 	// the name, or it cannot be issued here (internal/botcheck).
 	CheckUsable func(ctx context.Context, name string) error
+	// KeyExists reports whether there is an API key with the name; nil checks
+	// none.
+	KeyExists func(ctx context.Context, name string) (bool, error)
 	// BaseURL is the deployment's public address, empty when it has none.
 	BaseURL string
 	// ScriptName names a script a listing found by id; nil leaves names out.
@@ -154,10 +168,12 @@ const NoTrustedProxiesWarning = "This deployment trusts no proxy for a visitor's
 	"An administrator sets server.trusted_proxies to the ingress's address range."
 
 // Approvals is the part of the Approvals queue (internal/approval) a binding
-// reads: the version approved for form_public, and an administrator's
-// approval of the version they serve.
+// reads: the version approved for form_public, whether the version somebody
+// read is still the latest, and an administrator's approval of the version
+// they serve.
 type Approvals interface {
 	Approved(ctx context.Context, scriptID, purpose string) int
+	Looked(ctx context.Context, sc *script.Script, version int) error
 	RecordSelfApproval(ctx context.Context, actor approval.Actor, sc *script.Script, version int) error
 }
 
@@ -218,7 +234,8 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := h.checkBinding(ctx, req, b); err != nil {
+	approves, err := h.checkBinding(ctx, req, b)
+	if err := errors.Join(err, h.checkKeys(ctx, prev, b)); err != nil {
 		return nil, err
 	}
 	if err := h.Store.Set(ctx, b); err != nil {
@@ -228,21 +245,63 @@ func (h *Handler) Set(ctx context.Context, req Request) (map[string]any, error) 
 	if err := h.formSource(ctx, req, b, out); err != nil {
 		return nil, err
 	}
+	if err := h.approve(ctx, req, approves, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
-// checkBinding refuses a binding its bot check, its approval or its page
-// settings do not allow.
-func (h *Handler) checkBinding(ctx context.Context, req Request, b *epbinding.Binding) error {
-	if b.AuthMode == epbinding.AuthBotCheck && h.CheckUsable != nil {
-		if err := h.CheckUsable(ctx, b.BotCheck); err != nil {
-			return err
+// approve records that an administrator approved version of the form for callers
+// with no session, once everything else of the set is done, and says so in out.
+// 0 approves nothing.
+func (h *Handler) approve(ctx context.Context, req Request, version int, out map[string]any) error {
+	if version == 0 {
+		return nil
+	}
+	if err := h.Approvals.RecordSelfApproval(ctx, approval.Actor{Email: req.Actor, Admin: true}, req.Script, version); err != nil {
+		return storeErr("the endpoint is set, but failed to record the approval of the version served", err)
+	}
+	out["approved_version"] = version
+	out["message"] = fmt.Sprintf("%s Version %d is now approved for callers with no session.", out["message"], version)
+	return nil
+}
+
+// checkKeys refuses an API key that does not exist among the callers a set adds:
+// a key made afterwards under that name starts with no access (#3421), so the
+// entry would never let anybody in.
+func (h *Handler) checkKeys(ctx context.Context, prev, b *epbinding.Binding) error {
+	if h.KeyExists == nil {
+		return nil
+	}
+	for _, c := range b.Callers {
+		name, isKey := strings.CutPrefix(c, epbinding.CallerAPIKey)
+		if !isKey || (prev != nil && slices.Contains(prev.Callers, c)) {
+			continue
+		}
+		exists, err := h.KeyExists(ctx, name)
+		if err != nil {
+			return storeErr("failed to look up an API key", err)
+		}
+		if !exists {
+			return fmt.Errorf("there is no API key named %q; make the key first, then add it to the callers", name)
 		}
 	}
-	if err := h.publicApproved(ctx, req, b); err != nil {
-		return err
+	return nil
+}
+
+// checkBinding refuses a binding its bot check, its approval or its page
+// settings do not allow, and answers the version that setting it approves, 0
+// for none.
+func (h *Handler) checkBinding(ctx context.Context, req Request, b *epbinding.Binding) (approves int, err error) {
+	if b.AuthMode == epbinding.AuthBotCheck && h.CheckUsable != nil {
+		if err := h.CheckUsable(ctx, b.BotCheck); err != nil {
+			return 0, err
+		}
 	}
-	return h.pageAllowed(ctx, b)
+	if approves, err = h.publicVersion(ctx, req, b); err != nil {
+		return 0, err
+	}
+	return approves, h.pageAllowed(ctx, b)
 }
 
 // setOut is a binding just set as handler_set reports it.
@@ -389,7 +448,7 @@ func (h *Handler) Enable(ctx context.Context, req Request, b *epbinding.Binding,
 		return nil, err
 	}
 	if enabled && !req.Admin {
-		if err := h.publicApproved(ctx, req, b); err != nil {
+		if _, err := h.publicVersion(ctx, req, b); err != nil {
 			return nil, err
 		}
 	}
@@ -536,37 +595,68 @@ func ownerMayWrite(req Request) error {
 	return nil
 }
 
-// publicApproved refuses serving a form to callers with no session (public or
-// bot_check) before a version of it is approved (#2494). An administrator's
-// binding approves the version it serves, recorded as self-approved; anyone
-// else is told to request approval. A version saved after the approval is
-// served to signed-in people and not publicly until it is approved too, which
-// the endpoint runner reads; this only decides whether the binding may be
-// made at all.
-func (h *Handler) publicApproved(ctx context.Context, req Request, b *epbinding.Binding) error {
+// publicVersion refuses serving a form to callers with no session before a
+// version of it is approved (#2494), and answers the version that an
+// administrator's binding approves, recorded as self-approved: the one they
+// named, 0 for none. While none is approved they have to name one (#3584): the
+// one that runs may not be the one they read. Anyone else is told to request
+// approval. A version saved after the approval is served to signed-in people and
+// not publicly until it is approved too, which the endpoint runner reads; this
+// only decides whether the binding may be made at all.
+func (h *Handler) publicVersion(ctx context.Context, req Request, b *epbinding.Binding) (approves int, err error) {
 	if b.AuthMode == epbinding.AuthAuthenticated || !epform.DefinesSource(req.Script.Source) {
-		return nil
+		return 0, nil
 	}
 	if h.Approvals == nil {
 		if req.Admin {
-			return nil
+			return 0, nil
 		}
-		return fmt.Errorf("this deployment cannot approve a form for callers with no session: %w", epbinding.ErrNotAllowed)
+		return 0, fmt.Errorf("this deployment cannot approve a form for callers with no session: %w", epbinding.ErrNotAllowed)
 	}
-	if h.Approvals.Approved(ctx, req.Script.ID, approval.PurposeFormPublic) > 0 {
-		return nil
+	approved := h.Approvals.Approved(ctx, req.Script.ID, approval.PurposeFormPublic)
+	if req.Admin && req.Version > 0 {
+		return h.named(ctx, req, approved)
 	}
+	if approved > 0 || (req.Admin && req.Unapproved) {
+		return 0, nil
+	}
+	return 0, unapproved(req, b)
+}
+
+// unapproved refuses serving a form to callers with no session, and says what
+// to do about it.
+func unapproved(req Request, b *epbinding.Binding) error {
 	if req.Admin {
-		err := h.Approvals.RecordSelfApproval(ctx, approval.Actor{Email: req.Actor, Admin: true}, req.Script, req.Script.RunVersion())
-		if err != nil {
-			return storeErr("failed to record the approval of the version served", err)
-		}
-		return nil
+		return fmt.Errorf("no version of %s is approved to be served without signing in: version %d is the one it would serve; "+
+			"read its code, then send version=%d with auth_mode %s to approve it", req.Script.Name, req.serves(), req.serves(), b.AuthMode)
 	}
 	return fmt.Errorf("%s has no version approved to be served without signing in: "+
 		"request approval of a version (manage_approval action=submit script=%s version=%d, or Request public access "+
 		"on the script's page), and set auth_mode %s once an administrator approves it: %w",
 		req.Script.Name, req.Script.ID, req.Script.Version, b.AuthMode, epbinding.ErrNotAllowed)
+}
+
+// serves is the version of its script an endpoint answers with.
+func (r Request) serves() int {
+	if r.Serves > 0 {
+		return r.Serves
+	}
+	return r.Script.RunVersion()
+}
+
+// named is the version an administrator named: the one that is served, or the
+// latest, refused when a newer one was saved since. 0 when it is the one
+// approved last.
+func (h *Handler) named(ctx context.Context, req Request, approved int) (int, error) {
+	if req.Version != req.serves() {
+		if err := h.Approvals.Looked(ctx, req.Script, req.Version); err != nil {
+			return 0, fmt.Errorf("the version to approve: %w", err)
+		}
+	}
+	if approved == req.Version {
+		return 0, nil
+	}
+	return req.Version, nil
 }
 
 // Preview opens a preview of the script's form for the caller (#2494): its

@@ -118,6 +118,9 @@ type Runner struct {
 	// FormKey signs a form's token (epform.Key, #2176); nil answers every
 	// request to a form 503.
 	FormKey []byte
+	// Sent recognizes a form's answers sent twice and keeps the name a form
+	// gives itself (#3534); nil does neither.
+	Sent Sent
 	// Now is the clock a form's token is signed and checked by; nil is
 	// time.Now.
 	Now func() time.Time
@@ -135,6 +138,8 @@ type Runner struct {
 
 	mu    sync.Mutex
 	cache map[string]*Target
+	// titles is the last name each form was kept under (named).
+	titles sync.Map
 	// forms stores accepted submissions (SetCollector); nil stores none.
 	forms *epcollect.Collector
 	// slots holds one token per handler running on this replica.
@@ -142,6 +147,9 @@ type Runner struct {
 	slotsOnce sync.Once
 	// unit is what a binding's timeout_seconds counts; zero is a second.
 	unit time.Duration
+	// noteEvery is the wait before a sending's end is noted again; zero is the
+	// package's noteEvery.
+	noteEvery time.Duration
 }
 
 // Target is one endpoint as a replica holds it: the binding, the script and
@@ -163,6 +171,10 @@ type Target struct {
 	// request runs in and its variables (#2696), empty outside one.
 	Environment string
 	variables   map[string]string
+	// earlier is an environment before its application's last.
+	earlier bool
+	// atOnce is Preview.AtOnce.
+	atOnce bool
 }
 
 // ServesPublicly reports whether the target is a public or bot_check form,
@@ -223,6 +235,9 @@ func (r *Runner) ResolveIn(ctx context.Context, name, env string) (*Target, erro
 		return t, err
 	}
 	out := t.in(res)
+	if err := r.publicIn(ctx, t, out, res); err != nil {
+		return nil, err
+	}
 	// An application's only environment runs each save at once; once it has
 	// several, every environment, the last included, runs its pin (#3244).
 	if res.Version == t.Version.Version || (!res.ReleasedOnly && res.Last && res.Single) {
@@ -261,16 +276,39 @@ func (r *Runner) environmentOf(ctx context.Context, t *Target, env string) (*app
 // session on a public form runs its approved version in the same one.
 func (t *Target) in(res *appenv.Script) *Target {
 	out := *t
-	out.Environment, out.variables = res.Environment, res.Variables
+	out.Environment, out.variables, out.earlier = res.Environment, res.Variables, !res.Last
 	if t.public != nil {
 		pub := *t.public
-		pub.Environment, pub.variables = res.Environment, res.Variables
+		pub.Environment, pub.variables, pub.earlier = res.Environment, res.Variables, !res.Last
 		out.public = &pub
 		if res.ReleasedOnly && res.Admit(pub.Version.Version) != nil {
 			out.public = nil
 		}
 	}
 	return &out
+}
+
+// publicIn gives out the newest approved version that res's release holds, when
+// the one approved last is ahead of it: approving the next version takes the form
+// from nobody (#3584).
+func (r *Runner) publicIn(ctx context.Context, t, out *Target, res *appenv.Script) error {
+	if t.public == nil || out.public != nil {
+		return nil
+	}
+	for version := range t.stamp.Approved() {
+		if res.Admit(version) != nil {
+			continue
+		}
+		pub := *t.public
+		pub.Environment, pub.variables, pub.earlier = res.Environment, res.Variables, !res.Last
+		held, err := r.inEnvironment(ctx, &pub, "approved\x00"+res.Environment, version)
+		if err != nil && !errors.Is(err, ErrNoEnvironment) {
+			return err
+		}
+		out.public = held
+		return nil
+	}
+	return nil
 }
 
 // inEnvironment is t running version, the one env's release pins, its
@@ -453,6 +491,10 @@ func (r *Runner) Serve(ctx context.Context, t *Target, req Request) Response {
 		resp, failure = r.run(ctx, t, req, sessionID)
 	}
 	failure = redactFailure(red, failure)
+	if !errors.Is(failure, context.Canceled) {
+		// What went wrong is kept though whoever asked has gone.
+		ctx = context.WithoutCancel(ctx)
+	}
 	o := outcome{sessionID: sessionID, status: resp.Status, failure: failure, elapsed: time.Since(started)}
 	if failure != nil && !scriptsession.NoWrites(ctx) {
 		r.recordFailure(ctx, t, req.Method, o)
@@ -474,7 +516,15 @@ func (r *Runner) run(ctx context.Context, t *Target, req Request, sessionID stri
 		return *refusal, err
 	}
 	call.caller = req.Caller
+	if call.ended != nil {
+		// A sending that began is brought to its end though the browser has
+		// gone: it is sent again under the same name, and counts once.
+		ctx = context.WithoutCancel(ctx)
+	}
 	resp, err := r.invoke(ctx, t, sessionID, call)
+	if call.ended != nil {
+		call.ended(ctx, endOf(resp, err))
+	}
 	return resp, redactFailure(call.sensitive, err)
 }
 
@@ -664,7 +714,7 @@ func (r *Runner) recordFailure(ctx context.Context, t *Target, method string, o 
 		Error: msg, DurationMS: o.elapsed.Milliseconds(),
 	}); err != nil {
 		slog.WarnContext(ctx, "endpoint: recording a failed request failed",
-			"endpoint", t.Binding.Name, "error", logsan.SanitizeForLog(err.Error()))
+			"endpoint", t.Binding.Name, keyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 
@@ -702,12 +752,15 @@ func (r *Runner) recordAudit(ctx context.Context, t *Target, req Request, o outc
 		EventKind: string(audit.EventTypeEndpointRequest), DurationMS: o.elapsed.Milliseconds(), Parameters: params,
 		Transport: "http",
 	}
+	if req.Caller != nil {
+		event.KeyName = req.Caller.KeyName
+	}
 	if o.failure != nil {
 		event.ErrorMessage = o.failure.Error()
 	}
 	if err := r.Audit.Log(ctx, event); err != nil {
 		slog.WarnContext(ctx, "endpoint: recording the request audit event failed",
-			"endpoint", t.Binding.Name, "error", logsan.SanitizeForLog(err.Error()))
+			"endpoint", t.Binding.Name, keyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 

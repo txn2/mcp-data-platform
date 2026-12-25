@@ -3,12 +3,14 @@ package eprun
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 )
 
 // envResolver answers each environment of one application.
@@ -159,4 +161,35 @@ func TestResolveIn_ApprovalServesTheRelease(t *testing.T) {
 	assert.Equal(t, 2, tg.Version.Version)
 	_, err = serve(0)
 	require.ErrorIs(t, err, ErrNoEnvironment, "with no release it answers nothing")
+}
+
+// Approving a version ahead of the release leaves the form open at the approved
+// version the release holds (#3584); with none of them approved it is closed.
+func TestResolveIn_AnApprovalAheadOfTheReleaseClosesNoForm(t *testing.T) {
+	f, _ := formFixture(t)
+	f.bindings.byName["orders"].AuthMode = epbinding.AuthPublic
+	f.scripts.save(strings.Replace(contactForm, "Thanks, we will write back.", "Version two thanks.", 1))
+	f.scripts.save(strings.Replace(contactForm, "Thanks, we will write back.", "Version three thanks.", 1))
+	st := f.bindings.stamps["orders"]
+	st.Application = "app_1"
+	serve := func(released, approved int, all string) *Target {
+		t.Helper()
+		st.ApprovedVersion, st.ApprovedVersions = approved, all
+		f.bindings.stamps["orders"] = st
+		f.runner.Environments = envResolver{envs: map[string]appenv.Script{
+			"prod": {OK: true, Environment: "prod", Last: true, ReleasedOnly: true, Version: released},
+		}}
+		tg, err := f.runner.ResolveIn(context.Background(), "orders", "")
+		require.NoError(t, err)
+		assert.Equal(t, released, tg.Version.Version)
+		return tg
+	}
+	assert.Equal(t, 1, serve(1, 1, "1").PublicVersion())
+	ahead := serve(1, 2, "2,1")
+	assert.Equal(t, 1, ahead.PublicVersion(), "the approval of version 2 waits for its release")
+	assert.Equal(t, "prod", ahead.public.Environment)
+	assert.Same(t, ahead.public.program, serve(1, 2, "2,1").public.program, "its compiled module is kept")
+	assert.Equal(t, 1, serve(2, 3, "3,1").PublicVersion(), "an older approved one until version 2 is approved")
+	assert.Equal(t, 3, serve(3, 3, "3,1").PublicVersion())
+	assert.Zero(t, serve(1, 2, "2").PublicVersion(), "nothing the release holds is approved")
 }

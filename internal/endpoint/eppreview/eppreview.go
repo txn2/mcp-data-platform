@@ -130,13 +130,3 @@ func newID() string {
 	_, _ = rand.Read(b[:])
 	return "fp" + hex.EncodeToString(b[:])
 }
-
-// Owner is the address of the person who opened a preview, which is the one
-// person its page renders for (internal/endpoint/epformpage).
-func (s *Store) Owner(ctx context.Context, id string) (string, error) {
-	r, err := s.Get(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	return r.CreatedBy, nil
-}
