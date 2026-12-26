@@ -57,6 +57,18 @@ var ErrInvalid = errors.New("invalid embed host")
 type InvalidError struct {
 	Entry  string
 	Reason string
+	// Row is where the entry is in the list, from 1, and Sentence the refusal
+	// as the settings page says it of that row (#3518).
+	Row      int
+	Sentence string
+}
+
+// said is the refusal for the person at the settings page.
+func (e *InvalidError) said() string {
+	if e.Row == 0 {
+		return fmt.Sprintf("There can be at most %d websites.", MaxHosts)
+	}
+	return fmt.Sprintf("Website %d %s", e.Row, e.Sentence)
 }
 
 func (e *InvalidError) Error() string {
@@ -84,8 +96,11 @@ func Normalize(entries []string) ([]string, error) {
 	}
 	out := make([]string, 0, len(entries))
 	seen := make(map[string]bool, len(entries))
-	for _, raw := range entries {
+	for i, raw := range entries {
 		host, err := normalizeOne(raw)
+		if invalid, ok := errors.AsType[*InvalidError](err); ok {
+			invalid.Row = i + 1
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +117,7 @@ func normalizeOne(raw string) (string, error) {
 	entry := strings.ToLower(strings.TrimSpace(raw))
 	rest, hadScheme := strings.CutPrefix(entry, "https://")
 	if !hadScheme && strings.Contains(entry, "://") {
-		return "", &InvalidError{Entry: raw, Reason: "only https hosts can be embedded"}
+		return "", &InvalidError{Entry: raw, Reason: "only https hosts can be embedded", Sentence: "has to start with https://."}
 	}
 	rest = strings.TrimSuffix(rest, "/")
 	host, port, err := splitPort(rest)
@@ -110,7 +125,7 @@ func normalizeOne(raw string) (string, error) {
 		err = checkHost(host)
 	}
 	if err != nil {
-		return "", &InvalidError{Entry: raw, Reason: err.Error()}
+		return "", &InvalidError{Entry: raw, Reason: err.Error(), Sentence: fmt.Sprintf("is %q. It should look like https://player.example.com, with nothing after the name.", raw)}
 	}
 	if port != "" {
 		host += ":" + port

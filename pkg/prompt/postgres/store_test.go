@@ -24,6 +24,8 @@ var selectColumns = []string{
 	"tags", "status", "approved_by", "approved_at", "deprecated_at",
 	"superseded_by", "review_requested", "requested_scope", "requested_personas",
 	"version", "collection_id", "created_at", "updated_at",
+	"request_message", "requested_by", "requested_at", "requested_version", "refusal", "refused_by", "refused_at",
+	"superseded_by_id",
 }
 
 // testRowTime is the fixed created_at/updated_at value used by promptRow; the
@@ -38,7 +40,7 @@ func promptRow(id, name, scope string, argsJSON []byte, owner string) []driver.V
 		"workflow", scope, pq.Array([]string{}), owner, "operator", true,
 		pq.Array([]string{}), "approved", "", nil, nil, "",
 		false, "", pq.Array([]string{}), 1, "",
-		testRowTime, testRowTime,
+		testRowTime, testRowTime, "", "", nil, 0, "", "", nil, "",
 	}
 }
 
@@ -47,7 +49,7 @@ func newTestPrompt() *prompt.Prompt {
 		Name:        "test-prompt",
 		DisplayName: "Test Prompt",
 		Description: "A test prompt",
-		Content:     "Do something with {topic}",
+		Content:     "Do something with {{topic}}",
 		Arguments: []prompt.Argument{
 			{Name: "topic", Description: "The topic", Required: true},
 		},
@@ -97,7 +99,7 @@ func TestCreate_Success(t *testing.T) {
 		AddRow("uuid-123", 1, now, now))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		"uuid-123", 1, p.DisplayName, p.Description, p.Content, argsJSON,
-		pq.Array(p.Tags), p.OwnerEmail, prompt.VersionStatusApplied, "", nil, false,
+		pq.Array(p.Tags), p.OwnerEmail, prompt.VersionStatusApplied, "", nil, false, "", false,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -279,14 +281,15 @@ func TestUpdate_Success(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectLockPrompt(mock, p, argsJSON)
-	mock.ExpectExec("UPDATE prompts").WithArgs(
+	mock.ExpectQuery("UPDATE prompts").WithArgs(
 		p.ID, p.Name, p.DisplayName, p.Description, p.Content, argsJSON,
 		p.Category, p.Scope, pq.Array(p.Personas), p.OwnerEmail,
 		p.Source, p.Enabled,
 		pq.Array(p.Tags), p.Status, p.ApprovedBy, p.ApprovedAt, p.DeprecatedAt,
 		p.SupersededBy, p.ReviewRequested, p.RequestedScope, pq.Array(p.RequestedPersonas),
 		indexjobs.TextHash(prompt.IndexText(p)), p.Version, nil,
-	).WillReturnResult(sqlmock.NewResult(0, 1))
+		"", "", "", "", nil, nil,
+	).WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	err = store.Update(context.Background(), p)
@@ -347,8 +350,8 @@ func TestUpdate_ApprovalTransitionStampsVersion(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectLockPrompt(mock, &locked, argsJSON)
-	mock.ExpectExec("UPDATE prompts").
-		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").
+		WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectExec("UPDATE prompt_versions").WithArgs(
 		p.ID, p.ApprovedBy, p.ApprovedAt,
 	).WillReturnResult(sqlmock.NewResult(0, 1))

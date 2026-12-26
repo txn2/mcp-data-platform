@@ -53,6 +53,8 @@ type AudienceReader interface {
 type Deps struct {
 	// Directory is the known-users store behind the share picker.
 	Directory DirectoryReader
+	// Names gives the names behind addresses, for lists that hold only those.
+	Names NameReader
 	// Audience answers who may be mentioned on a thread target.
 	Audience AudienceReader
 	// Threads reads the caller's mentions inbox.
@@ -110,6 +112,9 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 	}
 	if h.deps.Directory != nil {
 		mux.Handle("GET /api/v1/portal/users", wrap(http.HandlerFunc(h.listDirectoryUsers)))
+	}
+	if h.deps.Names != nil {
+		mux.Handle("POST /api/v1/portal/users/names", wrap(http.HandlerFunc(h.names)))
 	}
 	if h.deps.Audience != nil {
 		mux.Handle("GET /api/v1/portal/mention-candidates", wrap(http.HandlerFunc(h.listMentionCandidates)))

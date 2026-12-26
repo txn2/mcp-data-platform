@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
@@ -108,7 +110,30 @@ func (t *Toolkit) rollbackRefusal(ctx context.Context, cs *Changeset, entity str
 			return "changeset " + cs.ID + " also wrote a place your persona does not reach, so you cannot roll it back"
 		}
 	}
-	return ""
+	return t.writtenBeyondReach(ctx, cs, places)
+}
+
+// writtenBeyondReach refuses a rollback that would write on an entity the
+// caller does not reach. A place can stand for many: a tag taken off tables
+// names the tag, so what counts is every entity the catalog changed.
+func (t *Toolkit) writtenBeyondReach(ctx context.Context, cs *Changeset, places []ChangesetTarget) string {
+	ids := make([]string, 0, len(places))
+	for _, p := range places {
+		ids = append(ids, strsFromMap(p.NewValue, fieldCatalogChanges)...)
+	}
+	if len(ids) == 0 || t.curator.store == nil {
+		return ""
+	}
+	written, err := t.curator.store.ChangedEntities(ctx, ids)
+	if err != nil {
+		slog.ErrorContext(ctx, "knowledge: reading what a changeset wrote failed",
+			"changeset", logsan.SanitizeForLog(cs.ID), "error", logsan.SanitizeForLog(err.Error()))
+		return "rollback failed: what changeset " + cs.ID + " wrote could not be read, so nothing was restored"
+	}
+	if t.curator.beyond(ctx, written) == 0 {
+		return ""
+	}
+	return "changeset " + cs.ID + " also wrote datasets or columns your persona does not reach, so you cannot roll it back"
 }
 
 // rollbackErrorResult maps rollback failures to user-facing tool errors with the
@@ -142,6 +167,11 @@ func rollbackErrorResult(err error) *mcp.CallToolResult {
 func (t *Toolkit) handleListChangesets(ctx context.Context, input applyKnowledgeInput) (*mcp.CallToolResult, any, error) {
 	if input.EntityURN == "" {
 		return toolkit.ErrorResult("entity_urn is required for list_changesets action"), nil, nil
+	}
+	if !t.reaches(ctx, t.changesetTarget(ctx, input.EntityURN)) {
+		return toolkit.JSONResultTyped(map[string]any{
+			fieldEntityURN: input.EntityURN, "total": 0, "changesets": []changesetSummary{},
+		})
 	}
 
 	changesets, total, err := t.changesetStore.ListChangesets(ctx, ChangesetFilter{

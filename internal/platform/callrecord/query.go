@@ -1,7 +1,10 @@
 package callrecord
 
 import (
+	"errors"
+	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 )
@@ -64,4 +67,56 @@ func ClampPerPage(limit int) int {
 	default:
 		return limit
 	}
+}
+
+// Decided is the answer to a decision that came second: the error, and who
+// decided first.
+type Decided struct {
+	httpjson.ProblemDetail
+	Review    string     `json:"review,omitempty" example:"declined"`
+	DecidedBy string     `json:"decided_by,omitempty" example:"dana@example.com"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+}
+
+// refusals are the errors that refuse a decision in their own words.
+var refusals = []struct {
+	why    error
+	status int
+}{
+	{ErrNotYours, http.StatusForbidden},
+	{ErrBeyondReach, http.StatusForbidden},
+	{ErrNoteTooLong, http.StatusBadRequest},
+	{ErrNotDescribed, http.StatusConflict},
+	{ErrNotPublished, http.StatusConflict},
+	{ErrNotDeclined, http.StatusConflict},
+	{ErrNotPromotable, http.StatusConflict},
+	{ErrNoPromotionTarget, http.StatusConflict},
+}
+
+// WriteActionError answers a decision that was refused or failed, and reports
+// whether it did. A record in another state is a conflict: nothing about the
+// request was wrong.
+func WriteActionError(w http.ResponseWriter, err error) bool {
+	var decided *DecidedError
+	switch {
+	case err == nil:
+		return false
+	case errors.As(err, &decided):
+		body := Decided{ProblemDetail: httpjson.Problem(http.StatusConflict, decided.Error()), Review: decided.Review, DecidedBy: decided.By}
+		if !decided.At.IsZero() {
+			body.DecidedAt = &decided.At
+		}
+		httpjson.WriteProblem(w, http.StatusConflict, body)
+	case errors.Is(err, ErrNotFound):
+		httpjson.WriteError(w, http.StatusNotFound, "call record not found")
+	default:
+		for _, refused := range refusals {
+			if errors.Is(err, refused.why) {
+				httpjson.WriteError(w, refused.status, refused.why.Error())
+				return true
+			}
+		}
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to update call record")
+	}
+	return true
 }

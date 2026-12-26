@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -21,13 +23,19 @@ import (
 // approvals is an Approvals with one approved version per script.
 type approvals struct {
 	approved map[string]int
+	looked   error
 	recorded []int
 	err      error
 }
 
 func (a *approvals) Approved(_ context.Context, scriptID, _ string) int { return a.approved[scriptID] }
 
-func (a *approvals) RecordSelfApproval(_ context.Context, actor approval.Actor, sc *script.Script, version int) error {
+func (a *approvals) Looked(context.Context, *script.Script, int) error { return a.looked }
+
+func (a *approvals) RecordSelfApproval(ctx context.Context, actor approval.Actor, sc *script.Script, version int) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if a.err != nil {
 		return a.err
 	}
@@ -96,7 +104,7 @@ func TestOwnerPublishesAnInternalForm(t *testing.T) {
 // TestPublicNeedsAnApprovedVersion is #2494's fifth requirement: the owner
 // is refused public and bot_check until a version is approved, naming the
 // request to file; once one is, they switch it whenever they choose. An
-// administrator's binding approves the version served, self-approved.
+// administrator's binding approves the version it names, self-approved.
 func TestPublicNeedsAnApprovedVersion(t *testing.T) {
 	s := newStore()
 	h := handler(s)
@@ -129,16 +137,36 @@ func TestPublicNeedsAnApprovedVersion(t *testing.T) {
 	req := setReq(Input{Endpoint: "contact", AuthMode: epbinding.AuthPublic, Methods: []string{"GET", "POST"}})
 	req.Script = owned()
 	_, err = h2.Set(ctx, req)
+	require.ErrorContains(t, err, "version 2 is the one it would serve", "an administrator names the version they read (#3584)")
+	require.NotErrorIs(t, err, ErrStore)
+	assert.Empty(t, s2.byID)
+	assert.Empty(t, a2.recorded)
+	left := req
+	left.Unapproved = true
+	out, err := h2.Set(ctx, left)
+	require.NoError(t, err)
+	assert.Empty(t, a2.recorded, "an import opens it and approves nothing")
+	assert.NotContains(t, out, "approved_version")
+	left.Admin, left.Actor = false, "jane@example.com"
+	_, err = h2.Set(ctx, left)
+	require.ErrorIs(t, err, epbinding.ErrNotAllowed, "which an owner cannot do")
+	req.Version = 2
+	out, err = h2.Set(ctx, req)
 	require.NoError(t, err)
 	assert.Equal(t, []int{2}, a2.recorded)
-	_, err = h2.Set(ctx, req)
+	assert.Equal(t, 2, out["approved_version"])
+	assert.Contains(t, out["message"], "Version 2 is now approved for callers with no session.")
+	out, err = h2.Set(ctx, req)
 	require.NoError(t, err)
 	assert.Equal(t, []int{2}, a2.recorded, "an approved version is not approved again")
+
+	assert.NotContains(t, out, "approved_version", "nothing was approved, so nothing says so")
 
 	a2.approved = map[string]int{}
 	a2.err = errors.New("down")
 	_, err = h2.Set(ctx, req)
 	require.ErrorIs(t, err, ErrStore)
+	req.Version = 0
 
 	// No queue: an administrator binds as before, the owner cannot go public.
 	h3 := handler(newStore())
@@ -146,6 +174,49 @@ func TestPublicNeedsAnApprovedVersion(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h3.Set(ctx, janeReq(Input{Endpoint: "contact", AuthMode: epbinding.AuthPublic}))
 	require.ErrorIs(t, err, epbinding.ErrNotAllowed)
+}
+
+// An administrator who opens a form names the version they read: that one is
+// approved, a newer one refuses the whole set, and a set that fails for another
+// reason approves nothing.
+func TestOpeningAFormApprovesTheVersionNamed(t *testing.T) {
+	ctx := context.Background()
+	open := func(version int) Request {
+		req := setReq(Input{Endpoint: "contact", AuthMode: epbinding.AuthPublic, Methods: []string{"GET", "POST"}})
+		req.Script, req.Version = owned(), version
+		return req
+	}
+	s := newStore()
+	h := handler(s)
+	a := &approvals{approved: map[string]int{}, looked: &basedon.NewerError{Of: "contact", Asked: 1, Current: 2}}
+	h.Approvals = a
+	_, err := h.Set(ctx, open(1))
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 2, newer.Current)
+	assert.Empty(t, s.byID, "the form is not open")
+	assert.Empty(t, a.recorded)
+
+	a.approved["s9"] = 1
+	out, err := h.Set(ctx, open(2))
+	require.NoError(t, err)
+	assert.Equal(t, 2, out["approved_version"], "also when an older one is approved")
+	out, err = h.Set(ctx, open(2))
+	require.NoError(t, err)
+	assert.NotContains(t, out, "approved_version", "it was approved before")
+	assert.Equal(t, []int{2}, a.recorded)
+
+	released := open(3)
+	released.Script.Version, released.Script.ReleasedVersion = 4, 3
+	_, err = h.Set(ctx, released)
+	require.NoError(t, err, "the version that the application's release holds is the one that runs")
+	assert.Equal(t, []int{2, 3}, a.recorded)
+
+	a.approved, a.recorded = map[string]int{}, nil
+	s.setErr = errors.New("down")
+	_, err = h.Set(ctx, open(2))
+	require.Error(t, err)
+	assert.Empty(t, a.recorded, "what was not saved approves nothing")
 }
 
 func TestOwnerEnablingAPublicFormNeedsAnApprovedVersion(t *testing.T) {
@@ -219,4 +290,38 @@ func (v versionsOf) GetVersion(_ context.Context, _ string, n int) (*script.Vers
 		return nil, errors.New("no such version")
 	}
 	return &script.Version{Version: n, Source: src}, nil
+}
+
+// TestOpeningAFormApprovesTheVersionServed (#3584): the release of an
+// application can be behind the newest version. The one it serves is approved
+// when an administrator names it, also after a newer one was; and the refusal of
+// a call that names none says that one.
+func TestOpeningAFormApprovesTheVersionServed(t *testing.T) {
+	ctx := context.Background()
+	sc := *contact
+	sc.Version = 5
+	a := &approvals{approved: map[string]int{}}
+	h := handler(newStore())
+	h.Approvals = a
+	open := func(version int) (map[string]any, error) {
+		return h.Set(ctx, Request{
+			Script: &sc, Admin: true, Actor: "admin@example.com", Version: version, Serves: 3,
+			Input: Input{Endpoint: "contact", AuthMode: epbinding.AuthPublic},
+		})
+	}
+	_, err := open(0)
+	require.ErrorContains(t, err, "version 3 is the one it would serve")
+	newer := &basedon.NewerError{Of: "contact", Current: 5}
+	a.looked = newer
+	_, err = open(4)
+	require.ErrorIs(t, err, newer, "neither the one served nor the latest")
+	assert.Empty(t, a.recorded)
+	_, err = open(3)
+	require.NoError(t, err, "the one served is not the latest, and is what they read")
+	a.looked = nil
+	_, err = open(5)
+	require.NoError(t, err)
+	_, err = open(3)
+	require.NoError(t, err)
+	assert.Equal(t, []int{3, 5, 3}, a.recorded)
 }

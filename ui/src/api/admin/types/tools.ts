@@ -51,26 +51,6 @@ export interface ToolSchemaMap {
   schemas: Record<string, ToolSchema>;
 }
 
-/** Request body for POST /tools/call. */
-export interface ToolCallRequest {
-  tool_name: string;
-  connection: string;
-  parameters: Record<string, unknown>;
-}
-
-/** A content block in the MCP response. */
-export interface ToolContentBlock {
-  type: "text";
-  text: string;
-}
-
-/** Response from POST /tools/call. Mirrors MCP CallToolResult. */
-export interface ToolCallResponse {
-  content: ToolContentBlock[];
-  is_error: boolean;
-  duration_ms: number;
-}
-
 // ---------------------------------------------------------------------------
 // Personas
 // ---------------------------------------------------------------------------
@@ -185,9 +165,11 @@ export interface PersonaCreateRequest {
   message_people?: boolean;
 }
 
-/** One api-kind connection and every operation its catalog declares. */
+/** One API or GraphQL connection and every operation its catalog declares. */
 export interface APIRouteConnection {
   name: string;
+  /** "api" or "graphql". */
+  kind?: string;
   description?: string;
   base_url?: string;
   auth_mode?: string;
@@ -216,81 +198,6 @@ export interface APIRouteConnectionList {
   total: number;
 }
 
-// --- Tools master-detail (issue #340) ---
-
-export type PersonaAccessSource = "allow" | "deny" | "default";
-
-export interface ToolPersonaAccess {
-  persona: string;
-  /** End-to-end: tool rule allows AND connection rule allows. */
-  allowed: boolean;
-  matched_pattern?: string;
-  /** Source of the tool-rule decision (not the connection check). */
-  source: PersonaAccessSource;
-  /** Independent: whether this persona allows the tool's connection. */
-  connection_allowed: boolean;
-}
-
-export interface ToolActivityAggregate {
-  window_seconds: number;
-  call_count: number;
-  /** Holds are left out of both sides (#2819). */
-  success_rate: number;
-  avg_duration_ms: number;
-  /** Calls that waited for an approval or an answer (#2819). */
-  hold_count?: number;
-}
-
-export interface ToolDetail {
-  name: string;
-  title?: string;
-  description: string;
-  toolkit_kind: string;
-  toolkit_name?: string;
-  connection?: string;
-  input_schema?: unknown;
-  /** Absent when the tool advertises no annotations. */
-  annotations?: ToolAnnotations;
-  personas: ToolPersonaAccess[];
-  hidden_by_global_deny: boolean;
-  global_deny_pattern?: string;
-  hidden_by_persona?: Record<string, boolean>;
-  description_overridden: boolean;
-  override_author?: string;
-  activity?: ToolActivityAggregate;
-  enrichment_rule_count: number;
-}
-
-/**
- * Two questions share the test-access route: `tool_name` asks whether the
- * persona may call a tool, `connection` + `method` + `path` whether it may
- * invoke that operation.
- */
-export interface PersonaTestAccessRequest {
-  tool_name?: string;
-  connection?: string;
-  method?: string;
-  path?: string;
-}
-
-export interface PersonaTestAccessResult {
-  allowed: boolean;
-  matched_pattern?: string;
-  source: PersonaAccessSource;
-  /** The rule that decided an API route question. Absent for the tool case. */
-  matched_rule?: APIRouteRule;
-}
-
-export interface ToolVisibilityRequest {
-  hidden: boolean;
-}
-
-export interface ToolVisibilityResponse {
-  tool_name: string;
-  hidden: boolean;
-  deny: string[];
-}
-
 // --- Known-users directory (#614) ---
 
 export interface DirectoryUser {
@@ -316,20 +223,4 @@ export interface DirectoryUser {
   external?: boolean;
   created_at: string;
   updated_at: string;
-}
-
-export interface UserListResponse {
-  users: DirectoryUser[];
-  total: number;
-}
-
-export interface UserCreateRequest {
-  email: string;
-  first_name?: string;
-  last_name?: string;
-}
-
-export interface UserUpdateRequest {
-  first_name?: string;
-  last_name?: string;
 }

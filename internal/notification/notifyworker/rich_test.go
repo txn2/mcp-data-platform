@@ -156,7 +156,7 @@ func TestWorker_AnEmailChannelDocumentCarriesItsFiles(t *testing.T) {
 	if len(sent[0].Attachments) != 1 || sent[0].Attachments[0].Name != "chart.png" {
 		t.Errorf("attachments = %+v, want chart.png", sent[0].Attachments)
 	}
-	if !strings.Contains(sent[0].Text, "Attachment: raw.csv https://p/gone") {
+	if !strings.Contains(sent[0].Text, "- raw.csv, open it in the portal: https://p/gone") {
 		t.Errorf("the unreadable attachment was not named by link:\n%s", sent[0].Text)
 	}
 }

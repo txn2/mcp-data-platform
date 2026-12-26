@@ -63,7 +63,7 @@ func TestIssue3046_HealthShowsWhatEachReplicaServed(t *testing.T) {
 	for _, grep := range []string{
 		"an administrator reads each replica's figures on Health",
 		"the figures show with no metrics backend",
-		"a failed read of the replicas leaves the rest of Health",
+		"a failed read of the numbers leaves the rest of the Dashboard",
 		"a replica that stands out is marked",
 	} {
 		replicaBrowser3046(t, grep, keyAdmin2604)
@@ -75,6 +75,7 @@ func TestIssue3046_HealthShowsWhatEachReplicaServed(t *testing.T) {
 // none.
 func TestIssue3046_TheSitesPageShowsNoReplica(t *testing.T) {
 	for _, key := range []string{keyAdmin2604, keyOwner2604} {
+		newSite2604(t, key, "listed-3046") // a list with no site has no search field
 		replicaBrowser3046(t, "the Sites page shows no replica", key)
 	}
 }

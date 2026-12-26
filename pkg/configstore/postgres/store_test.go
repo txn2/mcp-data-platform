@@ -13,6 +13,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog/changemade"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
 )
 
@@ -107,14 +108,18 @@ func TestPostgresStore_Set_Success(t *testing.T) {
 	mock.ExpectExec("INSERT INTO config_entries").
 		WithArgs("server.name", "new-val", "admin", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec("INSERT INTO config_changelog").
+	mock.ExpectQuery("INSERT INTO config_changelog").
 		WithArgs("server.name", "new-val", "admin", sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(412))
 	mock.ExpectCommit()
 
-	err := store.Set(context.Background(), "server.name", "new-val", "admin")
+	ctx, made := changemade.Watch(context.Background())
+	err := store.Set(ctx, "server.name", "new-val", "admin")
 	if err != nil {
 		t.Fatalf("Set() error = %v", err)
+	}
+	if made.Version() != "412" {
+		t.Errorf("Set() told version %q, want the entry's id", made.Version())
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf(fmtUnmetExpect, err)
@@ -143,7 +148,7 @@ func TestPostgresStore_Set_ChangelogError(t *testing.T) {
 	mock.ExpectExec("INSERT INTO config_entries").
 		WithArgs("key", "val", "admin", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
-	mock.ExpectExec("INSERT INTO config_changelog").
+	mock.ExpectQuery("INSERT INTO config_changelog").
 		WithArgs("key", "val", "admin", sqlmock.AnyArg()).
 		WillReturnError(errors.New(testDBError))
 	mock.ExpectRollback()
@@ -163,14 +168,18 @@ func TestPostgresStore_Delete_Success(t *testing.T) {
 	mock.ExpectExec("DELETE FROM config_entries WHERE key").
 		WithArgs("server.name").
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO config_changelog").
+	mock.ExpectQuery("INSERT INTO config_changelog").
 		WithArgs("server.name", "admin", sqlmock.AnyArg()).
-		WillReturnResult(sqlmock.NewResult(1, 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(412))
 	mock.ExpectCommit()
 
-	err := store.Delete(context.Background(), "server.name", "admin")
+	ctx, made := changemade.Watch(context.Background())
+	err := store.Delete(ctx, "server.name", "admin")
 	if err != nil {
 		t.Fatalf("Delete() error = %v", err)
+	}
+	if made.Version() != "412" {
+		t.Errorf("Delete() told version %q, want the entry's id", made.Version())
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Errorf(fmtUnmetExpect, err)
@@ -227,7 +236,7 @@ func TestPostgresStore_Delete_ChangelogError(t *testing.T) {
 	mock.ExpectExec("DELETE FROM config_entries WHERE key").
 		WithArgs("key").
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO config_changelog").
+	mock.ExpectQuery("INSERT INTO config_changelog").
 		WithArgs("key", "admin", sqlmock.AnyArg()).
 		WillReturnError(errors.New(testDBError))
 	mock.ExpectRollback()

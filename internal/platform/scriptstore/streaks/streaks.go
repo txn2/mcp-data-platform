@@ -41,8 +41,8 @@ const streakWindow = 20
 // looked at (#3170) ends the streak as a success does. The last line of a failed
 // run's error is what names the failure: the lines above it are the backtrace.
 const failureStreaksQuery = `
-	SELECT script_id, id, version, status, looked, failure_cause, finished_at, last_line, last_success, checkpoint
-	  FROM (SELECT script_id, id, version, status, looked_at IS NOT NULL AS looked, failure_cause, finished_at,
+	SELECT script_id, id, version, status, looked, failure_cause, trigger_kind, finished_at, last_line, last_success, checkpoint
+	  FROM (SELECT script_id, id, version, status, looked_at IS NOT NULL AS looked, failure_cause, trigger_kind, finished_at,
 	               CASE WHEN state_checkpoint THEN state_written END AS checkpoint,
 	               substring(rtrim(error, E'\n') from '[^\n]*$') AS last_line,
 	               max(finished_at) FILTER (WHERE status = 'succeeded') OVER (PARTITION BY script_id) AS last_success,
@@ -94,7 +94,7 @@ func scanRow(rows *sql.Rows) (streakRow, error) {
 		line       sql.NullString
 		checkpoint []byte
 	)
-	if err := rows.Scan(&r.scriptID, &r.runID, &r.version, &r.status, &r.looked, &r.cause, &r.finished, &line, &r.lastSuccess, &checkpoint); err != nil {
+	if err := rows.Scan(&r.scriptID, &r.runID, &r.version, &r.status, &r.looked, &r.cause, &r.trigger, &r.finished, &line, &r.lastSuccess, &checkpoint); err != nil {
 		return r, fmt.Errorf("scan script failure streak: %w", err)
 	}
 	r.line = line.String
@@ -170,9 +170,9 @@ type streakCount struct {
 
 // streakRow is one finished run as the streak query reads it.
 type streakRow struct {
-	scriptID, runID, status, cause, line string
-	version                              int
-	looked                               bool
+	scriptID, runID, status, cause, trigger, line string
+	version                                       int
+	looked                                        bool
 	// finished is when the run ended, lastSuccess when the script's newest
 	// success did.
 	finished, lastSuccess sql.NullTime
@@ -192,11 +192,11 @@ func (c *streakCount) add(r streakRow) {
 	if c.streak.Failed == 0 {
 		c.streak.LastError, c.streak.LastFailedRunID = r.line, r.runID
 		c.streak.LastFailedVersion, c.streak.LastCause = r.version, Cause(script.RunResult{Status: r.status, Cause: r.cause})
-		c.streak.LastCheckpoint = r.checkpoint
+		c.streak.LastCheckpoint, c.streak.LastTrigger = r.checkpoint, r.trigger
 		c.streak.LastFailedAt = utc(r.finished)
 	}
 	c.streak.Failed++
-	if c.sameEnded || r.line != c.streak.LastError {
+	if c.sameEnded || r.line != c.streak.LastError || runstate.AdminsOnly(r.trigger) != runstate.AdminsOnly(c.streak.LastTrigger) {
 		c.sameEnded = true
 		return
 	}

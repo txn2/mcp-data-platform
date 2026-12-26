@@ -140,8 +140,7 @@ export const adminNavGroups: { label: string; items: NavItem[] }[] = [
     label: "Setup",
     items: [
       { path: "/admin/settings", label: "Settings", icon: Settings },
-      // The platform's own REST surface (#1742), rendered from the document
-      // the server serves at /api/v1/admin/docs/doc.json.
+      // The platform's own REST surface (#1742).
       { path: "/admin/api-reference", label: "API reference", icon: BookMarked },
     ],
   },
@@ -156,7 +155,7 @@ export const adminNavItems: NavItem[] = adminNavGroups.flatMap((g) => g.items);
  * Activity is not among them: it gained My Sessions and the session detail
  * beneath it (#1319), and those are the same section rather than a new one.
  */
-const EXACT_MATCH_ONLY = new Set(["/admin", "/prompts"]);
+const EXACT_MATCH_ONLY = new Set(["/prompts"]);
 
 /**
  * The Assets item covers more than its own path: Collections lives under
@@ -192,6 +191,18 @@ function isAdminAssetsSection(route: string): boolean {
   );
 }
 
+const under = (route: string, section: string) => route === section || route.startsWith(section + "/");
+
+/** Sections that hold other addresses than their own. */
+const SECTIONS: Record<string, (route: string) => boolean> = {
+  "/": (route) => route === "/",
+  "/assets": isAssetsSection,
+  // Everything with one value of an attribute is reached from a project (#3328).
+  "/projects": (route) => under(route, "/projects") || route.startsWith("/attributes/"),
+  "/admin/assets": isAdminAssetsSection,
+  "/admin": (route) => route === "/admin" || under(route, "/admin/audit"),
+};
+
 /**
  * isNavActive says whether `itemPath` is the section the reader is in.
  *
@@ -207,14 +218,13 @@ export function isNavActive(itemPath: string, currentPath: string): boolean {
 
   const route = currentPath.split(/[?#]/)[0] ?? "/";
 
-  if (itemPath === "/") return route === "/";
-  if (itemPath === "/assets") return isAssetsSection(route);
-  if (itemPath === "/admin/assets") return isAdminAssetsSection(route);
+  const holds = SECTIONS[itemPath];
+  if (holds) return holds(route);
   if (EXACT_MATCH_ONLY.has(itemPath)) return route === itemPath;
   // Knowledge keeps its nav item active across the URL-addressable page routes
   // (/knowledge/pages and /knowledge/pages/:id), so the wiki view stays anchored
   // to the Knowledge section (#709).
-  return route === itemPath || route.startsWith(itemPath + "/");
+  return under(route, itemPath);
 }
 
 /** The section, account page or administration page a route belongs to. */

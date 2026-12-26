@@ -291,6 +291,13 @@ type APIGatewayAttrs struct {
 	HTTPStatusClass string
 	StatusCategory  string
 	Persona         string
+	// OperationID and Method name the operation of the API catalog, and
+	// Identity the API key the call was made with, "script" for a script and
+	// "oidc" for people. OperationID is unknown for a request the catalog has
+	// no operation for, so a path never becomes a label (#3436).
+	OperationID string
+	Method      string
+	Identity    string
 }
 
 // APIGatewayInboundAttrs is the bounded label set for inbound HTTP
@@ -631,7 +638,7 @@ func (m *Metrics) registerInstruments(meter metric.Meter) error {
 	}
 	m.apigwOutboundTotal, err = meter.Int64Counter(
 		instAPIGwOutbound,
-		metric.WithDescription("Total number of outbound HTTP calls made by the apigateway toolkit, labeled by connection, http_status_class, status_category, and the persona the call was authorized under (#1615)."),
+		metric.WithDescription("Total number of outbound HTTP calls made by the apigateway toolkit, labeled by connection, http_status_class, status_category, the persona the call was authorized under (#1615), operation_id, method and identity."),
 	)
 	if err != nil {
 		return fmt.Errorf(instErrFmt, instAPIGwOutbound, err)
@@ -951,12 +958,17 @@ func (m *Metrics) RecordAPIGatewayOutbound(ctx context.Context, attrs APIGateway
 		attribute.String(attrConnection, attrs.Connection),
 		attribute.String(attrHTTPStatus, attrs.HTTPStatusClass),
 		attribute.String(attrStatusCategory, attrs.StatusCategory),
+		attribute.String(attrOperationID, PersonaLabel(attrs.OperationID)),
+		attribute.String(attrMethod, PersonaLabel(attrs.Method)),
 	)
 	counterSet := metric.WithAttributes(
 		attribute.String(attrConnection, attrs.Connection),
 		attribute.String(attrHTTPStatus, attrs.HTTPStatusClass),
 		attribute.String(attrStatusCategory, attrs.StatusCategory),
 		attribute.String(attrPersona, PersonaLabel(attrs.Persona)),
+		attribute.String(attrOperationID, PersonaLabel(attrs.OperationID)),
+		attribute.String(attrMethod, PersonaLabel(attrs.Method)),
+		attribute.String(attrIdentity, PersonaLabel(attrs.Identity)),
 	)
 	m.apigwOutboundTotal.Add(ctx, 1, counterSet)
 	m.apigwOutboundDuration.Record(ctx, duration.Seconds(), histSet)

@@ -188,7 +188,7 @@ func Answers(ctx context.Context, route *site.Route, resolve Resolve, paths []st
 // decide is what one path gets: the environment's status first, as a request
 // meets it, then the routing.
 func decide(ctx context.Context, route *site.Route, resolve Resolve, raw string, manages bool) Answer {
-	reqPath, ok := requestPath(raw)
+	reqPath, ok := PathOf(raw)
 	if !ok {
 		return Answer{Path: raw, Result: Invalid}
 	}
@@ -204,8 +204,8 @@ func decide(ctx context.Context, route *site.Route, resolve Resolve, raw string,
 	return answerOf(raw, s)
 }
 
-// requestPath is the path a line names: a path, or a URL whose path is taken.
-func requestPath(raw string) (string, bool) {
+// PathOf is the path a line names: a path, or a URL whose path is taken.
+func PathOf(raw string) (string, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Path == "" && u.Host == "" {
 		return "", false

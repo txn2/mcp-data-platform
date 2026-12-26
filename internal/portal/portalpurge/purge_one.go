@@ -2,7 +2,9 @@ package portalpurge
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -34,11 +36,59 @@ const selectDeletedAssetQuery = `
 // selectDeletedCollectionQuery reads the mosaic of one deleted collection.
 const selectDeletedCollectionQuery = `SELECT thumbnail_s3_key FROM portal_collections WHERE id = $1 AND deleted_at IS NOT NULL`
 
+// Item is an asset or a collection a person removed for good.
+type Item struct {
+	// Kind is KindAsset or KindCollection.
+	Kind, ID, Name, Owner string
+}
+
+// The kinds of an Item.
+const (
+	KindAsset      = "asset"
+	KindCollection = "collection"
+)
+
+// The name and the owner of a deleted item, which go with its row.
+const (
+	selectAssetNameQuery      = `SELECT name, COALESCE(NULLIF(owner_email, ''), owner_id) FROM portal_assets WHERE id = $1 AND deleted_at IS NOT NULL`
+	selectCollectionNameQuery = `SELECT name, COALESCE(NULLIF(owner_email, ''), owner_id) FROM portal_collections WHERE id = $1 AND deleted_at IS NOT NULL`
+)
+
+// OnPurged has fn told of each item PurgeAsset and PurgeCollection remove.
+func (p *Purger) OnPurged(fn func(context.Context, Item)) *Purger {
+	p.purged = fn
+	return p
+}
+
+// tell runs purge and tells of the item it removed, whose name query reads.
+func (p *Purger) tell(ctx context.Context, item Item, query string, purge func(context.Context, string) error) error {
+	if p.purged == nil {
+		return purge(ctx, item.ID)
+	}
+	err := p.db.QueryRowContext(ctx, query, item.ID).Scan(&item.Name, &item.Owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotInTrash
+	}
+	if err != nil {
+		return fmt.Errorf("reading what to remove: %w", err)
+	}
+	if err := purge(ctx, item.ID); err != nil {
+		return err
+	}
+	// It is gone: a caller who hung up does not keep it out of the log.
+	p.purged(context.WithoutCancel(ctx), item)
+	return nil
+}
+
 // PurgeAsset removes one deleted asset for good now, as the retention sweep
 // would after its grace period (#2509's Delete permanently): its objects
 // first, then its rows and the rows that reference it. The caller checks the
 // person may manage it first.
 func (p *Purger) PurgeAsset(ctx context.Context, id string) error {
+	return p.tell(ctx, Item{Kind: KindAsset, ID: id}, selectAssetNameQuery, p.removeAsset)
+}
+
+func (p *Purger) removeAsset(ctx context.Context, id string) error {
 	assets, err := p.scanAssets(ctx, selectDeletedAssetQuery, id)
 	if err != nil {
 		return err
@@ -57,6 +107,10 @@ func (p *Purger) PurgeAsset(ctx context.Context, id string) error {
 // PurgeCollection removes one deleted collection for good now, with its
 // mosaic, shares and threads. The assets it held are untouched.
 func (p *Purger) PurgeCollection(ctx context.Context, id string) error {
+	return p.tell(ctx, Item{Kind: KindCollection, ID: id}, selectCollectionNameQuery, p.removeCollection)
+}
+
+func (p *Purger) removeCollection(ctx context.Context, id string) error {
 	var mosaic string
 	if err := p.db.QueryRowContext(ctx, selectDeletedCollectionQuery, id).Scan(&mosaic); err != nil {
 		return ErrNotInTrash

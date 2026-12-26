@@ -11,9 +11,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsession"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecards"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestatus"
 )
 
@@ -28,14 +28,14 @@ const hdrRetryAfter = "Retry-After"
 func (g *Gateway) serveStatus(w http.ResponseWriter, r *http.Request, route *site.Route) bool {
 	switch route.Status.Status {
 	case site.StatusOffline:
-		serveOffline(w, r, route, g.now())
+		g.serveOffline(w, r, route)
 		return true
 	case site.StatusRedirect:
 		target, err := url.Parse(route.Status.RedirectTo)
 		if err != nil || target.Scheme != "https" || target.Host == "" {
 			// Checked when it was set; a row that no longer parses is
 			// answered as unavailable rather than followed.
-			serveOffline(w, r, route, g.now())
+			g.serveOffline(w, r, route)
 			return true
 		}
 		h := w.Header()
@@ -59,21 +59,15 @@ func (g *Gateway) now() time.Time {
 // serveOffline answers 503 with the platform's offline page: the site's name
 // and the message, as text. Retry-After is sent while the expected-back time
 // is ahead; a 503 tells a search engine the outage is temporary.
-func serveOffline(w http.ResponseWriter, r *http.Request, route *site.Route, now time.Time) {
-	h := w.Header()
+func (g *Gateway) serveOffline(w http.ResponseWriter, r *http.Request, route *site.Route) {
+	h, now := w.Header(), g.now()
 	h.Set(hdrRobots, noIndex)
-	h.Set(hdrNosniff, nosniff)
 	if after := sitestatus.RetryAfter(route.Status.BackAt, now); after != "" {
 		h.Set(hdrRetryAfter, after)
 	}
-	view := offlineView{Site: route.Site, Message: route.Status.Message}
-	if view.Message == "" {
-		view.Message = sitestatus.DefaultOfflineMessage
-	}
-	if b := route.Status.BackAt; b != nil && b.After(now) {
-		view.BackAt = b.UTC().Format("Mon 2 Jan 2006, 15:04 UTC")
-	}
-	(*Access)(nil).page(w, r, http.StatusServiceUnavailable, view)
+	g.deps.Cards.Show(w, http.StatusServiceUnavailable, g.deps.Cards.Closed(r, sitecards.Offline{
+		Site: route.Site, Message: route.Status.Message, BackAt: route.Status.BackAt, Now: now,
+	}))
 }
 
 // Tile answers a request the page an environment's tile is drawn from makes
@@ -179,81 +173,4 @@ func (g *Gateway) SiteOf(ctx context.Context, host string) (siteID string, serve
 		return "", served
 	}
 	return route.SiteID, true
-}
-
-// sitePage is one of the pages a site's own address answers in place of the
-// site: to someone it does not open for, and for a site that is not there.
-// Each is headed by the address it is served on, or the site's name.
-type sitePage interface {
-	framed() (*pageframe.Frame, pageframe.Page)
-}
-
-// signInView asks for a sign-in, then goes back to Target.
-type signInView struct{ Host, Target string }
-
-var signInPage = pageframe.New(`<h1>Sign in to open this site</h1>
-<p>This site is private. Sign in with your platform account; you come back here afterwards.</p>
-<div class="actions"><a class="btn primary" href="` + pathSiteSignIn + `?path={{.Target}}">Sign in</a></div>
-`)
-
-func (v signInView) framed() (*pageframe.Frame, pageframe.Page) {
-	return signInPage, hostPage("Sign in to open this site", v.Host, v)
-}
-
-// noAccessView refuses someone who is signed in.
-type noAccessView struct {
-	Host, Email string
-	Unverified  bool
-}
-
-var noAccessPage = pageframe.New(`<h1>You don't have access to this site</h1>
-{{if .Unverified}}<p>You are signed in as {{.Email}}, and your sign-in provider has not verified that email address. Ask your administrator to verify it, then sign in again.</p>
-{{else}}<p>You are signed in as {{.Email}}, and this address is not shared with you. Ask the person who sent you the link to share it with this account.</p>{{end}}
-<div class="actions"><form method="post" action="` + pathSiteSignOut + `"><button type="submit" class="btn">Use another account</button></form></div>
-`)
-
-func (v noAccessView) framed() (*pageframe.Frame, pageframe.Page) {
-	return noAccessPage, hostPage("No access to this site", v.Host, v)
-}
-
-// signedOutView names where the page goes next, read from configuration and
-// never from the request.
-type signedOutView struct{ Next string }
-
-var signedOutPage = pageframe.New(`{{define "head"}}<meta http-equiv="refresh" content="0;url={{.Next}}">{{end}}<h1>Signing out</h1>
-<p>This site has forgotten your sign-in.</p>
-<div class="actions"><a class="btn primary" href="{{.Next}}">Continue</a></div>
-`)
-
-func (v signedOutView) framed() (*pageframe.Frame, pageframe.Page) {
-	return signedOutPage, hostPage("Signing out", "", v)
-}
-
-// notFoundView is a hostname that serves nothing.
-type notFoundView struct{ Host string }
-
-var notFoundPage = pageframe.New(`<h1>Nothing is published here</h1>
-<p>Check the address, or ask whoever sent it for the current link.</p>
-`)
-
-func (v notFoundView) framed() (*pageframe.Frame, pageframe.Page) {
-	return notFoundPage, hostPage("Nothing is published here", v.Host, v)
-}
-
-// offlineView is what the offline page shows. Every field is written as text
-// by html/template: no markup or link comes from the message.
-type offlineView struct{ Site, Message, BackAt string }
-
-var offlinePage = pageframe.New(`<h1>{{.Site}} is offline</h1>
-<p class="lines">{{.Message}}</p>
-{{if .BackAt}}<p>Expected back {{.BackAt}}</p>{{end}}
-`)
-
-func (v offlineView) framed() (*pageframe.Frame, pageframe.Page) {
-	return offlinePage, hostPage(v.Site+" is offline", "", v)
-}
-
-// hostPage is a card headed by the address it is served on.
-func hostPage(title, host string, body any) pageframe.Page {
-	return pageframe.Page{Title: title, Brand: pageframe.Brand{Name: host}, Body: body}
 }

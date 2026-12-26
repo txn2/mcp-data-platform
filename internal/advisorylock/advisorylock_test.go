@@ -133,13 +133,12 @@ func TestRelease_AFailedUnlockEndsTheSession(t *testing.T) {
 	require.NoError(t, err)
 	second, _, err := s.Try(ctx, ID(2))
 	require.NoError(t, err)
-	gen := s.gen
 	first()
 	assert.Nil(t, s.conn, "the session ended")
 	assert.Empty(t, s.held, "every lock on it ended with it")
 	second() // no statement: its lock ended with the session
 	require.NoError(t, mock.ExpectationsWereMet())
-	assert.Equal(t, gen, s.gen, "nothing reopened the session")
+	assert.Nil(t, s.conn, "nothing reopened the session")
 }
 
 // Held answers from the process for a key it holds, and otherwise asks the
@@ -214,5 +213,31 @@ func TestTry_ABrokenSessionIsEnded(t *testing.T) {
 	assert.Nil(t, s.conn, "the broken session was ended")
 	assert.Empty(t, s.held, "its locks went with it")
 	held() // no statement: the lock ended with the session
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// A lease that was given back does not hold again when its key is taken anew,
+// while another lock keeps the session open (#3584).
+func TestCheck_AnEndedLeaseStaysEnded(t *testing.T) {
+	s, mock := newMock(t)
+	ctx := context.Background()
+	for _, id := range []int64{1, 7} {
+		mock.ExpectQuery(lockQ).WithArgs(id).WillReturnRows(granted(true))
+	}
+	mock.ExpectExec(unlockQ).WithArgs(int64(7)).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(lockQ).WithArgs(int64(7)).WillReturnRows(granted(true))
+	mock.ExpectExec("SELECT 1").WillReturnResult(sqlmock.NewResult(0, 0))
+
+	_, _, err := s.Lease(ctx, ID(1))
+	require.NoError(t, err)
+	first, _, err := s.Lease(ctx, ID(7))
+	require.NoError(t, err)
+	first.Release()
+	second, ok, err := s.Lease(ctx, ID(7))
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	require.ErrorIs(t, first.Check(ctx), ErrLost)
+	require.NoError(t, second.Check(ctx))
 	require.NoError(t, mock.ExpectationsWereMet())
 }

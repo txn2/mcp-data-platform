@@ -38,7 +38,7 @@ var memoryManageSchema = json.RawMessage(`{
     },
     "metadata": {
       "type": "object",
-      "description": "Arbitrary metadata (e.g., suggested_actions, superseded_by)."
+      "description": "Arbitrary metadata (e.g., suggested_actions, superseded_by). The review status and the names and times of a review are the platform's and are left out."
     },
     "filter_dimension": {
       "type": "string",

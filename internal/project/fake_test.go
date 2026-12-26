@@ -90,10 +90,10 @@ func (m *memRepo) sorted() []Project {
 
 func (m *memRepo) All(context.Context) ([]Project, error) { return m.sorted(), nil }
 
-func (m *memRepo) Update(_ context.Context, p *Project, _ string) error {
-	cp := *p
-	m.projects[p.ID] = &cp
-	return nil
+func (m *memRepo) Update(_ context.Context, id string, in Patch, _ string) (*Project, error) {
+	is := in.On(*m.projects[id])
+	m.projects[id] = &is
+	return &is, nil
 }
 
 func (m *memRepo) SetBrief(_ context.Context, id, pageID string) error {
@@ -106,7 +106,7 @@ func (m *memRepo) SetPageArrangement(_ context.Context, id string, order []strin
 	return nil
 }
 
-func (m *memRepo) Delete(_ context.Context, id string) error {
+func (m *memRepo) Delete(_ context.Context, id, _ string) error {
 	delete(m.projects, id)
 	m.members = slices.DeleteFunc(m.members, func(x Member) bool { return x.ProjectID == id })
 	m.links = slices.DeleteFunc(m.links, func(x Link) bool { return x.ProjectID == id })
@@ -142,18 +142,26 @@ func (m *memRepo) Members(_ context.Context, ids []string) (map[string][]Member,
 	return out, nil
 }
 
-func (m *memRepo) SetMember(_ context.Context, mb Member) (time.Time, error) {
+func (m *memRepo) SetMembers(_ context.Context, ms []Member) ([]time.Time, error) {
+	out := make([]time.Time, 0, len(ms))
+	for _, x := range ms {
+		out = append(out, m.setMember(x))
+	}
+	return out, nil
+}
+
+func (m *memRepo) setMember(mb Member) time.Time {
 	for i, x := range m.members {
 		if x.ProjectID == mb.ProjectID && strings.EqualFold(x.Email, mb.Email) && x.Persona == mb.Persona {
 			m.members[i].Role = mb.Role
-			return x.AddedAt, nil
+			return x.AddedAt
 		}
 	}
 	if mb.AddedAt.IsZero() {
 		mb.AddedAt = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	}
 	m.members = append(m.members, mb)
-	return mb.AddedAt, nil
+	return mb.AddedAt
 }
 
 func (m *memRepo) RemoveMember(_ context.Context, projectID, email, persona, _ string) (bool, error) {

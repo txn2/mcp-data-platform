@@ -472,8 +472,8 @@ func TestOutboundPersonaLabelSeparatesPrincipals(t *testing.T) {
 	body := scrapeMetrics(t, m.Handler())
 
 	wantCounters := map[string]string{
-		`ingest-service`: `apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="ingest-service",status_category="ok"} 3`,
-		`analyst`:        `apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="analyst",status_category="ok"} 1`,
+		`ingest-service`: `apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="unknown",method="unknown",operation_id="unknown",persona="ingest-service",status_category="ok"} 3`,
+		`analyst`:        `apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="unknown",method="unknown",operation_id="unknown",persona="analyst",status_category="ok"} 1`,
 	}
 	for persona, want := range wantCounters {
 		if !strings.Contains(body, want) {

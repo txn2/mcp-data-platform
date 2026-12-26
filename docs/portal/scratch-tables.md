@@ -2,29 +2,47 @@
 description: "Scratch tables in the portal: what is registered, whether it is current, and what to do when a follow fails."
 ---
 
-# Scratch Tables
+# Scratch tables
 
-A registered CSV is queryable by everyone who has its connection, and until this section existed the only way to find out what a deployment had registered was to open every asset and every resource in turn. **Scratch Tables** is the list: every registration you may see, whichever kind of file it was built over.
+A scratch table is a file that can be queried. Everyone who has its connection can read it. **Scratch tables** lists each one you may see, whichever kind of file it was made from.
 
-![Scratch Tables](../images/screenshots/light/user-scratch-tables-light.webp#only-light)![Scratch Tables](../images/screenshots/dark/user-scratch-tables-dark.webp#only-dark)
+![Scratch tables](../images/screenshots/light/user-scratch-tables-light.webp#only-light)![Scratch tables](../images/screenshots/dark/user-scratch-tables-dark.webp#only-dark)
 
-Each row is what you need to use the table and to trust it: the qualified name to write in a `FROM` clause, the connection it lives on, the file behind it, how many columns it has, and who registered it. Search narrows by table name; the two facets narrow by connection and by the kind of file a table came from.
+Each row has the name to write in a query, the file behind the table, its state, its connection, its columns and who made it. The search finds a table by its own name, by its connection and by the name of its file. **Copy the full name** and **Copy a query for it** are in the menu of a row.
 
-What you see follows the **connection**, which is the same boundary the query engine applies — the registrations on connections your persona is granted, and every one of them if you are an administrator. It is wider than the connection list the register form offers, because that one narrows to connections that can hold a *new* table; a table already registered on a connection that has since been made read-only stays in front of the person who registered it.
+What you see follows the **connection**, which is the same boundary the query engine applies: the tables on connections your persona is granted, and every one of them if you are an administrator. A table on a connection that has since been made read-only stays in the list.
 
-The state column says which rule each table is under. **Follows the file** is the ordinary registration: each new version written over the file moves the table onto it. **Pinned** is a registration made with the *Follow the file* box unticked, which stays on the version it was registered over. Two exceptions are called out. **Behind the file** means the file has a newer version than the table points at — a pinned table by design, or a following one whose last follow could not move it, with the reason shown — so queries return the version the table last read; open the file and register it again to move the table onto the current one. **Source deleted** means the file is no longer on the platform, so the table reads a directory whose contents are gone.
+| State | What it means |
+|---|---|
+| **Newest version** | The table shows the newest version of its file, and is updated with each new one. |
+| **Live** | The table reads what a webhook receives. |
+| **Kept at one version** | Somebody chose that this table stays on one version. |
+| **Older than its file** | The file has a newer version. **Update to version …** moves the table onto it. |
+| **Could not be updated** | A new version could not be used. The table still shows the version before, and its page says why. |
+| **Being made**, **Being updated** | A copy of the file is being made, with how far it is. |
+| **Could not be made** | The page of the table says why, with **Try again**. |
+| **Its file was deleted** | The file is no longer on the platform. |
 
-A table whose file is still being converted to Parquet is tagged **Converting** with how far it is, and one whose conversion stopped is tagged **Conversion failed**; neither has columns to count until the table exists. Opening the row shows the progress, or the reason with **Register again**.
+**Needs attention** shows the tables that are older than their file, could not be updated, could not be made, or lost their file. **Made by me** shows yours.
 
-Opening a row opens that registration on its own page: the sample statement with the cast a join needs, the columns with their types, the file it came from, and the directory it reads. A table that reads a converted copy of its file says so and why: the CSV is compressed, too large or given types, or the Parquet file stores unsigned integers, in which case it names those columns and the type the copy holds them as. See [Unsigned integers](../server/registered-tables.md#unsigned-integers). A following table that was registered asking for its file to be corrected says so there: a new version a query engine cannot read is saved corrected, as the file's next version, and the table moves onto the corrected version. See [Correcting the file as it follows](../server/registered-tables.md#correcting-the-file-as-it-follows).
+## Making a table
 
-![One registered table](../images/screenshots/light/user-scratch-table-detail-light.webp#only-light)![One registered table](../images/screenshots/dark/user-scratch-table-detail-dark.webp#only-dark)
+**Make a table** asks for a file from Resources or Assets and for a connection, proposes a name, and shows the columns before anything is made. Names and types can be changed there. The same step is on the page of a file.
 
-**Unregister** is there on the tables you may drop — the same rule the file's own panel applies: authority over the file, and having registered the table yourself or being an administrator. Dropping a table leaves the file itself untouched. Registering stays on the file's own page, because it needs the file: the platform reads the header row to learn the columns.
+## One table
 
-![A table behind its file](../images/screenshots/light/user-scratch-table-stale-light.webp#only-light)![A table behind its file](../images/screenshots/dark/user-scratch-table-stale-dark.webp#only-dark)
+![One scratch table](../images/screenshots/light/user-scratch-table-detail-light.webp#only-light)![One scratch table](../images/screenshots/dark/user-scratch-table-detail-dark.webp#only-dark)
 
-![A following table whose last follow failed](../images/screenshots/light/user-scratch-table-follow-failed-light.webp#only-light)![A following table whose last follow failed](../images/screenshots/dark/user-scratch-table-follow-failed-dark.webp#only-dark)
+The page of a table has its first rows, a query to start with, its columns with their types, what it was made from, and the automations and prompts that use it. Those that you cannot open are only counted. A table that reads a converted copy of its file says so and why. See [Unsigned integers](../server/registered-tables.md#unsigned-integers). **Change what happens when the file changes** chooses between always having the newest version and keeping this one, and whether a new version that cannot be read is corrected first. See [Correcting the file as it follows](../server/registered-tables.md#correcting-the-file-as-it-follows).
+
+![A table that is older than its file](../images/screenshots/light/user-scratch-table-stale-light.webp#only-light)![A table that is older than its file](../images/screenshots/dark/user-scratch-table-stale-dark.webp#only-dark)
+
+![A table that could not be updated](../images/screenshots/light/user-scratch-table-follow-failed-light.webp#only-light)![A table that could not be updated](../images/screenshots/dark/user-scratch-table-follow-failed-dark.webp#only-dark)
+
+**Remove the table…** is there for the person who made the table and for administrators. The file stays as it is. For anyone else, the menu says who can do it.
+
+## Leftover tables
+
+Administrators have a second tab, **Reconcile**, which compares the list of tables with the tables that exist on a connection. See [Reconciling the scratch schema](../server/registered-tables.md#reconciling-the-scratch-schema).
 
 See [Registered Tables](../server/registered-tables.md).
-

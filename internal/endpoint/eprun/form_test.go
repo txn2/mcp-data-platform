@@ -127,8 +127,8 @@ func TestForm_ASubmissionTheSpecRefusesNeverRunsTheScript(t *testing.T) {
 	resp, out := submitForm(t, f, "application/x-www-form-urlencoded", "email=not-an-email&plan=gold&customer=c-8&color=red&form_token="+token)
 	require.Equal(t, http.StatusUnprocessableEntity, resp.Status)
 	assert.Equal(t, map[string]any{
-		"email": "this is not an email address", "plan": "this is not one of the choices",
-		"customer": "this field was changed", "color": "this form has no such field",
+		"email": "This is not a whole address. It should look like name@example.com.", "plan": "This is not one of the choices.",
+		"customer": "This value may not be changed.", "color": "This form has no such field.",
 	}, out["errors"])
 
 	other, err := epform.Sign(formKey, "signup", epform.Spec{Fields: []epform.Field{{Name: "email", Type: "email", MaxLength: 10}}}, now.Add(-time.Minute))

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"testing"
+	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -41,7 +42,7 @@ func TestNew(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	endpoints := &epcmd.Handler{}
 	scripts := scriptstore.New(db)
-	s := New(db, endpoints, scripts, kitList{})
+	s := New(db, endpoints, scripts, func(name string) (string, bool) { return name, false })
 	assert.NotNil(t, s.CallNames, "a connection name is resolved against the toolkits given")
 	require.NotNil(t, s)
 	assert.Equal(t, View{DB: db}, s.View)
@@ -371,11 +372,13 @@ func TestScheduleHandlers_ADeploymentWithNoScheduleStore(t *testing.T) {
 
 // TestScheduleNote says plainly what a saved schedule will do.
 func TestScheduleNote(t *testing.T) {
+	svc := &Service{Now: time.Now}
 	runs := &script.Script{Enabled: true, Status: script.StatusActive}
 	stopped := &script.Script{Enabled: false, Status: script.StatusActive}
-	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), stopped, &script.Schedule{Enabled: true}), "nothing will execute this script: the script is disabled")
-	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), runs, &script.Schedule{Enabled: false}), "disabled; enable it with command=handler_enable")
-	assert.Contains(t, (&Service{}).scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true}), "as the script's own principal")
+	assert.Contains(t, svc.scheduleNote(context.Background(), stopped, &script.Schedule{Enabled: true}), "nothing will execute this script: the script is disabled")
+	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: false}), "disabled; enable it with command=handler_enable")
+	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true}), "as the script's own principal")
+	assert.Contains(t, svc.scheduleNote(context.Background(), runs, &script.Schedule{Enabled: true, CronSpec: "@daily", EndsOn: "2026-01-31", Timezone: "UTC"}), "its last day is over")
 }
 
 // TestMatchingSchedule is how an import matches a bundle's schedule to one the

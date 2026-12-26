@@ -14,9 +14,8 @@ import (
 // as controls. What is held here, through the surface an agent and a reader
 // actually meet: the presentations page an agent is pointed at names All slides
 // and Export PDF and no longer says the print mode is out of reach; and the
-// share page of a deck carries, in its header, the slot the viewer bundle
-// renders those controls into, before the info toggle, and no longer sizes the
-// frame to a fraction of the viewport.
+// share page of a deck carries the place and the data the viewer bundle draws the
+// page and those controls from (#3529).
 //
 // The controls' behavior in a browser (the row they share on the asset page,
 // the frame ending inside the viewport, the overview state, the print document
@@ -51,11 +50,10 @@ func TestIssue1769_ThePageNamesAllSlidesAndExportPDF(t *testing.T) {
 	}
 }
 
-// TestIssue1769_TheSharePageCarriesTheControlSlotInItsHeader: the page a
-// reader holding a public link is served has, in its header and before the
-// info toggle, the slot the viewer renders Present, All slides and Export PDF
-// into, and the frame is no longer floored at a fraction of the viewport.
-func TestIssue1769_TheSharePageCarriesTheControlSlotInItsHeader(t *testing.T) {
+// TestIssue1769_TheSharePageCarriesTheViewer: the page a reader holding a
+// public link is served has the place the viewer draws the asset and its
+// controls in, the data it draws from, and the viewer itself.
+func TestIssue1769_TheSharePageCarriesTheViewer(t *testing.T) {
 	c := connect(t)
 	saved := c.call("save_asset", map[string]any{
 		"name":         "Acceptance deck 1769 " + time.Now().Format("150405.000"),
@@ -89,17 +87,10 @@ func TestIssue1769_TheSharePageCarriesTheControlSlotInItsHeader(t *testing.T) {
 		t.Fatalf("GET %s answered %d", viewPath, resp.StatusCode)
 	}
 	page := string(body)
-	header := strings.Index(page, `class="header"`)
-	slot := strings.Index(page, `id="content-actions"`)
-	info := strings.Index(page, `id="info-toggle"`)
-	if header < 0 || slot < 0 || info < 0 {
-		t.Fatalf("the share page lacks the header (%d), the controls slot (%d) or the info toggle (%d)", header, slot, info)
-	}
-	if !(header < slot && slot < info) {
-		t.Errorf("the controls slot is not in the header before the info toggle: header %d, slot %d, info %d", header, slot, info)
-	}
-	if strings.Contains(page, "min-height: 60vh") {
-		t.Errorf("the share page still floors the frame at 60vh; the frame fills the page now")
+	for _, want := range []string{`id="shared-bar"`, `id="shared-page"`, `id="shared-data"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the share page lacks %s", want)
+		}
 	}
 	if !strings.Contains(page, "/portal/view/_assets/") {
 		t.Fatalf("the share page carries no viewer bundle; nothing would render the controls")

@@ -5,12 +5,15 @@ package storageapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/storagecap"
 )
@@ -18,6 +21,7 @@ import (
 // The routes.
 const (
 	reportPath  = "/api/v1/admin/storage"
+	filesPath   = "/api/v1/admin/storage/files/list"
 	historyPath = "/api/v1/admin/storage/history"
 )
 
@@ -35,6 +39,8 @@ var storeKey = regexp.MustCompile(`^(database|seaweedfs|(bucket|spool):\S{1,256}
 type Service interface {
 	Report(ctx context.Context) (storagecap.Report, error)
 	History(ctx context.Context, store string, days int) ([]storagecap.Point, error)
+	HistoryByDay(ctx context.Context, store string, days int, zone *time.Location) ([]storagecap.Point, error)
+	Files(ctx context.Context, of, bucket, purpose string, req listquery.Request) (storagecap.Files, error)
 }
 
 // HistoryView is a store's samples.
@@ -54,7 +60,47 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, svc Serv
 	}
 	h := &handler{svc: svc}
 	mux.Handle("GET "+reportPath, wrap(http.HandlerFunc(h.report)))
+	mux.Handle("GET "+filesPath, wrap(http.HandlerFunc(h.files)))
 	mux.Handle("GET "+historyPath, wrap(http.HandlerFunc(h.history)))
+}
+
+// files handles GET /api/v1/admin/storage/files/list.
+//
+// @Summary      List files that nothing uses, or entries without their file
+// @Description  The files of one bucket and purpose that no entry names, or the entries whose file is gone, as the last listing of the buckets found them. The first 1,000 of each are kept; counted is how many there were.
+// @Tags         Storage
+// @Produce      json
+// @Param        of        query  string  true   "unused or missing"
+// @Param        bucket    query  string  true   "The bucket"
+// @Param        purpose   query  string  true   "The purpose, as in the report's buckets"
+// @Param        q         query  string  false  "Words of the file's address, or of the entry's name"
+// @Param        sort      query  string  false  "name, size or at, with - for the other direction"
+// @Param        page      query  int     false  "Page, from 1"
+// @Param        per_page  query  int     false  "At most 200, default 50"
+// @Success      200  {object}  storagecap.Files
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      500  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/storage/files/list [get]
+func (h *handler) files(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	of, bucket, purpose := q.Get("of"), q.Get("bucket"), q.Get("purpose")
+	if of != storagecap.Unused && of != storagecap.Missing || bucket == "" || purpose == "" {
+		httpjson.WriteError(w, http.StatusBadRequest, "of must be unused or missing, with a bucket and a purpose")
+		return
+	}
+	req, err := listquery.Read(r, storagecap.FileFields())
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	out, err := h.svc.Files(r.Context(), of, bucket, purpose, req)
+	if err != nil {
+		fail(r.Context(), w, err)
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // report handles GET /api/v1/admin/storage.
@@ -85,6 +131,8 @@ func (h *handler) report(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        store  query  string  true   "Store key, e.g. database or bucket:portal"
 // @Param        days   query  int     false  "Days of history (default 30)"
+// @Param        step   query  string  false  "day for the last sample of each day only"
+// @Param        tz     query  string  false  "The zone the days are in, default UTC"
 // @Success      200  {object}  HistoryView
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      500  {object}  httpjson.ProblemDetail
@@ -106,12 +154,34 @@ func (h *handler) history(w http.ResponseWriter, r *http.Request) {
 		}
 		days = n
 	}
-	points, err := h.svc.History(r.Context(), store, days)
+	points, err := h.points(r, store, days)
+	if errors.Is(err, errStep) {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err != nil {
 		fail(r.Context(), w, err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, HistoryView{Store: store, Days: days, Points: points})
+}
+
+// errStep refuses a step or a zone there is none of.
+var errStep = errors.New("step must be day, and tz a time zone such as Europe/Berlin")
+
+// points is a store's history, all of it or one sample a day.
+func (h *handler) points(r *http.Request, store string, days int) ([]storagecap.Point, error) {
+	switch r.URL.Query().Get("step") {
+	case "":
+		return h.svc.History(r.Context(), store, days)
+	case "day":
+		zone, err := time.LoadLocation(r.URL.Query().Get("tz"))
+		if err != nil {
+			return nil, errStep
+		}
+		return h.svc.HistoryByDay(r.Context(), store, days, zone)
+	}
+	return nil, errStep
 }
 
 // fail logs a read that failed and answers 500 without its detail.

@@ -18,6 +18,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/opsobs"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
+	"github.com/txn2/mcp-data-platform/internal/platform/platformstate"
+	"github.com/txn2/mcp-data-platform/internal/procload"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
 
@@ -26,6 +28,7 @@ type Layer struct {
 	metrics  *observability.Metrics
 	listener *observability.Listener
 	tracer   *observability.Tracer
+	state    *platformstate.Sampler
 }
 
 // Assemble reads metrics and tracing config from the environment and builds the
@@ -103,6 +106,23 @@ func (l *Layer) Tracer() *observability.Tracer {
 		return nil
 	}
 	return l.tracer
+}
+
+// Watch starts asking what the platform depends on whether it answers, and
+// returns how to stop.
+func (l *Layer) Watch(of platformstate.Sources) (stop func(context.Context) error) {
+	of.Tracer = l.Tracer()
+	of.MemoryLimit, of.CPUs = procload.ContainerLimit(), procload.CPUs()
+	l.state = platformstate.Wire(l.Metrics(), of)
+	return l.state.Close
+}
+
+// State answers whether what the platform depends on answers. Nil before Watch.
+func (l *Layer) State() *platformstate.Sampler {
+	if l == nil {
+		return nil
+	}
+	return l.state
 }
 
 // Enabled reports whether either metrics or tracing is active. It gates

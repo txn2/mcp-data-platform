@@ -1,6 +1,9 @@
 package tablereconcile
 
-import "github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+import (
+	"github.com/txn2/mcp-data-platform/internal/platform/tablelist"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+)
 
 // What a reconcile reports.
 
@@ -8,6 +11,8 @@ import "github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 type SourceRef struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
+	// Name is what the file is or was called, empty when nothing is left of it.
+	Name string `json:"name,omitempty" example:"Price list.csv"`
 	// Exists is whether the platform still holds the file.
 	Exists bool `json:"exists"`
 }
@@ -26,6 +31,9 @@ type Orphan struct {
 // Missing is a registration whose table is gone.
 type Missing struct {
 	Registration tableregister.Registration `json:"registration"`
+	// Table is the entry as the list of tables shows it: its file by name,
+	// its version and who made it.
+	Table *tablelist.Row `json:"table,omitempty"`
 	// Provable is false for a webhook source's table, which is removed with
 	// the source and never by a repair.
 	Provable bool `json:"provable"`
@@ -34,7 +42,10 @@ type Missing struct {
 // Drifted is a registration whose table reads somewhere else.
 type Drifted struct {
 	Registration tableregister.Registration `json:"registration"`
-	Location     string                     `json:"location"`
+	// Table is the entry as the list of tables shows it: its file by name,
+	// its version and who made it.
+	Table    *tablelist.Row `json:"table,omitempty"`
+	Location string         `json:"location"`
 }
 
 // Reconciliation is a connection's scratch schema against its registrations.

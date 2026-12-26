@@ -17,6 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
+	"github.com/txn2/mcp-data-platform/internal/imapmail"
 	"github.com/txn2/mcp-data-platform/internal/secretset"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
@@ -31,6 +33,8 @@ type fakeService struct {
 	sources map[string]whsource.Source
 	listErr error
 	setErr  error
+	tryErr  error
+	last    whadmin.Entered
 }
 
 func (f *fakeService) PasswordsFor(_ context.Context, email string) ([]whsource.Source, error) {
@@ -46,7 +50,8 @@ func (f *fakeService) PasswordsFor(_ context.Context, email string) ([]whsource.
 	return out, nil
 }
 
-func (f *fakeService) SetPassword(_ context.Context, name, value, actor string, when time.Time) (whsource.Source, error) {
+func (f *fakeService) SetPassword(_ context.Context, name string, in whadmin.Entered) (whsource.Source, error) {
+	f.last = in
 	if f.setErr != nil {
 		return whsource.Source{}, f.setErr
 	}
@@ -54,12 +59,19 @@ func (f *fakeService) SetPassword(_ context.Context, name, value, actor string, 
 	if !ok {
 		return whsource.Source{}, whadmin.ErrNotFound
 	}
-	if !whadmin.Setter(s, actor) {
+	if !whadmin.Setter(s, in.By) {
 		return whsource.Source{}, whadmin.ErrNotSetter
 	}
-	s.Auth.Secret, s.Auth.SecretSetBy, s.Auth.SecretSetAt = value, actor, when
+	s.Auth.Secret, s.Auth.SecretSetBy, s.Auth.SecretSetAt = in.Value, in.By, in.At
 	f.sources[name] = s
 	return s, nil
+}
+
+func (f *fakeService) TryPassword(_ context.Context, name, actor string) error {
+	if !whadmin.Setter(f.sources[name], actor) {
+		return whadmin.ErrNotSetter
+	}
+	return f.tryErr
 }
 
 type memAudit struct{ events []middleware.AuditEvent }
@@ -159,7 +171,7 @@ func TestSetPasswordRefusals(t *testing.T) {
 
 	rec := do(mux, http.MethodPut, Prefix+"/team-inbox", "pat@example.com", body(password))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Contains(t, rec.Body.String(), "You are no longer the person who sets the password for team-inbox. Ask an administrator.")
+	assert.Contains(t, rec.Body.String(), notYours)
 	assertNoPassword(t, rec.Body.String())
 	assertNoPassword(t, fmt.Sprintf("%+v", audit.events))
 	assert.Equal(t, http.StatusForbidden, do(mux, http.MethodPut, Prefix+"/none", "lee@example.com", body(password)).Code)
@@ -183,4 +195,46 @@ func TestRegisterNeedsItsParts(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, Prefix, http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+// TestTry says if the password works, to the person it is asked of only, and
+// not without end (#3434).
+func TestTry(t *testing.T) {
+	svc := &fakeService{sources: map[string]whsource.Source{"team-inbox": source()}}
+	mux := serve(svc, &memAudit{})
+	path := Prefix + "/team-inbox/try"
+	assert.Equal(t, http.StatusUnauthorized, do(mux, http.MethodPost, path, "", "").Code)
+	other := do(mux, http.MethodPost, path, "kim@example.com", "")
+	assert.Equal(t, http.StatusForbidden, other.Code)
+	assert.Equal(t, other.Body.String(), do(mux, http.MethodPost, Prefix+"/nothing/try", "kim@example.com", "").Body.String(), "a mailbox that is not there reads the same")
+	for outcome, err := range map[string]error{
+		"works": nil, "refused": fmt.Errorf("x: %w", imapmail.ErrLogin), "unreachable": errors.New("dial tcp 10.0.0.4"),
+	} {
+		svc.tryErr = err
+		w := do(mux, http.MethodPost, path, "lee@example.com", "")
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), `"outcome":"`+outcome+`"`)
+		assert.NotContains(t, w.Body.String(), "10.0.0.4")
+	}
+	svc.tryErr = whadmin.ErrNoPassword
+	assert.Equal(t, http.StatusConflict, do(mux, http.MethodPost, path, "lee@example.com", "").Code)
+	do(mux, http.MethodPost, path, "lee@example.com", "")
+	assert.Equal(t, http.StatusTooManyRequests, do(mux, http.MethodPost, path, "lee@example.com", "").Code)
+}
+
+// TestAPasswordIsForTheMailboxThatWasShown: what the person was shown goes
+// with the password, and a mailbox that changed meanwhile is said as such.
+func TestAPasswordIsForTheMailboxThatWasShown(t *testing.T) {
+	svc := &fakeService{sources: map[string]whsource.Source{"team-inbox": source()}}
+	mux := serve(svc, &memAudit{})
+	sent := `{"password":"p-1","host":"imap.example.com","username":"lee@example.com"}`
+	require.Equal(t, http.StatusOK, do(mux, http.MethodPut, Prefix+"/team-inbox", "lee@example.com", sent).Code)
+	assert.Equal(t, []string{"imap.example.com", "lee@example.com"}, []string{svc.last.Host, svc.last.Username})
+
+	for _, err := range []error{whadmin.ErrMovedMailbox, &basedon.StaleError{}} {
+		svc.setErr = err
+		rec := do(mux, http.MethodPut, Prefix+"/team-inbox", "lee@example.com", sent)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.Contains(t, rec.Body.String(), "so the password was not saved")
+	}
 }

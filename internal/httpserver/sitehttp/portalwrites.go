@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
@@ -17,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
+	"github.com/txn2/mcp-data-platform/internal/site/siteundo"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -162,7 +164,7 @@ func (a *portalAPI) copySite(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return nil, err
 			}
-			return &siteenv.CopyResult{Files: got.Files, Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped}, nil
+			return &siteenv.CopyResult{Files: got.Files, Pages: got.Pages, Redirects: got.Redirects, Skipped: got.Skipped, Forms: got.Forms, LeftOver: got.LeftOver}, nil
 		},
 	})
 	a.record(r.Context(), c, sitetool.CmdCrawl, map[string]any{paramSite: r.PathValue(paramSite), paramEnv: in.Environment, "source": sitecrawl.SourceOf(in.URL)}, err)
@@ -267,7 +269,7 @@ func (a *portalAPI) job(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j, err := a.ops().JobOf(r.Context(), r.PathValue(paramSite), r.PathValue("id"))
-	if err == nil && !ss.scope.sees(j.Environment) {
+	if err == nil && (!ss.scope.sees(j.Environment) || !j.For(ss.email)) {
 		err = site.ErrNoJob
 	}
 	if err != nil {
@@ -314,16 +316,16 @@ func (a *portalAPI) stopJob(w http.ResponseWriter, r *http.Request) {
 // promote handles POST /api/v1/portal/sites/{site}/promote.
 //
 // @Summary      Promote a release
-// @Description  Points an environment at another environment's release, or a numbered one. Where the environment requires approval, a non-administrator's promote files a request and is finished by promoting again once it is approved.
+// @Description  Points an environment at the release the one before it serves. With release, the one that was looked at, nothing is promoted when that environment serves another one now: 409 with both. Without it, what it serves now is promoted. Where the environment requires approval, a non-administrator's promote files a request and is finished by promoting again once it is approved.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
 // @Param        site  path      string       true  "Site name or id"
 // @Param        body  body      PromoteBody  true  "The move"
-// @Success      200   {object}  sitesvc.Promoted
+// @Success      200   {object}  MovedRelease
 // @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
-// @Failure      409   {object}  httpjson.ProblemDetail
+// @Failure      409   {object}  basedon.Newer
 // @Failure      422   {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -337,6 +339,7 @@ func (a *portalAPI) promote(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	before := a.before(r)
 	out, err := a.ops().Promote(r.Context(), c.actor, sitesvc.PromoteRequest{
 		Site: r.PathValue(paramSite), From: in.From, To: in.To, Release: in.Release, Reason: in.Reason,
 	})
@@ -345,7 +348,7 @@ func (a *portalAPI) promote(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, MovedRelease{Promoted: out, Undo: a.wayBack(r.Context(), c, before, siteundo.Touched{Releases: []string{out.Environment}})})
 }
 
 // rollback handles POST /api/v1/portal/sites/{site}/rollback.
@@ -357,7 +360,7 @@ func (a *portalAPI) promote(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        site  path      string        true  "Site name or id"
 // @Param        body  body      RollbackBody  true  "The move"
-// @Success      200   {object}  sitesvc.Promoted
+// @Success      200   {object}  MovedRelease
 // @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Failure      409   {object}  httpjson.ProblemDetail
@@ -374,13 +377,14 @@ func (a *portalAPI) rollback(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	before := a.before(r)
 	out, err := a.ops().Rollback(r.Context(), c.actor, r.PathValue(paramSite), in.Environment, in.Release)
 	a.record(r.Context(), c, sitetool.CmdRollback, map[string]any{paramSite: r.PathValue(paramSite), paramEnv: in.Environment}, err)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, MovedRelease{Promoted: out, Undo: a.wayBack(r.Context(), c, before, siteundo.Touched{Releases: []string{out.Environment}})})
 }
 
 // setEnvironment handles PUT /api/v1/portal/sites/{site}/environments/{name}.
@@ -414,6 +418,7 @@ func (a *portalAPI) setEnvironment(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	before := a.before(r)
 	out, err := a.changeEnvironment(r, c, in, keep)
 	args := map[string]any{paramSite: r.PathValue(paramSite), paramEnv: r.PathValue("name")}
 	for k, v := range map[string]string{"status": in.Status, "rename_to": in.RenameTo, "redirect_to": in.RedirectTo, releasepolicy.Key: in.WhoMayRelease} {
@@ -432,7 +437,13 @@ func (a *portalAPI) setEnvironment(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out.response(view))
+	answer := out.response(view)
+	name, _ := site.CanonicalEnvironment(cmp.Or(in.RenameTo, r.PathValue("name")))
+	answer.Undo, answer.SiteVersion = a.wayBack(r.Context(), c, before, siteundo.Touched{Environments: []string{name}}), out.Site.Version()
+	if e := out.Site.Environment(name); e != nil {
+		answer.Version = e.Version()
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 // environmentOutcome is what a change to an environment did.
@@ -443,6 +454,18 @@ type environmentOutcome struct {
 	Approval *sitesvc.ApprovalRequest
 }
 
+// withStatus adds what the change of the status did. Settings that wait for an
+// approval still do when the status was changed at once.
+func (o *environmentOutcome) withStatus(res *siteenv.StatusResult) {
+	o.Site = res.Site
+	switch {
+	case o.Approval == nil:
+		o.Status, o.Approval = res.Status, res.Approval
+	case res.Approval != nil:
+		o.Note, o.Approval = "Two changes wait for an approval: the settings, and the redirect.", res.Approval
+	}
+}
+
 func (o *environmentOutcome) response(view SiteView) EnvironmentResponse {
 	return EnvironmentResponse{Site: view, Status: o.Status, Note: o.Note, Approval: o.Approval}
 }
@@ -451,16 +474,13 @@ func (o *environmentOutcome) response(view SiteView) EnvironmentResponse {
 // then the status.
 func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in EnvironmentBody, keep site.KeepSetting) (*environmentOutcome, error) {
 	ctx, ref, name := r.Context(), r.PathValue(paramSite), r.PathValue("name")
-	if in.RenameTo != "" {
-		if in.settings() || in.Status != "" {
-			return nil, &sitesvc.RefusedError{Msg: "rename_to renames the environment and nothing else: change its settings or status in another request"}
-		}
-		st, err := a.ops().RenameEnvironment(ctx, c.actor, ref, name, in.RenameTo)
-		if err != nil {
-			return nil, err
-		}
-		return &environmentOutcome{Site: st, Status: sitesvc.StatusDone}, nil
+	if err := a.unchangedEnvironment(ctx, c, ref, name); err != nil {
+		return nil, err
 	}
+	if in.RenameTo != "" {
+		return a.renameEnvironment(ctx, c, ref, name, in)
+	}
+	ctx = site.Comparing(ctx, site.OfEnvironment)
 	out := &environmentOutcome{Status: sitesvc.StatusDone}
 	if in.settings() || in.Status == "" {
 		res, err := a.ops().SetEnvironment(ctx, c.actor, ref, name, sitesvc.EnvironmentChange{
@@ -475,14 +495,28 @@ func (a *portalAPI) changeEnvironment(r *http.Request, c *caller, in Environment
 	if in.Status == "" {
 		return out, nil
 	}
+	if out.Site != nil && out.Status == sitesvc.StatusDone {
+		ctx = basedon.Without(ctx) // the settings are a newer version
+	}
 	res, err := a.ops().SetStatus(ctx, c.actor, ref, name, siteenv.StatusChange{
 		Status: in.Status, Message: in.Message, BackAt: in.BackAt, RedirectTo: in.RedirectTo, KeepPath: in.KeepPath, Reason: in.Reason,
 	})
 	if err != nil {
 		return nil, err
 	}
-	out.Site, out.Status, out.Approval = res.Site, res.Status, res.Approval
+	out.withStatus(res)
 	return out, nil
+}
+
+func (a *portalAPI) renameEnvironment(ctx context.Context, c *caller, ref, name string, in EnvironmentBody) (*environmentOutcome, error) {
+	if in.settings() || in.Status != "" {
+		return nil, &sitesvc.RefusedError{Msg: "rename_to renames the environment and nothing else: change its settings or status in another request"}
+	}
+	st, err := a.ops().RenameEnvironment(ctx, c.actor, ref, name, in.RenameTo)
+	if err != nil {
+		return nil, err
+	}
+	return &environmentOutcome{Site: st, Status: sitesvc.StatusDone}, nil
 }
 
 // removeEnvironment handles DELETE /api/v1/portal/sites/{site}/environments/{name}.
@@ -557,17 +591,21 @@ func (a *portalAPI) setMainEnvironment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// fullView is a site as the portal shows it, with its domains read.
+// fullView is a site as the portal shows it, with its domains read: its name
+// and owner alone to someone who can open nothing of it.
 func (a *portalAPI) fullView(ctx context.Context, c *caller, st *site.Site) (SiteView, error) {
+	seen, err := a.svc().See(ctx, c.actor, st)
+	if errors.Is(err, site.ErrNotFound) {
+		return named(st), nil
+	}
+	if err != nil {
+		return SiteView{}, err
+	}
 	domains, err := a.svc().Store.SiteDomains(ctx, st.ID)
 	if err != nil {
 		return SiteView{}, err
 	}
-	v, err := a.view(ctx, c, st, domains)
-	if err != nil {
-		return v, err
-	}
-	return a.withRouting(ctx, c, v), nil
+	return a.withRouting(ctx, c, a.view(ctx, seen, domains)), nil
 }
 
 // addDomain handles POST /api/v1/portal/sites/{site}/domains.
@@ -635,7 +673,7 @@ func (a *portalAPI) setDomainAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host := r.PathValue("hostname")
-	err := a.belongs(r.Context(), r.PathValue(paramSite), host)
+	err := a.belongs(r.Context(), c.actor, r.PathValue(paramSite), host)
 	var out *siteenv.DomainResult
 	if err == nil {
 		out, err = a.ops().SetDomain(r.Context(), c.actor, host, siteenv.DomainChange{
@@ -661,7 +699,7 @@ func placeOf(after string) *site.Place {
 // removeDomain handles DELETE /api/v1/portal/sites/{site}/domains/{hostname}.
 //
 // @Summary      Remove a domain
-// @Description  Stops routing a hostname. The environment and its release do not change. A primary that other domains redirect to is refused (#2687).
+// @Description  Stops routing a hostname. The environment and its release do not change. The domains that redirect to a removed primary serve the site themselves (#3453).
 // @Tags         Sites
 // @Param        site      path  string  true  "Site name or id"
 // @Param        hostname  path  string  true  "Hostname"
@@ -677,7 +715,7 @@ func (a *portalAPI) removeDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host := r.PathValue("hostname")
-	err := a.belongs(r.Context(), r.PathValue(paramSite), host)
+	err := a.belongs(r.Context(), c.actor, r.PathValue(paramSite), host)
 	if err == nil {
 		err = a.ops().RemoveDomain(r.Context(), c.actor, host)
 	}
@@ -690,10 +728,14 @@ func (a *portalAPI) removeDomain(w http.ResponseWriter, r *http.Request) {
 }
 
 // belongs refuses a hostname that is not this site's, so a route naming one
-// site cannot act on another's domain.
-func (a *portalAPI) belongs(ctx context.Context, ref, hostname string) error {
+// site cannot act on another's domain, and a site of which the caller can open
+// nothing.
+func (a *portalAPI) belongs(ctx context.Context, actor sitesvc.Actor, ref, hostname string) error {
 	st, err := a.svc().Find(ctx, ref)
 	if err != nil {
+		return err
+	}
+	if _, err := a.svc().See(ctx, actor, st); err != nil {
 		return err
 	}
 	d, err := a.svc().Store.Domain(ctx, site.NormalizeHost(hostname))
@@ -751,7 +793,7 @@ func (a *portalAPI) access(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        site  path      string     true  "Site name or id"
 // @Param        body  body      GrantBody  true  "Who, and at what level"
-// @Success      200   {object}  siteaccount.Result
+// @Success      200   {object}  GrantAnswer
 // @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Failure      422   {object}  httpjson.ProblemDetail
@@ -767,6 +809,7 @@ func (a *portalAPI) grant(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	before := a.before(r)
 	g, err := a.svc().Grant(r.Context(), c.actor, r.PathValue(paramSite), sitesvc.GrantRequest{
 		Email: in.Email, Persona: in.Persona, Level: in.Level, Environments: in.Environments,
 	})
@@ -780,7 +823,7 @@ func (a *portalAPI) grant(w http.ResponseWriter, r *http.Request) {
 	if in.Notify && g.Email != "" {
 		a.share(r.Context(), c, r.PathValue(paramSite), g)
 	}
-	writeJSON(w, http.StatusOK, siteaccount.Answer(r.Context(), a.svc().SignedIn, g))
+	writeJSON(w, http.StatusOK, GrantAnswer{Result: siteaccount.Answer(r.Context(), a.svc().SignedIn, g), Undo: a.wayBack(r.Context(), c, before, siteundo.Touched{People: []string{g.Email}, Personas: []string{g.Persona}})})
 }
 
 // share emails someone the site's address. It is a courtesy on top of the
@@ -793,14 +836,43 @@ func (a *portalAPI) share(ctx context.Context, c *caller, ref string, g *site.Gr
 	if err != nil {
 		return
 	}
-	_, err = a.d.Sharer.Notify(ctx, g.Email, notification.CategoryShare, notification.Payload{
-		Kind: notification.KindSite, ItemID: st.ID, ItemTitle: st.Name, Actor: c.user.Email,
-		Link: shareLink(ctx, a.svc(), st, g),
-	})
+	err = a.tell(ctx, c.actor, st, g, "")
 	if err != nil && !errors.Is(err, context.Canceled) {
 		slog.WarnContext(ctx, "sites: emailing a shared site failed", "error", logsan.SanitizeForLog(err.Error()))
 	}
 }
+
+// tell emails a person the address of a site they were given access to, with
+// what the person who shared it wrote.
+func (a *portalAPI) tell(ctx context.Context, actor sitesvc.Actor, st *site.Site, g *site.Grant, message string) error {
+	if a.d.Sharer == nil {
+		return errNoEmail
+	}
+	queued, err := a.d.Sharer.Notify(ctx, g.Email, notification.CategoryShare, notification.Payload{
+		Kind: notification.KindSite, ItemID: st.ID, ItemTitle: st.Name, Actor: actor.Email, Message: message,
+		Link:  shareLink(ctx, a.svc(), st, g),
+		About: &notification.About{Kind: notification.KindSite, ID: st.ID}, Access: siteAccess(g.Level),
+	})
+	if err == nil && !queued {
+		return errNotTold
+	}
+	return err
+}
+
+// siteAccess is what an access level is called in an email.
+func siteAccess(level string) string {
+	if level == site.LevelManage {
+		return "editor"
+	}
+	return "viewer"
+}
+
+// errNoEmail is a deployment that sends no notifications, errNotTold a person
+// who is not told, as by somebody who told too many people just now.
+var (
+	errNoEmail = errors.New("this deployment sends no email")
+	errNotTold = errors.New("the person was not told")
+)
 
 // revoke handles DELETE /api/v1/portal/sites/{site}/access?email=. The email is
 // in the query, not the path: the API gateway refuses a path holding "@" (#2578).

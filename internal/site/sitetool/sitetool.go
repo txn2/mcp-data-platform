@@ -303,7 +303,7 @@ const description = "Static sites served by the platform. AGENTS WORK IN dev, PE
 	"Approvals where the environment requires approval); a domain is added private otherwise, and set_domain public false makes " +
 	"it private again. ONE HOSTNAME WINS: set_domain primary true marks an environment's canonical domain, and set_domain mode redirect on another " +
 	"(www.example.com, or the bare example.com: either direction) answers it with a permanent redirect to the primary, path and query kept. It " +
-	"takes effect at once, and promote and rollback leave it alone; remove_domain refuses a primary others redirect to. " +
+	"takes effect at once, and promote and rollback leave it alone; removing a primary has its redirects serve the site. " +
 	"grant shares: level view with email (a person) or persona (everyone holding it, read on every " +
 	"request) and environments (the environments it opens; none is every one); level manage (internal people only, " +
 	"site-wide) publishes, promotes, rolls back, adds domains and shares. grant with project (a project linked to the site, " +
@@ -399,13 +399,13 @@ func schema() map[string]any {
 		keyType: typObject, keyReq: []string{"command"},
 		keyProps: map[string]any{
 			"command":     map[string]any{keyType: typString, keyEnum: Commands, keyDesc: "The operation."},
-			keySite:       str("The site, by name or id (every command but create, list and domains)."),
+			keySite:       str("The site, by name or id (every command but create, list and domains). You read the sites and environments you can open; of any other site, get names its owner, to ask."),
 			"name":        str("create: the site's name, a lowercase slug."),
 			"branch_of":   str("create: start the new site as a branch of this site, by name or id. You must manage it."),
 			"copy_of":     str("create: start the new site as a separate copy of this site, by name or id. You must manage it and be able to read every folder it serves."),
 			keyDesc:       str("create, update: what the site is."),
 			"owner_email": str("update: move the site to another owner."),
-			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; every site without it."),
+			"query":       str("list: the sites a part of whose name, description, owner or domain hostname this is, any case; without it, every one you can open."),
 			"limit":       num("list: how many sites to return, at most 200; every match without it. releases: how many releases, 0 to 200, 20 without it. compare: how many paths, 1 to 200, 25 without it."),
 			"offset":      num("list, releases: how many to skip, newest release first. compare: the next_offset of the answer before."),
 			"paths": map[string]any{
@@ -470,7 +470,7 @@ func schema() map[string]any {
 				"and the files only those releases held: a removed release cannot be rolled back to. Only the owner or an administrator changes it."},
 			"from":       str("create with branch_of or copy_of: whose files the new site starts with, prod (the default) or dev, and for a branch empty. promote: the environment whose release moves; it must be the one immediately before to, which is used when from is left out. compare: the earlier side, a release number (\"12\") or an environment (\"prod\"), of a branch \"<branch>/dev\"; the release to was made from when left out."),
 			"to":         str("promote: the environment that moves. compare: the later side, named as from is; dev when left out."),
-			fieldRelease: num("promote: the release, which must be the one the environment before to serves. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
+			fieldRelease: num("promote: the release you looked at, which must be the one the environment before to serves; when that one serves another by now, nothing is promoted and the answer names both. Without it, what is served now is promoted. rollback: the release to return to (default the one before). release_branch: the branch's release to release (default the one its dev serves). imports, build_report, symbolicate, typecheck: the release to read or check (default the one environment serves, dev unless named). export: the release, in place of environment."),
 			"dry_run":    map[string]any{keyType: typBool, keyDesc: "publish: render and compile, report the output paths it would add, change or remove and each compiled entry's sizes (builds), and store nothing."},
 			"verbose": map[string]any{keyType: typBool, keyDesc: "publish: list every redirect and header rule of the release. Without it the answer has how many there are " +
 				"(redirects, headers) and the ones added and removed since the release before."},
@@ -677,10 +677,8 @@ func (t *Tool) handlers() map[string]handler {
 			}
 			return created{Site: made, Next: nextGuide}, nil
 		},
-		CmdGet: t.get,
-		CmdList: func(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
-			return listSites(ctx, s, in)
-		},
+		CmdGet:    t.get,
+		CmdList:   t.list,
 		CmdUpdate: t.update,
 		CmdDelete: func(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 			return map[string]any{"deleted": in.Site}, s.Delete(ctx, a, in.Site)
@@ -915,19 +913,50 @@ func placeOf(in Input) *site.Place {
 	return &site.Place{After: in.After}
 }
 
-// get is a site with where each environment answers, its domains with each
-// one's access, and, for someone who manages it, who has access and its
-// branches.
-func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
-	st, err := t.Service.Find(ctx, in.Site)
+// askTheOwner goes with the name and the owner of a site to someone who can
+// open nothing of it.
+const askTheOwner = "You can open none of this site's environments. Ask its owner to share the site with you."
+
+// seen is a site as the caller may know it.
+func (t *Tool) seen(ctx context.Context, actor sitesvc.Actor, ref string) (*sitesvc.Seen, error) {
+	st, err := t.Service.Find(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	return t.Service.See(ctx, actor, st)
+}
+
+// get is a site with where each environment answers, its domains with each
+// one's access, and, for someone who manages it, who has access and its
+// branches. Someone who does not manage it reads of the environments they can
+// open, and of a site they can open nothing of its name and its owner.
+func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
+	st, err := t.Service.Find(ctx, in.Site)
+	if errors.Is(err, site.ErrNotFound) {
+		return nil, &sitesvc.RefusedError{Err: err, Msg: fmt.Sprintf("no such site: %q", in.Site)}
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen, err := t.Service.See(ctx, actor, st)
+	if errors.Is(err, site.ErrNotFound) {
+		return map[string]any{keySite: map[string]string{"name": st.Name, "owner_email": st.OwnerEmail}, fieldMessage: askTheOwner}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return t.describe(ctx, actor, seen)
+}
+
+// describe is what get answers of a site the caller knows of.
+func (t *Tool) describe(ctx context.Context, actor sitesvc.Actor, seen *sitesvc.Seen) (any, error) {
+	st := &seen.Site
 	t.ops().MarkUnmatched(ctx, st)
 	domains, err := t.Service.Store.SiteDomains(ctx, st.ID)
 	if err != nil {
 		return nil, fmt.Errorf("listing domains: %w", err)
 	}
+	domains = siteenv.DomainsOf(st, domains)
 	at := t.Service.Addressing()
 	routed, pagesRouting := t.Routing.Site(ctx, actor.Admin, st, domains)
 	out := map[string]any{
@@ -942,35 +971,38 @@ func (t *Tool) get(ctx context.Context, actor sitesvc.Actor, in Input) (any, err
 	if note := at.AddressNote(st); note != "" {
 		out["address_note"] = note
 	}
-	if traffic := t.traffic(ctx, st); traffic != nil {
+	if traffic := t.traffic(ctx, seen); traffic != nil {
 		out["traffic"] = traffic
-	}
-	perms, err := t.Service.PermissionsOf(ctx, actor, st)
-	if err != nil {
-		return nil, err
 	}
 	if guide := readGuide(ctx, t.Service, actor, st.Name); guide != nil {
 		out[fieldGuide] = guide
 	}
-	if perms.Manage {
-		if dns := sitedns.ForManagers(t.Service.DNSFor, nil, t.Certificates.Decorate(ctx, domains)); dns.DNSInstructions != "" {
-			out["dns_instructions"], out["domain_dns"] = dns.DNSInstructions, dns.DomainDNS
-		}
-		if out["grants"], err = t.Service.Store.Grants(ctx, st.ID); err != nil {
-			return nil, fmt.Errorf("listing grants: %w", err)
-		}
-		if t.Teams != nil {
-			if out["team_grants"], err = t.Teams.List(ctx, actor, st.Name); err != nil {
-				return nil, fmt.Errorf("listing team grants: %w", err)
-			}
-		}
-		if t.Branches != nil && st.Branch == nil {
-			if out["branches"], err = t.Branches.List(ctx, actor, st.Name); err != nil {
-				return nil, fmt.Errorf("listing branches: %w", err)
-			}
+	if !seen.Perms.Manage {
+		return out, nil
+	}
+	if dns := sitedns.ForManagers(t.Service.DNSFor, nil, t.Certificates.Decorate(ctx, domains)); dns.DNSInstructions != "" {
+		out["dns_instructions"], out["domain_dns"] = dns.DNSInstructions, dns.DomainDNS
+	}
+	return out, t.addSharing(ctx, actor, st, out)
+}
+
+// addSharing puts in out who has access to a site and its branches, which the
+// people who manage it read.
+func (t *Tool) addSharing(ctx context.Context, actor sitesvc.Actor, st *site.Site, out map[string]any) (err error) {
+	if out["grants"], err = t.Service.Store.Grants(ctx, st.ID); err != nil {
+		return fmt.Errorf("listing grants: %w", err)
+	}
+	if t.Teams != nil {
+		if out["team_grants"], err = t.Teams.List(ctx, actor, st.Name); err != nil {
+			return fmt.Errorf("listing team grants: %w", err)
 		}
 	}
-	return out, nil
+	if t.Branches != nil && st.Branch == nil {
+		if out["branches"], err = t.Branches.List(ctx, actor, st.Name); err != nil {
+			return fmt.Errorf("listing branches: %w", err)
+		}
+	}
+	return nil
 }
 
 // TrafficSummary is what get reports of a site's last 24 hours (#2647):
@@ -983,14 +1015,15 @@ type TrafficSummary struct {
 	Environments map[string]sitetraffic.Totals `json:"environments"`
 }
 
-// traffic is the site's summary, nil where there is no reader; a failed read
-// is logged and left out rather than failing the read of the site.
-func (t *Tool) traffic(ctx context.Context, st *site.Site) *TrafficSummary {
+// traffic is the summary of the environments the caller sees, nil where there
+// is no reader; a failed read is logged and left out rather than failing the
+// read of the site.
+func (t *Tool) traffic(ctx context.Context, seen *sitesvc.Seen) *TrafficSummary {
 	if t.Traffic == nil {
 		return nil
 	}
 	day, _ := sitetraffic.RangeOf("24h")
-	by, _, err := t.Traffic.ByEnvironment(ctx, sitetraffic.KindSite, st.ID, day.Grain, day.Since(time.Now()))
+	by, _, err := t.Traffic.ByEnvironment(ctx, sitetraffic.KindSite, seen.Site.ID, day.Grain, day.Since(time.Now()))
 	if err != nil {
 		slog.WarnContext(ctx, "sites: reading a site's traffic failed", "error", logsan.SanitizeForLog(err.Error()))
 		return nil
@@ -1001,6 +1034,9 @@ func (t *Tool) traffic(ctx context.Context, st *site.Site) *TrafficSummary {
 	}
 	var all sitetraffic.Counts
 	for env, c := range by {
+		if !seen.Perms.Manage && seen.Site.Environment(env) == nil {
+			continue
+		}
 		out.Environments[env] = sitetraffic.TotalsOf(c)
 		all.Add(c)
 	}
@@ -1016,15 +1052,17 @@ type listedRelease struct {
 }
 
 // releases is one page of a site's releases, newest first, each with where it
-// is served now, and how many there are in all (#3091).
-func (t *Tool) releases(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
+// is served now, and how many there are in all (#3091). Where a release came
+// from and the names of its files are for the people who manage the site.
+func (t *Tool) releases(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	if _, _, err := site.PageReleases(nil, in.Offset, in.Limit); err != nil {
 		return nil, &sitesvc.RefusedError{Msg: err.Error()}
 	}
-	st, err := t.Service.Find(ctx, in.Site)
+	seen, err := t.seen(ctx, actor, in.Site)
 	if err != nil {
 		return nil, err
 	}
+	st := &seen.Site
 	all, err := t.Service.Store.Releases(ctx, st.ID)
 	if err != nil {
 		return nil, fmt.Errorf("listing releases: %w", err)
@@ -1032,19 +1070,27 @@ func (t *Tool) releases(ctx context.Context, _ sitesvc.Actor, in Input) (any, er
 	list, page, _ := site.PageReleases(all, in.Offset, in.Limit)
 	out := make([]listedRelease, 0, len(list))
 	for _, rel := range list {
+		if !seen.Perms.Manage {
+			rel = *rel.ForViewers()
+		}
 		out = append(out, listedRelease{Release: rel, ServedBy: site.ServedBy(st, rel.Number)})
 	}
 	return map[string]any{keySite: st.Name, "releases": out, "total": page.Total, "limit": page.Limit, "offset": page.Offset}, nil
 }
 
-func (t *Tool) deployments(ctx context.Context, _ sitesvc.Actor, in Input) (any, error) {
-	st, err := t.Service.Find(ctx, in.Site)
+// deployments is the moves of the environments the caller sees.
+func (t *Tool) deployments(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
+	seen, err := t.seen(ctx, actor, in.Site)
 	if err != nil {
 		return nil, err
 	}
+	st := &seen.Site
 	list, err := t.Service.Store.Deployments(ctx, st.ID, in.Environment, 0)
 	if err != nil {
 		return nil, fmt.Errorf("listing deployments: %w", err)
+	}
+	if !seen.Perms.Manage {
+		list = slices.DeleteFunc(list, func(d site.Deployment) bool { return st.Environment(d.Environment) == nil })
 	}
 	return map[string]any{keySite: st.Name, "deployments": list}, nil
 }
@@ -1210,7 +1256,7 @@ func message(err error) string {
 		return refused.Msg
 	}
 	if errors.Is(err, site.ErrNotFound) {
-		return "no such site: " + err.Error()
+		return "no such site, or one of which you can open nothing: manage_site get names the owner of a site, who can share it with you"
 	}
 	return err.Error()
 }
@@ -1230,45 +1276,39 @@ func jsonResult(v any) (*mcp.CallToolResult, any, error) {
 // maxListLimit is the most sites one list answers.
 const maxListLimit = 200
 
-// listSites is the sites in.Query names, in.Limit at a time from in.Offset,
-// each with its production address (#2658): the rule the portal's list reads.
-func listSites(ctx context.Context, s *sitesvc.Service, in Input) (any, error) {
+// list is the sites in.Query names of those the caller can open, in.Limit at a
+// time from in.Offset, each with its production address (#2658): the sites the
+// portal's list has.
+func (t *Tool) list(ctx context.Context, actor sitesvc.Actor, in Input) (any, error) {
 	if in.Limit < 0 || in.Limit > maxListLimit || in.Offset < 0 {
 		return nil, fmt.Errorf("limit is 0 to %d and offset 0 or more", maxListLimit)
 	}
-	list, err := s.Store.List(ctx)
+	list, err := t.ops().Sites(ctx, actor)
 	if err != nil {
 		return nil, err
-	}
-	domains, err := s.Store.Domains(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing domains: %w", err)
-	}
-	bySite := map[string][]site.Domain{}
-	for _, d := range domains {
-		bySite[d.SiteID] = append(bySite[d.SiteID], d)
 	}
 	ids, narrows, err := in.IDs(ctx, linkfilter.KindSite)
 	if err != nil {
 		return nil, err
 	}
-	list = slices.DeleteFunc(list, func(st site.Site) bool {
-		return !site.Matches(&st, bySite[st.ID], in.Query) || !linkfilter.Keep(ids, narrows, st.Name)
+	list = slices.DeleteFunc(list, func(l siteenv.Listed) bool {
+		return !site.Matches(&l.Site, l.Domains, in.Query) || !linkfilter.Keep(ids, narrows, l.Site.Name)
 	})
 	total := len(list)
 	list = pageOf(list, in.Offset, in.Limit)
-	at := s.Addressing()
-	addresses := make(map[string]string, len(list))
+	at := t.Service.Addressing()
+	sites, addresses := make([]site.Site, len(list)), make(map[string]string, len(list))
 	for i := range list {
-		addresses[list[i].Name], _ = at.ProductionAddress(&list[i], bySite[list[i].ID])
+		sites[i] = list[i].Site
+		addresses[sites[i].Name], _ = at.ProductionAddress(&sites[i], list[i].Domains)
 	}
-	return map[string]any{"sites": list, "total": total, "production_addresses": addresses}, nil
+	return map[string]any{"sites": sites, "total": total, "production_addresses": addresses}, nil
 }
 
 // pageOf is list from offset, at most limit of it when limit is set.
-func pageOf(list []site.Site, offset, limit int) []site.Site {
+func pageOf(list []siteenv.Listed, offset, limit int) []siteenv.Listed {
 	if offset >= len(list) {
-		return []site.Site{}
+		return nil
 	}
 	list = list[offset:]
 	if limit > 0 && limit < len(list) {
@@ -1289,9 +1329,23 @@ func (t *Tool) setDomain(ctx context.Context, a sitesvc.Actor, in Input) (any, e
 	return res, nil
 }
 
-// domains lists every domain with its routing status and the certificate it
-// serves (#3114). With hostname it checks that domain's certificate again, for
-// someone who may manage it, and answers the check.
+// known is the hostnames of the domains of listed, and by its id whether the
+// caller manages each site.
+func known(listed []siteenv.Listed) (hosts, manages map[string]bool) {
+	hosts, manages = map[string]bool{}, map[string]bool{}
+	for _, l := range listed {
+		manages[l.Site.ID] = l.Perms.Manage
+		for _, d := range l.Domains {
+			hosts[d.Hostname] = true
+		}
+	}
+	return hosts, manages
+}
+
+// domains lists the domains of the sites the caller can open, and those of
+// applications, each with its routing status and the certificate it serves
+// (#3114). With hostname it checks that domain's certificate again, for someone
+// who may manage it, and answers the check.
 func (t *Tool) domains(ctx context.Context, a sitesvc.Actor, in Input) (any, error) {
 	if in.Hostname != "" && t.Certificates != nil {
 		d, err := sitecert.Managed(ctx, t.Service, a, in.Hostname)
@@ -1300,41 +1354,23 @@ func (t *Tool) domains(ctx context.Context, a sitesvc.Actor, in Input) (any, err
 		}
 		return t.Certificates.CheckAgain(ctx, d.Hostname)
 	}
-	list, err := t.Service.Store.Domains(ctx)
+	all, err := t.Service.Store.Domains(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"domains": t.certified(ctx, a, t.Routing.Domains(ctx, a.Admin, list))}, nil
-}
-
-// certified adds each domain's certificate where the caller may edit its
-// site: what a name resolves to can be an address inside the network, which
-// is the site's managers' and the administrators' to read, not everyone's
-// who may list hostnames.
-func (t *Tool) certified(ctx context.Context, a sitesvc.Actor, list []site.Domain) []site.Domain {
-	out := t.Certificates.Decorate(ctx, list)
-	if a.Admin {
-		return out
+	listed, err := t.ops().Sites(ctx, a)
+	if err != nil {
+		return nil, err
 	}
-	may := map[string]bool{}
-	for i := range out {
-		if out[i].Certificate == nil {
-			continue
-		}
-		id := out[i].SiteID
-		ok, seen := may[id]
-		if !seen {
-			ok = id != "" && t.mayEdit(ctx, a, id)
-			may[id] = ok
-		}
-		if !ok {
-			out[i].Certificate = nil
+	sees, manages := known(listed)
+	list := slices.DeleteFunc(all, func(d site.Domain) bool { return d.SiteID != "" && !sees[d.Hostname] })
+	list = t.Certificates.Decorate(ctx, t.Routing.Domains(ctx, a.Admin, list))
+	for i := range list {
+		// What a name resolves to can be an address inside the network, which
+		// is for the people who manage the site and administrators to read.
+		if !a.Admin && !manages[list[i].SiteID] {
+			list[i].Certificate = nil
 		}
 	}
-	return out
-}
-
-func (t *Tool) mayEdit(ctx context.Context, a sitesvc.Actor, siteID string) bool {
-	st, err := t.Service.Store.Get(ctx, siteID)
-	return err == nil && t.Service.MayEdit(ctx, a, st) == nil
+	return map[string]any{"domains": list}, nil
 }

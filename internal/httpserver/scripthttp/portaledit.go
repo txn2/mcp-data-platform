@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appenv"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/openrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbehavior"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptsave/plainwords"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptshare"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -48,6 +51,20 @@ type changeNeededProblem struct {
 	Differences []scriptbehavior.Difference `json:"differences"`
 }
 
+// codeProblem is a refused save or try: Detail for an assistant, Refusals in
+// a person's words (#3406).
+type codeProblem struct {
+	httpjson.ProblemDetail
+	Refusals []plainwords.Refusal `json:"refusals"`
+}
+
+func refuseCode(w http.ResponseWriter, detail string, refusals []plainwords.Refusal) {
+	httpjson.WriteProblem(w, http.StatusBadRequest, codeProblem{
+		Type: "about:blank", Title: http.StatusText(http.StatusBadRequest), Status: http.StatusBadRequest, Detail: detail,
+		Refusals: refusals,
+	})
+}
+
 // sourceResponse reports the saved edit.
 type sourceResponse struct {
 	// Applied is true when the live script now carries this source, which is
@@ -60,20 +77,26 @@ type sourceResponse struct {
 	// SharedCodeCount is how many more the saved version already had (#3198).
 	SharedCode      []scriptshare.Match `json:"shared_code"`
 	SharedCodeCount int                 `json:"shared_code_count" example:"3"`
+	// Version is the version the save made, for If-Match of the next one.
+	Version int `json:"version" example:"9"`
+	// HandlerApproval says whether the version is approved for the script's
+	// tool-call handlers; left out for a script holding none.
+	HandlerApproval *scriptsave.HandlerSave `json:"handler_approval,omitempty"`
 }
 
 // portalSetSource saves a new version of a script's source.
 //
 // @Summary      Edit a script's source
-// @Description  Saves new Starlark for a script the caller owns; the saved version is the version that runs. The source is parsed, formatted, linted and its tests run before anything is stored (400 names what failed). A version whose replay of the script's recent runs, or whose reach, differs from the saved one is refused with 409 and the differences until it carries change_summary and user_agreed. Restricted to the script's owner and to administrators.
+// @Description  Saves new Starlark for a script the caller owns; the saved version is the version that runs. The source is parsed, formatted, linted and its tests run before anything is stored (400 names what failed). A version whose replay of the script's recent runs, or whose reach, differs from the saved one is refused with 409 and the differences until it carries change_summary and user_agreed. Restricted to the script's owner and to administrators. handler_approval says whether a script holding tool-call handlers has the version approved for them: an administrator's save approves it, unless it holds code of somebody else nobody approved and the save names no version in If-Match; then it waits on a request.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
 // @Param        id      path  string         true  "Script ID"
 // @Param        source  body  sourceRequest  true  "Starlark source"
 // @Success      200  {object}  sourceResponse
-// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      400  {object}  codeProblem
 // @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  changeNeededProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
@@ -81,24 +104,62 @@ type sourceResponse struct {
 // @Security     BearerAuth
 // @Router       /portal/scripts/{id}/source [put]
 func (h *Handler) portalSetSource(w http.ResponseWriter, r *http.Request, user *PortalIdentity) {
-	sc, ok := h.ownedScript(w, r, user)
-	if !ok {
-		return
-	}
 	var req sourceRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSourceBodyBytes)).Decode(&req); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if detail := refuseSource(req.Source); detail != "" {
-		httpjson.WriteError(w, http.StatusBadRequest, detail)
+	h.storeCode(w, r, user, Code{Source: req.Source, ChangeSummary: req.ChangeSummary, Agreed: req.UserAgreed, base: baseOf(r)})
+}
+
+// Code is a save of an automation's code: the form it asks for with it, or nil
+// to leave that as it is, and what the person says and agreed to.
+type Code struct {
+	Source        string
+	Params        []script.Param
+	ChangeSummary string
+	Agreed        bool
+	// base is the version the sender of whole new code says it replaces, 0 for
+	// none and for code the platform put together.
+	base int
+}
+
+// baseOf is the version in If-Match, 0 for none.
+func baseOf(r *http.Request) int {
+	named, _ := basedon.Version(r.Context())
+	n, err := strconv.Atoi(named)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// SaveCode saves the code of the automation in the path as the source route
+// does, for the pages that change it another way (#3418, #3422).
+func (h *Handler) SaveCode(w http.ResponseWriter, r *http.Request, code Code) {
+	if user := h.deps.PortalUser(r); user != nil {
+		h.storeCode(w, r, user, code)
 		return
 	}
-	gate := h.gate()
-	gated := gate.Check(r.Context(), scriptsave.Request{
-		Existing: sc, Name: sc.Name, Source: req.Source, Params: sc.Params,
+	httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
+}
+
+func (h *Handler) storeCode(w http.ResponseWriter, r *http.Request, user *PortalIdentity, code Code) {
+	sc, ok := h.ownedScript(w, r, user)
+	if !ok {
+		return
+	}
+	if detail := refuseSource(code.Source); detail != "" {
+		refuseCode(w, detail, plainwords.OfSource(code.Source))
+		return
+	}
+	if code.Params == nil {
+		code.Params = sc.Params
+	}
+	gated := h.gate().Check(r.Context(), scriptsave.Request{
+		Existing: sc, Name: sc.Name, Source: code.Source, Params: code.Params,
 		Caller:        saveCaller(user),
-		ChangeSummary: req.ChangeSummary, Agreed: req.UserAgreed,
+		ChangeSummary: code.ChangeSummary, Agreed: code.Agreed,
 	})
 	if gated.ChangeNeeded {
 		httpjson.WriteJSON(w, http.StatusConflict, changeNeededProblem{
@@ -111,17 +172,18 @@ func (h *Handler) portalSetSource(w http.ResponseWriter, r *http.Request, user *
 		return
 	}
 	if gated.Refused() {
-		httpjson.WriteError(w, http.StatusBadRequest, gated.Refusal)
+		refuseCode(w, gated.Refusal, plainwords.Of(gated))
 		return
 	}
 	before := *sc
 	after := *sc
+	after.Params = code.Params
 	gated.Apply(&after)
 	if err := after.Validate(); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.landEdit(w, r, &before, &after, user, &gated)
+	h.landEdit(w, r, &before, &after, user, &gated, code.base)
 }
 
 // gate is the save gate every source edit crosses, the lint and tests alone
@@ -181,20 +243,23 @@ func (h *Handler) landEdit(
 	before, after *script.Script,
 	user *PortalIdentity,
 	gated *scriptsave.Result,
+	base int,
 ) {
 	if !h.applyEdit(w, r, before, after, user) {
 		return
 	}
 	// The recordings the saved tests name are kept past the retention sweep,
 	// and the version's handlers are told who saved it.
-	h.gate().Saved(r.Context(), after, scriptsave.Caller{
-		Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: user.Roles,
+	did := h.gate().Saved(r.Context(), after, scriptsave.Caller{
+		Email: user.Owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: user.Roles,
 		Resources: draftResourceClaims(user),
-	})
+	}, base)
 	httpjson.WriteJSON(w, http.StatusOK, sourceResponse{
-		Applied:    true,
-		Message:    appenv.SavedMessage(r.Context(), h.deps.Environments, after),
-		SharedCode: gated.SharedCode, SharedCodeCount: gated.SharedKept,
+		HandlerApproval: did,
+		Applied:         true,
+		Message:         appenv.SavedMessage(r.Context(), h.deps.Environments, after),
+		SharedCode:      gated.SharedCode, SharedCodeCount: gated.SharedKept,
+		Version: after.Version,
 	})
 }
 
@@ -207,14 +272,17 @@ func editAuthor(user *PortalIdentity) script.Author {
 	if roles == nil {
 		roles = []string{}
 	}
-	return script.Author{Email: user.owner(), Roles: roles, Subject: user.UserID}
+	return script.Author{Email: user.Owner(), Roles: roles, Subject: user.UserID}
 }
+
+// Saver is this caller as the save gate reads them.
+func (p *PortalIdentity) Saver() scriptsave.Caller { return saveCaller(p) }
 
 // saveCaller is who saves through the portal: their address, and the
 // authority a run of the version they save presents (#2080).
 func saveCaller(user *PortalIdentity) scriptsave.Caller {
 	return scriptsave.Caller{
-		Email: user.owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: editAuthor(user).Roles,
+		Email: user.Owner(), Admin: user.IsAdmin, Persona: user.Persona, Roles: editAuthor(user).Roles,
 		// The claims the editor's draft reads its res: loads under (#3103).
 		Resources: draftResourceClaims(user),
 	}

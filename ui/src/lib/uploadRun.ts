@@ -15,7 +15,8 @@ export interface SendOptions {
   signal: AbortSignal;
 }
 
-export type SendFile = (file: UploadFile, options: SendOptions) => Promise<void>;
+/** May answer with what came of it, to be said in the list. */
+export type SendFile = (file: UploadFile, options: SendOptions) => Promise<string | void>;
 
 export interface UploadSetup {
   rules: UploadRules;
@@ -152,8 +153,8 @@ export class UploadRun {
     this.change(file.id, { state: "sending", share: 0 });
     const mine = () => this.stops.get(file.id) === stop && !stop.signal.aborted;
     try {
-      await this.setup.send(file, { as: file.as, take: file.take, signal: stop.signal, onProgress: (share) => mine() && this.change(file.id, { share: Math.min(1, share) }) });
-      if (mine()) this.change(file.id, { state: "done", share: 1 });
+      const said = await this.setup.send(file, { as: file.as, take: file.take, signal: stop.signal, onProgress: (share) => mine() && this.change(file.id, { share: Math.min(1, share) }) });
+      if (mine()) this.change(file.id, { state: "done", share: 1, said: said || undefined });
     } catch (err) {
       // With no connection it waits for it, and is sent again from the start.
       if (mine()) this.change(file.id, this.shown.offline ? { state: "waiting", share: 0 } : { state: "failed", why: sayWhy(err) });
@@ -184,9 +185,13 @@ export interface Uploading {
   rules: UploadRules;
 }
 
-/** The files a person has picked, and the way to send them. */
-export function useUpload(setup: UploadSetup): Uploading {
-  const [run] = useState(() => new UploadRun(setup));
+/**
+ * The files a person has picked, and the way to send them. A run of its own
+ * ends with the page. One that is `kept` elsewhere goes on behind other pages.
+ */
+export function useUpload(setup: UploadSetup, kept?: UploadRun): Uploading {
+  const [own] = useState(() => kept ?? new UploadRun(setup));
+  const run = kept ?? own;
   const shown = useSyncExternalStore(run.subscribe, run.get);
   useEffect(() => run.setUp(setup));
   useEffect(() => {
@@ -197,9 +202,9 @@ export function useUpload(setup: UploadSetup): Uploading {
     return () => {
       window.removeEventListener("online", look);
       window.removeEventListener("offline", look);
-      run.end();
+      if (!kept) run.end();
     };
-  }, [run]);
+  }, [run, kept]);
   return { run, shown, rules: setup.rules };
 }
 

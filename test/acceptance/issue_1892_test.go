@@ -166,6 +166,10 @@ func readSpans(t *testing.T) []exportedSpan {
 			} `json:"resourceSpans"`
 		}
 		if err := json.Unmarshal(sc.Bytes(), &line); err != nil {
+			// The collector writes while this reads: its last line may be half there.
+			if !sc.Scan() {
+				break
+			}
 			t.Fatalf("collector line is not OTLP JSON: %v", err)
 		}
 		for _, rs := range line.ResourceSpans {
@@ -288,7 +292,7 @@ func TestIssue1892_APersonaDeniedCallIsCountedTracedAndAudited(t *testing.T) {
 	if !res.IsError || !strings.Contains(text, "not authorized") {
 		t.Fatalf("list_connections as the analyst should be refused by the persona; got error=%v %q", res.IsError, text)
 	}
-	assertRefusalObserved(t, admin, analyst.ID(), "apikey:analyst", "list_connections", "authz_err", "authorization_denied", before)
+	assertRefusalObserved(t, admin, analyst.ID(), "dev-analyst", "list_connections", "authz_err", "authorization_denied", before)
 }
 
 // TestIssue1892_ASearchRequiredRefusalIsCountedTracedAndAudited: the report
@@ -321,7 +325,7 @@ func TestIssue1892_ASearchRequiredRefusalIsCountedTracedAndAudited(t *testing.T)
 	if !res.IsError || !strings.Contains(text, "SEARCH_REQUIRED") {
 		t.Fatalf("trino_query before search should be refused SEARCH_REQUIRED; got error=%v %q", res.IsError, text)
 	}
-	assertRefusalObserved(t, admin, handle, "apikey:reporter", "trino_query", "gate_err", "search_required", before)
+	assertRefusalObserved(t, admin, handle, "dev-reporter", "trino_query", "gate_err", "search_required", before)
 }
 
 // TestIssue1892_AnUnauthenticatedCallIsRefusedAtTheHTTPGate: over HTTP a

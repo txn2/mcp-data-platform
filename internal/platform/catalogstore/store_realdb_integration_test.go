@@ -446,6 +446,9 @@ func TestStore_RevertChanges_RealDB(t *testing.T) {
 	}, "agent")
 	require.NoError(t, err)
 	ids := []string{applied[1].ID, applied[0].ID}
+	written, err := s.ChangedEntities(ctx, append([]string{"not an id", "00000000-0000-0000-0000-000000000000"}, ids...))
+	require.NoError(t, err)
+	assert.Equal(t, []string{ordersRef.String()}, written, "once, and none for an unknown change")
 
 	newer, err := s.WriteAspect(ctx, ordersRef, catalog.AspectTags, json.RawMessage(`["pii","finance"]`), "bo")
 	require.NoError(t, err)

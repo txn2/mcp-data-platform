@@ -99,9 +99,10 @@ func newShop2411(t *testing.T) *shop2411 {
 		_, _, _ = admin.callRaw("manage_asset", map[string]any{"action": "delete", "asset_id": s.asset})
 	})
 
-	for _, p := range [][2]string{{"script", s.api}, {"script", s.other}, {"asset", s.asset}} {
+	for _, p := range [][2]string{{"script", s.api}, {"script", s.other}} {
 		admin.application(map[string]any{"command": "add_part", "application": s.name, "kind": p[0], "part_id": p[1]})
 	}
+	heldAsset3367(t, s.name, s.asset)
 	rel := admin.application(map[string]any{"command": "release", "application": s.name, "note": "first"})
 	if number(t, rel, "number") != 1 || !strings.Contains(asJSON(rel["changes"]), `"applied":[1]`) {
 		t.Fatalf("the first release did not apply the migration and pin the parts: %v", rel)

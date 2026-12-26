@@ -41,3 +41,31 @@ func TestLoopHonorsARequestMadeDuringAScan_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ran, "the request was served")
 }
+
+// A scan that broke off leaves what it did not read for the next one, and
+// drops what it was reading.
+func TestLoopGoesOnWhereAScanBrokeOff_RealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	store := NewStore(db)
+	require.NoError(t, store.planAll(ctx, []ConnectionName{{KindAPI, "a"}, {KindAPI, "b"}}))
+	require.NoError(t, store.RecordStart(ctx, ConnectionName{KindAPI, "a"}))
+	state, err := store.State(ctx, 0)
+	require.NoError(t, err)
+	assert.True(t, state.Everything)
+	assert.Equal(t, map[ConnectionName]bool{{KindAPI, "a"}: true, {KindAPI, "b"}: false}, state.Work)
+	left, err := store.take(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []ConnectionName{{KindAPI, "b"}}, left)
+
+	// Asked for again while it is read, it is scanned once more.
+	require.NoError(t, store.request(ctx, ConnectionName{KindAPI, "b"}, "x"))
+	require.NoError(t, store.RecordOutcome(ctx, Outcome{ConnectionKind: KindAPI, Connection: "b"}))
+	left, err = store.take(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []ConnectionName{{KindAPI, "b"}}, left)
+	require.NoError(t, store.RecordOutcome(ctx, Outcome{ConnectionKind: KindAPI, Connection: "b"}))
+	left, err = store.take(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}

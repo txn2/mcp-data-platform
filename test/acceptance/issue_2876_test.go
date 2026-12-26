@@ -72,7 +72,7 @@ func issue2876History(t *testing.T, recipient, text string) []string {
 func TestIssue2876_ASiteShareSaysASiteWasShared(t *testing.T) {
 	s := newSite2604(t, keyOwner2604, "acc2876-share-")
 	s.share(t, s.key, map[string]any{"email": emailPeer2604, "level": "view", "notify": true})
-	want := devOwnerEmail + ` shared the site "` + s.name + `" with you`
+	want := devOwnerEmail + " shared the site “" + s.name + "” with you"
 	got := issue2876History(t, emailPeer2604, s.name)
 	if len(got) != 1 || got[0] != want+" [share]" {
 		t.Fatalf("the share email reads %v; want %q under share", got, want)
@@ -110,7 +110,7 @@ func TestIssue2876_ApprovalEmailsReachAnAdministratorWithSharesOff(t *testing.T)
 	if got["status"] != "awaiting_approval" {
 		t.Fatalf("the promote did not wait on Approvals: %v", got["_raw"])
 	}
-	asked := issue2876History(t, emailAdminKC2604, "release 1 of site "+s.name)
+	asked := issue2876History(t, emailAdminKC2604, "needs your approval: Release 1 of site "+s.name)
 	if len(asked) != 1 || !strings.HasSuffix(asked[0], "[approval]") {
 		t.Fatalf("an administrator with shares off was sent %v; want one approval request under approval", asked)
 	}
@@ -145,10 +145,10 @@ func TestIssue2876_ADisabledSourcesConditionIsNoLongerChecked(t *testing.T) {
 	}
 	title := "100% of webhook source " + src + "'s requests were unauthorized"
 	issue2876Await(t, "the unauthorized warning", 4*time.Minute, func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: "+title)
+		n := issue2148Count(t, env, "Warning: "+title)
 		return n == 1, fmt.Sprintf("%d warning posts", n)
 	})
-	ev := issue1997Landed(t, c, receiver, "WARNING: "+title)
+	ev := issue1997Landed(t, c, receiver, "Warning: "+title)
 	if ev.typ != "platform.alert" || ev.payload["type"] != "platform.alert" {
 		t.Errorf("the JSON receiver got the platform's alert as %q (envelope %v); want platform.alert", ev.typ, ev.payload["type"])
 	}

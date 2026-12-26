@@ -1,10 +1,9 @@
 /**
- * Format a tool name for display.
- * Priority: title from backend > fallback snake_case → Title Case.
+ * What a person reads for a tool: its title, else its name in words, as the
+ * server writes it. An address such as endpoint:orders stays what it is.
  */
 export function formatToolName(name: string, title?: string): string {
   if (title) return title;
-  return name
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  if (name.includes(":")) return name;
+  return name.split("_").filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ") || name;
 }

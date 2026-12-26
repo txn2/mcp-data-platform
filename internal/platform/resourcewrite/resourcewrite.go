@@ -60,12 +60,24 @@ type Writer struct {
 	// unregistered takes a deleted resource out of that same list, keyed on
 	// the URI it was registered under.
 	unregistered func(uri string)
+	trash        Trash
+	deletes      DeleteRecorder
 }
 
 // DeleteRecorder audits a managed resource deleted and who deleted it, one
 // event per file (#3081).
 type DeleteRecorder interface {
 	RecordDelete(ctx context.Context, res *resource.Resource, by resource.Claims)
+	// RecordPurge audits a file in Trash deleted for good.
+	RecordPurge(ctx context.Context, res *resource.Resource, by resource.Claims)
+}
+
+// Trash keeps a deleted file until its days are up.
+type Trash interface {
+	Put(ctx context.Context, res *resource.Resource, by resource.Claims) error
+	// Erase deletes a file in Trash for good, when by may; there is false when
+	// they may not, or Trash has no such file.
+	Erase(ctx context.Context, id string, by resource.Claims) (gone *resource.Resource, there bool, err error)
 }
 
 // Deps is what a writer is assembled from: the record store, the blob client
@@ -88,6 +100,8 @@ type Deps struct {
 	Moves resource.MoveRecorder
 	// Deletes records each file deleted (#3081). Nil records nothing.
 	Deletes DeleteRecorder
+	// Trash keeps a file a person deletes (#3349). Nil deletes it for good.
+	Trash Trash
 	// IndexPolicy decides how a written file is indexed (#2111). Nil applies
 	// the built-in rules alone.
 	IndexPolicy *indexpolicy.Resolver
@@ -118,10 +132,12 @@ func New(d Deps) *Writer {
 			MaxVersions: d.MaxVersions,
 			Producers:   d.Producers,
 			IndexPolicy: d.IndexPolicy,
-			Folders:     folders, MoveRecorder: d.Moves, DeleteRecorder: d.Deletes,
+			Folders:     folders, MoveRecorder: d.Moves, DeleteRecorder: d.Deletes, Trash: d.Trash,
 		},
 		registered:   d.Registered,
 		unregistered: d.Unregistered,
+		trash:        d.Trash,
+		deletes:      d.Deletes,
 	}
 }
 

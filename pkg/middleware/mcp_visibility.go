@@ -2,10 +2,13 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
 
 // MCP method names used across middleware.
@@ -65,11 +68,14 @@ func filterToolVisibility(ctx context.Context, cfg ToolVisibilityConfig, method 
 	}
 
 	listResult, ok := result.(*mcp.ListToolsResult)
-	if !ok || listResult == nil {
+	if !ok || listResult == nil || mcpcontext.WholeToolList(ctx) {
 		return result, nil
 	}
 
-	caller := resolveCallerIfNeeded(ctx, cfg)
+	caller, err := resolveCallerIfNeeded(ctx, cfg)
+	if refused := unchecked(err); refused != nil {
+		return nil, refused
+	}
 	// Resolved once per tools/list rather than once per tool: the deny list
 	// is one lookup, and every tool in the response must be judged against
 	// the same snapshot of it.
@@ -102,29 +108,32 @@ func filterTools(ctx context.Context, tools []*mcp.Tool, cfg ToolVisibilityConfi
 }
 
 // resolveCallerIfNeeded resolves the caller when persona filtering is
-// configured, nil when it is not or no caller authenticated.
-func resolveCallerIfNeeded(ctx context.Context, cfg ToolVisibilityConfig) *UserInfo {
+// configured, nil with the reason when it is not or no caller authenticated.
+func resolveCallerIfNeeded(ctx context.Context, cfg ToolVisibilityConfig) (*UserInfo, error) {
 	if cfg.Authenticator == nil || cfg.IsToolAllowedForPersona == nil {
-		return nil
+		return nil, errNoCaller
 	}
 	return resolveCaller(ctx, cfg.Authenticator)
 }
 
-// resolveCaller is the caller on the request context, nil when none
-// authenticated.
-func resolveCaller(ctx context.Context, authenticator Authenticator) *UserInfo {
+// resolveCaller is the caller on the request context, nil with the reason when
+// none authenticated.
+func resolveCaller(ctx context.Context, authenticator Authenticator) (*UserInfo, error) {
 	// Try pre-authenticated user first (set by HTTP-level auth middleware).
 	if userInfo := GetPreAuthenticatedUser(ctx); userInfo != nil {
-		return userInfo
+		return userInfo, nil
 	}
 
 	// Fall back to authenticating from the context (e.g. token in headers).
 	userInfo, err := authenticator.Authenticate(ctx)
-	if err != nil || userInfo == nil {
-		slog.DebugContext(ctx, "visibility: no authenticated user for tools/list filtering")
-		return nil
+	if err == nil && userInfo == nil {
+		err = errNoCaller
 	}
-	return userInfo
+	if err != nil {
+		slog.DebugContext(ctx, "visibility: no authenticated user for tools/list filtering")
+		return nil, fmt.Errorf("resolving the caller of tools/list: %w", err)
+	}
+	return userInfo, nil
 }
 
 // IsToolVisible determines whether a tool should appear in tools/list based on

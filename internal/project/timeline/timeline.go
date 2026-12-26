@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // KindProject is the project's own changes, beside the kinds of work that keep
@@ -52,6 +53,8 @@ const (
 	defaultLimit = 50
 	// MaxLimit is the most entries one page holds.
 	MaxLimit = 200
+	// namesAtOnce is how many addresses the directory answers in one question.
+	namesAtOnce = user.MaxNames
 	// maxRuns is the most runs one automation's row expands to.
 	maxRuns = 500
 )
@@ -121,6 +124,8 @@ type Query struct {
 	Cursor             string
 	// Zone is whose days run rows are cut at; nil is UTC.
 	Zone *time.Location
+	// FailedFirst puts a run row's failed runs before its others.
+	FailedFirst bool
 }
 
 // Reach is how far the history of one item is shown to a reader who opens it:
@@ -152,6 +157,12 @@ type Service struct {
 	DB        *sql.DB
 	// RunsKeptDays is the deployment's run retention.
 	RunsKeptDays int
+	// Names is what people are called, by address and at most namesAtOnce of
+	// them, for a search that finds a person (#3322).
+	Names func(ctx context.Context, emails []string) (map[string]string, error)
+	// Why says for a person why a run failed, of what started it, its cause and
+	// its error (#3322). An administrator reads every error.
+	Why func(admin bool, trigger, cause, text string) string
 }
 
 func refused(format string, args ...any) error {

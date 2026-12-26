@@ -1,6 +1,7 @@
 package site
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -150,7 +151,8 @@ type ClaimRules struct {
 }
 
 // PublicStamp fixes an approval to make the domain public to the access it
-// was asked against: a later change to private and back asks again.
+// was asked against: a later change to private and back, or a move to another
+// environment, asks again.
 func (d *Domain) PublicStamp() string {
 	return "public:" + d.AccessChangedAt.UTC().Format(time.RFC3339Nano)
 }
@@ -289,4 +291,26 @@ func (c Certificate) Read(now time.Time) Certificate {
 	days := int(c.NotAfter.Sub(now) / (24 * time.Hour))
 	c.DaysLeft = &days
 	return c
+}
+
+// MaxDomains is the most domains one site has (#3397).
+const MaxDomains = 50
+
+// ErrDomainsChanged refuses a change to a site's domains that somebody changed
+// meanwhile.
+var ErrDomainsChanged = errors.New("the domains of this site were changed meanwhile")
+
+// SameDomains reports whether two lists hold the same domains, opening the
+// same environments in the same way, in any order.
+func SameDomains(a, b []Domain) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := &a[i], domainNamed(b, a[i].Hostname)
+		if y == nil || x.Environment != y.Environment || x.Public != y.Public || x.Primary != y.Primary || modeOf(x) != modeOf(y) {
+			return false
+		}
+	}
+	return true
 }

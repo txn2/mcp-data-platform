@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/storagecap"
 )
 
@@ -21,6 +22,18 @@ type fakeService struct {
 	store   string
 	days    int
 	history []storagecap.Point
+	zone    string
+	asked   []string
+}
+
+func (f *fakeService) HistoryByDay(_ context.Context, store string, days int, zone *time.Location) ([]storagecap.Point, error) {
+	f.store, f.days, f.zone = store, days, zone.String()
+	return f.history, f.err
+}
+
+func (f *fakeService) Files(_ context.Context, of, bucket, purpose string, req listquery.Request) (storagecap.Files, error) {
+	f.asked = []string{of, bucket, purpose, req.Query}
+	return storagecap.Files{Items: []storagecap.File{{Key: "a"}}}, f.err
 }
 
 func (f *fakeService) Report(context.Context) (storagecap.Report, error) { return f.report, f.err }
@@ -79,4 +92,28 @@ func TestRegisterWithoutAService(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/storage", http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+func TestHistoryByDay(t *testing.T) {
+	svc := &fakeService{history: []storagecap.Point{}}
+	require.Equal(t, http.StatusOK, serve(t, svc, "/api/v1/admin/storage/history?store=database&days=180&step=day&tz=Europe/Berlin").Code)
+	assert.Equal(t, "Europe/Berlin", svc.zone)
+	assert.Equal(t, 180, svc.days)
+	for _, q := range []string{"step=hour", "step=day&tz=Nowhere/Here"} {
+		assert.Equal(t, http.StatusBadRequest, serve(t, svc, "/api/v1/admin/storage/history?store=database&"+q).Code, q)
+	}
+}
+
+func TestFiles(t *testing.T) {
+	svc := &fakeService{}
+	base := "/api/v1/admin/storage/files/list?"
+	require.Equal(t, http.StatusOK, serve(t, svc, base+"of=unused&bucket=portal&purpose=portal_assets&q=html&sort=-size").Code)
+	assert.Equal(t, []string{"unused", "portal", "portal_assets", "html"}, svc.asked)
+	for _, q := range []string{"", "of=all&bucket=b&purpose=p", "of=unused&purpose=p", "of=missing&bucket=b", "of=unused&bucket=b&purpose=p&sort=owner"} {
+		assert.Equal(t, http.StatusBadRequest, serve(t, svc, base+q).Code, q)
+	}
+	svc.err = errors.New("down")
+	rec := serve(t, svc, base+"of=missing&bucket=b&purpose=p")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "down")
 }

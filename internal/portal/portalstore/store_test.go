@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 )
 
@@ -604,7 +605,7 @@ func TestPostgresShareStoreInsert(t *testing.T) {
 
 	stored := time.Date(2026, 8, 27, 8, 17, 40, 0, time.UTC)
 	mock.ExpectQuery("INSERT INTO portal_shares").
-		WithArgs(share.ID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.Token, share.CreatedBy, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.HideExpiration, share.NoticeText, "viewer", "explicit", "authenticated", "", "").
+		WithArgs(share.ID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.Token, share.CreatedBy, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.HideExpiration, share.NoticeText, "viewer", "explicit", "authenticated", "", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(stored))
 
 	err = store.Insert(context.Background(), &share)
@@ -699,10 +700,10 @@ func TestPostgresShareStoreRevoke(t *testing.T) {
 	store := NewPostgresShareStore(db)
 
 	mock.ExpectExec("UPDATE portal_shares SET revoked").
-		WithArgs("share1").
+		WithArgs("share1", "lena@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err = store.Revoke(context.Background(), "share1")
+	err = store.Revoke(savedat.ActingAs(context.Background(), "lena@example.com"), "share1")
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -751,7 +752,7 @@ func TestPostgresShareStoreRevokeIdempotent(t *testing.T) {
 	store := NewPostgresShareStore(db)
 
 	mock.ExpectExec("UPDATE portal_shares SET revoked").
-		WithArgs("missing").
+		WithArgs("missing", "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	err = store.Revoke(context.Background(), "missing")
@@ -1208,7 +1209,7 @@ func TestPostgresShareStoreInsertWithSharedWithUser(t *testing.T) {
 	}
 
 	mock.ExpectQuery("INSERT INTO portal_shares").
-		WithArgs(share.ID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.Token, share.CreatedBy, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.HideExpiration, share.NoticeText, "viewer", "explicit", "restricted", "", "").
+		WithArgs(share.ID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.Token, share.CreatedBy, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), share.HideExpiration, share.NoticeText, "viewer", "explicit", "restricted", "", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(time.Now()))
 
 	err = store.Insert(context.Background(), &share)
@@ -1395,7 +1396,7 @@ func TestPostgresShareStoreInsertPrompt(t *testing.T) {
 	share := portaldomain.Share{ID: "s1", PromptID: "p1", Token: "tok1", CreatedBy: "alice@example.com", SharedWithEmail: "bob@example.com", Permission: "viewer"}
 
 	mock.ExpectQuery("INSERT INTO portal_shares").
-		WithArgs("s1", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "tok1", "alice@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "bob@example.com", false, "", "viewer", "explicit", "restricted", "", "").
+		WithArgs("s1", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "tok1", "alice@example.com", sqlmock.AnyArg(), sqlmock.AnyArg(), "bob@example.com", false, "", "viewer", "explicit", "restricted", "", "", "").
 		WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(time.Now()))
 
 	require.NoError(t, store.Insert(context.Background(), &share))

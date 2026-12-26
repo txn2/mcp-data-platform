@@ -30,12 +30,11 @@ type Store interface {
 	// graceful-degradation path when no embedding provider is available.
 	LexicalSearch(ctx context.Context, query LexicalQuery) ([]ScoredRecord, error)
 
-	// EntityLookup returns active memories linked to a catalog reference. persona
-	// narrows to one persona when set; createdBy narrows to one owner (the
-	// per-user scope for search) when set. Either may be empty. When createdBy
-	// is empty (the persona-scoped enrichment push path), pending insight
-	// candidates are excluded so un-evaluated knowledge is not pushed into an
-	// agent's context before it is grounded (#745).
+	// EntityLookup returns active memories linked to a catalog reference. With
+	// createdBy it returns those of one person, narrowed to persona when that is
+	// set. Without it, it returns what the assistants of people with the persona
+	// are given beside a result (AudienceOf): never an insight that waits for a
+	// review (#745).
 	EntityLookup(ctx context.Context, urn, persona, createdBy string) ([]Record, error)
 
 	// MarkStale flags memory records as stale with a reason.

@@ -40,7 +40,9 @@ Binding any endpoint is an administrator's action. A plain `public` endpoint,
 such as `store-api` here, serves the version its binding or the application's
 release pins, with no approval. Only a `public` or bot-checked *form* serves
 people who are not signed in its administrator-approved version
-(`manage_approval`), so a form needs that approval before it opens to them.
+(`manage_approval`), so a form needs that approval before it opens to them. An
+administrator may give it with the binding: read the form's code, then send its
+number as `version` with the `auth_mode`.
 
 ## People your own identity provider signs in
 
@@ -64,7 +66,7 @@ row, no persona, no portal, no tools.
    `signed_out_redirect` are optional. The issuer is reached through the egress
    guard: a provider on the internal network is refused unless an
    administrator lists its range under Admin > Settings > Sites, Private
-   provider addresses.
+   address ranges.
 3. Open a site environment that is a part of the application to them:
    `manage_site command=set_environment site=store-web environment=prod
    access=application`. Its addresses then send a visitor with no session to
@@ -371,6 +373,10 @@ def test_only_what_changed_is_written():
     assert.eq(testing.outputs().result, {"written": 1, "removed": 1})
     assert.eq(sorted(testing.outputs().state["files"]), ["mug", "tee"])
 ```
+
+A removed file leaves the site at once and stays in Trash for 30 days, so a
+product taken off by mistake can be restored in the portal. Pass
+`permanent = True` with the delete when its content must not stay stored.
 
 ## The storefront, a site
 

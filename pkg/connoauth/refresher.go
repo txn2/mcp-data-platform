@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/advisorylock"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/authevents"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 )
@@ -393,6 +394,10 @@ func (r *Refresher) processRow(ctx context.Context, row PersistedToken) string {
 			logKeyKind, row.Key.Kind, logKeyName, row.Key.Name, logKeyError, err)
 		return ""
 	}
+	if !cfg.Holds(row.Place) {
+		r.endLeftOver(ctx, row)
+		return ""
+	}
 	maxLife := r.configs.MaxLifetime(ctx, row.Key)
 	if !r.shouldRefresh(row, maxLife) {
 		return CredentialOK
@@ -433,6 +438,25 @@ func (r *Refresher) processRow(ctx context.Context, row PersistedToken) string {
 			logKeyKind, row.Key.Kind, logKeyName, row.Key.Name, logKeyError, err)
 		return CredentialExpiring
 	}
+}
+
+// endLeftOver deletes a sign-in for another place than its connection has now:
+// the address changed in the configuration file, or by a save that a sign-in
+// under way ended after. Nothing uses it (Source.signIn), and its pages would
+// go on saying that somebody is signed in.
+func (r *Refresher) endLeftOver(ctx context.Context, row PersistedToken) {
+	ended, err := r.store.Replace(ctx, row, nil)
+	if err != nil {
+		slog.WarnContext(ctx, "connoauth: refresher: a sign-in for an earlier address was not deleted",
+			logKeyKind, logsan.SanitizeForLog(row.Key.Kind), logKeyName, logsan.SanitizeForLog(row.Key.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
+		return
+	}
+	if !ended {
+		return
+	}
+	slog.InfoContext(ctx, "connoauth: the sign-in was for an earlier address of the connection and was ended",
+		logKeyKind, logsan.SanitizeForLog(row.Key.Kind), logKeyName, logsan.SanitizeForLog(row.Key.Name))
+	r.events.TokenDeletedAdmin(ctx, row.Key.Kind, row.Key.Name, authevents.SystemBackgroundRefresh)
 }
 
 // shouldRefresh decides whether a row's refresh-token chain needs

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Acceptance for #2950: the list of applications says which have problems.
@@ -13,17 +14,24 @@ import (
 // Wire forms: manage_application takes command, application, kind and part_id as
 // JSON strings.
 
-// listed2950 is one application's entry in the list.
+// listed2950 is one application's entry in the list, once its status was read
+// after this call: a list answers without waiting for a slow one (#3583).
 func listed2950(t *testing.T, c *client, id string) map[string]any {
 	t.Helper()
-	for _, a := range listOf(c.call("manage_application", map[string]any{"command": "list"}), "applications") {
-		if a["id"] == id || a["name"] == id {
-			counts, _ := a["counts"].(map[string]any)
-			return counts
+	asked := time.Now()
+	var counts map[string]any
+	pollUntil(t, "the counts of "+id, time.Minute, func() (bool, string) {
+		for _, a := range listOf(c.call("manage_application", map[string]any{"command": "list"}), "applications") {
+			if a["id"] != id && a["name"] != id {
+				continue
+			}
+			counts, _ = a["counts"].(map[string]any)
+			at, _ := time.Parse(time.RFC3339Nano, asString(a["counts_read_at"]))
+			return a["counts_state"] != "reading" && !at.Before(asked), asJSON(a)
 		}
-	}
-	t.Fatalf("application %s is not listed", id)
-	return nil
+		return false, "the application is not listed"
+	})
+	return counts
 }
 
 // agrees2950 holds an application's counts to what get reports.

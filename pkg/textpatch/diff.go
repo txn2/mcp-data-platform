@@ -317,3 +317,20 @@ func makeHunk(lines []diffLine, oldStart, newStart int) hunk {
 	}
 	return h
 }
+
+// LinesChanged counts the lines newBody has that oldBody does not, and the
+// other way round, as UnifiedDiff marks them.
+func LinesChanged(oldBody, newBody string) (added, removed int) {
+	a, b := splitLines(oldBody), splitLines(newBody)
+	prefix := commonPrefix(a, b)
+	suffix := commonSuffix(a[prefix:], b[prefix:])
+	for _, line := range diffMiddle(a[prefix:len(a)-suffix], b[prefix:len(b)-suffix]) {
+		switch line.tag {
+		case tagInsert:
+			added++
+		case tagDelete:
+			removed++
+		}
+	}
+	return added, removed
+}

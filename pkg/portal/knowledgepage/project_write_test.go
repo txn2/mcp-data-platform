@@ -3,6 +3,7 @@ package knowledgepage
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -20,8 +21,8 @@ func withProjectScope(t *testing.T, access ProjectAccess) {
 func lockedProjectPage(mock sqlmock.Sqlmock, project string) {
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-			AddRow("Decisions", "", "body", []byte(`[]`), 1, false, project, false))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+			AddRow("Decisions", "", "body", []byte(`[]`), 1, false, project, false, "ann", time.Now()))
 }
 
 // A project's page is changed by its Leads and Members; a Viewer, who reads
@@ -67,12 +68,12 @@ func TestSoftDelete_AMemberDeletesTheProjectsPage(t *testing.T) {
 func TestCanChangeProjectPage(t *testing.T) {
 	ctx := context.Background()
 	withProjectScope(t, ProjectAccess{Projects: []string{"a", "b"}, Writes: []string{"a"}})
-	assert.True(t, canChangeProjectPage(ctx, ""), "a page of no project")
-	assert.True(t, canChangeProjectPage(ctx, "a"), "a project the caller is a Member of")
-	assert.False(t, canChangeProjectPage(ctx, "b"), "a project the caller only views")
-	assert.False(t, canChangeProjectPage(ctx, "c"), "a project the caller is not on")
+	assert.True(t, MayChange(ctx, ""), "a page of no project")
+	assert.True(t, MayChange(ctx, "a"), "a project the caller is a Member of")
+	assert.False(t, MayChange(ctx, "b"), "a project the caller only views")
+	assert.False(t, MayChange(ctx, "c"), "a project the caller is not on")
 	withProjectScope(t, ProjectAccess{All: true})
-	assert.True(t, canChangeProjectPage(ctx, "c"), "an administrator")
+	assert.True(t, MayChange(ctx, "c"), "an administrator")
 }
 
 // An epic or a work item is a page its project owns, but its title, text and
@@ -88,8 +89,8 @@ func TestWorkPages_AreChangedOnlyThroughTheirProjectsWork(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-			AddRow("Fix login", "", "body", []byte(`[]`), 1, false, "prj_1", true))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+			AddRow("Fix login", "", "body", []byte(`[]`), 1, false, "prj_1", true, "ann", time.Now()))
 	mock.ExpectRollback()
 	title := "Overwritten"
 	err = store.Update(context.Background(), "kp1", Update{Title: &title, UpdatedBy: "member@example.com"})

@@ -265,6 +265,8 @@ func TestScanResult_Save(t *testing.T) {
 		mock.ExpectExec("INSERT INTO storage_reconciles").WithArgs(p, res.Orphaned[p]-res.Reclaimed[p], res.Dangling[p], res.Reclaimed[p]).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 	}
+	mock.ExpectExec("DELETE FROM storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO storage_scans").WithArgs(1.5, int64(2)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	require.NoError(t, res.Save(context.Background(), db))
@@ -301,6 +303,14 @@ func TestScanResult_SaveFailures(t *testing.T) {
 			return false
 		},
 		func(m sqlmock.Sqlmock) bool {
+			m.ExpectExec("DELETE FROM storage_findings").WillReturnError(errors.New("boom"))
+			return false
+		},
+		func(m sqlmock.Sqlmock) bool {
+			m.ExpectExec("INSERT INTO storage_findings").WillReturnError(errors.New("boom"))
+			return false
+		},
+		func(m sqlmock.Sqlmock) bool {
 			m.ExpectExec("INSERT INTO storage_scans").WillReturnError(errors.New("boom"))
 			return false
 		},
@@ -319,6 +329,12 @@ func TestScanResult_SaveFailures(t *testing.T) {
 			for range reconciled {
 				m.ExpectExec("INSERT INTO storage_reconciles").WillReturnResult(sqlmock.NewResult(0, 1))
 			}
+		},
+		func(m sqlmock.Sqlmock) {
+			m.ExpectExec("DELETE FROM storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
+		},
+		func(m sqlmock.Sqlmock) {
+			m.ExpectExec("INSERT INTO storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
 		},
 		func(m sqlmock.Sqlmock) {
 			m.ExpectExec("INSERT INTO storage_scans").WillReturnResult(sqlmock.NewResult(0, 1))

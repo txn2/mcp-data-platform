@@ -72,8 +72,7 @@ type Backend interface {
 	Record(ctx context.Context, catalog string, o Outcome) error
 	ReplaceItems(ctx context.Context, catalog string, items []Item) error
 	AddChange(ctx context.Context, c Change, pending *Archive, etag string) (string, error)
-	Pending(ctx context.Context, catalog string) (*Change, error)
-	Decide(ctx context.Context, id, status, by string) (bool, error)
+	Decide(ctx context.Context, catalog, change string, d Verdict, apply func(c *Change) error) error
 	CurrentAutomations(ctx context.Context, catalogs []string) ([]VendorAutomation, error)
 	Automation(ctx context.Context, catalog, name string, version int) (*VendorAutomation, error)
 	PutAutomation(ctx context.Context, a VendorAutomation) error
@@ -255,7 +254,7 @@ func (p *plan) planPages() {
 	}
 	for slug, cur := range p.current {
 		if !inArchive[slug] && !cur.Hidden {
-			p.report.Pages = append(p.report.Pages, ItemChange{Name: slug, Change: Removed, Before: cur.Body})
+			p.report.Pages = append(p.report.Pages, ItemChange{Name: slug, Title: cur.Title, Change: Removed, Before: cur.Body})
 		}
 	}
 	slices.SortFunc(p.report.Pages, func(a, b ItemChange) int { return strings.Compare(a.Name, b.Name) })
@@ -275,9 +274,9 @@ func (p *plan) planPage(pg Page) {
 	p.pages = append(p.pages, knowledgepage.VendorPage{Slug: pg.Slug, Title: pg.Title, Summary: pg.Summary, Body: pg.Body, Tags: pg.Tags})
 	switch {
 	case !exists:
-		p.report.Pages = append(p.report.Pages, ItemChange{Name: pg.Slug, Change: Added, After: pg.Body})
+		p.report.Pages = append(p.report.Pages, ItemChange{Name: pg.Slug, Title: pg.Title, Change: Added, After: pg.Body})
 	case cur.Title != pg.Title || cur.Summary != pg.Summary || cur.Body != pg.Body || !slices.Equal(cur.Tags, nonNil(pg.Tags)):
-		p.report.Pages = append(p.report.Pages, ItemChange{Name: pg.Slug, Change: Changed, Before: cur.Body, After: pg.Body})
+		p.report.Pages = append(p.report.Pages, ItemChange{Name: pg.Slug, Title: pg.Title, Change: Changed, Before: cur.Body, After: pg.Body})
 	}
 }
 
@@ -379,7 +378,7 @@ func (s *Service) planAutomation(ctx context.Context, catalog string, a Automati
 // once with one source.
 func (s *Service) planLibrary(ctx context.Context, va VendorAutomation, a Automation, current int) (automationPlan, error) {
 	if a.Version <= 0 {
-		return automationPlan{va: va, skip: "A library names its version in manifest.yaml (automations." + a.Name + ".version)"}, nil
+		return automationPlan{va: va, skip: "It is a library without a version. The vendor has to give it one in manifest.yaml (automations." + a.Name + ".version)."}, nil
 	}
 	va.Version = a.Version
 	hash, err := s.Store.VersionHash(ctx, va.Catalog, a.Name, a.Version)
@@ -388,7 +387,7 @@ func (s *Service) planLibrary(ctx context.Context, va VendorAutomation, a Automa
 	}
 	switch {
 	case hash != "" && hash != SourceHash(a.Source):
-		return automationPlan{va: va, skip: fmt.Sprintf("Version %d is already published with other code; publish the change as version %d",
+		return automationPlan{va: va, skip: fmt.Sprintf("Version %d was published with other code before. The vendor has to publish this code as version %d.",
 			a.Version, a.Version+1)}, nil
 	case a.Version == current:
 		return automationPlan{va: va}, nil
@@ -449,38 +448,33 @@ func (s *Service) write(ctx context.Context, catalog string, p *plan) error {
 	return s.Store.ReplaceItems(ctx, catalog, p.items)
 }
 
-// Accept applies the catalog's held update.
-func (s *Service) Accept(ctx context.Context, catalog, by string) (Result, error) {
-	c, err := s.Store.Pending(ctx, catalog)
+// Accept applies the catalog's held update. change is the one that was looked
+// at: another one is refused, and "" applies the one that waits.
+func (s *Service) Accept(ctx context.Context, catalog, change, by string) (Result, error) {
+	var out Outcome
+	var res Result
+	err := s.Store.Decide(ctx, catalog, change, Verdict{Status: ChangeApplied, By: by}, func(c *Change) error {
+		if !s.trusted(ctx, catalog) {
+			return ErrUntrusted
+		}
+		p, err := s.plan(ctx, catalog, c.Held)
+		if err != nil {
+			return err
+		}
+		out = Outcome{Result: ResultApplied, ETag: &c.HeldETag, Vendor: c.Held.Vendor, Entry: c.Held.Entry, Applied: true}
+		res = Result{Result: ResultApplied, Report: &p.report}
+		return s.write(ctx, catalog, p)
+	})
 	if err != nil {
 		return Result{}, err
 	}
-	arc, tag := c.Held, c.HeldETag
-	if !s.trusted(ctx, catalog) {
-		return Result{}, ErrUntrusted
-	}
-	p, err := s.plan(ctx, catalog, arc)
-	if err != nil {
-		return Result{}, err
-	}
-	if err := s.write(ctx, catalog, p); err != nil {
-		return Result{}, err
-	}
-	if _, err := s.Store.Decide(ctx, c.ID, ChangeApplied, by); err != nil {
-		return Result{}, err
-	}
-	return s.record(ctx, catalog, Outcome{Result: ResultApplied, ETag: &tag, Vendor: arc.Vendor, Entry: arc.Entry, Applied: true},
-		Result{Result: ResultApplied, Report: &p.report})
+	return s.record(ctx, catalog, out, res)
 }
 
-// Discard drops the catalog's held update; what serves stays.
-func (s *Service) Discard(ctx context.Context, catalog, by string) error {
-	c, err := s.Store.Pending(ctx, catalog)
-	if err != nil {
-		return err
-	}
-	_, err = s.Store.Decide(ctx, c.ID, ChangeDiscarded, by)
-	return err
+// Discard drops the catalog's held update; what serves stays. change is as in
+// Accept.
+func (s *Service) Discard(ctx context.Context, catalog, change, by string) error {
+	return s.Store.Decide(ctx, catalog, change, Verdict{Status: ChangeDiscarded, By: by}, nil)
 }
 
 func (s *Service) notify(ctx context.Context, n Notice) {

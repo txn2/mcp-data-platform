@@ -312,7 +312,7 @@ func TestIssue2061_TheKeyFileAndTheScopesAreTheWholeConnection(t *testing.T) {
 		{"object", object},
 	} {
 		t.Run(form.label, func(t *testing.T) {
-			name := "acc-2061-" + strings.ReplaceAll(form.label, " ", "-") + "-" + unique1579()
+			name := strings.ToLower("acc-2061-" + strings.ReplaceAll(form.label, " ", "-") + "-" + unique1579())
 			if status := connection2061(t, admin, name, grant2061(map[string]any{
 				"google_service_account_json": form.value,
 			})); status != http.StatusOK && status != http.StatusCreated {

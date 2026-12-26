@@ -71,6 +71,23 @@ func (s *Service) Revoked(ctx context.Context) error {
 	return nil
 }
 
+// TrustedAgain is every catalog that is looked at on a schedule, whose last
+// look found no trusted connection and that has one now. The loop looks at once:
+// its next planned look can be a month away (#3459).
+func (s *Service) TrustedAgain(ctx context.Context) ([]string, error) {
+	sources, err := s.Store.Sources(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("finding the catalogs that are trusted again: %w", err)
+	}
+	var out []string
+	for _, src := range sources {
+		if src.Interval > 0 && src.LastResult == ResultUntrusted && s.trusted(ctx, src.Catalog) {
+			out = append(out, src.Catalog)
+		}
+	}
+	return out, nil
+}
+
 func vendorOr(src Source) string {
 	if src.Vendor != "" {
 		return src.Vendor
@@ -86,7 +103,10 @@ func untrustedBody(src Source, owners Owners) string {
 	for _, scripts := range owners {
 		n += len(scripts)
 	}
-	if n > 0 {
+	switch {
+	case n == 1:
+		_, _ = b.WriteString(" 1 automation loads its libraries; it keeps running the versions it loads, and its owner was told.")
+	case n > 1:
 		fmt.Fprintf(&b, " %d automations load its libraries; they keep running the versions they load, and their owners were told.", n)
 	}
 	return b.String()

@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/originalpath"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefingerprint"
+	"github.com/txn2/mcp-data-platform/internal/site/sitelimit"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 )
@@ -47,6 +48,9 @@ func (f *MediaFile) shown(now time.Time) bool {
 // timed reports a file that is not always served, which no cache may hold for
 // good.
 func (f *MediaFile) timed() bool { return !f.From.IsZero() || !f.Until.IsZero() }
+
+// decimal is the base numbers are written in.
+const decimal = 10
 
 // mountsOf is the folders an environment serves.
 func (g *Gateway) mountsOf(ctx context.Context, route *site.Route) ([]site.Mount, error) {
@@ -96,8 +100,8 @@ func (g *Gateway) serveMediaFile(w http.ResponseWriter, r *http.Request, route *
 		return true
 	}
 	obj := f.Object
-	if store, ok := obj.Store.(rangeReader); ok {
-		obj.Store = turns{store, g.reads, route.SiteID}
+	if store, ok := obj.Store.(sitelimit.RangeReader); ok {
+		obj.Store = sitelimit.Turns{RangeReader: store, Reads: g.reads, Site: route.SiteID}
 	}
 	if !blobserve.ServeRanged(w, r, opts, obj) {
 		h.Del(hdrCache)
@@ -110,7 +114,7 @@ func (g *Gateway) serveMediaFile(w http.ResponseWriter, r *http.Request, route *
 // for one that is not held whole: too large, of unknown size, or unreadable.
 func (g *Gateway) mediaBytes(w http.ResponseWriter, r *http.Request, route *site.Route, f *MediaFile) (body []byte, enc string, ok bool) {
 	store, reads := f.Object.Store.(wholeReader)
-	if size := f.Object.Size; !reads || size <= 0 || size > maxMemoryItem {
+	if size := f.Object.Size; !reads || size <= 0 || size > sitecache.MaxMemoryItem {
 		return nil, "", false
 	}
 	// A file that is replaced is stored under another key, or at another time.
@@ -125,72 +129,8 @@ func (g *Gateway) mediaBytes(w http.ResponseWriter, r *http.Request, route *site
 	if len(body) < contentenc.MinBytes || !contentenc.Compressible(f.ContentType) {
 		return body, "", true
 	}
-	body, enc = g.inForm(r, key, body)
+	body, enc = g.forms.For(r.Context(), r.Header.Get(headerAcceptEnc), key, body)
 	return body, enc, true
-}
-
-// inForm is body in the form the request takes, and which that is.
-func (g *Gateway) inForm(r *http.Request, key string, body []byte) (form []byte, enc string) {
-	br, gz := contentenc.Accepted(r.Header.Get(headerAcceptEnc))
-	switch {
-	case br:
-		enc = "br"
-	case gz:
-		enc = "gz"
-	default:
-		return body, ""
-	}
-	if form := g.compressed(r.Context(), key, enc, body); form != nil {
-		return form, enc
-	}
-	return body, ""
-}
-
-// decimal is the base numbers are written in.
-const decimal = 10
-
-// compressWait is how long a request waits for a file to be compressed before
-// it is sent as it is.
-const compressWait = 250 * time.Millisecond
-
-// compressed is body in the form enc, nil when it is not worth sending so or
-// not ready yet. A file is compressed once, whoever waits.
-func (g *Gateway) compressed(ctx context.Context, key, enc string, body []byte) []byte {
-	key += pathSep + enc
-	if form, ok := g.cache.get(key); ok {
-		return nonEmpty(form)
-	}
-	done := g.group.DoChan("compress:"+key, func() (any, error) {
-		g.compressing <- struct{}{}
-		defer func() { <-g.compressing }()
-		compress := contentenc.Gzip
-		if enc == "br" {
-			compress = contentenc.Brotli
-		}
-		form, err := compress(body)
-		if err != nil || !contentenc.Worthwhile(len(body), len(form)) {
-			form = []byte{} // held as not worth it
-		}
-		g.cache.put(key, form)
-		return form, nil
-	})
-	timer := time.NewTimer(compressWait)
-	defer timer.Stop()
-	select {
-	case res := <-done:
-		form, _ := res.Val.([]byte)
-		return nonEmpty(form)
-	case <-timer.C:
-	case <-ctx.Done():
-	}
-	return nil
-}
-
-func nonEmpty(b []byte) []byte {
-	if len(b) == 0 {
-		return nil
-	}
-	return b
 }
 
 // decisionKind is what a path of a release answers.

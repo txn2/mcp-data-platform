@@ -14,6 +14,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -51,9 +52,16 @@ type LimitsResponse struct {
 	// the most any persona's may be.
 	MaxSeconds int `json:"max_seconds" example:"900"`
 	// DefaultSeconds is everyone else's limit.
-	DefaultSeconds int        `json:"default_seconds" example:"60"`
-	UpdatedBy      string     `json:"updated_by,omitempty" example:"admin@example.com"`
-	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
+	DefaultSeconds int `json:"default_seconds" example:"60"`
+	// PerPerson is how many drafts past DefaultSeconds one person may have
+	// running at once, and PerReplica how many each server runs (#3528).
+	PerPerson  int `json:"per_person" example:"2"`
+	PerReplica int `json:"per_replica" example:"4"`
+	// UnknownPersonas are those listed that do not exist any more. Their
+	// limit reaches nobody.
+	UnknownPersonas []string   `json:"unknown_personas"`
+	UpdatedBy       string     `json:"updated_by,omitempty" example:"admin@example.com"`
+	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
 }
 
 type limitsStore interface {
@@ -94,8 +102,9 @@ func (s *Settings) read(ctx context.Context) (settingsjson.Stored[Limits], error
 }
 
 // For is how long a draft by a member of persona may run: zero when no limit
-// names the persona. It is never more than
-// scripts.draft.max_seconds. A read that fails is logged and allows nothing
+// names the persona. persona is a resolved name, which joins the names of
+// somebody who holds several: the longest limit among them counts (#3528). It
+// is never more than scripts.draft.max_seconds. A read that fails is logged and allows nothing
 // past the default.
 func (s *Settings) For(ctx context.Context, persona string) time.Duration {
 	if s == nil || persona == "" {
@@ -106,24 +115,34 @@ func (s *Settings) For(ctx context.Context, persona string) time.Duration {
 		slog.WarnContext(ctx, "scripts: reading the draft limits failed", "error", logsan.SanitizeForLog(err.Error()))
 		return 0
 	}
+	longest := 0
 	for _, p := range saved.Value.Personas {
-		if p.Persona == persona {
-			return min(time.Duration(p.Seconds)*time.Second, s.cfg.Max())
+		if personaname.Holds(persona, p.Persona) {
+			longest = max(longest, p.Seconds)
 		}
 	}
-	return 0
+	return min(time.Duration(longest)*time.Second, s.cfg.Max())
 }
 
-// check refuses limits an administrator may not set: a persona named twice
-// or not at all, and a limit at the default or past the ceiling.
-func (v Limits) check(maxSeconds int) error {
+// check refuses limits an administrator may not set: a persona named twice,
+// not at all or that does not exist, and a limit at the default or past the
+// ceiling. An entry that is saved already stays as it is: its persona may have
+// been deleted and the ceiling lowered since, and neither keeps the others
+// from being saved.
+func (v Limits) check(maxSeconds int, saved Limits, known func(string) bool) error {
 	seen := map[string]bool{}
 	for _, p := range v.Personas {
+		if p.Persona != "" && !seen[p.Persona] && slices.Contains(saved.Personas, p) {
+			seen[p.Persona] = true
+			continue
+		}
 		switch {
 		case p.Persona == "":
 			return errors.New("each limit names a persona")
 		case seen[p.Persona]:
 			return fmt.Errorf("the persona %s is listed twice", p.Persona)
+		case !known(p.Persona):
+			return fmt.Errorf("the persona %s does not exist; choose one that does", p.Persona)
 		case p.Seconds > maxSeconds:
 			return fmt.Errorf("the persona %s's %d seconds is more than the ceiling of %d set by %s", p.Persona, p.Seconds, maxSeconds, MaxSecondsKey)
 		case p.Seconds <= DefaultSeconds:
@@ -135,12 +154,13 @@ func (v Limits) check(maxSeconds int) error {
 }
 
 // RegisterSettings mounts the admin routes behind wrap. Without a wrap, or
-// without a database to save in, it mounts none.
-func RegisterSettings(mux *http.ServeMux, wrap func(http.Handler) http.Handler, s *Settings, author func(*http.Request) string) {
+// without a database to save in, it mounts none. known reports whether a
+// persona exists.
+func RegisterSettings(mux *http.ServeMux, wrap func(http.Handler) http.Handler, s *Settings, author func(*http.Request) string, known func(string) bool) {
 	if wrap == nil || s == nil {
 		return
 	}
-	h := &limitsHandler{settings: s, author: author}
+	h := &limitsHandler{settings: s, author: author, known: known}
 	mux.Handle("GET "+draftLimitsPath, wrap(http.HandlerFunc(h.get)))
 	mux.Handle("PUT "+draftLimitsPath, wrap(http.HandlerFunc(h.put)))
 }
@@ -148,12 +168,13 @@ func RegisterSettings(mux *http.ServeMux, wrap func(http.Handler) http.Handler, 
 type limitsHandler struct {
 	settings *Settings
 	author   func(*http.Request) string
+	known    func(string) bool
 }
 
 // get handles GET /api/v1/admin/settings/draft-limits.
 //
 // @Summary      Get the draft limits
-// @Description  Returns how long people other than administrators may run a draft (#3246): each persona listed may run a draft for up to its seconds, past 60 in the background; everyone else is held to default_seconds. max_seconds is scripts.draft.max_seconds, an administrator's limit and the most any persona's may be.
+// @Description  Returns how long people other than administrators may run a draft (#3246): each persona listed may run a draft for up to its seconds, past 60 in the background; everyone else is held to default_seconds. max_seconds is scripts.draft.max_seconds, an administrator's limit and the most any persona's may be. A person with several personas gets the longest of theirs. per_person and per_replica are how many such drafts run at once, and unknown_personas the personas listed that do not exist any more (#3528).
 // @Tags         Settings
 // @Produce      json
 // @Success      200  {object}  scriptbgdraft.LimitsResponse
@@ -170,7 +191,12 @@ func (h *limitsHandler) get(w http.ResponseWriter, r *http.Request) {
 	}
 	out := LimitsResponse{
 		Limits: saved.Value, MaxSeconds: int(h.settings.cfg.Max() / time.Second), DefaultSeconds: DefaultSeconds,
-		UpdatedBy: saved.UpdatedBy,
+		PerPerson: PerPerson, PerReplica: MaxBackground, UnknownPersonas: []string{}, UpdatedBy: saved.UpdatedBy,
+	}
+	for _, p := range saved.Value.Personas {
+		if !h.known(p.Persona) {
+			out.UnknownPersonas = append(out.UnknownPersonas, p.Persona)
+		}
 	}
 	if !saved.UpdatedAt.IsZero() {
 		out.UpdatedAt = &saved.UpdatedAt
@@ -181,7 +207,7 @@ func (h *limitsHandler) get(w http.ResponseWriter, r *http.Request) {
 // put handles PUT /api/v1/admin/settings/draft-limits.
 //
 // @Summary      Set the draft limits
-// @Description  Replaces the personas allowed drafts past 60 seconds and each one's limit (#3246). A limit is more than 60 and at most scripts.draft.max_seconds; a persona is listed once. Only an administrator sets them, in the portal or with a token: a call made by a tool, an agent's through the platform-admin connection among them, is refused with 403, so an agent cannot raise its own limit.
+// @Description  Replaces the personas allowed drafts past 60 seconds and each one's limit (#3246). A limit is more than 60 and at most scripts.draft.max_seconds; a persona is listed once and has to exist; an entry that is saved already may stay as it is. Only an administrator sets them, in the portal or with a token: a call made by a tool, an agent's through the platform-admin connection among them, is refused with 403, so an agent cannot raise its own limit.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -206,7 +232,13 @@ func (h *limitsHandler) put(w http.ResponseWriter, r *http.Request) {
 	if in.Personas == nil {
 		in.Personas = []PersonaLimit{}
 	}
-	if err := in.check(int(h.settings.cfg.Max() / time.Second)); err != nil {
+	saved, err := h.settings.read(r.Context())
+	if err != nil {
+		reqlog.Failed(r, "scripts: reading the draft limits failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "the draft limits could not be read")
+		return
+	}
+	if err := in.check(int(h.settings.cfg.Max()/time.Second), saved.Value, h.known); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

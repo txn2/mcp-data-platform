@@ -25,6 +25,12 @@ type Report struct {
 	// the settings offer the cluster's address only where one does.
 	SeaweedFSBuckets []string    `json:"seaweedfs_buckets"`
 	Spools           []SpoolView `json:"spools"`
+	// Unread are the places that could not be read, with what they held last.
+	Unread []UnreadView `json:"unread"`
+	// DeletesUnused is whether the platform deletes files that nothing uses,
+	// and UnusedAfterHours how old they are then.
+	DeletesUnused    bool    `json:"deletes_unused"`
+	UnusedAfterHours float64 `json:"unused_after_hours" example:"24"`
 }
 
 // StoreView is one store: the database, the SeaweedFS cluster, a bucket, or a
@@ -47,8 +53,9 @@ type StoreView struct {
 	FreeBytes    *int64   `json:"free_bytes"`
 	PercentUsed  *float64 `json:"percent_used"`
 	Forecast
-	// Level is the worse of the store's two alert levels under the current
-	// thresholds, empty when neither is crossed.
+	// Level is the worse of the store's two levels in the settings: how full
+	// it is, and the earlier of the two days it is full on. An alert is sent
+	// for the later of the days. Empty when neither is crossed.
 	Level string `json:"level,omitempty"`
 }
 
@@ -63,7 +70,10 @@ type DatabaseView struct {
 type TableView struct {
 	Name  string `json:"name"`
 	Index bool   `json:"index"`
-	Bytes int64  `json:"bytes"`
+	// Bytes of a table are without its indexes, which are on their own.
+	Bytes int64 `json:"bytes"`
+	// Holds says what a table is for, and of an index what its table is for.
+	Holds string `json:"holds,omitempty" example:"The record of events"`
 	Rows  int64  `json:"rows"`
 }
 
@@ -82,7 +92,7 @@ func Findings(r Report, settings Settings, pageURL string) []levelalert.Finding 
 				out = append(out, levelalert.Finding{
 					Key: "storage:" + st.Store + ":used", Level: lvl, Link: pageURL,
 					Title: fmt.Sprintf("%s is %.0f%% full", st.Name, *st.PercentUsed),
-					Body: fmt.Sprintf("%s used of %s, %s free. The %s threshold is %.0f%%.",
+					Body: fmt.Sprintf("%s of %s is used, %s is free. The %s level is %.0f%%.",
 						bytesText(st.UsedBytes), bytesText(*st.TotalBytes), bytesText(*st.FreeBytes), lvl, limit),
 				})
 			}
@@ -94,8 +104,8 @@ func Findings(r Report, settings Settings, pageURL string) []levelalert.Finding 
 				out = append(out, levelalert.Finding{
 					Key: "storage:" + st.Store + ":exhaustion", Level: lvl, Link: pageURL,
 					Title: fmt.Sprintf("%s fills in %s", st.Name, daysText(*st.DaysLeft)),
-					Body: fmt.Sprintf("At the %s growth rate of %s a day it fills around %s. The %s threshold is %.0f days.",
-						st.RateUsed, bytesText(int64(rateOf(st.Forecast))), st.ExhaustionAt.UTC().Format("2006-01-02"), lvl, limit),
+					Body: fmt.Sprintf("It grew by %s a day in the last %s. At that rate it is full around %s. The %s level is %.0f days.",
+						bytesText(int64(rateOf(st.Forecast))), strings.TrimSuffix(st.RateUsed, "d")+" days", st.ExhaustionAt.UTC().Format("January 2"), lvl, limit),
 				})
 			}
 		}

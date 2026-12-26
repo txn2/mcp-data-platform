@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BuildWatch, type BuildStore } from "@/lib/buildWatch";
-import { BuildNotice, OfflineNotice } from "./Notices";
+import { useAuthStore } from "@/stores/auth";
+import { BuildNotice, OfflineNotice, UnverifiedNotice } from "./Notices";
 
 function tab(): BuildStore {
   const m = new Map<string, string>();
@@ -81,5 +82,22 @@ describe("OfflineNotice (#3290)", () => {
     act(() => void window.dispatchEvent(new Event("online")));
     expect(screen.queryByRole("status")).toBeNull();
     online.mockRestore();
+  });
+});
+
+describe("UnverifiedNotice", () => {
+  const me = { user_id: "u-1", roles: [], is_admin: false };
+  afterEach(() => useAuthStore.setState({ user: null }));
+
+  it("names the address that was not verified, and not the one made for the account", () => {
+    useAuthStore.setState({ user: { ...me, email: "dana-1f2e@unverified.local", unverified_email: "dana@example.com" } });
+    render(<UnverifiedNotice />);
+    expect(screen.getByRole("status").textContent).toBe("Your sign-in service has not verified dana@example.com. Until it has, things owned by or shared with this address are not open to you. Ask an administrator to verify it.");
+  });
+
+  it("shows nothing for an address that is fine", () => {
+    useAuthStore.setState({ user: { ...me, email: "dana@example.com" } });
+    render(<UnverifiedNotice />);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

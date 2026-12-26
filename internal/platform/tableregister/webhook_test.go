@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 )
 
 // fakeHolders maps resources to the webhook source each is a window of.
@@ -113,7 +115,7 @@ func TestWebhookTableIsNotUnregisteredDirectly(t *testing.T) {
 }
 
 func TestWebhookSampleReadsToday(t *testing.T) {
-	sql := SampleJoinSQL(webhookRegistration())
+	sql := regrecord.SampleJoin(webhookRegistration())
 	assert.Contains(t, sql, "FROM scratch_resources.uploads.webhook_esp")
 	assert.Contains(t, sql, "WHERE dt = format_datetime(current_timestamp AT TIME ZONE 'UTC', 'yyyy-MM-dd')")
 	assert.NotContains(t, sql, "JOIN", "a webhook table is read by hour, not joined on its first column")

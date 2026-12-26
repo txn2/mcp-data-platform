@@ -315,7 +315,7 @@ export function JobPanel(props: JobPanelProps) {
   const live = isLive(state);
   const { halt, ask, question } = useStop(stop, live);
   const { panel, title } = useEndInView(live);
-  React.useEffect(() => (id ? jobOnScreen(id) : undefined), [id]);
+  React.useEffect(() => (id ? jobOnScreen(id, !live) : undefined), [id, live]);
   return (
     <section ref={panel} aria-label={name} data-slot="job" className={cn("grid grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border bg-card p-4", className)}>
       <div className="grid gap-1.5">
@@ -344,7 +344,7 @@ export interface JobRowProps {
   onOpen?: () => void;
 }
 
-const soFar = (ms: number) => `${sayDuration(Math.floor(ms / 1000) * 1000)} so far`;
+const soFar = (ms: number) => ms < 1000 ? "Just started" : `${sayDuration(Math.floor(ms / 1000) * 1000)} so far`;
 
 function RowTime({ state, startedAt, tookMs }: Pick<JobRowProps, "state" | "startedAt" | "tookMs">) {
   const runs = state === "running";

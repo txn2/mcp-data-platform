@@ -105,23 +105,15 @@ func TestIssue2687_TheReverseConfigurationIsTheMirrorImage(t *testing.T) {
 	s.serves(t, s.www, "/a/b.html")
 }
 
-// TestIssue2687_APrimaryOthersRedirectToIsNotRemoved: removing the primary,
-// or giving it up, is refused naming the redirect that depends on it, through
-// manage_site and the portal route; setting the redirect to serve frees it.
-func TestIssue2687_APrimaryOthersRedirectToIsNotRemoved(t *testing.T) {
+// TestIssue2687_RemovingAPrimaryHasItsRedirectsServe: giving up the primary is
+// refused naming the redirect that depends on it. Removing it has the redirect
+// serve the site itself (#3453), through manage_site.
+func TestIssue2687_RemovingAPrimaryHasItsRedirectsServe(t *testing.T) {
 	s := newSite2687(t)
 	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.bare, "primary": true})
 	s.admin.call("manage_site", map[string]any{"command": "add_domain", "site": s.name, "environment": "prod", "hostname": s.www, "mode": "redirect"})
 
-	_, text, err := s.admin.callRaw("manage_site", map[string]any{"command": "remove_domain", "hostname": s.bare})
-	if err != nil || !strings.Contains(text, s.www) || !strings.Contains(text, "before removing it") {
-		t.Fatalf("remove_domain of the primary: %v %s", err, text)
-	}
-	status, body := s.admin.rest(http.MethodDelete, "/api/v1/portal/sites/"+s.name+"/domains/"+s.bare, http.NoBody)
-	if status == http.StatusNoContent || !strings.Contains(text2687(body), s.www) {
-		t.Fatalf("the portal removed the primary: %d %v", status, body)
-	}
-	_, text, _ = s.admin.callRaw("manage_site", map[string]any{"command": "set_domain", "hostname": s.bare, "primary": false})
+	_, text, _ := s.admin.callRaw("manage_site", map[string]any{"command": "set_domain", "hostname": s.bare, "primary": false})
 	if !strings.Contains(text, "redirect to") {
 		t.Fatalf("giving up the primary was not refused: %s", text)
 	}
@@ -130,11 +122,11 @@ func TestIssue2687_APrimaryOthersRedirectToIsNotRemoved(t *testing.T) {
 		t.Fatalf("a redirect with no primary was not refused: %s", text)
 	}
 
-	if status := s.admin.restJSON(http.MethodPut, "/api/v1/portal/sites/"+s.name+"/domains/"+s.www, map[string]any{"mode": "serve"}); status != http.StatusOK {
-		t.Fatalf("setting www to serve answered %d", status)
-	}
 	if _, text, _ := s.admin.callRaw("manage_site", map[string]any{"command": "remove_domain", "hostname": s.bare}); !strings.Contains(text, `"removed"`) {
-		t.Fatalf("removing the freed primary: %s", text)
+		t.Fatalf("removing the primary: %s", text)
+	}
+	if _, text, _ := s.admin.callRaw("manage_site", map[string]any{"command": "get", "site": s.name}); !strings.Contains(text, s.www) || strings.Contains(text, `"mode":"redirect"`) {
+		t.Fatalf("the redirect does not serve once its primary is removed: %s", text)
 	}
 }
 

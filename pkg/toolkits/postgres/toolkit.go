@@ -82,6 +82,7 @@ type Toolkit struct {
 	// apps answers which application holds a schema and its run role
 	// (#2539); nil governs no schema.
 	apps    atomic.Pointer[applications]
+	moves   atomic.Pointer[Moves]
 	guard   atomic.Pointer[ConnectGuard]
 	metrics atomic.Pointer[observability.Metrics]
 	dbCfg   observability.DBConfig

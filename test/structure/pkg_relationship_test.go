@@ -318,8 +318,8 @@ func cohesionAllowlist() map[string]cohesionExemption {
 			exit: "extract the timeseries and breakdown query types into pkg/audit/analytics, leaving the event model and writers behind.",
 		},
 		"pkg/memory": {
-			why:  "5 clusters: the record store (135 decls) plus four self-contained vocabularies — dimension (19), category (10), source (8) and confidence (6) — each a set of constants with its own Normalize/Validate pair.",
-			exit: "move the four vocabularies into pkg/memory/vocab; the store keeps the record model.",
+			why:  "4 clusters: the record store, whose audience and review rules read a record's dimension, plus three self-contained vocabularies — category (10), source (8) and confidence (6) — each a set of constants with its own Normalize/Validate pair.",
+			exit: "move the three vocabularies into pkg/memory/vocab; the store keeps the record model.",
 		},
 		"pkg/toolkits/knowledge": {
 			why:  "4 clusters: the toolkit itself (506 decls) plus unexported copies of the same three vocabularies pkg/memory carries — category (9), confidence (7) and source (7).",

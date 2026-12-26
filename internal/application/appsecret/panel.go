@@ -15,9 +15,11 @@ import (
 // administrators: the prefix its scripts store under, the connections it
 // declares, and each secret with who set it and when. Never a value.
 type Panel struct {
-	Prefix      string                  `json:"prefix" example:"app/support/"`
-	Connections []string                `json:"connections"`
-	Secrets     []secretstore.AppSecret `json:"secrets"`
+	Prefix      string   `json:"prefix" example:"app/support/"`
+	Connections []string `json:"connections"`
+	// Version goes with a save of the connections, in the If-Match header.
+	Version string                  `json:"version" example:"2f7ce0b41d9a6583"`
+	Secrets []secretstore.AppSecret `json:"secrets"`
 }
 
 // ErrNotAllowed is a caller who neither owns the application nor
@@ -55,7 +57,7 @@ func (s *Service) panel(ctx context.Context, app *application.Application) (Pane
 		return Panel{}, err
 	}
 	conns := append(make([]string, 0, len(app.SecretConnections)), app.SecretConnections...)
-	return Panel{Prefix: secretref.AppPrefix + app.Name + "/", Connections: conns, Secrets: list}, nil
+	return Panel{Prefix: secretref.AppPrefix + app.Name + "/", Connections: conns, Secrets: list, Version: application.SecretConnectionsVersion(app.SecretConnections)}, nil
 }
 
 // Remove deletes one of the application's secrets, the one kept for person
@@ -84,7 +86,7 @@ func (s *Service) SetConnections(ctx context.Context, actor application.Actor, r
 	if err != nil {
 		return Panel{}, err
 	}
-	if err := s.Apps.SetSecretConnections(ctx, app.ID, clean); err != nil {
+	if err := s.Apps.SetSecretConnections(ctx, app.ID, clean, actor.Email); err != nil {
 		return Panel{}, fmt.Errorf("declaring the application's secret connections: %w", err)
 	}
 	app.SecretConnections = clean

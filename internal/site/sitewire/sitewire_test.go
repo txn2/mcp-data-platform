@@ -417,6 +417,12 @@ func TestSourcesFolder_Refusals(t *testing.T) {
 		{name: "a listing that fails", adjust: func(l *library, _ *sources) { l.listErr = errors.New("db down") }, want: "db down"},
 		{name: "a file that cannot be read", adjust: func(l *library, _ *sources) { l.getErr = errors.New("bucket is gone") }, want: "bucket is gone"},
 		{name: "a folder past the release limit", adjust: func(_ *library, s *sources) { s.live.Set(siteconfig.Config{MaxReleaseBytes: 5}) }, want: "sites.max_release_bytes"},
+		{name: "files that are larger than their record says", adjust: func(l *library, s *sources) {
+			for i := range l.listed {
+				l.listed[i].SizeBytes = 0
+			}
+			s.live.Set(siteconfig.Config{MaxReleaseBytes: 5})
+		}, want: "sites.max_release_bytes"},
 		{name: "a file past the file limit", adjust: func(_ *library, s *sources) { s.live.Set(siteconfig.Config{MaxFileBytes: 5}) }, want: "more than"},
 	}
 	for _, tt := range tests {
@@ -522,7 +528,7 @@ func TestRefresh(t *testing.T) {
 
 func TestSave(t *testing.T) {
 	ctx := context.Background()
-	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: []string{}}
+	saved := siteconfig.Settings{PagesDomain: "saved.example.net", MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: []string{}, DomainTarget: new(string)}
 
 	t.Run("stores and applies on this replica", func(t *testing.T) {
 		rt, mock := newDB(t)
@@ -540,7 +546,7 @@ func TestSave(t *testing.T) {
 		want         string
 	}{
 		{name: "not a DNS name", settings: siteconfig.Settings{PagesDomain: "*.example.net"}, want: "sites.pages_domain:"},
-		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "holds the portal's host"},
+		{name: "holding the portal", settings: siteconfig.Settings{PagesDomain: "example.com"}, want: "The portal itself is under this domain"},
 		{name: "under the session cookie's domain", settings: siteconfig.Settings{PagesDomain: "pages.example.org"}, cookieDomain: ".example.org", want: "session cookie's domain"},
 		{
 			name: "a hostname as a Domain address", settings: siteconfig.Settings{DomainAddresses: []string{"198.51.100.20", "shop.example.com"}},
@@ -671,7 +677,7 @@ func TestSave_DNSInstructions(t *testing.T) {
 		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, wrote)
-		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given, DomainAddresses: []string{}}, "a"))
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: given, DomainAddresses: []string{}, DomainTarget: new(string)}, "a"))
 		require.NoError(t, mock.ExpectationsWereMet())
 		return wrote.DNSInstructions
 	}
@@ -710,7 +716,7 @@ func TestSave_DomainAddresses(t *testing.T) {
 		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a", sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		expectSettings(mock, wrote)
-		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: given}, "a"))
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{MaxFiles: 7, DNSInstructions: new(string), DomainAddresses: given, DomainTarget: new(string)}, "a"))
 		require.NoError(t, mock.ExpectationsWereMet())
 		return wrote.DomainAddresses
 	}
@@ -718,4 +724,24 @@ func TestSave_DomainAddresses(t *testing.T) {
 	assert.Equal(t, []string{}, save(t, []string{}, nil), "[] clears")
 	stored := siteconfig.Settings{DomainAddresses: []string{"198.51.100.20"}}
 	assert.Equal(t, []string{"198.51.100.20"}, save(t, nil, func(m sqlmock.Sqlmock) { expectSettings(m, stored) }), "left out keeps what is saved")
+}
+
+// #3397: a save that leaves the name for CNAME records out keeps the saved one.
+func TestSave_DomainTarget(t *testing.T) {
+	ctx := context.Background()
+	stored := siteconfig.Settings{DomainTarget: new("edge.example.net")}
+	for name, given := range map[string]*string{"edge.example.net": nil, "": new(string), "lb.example.net": new("lb.example.net")} {
+		rt, mock := newDB(t)
+		if given == nil {
+			expectSettings(mock, stored)
+		}
+		var wrote siteconfig.Settings
+		mock.ExpectExec("INSERT INTO platform_settings").WithArgs(siteconfig.SettingsSection, savedValue{&wrote}, "a", sqlmock.AnyArg()).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		expectSettings(mock, wrote)
+		require.NoError(t, rt.Save(ctx, siteconfig.Settings{DNSInstructions: new(string), DomainAddresses: []string{}, DomainTarget: given}, "a"))
+		require.NoError(t, mock.ExpectationsWereMet())
+		require.NotNil(t, wrote.DomainTarget)
+		assert.Equal(t, name, *wrote.DomainTarget)
+	}
 }

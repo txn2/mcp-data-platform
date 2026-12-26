@@ -198,3 +198,17 @@ func TestResolverCallName(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, Instance("mcp-test-server"), c.Instance)
 }
+
+// TestCallNamesOver: it reads the live toolkits, and none takes every name as its own (#2649).
+func TestCallNamesOver(t *testing.T) {
+	assert.Nil(t, CallNamesOver(nil))
+	names := CallNamesOver(kitList{})
+	require.NotNil(t, names)
+	bound, stored := names("billing")
+	assert.Equal(t, "billing", bound)
+	assert.False(t, stored)
+}
+
+type kitList struct{}
+
+func (kitList) All() []registry.Toolkit { return nil }

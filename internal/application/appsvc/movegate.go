@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/persondecide"
@@ -43,9 +44,10 @@ type Move struct {
 	// From is the environment a promote copies the release from.
 	From string
 	// Release is the release the environment would run: for a release, the
-	// number it will be recorded under; for a rollback, the one asked for (0
-	// is the release before the one it runs).
+	// number it will be recorded under; for a rollback, the one it goes back
+	// to, and Name is what that one was called.
 	Release int
+	Name    string
 	// Running is the release the environment runs now. A move decided
 	// against one running release is not carried out against another.
 	Running int
@@ -55,6 +57,9 @@ type Move struct {
 	// Detail is what else names the move exactly: for a release, the
 	// versions it pins.
 	Detail string
+	// Since is when the environment last changed. An approval is for one move:
+	// once made, the same move asked for again is a new question.
+	Since time.Time
 	// Stamp names the move; Key and the approval are read by it.
 	Stamp string
 }
@@ -69,11 +74,8 @@ func (m Move) Question() string {
 	case MovePromote:
 		fmt.Fprintf(&b, "An agent asks to promote release %d of application %s from %s to %s, which runs release %d now.", m.Release, m.App, m.From, m.Environment, m.Running)
 	case MoveRollback:
-		if m.Release > 0 {
-			fmt.Fprintf(&b, "An agent asks to roll environment %s of application %s back from release %d to release %d.", m.Environment, m.App, m.Running, m.Release)
-		} else {
-			fmt.Fprintf(&b, "An agent asks to roll environment %s of application %s back from release %d to the release before it.", m.Environment, m.App, m.Running)
-		}
+		fmt.Fprintf(&b, "An agent asks to roll environment %s of application %s back from release %d to release %d%s.", m.Environment, m.App, m.Running, m.Release, application.Called(m.Name))
+		fmt.Fprintf(&b, " An approval is for this one move: if %s runs another release by then, or the rollback would go to another one, nothing is rolled back and a new approval is needed.", m.Environment)
 	default:
 		fmt.Fprintf(&b, "An agent asks to make release %d of application %s, which %s would then run in place of release %d.", m.Release, m.App, m.Environment, m.Running)
 		if m.Detail != "" {
@@ -90,6 +92,7 @@ func (m Move) Question() string {
 func (m Move) stamp() string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		m.AppID, m.Action, m.From, m.Environment, strconv.Itoa(m.Release), strconv.Itoa(m.Running), strconv.Itoa(m.Migrations), m.Detail,
+		m.Since.UTC().Format(time.RFC3339Nano),
 	}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
@@ -127,6 +130,7 @@ func (s *Service) gate(ctx context.Context, actor application.Actor, a *applicat
 		return "", err
 	}
 	m.AppID, m.App, m.Environment, m.Running = a.ID, a.Name, target.Name, target.Release
+	m.Since = target.UpdatedAt
 	if m.Action == MoveRelease {
 		m.Release = s.nextRelease(ctx, a)
 	}

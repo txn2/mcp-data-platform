@@ -25,7 +25,7 @@ type ObjectWriter interface {
 // Recorder is the control data the receiver writes. whstore.Store satisfies
 // it.
 type Recorder interface {
-	MarkSegment(ctx context.Context, source string, start time.Time, length time.Duration, bytes int64) error
+	MarkSegment(ctx context.Context, m whstore.SegmentMark) error
 	RecordCounts(ctx context.Context, counts []whstore.Count) error
 	RecordRejections(ctx context.Context, rejections []whstore.Rejection) error
 	RecordLatency(ctx context.Context, latencies []whstore.Latency) error

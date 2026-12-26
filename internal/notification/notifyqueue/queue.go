@@ -17,6 +17,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -70,8 +71,8 @@ func (s *PostgresStore) Enqueue(ctx context.Context, n notification.Notification
 // (scheduled_for <= NOW()) and the Inbox (visible_at <= NOW()) see the row at
 // once regardless of host/DB clock skew.
 const insertNotification = `INSERT INTO notifications
-	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at)
-	VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6, $7, COALESCE($8, NOW()))`
+	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at, subject)
+	VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6, $7, COALESCE($8, NOW()), $9)`
 
 // insertArgs binds insertNotification's parameters for n.
 func insertArgs(n notification.Notification, payload []byte) []any {
@@ -87,7 +88,7 @@ func insertArgs(n notification.Notification, payload []byte) []any {
 	if status == "" {
 		status = notification.StatusPending
 	}
-	return []any{n.Recipient, n.Category, payload, n.Digest, nullTime(n.ScheduledFor), channel, status, nullTime(n.VisibleAt)}
+	return []any{n.Recipient, n.Category, payload, n.Digest, nullTime(n.ScheduledFor), channel, status, nullTime(n.VisibleAt), notifyrender.Subject(n)}
 }
 
 // nullTime is nil for the zero time, which the insert reads as NOW().
@@ -221,6 +222,15 @@ func (s *PostgresStore) Retry(ctx context.Context, ids []int64, sendErr string, 
 	return nil
 }
 
+// KeepAddress notes the address the email of claimed rows goes to, for one
+// that is not the address they name.
+func (s *PostgresStore) KeepAddress(ctx context.Context, ids []int64, address string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE notifications SET sent_to = $2 WHERE id = ANY($1)`, pq.Array(ids), address); err != nil {
+		return fmt.Errorf("noting where an email goes: %w", err)
+	}
+	return nil
+}
+
 // Fail marks claimed rows permanently failed.
 func (s *PostgresStore) Fail(ctx context.Context, ids []int64, sendErr string) error {
 	_, err := s.db.ExecContext(ctx,
@@ -244,7 +254,7 @@ func (s *PostgresStore) PurgeOld(ctx context.Context, r notification.Retention) 
 		`UPDATE notifications
 		    SET status = 'failed', locked_until = NULL, last_error = $2
 		  WHERE status IN ('pending', 'sending') AND `+personRowClause+`
-		    AND created_at < NOW() - ($1 || ' seconds')::INTERVAL`,
+		    AND COALESCE(resent_at, created_at) < NOW() - ($1 || ' seconds')::INTERVAL`,
 		pending, fmt.Sprintf("not sent within %d days", pending/secondsPerDay)); err != nil {
 		return 0, fmt.Errorf("marking unsent notifications failed: %w", err)
 	}
@@ -252,7 +262,7 @@ func (s *PostgresStore) PurgeOld(ctx context.Context, r notification.Retention) 
 		`DELETE FROM notifications
 		  WHERE (`+personRowClause+` AND created_at < NOW() - ($3 || ' seconds')::INTERVAL)
 		     OR (`+channelRowClause+` AND status IN ('sent', 'failed') AND created_at < NOW() - ($1 || ' seconds')::INTERVAL)
-		     OR (`+channelRowClause+` AND status IN ('pending', 'sending') AND created_at < NOW() - ($2 || ' seconds')::INTERVAL)`,
+		     OR (`+channelRowClause+` AND status IN ('pending', 'sending') AND COALESCE(resent_at, created_at) < NOW() - ($2 || ' seconds')::INTERVAL)`,
 		int(r.Resolved.Seconds()), pending, int(r.Inbox.Seconds()))
 	if err != nil {
 		return 0, fmt.Errorf("purging notifications: %w", err)

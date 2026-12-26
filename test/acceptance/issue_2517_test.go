@@ -82,7 +82,7 @@ func newPageApp2517(t *testing.T, authMode string) *pageApp2517 {
 		if id == "" {
 			t.Fatalf("save_asset %s carried no asset_id: %v", a[0], saved)
 		}
-		admin.call("manage_application", map[string]any{"command": "add_part", "application": name, "kind": "asset", "part_id": id})
+		heldAsset3367(t, name, id)
 	}
 	admin.call("manage_application", map[string]any{"command": "release", "application": name, "note": "first"})
 	return &pageApp2517{admin: admin, name: name, page: name, api: api, host: name + "." + pagesDomain2517, origin: "http://" + name + "." + pagesDomain2517}

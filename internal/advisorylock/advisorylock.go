@@ -73,16 +73,16 @@ type Session struct {
 	mu sync.Mutex
 	// conn is the session, nil while no lock is held.
 	conn *sql.Conn
-	// gen counts the sessions opened; a release from an earlier one is a lock
-	// that ended with its session.
-	gen  uint64
-	held map[Key]struct{}
+	// held is the lease each key is held by. A lease that was given back does
+	// not count again when its key is taken anew (#3584).
+	held   map[Key]uint64
+	leases uint64
 }
 
 // New builds a Session over db. Production code uses For, which keeps one
 // per database handle; New is for a test that stands two replicas on one.
 func New(db *sql.DB) *Session {
-	return &Session{db: db, held: map[Key]struct{}{}}
+	return &Session{db: db, held: map[Key]uint64{}}
 }
 
 // One lock session per database handle in the process, which is the point.
@@ -107,6 +107,47 @@ func Try(ctx context.Context, db *sql.DB, key Key) (release func(), ok bool, err
 // more than once; it does nothing when the session ended in the meantime,
 // since that released the lock.
 func (s *Session) Try(ctx context.Context, key Key) (release func(), ok bool, err error) {
+	l, ok, err := s.Lease(ctx, key)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return l.Release, true, nil
+}
+
+// ErrLost is a lock whose session ended while its holder worked.
+var ErrLost = errors.New("the database session holding the lock ended")
+
+// Lease is a lock its holder can ask about (#3584): work that must not go on
+// once the lock is gone asks before each step.
+type Lease struct {
+	s   *Session
+	key Key
+	// n tells this lease from every other of the session.
+	n uint64
+	// Release gives the lock back, as Try's release does.
+	Release func()
+}
+
+// Check asks the database on the lock's own session whether it still answers,
+// ErrLost when it does not: the server ended the session, and every lock on
+// it, so another may hold the key by now.
+func (l *Lease) Check(ctx context.Context) error {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	if l.s.held[l.key] != l.n || l.s.conn == nil {
+		return ErrLost
+	}
+	stmtCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statementTimeout)
+	defer cancel()
+	if _, err := l.s.conn.ExecContext(stmtCtx, "SELECT 1"); err != nil {
+		l.s.lose(ctx, "the lock session did not answer")
+		return fmt.Errorf("checking the lock: %w: %w", ErrLost, err)
+	}
+	return nil
+}
+
+// Lease is Try whose holder can ask whether it still holds the lock.
+func (s *Session) Lease(ctx context.Context, key Key) (lease *Lease, ok bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err //nolint:wrapcheck // the caller's own context
 	}
@@ -134,10 +175,10 @@ func (s *Session) Try(ctx context.Context, key Key) (release func(), ok bool, er
 		s.closeIfIdle()
 		return nil, false, nil
 	}
-	s.held[key] = struct{}{}
-	gen := s.gen
-	var once sync.Once
-	return func() { once.Do(func() { s.release(ctx, key, gen) }) }, true, nil
+	s.leases++
+	n := s.leases
+	s.held[key] = n
+	return &Lease{s: s, key: key, n: n, Release: sync.OnceFunc(func() { s.release(ctx, key, n) })}, true, nil
 }
 
 // Held reports whether any session, this process's included, holds key.
@@ -174,7 +215,6 @@ func (s *Session) open(ctx context.Context) error {
 		return nil
 	}
 	s.conn = conn
-	s.gen++
 	return nil
 }
 
@@ -198,13 +238,10 @@ func (s *Session) unlock(ctx context.Context, key Key) error {
 }
 
 // release gives key back, unless the session it was taken on has ended.
-func (s *Session) release(ctx context.Context, key Key, gen uint64) {
+func (s *Session) release(ctx context.Context, key Key, n uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if gen != s.gen || s.conn == nil {
-		return
-	}
-	if _, mine := s.held[key]; !mine {
+	if s.conn == nil || s.held[key] != n {
 		return
 	}
 	delete(s.held, key)
@@ -238,5 +275,5 @@ func (s *Session) lose(ctx context.Context, why string) {
 		_ = s.conn.Close()
 		s.conn = nil
 	}
-	s.held = map[Key]struct{}{}
+	s.held = map[Key]uint64{}
 }

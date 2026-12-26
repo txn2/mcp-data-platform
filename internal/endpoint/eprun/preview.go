@@ -33,6 +33,9 @@ type Preview struct {
 	Version int
 	Source  string
 	Exec    Executor
+	// AtOnce takes a submission sent as soon as the form was read: a try
+	// whose values nobody typed into the form's page (#3406).
+	AtOnce bool
 }
 
 // ServePreview answers one request to a form's preview the way its endpoint
@@ -46,7 +49,7 @@ func (r *Runner) ServePreview(ctx context.Context, p Preview, req Request) (Resp
 	t := &Target{
 		Binding: &epbinding.Binding{Name: PreviewPrefix + p.ID, AuthMode: epbinding.AuthAuthenticated},
 		Script:  p.Script, Version: &script.Version{Version: p.Version, Source: p.Source},
-		Form: epform.DefinesSource(p.Source),
+		Form: epform.DefinesSource(p.Source), atOnce: p.AtOnce,
 	}
 	switch {
 	case !t.Form:
@@ -83,7 +86,7 @@ func (r *Runner) ServePreview(ctx context.Context, p Preview, req Request) (Resp
 		err = redactFailure(sensitive, err)
 		return errorResponse(http.StatusInternalServerError, "form_submit failed: "+err.Error()), err
 	}
-	resp, err := formAnswer(ok.spec, v)
+	resp, err := formAnswer(ok.spec, v, "")
 	return resp, redactFailure(sensitive, err)
 }
 

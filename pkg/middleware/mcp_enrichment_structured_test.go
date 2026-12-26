@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -196,4 +197,18 @@ func TestEnrichment_StructuredViaAssembledServer(t *testing.T) {
 		}
 	}
 	assert.True(t, foundText, "text enrichment block still present")
+}
+
+// TestMirrorEnrichmentToStructured_KeepsEveryDigit: adding the platform's
+// context to a query's answer leaves the ids in its rows as they were (#3540).
+func TestMirrorEnrichmentToStructured_KeepsEveryDigit(t *testing.T) {
+	res := &mcp.CallToolResult{
+		StructuredContent: json.RawMessage(`{"rows":[{"id":9007199254740993},{"id":-9007199254740993}]}`),
+		Content:           []mcp.Content{&mcp.TextContent{Text: "{}"}, &mcp.TextContent{Text: `{"note":"x"}`}},
+	}
+	mirrorEnrichmentToStructured(res, 1)
+	raw, err := json.Marshal(res.StructuredContent)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"rows":[{"id":"9007199254740993"},{"id":"-9007199254740993"}],"note":"x"}`,
+		regexp.MustCompile(`-?\d{16}`).ReplaceAllString(string(raw), `"$0"`))
 }

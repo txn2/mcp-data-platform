@@ -321,12 +321,15 @@ func TestCompare(t *testing.T) {
 	_, drift = Compare([]Migration{m(1, "a")}, []Applied{a(1, "x"), a(2, "b")})
 	require.Len(t, drift, 2)
 	assert.Contains(t, drift[0].Reason, "checksum")
+	assert.Equal(t, "changed", drift[0].Kind)
 	assert.Contains(t, drift[1].Reason, "holds no such migration")
+	assert.Equal(t, "unknown", drift[1].Kind)
 
 	pending, drift = Compare([]Migration{m(1, "a"), m(2, "b"), m(3, "c")}, []Applied{a(1, "a"), a(3, "c")})
 	assert.Empty(t, pending)
 	require.Len(t, drift, 1)
 	assert.Contains(t, drift[0].Reason, "below version 3")
+	assert.Equal(t, "skipped", drift[0].Kind)
 }
 
 func TestMigrationHelpers(t *testing.T) {
@@ -343,6 +346,10 @@ func TestMigrationHelpers(t *testing.T) {
 	assert.Equal(t, []int{3}, revertTargets(appl, -1))
 	assert.Equal(t, []int{3, 2}, revertTargets(appl, 1))
 	assert.Empty(t, revertTargets(appl, 3))
+	require.NoError(t, onlyThose([]int{3, 2}, nil))
+	require.NoError(t, onlyThose([]int{3, 2}, []int{2, 3}))
+	require.ErrorContains(t, onlyThose([]int{3, 2}, []int{2}), "migrations [3 2] would be reverted, not [2]")
+	require.Error(t, onlyThose([]int{3}, []int{}), "nothing was to be reverted")
 
 	f := migrationFailure(4, &FailedError{Summary: "boom"})
 	assert.Equal(t, "migration 4: boom", f.Error())
@@ -357,8 +364,6 @@ func TestMigrationHelpers(t *testing.T) {
 	c := &conn{cfg: Config{ConnectionName: "shop", SchemaApplyPersonas: []string{"builder"}}}
 	require.NoError(t, mayApply(ctx, c))
 	require.Error(t, mayApply(context.Background(), c))
-	assert.Empty(t, actorOf(context.Background()))
-	assert.Equal(t, "u9", actorOf(mcpcontext.WithCaller(context.Background(), mcpcontext.Caller{UserID: "u9"})))
 	assert.Equal(t, "shop", strings.TrimSpace((&conn{cfg: Config{LedgerSchema: "shop"}}).cfg.LedgerSchema))
 }
 
@@ -406,8 +411,8 @@ func describeFake() *fakeTx {
 		describeConstraintsSQL: {rows: [][]any{{"items", "items_qty_check", "c", "CHECK ((qty > 0))"}, {"gone", "x", "p", "PRIMARY KEY (x)"}}},
 		describeIndexesSQL:     {rows: [][]any{{"items", "items_sku", "CREATE INDEX items_sku ON public.items USING btree (sku)"}, {"gone", "y", "z"}}},
 		describeTriggersSQL: {rows: [][]any{
-			{"items", "items_audit", tgRow | tgInsert | tgUpdate, "O", "public.audit", "(new.qty > 0)", "CREATE TRIGGER items_audit ..."},
-			{"items", "items_trunc", tgBefore | tgTruncate, "D", "public.audit", "", "CREATE TRIGGER items_trunc ..."},
+			{"items", "items_audit", 1 | 4 | 16, "O", "public.audit", "(new.qty > 0)", "CREATE TRIGGER items_audit ..."},
+			{"items", "items_trunc", 2 | 32, "D", "public.audit", "", "CREATE TRIGGER items_trunc ..."},
 			{"gone", "g", 0, "O", "f", "", ""},
 		}},
 		describeViewsSQL: {rows: [][]any{{"totals", " SELECT 1;", []string{"security_invoker=true", "check_option=local"}}, {"gone", "", []string(nil)}}},

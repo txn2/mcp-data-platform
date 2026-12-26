@@ -69,8 +69,26 @@ type Purger interface {
 	PurgeCollection(ctx context.Context, id string) error
 }
 
+// Held is another kind of thing that is kept in Trash (#3358, #3349). Both
+// answer library.ErrNotDeleted for an item that is not in Trash and for one
+// the caller of r may not manage, and a ConflictError when it cannot be done now.
+type Held interface {
+	Restore(r *http.Request, id string) error
+	Purge(r *http.Request, id string) error
+}
+
+// ConflictError is why an item in Trash cannot be restored now, in words for
+// the person who asked.
+type ConflictError struct{ Reason error }
+
+func (e *ConflictError) Error() string { return e.Reason.Error() }
+
+func (e *ConflictError) Unwrap() error { return e.Reason }
+
 // Config is what the routes read.
 type Config struct {
+	// Held are the kinds in Trash besides assets and collections, by name.
+	Held        map[library.Kind]Held
 	Library     Library
 	Assets      portaldomain.AssetStore
 	Collections portaldomain.CollectionStore

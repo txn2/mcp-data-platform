@@ -1,0 +1,237 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { Toasts } from "@/components/ui/toast";
+import { hushToast } from "@/lib/toast";
+import { approvalHandlers } from "@/mocks/handlers/approvals";
+import { insightHandlers } from "@/mocks/handlers/insights";
+import { inboxHandlers } from "@/mocks/handlers/inbox";
+import { sharedHandlers } from "@/mocks/handlers/shared";
+import { threadHandlers } from "@/mocks/handlers/threads";
+import { useAuthStore } from "@/stores/auth";
+import { signIn } from "@/test/applicationHarness";
+import { renderAt, serve } from "@/test/serve";
+import { InboxPage } from "./InboxPage";
+import { groupOf, wayOf } from "./NotificationsTab";
+
+const API = "/api/v1/portal";
+const down = (path: string, status = 500) => http.all(`${API}${path}`, () => HttpResponse.json({ detail: "the database did not answer" }, { status }));
+
+beforeEach(() => signIn("sarah.chen@example.com", true));
+afterEach(() => {
+  cleanup();
+  act(() => hushToast());
+  vi.unstubAllGlobals();
+});
+
+function open(address: string, ...first: HttpHandler[]) {
+  const sent = serve(...first, ...inboxHandlers, ...insightHandlers, ...threadHandlers, ...approvalHandlers, ...sharedHandlers);
+  renderAt(address, (at) => <><InboxPage {...at} /><Toasts /></>);
+  return sent;
+}
+/** The row about something. */
+const card = async (title: RegExp) => (await screen.findAllByRole("heading", { level: 2, name: title }))[0]!.closest("li")!;
+const press = (within_: HTMLElement, name: string | RegExp) => fireEvent.click(within(within_).getByRole("button", { name }));
+const address = () => window.location.pathname + window.location.search + window.location.hash;
+
+describe("Waiting for you (#3306)", () => {
+  it("shows what an approval does before it can be approved, and says it is done in the row", async () => {
+    const sent = open("/feedback");
+    const row = await card(/Allow 5 more “addSubscribers” calls/);
+    await waitFor(() => expect(row).toHaveTextContent("Jennifer Martinez asks you to approve this."));
+    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    press(row, "See what it does");
+    expect(await within(row).findByText(/cannot be undone/)).toBeInTheDocument();
+    press(row, "Approve");
+    await within(row).findByRole("status");
+    expect(sent.find((r) => r.path.endsWith("/approvals/apr_call_subscribers/approve"))).toBeTruthy();
+    // The row stays where it was, and is not asked about again.
+    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("offers only to decline a call whose connection is gone", async () => {
+    open("/feedback");
+    const row = await card(/archiveOrders/);
+    press(row, "See what it does");
+    expect(await within(row).findByText("The connection was deleted since.")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Decline…" })).toBeInTheDocument();
+  });
+
+  it("names the page an insight would be added to, and says nothing where none fits", async () => {
+    const sent = open("/feedback");
+    expect(await within(await card(/Store 14 closed/)).findByText(/It would be added to/)).toHaveTextContent("It would be added to “How we count a sale”.");
+    await waitFor(() => expect(sent.some((r) => r.path.endsWith("/insights/ins-wait-2/pages"))).toBe(true));
+    expect(within(await card(/A return is counted/)).queryByText(/It would be added to/)).toBeNull();
+  });
+
+  it("offers to say why not, keeps what was typed, and says who was first", async () => {
+    open("/feedback", http.post(`${API}/access-requests/:id/decline`, () => HttpResponse.json({ detail: "decided", outcome: "approved", decided_by: "lisa.chang@example.com", decided_at: "2026-12-24T10:00:00Z" }, { status: 409 })));
+    const row = await card(/Q4 Revenue Dashboard/);
+    press(row, "Decline…");
+    const why = await within(row).findByRole("textbox");
+    await waitFor(() => expect(why).toHaveFocus());
+    fireEvent.change(why, { target: { value: "Ask Lisa for the numbers." } });
+    press(row, "Decline");
+    expect(await within(row).findByText(/Lisa Chang/)).toBeInTheDocument();
+    expect(within(row).getByRole("textbox")).toHaveValue("Ask Lisa for the numbers.");
+  });
+
+  it("does not decline an approval without a reason", async () => {
+    const sent = open("/feedback");
+    const row = await card(/Put release 41/);
+    press(row, "See what it does");
+    fireEvent.click(await within(row).findByRole("button", { name: "Decline…" }));
+    await within(row).findByRole("textbox");
+    press(row, "Decline");
+    expect(await within(row).findByText("Say why, so that it can be done better next time.")).toBeInTheDocument();
+    expect(sent.some((r) => r.path.endsWith("/decline"))).toBe(false);
+  });
+
+  it("gives access at once, and takes it back", async () => {
+    const sent = open("/feedback");
+    const row = await card(/Q4 Revenue Dashboard/);
+    await waitFor(() => expect(row).toHaveTextContent(/wants to change your asset/));
+    press(row, "Let them change it");
+    const said = await within(row).findByRole("status");
+    expect(said).toHaveTextContent(/can change it now/);
+    press(row, "Undo");
+    expect(await within(row).findByRole("button", { name: "Let them look" })).toBeInTheDocument();
+    expect(sent.filter((r) => r.method === "POST").length).toBeGreaterThan(1);
+  });
+
+  it("shows one kind at a time", async () => {
+    open("/feedback");
+    fireEvent.click(await screen.findByRole("button", { name: /^To confirm/ }));
+    const row = await card(/Q4 Performance Review/);
+    await waitFor(() => expect(row).toHaveTextContent(/says that this is fixed. Is it\?/));
+    expect(screen.queryByRole("heading", { level: 2, name: /addSubscribers/ })).toBeNull();
+  });
+
+  it("brings the row a link names into view", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open("/feedback?open=access_request-ar-2#waiting");
+    await waitFor(() => expect(document.activeElement?.closest("li")?.id).toBe("access_request-ar-2"));
+  });
+
+  it("says what could not be looked at, and shows the rest", async () => {
+    open("/feedback", http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, unavailable: ["approval"] })));
+    expect(await screen.findByText(/Approvals/i)).toBeInTheDocument();
+    expect(screen.queryByText("Nothing waits for you")).toBeNull();
+  });
+
+  it("says when nothing waits, and when it cannot tell", async () => {
+    open("/feedback", http.get(`${API}/waiting`, () => HttpResponse.json({ data: [], total: 0, kinds: {}, unavailable: [] })));
+    expect(await screen.findByText("Nothing waits for you")).toBeInTheDocument();
+    cleanup();
+    open("/feedback", down("/waiting"));
+    expect(await screen.findByText("What waits for you could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Nothing was decided or lost.")).toBeInTheDocument();
+  });
+});
+
+describe("Recent and General (#3307, #3308)", () => {
+  it("opens a conversation beside the list, keeps it in the address, and comes back to the list", async () => {
+    const sent = open("/feedback?q=Regional#recent");
+    fireEvent.click((await screen.findAllByRole("link", { name: /Q3 Regional Review/ }))[0]!);
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByRole("link", { name: "Open the asset" })).toHaveAttribute("href", expect.stringMatching(/\/assets\/.*#thread-/));
+    expect(address()).toMatch(/\?thread=.*q=Regional#recent$/);
+    await waitFor(() => expect(sent.some((r) => r.method === "POST" && r.path.endsWith("/read"))).toBe(true));
+    press(panel, "Close");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(address()).toMatch(/\/feedback\?q=Regional#recent$/);
+  });
+
+  it("opens the conversation an email names, also when it is gone", async () => {
+    open("/feedback#thread-thr-nothing");
+    expect(await screen.findByText("This conversation is not here")).toBeInTheDocument();
+  });
+
+  it("narrows to what is new, and says when words find nothing", async () => {
+    open("/feedback#recent");
+    fireEvent.click(await screen.findByRole("button", { name: /^New to you/ }));
+    await waitFor(() => expect(address()).toContain("f.new=yes"));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(await screen.findByText("No conversation has “zzz” in it.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect((await screen.findAllByRole("link", { name: /Q3 Regional Review/ })).length).toBeGreaterThan(0);
+  });
+
+  it("posts, shows the post, and can take it back", async () => {
+    const sent = open("/feedback#general");
+    fireEvent.click(await screen.findByRole("button", { name: "New post" }));
+    const sheet = await screen.findByRole("dialog", { name: "New post" });
+    press(sheet, "Post");
+    expect(await within(sheet).findByText("Write something first.")).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole("radio", { name: /Suggestion/ }));
+    fireEvent.change(within(sheet).getByRole("textbox", { name: "Your message" }), { target: { value: "Start with what changed." } });
+    press(sheet, "Post");
+    await screen.findByText("Posted");
+    expect(sent.find((r) => r.method === "POST" && r.path.endsWith("/threads"))?.body).toMatchObject({ kind: "suggestion", body: "Start with what changed.", requires_resolution: false });
+    expect(await screen.findByRole("dialog", { name: /General|Conversation/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent.some((r) => r.method === "DELETE")).toBe(true));
+  });
+
+  it("keeps the words of a post that did not go out", async () => {
+    open("/feedback#general", http.post(`${API}/threads`, () => HttpResponse.json({}, { status: 401 })));
+    fireEvent.click(await screen.findByRole("button", { name: "New post" }));
+    const sheet = await screen.findByRole("dialog", { name: "New post" });
+    const box = within(sheet).getByRole("textbox", { name: "Your message" });
+    fireEvent.change(box, { target: { value: "Keep me" } });
+    press(sheet, "Post");
+    expect(await within(sheet).findByText(/Your sign-in has ended/)).toBeInTheDocument();
+    expect(box).toHaveValue("Keep me");
+  });
+
+  it("is not offered without the Feedback area", async () => {
+    useAuthStore.setState((s) => ({ user: s.user && { ...s.user, portal: { feedback: false } } }) as never);
+    open("/feedback#recent");
+    expect(await screen.findByRole("tab", { name: /Waiting/, selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Recent" })).toBeNull();
+  });
+});
+
+describe("Notifications (#3309)", () => {
+  it("opens what a notification is about and marks it as read", async () => {
+    const sent = open("/feedback#notifications");
+    fireEvent.click(await screen.findByRole("link", { name: /“Daily sales report” failed/ }));
+    await waitFor(() => expect(sent.some((r) => r.path.endsWith("/notifications/read"))).toBe(true));
+  });
+
+  it("leaves a read one in the list of what is not read, and undoes marking all", async () => {
+    const sent = open("/feedback?f.unread=yes#notifications");
+    const row = (await screen.findByRole("link", { name: /David Park mentioned you/ })).closest("li")!;
+    press(row, "Mark as read");
+    expect(await within(row).findByRole("button", { name: "Mark as not read" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^Mark all \d+ as read$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await screen.findByText("They are not read again");
+    expect(sent.some((r) => r.path.includes("undo"))).toBe(true);
+  });
+
+  it("puts a notification back when it was not marked", async () => {
+    open("/feedback#notifications", down("/notifications/read"));
+    const row = (await screen.findByRole("link", { name: /Your request was approved/ })).closest("li")!;
+    press(row, "Mark as read");
+    expect(await within(row).findByText("It was not marked. Try again.")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Mark as read" })).toBeInTheDocument();
+  });
+
+  it("leads only to pages of the portal and web addresses", () => {
+    expect(wayOf("javascript:alert(1)")).toEqual({});
+    expect(wayOf("https://shop.example.com/a")).toMatchObject({ host: "shop.example.com" });
+    expect(wayOf("/portal/assets/a-1").path).toBeTruthy();
+    expect(wayOf(undefined)).toEqual({});
+  });
+
+  it("puts each day under its heading", () => {
+    const now = new Date(2026, 11, 24, 9);
+    expect(groupOf(new Date(2026, 11, 24, 1).toISOString(), now)).toBe("Today");
+    expect(groupOf(new Date(2026, 11, 23, 23).toISOString(), now)).toBe("Yesterday");
+    expect(groupOf(new Date(2026, 11, 19).toISOString(), now)).toBe("The last seven days");
+    expect(groupOf(new Date(2026, 11, 2).toISOString(), now)).toBe("Earlier");
+  });
+});

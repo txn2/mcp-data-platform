@@ -67,6 +67,9 @@ function artifactFrame(page: Page) {
   return page.frameLocator("iframe").first();
 }
 
+/** The content's place on the page (#3529). */
+const content = (page: Page) => page.getByRole("region", { name: "Content" });
+
 test.describe("public viewer content families", () => {
   test("HTML renders in its sandboxed frame with no blocked resource", async ({ page }) => {
     const refusals = watchCSP(page);
@@ -93,7 +96,7 @@ test.describe("public viewer content families", () => {
     const refusals = watchCSP(page);
     await page.goto(`/portal/view/${TOKENS.markdown}`, { waitUntil: "networkidle" });
 
-    await expect(page.locator("#content-root")).toContainText("Data Pipeline Architecture");
+    await expect(content(page)).toContainText("Data Pipeline Architecture");
     expect(refusals, refusals.join("\n")).toHaveLength(0);
   });
 
@@ -101,23 +104,21 @@ test.describe("public viewer content families", () => {
     const refusals = watchCSP(page);
     await page.goto(`/portal/view/${TOKENS.svg}`, { waitUntil: "networkidle" });
 
-    await expect(page.locator("#content-root")).toContainText("Regional Sales Heatmap");
+    await expect(content(page)).toContainText("Regional Sales Heatmap");
     expect(refusals, refusals.join("\n")).toHaveLength(0);
   });
 
-  test("a collection item opens its viewer in a same-origin frame", async ({ page }) => {
+  test("a collection item opens on a page of its own, with the way back", async ({ page }) => {
     const refusals = watchCSP(page);
     await page.goto(`/portal/view/${TOKENS.collection}`, { waitUntil: "networkidle" });
 
-    // Opening an item loads the single-asset viewer under frame-src 'self',
-    // which then renders an HTML item in its own blob: frame. Assert on the
-    // artifact's own text, two frames deep: the item viewer's chrome renders
-    // before its content does, so anything less passes on a blank artifact.
-    await page.getByText("Q3 Financial Summary", { exact: false }).first().click();
-    const artifact = page
-      .frameLocator("iframe[src*='/items/']")
-      .frameLocator("iframe");
-    await expect(artifact.locator("body")).toContainText("ACME Corporation");
+    await page.getByRole("link", { name: /Q3 Financial Summary/ }).click();
+    // The artifact's own text: the page around it renders before its content
+    // does, so anything less passes on a blank artifact.
+    await expect(artifactFrame(page).locator("body")).toContainText("ACME Corporation");
+    await expect(page.getByRole("navigation", { name: "Items" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("link", { name: /Q3 Financial Summary/ })).toBeVisible();
     expect(refusals, refusals.join("\n")).toHaveLength(0);
   });
 });
@@ -140,7 +141,7 @@ test.describe("what a share page loads", () => {
   test("a markdown share fetches the markdown viewer and not the others", async ({ page }) => {
     const chunks = watchChunks(page);
     await page.goto(`/portal/view/${TOKENS.markdown}`, { waitUntil: "networkidle" });
-    await expect(page.locator("#content-root")).toContainText("Data Pipeline Architecture");
+    await expect(content(page)).toContainText("Data Pipeline Architecture");
 
     const loaded = chunks.join(" ");
     expect(loaded, "the entry chunk was never fetched").toContain("content-viewer-entry");
@@ -373,28 +374,21 @@ test.describe("a slide deck share", () => {
     expect(foreign, `fetched from ${foreign.join(", ")}`).toHaveLength(0);
   });
 
-  // The controls share the header (#1769): a row above the frame was a third
-  // band under a header the page already gives a lot of height to.
-  test("the controls sit in the header and the frame fills the page under the notices", async ({ page, viewport }) => {
+  // One row of buttons beside the title (#1769, #3529), and the deck fills
+  // what is left of the page.
+  test("the controls sit beside the title and the frame fills the page", async ({ page, viewport }) => {
     await page.goto(`/portal/view/${DECK_TOKEN}`, { waitUntil: "networkidle" });
-    const header = page.locator(".header");
-    const actions = header.locator("#content-actions");
-    await expect(actions.getByRole("button", { name: "Present" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Slides" }).getByRole("button", { name: "All slides" })).toBeVisible();
-    await expect(actions.getByRole("button", { name: "Export PDF" })).toBeVisible();
-    // The info toggle follows the controls on the same row.
-    const present = await actions.getByRole("button", { name: "Present" }).boundingBox();
-    const info = await page.locator("#info-toggle").boundingBox();
-    expect(present!.x + present!.width).toBeLessThanOrEqual(info!.x);
-    expect(Math.abs(present!.y + present!.height / 2 - (info!.y + info!.height / 2))).toBeLessThanOrEqual(2);
-
-    // No band under the frame: it ends at the content area's padding, and the
-    // page has nothing to scroll.
-    const frame = await page.locator(".content iframe").first().boundingBox();
-    const padding = await page.locator(".content").evaluate((c) => parseFloat(getComputedStyle(c).paddingBottom));
-    expect(Math.abs(frame!.y + frame!.height + padding - viewport!.height)).toBeLessThanOrEqual(1);
-    const scroll = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight);
-    expect(scroll, "the share page scrolls").toBeLessThanOrEqual(1);
+    const middle = async (name: string) => {
+      const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+      return box!.y + box!.height / 2;
+    };
+    const row = await middle("Present");
+    for (const name of ["Export PDF", "About", "Full screen"]) expect(Math.abs((await middle(name)) - row), name).toBeLessThanOrEqual(2);
+    await expect(page.getByRole("button", { name: "All slides" })).toBeVisible();
+    const box = await content(page).boundingBox();
+    expect(box!.y + box!.height).toBeGreaterThan(viewport!.height * 0.8);
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(sideways, "the share page scrolls sideways").toBeLessThanOrEqual(0);
   });
 
   test("All slides shows every slide and a second press returns to the deck", async ({ page }) => {
@@ -446,67 +440,38 @@ test.describe("a slide deck share", () => {
   });
 });
 
-// A share link opened on a phone (#2390): the header, the notice and the
-// feedback line take most of the screen above the document, so Expand shows
-// the document alone, edge to edge, and the back gesture closes it.
+// A share link opened on a phone (#2390): the header, the notice and the title
+// take most of the screen above the document, so Full screen shows the document
+// alone, edge to edge, and the back gesture closes it.
 test.describe("a share link on a phone", () => {
   const DECK_TOKEN = "tok-intro-deck-public";
   const PHONE = { width: 400, height: 800 };
 
-  test("Expand fills the screen with the document, and Back closes it", async ({ page }) => {
+  test("Full screen fills the screen with the document, and Back closes it", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto(`/portal/view/${DECK_TOKEN}`, { waitUntil: "networkidle" });
-    await page.locator("#expand-toggle").click();
+    await page.getByRole("button", { name: "Full screen" }).click();
     await expect(page).toHaveURL(/[?&]view=full/);
-    await expect(page.locator(".header")).toBeHidden();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    const frame = await page.locator(".content iframe").first().boundingBox();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const frame = await dialog.locator("iframe").first().boundingBox();
     expect(frame!.width).toBeGreaterThan(PHONE.width - 24);
     // Above the deck are one line with its name and Close, and the deck's own bar.
     expect(frame!.height).toBeGreaterThan(PHONE.height - 130);
     await expect(artifactFrame(page).getByText("Presenting from the portal").first()).toBeVisible();
 
     await page.goBack();
-    await expect(page.locator(".header")).toBeVisible();
+    await expect(dialog).toHaveCount(0);
     await expect(page).not.toHaveURL(/view=full/);
   });
 
   test("a link with ?view=full opens expanded, and Close returns to the page", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto(`/portal/view/${DECK_TOKEN}?view=full`, { waitUntil: "networkidle" });
-    await expect(page.locator(".header")).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("button", { name: "Close" }).click();
-    await expect(page.locator(".header")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).not.toHaveURL(/view=full/);
-  });
-
-  // #2496: the expanded view's bar is hidden until the view is expanded, at
-  // desktop and phone width, and the frame fills the content area under the
-  // notice and feedback line rather than sharing it with an empty block.
-  for (const [width, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", PHONE]] as const) {
-    test(`the expand bar is hidden in the normal view at ${width} width`, async ({ page }) => {
-      await page.setViewportSize(viewport);
-      await page.goto(`/portal/view/${DECK_TOKEN}`, { waitUntil: "networkidle" });
-      await expect(page.locator("#expanded-bar")).toBeHidden();
-      await expect(page.getByRole("button", { name: "Close" })).toBeHidden();
-      const content = await page.locator(".content").boundingBox();
-      const root = await page.locator("#content-root").boundingBox();
-      expect(root!.height).toBeGreaterThan(content!.height - 40);
-    });
-  }
-
-  test("the expand bar shows with Close at its own height when expanded", async ({ page }) => {
-    await page.setViewportSize(PHONE);
-    await page.goto(`/portal/view/${DECK_TOKEN}?view=full`, { waitUntil: "networkidle" });
-    const bar = page.locator("#expanded-bar");
-    await expect(bar).toBeVisible();
-    expect((await bar.boundingBox())!.height).toBeLessThan(80);
-    await page.getByRole("button", { name: "Close" }).click();
-    await expect(bar).toBeHidden();
-  });
-
-  test("Expand is not offered at desktop width", async ({ page }) => {
-    await page.goto(`/portal/view/${DECK_TOKEN}`, { waitUntil: "networkidle" });
-    await expect(page.locator("#expand-toggle")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0);
   });
 });

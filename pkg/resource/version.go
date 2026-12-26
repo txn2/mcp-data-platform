@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // DefaultMaxVersions is the number of content revisions a resource keeps,
@@ -178,7 +179,7 @@ const versionColumnsQualified = `v.resource_id, v.version, v.mime_type, v.size_b
 // second revision reads the first's committed row and takes the next number, so
 // concurrent edits queue rather than collide. It also proves the resource exists
 // before a version row is written for it.
-const lockResourceQuery = `SELECT id FROM resources WHERE id = $1 FOR UPDATE`
+const lockResourceQuery = `SELECT id FROM resources WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`
 
 // insertRevisionQuery records the revision, assigning its version number from
 // the rows already present. Safe under the row lock taken above.
@@ -201,7 +202,7 @@ const insertRevisionQuery = `
 // with none (#1868).
 const updateHeadQuery = `
 	UPDATE resources
-	   SET mime_type = $1, size_bytes = $2, s3_key = $3, updated_at = now(),
+	   SET mime_type = $1, size_bytes = $2, s3_key = $3, updated_at = now(), updated_by = $7,
 	       content_text = '', content_indexed_at = NULL,
 	       embedding = NULL, embedding_model = '', embedding_text_hash = NULL,
 	       thumbnail_attempts = 0,
@@ -220,6 +221,9 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 	var lockedID string
 	if err := tx.QueryRowContext(ctx, lockResourceQuery, rev.ResourceID).Scan(&lockedID); err != nil {
 		return nil, fmt.Errorf("locking resource %s for revision: %w", rev.ResourceID, err)
+	}
+	if err := savedat.Hold(ctx, tx, savedat.Files, rev.ResourceID); err != nil {
+		return nil, err
 	}
 
 	var restoredFrom sql.NullInt64
@@ -249,7 +253,7 @@ func (s *postgresStore) AddRevision(ctx context.Context, rev Revision) (*Version
 
 	target := indexTarget{id: rev.ResourceID}
 	err = tx.QueryRowContext(ctx, updateHeadQuery,
-		rev.MIMEType, rev.SizeBytes, rev.S3Key, rev.ResourceID, rev.IndexPolicy, rev.IndexExplicit,
+		rev.MIMEType, rev.SizeBytes, rev.S3Key, rev.ResourceID, rev.IndexPolicy, rev.IndexExplicit, savedat.Actor(ctx),
 	).Scan(&target.policy, &target.lib.Scope, &target.lib.ScopeID, &target.path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("resource not found: %s", rev.ResourceID)

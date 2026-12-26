@@ -21,15 +21,17 @@ type Link struct {
 
 // LinkStore persists one-time links and enforces their single use.
 type LinkStore interface {
-	// Insert records a freshly issued link.
-	Insert(ctx context.Context, l Link) error
+	// Issue records a freshly issued link, unless most links were asked for
+	// its share after since: ok is false then. before is how many were. Of
+	// requests at the same time no more than most are recorded.
+	Issue(ctx context.Context, l Link, since time.Time, most int) (before int, ok bool, err error)
 	// Claim atomically marks the link with tokenHash used, provided it belongs
 	// to shareID, is unused, and is unexpired at now. ok reports whether the
 	// claim won; a second claim of the same token loses.
 	Claim(ctx context.Context, tokenHash, shareID string, now time.Time) (ok bool, err error)
-	// CountSince returns how many links were issued for shareID after since,
-	// backing the per-share issue cap.
-	CountSince(ctx context.Context, shareID string, since time.Time) (int, error)
+	// AskedSince returns when links were asked for shareID after since, oldest
+	// first, which says when the next can be asked for.
+	AskedSince(ctx context.Context, shareID string, since time.Time) ([]time.Time, error)
 }
 
 // PostgresLinkStore implements LinkStore on portal_share_guest_links.
@@ -42,28 +44,45 @@ func NewPostgresLinkStore(db *sql.DB) *PostgresLinkStore {
 	return &PostgresLinkStore{db: db}
 }
 
-// purgeAge is how long past expiry a link row is kept before Insert sweeps
+// purgeAge is how long past expiry a link row is kept before Issue sweeps
 // it. The margin keeps recent rows visible to the per-share issue cap
 // (linkCapWindow) while bounding the table: without the sweep every request
 // would add a row forever.
 const purgeAge = 24 * time.Hour
 
-// Insert records a freshly issued link, first sweeping rows long past their
-// expiry so the table stays bounded by recent activity.
-func (s *PostgresLinkStore) Insert(ctx context.Context, l Link) error {
+// Issue counts and records under a lock on the share, first sweeping rows long
+// past their expiry so the table stays bounded by recent activity.
+func (s *PostgresLinkStore) Issue(ctx context.Context, l Link, since time.Time, most int) (before int, ok bool, err error) {
 	if _, err := s.db.ExecContext(ctx,
 		`DELETE FROM portal_share_guest_links WHERE expires_at < $1`,
 		l.CreatedAt.Add(-purgeAge)); err != nil {
-		return fmt.Errorf("purging expired share guest links: %w", err)
+		return 0, false, fmt.Errorf("purging expired share guest links: %w", err)
 	}
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("beginning a share guest link: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT 1 FROM portal_shares WHERE id = $1 FOR UPDATE`, l.ShareID); err != nil {
+		return 0, false, fmt.Errorf("locking the share of a guest link: %w", err)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM portal_share_guest_links WHERE share_id = $1 AND created_at > $2`,
+		l.ShareID, since).Scan(&before); err != nil {
+		return 0, false, fmt.Errorf("counting share guest links: %w", err)
+	}
+	if before >= most {
+		return before, false, nil
+	}
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO portal_share_guest_links (id, share_id, token_hash, created_at, expires_at)
 		 VALUES ($1, $2, $3, $4, $5)`,
-		l.ID, l.ShareID, l.TokenHash, l.CreatedAt, l.ExpiresAt)
-	if err != nil {
-		return fmt.Errorf("inserting share guest link: %w", err)
+		l.ID, l.ShareID, l.TokenHash, l.CreatedAt, l.ExpiresAt); err != nil {
+		return 0, false, fmt.Errorf("inserting share guest link: %w", err)
 	}
-	return nil
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("saving a share guest link: %w", err)
+	}
+	return before, true, nil
 }
 
 // Claim marks the link used in one atomic statement, so a replayed token
@@ -85,17 +104,28 @@ func (s *PostgresLinkStore) Claim(ctx context.Context, tokenHash, shareID string
 	return true, nil
 }
 
-// CountSince counts links issued for the share inside the cap window.
-func (s *PostgresLinkStore) CountSince(ctx context.Context, shareID string, since time.Time) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM portal_share_guest_links
-		 WHERE share_id = $1 AND created_at > $2`,
-		shareID, since).Scan(&n)
+// AskedSince lists when links were asked for inside the cap window.
+func (s *PostgresLinkStore) AskedSince(ctx context.Context, shareID string, since time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT created_at FROM portal_share_guest_links
+		 WHERE share_id = $1 AND created_at > $2 ORDER BY created_at`,
+		shareID, since)
 	if err != nil {
-		return 0, fmt.Errorf("counting share guest links: %w", err)
+		return nil, fmt.Errorf("reading share guest links: %w", err)
 	}
-	return n, nil
+	defer func() { _ = rows.Close() }()
+	var asked []time.Time
+	for rows.Next() {
+		var at time.Time
+		if err := rows.Scan(&at); err != nil {
+			return nil, fmt.Errorf("reading share guest links: %w", err)
+		}
+		asked = append(asked, at)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading share guest links: %w", err)
+	}
+	return asked, nil
 }
 
 // Verify interface compliance.

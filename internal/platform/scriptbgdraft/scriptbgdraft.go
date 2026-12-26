@@ -19,8 +19,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrun"
 )
 
@@ -57,6 +59,15 @@ func (c Config) Max() time.Duration {
 	return time.Duration(c.MaxSeconds) * time.Second
 }
 
+// limitOf is where a limit an administrator set comes from. persona joins the
+// names of somebody who holds several.
+func limitOf(persona string) string {
+	if names := personaname.Names(persona); len(names) > 1 {
+		return "the longest limit an administrator set for one of the personas " + strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("the limit an administrator set for the %s persona", persona)
+}
+
 // Decide reads run_draft's timeout_seconds for a caller: the draft's time
 // limit, and whether it runs in the background. Zero is the default limit.
 // More than the caller may ask for is the most they may, which note says
@@ -78,7 +89,7 @@ func (c Config) Decide(seconds int, admin bool, allowed time.Duration, persona s
 	}
 	ceiling, why := c.Max(), fmt.Sprintf("the most this deployment allows (%s)", MaxSecondsKey)
 	if !admin {
-		ceiling, why = c.Own(false, allowed), fmt.Sprintf("the limit an administrator set for the %s persona", persona)
+		ceiling, why = c.Own(false, allowed), limitOf(persona)
 	}
 	limit = asked
 	if limit > ceiling {

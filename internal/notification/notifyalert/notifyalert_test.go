@@ -77,7 +77,7 @@ func (prefs) Set(_ context.Context, email string, _ notification.PrefsUpdate) (n
 func fixture(t *testing.T) (*Sender, *queue) {
 	t.Helper()
 	q := &queue{}
-	e := notification.NewEnqueuer(prefs{}, q, 13)
+	e := notification.NewEnqueuer(prefs{}, q, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	chs := channels{
 		"ops":  {Name: "ops", Kind: notification.ChannelKindMattermost, Enabled: true, Mode: notification.ChannelModeImmediate, Connection: "c", Target: "T"},
@@ -153,10 +153,13 @@ func TestNormalize(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	chs := channels{"ops": {Name: "ops"}, "off": {Name: "off", Enabled: false}}
+	chs := channels{"ops": {Name: "ops", Enabled: true}, "off": {Name: "off", Enabled: false}}
 	ctx := context.Background()
-	if err := Validate(ctx, chs, []string{"ops", "off"}); err != nil {
+	if err := Validate(ctx, chs, []string{"ops"}); err != nil {
 		t.Errorf("existing channels refused: %v", err)
+	}
+	if err := Validate(ctx, chs, []string{"ops", "off"}); !errors.Is(err, ErrChannelOff) || !strings.Contains(err.Error(), "channel off is turned off") {
+		t.Errorf("a channel that is turned off: %v", err)
 	}
 	if err := Validate(ctx, chs, nil); err != nil {
 		t.Errorf("no channels refused: %v", err)
@@ -164,7 +167,7 @@ func TestValidate(t *testing.T) {
 	if err := Validate(ctx, nil, nil); err != nil {
 		t.Errorf("no channels and no store refused: %v", err)
 	}
-	if err := Validate(ctx, chs, []string{"gone"}); !errors.Is(err, ErrUnknownChannel) || !strings.Contains(err.Error(), `"gone"`) {
+	if err := Validate(ctx, chs, []string{"gone"}); !errors.Is(err, ErrUnknownChannel) || !strings.Contains(err.Error(), "channel gone was removed") {
 		t.Errorf("unknown channel: %v", err)
 	}
 	if err := Validate(ctx, chs, []string{"broken"}); err == nil || errors.Is(err, ErrUnknownChannel) {
@@ -204,7 +207,7 @@ func TestDocumentType(t *testing.T) {
 func routedFixture(t *testing.T) (*Sender, *queue) {
 	t.Helper()
 	q := &queue{}
-	e := notification.NewEnqueuer(prefs{}, q, 13)
+	e := notification.NewEnqueuer(prefs{}, q, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	chs := channels{"ops": {Name: "ops", Kind: notification.ChannelKindMattermost, Enabled: true, Mode: notification.ChannelModeImmediate, Connection: "c", Target: "T"}}
 	personas := Personas{
@@ -266,4 +269,28 @@ func TestCheck(t *testing.T) {
 	require.NoError(t, none.Check(ctx, notification.Routing{People: []string{"a@example.com"}}))
 	require.ErrorIs(t, none.Check(ctx, notification.Routing{Personas: []string{"ops"}}), ErrUnknownPersona)
 	require.Error(t, none.Check(ctx, notification.Routing{Channels: []string{"ops"}}))
+}
+
+// TestTold is who an alert tells now and why each of them (#3503): someone
+// named and in a persona is there once with both, someone who left is told
+// nothing, and Left says they are still named.
+func TestTold(t *testing.T) {
+	_, q := fixture(t)
+	members := map[string][]string{"ops": {"Ana@example.com", "ben@example.com", "left@example.com"}, "eng": {"ben@example.com"}}
+	s := New(nil, notification.NewEnqueuer(prefs{}, q, notification.DailyAt{Hour: 13}), Personas{
+		Members: func(_ context.Context, name string) []string { return members[name] },
+		Left:    func(email string) bool { return email == "left@example.com" },
+	})
+	require.NotNil(t, s)
+	r := notification.Routing{People: []string{"ana@example.com", "left@example.com", "x@partner.example"}, Personas: []string{"ops", "eng"}}
+	assert.Equal(t, []Told{
+		{Email: "ana@example.com", Named: true, Personas: []string{"ops"}},
+		{Email: "x@partner.example", Named: true, Personas: []string{}},
+		{Email: "ben@example.com", Personas: []string{"ops", "eng"}},
+	}, s.Told(context.Background(), r))
+	assert.Equal(t, []string{"left@example.com"}, s.Left(r))
+	assert.Equal(t, []string{"ana@example.com", "x@partner.example", "ben@example.com"}, s.People(context.Background(), r))
+	var none *Sender
+	assert.Empty(t, none.Left(r))
+	assert.Len(t, none.Told(context.Background(), r), 3, "with nothing to ask, the addresses named are who is told")
 }

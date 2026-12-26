@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
 
@@ -17,7 +19,8 @@ type Authenticator interface {
 
 // ErrValidationUnavailable is the sentinel an authenticator wraps when it could
 // not COMPLETE validation because a dependency was transiently unavailable (e.g.
-// the OIDC JWKS endpoint was unreachable and the key cache had expired) — as
+// the OIDC JWKS endpoint was unreachable and the key cache had expired, or the
+// database that says whether an API key is still held did not answer) — as
 // opposed to a definitive rejection (bad signature, expired token, unknown key
 // in a fresh cache). It lets a caller distinguish "this token is invalid" from
 // "I could not tell right now": the HTTP auth gate fails OPEN on it, passing the
@@ -30,6 +33,24 @@ type Authenticator interface {
 // It lives here (not in pkg/auth) so the protocol middleware can branch on it
 // without importing pkg/auth, which would cycle.
 var ErrValidationUnavailable = errors.New("token validation temporarily unavailable")
+
+// errNoCaller is the reason a request has no caller when none was looked for,
+// or when the authenticator named none without an error.
+var errNoCaller = errors.New("no authenticated caller")
+
+// unchecked is the answer to a list, a read or a prompt whose caller could not
+// be checked, given why there is no caller: a tool call at that moment is
+// refused the same way. It is nil for every other reason. An error rather than
+// a shorter answer, because a client may keep the list it was given.
+func unchecked(why error) error {
+	if !errors.Is(why, ErrValidationUnavailable) {
+		return nil
+	}
+	return &jsonrpc.Error{
+		Code:    jsonrpc.CodeInternalError,
+		Message: "authentication temporarily unavailable: what validates your credentials could not be reached; nothing is wrong with them, try again shortly",
+	}
+}
 
 // ToolkitLookup provides toolkit metadata for a given tool name.
 type ToolkitLookup interface {
@@ -50,6 +71,16 @@ type UserInfo struct {
 	// empty for every other kind of credential. A key bound to a person
 	// authenticates as that person, so its name is not in UserID (#2259).
 	APIKeyName string
+	// APIKeyID is the id of that key, empty for a key of the configuration
+	// file. Two keys can have one name, so access is decided by the id (#3421).
+	APIKeyID string
+	// KeyContact is the contact of a key that is not a person's. It is whom to
+	// ask about the key and never who the key is.
+	KeyContact string
+	// EndpointEmail is the address an endpoint is told for such a key: its
+	// contact, once the people directory has said that it is no person's (#3421).
+	// Empty for everybody else, and an endpoint is then told Email.
+	EndpointEmail string
 	// OnBehalfOf is the address of the PERSON an unattended caller acts for,
 	// set only where the authenticated principal is not itself a person: a
 	// managed-script run authenticates as script:<name> and presents the roles
@@ -72,6 +103,10 @@ type UserInfo struct {
 	// and UserID then hold the person's own; the audit row records both.
 	SignedInEmail   string
 	SignedInSubject string
+	// UnverifiedEmail is the address the identity provider stated and has not
+	// verified. Email is then one the platform made for this person alone, so
+	// nothing matches them by an address that may be somebody else's.
+	UnverifiedEmail string
 	// RolesFromKey marks roles an administrator put on a key bound to a
 	// person: the key keeps them rather than following the personas
 	// assigned to the person (#2269).
@@ -84,6 +119,9 @@ type UserInfo struct {
 	// present no roles, and the MCP endpoint refuses their requests,
 	// initialize included (#2888).
 	NoAccess bool
+	// Purpose is recorded as the purpose of a call that states none: a call an
+	// administrator makes with the rights of another persona says so (#3443).
+	Purpose string
 }
 
 // AuthType values set by the authenticators, identifying HOW a caller was
@@ -106,7 +144,7 @@ const (
 	// the version's author held when they saved it — captured at authoring time
 	// because a scheduled run has no live identity to resolve. It is a distinct
 	// principal, so it stays out of nonDistinctAuthTypes.
-	AuthTypeScript = "script"
+	AuthTypeScript = mcpcontext.AuthTypeScript
 )
 
 // NewToolResultError creates an error result using the SDK's SetError method.

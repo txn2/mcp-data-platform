@@ -7,9 +7,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/personaname"
+	"github.com/txn2/mcp-data-platform/internal/callerof"
 	"github.com/txn2/mcp-data-platform/internal/pgmigration"
-	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
@@ -71,10 +70,11 @@ func (t *Toolkit) mayReadFailure(ctx context.Context, in schemaInput) bool {
 // mayReadMigrations reports whether the caller may read every migration an
 // add of in.Version runs.
 func (t *Toolkit) mayReadMigrations(ctx context.Context, in schemaInput) bool {
-	if caller, ok := mcpcontext.GetCaller(ctx); ok && caller.IsAdmin {
-		return true
+	var personas []string
+	if c, ok := t.lookup(in.Connection); ok {
+		personas = c.cfg.SchemaApplyPersonas
 	}
-	if c, ok := t.lookup(in.Connection); ok && personaname.HoldsAny(mcpcontext.GetPersona(ctx), c.cfg.SchemaApplyPersonas) {
+	if callerof.AdminOr(ctx, personas) {
 		return true
 	}
 	if t.readers != nil && t.readers(ctx, in.Connection, in.Schema) {
@@ -86,7 +86,7 @@ func (t *Toolkit) mayReadMigrations(ctx context.Context, in schemaInput) bool {
 // wroteEvery reports whether the caller wrote each migration of the schema
 // beside the one being added.
 func (t *Toolkit) wroteEvery(ctx context.Context, in schemaInput) bool {
-	actor := actorOf(ctx)
+	actor := callerof.Name(ctx)
 	if actor == "" {
 		return false
 	}

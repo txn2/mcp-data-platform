@@ -19,6 +19,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
+	"github.com/txn2/mcp-data-platform/internal/application/applisting"
+	"github.com/txn2/mcp-data-platform/internal/application/appmove"
 	"github.com/txn2/mcp-data-platform/internal/application/appprepare"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/application/appschema"
@@ -42,11 +44,7 @@ import (
 )
 
 // Assets is the portal asset store as applications use it.
-type Assets interface {
-	appsvc.Assets
-	Insert(ctx context.Context, asset portaldomain.Asset) error
-	List(ctx context.Context, filter portaldomain.AssetFilter) ([]portaldomain.Asset, int, error)
-}
+type Assets = appsvc.Assets
 
 // Versions is the portal version store as applications use it.
 type Versions interface {
@@ -124,6 +122,7 @@ func Service(d Deps) *appsvc.Service {
 	scripts := scriptstore.New(d.DB)
 	store := appstore.New(d.DB)
 	svc := &appsvc.Service{
+		Moves:        appmove.Over(d.DB),
 		Store:        store,
 		Environments: store,
 		Scripts:      scripts,
@@ -144,6 +143,7 @@ func Service(d Deps) *appsvc.Service {
 		Reach:      d.Reach,
 		Members:    members(d.Toolkits),
 		Diagrams:   diagramDeps(d),
+		Counts:     applisting.Postgres{DB: d.DB},
 	}
 	if d.Sealer != nil {
 		svc.Sealer = d.Sealer
@@ -151,7 +151,7 @@ func Service(d Deps) *appsvc.Service {
 	if d.SaveGate != nil {
 		svc.Preparer = &appprepare.Preparer{
 			Scripts: scripts, Libraries: libraries{Store: scripts, db: d.DB},
-			Migrations: migrationstore.New(d.DB), Schema: svc.Schema, Gate: d.SaveGate, Recordings: d.Recordings,
+			Migrations: migrationstore.New(d.DB), Schema: svc.Schema, Gate: d.SaveGate, Recordings: d.Recordings, StillHeld: appmove.StillHeld,
 		}
 	}
 	if d.Sites != nil {
@@ -167,7 +167,7 @@ func Service(d Deps) *appsvc.Service {
 	if d.AssetVersions != nil {
 		svc.AssetVersions = d.AssetVersions
 	}
-	svc.Lister = lister{scripts: scripts, assets: d.Assets, db: d.DB}
+	svc.Lister = lister{scripts: scripts, db: d.DB}
 	if q, ok := d.RenameApprovals.(moveQueue); ok {
 		svc.MoveApprovals = moveApprovals{queue: q, personaOf: d.PersonaOf}
 	}
@@ -233,9 +233,6 @@ func Bundler(svc *appsvc.Service, d Deps) *appbundle.Bundler {
 	}
 	if d.Recordings != nil {
 		b.Recordings = d.Recordings
-	}
-	if d.Assets != nil {
-		b.Assets = d.Assets
 	}
 	if d.AssetVersions != nil {
 		b.AssetVersions = d.AssetVersions
@@ -334,7 +331,6 @@ func (s sources) AcceptedSince(ctx context.Context, name string, since time.Time
 // lister reads what the Add parts dialog searches (#2527).
 type lister struct {
 	scripts *scriptstore.Store
-	assets  Assets
 	db      *sql.DB
 }
 
@@ -345,18 +341,6 @@ func (l lister) ListScripts(ctx context.Context, f script.ListFilter) ([]script.
 		return nil, fmt.Errorf("listing scripts: %w", err)
 	}
 	return out, nil
-}
-
-// ListAssets lists assets by the filter, none without an asset store.
-func (l lister) ListAssets(ctx context.Context, f portaldomain.AssetFilter) ([]portaldomain.Asset, int, error) {
-	if l.assets == nil {
-		return nil, 0, nil
-	}
-	out, n, err := l.assets.List(ctx, f)
-	if err != nil {
-		return nil, 0, fmt.Errorf("listing assets: %w", err)
-	}
-	return out, n, nil
 }
 
 // ListSources lists the names of webhook sources containing query, without

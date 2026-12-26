@@ -55,6 +55,9 @@ type Sources struct {
 	Tracer     *observability.Tracer
 	// Interval is server.state_probe_interval; zero is DefaultInterval.
 	Interval time.Duration
+	// MemoryLimit and CPUs are what the process may use at most, 0 for no limit.
+	MemoryLimit int64
+	CPUs        float64
 	// Capacity is where the rest of the platform's objects live, for the
 	// capacity gauges (#1899); Objects and Bucket above are the portal's.
 	Capacity CapacitySources
@@ -86,6 +89,8 @@ func Wire(m *observability.Metrics, src Sources) *Sampler {
 		AuthMethods:  src.Auth.methods(),
 		Tracing:      src.Tracer.Enabled(),
 		SamplerRatio: src.Tracer.SamplerRatio(),
+		MemoryLimit:  src.MemoryLimit,
+		CPUs:         src.CPUs,
 	})
 	s := Start(m, Deps{
 		DB: src.DB, Dependencies: dependencies(src), Toolkits: src.Toolkits, Personas: src.Personas, Interval: src.Interval,

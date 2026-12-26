@@ -265,11 +265,10 @@ func issue1682PreFixRow(t *testing.T, name string, cfg map[string]any) {
 
 // TestIssue1682_ARowCarryingBothVocabulariesReportsTheCollision is the surface
 // an operator triaging the failing connection reaches: the status endpoint the
-// portal's OAuth card reads. It reported the shape it resolved and nothing
+// connection's page reads. It reported the shape it resolved and nothing
 // about the value it was ignoring, which is how the incident cost an afternoon.
-// What the portal then draws from it -- the struck-through values and the card's
-// warning -- is executed in the browser by
-// ui/e2e/interactive/connections-oauth.spec.ts.
+// What the portal then draws from it -- the old settings it names and offers to
+// remove -- is held by ui/src/pages/connections/ConnectionPage.test.tsx.
 func TestIssue1682_ARowCarryingBothVocabulariesReportsTheCollision(t *testing.T) {
 	c := connect(t)
 	name := issue1682Name("mixed")

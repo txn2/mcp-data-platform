@@ -28,7 +28,7 @@ import (
 // One clause of criterion 1 and the whole of criterion 3 are about what a
 // browser renders -- that the control is on the page and that the confirmation
 // names what goes before it runs. Those are proved in
-// ui/src/pages/scripts/ScriptDelete.test.tsx and ScriptDetailPage.test.tsx.
+// ui/src/pages/automations/oneAutomation.test.tsx.
 // What is executed here is the half those tests cannot reach: that the route
 // behind the control removes what the confirmation says it removes and leaves
 // what it says it leaves.

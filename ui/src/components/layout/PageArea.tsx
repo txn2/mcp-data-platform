@@ -119,7 +119,8 @@ export function PageArea({ children }: { children: ReactNode }) {
     <ItemPanelSlot.Provider value={slot}>
       <PanelSheet.Provider value={sheet}>
         <div className="group/page relative flex min-h-0 flex-1 flex-col lg:flex-row">
-          <main ref={main} className="min-h-0 min-w-0 flex-1 overflow-auto bg-background p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring sm:p-6">{children}</main>
+          {/* relative: what is placed absolutely in a page, such as text for screen readers, scrolls with it and does not make the frame around it scroll. */}
+          <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-background p-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring sm:p-6">{children}</main>
           <div
             ref={setSlot}
             data-item-panel=""

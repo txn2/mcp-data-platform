@@ -27,9 +27,6 @@ const (
 	MaxRedirectTarget = 2048
 )
 
-// DefaultOfflineMessage is what the offline page says with no message.
-const DefaultOfflineMessage = "This site is offline for now."
-
 // ErrStatusInput is a status change whose fields do not fit its status; every
 // InputError is one.
 var ErrStatusInput = errors.New("status")

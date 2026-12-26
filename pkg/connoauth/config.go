@@ -77,4 +77,8 @@ type Config struct {
 	// server's metadata, so a request to them dials through the egress guard,
 	// and that server's text is never repeated.
 	Registration *Registration
+	// SentTo are the addresses the access token is sent to: the connection's
+	// own, and any other host its calls may go to. They are part of the place
+	// a sign-in belongs to (Place).
+	SentTo []string
 }

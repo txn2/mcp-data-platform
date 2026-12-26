@@ -29,7 +29,7 @@ const defaultDueLimit = 100
 // mirrored by scanSchedule so the scan order cannot drift from the query.
 const scheduleColumns = `id, script_id, cron_spec, timezone, params, enabled,
 	next_run_at, last_fire_at, missed_fires, created_by, updated_by,
-	created_at, updated_at, environment`
+	created_at, updated_at, environment, COALESCE(TO_CHAR(ends_on, 'YYYY-MM-DD'), '')`
 
 // scheduleSelect is the base SELECT for the schedule columns.
 const scheduleSelect = "SELECT " + scheduleColumns + " FROM script_schedules"
@@ -41,7 +41,7 @@ func scanSchedule(sc rowScanner) (*script.Schedule, error) {
 	var nextRunAt sql.NullTime
 	err := sc.Scan(&s.ID, &s.ScriptID, &s.CronSpec, &s.Timezone, &paramsJSON, &s.Enabled,
 		&nextRunAt, &s.LastFireAt, &s.MissedFires, &s.CreatedBy, &s.UpdatedBy,
-		&s.CreatedAt, &s.UpdatedAt, &s.Environment)
+		&s.CreatedAt, &s.UpdatedAt, &s.Environment, &s.EndsOn)
 	if err != nil {
 		return nil, fmt.Errorf("scanning script schedule row: %w", err)
 	}
@@ -67,11 +67,11 @@ func (s *Store) SetSchedule(ctx context.Context, sched *script.Schedule) error {
 	if sched.ID == "" {
 		row := s.db.QueryRowContext(ctx, `
 			INSERT INTO script_schedules (script_id, cron_spec, timezone, params, enabled,
-			                              next_run_at, created_by, updated_by, environment)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8)
+			                              next_run_at, created_by, updated_by, environment, ends_on)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, NULLIF($9, '')::date)
 			RETURNING id, created_at, updated_at`,
 			sched.ScriptID, sched.CronSpec, sched.Timezone, params, sched.Enabled,
-			orNilTime(sched.NextRunAt), sched.UpdatedBy, sched.Environment)
+			orNilTime(sched.NextRunAt), sched.UpdatedBy, sched.Environment, sched.EndsOn)
 		if err := row.Scan(&sched.ID, &sched.CreatedAt, &sched.UpdatedAt); err != nil {
 			return fmt.Errorf("create script schedule: %w", err)
 		}
@@ -80,11 +80,11 @@ func (s *Store) SetSchedule(ctx context.Context, sched *script.Schedule) error {
 	row := s.db.QueryRowContext(ctx, `
 		UPDATE script_schedules
 		   SET cron_spec = $3, timezone = $4, params = $5, enabled = $6,
-		       next_run_at = $7, updated_by = $8, environment = $9, updated_at = NOW()
+		       next_run_at = $7, updated_by = $8, environment = $9, ends_on = NULLIF($10, '')::date, updated_at = NOW()
 		 WHERE id = $1 AND script_id = $2
 		RETURNING created_by, created_at, updated_at`,
 		sched.ID, sched.ScriptID, sched.CronSpec, sched.Timezone, params, sched.Enabled,
-		orNilTime(sched.NextRunAt), sched.UpdatedBy, sched.Environment)
+		orNilTime(sched.NextRunAt), sched.UpdatedBy, sched.Environment, sched.EndsOn)
 	err = row.Scan(&sched.CreatedBy, &sched.CreatedAt, &sched.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return script.ErrScheduleNotFound

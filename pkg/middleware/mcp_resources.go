@@ -130,7 +130,10 @@ func handleManagedList(ctx context.Context, next mcp.MethodHandler, method strin
 		return result, nil
 	}
 
-	pc, visibleURIs := resolveVisibleManagedURIsWithPC(ctx, req, cfg)
+	pc, visibleURIs, why := resolveVisibleManagedURIsWithPC(ctx, req, cfg)
+	if refused := unchecked(why); refused != nil {
+		return nil, refused
+	}
 	before := len(listResult.Resources)
 	listResult.Resources = filterResources(listResult.Resources, prefix, visibleURIs)
 	slog.DebugContext(ctx, "managed resources list: filtered",
@@ -184,11 +187,11 @@ func containsManagedResources(resources []*mcp.Resource, prefix string) bool {
 // resolveVisibleManagedURIsWithPC returns the set of managed resource URIs
 // visible to the authenticated caller, along with the PlatformContext that
 // authorized the filter so callers can include user/persona attribution in
-// their log lines. Returns (nil, nil) when auth fails.
-func resolveVisibleManagedURIsWithPC(ctx context.Context, req mcp.Request, cfg ManagedResourceConfig) (pc *PlatformContext, visible map[string]bool) {
-	pc = getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+// their log lines. With no caller both are nil, and why says the reason.
+func resolveVisibleManagedURIsWithPC(ctx context.Context, req mcp.Request, cfg ManagedResourceConfig) (pc *PlatformContext, visible map[string]bool, why error) {
+	pc, why = getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 	if pc == nil {
-		return nil, nil
+		return nil, nil, why
 	}
 	scopes := scopesFromPlatformContext(pc, cfg)
 	managed, _, err := cfg.Store.List(ctx, resource.Filter{Scopes: scopes, Limit: 1000})
@@ -198,13 +201,13 @@ func resolveVisibleManagedURIsWithPC(ctx context.Context, req mcp.Request, cfg M
 			logKeyUserID, pc.UserID,
 			"persona", pc.PersonaName,
 		)
-		return pc, nil
+		return pc, nil, nil
 	}
 	visible = make(map[string]bool, len(managed))
 	for i := range managed {
 		visible[managed[i].URI] = true
 	}
-	return pc, visible
+	return pc, visible, nil
 }
 
 // filterResources keeps static resources and only visible managed resources.
@@ -238,7 +241,10 @@ func handleManagedRead(ctx context.Context, next mcp.MethodHandler, method strin
 	}
 	uri := params.URI
 
-	pc := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+	pc, why := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+	if refused := unchecked(why); refused != nil {
+		return nil, refused
+	}
 	if pc == nil {
 		slog.WarnContext(ctx, "managed resources read: auth failed, falling through to SDK", logKeyURI, logsan.SanitizeForLog(uri))
 		return next(ctx, method, req)
@@ -449,21 +455,22 @@ func claimsFromPC(pc *PlatformContext, cfg ManagedResourceConfig) resource.Claim
 // handler) resolve identity through the same token-bridge path as the resource
 // and prompt middleware rather than duplicating it.
 func ResolvePlatformContext(ctx context.Context, req mcp.Request, auth Authenticator, personasForRoles PersonasForRoles, isAdmin func([]string) bool) *PlatformContext {
-	return getOrAuthenticatePC(ctx, req, auth, personasForRoles, isAdmin)
+	pc, _ := getOrAuthenticatePC(ctx, req, auth, personasForRoles, isAdmin)
+	return pc
 }
 
 // getOrAuthenticatePC returns the PlatformContext from the context if available
 // (set by MCPToolCallMiddleware for tools/call), or authenticates the user
-// directly for resources/list and resources/read methods. Returns nil if
-// authentication fails or no authenticator is configured.
-func getOrAuthenticatePC(ctx context.Context, req mcp.Request, auth Authenticator, personasForRoles PersonasForRoles, isAdmin func([]string) bool) *PlatformContext {
+// directly for resources/list and resources/read methods. Returns nil with the
+// reason if authentication fails or no authenticator is configured.
+func getOrAuthenticatePC(ctx context.Context, req mcp.Request, auth Authenticator, personasForRoles PersonasForRoles, isAdmin func([]string) bool) (*PlatformContext, error) {
 	if pc := GetPlatformContext(ctx); pc != nil {
 		slog.DebugContext(ctx, "getOrAuthenticatePC: using existing PlatformContext", logKeyUserID, pc.UserID)
-		return pc
+		return pc, nil
 	}
-	userInfo := directUser(ctx, req, auth)
-	if userInfo == nil {
-		return nil
+	userInfo, err := directUser(ctx, req, auth)
+	if err != nil {
+		return nil, err
 	}
 	// A run's author rides along as on the tool-call path (mcp.go), so a run
 	// reads what its author reads here too: their own library (#2616).
@@ -483,22 +490,22 @@ func getOrAuthenticatePC(ctx context.Context, req mcp.Request, auth Authenticato
 	// Admin is the persona the roles resolve to, never a membership the roles
 	// share with it (#2257).
 	pc.IsAdmin = isAdmin != nil && isAdmin(userInfo.Roles)
-	return pc
+	return pc, nil
 }
 
 // directUser is who a resources method was sent by when no tool-call
 // middleware ran: the user the server's own context was opened for (a
 // managed-script run's in-process session, the admin console), as on the
-// tool-call path, else whoever the request's token authenticates. Nil when
-// neither answers.
-func directUser(ctx context.Context, req mcp.Request, auth Authenticator) *UserInfo {
+// tool-call path, else whoever the request's token authenticates. Nil with the
+// reason when neither answers.
+func directUser(ctx context.Context, req mcp.Request, auth Authenticator) (*UserInfo, error) {
 	if userInfo := GetPreAuthenticatedUser(ctx); userInfo != nil {
 		slog.DebugContext(ctx, "getOrAuthenticatePC: using pre-authenticated user", logKeyUserID, userInfo.UserID, "auth_type", userInfo.AuthType)
-		return userInfo
+		return userInfo, nil
 	}
 	if auth == nil {
 		slog.DebugContext(ctx, "getOrAuthenticatePC: no authenticator configured")
-		return nil
+		return nil, errNoCaller
 	}
 	// Bridge auth token from per-request headers (Streamable HTTP).
 	if req != nil {
@@ -506,12 +513,15 @@ func directUser(ctx context.Context, req mcp.Request, auth Authenticator) *UserI
 	}
 	slog.DebugContext(ctx, "getOrAuthenticatePC: attempting direct auth", "token_present", GetToken(ctx) != "")
 	userInfo, err := auth.Authenticate(ctx)
-	if err != nil || userInfo == nil {
-		slog.DebugContext(ctx, "getOrAuthenticatePC: auth failed", logKeyError, err, "user_nil", userInfo == nil)
-		return nil
+	if err == nil && userInfo == nil {
+		err = errNoCaller
+	}
+	if err != nil {
+		slog.DebugContext(ctx, "getOrAuthenticatePC: auth failed", logKeyError, err)
+		return nil, fmt.Errorf("authenticating the caller: %w", err)
 	}
 	slog.DebugContext(ctx, "getOrAuthenticatePC: auth succeeded", logKeyUserID, userInfo.UserID, "email", userInfo.Email)
-	return userInfo
+	return userInfo, nil
 }
 
 // readParams is what a resources/read request asks for.

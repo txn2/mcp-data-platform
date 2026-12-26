@@ -24,6 +24,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/basedon"
+	"github.com/txn2/mcp-data-platform/internal/refscheme"
 )
 
 // EnvDev is where changes are made (#2604): every publish, patch and in-place edit
@@ -237,6 +240,12 @@ func (s *Site) Only(envs []Environment) *Site {
 	return &out
 }
 
+// Named is s to someone who can open nothing of it: its name and its owner,
+// whom they can ask for access.
+func (s *Site) Named() *Site {
+	return &Site{Name: s.Name, OwnerEmail: s.OwnerEmail, Environments: []Environment{}, Media: []Mount{}}
+}
+
 // WithoutApplications is s with no environment naming the application it is
 // a part of: what a reader who may not open applications is shown (#2735).
 // s itself is left as it was.
@@ -320,7 +329,12 @@ type Pointer struct {
 	SiteID      string
 	Environment string
 	// After is the release the move was decided against.
-	After  int
+	After int
+	// From is the environment before this one. Looked is the release a
+	// promotion was asked for: From must still serve it when the move is made,
+	// and 0 does not ask that.
+	From   string
+	Looked int
 	To     int
 	Action string
 	Actor  string
@@ -410,6 +424,8 @@ type Store interface {
 	// SiteAccess reads what decides whether a person may open one
 	// environment, fresh.
 	SiteAccess(ctx context.Context, siteID, env, email, persona string) (*Access, error)
+	// Reaches is that of one person for every site, by the site's id.
+	Reaches(ctx context.Context, email, persona string) (map[string]*Reach, error)
 	Grants(ctx context.Context, siteID string) ([]Grant, error)
 	GrantLevel(ctx context.Context, siteID, email string) (string, error)
 	// HeldLevel is the level a person holds: their own grant's, or manage
@@ -720,4 +736,60 @@ type BranchSummary struct {
 	// Releases is how many releases the branch has published since the copy
 	// it started with.
 	Releases int `json:"releases" example:"4"`
+	// ReleasedAt is when the last of them was made (#3393).
+	ReleasedAt *time.Time `json:"last_release_at,omitempty"`
+}
+
+// RefPrefix starts the reference that names a site's files to the tools that
+// read and edit content.
+const RefPrefix = refscheme.Site
+
+const refParts = 3
+
+// Ref names part of an environment's file tree: one file, a folder when Path
+// ends in a slash, or the whole tree when Path is empty.
+type Ref struct {
+	Site        string
+	Environment string
+	Path        string
+	// Rendered reads what a release serves rather than the source it was
+	// rendered from (#2920). It is no part of the reference.
+	Rendered bool
+}
+
+// IsFile reports whether the reference names one file.
+func (r Ref) IsFile() bool { return r.Path != "" && !strings.HasSuffix(r.Path, "/") }
+
+// IsRef reports whether s is a site reference.
+func IsRef(s string) bool { return strings.HasPrefix(refscheme.Canon(s), RefPrefix) }
+
+// ParseRef reads mcp:site:<site>/<environment>[/<path>].
+func ParseRef(s string) (Ref, error) {
+	rest, ok := strings.CutPrefix(refscheme.Canon(s), RefPrefix)
+	if !ok {
+		return Ref{}, fmt.Errorf("not a site reference: %q", s)
+	}
+	parts := strings.SplitN(rest, "/", refParts)
+	if len(parts) < refParts-1 || parts[0] == "" || parts[1] == "" {
+		return Ref{}, fmt.Errorf("site reference %q: %s<site>/<environment>, then an optional file path", s, RefPrefix)
+	}
+	if err := ValidateEnvironment(parts[1]); err != nil {
+		return Ref{}, fmt.Errorf("site reference %q: %w", s, err)
+	}
+	env, _ := CanonicalEnvironment(parts[1])
+	ref := Ref{Site: parts[0], Environment: env}
+	if len(parts) == refParts {
+		ref.Path = parts[2]
+	}
+	return ref, nil
+}
+
+// NotServed refuses a promotion to an environment of the release asked, which
+// from, the environment before it, does not serve: it serves now (#2617).
+func NotServed(to, from string, asked int, now Release) error {
+	return basedon.Current(asked, basedon.NewerError{
+		Of: from, Noun: "release", Current: now.Number, By: now.CreatedBy, At: now.CreatedAt,
+		Says: fmt.Sprintf("%s takes only the release %s serves, and %s serves release %d, not %d. Promote %s from %s to serve %d.",
+			to, from, from, now.Number, asked, to, from, now.Number),
+	})
 }

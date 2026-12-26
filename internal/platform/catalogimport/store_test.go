@@ -50,30 +50,33 @@ func TestStoreRunsWithMock(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "started_at"}).AddRow("r1", now))
 	run, err := s.begin(context.Background(), "http://dh", "ana")
 	require.NoError(t, err)
-	assert.Equal(t, Run{ID: "r1", SourceURL: "http://dh", StartedBy: "ana", StartedAt: now, Running: true}, run)
+	assert.Equal(t, Run{ID: "r1", SourceURL: "http://dh", StartedBy: "ana", StartedAt: now, Running: true, Status: StatusRunning}, run)
 	mock.ExpectQuery(regexp.QuoteMeta(insertRun)).WillReturnError(errBoom)
 	_, err = s.begin(context.Background(), "http://dh", "ana")
 	assert.ErrorIs(t, err, errBoom)
 
-	mock.ExpectExec(regexp.QuoteMeta(finishRun)).WithArgs("r1", sqlmock.AnyArg(), "").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.finish(context.Background(), "r1", nil, ""))
+	mock.ExpectExec(regexp.QuoteMeta(finishRun)).WithArgs("r1", sqlmock.AnyArg(), "", "").WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, s.finish(context.Background(), "r1", nil, "", ""))
 	mock.ExpectExec(regexp.QuoteMeta(finishRun)).WillReturnError(errBoom)
-	assert.ErrorIs(t, s.finish(context.Background(), "r1", newReport(), "x"), errBoom)
+	assert.ErrorIs(t, s.finish(context.Background(), "r1", newReport(), "x", ""), errBoom)
 
-	cols := []string{"id", "source_url", "started_by", "started_at", "finished_at", "report", "error"}
-	mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WithArgs(10).WillReturnRows(sqlmock.NewRows(cols).
-		AddRow("r3", "u", "a", now, nil, "{}", "").
-		AddRow("r2", "u", "a", now, nil, "{}", "").
-		AddRow("r1", "u", "a", now, now, `{"aspects_written":4}`, ""))
+	cols := []string{"id", "source_url", "started_by", "started_at", "finished_at", "report", "error", "outcome", "progress", "stop", "newest"}
+	mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WithArgs(10, true, "").WillReturnRows(sqlmock.NewRows(cols).
+		AddRow("r3", "u", "a", now, nil, "{}", "", "", `{"step":2}`, "", true).
+		AddRow("r2", "u", "a", now, nil, "{}", "", "", "{}", "", false).
+		AddRow("r1", "u", "a", now, now, `{"aspects_written":4}`, "", "", "{}", "", false))
 	runs, err := s.Runs(context.Background(), 10, true)
 	require.NoError(t, err)
 	require.Len(t, runs, 3)
 	assert.True(t, runs[0].Running, "the newest unfinished run holds the lock")
+	assert.Equal(t, 2, runs[0].Progress.Step)
+	assert.Equal(t, StatusInterrupted, runs[1].Status)
+	assert.Equal(t, StatusFinished, runs[2].Status)
 	assert.False(t, runs[1].Running, "an older unfinished run was cut off")
 	assert.NotEmpty(t, runs[1].Error)
 	assert.Equal(t, 4, runs[2].Report.AspectsWritten)
 
-	mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WillReturnRows(sqlmock.NewRows(cols).AddRow("r1", "u", "a", now, now, `not json`, ""))
+	mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WillReturnRows(sqlmock.NewRows(cols).AddRow("r1", "u", "a", now, now, `not json`, "", "", "{}", "", false))
 	_, err = s.Runs(context.Background(), 10, false)
 	assert.Error(t, err)
 	mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WillReturnError(errBoom)
@@ -137,8 +140,8 @@ func TestRunnerWithMock(t *testing.T) {
 		mock.ExpectQuery("pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"l"}).AddRow(true))
 		mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(regexp.QuoteMeta(selectRuns)).WillReturnRows(sqlmock.NewRows(
-			[]string{"id", "source_url", "started_by", "started_at", "finished_at", "report", "error"}).
-			AddRow("r1", "u", "a", time.Now(), nil, "{}", ""))
+			[]string{"id", "source_url", "started_by", "started_at", "finished_at", "report", "error", "outcome", "progress", "stop", "newest"}).
+			AddRow("r1", "u", "a", time.Now(), nil, "{}", "", "", "{}", "", true))
 		runs, err := NewRunner(db, nil, nil, open).Runs(context.Background(), 10)
 		require.NoError(t, err)
 		assert.False(t, runs[0].Running)
@@ -152,13 +155,14 @@ func TestRunnerWithMock(t *testing.T) {
 		mock.MatchExpectationsInOrder(false)
 		mock.ExpectQuery("pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"l"}).AddRow(true))
 		mock.ExpectQuery(regexp.QuoteMeta(insertRun)).WillReturnRows(sqlmock.NewRows([]string{"id", "started_at"}).AddRow("r1", time.Now()))
-		mock.ExpectExec(regexp.QuoteMeta(finishRun)).WithArgs("r1", sqlmock.AnyArg(), "reading the import's mapping: boom").
+		mock.ExpectExec(regexp.QuoteMeta(finishRun)).WithArgs("r1", sqlmock.AnyArg(), "reading the import's mapping: boom", "").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 		im := New(nil, failingMapping{}, Options{})
 		rn := NewRunner(db, im, nil, open)
 		_, err = rn.Start(context.Background(), "http://dh", "t", "ana")
 		require.NoError(t, err)
+		rn.wg.Wait()
 		rn.Stop()
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})

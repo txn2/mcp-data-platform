@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -86,7 +87,13 @@ func (l *Loop) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, catalog := range due {
+	again, err := l.Service.TrustedAgain(ctx)
+	if err != nil {
+		logWarn(ctx, "api knowledge: finding the catalogs that are trusted again failed", "", err)
+	}
+	due = append(due, again...)
+	slices.Sort(due)
+	for _, catalog := range slices.Compact(due) {
 		if _, err := l.Service.Check(ctx, catalog, TriggerSchedule, ""); err != nil && !errors.Is(err, context.Canceled) {
 			logWarn(ctx, "api knowledge: a scheduled check failed", catalog, err)
 		}

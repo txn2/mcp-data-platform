@@ -103,8 +103,8 @@ func collectionOwner(owner portaldomain.AssetOwner) sq.Sqlizer {
 }
 
 const (
-	restoreAssetQuery      = `UPDATE portal_assets SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL`
-	restoreCollectionQuery = `UPDATE portal_collections SET deleted_at = NULL, updated_at = NOW() WHERE id = $1 AND deleted_at IS NOT NULL`
+	restoreAssetQuery      = `UPDATE portal_assets SET deleted_at = NULL, deleted_by = '' WHERE id = $1 AND deleted_at IS NOT NULL`
+	restoreCollectionQuery = `UPDATE portal_collections SET deleted_at = NULL, deleted_by = '', updated_at = NOW() WHERE id = $1 AND deleted_at IS NOT NULL`
 )
 
 // Restore takes a deleted asset or collection out of the trash. Deleting only

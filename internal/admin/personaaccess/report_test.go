@@ -216,3 +216,12 @@ func TestReferencesEmpty(t *testing.T) {
 		assert.False(t, r.Empty(), "%+v", r)
 	}
 }
+
+func TestAreasAreLevelsOrNothing(t *testing.T) {
+	got := Areas(persona.PortalAccess{Assets: persona.PortalOwn, Knowledge: persona.PortalNone, Prompts: new(true), Search: new(false)})
+	assert.Equal(t, persona.PortalOwn, got["assets"])
+	assert.Empty(t, got["knowledge"])
+	assert.Equal(t, LevelOn, got["prompts"])
+	assert.Empty(t, got["search"])
+	assert.Contains(t, got, "search")
+}

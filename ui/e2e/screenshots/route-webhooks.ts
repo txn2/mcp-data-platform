@@ -1,38 +1,33 @@
+import type { Page } from "@playwright/test";
+
+import { fromMenu, pressing } from "./helpers/opens";
 import { type ScreenshotRoute } from "./route-types";
 
-// The webhook source routes (#1870, #2247): the list, a posted source, its
-// form, and a mailbox source with its editor. Kept beside the manifest so it
-// stays under its line budget.
+// Webhooks (#3490 to #3497): the four parts of the list, a source of each
+// kind, their windows, and the editor of each kind.
+
+const LIST = "/portal/admin/webhooks";
+const at = (slug: string, path: string, beforeCapture?: (page: Page) => Promise<void>): ScreenshotRoute => ({ slug, path: LIST + path, category: "admin", beforeCapture });
+const MORE = /^More for/;
 
 export const adminWebhookRoutes: ScreenshotRoute[] = [
-  {
-    // Inbound webhook sources (#1870): the list, one source with its address,
-    // request counts, compaction and rejections, and the form a source is
-    // created with.
-    slug: "admin-webhooks",
-    path: "/portal/admin/webhooks",
-    category: "admin",
-  },
-  {
-    slug: "admin-webhook-detail",
-    path: "/portal/admin/webhooks/email-events",
-    category: "admin",
-  },
-  {
-    slug: "admin-webhook-new",
-    path: "/portal/admin/webhooks/new",
-    category: "admin",
-  },
-  {
-    // A source whose events are a mailbox's messages (#2247): the server,
-    // the allowed senders and each folder's counts.
-    slug: "admin-webhook-mailbox",
-    path: "/portal/admin/webhooks/meeting-summaries",
-    category: "admin",
-  },
-  {
-    slug: "admin-webhook-mailbox-edit",
-    path: "/portal/admin/webhooks/meeting-summaries/edit",
-    category: "admin",
-  },
+  at("admin-webhooks", ""),
+  at("admin-webhooks-requests", "?tab=requests"),
+  at("admin-webhooks-refused", "?tab=refused"),
+  at("admin-webhooks-servers", "?tab=servers"),
+  // A source of each kind.
+  at("admin-webhook-detail", "/email-events"),
+  at("admin-webhook-mailbox", "/invoice-inbox"),
+  at("admin-webhook-database", "/store-database-orders"),
+  at("admin-webhook-form", "/form-store-visit"),
+  at("admin-webhook-silence", "/email-events", fromMenu(MORE, /^When it is silent/)),
+  at("admin-webhook-turn-off", "/email-events", fromMenu(MORE, /^Turn off/)),
+  at("admin-webhook-find-missing", "/supplier-prices", fromMenu(MORE, /^Find missing events/)),
+  at("admin-webhook-delete", "/new-orders", fromMenu(MORE, /^Delete/)),
+  at("admin-webhook-mailbox-reread", "/invoice-inbox", pressing("Read a folder again")),
+  // The editor.
+  at("admin-webhook-new", "/new"),
+  ...(["http", "imap", "postgres"] as const).map((kind) => at(`admin-webhook-new-${kind}`, `/new?kind=${kind}`)),
+  at("admin-webhook-edit", "/email-events/edit"),
+  at("admin-webhook-mailbox-edit", "/invoice-inbox/edit"),
 ];

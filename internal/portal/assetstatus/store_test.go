@@ -56,9 +56,9 @@ func TestSetWritesTheStatusAndRecordsTheChange(t *testing.T) {
 	store, mock := newMock(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta(lockStatusSQL)).WithArgs("a1").
-		WillReturnRows(sqlmock.NewRows([]string{"status", "note"}).AddRow("draft", ""))
+		WillReturnRows(sqlmock.NewRows([]string{"status", "note", "replaced_by"}).AddRow("draft", "", ""))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_status")).
-		WithArgs("a1", "deprecated", "see Q4", "alice@example.com").
+		WithArgs("a1", "deprecated", "see Q4", "alice@example.com", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO portal_asset_mark_events")).
 		WithArgs("a1", KindStatus, "draft", "deprecated", "see Q4", "alice@example.com", false).
@@ -88,7 +88,7 @@ func TestSetTheSameStatusWritesNothing(t *testing.T) {
 	store, mock := newMock(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta(lockStatusSQL)).WithArgs("a1").
-		WillReturnRows(sqlmock.NewRows([]string{"status", "note"}).AddRow("published", "final"))
+		WillReturnRows(sqlmock.NewRows([]string{"status", "note", "replaced_by"}).AddRow("published", "final", ""))
 	mock.ExpectCommit()
 
 	require.NoError(t, store.Set(context.Background(), "a1", Change{Status: "published", Note: "final", Actor: "a@x"}))
@@ -238,4 +238,14 @@ func TestRecordEventNamesTheKindOnFailure(t *testing.T) {
 	err = RecordEvent(context.Background(), db, "a1", Event{Kind: KindVerification, To: "verified", Actor: "c"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "recording verification change")
+}
+
+// The asset to use instead belongs to an outdated asset (#3363): a caller that
+// does not know of it keeps it, and another status ends it.
+func TestChangeReplacement(t *testing.T) {
+	q4, none := "q4", ""
+	assert.Equal(t, "old", Change{Status: "deprecated"}.replacement("old"))
+	assert.Equal(t, "q4", Change{Status: "deprecated", ReplacedBy: &q4}.replacement("old"))
+	assert.Empty(t, Change{Status: "deprecated", ReplacedBy: &none}.replacement("old"))
+	assert.Empty(t, Change{Status: "published", ReplacedBy: &q4}.replacement("old"))
 }

@@ -1,13 +1,11 @@
 package apphttp
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
-	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 )
 
@@ -243,21 +241,4 @@ func (h *handler) end(w http.ResponseWriter, r *http.Request, id string) {
 	n, err := m.EndSession(r.Context(), actor, r.PathValue(pathApp), r.PathValue(pathEnv), id)
 	h.record(r, actor, apptool.CmdEndSessions, map[string]any{keyApplication: r.PathValue(pathApp), keyEnv: r.PathValue(pathEnv), "session_id": id}, err)
 	h.answer(w, endedResponse{Ended: n}, err)
-}
-
-// identityStatus is the HTTP status an identity provider error answers with.
-func identityStatus(err error) int {
-	var refused *appidentity.RefusedError
-	switch {
-	case errors.Is(err, appidentity.ErrNotAllowed):
-		return http.StatusForbidden
-	case errors.Is(err, appidentity.ErrNotFound):
-		return http.StatusNotFound
-	case errors.As(err, &refused):
-		return http.StatusUnprocessableEntity
-	}
-	if _, ok := errors.AsType[*approval.RefusedError](err); ok {
-		return http.StatusUnprocessableEntity
-	}
-	return http.StatusInternalServerError
 }

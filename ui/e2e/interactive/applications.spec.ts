@@ -1,40 +1,79 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
 import { authenticate } from "../screenshots/helpers/auth";
 
-// The application page's Parts card and Add parts dialog (#2527), against
-// MSW's "shop" and "intake" applications.
+// The list of applications, their parts and their releases (#3366, #3373,
+// #3375), against the mock portal's "shop" and "intake".
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-test.describe("Application parts", () => {
-  test("names every part, never an id, and asks before removing one", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/applications/app-shop");
-    const card = page.getByTestId("application-parts");
-    await expect(card.getByText("Daily sales report")).toBeVisible();
-    await expect(card.getByText("Sales dashboard")).toBeVisible();
-    expect(await card.innerText()).not.toMatch(UUID);
-    await page.getByRole("button", { name: "Actions for Order intake API" }).click();
-    await page.getByRole("menuitem", { name: "Remove from application" }).click();
-    await expect(page.getByText(/Remove Order intake API from shop\?/)).toBeVisible();
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(card.getByText("Order intake API")).toBeVisible();
-  });
+async function open(page: Page, path: string) {
+  await authenticate(page);
+  await page.goto(`/portal/applications${path}`);
+}
 
-  test("adds two parts picked by name, and names the application holding another", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/applications/app-intake");
-    await page.getByRole("button", { name: "Add parts" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add parts to intake" });
-    await expect(dialog.getByRole("checkbox", { name: "Daily sales report, already in shop" })).toBeDisabled();
-    await expect(dialog.getByTestId("candidate-script-script-001")).toContainText("Already part of shop.");
-    await dialog.getByPlaceholder("Search automations, assets and webhook sources").fill("revenue");
-    await dialog.getByRole("checkbox", { name: "Monthly revenue close" }).check();
-    await dialog.getByRole("checkbox", { name: "Revenue by region" }).check();
-    await dialog.getByRole("button", { name: "Add 2 parts" }).click();
-    await expect(dialog).toHaveCount(0);
-    const card = page.getByTestId("application-parts");
-    await expect(card.getByText("Monthly revenue close")).toBeVisible();
-    await expect(card.getByText("Revenue by region")).toBeVisible();
-  });
+test("the list says what needs attention, and its address keeps the choice", async ({ page }) => {
+  await open(page, "");
+  await page.getByRole("button", { name: /^Needs attention \d+$/ }).click();
+  await expect(page).toHaveURL(/f\.attention=yes/);
+  await expect(page.getByRole("link", { name: "loyalty-cards" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("link", { name: "loyalty-cards" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "returns-desk" })).toHaveCount(0);
+});
+
+test("an address from before still opens what it named", async ({ page }) => {
+  await open(page, "?show=attention");
+  await expect(page).toHaveURL(/applications\?f\.attention=yes$/);
+});
+
+test("a part is named, never shown by its id, and removed only after a question", async ({ page }) => {
+  await open(page, "/app-shop/parts");
+  await expect(page.getByText("Daily sales report")).toBeVisible();
+  await expect(page.getByText("Sales dashboard")).toBeVisible();
+  expect(await page.getByRole("main").innerText()).not.toMatch(UUID);
+  await page.getByRole("button", { name: "More for Order intake API" }).click();
+  await page.getByRole("menuitem", { name: "Remove from the application…" }).click();
+  const asked = page.getByRole("dialog");
+  await expect(asked).toContainText("The automation is kept.");
+  await asked.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByRole("link", { name: "Order intake API" })).toBeVisible();
+});
+
+test("two parts are added by name, and one of another application cannot be", async ({ page }) => {
+  await open(page, "/app-intake/parts");
+  await page.getByRole("button", { name: "Add parts…" }).click();
+  const box = page.getByRole("combobox", { name: /^Parts/ });
+  await box.fill("shift");
+  await expect(page.getByRole("option", { name: /Shift reminders/ })).toContainText("Used by the application shift-planner");
+  await box.fill("plan deliveries");
+  await page.getByRole("option", { name: /Plan deliveries/ }).click();
+  await box.fill("count returned");
+  await page.getByRole("option", { name: /Count returned items/ }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add 2 parts" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Plan deliveries")).toBeVisible();
+  await expect(page.getByText("Count returned items")).toBeVisible();
+});
+
+test("a release says what it will do, shows its steps, and what runs afterwards", async ({ page }) => {
+  await open(page, "/app-shop");
+  await page.getByRole("button", { name: "Release…" }).click();
+  const window = page.getByRole("dialog");
+  await expect(window).toContainText("It goes to dev. prod does not change");
+  await expect(window.getByRole("list", { name: "Changes" })).toContainText("Migration 48");
+  await window.getByRole("button", { name: "Release", exact: true }).click();
+  await expect(window.getByText("Releasing 16 to dev")).toBeVisible();
+  await expect(window.getByText("Release 16 runs in dev")).toBeVisible({ timeout: 20_000 });
+});
+
+test("a release goes on when its window is closed", async ({ page }) => {
+  await open(page, "/app-shop");
+  await page.getByRole("button", { name: "Release…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Release", exact: true }).click();
+  await expect(page.getByText("Releasing 16 to dev")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Release 16 runs in dev").first()).toBeVisible({ timeout: 40_000 });
 });

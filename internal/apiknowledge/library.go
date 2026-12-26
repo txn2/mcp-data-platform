@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 )
@@ -50,3 +51,29 @@ func (l *Libraries) Admit(ctx context.Context, name string) string {
 // Admit implements scriptlib.Namespaced for an import: the vendor's own
 // libraries are admitted.
 func (*overlay) Admit(context.Context, string) string { return "" }
+
+// LibraryVersion is one version of a vendor's library.
+type LibraryVersion struct {
+	Version     int
+	Description string
+	At          time.Time
+}
+
+// LibraryVersions is the versions of a catalog's library, newest first.
+func (s *Store) LibraryVersions(ctx context.Context, catalog, name string) ([]LibraryVersion, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT version, description, created_at FROM vendor_automations
+		WHERE catalog_id = $1 AND name = $2 AND kind = $3 ORDER BY version DESC`, catalog, name, KindLibrary)
+	if err != nil {
+		return nil, fmt.Errorf("listing the versions of a vendor library: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []LibraryVersion
+	for rows.Next() {
+		var v LibraryVersion
+		if err := rows.Scan(&v.Version, &v.Description, &v.At); err != nil {
+			return nil, fmt.Errorf("listing the versions of a vendor library: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rowsDone(rows, "listing the versions of a vendor library")
+}

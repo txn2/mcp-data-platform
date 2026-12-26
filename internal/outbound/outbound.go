@@ -30,6 +30,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/internal/egressguard"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/siteaddr"
 	"github.com/txn2/mcp-data-platform/internal/upstreamwarn"
 	"github.com/txn2/mcp-data-platform/internal/useragent"
 	"github.com/txn2/mcp-data-platform/pkg/observability"
@@ -86,6 +87,9 @@ type Options struct {
 	// CheckRedirect is the client's redirect policy; nil refuses redirects,
 	// which is what a credential-bearing or SSRF-guarded call wants.
 	CheckRedirect func(req *http.Request, via []*http.Request) error
+	// Redirects is the rule of a client that carries a credential and still
+	// follows redirects, in place of CheckRedirect.
+	Redirects Redirects
 	// NoPropagation leaves the traceparent and tracestate headers off the
 	// request: a connection's trace_propagation key, for an upstream that
 	// rejects unknown headers or must not see the deployment's trace ids.
@@ -122,7 +126,12 @@ func Metrics() *observability.Metrics {
 // NewClient builds a client over the chain.
 func NewClient(o Options) *http.Client {
 	check := o.CheckRedirect
-	if check == nil {
+	switch {
+	case o.Redirects == SameOrigin:
+		check = sameOrigin
+	case o.Redirects == CredentialSameOrigin:
+		check = credentialSameOrigin
+	case check == nil:
 		check = refuseRedirects
 	}
 	return &http.Client{
@@ -148,14 +157,60 @@ const (
 )
 
 // FollowRedirects is the redirect policy of a client that follows them, as a
-// client with no policy would: for a discovery document, an identity
-// provider, a logo, a renderer. A client that carries a credential or a
-// guarded destination keeps the default and refuses.
+// client with no policy would: for a logo, a renderer, a public file. A client
+// that carries a credential or a guarded destination keeps the default and
+// refuses, or has one of the Redirects.
 func FollowRedirects(_ *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
 		return fmt.Errorf("stopped after %d redirects", maxRedirects)
 	}
 	return nil
+}
+
+// ErrOtherOrigin is a redirect that was not followed, because the request
+// carries a credential and the redirect leads to another address.
+var ErrOtherOrigin = errors.New("the server answered with a redirect to another address, and a credential is only sent to the address it is set for")
+
+// otherOriginError is ErrOtherOrigin with the address the redirect leads to.
+type otherOriginError struct{ to string }
+
+func (e *otherOriginError) Error() string { return ErrOtherOrigin.Error() + " (" + e.to + ")" }
+
+func (*otherOriginError) Unwrap() error { return ErrOtherOrigin }
+
+// Redirects is a rule for the redirects of a client that carries a credential.
+type Redirects int
+
+const (
+	// SameOrigin is for a client whose every request carries a credential: it
+	// follows a redirect to the scheme, host and port the request was made to,
+	// and refuses any other. A redirect from http to https is another address
+	// as well: set the https one.
+	SameOrigin Redirects = iota + 1
+	// CredentialSameOrigin is for a client that both reads public documents,
+	// whose address may have moved, and sends credentials: a request with a
+	// body, an Authorization header or a cookie is held to SameOrigin, and any
+	// other goes where it is sent.
+	CredentialSameOrigin
+)
+
+func sameOrigin(req *http.Request, via []*http.Request) error {
+	if to := siteaddr.Of(req.URL); len(via) > 0 && to != siteaddr.Of(via[0].URL) {
+		return &otherOriginError{to: logsan.SanitizeForLog(to.String())}
+	}
+	return FollowRedirects(req, via)
+}
+
+func credentialSameOrigin(req *http.Request, via []*http.Request) error {
+	if len(via) > 0 && carriesCredential(via[0]) {
+		return sameOrigin(req, via)
+	}
+	return FollowRedirects(req, via)
+}
+
+func carriesCredential(req *http.Request) bool {
+	return (req.Method != http.MethodGet && req.Method != http.MethodHead && req.Method != "") ||
+		req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != ""
 }
 
 // Transport is the chain over base: the recorder outermost, the User-Agent,
@@ -303,3 +358,8 @@ func RecordBlocked(ctx context.Context, kind Kind, host, class string) {
 		"host", logsan.SanitizeForLog(host),
 		"reason", class)
 }
+
+// NotSent marks err as a request that was held back because nobody is signed
+// in to its connection: it says nothing about the upstream, so the chain
+// records no state for it. Its text is err's.
+func NotSent(err error) error { return &connstate.NotSentError{Err: err} }

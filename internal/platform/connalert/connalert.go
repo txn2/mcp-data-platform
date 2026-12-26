@@ -33,6 +33,7 @@ package connalert
 
 import (
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -57,10 +58,15 @@ const SettingsSection = "connection_auth_alert"
 // is about to handle.
 const DefaultEscalateAfterHours = 24
 
-// Route is the path both alerts link to, relative to the portal base that
-// notification.PortalLink prefixes: the Connections page, where the connection
-// is reauthorized.
+// Route is the Connections page, relative to the portal base that
+// notification.PortalLink prefixes. An alert links to the page of its own
+// connection below it, where somebody signs in again.
 const Route = "/admin/connections"
+
+// pageOf is the page of one connection, relative to the portal base.
+func pageOf(kind, name string) string {
+	return Route + "/" + url.PathEscape(kind) + "/" + url.PathEscape(name)
+}
 
 // Settings is the operator's configuration for connection-revocation alerts.
 // It is that feature's section of the platform_settings table.
@@ -124,6 +130,9 @@ type Alert struct {
 	// the operator's recipients and is never escalated, and an accepted
 	// exchange clears it.
 	SignedAssertion bool
+	// EndsAt is set for a sign-in that has not ended yet and will then
+	// (#3462). Nothing is kept of such an alert.
+	EndsAt time.Time
 	// Description is the upstream's error_description, when it sent one.
 	Description string
 }

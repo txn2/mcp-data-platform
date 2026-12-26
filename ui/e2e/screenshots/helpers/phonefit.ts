@@ -170,7 +170,8 @@ export async function measurePhoneFit(page: Page): Promise<PhoneFit> {
       return Array.from(found);
     }
 
-    const tables = shown("table").filter((t) => !t.closest("[data-grid]"));
+    // A table whose rows became cards is not drawn as one anymore.
+    const tables = shown("table").filter((t) => !t.closest("[data-grid]") && getComputedStyle(t).display !== "block");
     const hiddenActions = () =>
       tables.flatMap((t) => Array.from(t.querySelectorAll("tbody tr"))).filter((row) => {
         const buttons = Array.from(row.querySelectorAll("button, a[href]"));

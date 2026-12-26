@@ -8,16 +8,24 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/connstate"
 )
 
 // s3Stub answers a ListBuckets with the S3 XML an SDK expects, or refuses it.
 func s3Stub(t *testing.T, status int) *httptest.Server {
 	t.Helper()
+	return s3StubRefusing(t, status, "AccessDenied")
+}
+
+// s3StubRefusing is s3Stub with the code of its refusal.
+func s3StubRefusing(t *testing.T, status int, code string) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")
 		if status != http.StatusOK {
 			w.WriteHeader(status)
-			_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`))
+			_, _ = w.Write([]byte(`<Error><Code>` + code + `</Code><Message>No</Message></Error>`))
 			return
 		}
 		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -78,6 +86,37 @@ func TestProbeConnection_EndpointRefuses(t *testing.T) {
 	assert.False(t, res.OK)
 	assert.Contains(t, res.Detail, "refused a bucket listing")
 	assert.NotEmpty(t, res.Error)
+}
+
+// A probe leaves the connection in the state its answer means, which is where
+// a test of the connection reads that the key was refused.
+func TestProbeConnection_RecordsWhatItFound(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		code   string
+		want   string
+	}{
+		{http.StatusOK, "", connstate.Healthy},
+		{http.StatusForbidden, "SignatureDoesNotMatch", connstate.AuthFailed},
+		{http.StatusForbidden, "AccessDenied", connstate.Healthy},
+	} {
+		srv := s3StubRefusing(t, c.status, c.code)
+		tk, err := NewMulti(MultiConfig{DefaultConnection: "probed", Instances: map[string]Config{"probed": probeConfig(srv.URL)}})
+		require.NoError(t, err)
+		connstate.Forget(kindS3, "probed")
+		t.Cleanup(func() { connstate.Forget(kindS3, "probed"); _ = tk.Close() })
+
+		gone, cancel := context.WithCancel(context.Background())
+		cancel()
+		assert.False(t, tk.ProbeConnection(gone, "probed").OK)
+		_, ok := connstate.Observed(kindS3, "probed")
+		assert.False(t, ok, "a caller that gave up learned nothing")
+
+		tk.ProbeConnection(context.Background(), "probed")
+		seen, ok := connstate.Observed(kindS3, "probed")
+		require.True(t, ok, c.code)
+		assert.Equal(t, c.want, seen.State, c.code)
+	}
 }
 
 // A name the toolkit does not serve is reported as that.

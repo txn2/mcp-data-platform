@@ -18,6 +18,7 @@ import (
 	mail "github.com/wneessen/go-mail"
 
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifysend/mailfail"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
 )
 
@@ -50,7 +51,7 @@ func (*SMTPSender) Send(ctx context.Context, settings smtp.Settings, email notif
 		return err
 	}
 	if err := client.DialAndSendWithContext(ctx, msg); err != nil {
-		return fmt.Errorf("sending email to %s: %w", email.To, err)
+		return fmt.Errorf("sending email to %s: %w", email.To, mailfail.Wrap(err))
 	}
 	return nil
 }
@@ -116,8 +117,8 @@ func attachmentName(name string) string {
 // address on a message is validated here, so a bad one is reported naming the
 // field it came from rather than as an opaque send failure.
 func setAddresses(msg *mail.Msg, settings smtp.Settings, email notifyrender.Email) error {
-	if settings.FromName != "" {
-		if err := msg.FromFormat(settings.FromName, settings.From); err != nil {
+	if name := email.SenderName(settings.FromName); name != "" {
+		if err := msg.FromFormat(name, settings.From); err != nil {
 			return fmt.Errorf("invalid from address %q: %w", settings.From, err)
 		}
 	} else if err := msg.From(settings.From); err != nil {

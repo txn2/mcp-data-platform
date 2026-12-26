@@ -55,7 +55,7 @@ func ParseMultiConfig(defaultName string, instances map[string]map[string]any) (
 		cfg, err := ParseConfig(filled)
 		if err != nil {
 			slog.Warn("skipping invalid connection instance",
-				"kind", "trino", "instance", name, "error", err)
+				"kind", "trino", "instance", logsan.SanitizeForLog(name), "error", logsan.SanitizeForLog(err.Error()))
 			continue
 		}
 		if cfg.ConnectionName == "" {
@@ -119,6 +119,9 @@ func ParseConfig(cfg map[string]any) (Config, error) {
 	c.SSL = getBoolPtr(cfg, "ssl")
 	c.SSLVerify = getBoolPtr(cfg, "ssl_verify")
 	c.ReadOnly = getBool(cfg, "read_only")
+	c.Standalone = getBool(cfg, "standalone")
+	c.unset.rows, c.unset.mostRows = getInt(cfg, "default_limit", 0) <= 0, getInt(cfg, "max_limit", 0) <= 0
+	c.unset.timeout = configuredTimeout(cfg) <= 0
 
 	// Where table registrations land on this connection.
 	scratch, err := getScratchConfig(cfg)

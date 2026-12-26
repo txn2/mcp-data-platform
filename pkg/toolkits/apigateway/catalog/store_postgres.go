@@ -200,7 +200,9 @@ func (s *PostgresStore) DeleteCatalog(ctx context.Context, id string) error {
 	return nil
 }
 
-// UpsertSpec inserts or replaces a (catalog_id, spec_name) row.
+// UpsertSpec inserts or replaces a (catalog_id, spec_name) row. updated_at is
+// when the spec last changed: a fetch that found the same document moves
+// last_fetched_at and the ETag alone.
 // Returns ErrNotFound when catalog_id has no matching catalog
 // (translated from the FK violation).
 func (s *PostgresStore) UpsertSpec(ctx context.Context, catalogID string, spec SpecEntry) error {
@@ -226,7 +228,7 @@ func (s *PostgresStore) UpsertSpec(ctx context.Context, catalogID string, spec S
 		return err
 	}
 	const q = `
-		INSERT INTO api_catalog_specs
+		INSERT INTO api_catalog_specs AS s
 		    (catalog_id, spec_name, content, source_kind,
 		     source_url, etag, base_path, title, description,
 		     last_fetched_at, operation_count, spec_format,
@@ -244,7 +246,12 @@ func (s *PostgresStore) UpsertSpec(ctx context.Context, catalogID string, spec S
 		    operation_count = EXCLUDED.operation_count,
 		    spec_format     = EXCLUDED.spec_format,
 		    openapi_content = EXCLUDED.openapi_content,
-		    updated_at      = NOW()
+		    updated_at      = CASE WHEN (s.content, s.source_kind, s.source_url, s.base_path, s.title, s.description,
+		                                 s.operation_count, s.spec_format, s.openapi_content)
+		                       IS DISTINCT FROM (EXCLUDED.content, EXCLUDED.source_kind, EXCLUDED.source_url, EXCLUDED.base_path,
+		                                 EXCLUDED.title, EXCLUDED.description, EXCLUDED.operation_count, EXCLUDED.spec_format,
+		                                 EXCLUDED.openapi_content)
+		                       THEN NOW() ELSE s.updated_at END
 	`
 	var lastFetched any
 	if !spec.LastFetchedAt.IsZero() {

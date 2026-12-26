@@ -126,7 +126,9 @@ type Toolkit struct {
 	// secrets fills a request's {{secret:<name>}} placeholders (#2051).
 	// nil refuses every request that names one.
 	secrets secretstore.Source
-	files   *requestbody.Files // see SetFiles
+	// keySecrets reads the stored secret a connection's Google key file is.
+	keySecrets upstreamauth.ConnectionSecrets
+	files      *requestbody.Files // see SetFiles
 
 	// metrics is the observability recorder wired by the platform.
 	// nil = metrics subsystem disabled; the instrumented transport
@@ -331,7 +333,7 @@ func (t *Toolkit) SetMetrics(m *observability.Metrics) {
 		return
 	}
 	for name, c := range t.connections {
-		apigwmetrics.Instrument(c.client, name, m)
+		apigwmetrics.Instrument(c.client, name, m, c.operationSent)
 	}
 }
 
@@ -400,6 +402,9 @@ type conn struct {
 	specs        map[string]*specState
 	operations   []OperationSummary
 	embedVectors map[embedKey][]float32
+	// unread names the specs of the catalog that could not be read, so a
+	// reader is told that operations are missing (#3424).
+	unread []string
 
 	// operationRouterOnce lazily builds operationRouter from specs on
 	// first ResolveOperationID call. The router lives on the conn and
@@ -830,7 +835,7 @@ func (t *Toolkit) buildConn(name string, cfg Config) (*conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("apigateway: %s: %w", name, err)
 	}
-	specs, ops, vectors := t.buildConnSpecs(name, cfg.CatalogID, cfg.BaseURL)
+	specs, ops, vectors, unread := t.buildConnSpecs(name, cfg.CatalogID, cfg.BaseURL)
 	client, err := t.newConnClient(name, cfg)
 	if err != nil {
 		return nil, err
@@ -842,6 +847,7 @@ func (t *Toolkit) buildConn(name string, cfg Config) (*conn, error) {
 		specs:        specs,
 		operations:   ops,
 		embedVectors: vectors,
+		unread:       unread,
 	}, nil
 }
 
@@ -853,14 +859,14 @@ func (t *Toolkit) buildConn(name string, cfg Config) (*conn, error) {
 // becomes functional once that wire step runs (it re-threads the store
 // across every connection); either ordering works.
 func (t *Toolkit) wireConnLocked(name string, c *conn) {
-	apigwmetrics.Instrument(c.client, name, t.metrics)
+	apigwmetrics.Instrument(c.client, name, t.metrics, c.operationSent)
 	if t.connOAuthStore != nil {
 		upstreamauth.SetConnOAuthStore(c.auth, t.connOAuthStore)
 	}
 	if t.authEvents != nil {
 		upstreamauth.SetAuthEvents(c.auth, t.authEvents)
 	}
-	wireKeySecrets(c.auth, t.secrets, name)
+	upstreamauth.BindKeySecrets(c.auth, t.keySecrets, name)
 }
 
 // newConnClient builds the per-connection HTTP client: an in-process
@@ -934,10 +940,10 @@ func specSummaryDescription(e catalog.SpecEntry, doc *openapi3.T) string {
 // servers[0] path segment, the spec base path is dropped so the
 // invoke-time URL join does not double the segment.
 func (t *Toolkit) buildConnSpecs(connName, catalogID, connBaseURL string) (
-	specs map[string]*specState, operations []OperationSummary, vectors map[embedKey][]float32,
+	specs map[string]*specState, operations []OperationSummary, vectors map[embedKey][]float32, unread []string,
 ) {
 	if catalogID == "" {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	t.mu.RLock()
 	store := t.catalogStore
@@ -951,13 +957,13 @@ func (t *Toolkit) buildConnSpecs(connName, catalogID, connBaseURL string) (
 		if wiringDone {
 			warnNoCatalogStore(connName, catalogID)
 		}
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	entries, err := store.ListSpecs(context.Background(), catalogID)
 	if err != nil {
 		slog.Warn("apigateway: failed to load catalog specs",
 			logKeyConnection, logsan.SanitizeForLog(connName), logKeyCatalogID, logsan.SanitizeForLog(catalogID), logKeyError, err)
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	specs = make(map[string]*specState, len(entries))
 	vectors = make(map[embedKey][]float32)
@@ -983,6 +989,7 @@ func (t *Toolkit) buildConnSpecs(connName, catalogID, connBaseURL string) (
 			slog.Warn("apigateway: skipping unparseable spec",
 				logKeyConnection, logsan.SanitizeForLog(connName), logKeyCatalogID, logsan.SanitizeForLog(catalogID),
 				"spec_name", e.SpecName, logKeyError, perr)
+			unread = append(unread, e.SpecName)
 			continue
 		}
 		// An operator override is authoritative and singular: it names
@@ -1027,7 +1034,7 @@ func (t *Toolkit) buildConnSpecs(connName, catalogID, connBaseURL string) (
 			vectors[embedKey{Spec: e.SpecName, OperationID: r.OperationID}] = r.Embedding
 		}
 	}
-	return specs, operations, vectors
+	return specs, operations, vectors, unread
 }
 
 // RemoveConnection drops a registered connection. Used by the admin

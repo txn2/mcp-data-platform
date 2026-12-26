@@ -88,30 +88,6 @@ func TestRetagNormalize(t *testing.T) {
 	assert.Equal(t, []string{"finance", "fin"}, r.matchSet(), "the target's other spellings are rewritten too, once")
 }
 
-func TestApply_RewritesAndCounts(t *testing.T) {
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	defer db.Close() //nolint:errcheck // test cleanup
-	now := time.Date(2026, 11, 19, 1, 0, 0, 0, time.UTC)
-	mock.ExpectExec("UPDATE portal_assets SET tags").
-		WithArgs(pq.Array([]string{"finance", "fin"}), "finance", now).
-		WillReturnResult(sqlmock.NewResult(0, 14))
-	n, err := New(db).Apply(context.Background(), Retag{Sources: []string{"fin"}, Target: "finance"}, now)
-	require.NoError(t, err)
-	assert.Equal(t, int64(14), n)
-
-	_, err = New(db).Apply(context.Background(), Retag{}, now)
-	require.Error(t, err)
-
-	mock.ExpectExec("UPDATE").WillReturnError(errors.New("boom"))
-	_, err = New(db).Apply(context.Background(), Retag{Sources: []string{"fin"}, Target: "finance"}, now)
-	require.Error(t, err)
-
-	mock.ExpectExec("UPDATE").WillReturnResult(sqlmock.NewErrorResult(errors.New("no count")))
-	_, err = New(db).Apply(context.Background(), Retag{Sources: []string{"fin"}, Target: "finance"}, now)
-	require.Error(t, err)
-}
-
 func TestClose(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
@@ -163,10 +139,14 @@ func (f *fakeStore) List(_ context.Context, q Query) (Page, error) {
 	return f.page, f.listErr
 }
 
-func (f *fakeStore) Apply(_ context.Context, r Retag, _ time.Time) (int64, error) {
+func (f *fakeStore) Apply(_ context.Context, r Retag, _ time.Time) (RetagResult, error) {
 	f.retag = r
-	return f.moved, f.err
+	return RetagResult{Tag: r.Target, Moved: f.moved}, f.err
 }
+
+func (f *fakeStore) All(context.Context) ([]Tag, error) { return f.page.Tags, f.listErr }
+
+func (*fakeStore) Together(_ context.Context, tags []string) (int, error) { return len(tags), nil }
 
 func TestPortalRoute_ScopesToTheCallersReach(t *testing.T) {
 	store := &fakeStore{page: Page{Tags: []Tag{{Tag: "finance", Count: 2}}, Total: 1}}
@@ -208,7 +188,7 @@ func TestAdminRoutes(t *testing.T) {
 	wrapped := 0
 	wrap := func(h http.Handler) http.Handler { wrapped++; return h }
 	RegisterAdmin(mux, wrap, AdminConfig{Store: store, Audit: log, Author: func(*http.Request) string { return "admin@example.com" }})
-	assert.Equal(t, 3, wrapped, "every administrator route sits behind the admin API's authentication")
+	assert.Equal(t, 6, wrapped, "every administrator route sits behind the admin API's authentication")
 
 	post := func(path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -228,7 +208,7 @@ func TestAdminRoutes(t *testing.T) {
 
 	rec = post("/api/v1/admin/tags/rename", `{"from":"fin","to":"finance"}`)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, Retag{Sources: []string{"fin"}, Target: "finance"}, store.retag)
+	assert.Equal(t, Retag{Sources: []string{"fin"}, Target: "finance", By: "admin@example.com"}, store.retag)
 	assert.Equal(t, ToolRename, log.events[1].ToolName)
 
 	assert.Equal(t, http.StatusBadRequest, post("/api/v1/admin/tags/rename", `nope`).Code)

@@ -1,6 +1,7 @@
 package branchhttp
 
 import (
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
 )
@@ -8,6 +9,12 @@ import (
 // List is a site's branches, newest first.
 type List struct {
 	Branches []site.BranchSummary `json:"branches"`
+}
+
+// Page is a page of a site's branches.
+type Page struct {
+	Items []site.BranchSummary `json:"items"`
+	listquery.Counts
 }
 
 // StartBody is a new branch.

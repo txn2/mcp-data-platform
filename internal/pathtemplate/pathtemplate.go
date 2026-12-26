@@ -1,8 +1,9 @@
 // Package pathtemplate matches a concrete request path against an OpenAPI
 // path template: the one rule the api gateway's router, its WebDAV route
 // matcher and its specificity ranking share, so a placeholder means the same
-// thing to each (issues #876, #1297). It knows nothing about connections or
-// specs; it compares strings.
+// thing to each (issues #876, #1297). With it are the operations
+// of an OpenAPI document and the ID each is known by. It knows nothing about
+// connections.
 package pathtemplate
 
 import (

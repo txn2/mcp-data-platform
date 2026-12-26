@@ -41,8 +41,10 @@ func (r *Registry) eachMember(ctx context.Context, users user.Store, fn func(nam
 			return
 		}
 		for _, u := range page {
-			if p, ok := r.GetForRoles(u.Roles); ok {
-				fn(p.Name, u.Email)
+			// Someone holding several personas is a member of each (#3503).
+			p, _ := r.GetForRoles(u.Roles)
+			for _, held := range p.Held() {
+				fn(held.Name, u.Email)
 			}
 		}
 		if len(page) == 0 || offset+len(page) >= total {

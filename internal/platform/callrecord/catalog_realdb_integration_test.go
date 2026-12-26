@@ -622,6 +622,53 @@ func TestCallCatalogRealDBSatisfiesOnlyTheCallsAnAssetNamed(t *testing.T) {
 		"the unrelated read is still unrelated")
 }
 
+// Anybody's memory can name a call. Who made the call reads their own there,
+// and what was written into knowledge; an administrator reads every one.
+func TestACallListsTheMemoriesItsReaderMayOpen_RealDB(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	calls := callrecord.NewPostgresStore(db, callrecord.Config{})
+	require.NoError(t, calls.Insert(ctx, callrecord.Record{
+		EventID: "evt-named", Kind: callrecord.KindSQL, ToolName: "trino_query", Connection: "warehouse", Statement: revenueSQL,
+		UserID: analystID, UserEmail: analystMail, SessionID: "dps_named", Success: true, CreatedAt: time.Now().UTC(),
+	}))
+	kept := memstore.NewPostgresStore(db)
+	for _, r := range []memstore.Record{
+		{ID: "own", CreatedBy: analystMail, Dimension: memstore.DimensionPreference},
+		{ID: "own-forgotten", CreatedBy: analystMail, Dimension: memstore.DimensionPreference, Status: memstore.StatusArchived},
+		{ID: "theirs", CreatedBy: "ben@example.com", Dimension: memstore.DimensionPreference},
+		{ID: "theirs-forgotten", CreatedBy: "ben@example.com", Dimension: memstore.DimensionPreference, Status: memstore.StatusArchived},
+		{ID: "theirs-waiting", CreatedBy: "ben@example.com", Dimension: memstore.DimensionKnowledge, Metadata: map[string]any{memstore.MetaKeyInsightStatus: memstore.InsightStatusPending}},
+		{ID: "theirs-applied", CreatedBy: "ben@example.com", Dimension: memstore.DimensionKnowledge, Metadata: map[string]any{memstore.MetaKeyInsightStatus: memstore.InsightStatusApplied}},
+		{ID: "of-nobody", Dimension: memstore.DimensionPreference},
+	} {
+		r.Content, r.Category, r.Confidence, r.Source = "Orders count when they are paid: "+r.ID, memstore.CategoryGeneral, memstore.ConfidenceHigh, memstore.SourceUser
+		if r.Metadata == nil {
+			r.Metadata = map[string]any{}
+		}
+		r.Metadata[memstore.MetaKeySources] = []string{"mcp:call:evt-named"}
+		if r.Status == "" {
+			r.Status = memstore.StatusActive
+		}
+		require.NoError(t, kept.Insert(ctx, r))
+	}
+	listed := func(rec *callrecord.Record, err error) []string {
+		require.NoError(t, err)
+		ids := []string{}
+		for _, a := range rec.Artifacts {
+			ids = append(ids, a.ID)
+		}
+		return ids
+	}
+	rec, err := calls.GetByEventID(ctx, "evt-named", analystID)
+	assert.ElementsMatch(t, []string{"own", "own-forgotten", "theirs-applied"}, listed(rec, err))
+	assert.ElementsMatch(t, []string{"own", "own-forgotten", "theirs-applied"}, listed(calls.Get(ctx, callrecord.Scope{ID: rec.ID, UserID: analystID})))
+	assert.Len(t, listed(calls.Get(ctx, callrecord.Scope{ID: rec.ID})), 7, "an administrator")
+	_, err = db.ExecContext(ctx, `UPDATE call_records SET user_email = ''`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"theirs-applied"}, listed(calls.Get(ctx, callrecord.Scope{ID: rec.ID, UserID: analystID})), "a call without an address")
+}
+
 // An export names one call without being asked to: the statement it streamed
 // into the asset. That call is the content, so it reads satisfied while the
 // window captured around it does not (#1353).
@@ -843,7 +890,7 @@ func TestCallCatalogRealDBPromotesWithEveryTargetItRead(t *testing.T) {
 
 	writer := &curatedQueries{}
 	promoter := callrecord.NewPromoter(r.calls, writer, nil)
-	promoted, err := promoter.Promote(ctx, callrecord.Scope{ID: rec.ID, UserID: analystID}, "reviewer@example.com")
+	promoted, err := promoter.Promote(ctx, callrecord.Scope{ID: rec.ID, UserID: analystID}, "reviewer@example.com", callrecord.Publishing{})
 	require.NoError(t, err)
 
 	// A query that joins two tables belongs to both.
@@ -980,7 +1027,7 @@ func TestCallCatalogRealDBSweepsOnlyWhatCameToNothing(t *testing.T) {
 
 	// And a promoted record survives too, whatever its age.
 	promoted, err := callrecord.NewPromoter(r.calls, &curatedQueries{}, nil).
-		Promote(ctx, callrecord.Scope{ID: recordFor(ctx, t, r, cited, analystID).ID}, "reviewer@example.com")
+		Promote(ctx, callrecord.Scope{ID: recordFor(ctx, t, r, cited, analystID).ID}, "reviewer@example.com", callrecord.Publishing{})
 	require.NoError(t, err)
 	require.NotEmpty(t, promoted.PromotedURN)
 	removed, err = r.calls.Cleanup(ctx)
@@ -1270,4 +1317,12 @@ func countScriptCallRecords(ctx context.Context, t *testing.T, db *sql.DB) int {
 	require.NoError(t, db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM call_records WHERE user_id LIKE $1`, script.PrincipalPrefix+"%").Scan(&n))
 	return n
+}
+
+func (*curatedQueries) RemoveCuratedQuery(context.Context, []string, string, string) error {
+	return nil
+}
+
+func (*curatedQueries) HeldDatasets(_ context.Context, urns []string) ([]string, error) {
+	return urns, nil
 }

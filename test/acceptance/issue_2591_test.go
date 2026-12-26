@@ -214,7 +214,7 @@ func TestIssue2591_MountingNeedsTheFolderAndTheSite(t *testing.T) {
 	expect(keyOwner2604, map[string]any{"prefix": "/_viewer/", "scope": "global", "folder": "x"}, "answers itself")
 	mine := newLibrary2591(t, keyPeer2604)
 	mine.upload(t, keyPeer2604, "", "a.png", "image/png", []byte("a"))
-	expect(keyPeer2604, mine.mount("/m/"), "not allowed")
+	expect(keyPeer2604, mine.mount("/m/"), "not allowed") // stage is public, so they may know of the site
 	status, _ := s.rest(t, keyOwner2604, http.MethodPatch, "", map[string]any{"media": []map[string]any{theirs.mount("/theirs/")}})
 	if status != http.StatusUnprocessableEntity {
 		t.Errorf("the portal route mounting a folder the caller cannot read: %d", status)

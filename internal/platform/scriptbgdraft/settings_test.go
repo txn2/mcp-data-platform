@@ -58,6 +58,9 @@ func TestDecide_APersonaAllowedLongerDrafts(t *testing.T) {
 	assert.True(t, background)
 	assert.Equal(t, "timeout_seconds 900 was lowered to 300, the limit an administrator set for the analyst persona.", note)
 
+	_, _, note = cfg.Decide(900, false, 300*time.Second, "analyst+viewer")
+	assert.Equal(t, "timeout_seconds 900 was lowered to 300, the longest limit an administrator set for one of the personas analyst, viewer.", note)
+
 	limit, background, note = cfg.Decide(240, false, 0, "viewer")
 	assert.Equal(t, 60*time.Second, limit)
 	assert.False(t, background)
@@ -78,6 +81,8 @@ func TestSettings_ForAPersona(t *testing.T) {
 	store.saved = &settingsjson.Stored[Limits]{Value: Limits{Personas: []PersonaLimit{{"analyst", 300}, {"data-eng", 900}}}}
 	assert.Equal(t, 300*time.Second, s.For(context.Background(), "analyst"))
 	assert.Equal(t, 600*time.Second, s.For(context.Background(), "data-eng"), "never past the ceiling")
+	assert.Equal(t, 300*time.Second, s.For(context.Background(), "viewer+analyst"), "somebody with several personas gets the longest of theirs")
+	assert.Equal(t, 600*time.Second, s.For(context.Background(), "analyst+data-eng"))
 	assert.Zero(t, s.For(context.Background(), "viewer"))
 	assert.Zero(t, s.For(context.Background(), ""))
 	store.failGet = errors.New("down")
@@ -92,19 +97,20 @@ func TestLimits_Check(t *testing.T) {
 		"listed twice":                        {Personas: []PersonaLimit{{"a", 120}, {"a", 200}}},
 		"more than the ceiling of 300 set by": {Personas: []PersonaLimit{{"a", 600}}},
 		"remove the persona instead":          {Personas: []PersonaLimit{{"a", 60}}},
+		"the persona gone does not exist":     {Personas: []PersonaLimit{{"gone", 120}}},
 	}
 	for want, v := range cases {
-		err := v.check(300)
+		err := v.check(300, Limits{}, func(name string) bool { return name != "gone" })
 		require.Error(t, err, want)
 		assert.Contains(t, err.Error(), want)
 	}
-	assert.NoError(t, Limits{Personas: []PersonaLimit{{"a", 300}, {"b", 61}}}.check(300))
+	assert.NoError(t, Limits{Personas: []PersonaLimit{{"a", 300}, {"b", 61}}}.check(300, Limits{}, func(string) bool { return true }))
 }
 
 func TestLimitsRoutes(t *testing.T) {
 	store := &memLimits{}
 	mux := http.NewServeMux()
-	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, limitsOf(store, 300), func(*http.Request) string { return "admin@example.com" })
+	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, limitsOf(store, 300), func(*http.Request) string { return "admin@example.com" }, func(name string) bool { return name != "weekend" })
 	do := func(r *http.Request) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
@@ -112,7 +118,7 @@ func TestLimitsRoutes(t *testing.T) {
 	}
 	got := do(httptest.NewRequestWithContext(context.Background(), http.MethodGet, draftLimitsPath, http.NoBody))
 	require.Equal(t, http.StatusOK, got.Code)
-	assert.JSONEq(t, `{"personas":[],"max_seconds":300,"default_seconds":60}`, got.Body.String())
+	assert.JSONEq(t, `{"personas":[],"max_seconds":300,"default_seconds":60,"per_person":2,"per_replica":4,"unknown_personas":[]}`, got.Body.String())
 
 	put := func(ctx context.Context, body string) *httptest.ResponseRecorder {
 		return do(httptest.NewRequestWithContext(ctx, http.MethodPut, draftLimitsPath, strings.NewReader(body)))
@@ -131,11 +137,21 @@ func TestLimitsRoutes(t *testing.T) {
 	assert.Contains(t, got.Body.String(), `"personas":[{"persona":"analyst","seconds":300},{"persona":"data-eng","seconds":200}]`)
 	assert.Contains(t, got.Body.String(), `"updated_by":"admin@example.com"`)
 
+	// The ceiling was lowered and a persona deleted since: both are shown, stay
+	// as they are, and do not keep the others from being saved.
+	store.saved.Value = Limits{Personas: []PersonaLimit{{"analyst", 900}, {"weekend", 200}}}
+	got = put(context.Background(), `{"personas":[{"persona":"analyst","seconds":900},{"persona":"weekend","seconds":200},{"persona":"data-eng","seconds":100}]}`)
+	require.Equal(t, http.StatusOK, got.Code, got.Body.String())
+	assert.Contains(t, got.Body.String(), `"unknown_personas":["weekend"]`)
+	got = put(context.Background(), `{"personas":[{"persona":"weekend","seconds":300}]}`)
+	assert.Equal(t, http.StatusBadRequest, got.Code)
+	assert.Contains(t, got.Body.String(), "the persona weekend does not exist")
+
 	assert.Equal(t, http.StatusBadRequest, put(context.Background(), `nope`).Code)
 	store.failGet = errors.New("down")
 	assert.Equal(t, http.StatusInternalServerError, do(httptest.NewRequestWithContext(context.Background(), http.MethodGet, draftLimitsPath, http.NoBody)).Code)
 
-	RegisterSettings(http.NewServeMux(), nil, nil, nil) // no wrap, no settings: nothing mounted
+	RegisterSettings(http.NewServeMux(), nil, nil, nil, nil) // no wrap, no settings: nothing mounted
 	assert.Nil(t, NewSettings(nil, Config{}))
 }
 

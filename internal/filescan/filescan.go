@@ -69,7 +69,20 @@ type Config struct {
 	// MaxBytes is the largest file sent to the scanner; default 25 MiB. It
 	// is at most clamd's own StreamMaxLength.
 	MaxBytes int64 `yaml:"max_bytes"`
+	// off keeps an address that nothing is scanned with (#3524).
+	off bool
 }
+
+// scanner is the address files are sent to, empty when nothing is scanned.
+func (c Config) scanner() string {
+	if c.off {
+		return ""
+	}
+	return c.Address
+}
+
+// Settings is the section in the shape an administrator saves.
+func (c Config) Settings() Settings { return settingsOf(c.withDefaults()) }
 
 // Validate reports what is wrong with the section.
 func (c Config) Validate() error {
@@ -120,17 +133,21 @@ type Settings struct {
 	Address        string `json:"address"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
 	MaxBytes       int64  `json:"max_bytes"`
+	// Enabled false keeps the address and scans nothing. Left out, files are
+	// scanned when there is an address.
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 func (s Settings) config() Config {
 	// A number of seconds past the bound is held at one past it, so a huge one
 	// is refused and does not wrap around to one that is allowed.
 	seconds := min(s.TimeoutSeconds, int(MaxTimeout/time.Second)+1)
-	return Config{Address: s.Address, Timeout: time.Duration(seconds) * time.Second, MaxBytes: s.MaxBytes}.withDefaults()
+	return Config{Address: s.Address, Timeout: time.Duration(seconds) * time.Second, MaxBytes: s.MaxBytes, off: s.Enabled != nil && !*s.Enabled}.withDefaults()
 }
 
 func settingsOf(c Config) Settings {
-	return Settings{Address: c.Address, TimeoutSeconds: int(c.Timeout / time.Second), MaxBytes: c.MaxBytes}
+	on := c.scanner() != ""
+	return Settings{Address: c.Address, TimeoutSeconds: int(c.Timeout / time.Second), MaxBytes: c.MaxBytes, Enabled: &on}
 }
 
 // Result is one scan's verdict.
@@ -209,7 +226,7 @@ func (s *Scanner) Scan(ctx context.Context, source string, data []byte) Result {
 	if err != nil {
 		return s.settingsFailed(ctx, err)
 	}
-	if cfg.Address == "" {
+	if cfg.scanner() == "" {
 		return Result{Verdict: VerdictError, Message: msgNotSet}
 	}
 	return scan(ctx, cfg, source, held(data))

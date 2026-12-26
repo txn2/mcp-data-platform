@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application/appsvc"
-	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
@@ -150,9 +149,5 @@ func TestPartReads(t *testing.T) {
 	_, err = l.ListSources(ctx, "", 50)
 	require.Error(t, err)
 
-	assets, total, err := l.ListAssets(ctx, portaldomain.AssetFilter{})
-	require.NoError(t, err, "no asset store lists nothing")
-	assert.Empty(t, assets)
-	assert.Zero(t, total)
 	assert.Equal(t, `a\\b`, likeEscape(`a\b`))
 }

@@ -11,12 +11,11 @@ The config file is one of the two places a connection can come from; the other
 is the database, through **Admin > Connections**, which lists every connection
 the deployment has whichever half owns it.
 
-![Admin Connections: every connection on the deployment, grouped by kind](../images/screenshots/light/admin-admin-connections-light.webp#only-light)![Admin Connections: every connection on the deployment, grouped by kind](../images/screenshots/dark/admin-admin-connections-dark.webp#only-dark)
+![Admin Connections: every connection of the deployment, with its state](../images/screenshots/light/admin-admin-connections-light.webp#only-light)![Admin Connections: every connection of the deployment, with its state](../images/screenshots/dark/admin-admin-connections-dark.webp#only-dark)
 
-A connection this file declares cannot be edited or deleted there: the detail
-pane says the file declares it and offers neither action. **Add Connection**
-creates a database-only one instead, through a kind-aware editor, so a
-deployment can add one without a config-file change and a restart. It offers
+A connection this file declares cannot be changed or deleted there: its page
+says that the file declares it. **Add a connection** creates one in the
+database instead, with a form for each kind, so a deployment can add one without a config-file change and a restart. It offers
 the kinds that support several instances (`pkg/admin/connection_handler.go`,
 `knownConnectionKinds`). Every connection is scanned into the platform's own
 [catalog](catalog.md), so there is no catalog connection to configure.
@@ -177,6 +176,8 @@ validating config: config validation errors: toolkits.trino.default is required 
 ```
 
 Which catalog or warehouse a request means when it names none is a deployment decision, so the platform asks for it rather than picking one. A kind with a single instance needs no `default:` — there is nothing to choose between. The gateway kinds (`mcp`, `api`) never need one: every tool they proxy is namespaced by its connection, so no request resolves a default for them.
+
+A Trino connection takes each setting it leaves out from the default one: user, catalog, schema, limits, timeout and TLS. It takes the password only when it has the same address; at another address it needs a password of its own or `standalone: true`, which takes nothing from the default connection.
 
 A kind that is configured but not enabled is still asked for a default. The query provider reads an instance's settings through the same lookup whether or not the kind registers tools.
 

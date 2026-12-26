@@ -478,3 +478,52 @@ func TestProofOfWork_BoundToTheEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, c.Verify(ctx, DefaultName, "my-form@dev", solve(again.Token, again.Difficulty)))
 }
+
+// An administrator learns whether the provider knows the secret key without a
+// browser having answered, and whether the site key belongs to it once one has
+// (#3521).
+func TestVerifier_TrySaysWhichKeyIsWrong(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.FormValue("secret") != "the-secret":
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-secret"]}`))
+		case r.FormValue("response") != "from-the-browser":
+			_, _ = w.Write([]byte(`{"success":false,"error-codes":["invalid-input-response"]}`))
+		default:
+			_, _ = w.Write([]byte(`{"success":true}`))
+		}
+	}))
+	defer srv.Close()
+	v := NewVerifier()
+	v.urls[ProviderTurnstile] = srv.URL
+	got, err := v.Try(t.Context(), ProviderTurnstile, "wrong", "x")
+	require.NoError(t, err)
+	assert.Equal(t, Tried{Codes: []string{"invalid-input-secret"}}, got)
+	got, err = v.Try(t.Context(), ProviderTurnstile, "the-secret", "x")
+	require.NoError(t, err)
+	assert.True(t, got.Secret)
+	assert.False(t, got.Token)
+	got, err = v.Try(t.Context(), ProviderTurnstile, "the-secret", "from-the-browser")
+	require.NoError(t, err)
+	assert.Equal(t, Tried{Secret: true, Token: true}, got)
+}
+
+func TestTrial_IsTakenByNoEndpoint(t *testing.T) {
+	c := &Checker{Checks: checks(New("forms")), Answers: newAnswers(), Key: []byte("0123456789abcdef0123456789abcdef")}
+	ch, err := c.Trial(minDifficulty)
+	require.NoError(t, err)
+	assert.Equal(t, minDifficulty, ch.Difficulty)
+	var counter int
+	for !worked(ch.Token, strconv.Itoa(counter), ch.Difficulty) {
+		counter++
+	}
+	require.ErrorIs(t, c.Verify(t.Context(), "forms", "orders", ch.Token+answerSeparator+strconv.Itoa(counter)), ErrOtherCheck)
+	c.Now = func() time.Time { return time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC) }
+	ch, err = c.Trial(maxDifficulty)
+	require.NoError(t, err, "the highest difficulty a check can have")
+	assert.Equal(t, c.Now().Add(5*time.Minute), ch.ExpiresAt, "a browser has the time to solve it")
+	_, err = c.Trial(maxDifficulty + 1)
+	require.ErrorContains(t, err, "difficulty must be")
+	_, err = (&Checker{}).Trial(minDifficulty)
+	require.ErrorIs(t, err, ErrUnavailable)
+}

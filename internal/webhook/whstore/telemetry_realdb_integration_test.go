@@ -89,15 +89,23 @@ func TestWindowStorageAndAlertReadingsRealDB(t *testing.T) {
 	require.NoError(t, err)
 
 	window := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Hour)
-	require.NoError(t, st.MarkSegment(ctx, "esp", window, time.Hour, 0))
-	require.NoError(t, st.MarkSegment(ctx, "esp", window, time.Hour, 1000))
-	require.NoError(t, st.MarkSegment(ctx, "esp", window, time.Hour, 500))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: window, Length: time.Hour}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: window, Length: time.Hour, Bytes: 1000, Events: 4}))
+	require.NoError(t, st.MarkSegment(ctx, SegmentMark{Source: "esp", Start: window, Length: time.Hour, Bytes: 500, Events: 2}))
 	got, err := st.Storage(ctx, "")
 	require.NoError(t, err)
-	assert.Equal(t, []SourceStorage{{Source: "esp", RawBytes: 1500, RawSegments: 2}}, got)
+	assert.Equal(t, []SourceStorage{{Source: "esp", RawBytes: 1500, RawSegments: 2, Events: 6}}, got)
 
 	now := time.Now().UTC()
-	require.NoError(t, st.RecordCounts(ctx, []Count{{Source: "esp", Minute: now, Outcome: "spool_full", Status: 503, Count: 2}}))
+	require.NoError(t, st.RecordCounts(ctx, []Count{
+		{Source: "esp", Minute: now, Outcome: "spool_full", Status: 503, Count: 2},
+		{Source: "esp", Minute: now, Outcome: "accepted", Status: NoStatus, Count: 5},
+	}))
+	statuses, err := st.statusSeries(ctx, "esp", timeSpan{from: now.Add(-time.Hour), step: 60})
+	require.NoError(t, err)
+	for _, p := range statuses {
+		assert.NotEqual(t, NoStatus, p.Status, "an event nobody was answered about has no status")
+	}
 	var l Latency
 	l.Source, l.Minute = "esp", now
 	l.Observe(SlowAck{At: now, TotalMS: 3000})
@@ -118,6 +126,6 @@ func TestWindowStorageAndAlertReadingsRealDB(t *testing.T) {
 	require.NoError(t, st.MarkRawDeleted(ctx, claimed[0]))
 	got, err = st.Storage(ctx, "esp")
 	require.NoError(t, err)
-	assert.Equal(t, []SourceStorage{{Source: "esp", CompactedBytes: 777, CompactedWindows: 1}}, got,
+	assert.Equal(t, []SourceStorage{{Source: "esp", CompactedBytes: 777, CompactedWindows: 1, Events: 3}}, got,
 		"released segments leave the raw tally, the file stays")
 }

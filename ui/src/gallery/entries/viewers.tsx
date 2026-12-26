@@ -4,6 +4,7 @@ import { AssetPreviewModal } from "@/components/AssetPreviewModal";
 import { ContentRenderer } from "@/components/renderers/ContentRenderer";
 import { HtmlRenderer } from "@/components/renderers/HtmlRenderer";
 import { Button } from "@/components/ui/button";
+import { ExpandedView } from "@/components/ui/expanded-view";
 import { FileNotLoaded, NoPreview, TooLargeToShow, ViewerFrame, ViewerIn } from "@/components/ui/viewer";
 import { FILES, SALES_CSV } from "../viewerServer";
 import { LONG_NAME, LONG_WORD, type GalleryEntry } from "../types";
@@ -19,6 +20,19 @@ function Served({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   useEffect(() => { void serve().then(() => setReady(true)); }, []);
   return ready ? <div className="w-full min-w-0">{children}</div> : null;
+}
+
+/** The same content in its place, or over the whole window. */
+function Whole() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="grid w-full min-w-0 justify-items-start gap-2">
+      <Button type="button" variant="outline" onClick={() => setExpanded(true)}>Expand the table</Button>
+      <ExpandedView expanded={expanded} title={LONG_NAME} onClose={() => setExpanded(false)}>
+        <div className="w-full min-w-0"><ContentRenderer contentType="text/csv" fileName="weekly-sales.csv" content={SALES_CSV} /></div>
+      </ExpandedView>
+    </div>
+  );
 }
 
 const byAddress = (path: string, contentType: string, sizeBytes: number) => () => <Served><ContentRenderer contentType={contentType} contentUrl={`${FILES}/${path}`} fileName={path} sizeBytes={sizeBytes} /></Served>;
@@ -61,7 +75,7 @@ const Framed = ({ name, children }: { name: string; children: ReactNode }) => (
 export const viewers: GalleryEntry = {
   id: "viewers",
   title: "Viewers",
-  covers: ["viewer", "viewer-find", "viewer-play", "viewer-tabs", "viewer-zoom"],
+  covers: ["viewer", "viewer-find", "viewer-play", "viewer-tabs", "viewer-zoom", "expanded-view"],
   use: "Wherever a file is read: its own page, a preview, a version, a shared page. Give the file to ContentRenderer, which picks the viewer.",
   avoid: "A viewer made for one page, or a file's text shown with no tools around it.",
   specimens: [
@@ -96,6 +110,7 @@ export const viewers: GalleryEntry = {
     { name: "Too large", show: () => <Framed name="history.csv"><TooLargeToShow size={141 * MB} limit={32 * MB} /></Framed> },
     { name: "Not loaded", show: () => <Framed name="lost.csv"><FileNotLoaded details="HTTP 500" onRetry={() => {}} /></Framed> },
     { name: "Deleted", show: () => <Framed name="gone.csv"><FileNotLoaded gone /></Framed> },
+    { name: "Over the whole window", show: () => <Whole /> },
     { name: "Preview window", show: () => <Preview id="gallery-sales" name="weekly-sales-by-store.csv" size={18 * KB} label="Preview the file" /> },
     { name: "Preview that is not loaded", show: () => <Preview id="gallery-lost" name="lost.csv" size={18 * KB} label="Preview a lost file" /> },
   ],

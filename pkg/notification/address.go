@@ -36,28 +36,30 @@ func NormalizeAddress(s string) string {
 // copies cannot drift silently.
 const syntheticAPIKeyDomain = "apikey.local"
 
+// unverifiedDomain is auth.UnverifiedEmailDomain, for the same reason and with
+// the same test: a person whose identity provider has not verified their
+// address has one here, and mail to what they stated could reach somebody else.
+const unverifiedDomain = "unverified.local"
+
 // Deliverable reports whether an address is one the platform should ever try to
 // send mail to (#1345).
 //
 // It is not a deliverability oracle and makes no claim about addresses in
-// general: it recognizes the one domain the platform mints for itself. An API
-// key with no configured email authenticates as name@apikey.local, which is an
+// general: it recognizes the domains the platform mints for itself. An API key
+// that is not a person's authenticates as name@apikey.local, which is an
 // identity rather than a mailbox. That address becomes an asset's owner_email
 // when an agent saves an asset under the key, and the owner is an unconditional
 // recipient of feedback on their asset, so without this check every comment on
 // an agent-produced asset queues a message no MX will ever accept -- five retry
 // attempts, then a failed row that buries the genuine failures in the admin
 // delivery history.
-//
-// An API key configured with a real email address is a real mailbox and is
-// deliverable like anyone else.
 func Deliverable(addr string) bool {
 	addr = NormalizeAddress(addr)
 	if addr == "" {
 		return false
 	}
 	at := strings.LastIndex(addr, "@")
-	return at < 0 || addr[at+1:] != syntheticAPIKeyDomain
+	return at < 0 || addr[at+1:] != syntheticAPIKeyDomain && addr[at+1:] != unverifiedDomain
 }
 
 // MaxReplyToBytes bounds a Reply-To address: the longest path RFC 5321

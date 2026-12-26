@@ -104,11 +104,17 @@ func TestEnvironmentWrites(t *testing.T) {
 	mock.ExpectRollback()
 	require.ErrorContains(t, s.RemoveEnvironment(ctx, "app_1", "stage"), "remove environment")
 
+	expectSave(mock)
 	mock.ExpectExec("SET who_may_release").WillReturnResult(sqlmock.NewResult(0, 1))
+	expectSaved(mock, "FROM application_environments", envRows())
 	require.NoError(t, s.SetEnvironmentRules(ctx, "app_1", "prod", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"))
+	expectSave(mock)
 	mock.ExpectExec("SET who_may_release").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectRollback()
 	require.ErrorIs(t, s.SetEnvironmentRules(ctx, "app_1", "qa", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"), appenv.ErrNoEnvironment)
+	expectSave(mock)
 	mock.ExpectExec("SET who_may_release").WillReturnError(errDown)
+	mock.ExpectRollback()
 	require.Error(t, s.SetEnvironmentRules(ctx, "app_1", "qa", application.EnvironmentRules{ReleasedOnly: new(true)}, "admin"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -117,14 +123,23 @@ func TestVariablesAndResolution(t *testing.T) {
 	s, mock := newMock(t)
 	ctx := context.Background()
 
+	varRows := func() *sqlmock.Rows {
+		return sqlmock.NewRows([]string{"environment", "name", "value", "updated_by", "updated_at"})
+	}
+	set := application.VariableChange{Name: "A", Set: map[string]string{"": "1"}, Remove: []string{"dev"}, By: "j@e"}
+	expectSave(mock)
 	mock.ExpectExec("INSERT INTO application_variables").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.SetVariable(ctx, "app_1", application.Variable{Name: "A", Value: "1"}))
-	mock.ExpectExec("INSERT INTO application_variables").WillReturnError(errDown)
-	require.Error(t, s.SetVariable(ctx, "app_1", application.Variable{Name: "A", Value: "1"}))
 	mock.ExpectExec("DELETE FROM application_variables").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.DeleteVariable(ctx, "app_1", "", "A"))
+	expectSaved(mock, "FROM application_variables", varRows().AddRow("", "A", "1", "j@e", now))
+	require.NoError(t, s.SaveVariable(ctx, "app_1", set))
+	expectSave(mock)
+	mock.ExpectExec("INSERT INTO application_variables").WillReturnError(errDown)
+	mock.ExpectRollback()
+	require.Error(t, s.SaveVariable(ctx, "app_1", set))
+	expectSave(mock)
 	mock.ExpectExec("DELETE FROM application_variables").WillReturnError(errDown)
-	require.Error(t, s.DeleteVariable(ctx, "app_1", "", "A"))
+	mock.ExpectRollback()
+	require.Error(t, s.SaveVariable(ctx, "app_1", application.VariableChange{Name: "A", Remove: []string{""}}))
 	mock.ExpectQuery("FROM application_variables").WillReturnRows(sqlmock.NewRows([]string{"environment", "name", "value", "updated_by", "updated_at"}).
 		AddRow("", "A", "1", "j", now))
 	vars, err := s.Variables(ctx, "app_1")

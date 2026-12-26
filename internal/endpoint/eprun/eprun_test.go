@@ -81,7 +81,10 @@ func (*memBindings) List(context.Context, epbinding.Filter) ([]epbinding.Binding
 func (*memBindings) Enable(context.Context, string, bool, string) error { return nil }
 func (*memBindings) Delete(context.Context, string) error               { return nil }
 
-func (m *memBindings) RecordFailure(_ context.Context, f epbinding.Failure) error {
+func (m *memBindings) RecordFailure(ctx context.Context, f epbinding.Failure) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.failures = append(m.failures, f)
@@ -141,7 +144,10 @@ type memAudit struct {
 	events []middleware.AuditEvent
 }
 
-func (a *memAudit) Log(_ context.Context, e middleware.AuditEvent) error {
+func (a *memAudit) Log(ctx context.Context, e middleware.AuditEvent) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.events = append(a.events, e)
@@ -544,7 +550,10 @@ type tokenUses struct {
 	seen map[string]bool
 }
 
-func (u *tokenUses) Use(_ context.Context, id string, _ time.Time) (bool, error) {
+func (u *tokenUses) Use(ctx context.Context, id string, _ time.Time) (bool, error) {
+	if ctx.Err() != nil {
+		return false, fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	first := !u.seen[id]
@@ -616,7 +625,7 @@ func TestServe_TokensWithoutAnIssuerFail(t *testing.T) {
 func TestEndpointClaims(t *testing.T) {
 	assert.Equal(t, scriptsession.EndpointCaller{}, endpointClaims(nil))
 	assert.Equal(t, scriptsession.EndpointCaller{UserID: "sub-1", Email: "a@example.com"},
-		endpointClaims(&Caller{UserID: "sub-1", Email: "a@example.com", Persona: "analyst", APIKey: "k"}))
+		endpointClaims(&Caller{UserID: "sub-1", Email: "a@example.com", Persona: "analyst", KeyName: "k"}))
 }
 
 // TestCallerValue_AnApplicationCaller is #2878: a person an application's

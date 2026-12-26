@@ -16,12 +16,12 @@ import (
 // api-kind OAuth row onto auth_mode "oauth" plus oauth_grant, so the mode
 // select matched nothing and the whole OAuth field block was skipped.
 //
-// The portal half of that is executed in the browser, against the assembled
-// app: ui/e2e/interactive/connections-oauth.spec.ts opens the canonical
-// connection, clicks Edit, and asserts every stored value in its field. What
-// runs here is the half a server answers: that the canonical shape the ticket
-// reports is accepted and read back in the same vocabulary the editor now
-// writes, that the OAuth status the portal's card reads agrees with it, and
+// The portal half is held by ui/src/pages/connections/editor/
+// ConnectionEditor.test.tsx, which asserts every stored value in its field, and
+// ui/e2e/interactive/connections.spec.ts, which opens the form in a browser.
+// What runs here is the half a server answers: that the canonical shape the
+// ticket reports is accepted and read back in the same vocabulary the editor now
+// writes, that the OAuth status the portal's page reads agrees with it, and
 // that a refusal names the mode and grant the connection actually carries
 // rather than the client_credentials mode it hard-coded.
 //

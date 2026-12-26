@@ -135,8 +135,8 @@ func TestOutboundMetricLabelsCallingPersona_Integration(t *testing.T) {
 
 	body := scrapePersonaMetrics(t, m.Handler())
 	want := []string{
-		`apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="ingest-service",status_category="ok"} 2`,
-		`apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="analyst",status_category="ok"} 1`,
+		`apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="oidc",method="GET",operation_id="unknown",persona="ingest-service",status_category="ok"} 2`,
+		`apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="oidc",method="GET",operation_id="unknown",persona="analyst",status_category="ok"} 1`,
 	}
 	for _, w := range want {
 		if !strings.Contains(body, w) {
@@ -145,7 +145,7 @@ func TestOutboundMetricLabelsCallingPersona_Integration(t *testing.T) {
 	}
 	// The two personas' calls must not have collapsed into one unattributed
 	// series, which is the failure this ticket exists to prevent.
-	if strings.Contains(body, `apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="unknown"`) {
+	if strings.Contains(body, `apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="oidc",method="GET",operation_id="unknown",persona="unknown"`) {
 		t.Errorf("an authorized call recorded as an unresolved principal\n--- body ---\n%s", body)
 	}
 }

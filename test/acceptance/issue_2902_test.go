@@ -38,10 +38,27 @@ def main():
     platform.result({"ran": True})
 `
 
+// holder2902 gives role to a person of its own: access is given to a role that
+// somebody has, and a name nobody has is refused.
+func holder2902(t *testing.T, admin *client, role string) {
+	t.Helper()
+	email := fmt.Sprintf("acc-2902-holder-%d@example.org", time.Now().UnixNano())
+	if status, out := admin.rest(http.MethodPost, "/api/v1/admin/people",
+		jsonBody(t, map[string]any{"email": email, "first_name": "Hanna", "last_name": "Holder"})); status != http.StatusCreated && status != http.StatusOK {
+		t.Fatalf("adding %s: %d %v", email, status, out)
+	}
+	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/users/"+email, http.NoBody) })
+	if status, out := admin.rest(http.MethodPost, "/api/v1/admin/people/"+url.PathEscape(email)+"/roles",
+		jsonBody(t, map[string]any{"role": role})); status != http.StatusOK {
+		t.Fatalf("giving %s to %s: %d %v", role, email, status, out)
+	}
+}
+
 // script2902 saves an automation owned by admin, grants it to role, and
 // returns its name and id.
 func script2902(t *testing.T, admin *client, role string) (name, id string) {
 	t.Helper()
+	holder2902(t, admin, role)
 	name = fmt.Sprintf("acc-2902-%d", time.Now().UnixNano())
 	admin.saveScript(map[string]any{
 		"command": "create", "name": name, "source": source2902,

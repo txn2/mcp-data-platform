@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowDown, ArrowUp, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { DrawerShell } from "@/components/patterns/DrawerShell";
 import { asJson, firstLines, readsByName, sentByName, toCopy } from "@/lib/callRecord";
@@ -7,6 +7,7 @@ import type { Tone } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { ShowAs, useCopyText } from "./document-parts";
+import { ListSteps, type Neighbors } from "./list-sheet";
 import { Loading, NotLoaded, Note } from "./say";
 import { Status } from "./status";
 import { Fact, Facts } from "./values";
@@ -15,14 +16,6 @@ const REASON_LINES = 8;
 const SENT_LINES = 200;
 const VIEWS = [{ value: "plain", label: "Plain" }, { value: "json", label: "JSON" }] as const;
 type View = (typeof VIEWS)[number]["value"];
-
-/** The way through the list the record came from. */
-export interface Neighbors {
-  /** Counted from 0. */
-  at: number;
-  total: number;
-  onStep: (by: 1 | -1) => void;
-}
 
 export interface RecordShown {
   id: string;
@@ -102,7 +95,7 @@ function Sent({ record, view, setView }: { record: RecordShown; view: View; setV
   const has = record.sent && Object.keys(record.sent).length > 0;
   return (
     <>
-      {record.notKept && <Section title="What was sent">{record.notKept}</Section>}
+      {record.notKept && (has ? record.notKept : <Section title="What was sent">{record.notKept}</Section>)}
       {has && <WhatWasSent sent={record.sent!} connection={record.connection} view={view} setView={setView} />}
       {!has && !record.notKept && <Section title="What was sent"><p className="text-muted-foreground">Nothing was sent. This tool needs no details.</p></Section>}
     </>
@@ -139,39 +132,6 @@ function About({ record }: { record: RecordShown }) {
   );
 }
 
-const TYPING = "input:not([type=radio]), textarea, select, [contenteditable=true]";
-
-/** J and K go through the list, as they do in mail. */
-function useSteps(steps: Neighbors | undefined) {
-  const latest = React.useRef(steps);
-  React.useEffect(() => {
-    latest.current = steps;
-  });
-  React.useEffect(() => {
-    const press = (e: KeyboardEvent) => {
-      const by = ({ j: 1, k: -1 } as const)[e.key as "j" | "k"];
-      const now = latest.current;
-      if (!by || !now || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.target instanceof HTMLElement && e.target.matches(TYPING)) return;
-      if (now.at + by >= 0 && now.at + by < now.total) now.onStep(by);
-    };
-    document.addEventListener("keydown", press);
-    return () => document.removeEventListener("keydown", press);
-  }, []);
-}
-
-function Steps({ at, total, onStep, onClose }: Neighbors & { onClose: () => void }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Button type="button" variant="outline" reason={at === 0 && "This is the first one."} onClick={() => onStep(-1)}><ArrowUp />Previous</Button>
-      <Button type="button" variant="outline" reason={at === total - 1 && "This is the last one."} onClick={() => onStep(1)}><ArrowDown />Next</Button>
-      <span role="status" className="text-xs text-muted-foreground">{(at + 1).toLocaleString("en-US")} of {total.toLocaleString("en-US")}</span>
-      <span className="ml-auto text-xs text-muted-foreground max-md:hidden">J and K also move</span>
-      <Button type="button" variant="outline" className="ml-auto md:hidden" onClick={onClose}>Close</Button>
-    </div>
-  );
-}
-
 /**
  * One record of a list, whole: how it went and why first, then what was sent,
  * then the rest. It stays open while the reader goes through the list, and
@@ -186,9 +146,8 @@ export function RecordDrawer({ record, steps, load, onRetry, onClose }: {
   onClose: () => void;
 }) {
   const [view, setView] = React.useState<View>("plain");
-  useSteps(steps);
   return (
-    <DrawerShell title={record.title} icon={record.icon} onClose={onClose} readOnly footer={steps && <Steps {...steps} onClose={onClose} />}>
+    <DrawerShell title={record.title} icon={record.icon} onClose={onClose} readOnly footer={steps && <ListSteps steps={steps} name={record.title} onClose={onClose} />}>
       {load === "loading" && <Loading />}
       {load === "failed" && <NotLoaded small what="This record" onRetry={onRetry} />}
       {!load && (

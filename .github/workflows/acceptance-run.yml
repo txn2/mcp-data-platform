@@ -50,14 +50,14 @@ on:
         description: The job's limit.
         required: false
         type: number
-        default: 100
+        default: 120
 
 permissions:
   contents: read
 
 jobs:
   run:
-    name: ${{ inputs.environment }}${{ inputs.shard && format(' {0}', inputs.shard) || '' }}${{ inputs.tickets && format(' {0}', inputs.tickets) || '' }}
+    name: ${{ inputs.environment }}${{ inputs.shard && format(' {0}', inputs.shard) || '' }}${{ inputs.tickets && format(' {0}', inputs.id) || '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,7 +126,13 @@ jobs:
           ACCEPTANCE_SMOKE: ${{ inputs.smoke && '1' || '' }}
           ACCEPTANCE_REPEAT_RUN: ${{ inputs.repeat && '1' || '' }}
           ACCEPTANCE_REPEAT_TICKETS: ${{ inputs.repeat-tickets }}
-          ACCEPTANCE_TIMEOUT: 75m
+          # One group holds the phone-width pass over every portal route
+          # (TestIssue2463_EveryPortalRouteFitsAPhone), 20 minutes for 468 tests
+          # and about 40 for the 892 of #3584.
+          ACCEPTANCE_TIMEOUT: 90m
+          # The repeat has a limit of its own: a branch that changes hundreds of
+          # tickets repeats for longer than its group's suite runs (#3584).
+          ACCEPTANCE_REPEAT_TIMEOUT: 120m
         run: bash scripts/release-acceptance.sh 2>&1 | tee nightly-output-acceptance-${{ inputs.id }}.txt
 
       - name: Keep the test output for the report

@@ -21,7 +21,7 @@ An **attribute** belongs to one group. It has a key made from its name when it i
 | Show in lists | A column of the item lists and of a parent project's sub-project table |
 | Retired | Offered nowhere new. Items that hold a value keep it. An attribute or option is retired, never deleted; a group nothing uses can be deleted with all of its own, below |
 
-Before an attribute, a group or an option is created, names that look like one in use are answered with a 409 that lists them. Sending the request again with `new` set creates it.
+Before an attribute, a group or an option is created or a group or an attribute is renamed, names that look like one in use are answered with a 409 that lists them. Sending the request again with `new` set saves it.
 
 ### Deleting a group
 
@@ -85,7 +85,7 @@ Every attribute can be filtered on, except the body of a long text, which is mat
 
 An item matches by the values it holds and by those of a project it is linked to, and a project's values reach its sub-projects' work. A match through a project needs both rules: the reader has to be able to open the item and the project. Each result says which attribute matched and, when it came through a project, which one.
 
-- **All work with a value.** Selecting a value in the portal opens `/attributes/<group>/<attribute>/<value>`: every project and item that holds it and everything linked to those projects, by kind.
+- **All work with a value.** Selecting a value in the portal opens `/attributes/<group>/<attribute>/<value>`: every project and item that holds it, everything linked to those projects, and their epics and work items, by kind.
 - **Lists.** The list of every kind takes attribute filters. They are kept in the address.
 - **Search.** The portal's search and the `search` tool take the same filters, alone or beside words. Words find attribute values too: searching for `ACME-2041` finds the project with that billing code and its work. Values are matched by words and exact text in the database and are not embedded. Managers-only values are found by a filter and never by words.
 
@@ -103,7 +103,7 @@ An address, a log line and an audit row never spell out an email address, a phon
 
 A change with one bad value changes nothing, whatever else the update carries, and the message names the attribute. Reading an item returns its `attributes`: each group in order with the values the caller can see.
 
-`manage_asset` sets them on an asset (`update`), on up to 500 at once (`asset_ids`) and on a collection (`update_collection`). `manage_resource action=update` sets them on the file `reference` names, or with no `reference` on the folder at `scope` and `path`, and `action=list` of that folder returns them. A folder keeps its attributes when it is moved or renamed, as an application does when it is renamed. Deleting an item deletes its values.
+`manage_asset` sets them on an asset (`update`), on up to 500 at once (`asset_ids`) and on a collection (`update_collection`). `manage_resource action=update` sets them on the file `reference` names, or with no `reference` on the folder at `scope` and `path`, and `action=list` of that folder returns them. A folder keeps its attributes when it is moved or renamed, as an application does when it is renamed. An asset, a collection and a file keep their values while they are in Trash, where no list, search or filter shows them. Deleting an item for good deletes its values.
 
 Knowledge pages, connections and webhook sources have no tool that sets attributes: they are set in the portal and through the routes below. Reading a connection's or a webhook source's attributes reads nothing of its configuration.
 
@@ -114,10 +114,13 @@ List commands and `search` take `attributes` as a filter: `{"client-project.bill
 | Route | Does |
 |-------|------|
 | `GET /api/v1/portal/attribute-groups?kind=` | The groups the caller can fill in or filter by |
-| `GET`, `PATCH /api/v1/portal/item-attributes?kind=&id=` | One item's attributes; `PATCH` takes `attributes`, `add_group`, `remove_group` and `clear_values` |
+| `GET`, `PATCH /api/v1/portal/item-attributes?kind=&id=` | One item's attributes; `PATCH` takes `attributes`, `add_group`, `remove_group` and `clear_values`. Sent with the `version` it was read with in `If-Match`, it answers 409 with who saved before when somebody changed the item's attributes since |
 | `POST /api/v1/portal/attribute-values` | The values of up to 500 items of one kind, for list columns |
-| `GET /api/v1/portal/attribute-matches?kind=&attr=` | The items of a kind that match, each with how |
+| `GET /api/v1/portal/attribute-matches?kind=&attr=` | The items of a kind that match and the caller can open, each with how, and how many more there are |
 | `GET /api/v1/portal/attribute-work?attr=` | All work with a value; `sub_projects=false` leaves sub-projects out |
+| `GET /api/v1/portal/attribute-work/list?attr=` | The same as one list, a page at a time, with epics and work items, the owner of each and the day it changed; `q`, `f.kind`, `sort`, and `each=<n>` for the first of every kind |
+| `GET /api/v1/portal/attribute-values-in-use?attribute=` | The values of an attribute that something the caller opens holds, the most used first, each with how many |
+| `GET /api/v1/portal/attribute-labels-in-use?attribute=` | The words people wrote beside the entries of an attribute that takes several, such as Mobile, at most 50 |
 | `POST /api/v1/portal/attribute-value-id` | The id that names an email address, a phone number or a managers-only value in an address |
 | `GET`, `POST /api/v1/admin/attribute-groups`, `PUT`, `DELETE .../{group}` | List, create and change groups, and delete one nothing uses |
 | `PUT /api/v1/admin/attribute-groups-order`, `PUT .../{group}/attribute-order` | Set the order of groups, or of a group's attributes |

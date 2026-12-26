@@ -4,6 +4,7 @@ package epstore
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -199,4 +200,29 @@ func TestRealDB_AnApplicationEndpointKeepsItsAudiences(t *testing.T) {
 	got, err = s.GetByName(ctx, "grants")
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, got.TokenAudiences, "no audiences reads back as empty, never null")
+}
+
+// A form is offered whatever number of endpoints stands before it by name: one
+// left out would be refused as a form that does not exist (#3379).
+func TestRealDB_FormsAreAllNamed(t *testing.T) {
+	db := testdb.New(t)
+	scripts, s := scriptstore.New(db), New(db)
+	ctx := context.Background()
+	plain := savedScript(ctx, t, scripts, "plain")
+	form := &script.Script{
+		Name: "form", OwnerEmail: "jane@example.com", Enabled: true, IsForm: true,
+		Source: "def form_spec(req):\n    return {}\n\ndef form_submit(req, values):\n    return {}\n",
+	}
+	require.NoError(t, scripts.Create(ctx, form, script.Author{Email: "jane@example.com", Roles: []string{"analyst"}}))
+	for i := range MaxListLimit + 1 {
+		before := sample()
+		before.ScriptID, before.Name = plain.ID, fmt.Sprintf("a-%d", i)
+		require.NoError(t, s.Set(ctx, before))
+	}
+	last := sample()
+	last.ScriptID, last.Name = form.ID, "zz-contact"
+	require.NoError(t, s.Set(ctx, last))
+	names, err := s.Forms(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zz-contact"}, names)
 }

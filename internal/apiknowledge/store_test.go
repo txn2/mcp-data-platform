@@ -10,6 +10,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 )
 
 var now = time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
@@ -24,12 +26,12 @@ func mockDB(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 
 var sourceCols = []string{
 	"catalog_id", "url", "hold_changes", "refresh_interval_seconds", "etag", "vendor_name", "entry_slug",
-	"last_checked_at", "last_result", "last_error", "last_applied_at", "updated_by", "updated_at",
+	"next_check_at", "last_checked_at", "last_result", "last_error", "last_applied_at", "updated_by", "updated_at",
 }
 
 func sourceRow(rows *sqlmock.Rows) *sqlmock.Rows {
 	return rows.AddRow("vectorline", "https://kb.example/vl.zip?key=k", true, 86400, `"v1"`, "Vectorline", "overview",
-		now, ResultApplied, "", now, "ana@example.com", now)
+		now, now, ResultApplied, "", now, "ana@example.com", now)
 }
 
 func automationRows() *sqlmock.Rows {
@@ -68,10 +70,22 @@ func TestStore_Sources(t *testing.T) {
 	require.Error(t, err, "a row that does not scan")
 
 	u := "https://kb.example/new.zip"
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
 	mock.ExpectExec("INSERT INTO api_catalog_knowledge").WithArgs("vectorline", sql.NullString{String: u, Valid: true}, false, 3600, "ana@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 	require.NoError(t, s.Put(ctx, "vectorline", Settings{URL: &u, Interval: 3600}, "ana@example.com"))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
+	mock.ExpectRollback()
+	var stale *basedon.StaleError
+	require.ErrorAs(t, s.Put(basedon.With(ctx, "1"), "vectorline", Settings{}, "ben@example.com"), &stale, "changed since the page was read")
+	assert.Equal(t, "ana@example.com", stale.By)
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
 	mock.ExpectExec("INSERT INTO api_catalog_knowledge").WithArgs("vectorline", sql.NullString{}, true, 0, "").WillReturnError(errDown)
+	mock.ExpectRollback()
 	require.ErrorIs(t, s.Put(ctx, "vectorline", Settings{Hold: true}, ""), errDown, "a nil URL keeps the stored one")
 
 	mock.ExpectQuery("SELECT catalog_id FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"catalog_id"}).AddRow("a").AddRow("b"))
@@ -98,6 +112,7 @@ func TestStore_DeleteAndItems(t *testing.T) {
 	s := &Store{DB: db}
 
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
 	mock.ExpectExec("DELETE FROM api_catalog_knowledge WHERE").WithArgs("vectorline").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM api_catalog_knowledge_items").WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec("SET status = 'discarded'").WillReturnResult(sqlmock.NewResult(0, 0))
@@ -108,12 +123,14 @@ func TestStore_DeleteAndItems(t *testing.T) {
 	assert.True(t, removed)
 
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
 	mock.ExpectExec("DELETE FROM api_catalog_knowledge WHERE").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM api_catalog_knowledge_items").WillReturnError(errDown)
 	mock.ExpectRollback()
 	_, err = s.Delete(ctx, "vectorline")
 	require.ErrorIs(t, err, errDown)
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT updated_by, updated_at FROM api_catalog_knowledge").WillReturnRows(sqlmock.NewRows([]string{"updated_by", "updated_at"}).AddRow("ana@example.com", now))
 	mock.ExpectExec("DELETE FROM api_catalog_knowledge WHERE").WillReturnError(errDown)
 	mock.ExpectRollback()
 	_, err = s.Delete(ctx, "vectorline")
@@ -218,14 +235,32 @@ func TestStore_Changes(t *testing.T) {
 	_, err = s.Pending(ctx, "vectorline")
 	require.Error(t, err)
 
+	waits := func() *sqlmock.Rows {
+		return sqlmock.NewRows(append(changeCols, "pending", "pending_etag")).
+			AddRow("kc_2", "vectorline", ChangePending, TriggerManual, reportJSON, "", now, "", nil, []byte("{}"), "")
+	}
+	yes := Verdict{Status: ChangeApplied, By: "ana@example.com"}
+	mock.ExpectBegin()
+	mock.ExpectQuery("status = 'pending' FOR UPDATE").WillReturnRows(waits())
 	mock.ExpectExec("UPDATE api_catalog_knowledge_changes SET status = \\$2").WithArgs("kc_2", ChangeApplied, "ana@example.com").
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	ok, err := s.Decide(ctx, "kc_2", ChangeApplied, "ana@example.com")
-	require.NoError(t, err)
-	assert.True(t, ok)
+	mock.ExpectCommit()
+	require.NoError(t, s.Decide(ctx, "vectorline", "kc_2", yes, nil))
+	mock.ExpectBegin()
+	mock.ExpectQuery("status = 'pending' FOR UPDATE").WillReturnRows(waits())
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.Decide(ctx, "vectorline", "", yes, func(*Change) error { return errDown }), errDown, "what could not be applied still waits")
+	mock.ExpectBegin()
+	mock.ExpectQuery("status = 'pending' FOR UPDATE").WillReturnRows(waits())
 	mock.ExpectExec("UPDATE api_catalog_knowledge_changes SET status = \\$2").WillReturnError(errDown)
-	_, err = s.Decide(ctx, "kc_2", ChangeApplied, "")
-	require.ErrorIs(t, err, errDown)
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.Decide(ctx, "vectorline", "", yes, nil), errDown)
+	mock.ExpectBegin()
+	mock.ExpectQuery("status = 'pending' FOR UPDATE").WillReturnError(errDown)
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.Decide(ctx, "vectorline", "kc_2", yes, nil), errDown)
+	mock.ExpectBegin().WillReturnError(errDown)
+	require.ErrorIs(t, s.Decide(ctx, "vectorline", "kc_2", yes, nil), errDown)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

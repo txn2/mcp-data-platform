@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/project"
 )
 
 var errDB = errors.New("db down")
@@ -59,13 +62,33 @@ func TestRetext(t *testing.T) {
 	mock.ExpectQuery(q).WithArgs("kp_a", "New", nil, by.By).WillReturnRows(sqlmock.NewRows(cols).AddRow(4, "New", "kept"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").
 		WithArgs(sqlmock.AnyArg(), "kp_a", 4, "New", "kept", by.By, "Edited", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, Retext(ctx, tx, by, new("New"), nil))
+	n, err := Retext(ctx, tx, by, new("New"), nil)
+	require.NoError(t, err)
+	require.Equal(t, 4, n)
 	mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows(cols))
-	require.ErrorIs(t, Retext(ctx, tx, by, nil, nil), ErrNoPage)
+	_, err = Retext(ctx, tx, by, nil, nil)
+	require.ErrorIs(t, err, ErrNoPage)
 	mock.ExpectQuery(q).WillReturnError(errDB)
-	require.ErrorIs(t, Retext(ctx, tx, by, nil, nil), errDB)
+	_, err = Retext(ctx, tx, by, nil, nil)
+	require.ErrorIs(t, err, errDB)
 	mock.ExpectQuery(q).WillReturnRows(sqlmock.NewRows(cols).AddRow(5, "T", "B"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnError(errDB)
-	require.ErrorIs(t, Retext(ctx, tx, by, nil, nil), errDB)
+	_, err = Retext(ctx, tx, by, nil, nil)
+	require.ErrorIs(t, err, errDB)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestNumbersAreTakenFromTheProject(t *testing.T) {
+	tx, mock := begun(t)
+	const q = "UPDATE projects SET work_next"
+	mock.ExpectQuery(q).WithArgs("prj_1", 3).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(7))
+	n, err := Numbers(context.Background(), tx, "prj_1", 3)
+	require.NoError(t, err)
+	assert.Equal(t, 7, n)
+	mock.ExpectQuery(q).WillReturnError(sql.ErrNoRows)
+	_, err = Numbers(context.Background(), tx, "prj_gone", 1)
+	require.ErrorIs(t, err, project.ErrNotFound)
+	mock.ExpectQuery(q).WillReturnError(errDB)
+	_, err = Numbers(context.Background(), tx, "prj_1", 1)
+	require.ErrorIs(t, err, errDB)
 }

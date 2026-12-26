@@ -98,6 +98,24 @@ func (s *Service) Prompts(ctx context.Context, days int) (PromptsResponse, error
 	return out, nil
 }
 
+// KindOf is which of refusal, missing, gate and pattern an audit label is, empty
+// for one that did not ask for platform feedback.
+func KindOf(label string) string {
+	var k PromptKinds
+	k.add(label, 1)
+	switch {
+	case k.Refusal > 0:
+		return "refusal"
+	case k.Missing > 0:
+		return "missing"
+	case k.Gate > 0:
+		return "gate"
+	case k.Pattern > 0:
+		return "pattern"
+	}
+	return ""
+}
+
 // promptCount is how many results carried one prompt label for one persona.
 type promptCount struct {
 	persona, label string

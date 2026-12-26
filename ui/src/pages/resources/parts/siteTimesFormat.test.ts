@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INCOMPLETE, hasSiteTimes, localInput, siteState, siteTime, sitesSentence, timesProblem, timesUpdate } from "./siteTimesFormat";
+import { hasSiteTimes, siteState, sitesSentence } from "./siteTimesFormat";
 
 // Dates are written on the runner's own clock, as a person types them.
 const at = (local: string) => new Date(local).toISOString();
@@ -18,21 +18,6 @@ describe("siteState", () => {
     expect(siteState({ visible_until: at("2026-12-28T17:00") }, NOW)?.label).toBe("Showing until Dec 28");
     expect(siteState({ visible_from: at("2026-11-01T08:00"), visible_until: at("2026-12-01T08:00") }, NOW)).toEqual({ kind: "ended", variant: "muted", label: "Hidden since Dec 1" });
     expect(siteState({ visible_until: NOW.toISOString() }, NOW)?.kind).toBe("ended");
-  });
-});
-
-describe("the times form", () => {
-  it("holds a stored time on the reader's clock and sends an instant", () => {
-    expect(localInput(at("2027-03-01T08:05"))).toBe("2027-03-01T08:05");
-    expect(localInput()).toBe("");
-    expect(siteTime(at("2026-03-01T08:05"), NOW)).toBe("Mar 1, 8:05 AM");
-    expect(timesUpdate({}, { from: "2027-03-01T08:05", until: "" })).toEqual({ visible_from: at("2027-03-01T08:05") });
-  });
-  it("refuses a time partly typed", () => {
-    expect(timesProblem({ from: INCOMPLETE, until: "" }).from).toMatch(/Finish the date/);
-    expect(timesProblem({ from: "2027-03-01T08:05", until: INCOMPLETE }).until).toMatch(/Finish the date/);
-    expect(timesUpdate({ visible_from: at("2027-03-01T08:05") }, { from: INCOMPLETE, until: "" })).toHaveProperty("error");
-    expect(timesProblem({ from: "2027-03-01T08:05", until: "2027-03-01T08:05" }).until).toMatch(/before Show from/);
   });
 });
 

@@ -204,32 +204,17 @@ func (o Ops) moveOf(ctx context.Context, mv moving) AgentMove {
 		look = mv.env.Name
 	}
 	m.DevAddress = o.Addressing().PagesAddress(mv.st, look)
-	if c, err := o.Compare(ctx, mv.st.ID, mv.env.Release, mv.rel.Number); err == nil {
+	if c, err := o.Compared(ctx, mv.st, mv.env.Release, mv.rel.Number); err == nil {
 		m.Changed = c
 	}
 	return m
-}
-
-// managed is the site, for someone who manages it. Its error is the service's
-// own, so nothing about the site reaches someone who cannot change it, and a
-// read that failed stops the move: it does not say whether a person has to
-// decide it, and the service's own read may succeed a moment later (#2714).
-func (o Ops) managed(ctx context.Context, actor sitesvc.Actor, ref string) (*site.Site, error) {
-	st, err := o.Find(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	if err := o.MayEdit(ctx, actor, st); err != nil {
-		return nil, err
-	}
-	return st, nil
 }
 
 // Promote is the service's promote, an agent's waiting on a person (#2643).
 // Whatever the service would refuse (the wrong environment, nothing to move,
 // no permission) it refuses in its own words, before anyone is asked.
 func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (*sitesvc.Promoted, error) {
-	if err := o.takesReleases(ctx, req.Site); err != nil {
+	if err := o.takesReleases(ctx, actor, req.Site); err != nil {
 		return nil, err
 	}
 	if actor.Agent {
@@ -245,7 +230,7 @@ func (o Ops) Promote(ctx context.Context, actor sitesvc.Actor, req sitesvc.Promo
 // promoteDecision is whose decision promotes, and the release it was made
 // about, which is the only one the service may then promote.
 func (o Ops) promoteDecision(ctx context.Context, actor sitesvc.Actor, req sitesvc.PromoteRequest) (decided string, release int, err error) {
-	st, err := o.managed(ctx, actor, req.Site)
+	st, err := o.Managed(ctx, actor, req.Site)
 	if err != nil {
 		return "", 0, err
 	}
@@ -286,7 +271,7 @@ func promotion(st *site.Site, req sitesvc.PromoteRequest) (target, prev *site.En
 
 // Rollback is the service's rollback, an agent's waiting on a person.
 func (o Ops) Rollback(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (*sitesvc.Promoted, error) {
-	if err := o.takesReleases(ctx, ref); err != nil {
+	if err := o.takesReleases(ctx, actor, ref); err != nil {
 		return nil, err
 	}
 	if actor.Agent {
@@ -302,7 +287,7 @@ func (o Ops) Rollback(ctx context.Context, actor sitesvc.Actor, ref, environment
 // rollbackDecision is whose decision rolls back, and the release it was made
 // about, chosen by the service's own rule.
 func (o Ops) rollbackDecision(ctx context.Context, actor sitesvc.Actor, ref, environment string, to int) (decided string, release int, err error) {
-	st, err := o.managed(ctx, actor, ref)
+	st, err := o.Managed(ctx, actor, ref)
 	if err != nil {
 		return "", 0, err
 	}
@@ -341,7 +326,7 @@ func (o Ops) AddDomain(ctx context.Context, actor sitesvc.Actor, req sitesvc.Dom
 	}
 	host := site.NormalizeHost(req.Hostname)
 	if d, err := o.Store.Domain(ctx, host); err == nil && actor.Decided != "" {
-		st, err := o.managed(ctx, actor, req.Site)
+		st, err := o.Managed(ctx, actor, req.Site)
 		if err != nil {
 			return nil, err
 		}
@@ -390,7 +375,7 @@ func (o Ops) publicDecision(ctx context.Context, actor sitesvc.Actor, hostname, 
 	if d.SiteID == "" || d.Public {
 		return "", nil // the service refuses it, or has nothing to do
 	}
-	st, err := o.managed(ctx, actor, d.SiteID)
+	st, err := o.DomainSite(ctx, actor, d)
 	if err != nil {
 		return "", err
 	}
@@ -414,7 +399,7 @@ func (o Ops) checkRelease(ctx context.Context, actor sitesvc.Actor, ref, name st
 	if c.WhoMayRelease == nil && c.RequiresApproval == nil {
 		return nil
 	}
-	st, err := o.managed(ctx, actor, ref)
+	st, err := o.Managed(ctx, actor, ref)
 	if err != nil {
 		return err
 	}

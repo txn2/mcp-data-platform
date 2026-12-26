@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AttributeDefinition, AttributeGroup, AttributeType, AttributeView } from "@/api/portal/hooks/attributes";
-import { compareValues, formatDay, refusalText, shownValue, workPath } from "./attributeFormat";
+import { formatDay, refusalText, workPath } from "./attributeFormat";
 import { groupChanges, heldEntries, newEntry, refusedAttribute, sentEntries } from "./attributeDraft";
 import { parseTerm, rememberValue, termText, withAttributeParam, withTerm } from "./attributeTerms";
 import { opsOf } from "./AttributeTermForm";
-import { columnsOf } from "./ListedAttributes";
 
 const view = (type: AttributeType, over: Partial<AttributeView> = {}): AttributeView => ({ key: "a", label: "A", type, visibility: "readers", values: [], ...over });
 const defined = (type: AttributeType, over: Partial<AttributeDefinition> = {}): AttributeDefinition => ({ id: "atr_a", key: "a", label: "Due", type, visibility: "readers", ...over });
@@ -36,18 +35,10 @@ describe("the address of all work with a value", () => {
   });
 });
 
-describe("values as they read and sort", () => {
-  it("shows a day, a retired option and a hidden connection", () => {
+describe("values as they read", () => {
+  it("shows a day with its year, and leaves what is not a day as it is", () => {
     expect(formatDay("2026-11-03")).toBe("Nov 3, 2026");
-    expect(shownValue("choice", { text: "Gold", retired: true })).toBe("Gold (retired)");
-    expect(shownValue("connection", { hidden: true })).toBe("A connection you cannot see");
-  });
-
-  it("sorts money by its amount and keeps an item with none last both ways", () => {
-    const money = (amount: string) => view("money", { values: [{ value: { amount, currency: "USD" }, text: `${amount} USD` }] });
-    const list = [undefined, money("90"), money("1200")];
-    expect([...list].sort((a, b) => compareValues(a, b, true))).toEqual([list[1], list[2], list[0]]);
-    expect([...list].sort((a, b) => compareValues(a, b, false))).toEqual([list[2], list[1], list[0]]);
+    expect(formatDay("soon")).toBe("soon");
   });
 
   it("leaves the part of a refusal written for an agent out", () => {
@@ -115,14 +106,5 @@ describe("a filter in words and in the address", () => {
     expect(opsOf(defined("money", { visibility: "managers" }))).toEqual(["is", "set", "not_set"]);
     expect(opsOf(defined("long_text", { visibility: "managers" }))).toEqual(["set", "not_set"]);
     expect(opsOf(defined("text"))).toContain("contains");
-  });
-});
-
-describe("a list's attribute columns", () => {
-  it("shows what is marked for lists and held, and what is filtered by", () => {
-    const groups = [group(defined("text", { show_in_lists: true }), defined("date", { key: "d", show_in_lists: true }), defined("text", { key: "x" }))];
-    const values = { one: [{ key: "g", label: "G", held: 1, attributes: [view("text", { values: [{ text: "v" }] }), view("text", { key: "x", values: [{ text: "w" }] })] }] };
-    expect(columnsOf(groups, values, []).map((c) => c.ref)).toEqual(["g.a"]);
-    expect(columnsOf(groups, values, ["g.x"]).map((c) => c.ref)).toEqual(["g.a", "g.x"]);
   });
 });

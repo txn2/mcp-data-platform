@@ -6,12 +6,14 @@ package userkeywire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/txn2/mcp-data-platform/internal/apikeyissue"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/userkeyhttp"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/platform/apikeystore"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -81,10 +83,31 @@ func Wire(deps *portal.Deps, p *platform.Platform) {
 		},
 		Verified: verifiedCaller,
 	}
+	if db := p.DB(); db != nil {
+		stored := apikeystore.NewPostgres(db)
+		api.Records = stored.Records
+		api.Confirm = func(r *http.Request, name string) error { return confirm(r, stored, name) }
+	}
 	if rec, ok := manager.Principals().(callerRecorder); ok {
 		api.Settle = func(r *http.Request) error { return settle(r, rec) }
 	}
 	deps.APIKeyRegistrar = api.Register
+}
+
+// confirm binds a key of the request's caller to them.
+func confirm(r *http.Request, keys *apikeystore.PostgresStore, name string) error {
+	user := portal.GetUser(r.Context())
+	if user == nil {
+		return userkeyhttp.ErrNoSuchKey
+	}
+	_, _, err := keys.Change(r.Context(), name, apikeystore.Change{Subject: user.UserID, Actor: user.Email})
+	if errors.Is(err, apikeystore.ErrNotFound) {
+		return userkeyhttp.ErrNoSuchKey
+	}
+	if err != nil {
+		return fmt.Errorf("confirming a key: %w", err)
+	}
+	return nil
 }
 
 // callerRecorder writes a person's sign-in record now. The user directory the

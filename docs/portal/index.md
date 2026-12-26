@@ -29,7 +29,7 @@ Every screen the portal serves is covered here.
 
 | Page | What it covers |
 |---|---|
-| [Home](home.md) | The landing page: Recent, Favorites, My drafts, Waiting on you; and the Unused, Possible duplicates and Trash tabs |
+| [Home](home.md) | The landing page: Waiting for you, Opened last, Favorites, My drafts; and the Unused, Possible duplicates and Trash tabs |
 | [Assets](assets.md) | The asset viewer, provenance, references, version history, and sharing |
 | [Collections](collections.md) | Grouping assets, and sharing a group as one |
 | [Shared With Me](shared.md) | Work other people shared with you |
@@ -41,15 +41,15 @@ Every screen the portal serves is covered here.
 | [Inbox](feedback.md) | Everything addressed to you: what is waiting on you, the feedback you take part in, and every notification, emailed or not |
 | [Knowledge and Memory](knowledge.md) | Promoted pages, the catalog, the graph, insights, and captured memory |
 | [Prompts](prompts.md) | The prompt library, collections, authoring, versions, and diffs |
-| [Scratch Tables](scratch-tables.md) | What is registered, whether it is current, and what a failed follow looks like |
+| [Scratch tables](scratch-tables.md) | The files that can be queried, whether each is up to date, and what to do when one is not |
 | [Settings](settings.md) | Notification delivery, category toggles, and what has been sent to you |
 
 **Administration**
 
 | Page | What it covers |
 |---|---|
-| [Dashboard](admin-dashboard.md) | The summary, indexing health, and the MCP, API Gateway, Health, Events and Notifications tabs |
-| [Tools](admin-tools.md) | Every registered tool, its schema, a live runner, activity, enrichment, and visibility |
+| [Dashboard](admin-dashboard.md) | What needs attention, and the MCP, API Gateway, Health, Indexing, Events and Delivery history tabs |
+| [Tools](admin-tools.md) | Every tool, what assistants are told about it, a way to try it, its activity, and who may use it |
 | [Sessions and Calls](admin-sessions.md) | Who was working, what they ran, and what came of it |
 | [Knowledge Review](admin-knowledge.md) | Reviewing and promoting captured knowledge |
 | [Content](admin-content.md) | Assets, collections, resources, prompts and scripts across every owner |
@@ -85,8 +85,7 @@ What a section tells a person and what
 [`platform_info` tells an agent](../concepts/content-model.md#what-the-agent-is-told)
 are separate strings with separate registers. They agree because both are drawn
 from the content model, not because one renders the other: the agent's
-statement is `instructions.ResourcePositioning`, which the resources empty
-state and the upload dialog still render verbatim.
+statement is `instructions.ResourcePositioning`.
 
 ## Addresses
 
@@ -193,7 +192,7 @@ These fields are set per-share when creating a share via `POST /api/v1/portal/as
 | `expires_in` | string | - | Positive duration string (e.g., `"24h"`, `"72h"`). Required for `access_mode: public` and rejected for every other share: a public link is a bearer credential and must expire, while a share that resolves against who the viewer is ends on revocation. |
 | `shared_with_user_id` | string | - | Target user ID for private shares |
 | `shared_with_email` | string | - | Target email for private shares |
-| `hide_expiration` | bool | `false` | Hide the expiration countdown in the public viewer |
+| `hide_expiration` | bool | `false` | Leave out, on the page people open, the day the link ends |
 | `notice_text` | string\|null | `"Proprietary & Confidential. Only share with authorized viewers."` | Custom notice text for the public viewer. Omit or `null` for the default. Set to `""` to hide the notice entirely. Max 500 characters. |
 | `access_mode` | string | `restricted` with a recipient, `authenticated` without | Who the token opens for: `restricted` (named recipient and the creator), `authenticated` (any signed-in user), or `public` (anyone with the link). `public` is never implied; `restricted` without a recipient is rejected with 400. |
 
@@ -208,7 +207,8 @@ email address, a request button for a single-use, 15-minute view link emailed
 only to that stored address. A claimed link opens a view-only guest session
 scoped to that one share (a signed cookie derived from the browser-session
 signing key); guests never reach the portal or its API, and revoking the share
-ends their access immediately. Link issuance is rate-limited per IP and capped
-per share, and requires the notification substrate (SMTP), a database, browser
+ends their access immediately. A person who is signed in with another account can
+change it there, or ask the owner for access. A link can be asked for five times
+an hour for one share, and issuance is also rate-limited per IP; it and requires the notification substrate (SMTP), a database, browser
 sessions, and `portal.public_base_url`. Subresource fetches and API-style
 callers keep plain-status refusals.

@@ -240,3 +240,43 @@ func TestTopCallersIsAbsentForACatalogThatCannotCount(t *testing.T) {
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/admin/calls/top-callers", http.NoBody))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
+
+func (*fakeStore) Reopen(context.Context, string) error { return nil }
+
+func (*fakeStore) Locked(_ context.Context, _ string, fn func() error) error { return fn() }
+
+func (queryWriter) RemoveCuratedQuery(context.Context, []string, string, string) error { return nil }
+
+func (queryWriter) HeldDatasets(_ context.Context, urns []string) ([]string, error) { return urns, nil }
+
+// requestStore holds a request to an API.
+type requestStore struct{ fakeStore }
+
+func (*requestStore) Get(_ context.Context, scope callrecord.Scope) (*callrecord.Record, error) {
+	return &callrecord.Record{
+		ID: scope.ID, Kind: callrecord.KindAPI, Outcome: callrecord.OutcomeSatisfied, OperationID: "getOrder", Method: "GET", Path: "/orders/10482",
+	}, nil
+}
+
+type exampleWriter struct{ example callrecord.Example }
+
+func (e *exampleWriter) SaveExample(_ context.Context, ex callrecord.Example) (string, error) {
+	e.example = ex
+	return "example-1", nil
+}
+
+func (*exampleWriter) DeleteExample(context.Context, string) error { return nil }
+
+// An administrator's choice about the values goes to what is published.
+func TestPromoteReadsWhetherTheValuesGoWithIt(t *testing.T) {
+	for body, want := range map[string]string{`{"with_values":true}`: "/orders/10482", `{"with_values":false}`: "", ``: ""} {
+		store, saved := &requestStore{}, &exampleWriter{}
+		promoter := callrecord.NewPromoter(store, nil, saved)
+		promoter.Sent = func(_ context.Context, rec callrecord.Record) (string, json.RawMessage, error) {
+			return rec.Path, nil, nil
+		}
+		cfg := Config{Calls: store, Promoter: promoter, Actor: func(*http.Request) string { return operator }}
+		assert.Equal(t, http.StatusOK, serve(t, cfg, http.MethodPost, "/api/v1/admin/calls/call-1/promote", body).Code, body)
+		assert.Equal(t, want, saved.example.Path, body)
+	}
+}

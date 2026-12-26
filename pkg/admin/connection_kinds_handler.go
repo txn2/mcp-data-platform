@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
 
@@ -51,8 +52,8 @@ func (h *Handler) registerConnectionKindRoutes() {
 // @Security     BearerAuth
 // @Router       /admin/connection-kinds [get]
 func (*Handler) listConnectionKinds(w http.ResponseWriter, _ *http.Request) {
-	kinds := make([]string, 0, len(knownConnectionKinds))
-	for kind := range knownConnectionKinds {
+	kinds := make([]string, 0, len(connserved.Kinds))
+	for kind := range connserved.Kinds {
 		kinds = append(kinds, kind)
 	}
 	sort.Strings(kinds)
@@ -78,7 +79,7 @@ func (*Handler) listConnectionKinds(w http.ResponseWriter, _ *http.Request) {
 // @Router       /admin/connection-kinds/{kind} [get]
 func (*Handler) getConnectionKind(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
-	if !knownConnectionKinds[kind] {
+	if !connserved.Kinds[kind] {
 		writeError(w, http.StatusNotFound, "unknown connection kind: "+kind)
 		return
 	}

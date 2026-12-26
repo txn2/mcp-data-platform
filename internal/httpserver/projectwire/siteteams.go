@@ -2,6 +2,9 @@ package projectwire
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
@@ -10,10 +13,12 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/linkundo"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/teamgrant"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -34,7 +39,22 @@ func (t siteTeams) Standing(ctx context.Context, projectID, email, roles string)
 	if err != nil {
 		return teamgrant.Standing{}, err
 	}
-	return teamgrant.Standing{ByEmail: st.ByEmail, ByPersona: st.ByPersona, Manages: st.Manages}, nil
+	return standing(st), nil
+}
+
+func standing(st project.Standing) teamgrant.Standing {
+	return teamgrant.Standing{ByEmail: st.ByEmail, ByPersona: st.ByPersona, Manages: st.Manages, Role: st.Role}
+}
+
+// Stands is Standing for many people, the team read once.
+func (t siteTeams) Stands(ctx context.Context, projectID string) (func(email string, personas []string, external bool) teamgrant.Standing, error) {
+	stands, err := t.svc.Stands(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return func(email string, personas []string, external bool) teamgrant.Standing {
+		return standing(stands(email, personas, external))
+	}, nil
 }
 
 // actor is a site caller as projects read them.
@@ -119,11 +139,59 @@ func siteAudit(log middleware.AuditLogger) func(ctx context.Context, a sitesvc.A
 // unlinkedSites removes the team grant on each site a project drops.
 func unlinkedSites(teams *siteteam.Service) func(ctx context.Context, actor project.Actor, projectID string, links []project.Link) {
 	return func(ctx context.Context, actor project.Actor, projectID string, links []project.Link) {
-		a := sitesvc.Actor{Email: actor.Email, Persona: strings.Join(actor.Personas, personaname.Separator), Admin: actor.Admin, Agent: actor.Agent}
 		for _, l := range links {
 			if l.Kind == project.KindSite {
-				teams.Unlinked(ctx, a, projectID, l.ItemID)
+				teams.Unlinked(ctx, onSites(actor), projectID, l.ItemID)
 			}
 		}
 	}
+}
+
+// onSites is a project's caller as sites know them.
+func onSites(actor project.Actor) sitesvc.Actor {
+	return sitesvc.Actor{Email: actor.Email, Persona: strings.Join(actor.Personas, personaname.Separator), Admin: actor.Admin, Agent: actor.Agent}
+}
+
+// takenOut takes items out of projects so that they can be put back, a site
+// with the access its team had (#3317).
+func takenOut(db *sql.DB, svc *project.Service, steps *undo.Steps, caller func(context.Context) (project.Actor, bool), teams *siteteam.Service) *linkundo.Service {
+	out := &linkundo.Service{
+		DB: db, Projects: svc, Steps: steps, Actor: caller,
+		Access: func(ctx context.Context, projectID, site string) (json.RawMessage, error) {
+			g := teams.Held(ctx, projectID, site)
+			if g == nil {
+				return nil, nil
+			}
+			access, err := json.Marshal(g)
+			if err != nil {
+				return nil, fmt.Errorf("keep a team's access to a site: %w", err)
+			}
+			return access, nil
+		},
+		Stands: func(ctx context.Context, site string, access json.RawMessage) (bool, error) {
+			k, err := keptAccess(access)
+			if err != nil {
+				return false, err
+			}
+			return teams.StillTheirs(ctx, site, k)
+		},
+		GiveBack: func(ctx context.Context, actor project.Actor, site string, access json.RawMessage) error {
+			k, err := keptAccess(access)
+			if err != nil {
+				return err
+			}
+			return teams.Relinked(ctx, onSites(actor), site, k.Grant)
+		},
+	}
+	out.Register()
+	return out
+}
+
+// keptAccess is a team's access to a site as it was kept.
+func keptAccess(raw json.RawMessage) (siteteam.Kept, error) {
+	var k siteteam.Kept
+	if err := json.Unmarshal(raw, &k); err != nil {
+		return k, fmt.Errorf("read a team's access to a site: %w", err)
+	}
+	return k, nil
 }

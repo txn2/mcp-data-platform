@@ -5,7 +5,6 @@ package acceptance
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path"
 	"strings"
@@ -23,9 +22,12 @@ import (
 // row's lease in the database, so it lands while the tile is being drawn, as
 // in the ticket (write, then delete 0.6 s later, ERROR 1.2 s after that).
 //
+// Since #3349 a deleted file is in Trash first, where it keeps its tile, and
+// is gone with it once it is deleted for good. Both deletes are made mid-draw.
+//
 // Wire forms: manage_resource's action, filename, display_name, path,
 // description, content and content_type as JSON strings, and its delete's
-// action and reference as JSON strings.
+// action and reference as JSON strings, permanent as true and left out.
 
 // issue2367Settle is how long the criterion watches the replicas' logs after
 // the delete: well past the dev stack's draw of a small markdown file (about a
@@ -61,6 +63,12 @@ func issue2367ErrorLines(t *testing.T, id string) []string {
 }
 
 func TestIssue2367_AResourceDeletedWhileItsTileIsDrawnEndsQuietly(t *testing.T) {
+	t.Run("for good", func(t *testing.T) { deletedWhileDrawn2367(t, true) })
+	t.Run("into Trash", func(t *testing.T) { deletedWhileDrawn2367(t, false) })
+}
+
+func deletedWhileDrawn2367(t *testing.T, permanent bool) {
+	t.Helper()
 	c := connect(t)
 	db := issue2257DB(t)
 	stamp := unique1787()
@@ -92,17 +100,24 @@ func TestIssue2367_AResourceDeletedWhileItsTileIsDrawnEndsQuietly(t *testing.T) 
 	if !claimed {
 		t.Fatal("the tile worker did not claim the resource within 30s, so the delete would not land mid-draw")
 	}
-	c.call("manage_resource", map[string]any{"action": "delete", "reference": "mcp:resource:" + id})
+	remove := map[string]any{"action": "delete", "reference": "mcp:resource:" + id}
+	forGood := map[string]any{"action": "delete", "reference": "mcp:resource:" + id, "permanent": true}
+	if permanent {
+		remove = forGood
+	}
+	c.call("manage_resource", remove)
 
 	for deadline := time.Now().Add(issue2367Settle); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
 		if lines := issue2367ErrorLines(t, id); len(lines) > 0 {
 			t.Fatalf("a resource deleted while its tile was drawn logged ERROR:\n%s", strings.Join(lines, "\n"))
 		}
 	}
+	if !permanent {
+		c.call("manage_resource", forGood)
+	}
 	// Read with the store's own client: the S3 tools refuse the platform's
 	// own bucket (#2616).
-	listed := resourceStore(t).keys(dir)
-	if strings.Contains(fmt.Sprint(listed), "thumbnail") {
-		t.Errorf("the deleted resource's directory %s still holds a tile: %v", dir, listed)
+	if listed := resourceStore(t).keys(dir); len(listed) != 0 {
+		t.Errorf("the deleted resource's directory %s still holds %v", dir, listed)
 	}
 }

@@ -199,7 +199,7 @@ func TestExport_Refusals(t *testing.T) {
 	f, lander := exportFixture(t)
 	publishMixed(t, f)
 	viewer := ctxAs("viewer@example.com", false, "")
-	assert.Contains(t, refusal(t, f, viewer, Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev}), "not allowed")
+	assert.Contains(t, refusal(t, f, viewer, Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev}), "no such site")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdExport, Site: siteName}), "names the environment")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdExport, Site: siteName, Environment: site.EnvDev, Release: 1}), "not both")
 	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdExport, Site: siteName, Environment: "prod"}), "serves no release yet")

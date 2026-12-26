@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectsecret"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttest"
 )
 
 // askedSecrets records what it was asked and answers with it.
@@ -39,7 +40,7 @@ func (*askedSecrets) ProjectsOf(_ context.Context, _ project.Actor, names []stri
 func TestSecretRoutes(t *testing.T) {
 	asked := &askedSecrets{}
 	api := &API{
-		Service: &project.Service{Repo: newMem()}, Secrets: asked,
+		Service: &project.Service{Repo: projecttest.New()}, Secrets: asked,
 		Actor: func(r *http.Request) (project.Actor, bool) {
 			who := r.Header.Get("X-Who")
 			return project.Actor{Email: who, Admin: who == "admin@example.com"}, who != ""

@@ -103,8 +103,17 @@ func (s *Store) Relocate(ctx context.Context, id string, moved tableregister.Reg
 // Those entries are marked with it: one left live would answer for the removed
 // one until the next scan (#3039).
 func (s *Store) Delete(ctx context.Context, id string) error {
+	return s.removed(ctx, id, func() error { return s.Store.Delete(ctx, id) })
+}
+
+// DeleteAt is Delete over a revision.
+func (s *Store) DeleteAt(ctx context.Context, id string, revision int) error {
+	return s.removed(ctx, id, func() error { return s.Store.DeleteAt(ctx, id, revision) })
+}
+
+func (s *Store) removed(ctx context.Context, id string, remove func() error) error {
 	r, getErr := s.Get(ctx, id)
-	if err := s.Store.Delete(ctx, id); err != nil {
+	if err := remove(); err != nil {
 		return err
 	}
 	switch {

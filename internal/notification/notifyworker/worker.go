@@ -19,10 +19,12 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifypost"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyrender"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifysend"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifysend/mailfail"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/notification/smtp"
@@ -85,6 +87,9 @@ type Config struct {
 	// chose, else their primary (#2883). nil, or an empty answer, sends to the
 	// recipient the row names.
 	Address func(ctx context.Context, recipient string) string
+	// KeepAddress notes the address a message goes to when Address gave
+	// another one than the message names. Nil notes nothing.
+	KeepAddress func(ctx context.Context, ids []int64, address string) error
 	// InboxRetention keeps a row addressed to a person, whatever its
 	// status. Zero is DefaultInboxRetention.
 	InboxRetention time.Duration
@@ -367,14 +372,26 @@ func (w *Worker) deliverByEmail(ctx context.Context, settings *smtp.Settings, ba
 		return !scanRetry(err), err
 	}
 	if w.cfg.Address != nil {
-		if to := w.cfg.Address(ctx, email.To); to != "" {
+		if to := w.cfg.Address(ctx, email.To); to != "" && to != email.To {
 			email.To = to
+			w.keepAddress(ctx, batch, to)
 		}
 	}
 	if err := w.cfg.Sender.Send(ctx, *settings, *email); err != nil {
 		return false, err
 	}
 	return false, nil
+}
+
+// keepAddress notes where a batch goes. The email is sent whether that is kept
+// or not.
+func (w *Worker) keepAddress(ctx context.Context, batch []notification.Notification, to string) {
+	if w.cfg.KeepAddress == nil {
+		return
+	}
+	if err := w.cfg.KeepAddress(ctx, ids(batch), to); err != nil {
+		slog.WarnContext(ctx, "notification: noting where an email goes failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 }
 
 // renderEmail renders a batch as one email. A single channel document carrying
@@ -493,7 +510,7 @@ func (w *Worker) resolve(ctx context.Context, batch []notification.Notification,
 	attempts := maxAttempts(batch)
 	if terminal || attempts >= w.cfg.MaxAttempts {
 		slog.ErrorContext(ctx, "notification: delivery failed permanently",
-			"recipient", batch[0].Recipient, "attempts", attempts, logKeyError, sendErr)
+			"recipient", batch[0].Recipient, "attempts", attempts, logKeyError, logsan.SanitizeForLog(mailfail.Raw(sendErr)))
 		if err := w.cfg.Queue.Fail(ctx, ids(batch), sendErr.Error()); err != nil {
 			slog.ErrorContext(ctx, "notification: recording failure failed", logKeyError, err)
 		}
@@ -507,7 +524,7 @@ func (w *Worker) resolve(ctx context.Context, batch []notification.Notification,
 		backoff = min(asked.After, maxBackoff)
 	}
 	slog.WarnContext(ctx, "notification: delivery failed; will retry",
-		"recipient", batch[0].Recipient, "attempts", attempts, "backoff", backoff, logKeyError, sendErr)
+		"recipient", batch[0].Recipient, "attempts", attempts, "backoff", backoff, logKeyError, logsan.SanitizeForLog(mailfail.Raw(sendErr)))
 	if err := w.cfg.Queue.Retry(ctx, ids(batch), sendErr.Error(), backoff); err != nil {
 		slog.ErrorContext(ctx, "notification: recording retry failed", logKeyError, err)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,6 +34,7 @@ func TestStoreLoad(t *testing.T) {
 		AddRow("no_access", "lee@example.com", "").
 		AddRow("subject", "dana@example.com", "sub-dana").
 		AddRow("combine", "", "all").
+		AddRow("person", "lee@example.com", "").
 		AddRow("unknown", "x", "y"))
 	snap, err := s.Load(context.Background())
 	require.NoError(t, err)
@@ -43,6 +45,7 @@ func TestStoreLoad(t *testing.T) {
 	assert.True(t, snap.NoAccess["lee@example.com"])
 	assert.Equal(t, "sub-dana", snap.Subjects["dana@example.com"])
 	assert.Equal(t, "all", snap.Combine)
+	assert.Equal(t, map[string]bool{"lee@example.com": true}, snap.People)
 
 	mock.ExpectQuery("SELECT 'alias'").WillReturnError(errDown)
 	_, err = s.Load(context.Background())
@@ -51,15 +54,15 @@ func TestStoreLoad(t *testing.T) {
 
 func TestStorePeopleAndExists(t *testing.T) {
 	s, mock := mockStore(t)
-	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified"}).
-		AddRow("ana@example.com", []byte(`["admin"]`), false, false).
-		AddRow("lee@example.com", []byte(`[]`), true, true))
+	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified", "not_yet"}).
+		AddRow("ana@example.com", []byte(`["admin"]`), false, false, false).
+		AddRow("lee@example.com", []byte(`[]`), true, true, true))
 	got, err := s.People(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, []Person{{Email: "ana@example.com", Roles: []string{"admin"}}, {Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true}}, got)
+	assert.Equal(t, []Person{{Email: "ana@example.com", Roles: []string{"admin"}}, {Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true, NotYet: true}}, got)
 
-	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified"}).
-		AddRow("ana@example.com", []byte(`{`), false, false))
+	mock.ExpectQuery("SELECT email, COALESCE").WillReturnRows(sqlmock.NewRows([]string{"email", "roles", "no_access", "unverified", "not_yet"}).
+		AddRow("ana@example.com", []byte(`{`), false, false, false))
 	_, err = s.People(context.Background())
 	assert.Error(t, err)
 
@@ -75,7 +78,7 @@ func TestStorePeopleAndExists(t *testing.T) {
 func TestStorePersonas(t *testing.T) {
 	s, mock := mockStore(t)
 	mock.ExpectBegin()
-	mock.ExpectExec("DELETE FROM user_personas").WithArgs("dana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("DELETE FROM user_personas").WithArgs("dana@example.com", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO user_personas").WithArgs("dana@example.com", "finance", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO user_personas").WithArgs("dana@example.com", "sales", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
@@ -225,7 +228,7 @@ func TestStoreDirectoryAndAddresses(t *testing.T) {
 	assert.False(t, Entry{}.Person().Unverified, "nothing recorded is not a refusal to apply what is assigned")
 	assert.True(t, got[1].NoAccess)
 	assert.Equal(t, &at, got[1].NoAccessAt)
-	assert.Equal(t, Person{Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true}, got[1].Person())
+	assert.Equal(t, Person{Email: "lee@example.com", Roles: []string{}, NoAccess: true, Unverified: true, NotYet: true}, got[1].Person())
 
 	mock.ExpectQuery("WHERE u.email = \\$1").WithArgs("dana@example.com").WillReturnRows(sqlmock.NewRows(dirCols))
 	got, err = s.Directory(context.Background(), "dana@example.com")
@@ -252,7 +255,7 @@ func TestStoreAddPersonAndNotifyTo(t *testing.T) {
 	mock.ExpectQuery("SELECT EXISTS").WithArgs("nia@example.com").
 		WillReturnRows(sqlmock.NewRows(seenCols).AddRow(false, nil, false, false, false, 0, 0))
 	mock.ExpectExec("INSERT INTO users").WithArgs("nia@example.com", "Nia", "Obi", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("INSERT INTO user_personas").WithArgs("nia@example.com", "sales", "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO user_personas").WithArgs("nia@example.com", pq.Array([]string{"sales"}), "ana@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	seen, err := s.AddPerson(context.Background(), NewPerson{Email: "nia@example.com", FirstName: "Nia", LastName: "Obi", Personas: []string{"sales"}, By: "ana@example.com"})
 	require.NoError(t, err)

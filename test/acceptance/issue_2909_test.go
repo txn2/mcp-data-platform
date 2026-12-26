@@ -118,7 +118,7 @@ func TestIssue2909_EveryAlertTakesEachListEmptyOneAndAbsent(t *testing.T) {
 				t.Fatalf("GET: %d %v", status, before)
 			}
 			t.Cleanup(func() {
-				if status, out := c.rest(http.MethodPut, route.path, jsonBody(t, body2909(before, route.keep, before["recipients"].(map[string]any)))); status != http.StatusOK {
+				if status, out := c.rest(http.MethodPut, route.path, jsonBody(t, body2909(before, route.keep, withoutGone(c, before["recipients"].(map[string]any))))); status != http.StatusOK {
 					t.Errorf("restoring: %d %v", status, out)
 				}
 			})
@@ -209,7 +209,7 @@ func TestIssue2909_AStorageAlertReachesAPersonasMembersAndItsChannel(t *testing.
 
 	store := issue2121NewStore(t)
 	issue2121Start(t, t.TempDir(), store, "MCP_PLATFORM_STORAGE_HISTORY_INTERVAL=2s")
-	title := "CRITICAL: Bucket " + bucket + " is 95% full"
+	title := "Critical: Bucket " + bucket + " is 95% full"
 	waitFor(t, "the storage alert in both members' Inboxes and on the channel", func() (bool, string) {
 		// The capacity scan clears usage rows of buckets the deployment does
 		// not use, so the bucket's usage is written before each look.
@@ -257,7 +257,9 @@ func TestIssue2909_AWebhookAlertFollowsThePersonsAlertCategory(t *testing.T) {
 		t.Fatalf("reading the webhook alert settings: %d %v", status, before)
 	}
 	t.Cleanup(func() {
-		c.rest(http.MethodPut, issue2149Path, jsonBody(t, map[string]any{"recipients": before["recipients"]}))
+		if status, out := c.rest(http.MethodPut, issue2149Path, jsonBody(t, map[string]any{"recipients": withoutGone(c, before["recipients"].(map[string]any))})); status != http.StatusOK {
+			t.Errorf("restoring the webhook alert: %d %v", status, out)
+		}
 	})
 
 	raise := func(prefix string) string {
@@ -268,7 +270,7 @@ func TestIssue2909_AWebhookAlertFollowsThePersonsAlertCategory(t *testing.T) {
 		body["sources"] = map[string]any{src: map[string]any{"unauthorized_percent": map[string]any{"warning": 50, "critical": 0}}}
 		putSettings(t, c, issue2149Path, body)
 		badPosts2909(t, src)
-		title := "WARNING: 100% of webhook source " + src + "'s requests were unauthorized"
+		title := "Warning: 100% of webhook source " + src + "'s requests were unauthorized"
 		issue2876Await(t, "the webhook alert in the person's Inbox", 4*time.Minute, func() (bool, string) {
 			n := len(inbox2906(t, sessionInbox(t, person.externalSession), person.email, title))
 			return n == 1, fmt.Sprintf("%d rows", n)
@@ -292,7 +294,7 @@ func TestIssue2909_AWebhookAlertFollowsThePersonsAlertCategory(t *testing.T) {
 		t.Errorf("with Alerts off the second condition is stored %+v, want nothing to send", rows)
 	}
 	for _, m := range mailsWith2906(t, person.email, "webhook source") {
-		if strings.Contains(m.html+m.text, strings.TrimPrefix(second, "WARNING: ")) {
+		if strings.Contains(m.html+m.text, strings.TrimPrefix(second, "Warning: ")) {
 			t.Errorf("an email reached the person for the condition raised after Alerts was set off")
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
@@ -82,6 +83,9 @@ type Deps struct {
 	// Members lists the people a persona reaches: the confirmed people in the
 	// user directory whose recorded roles resolve to it.
 	Members func(ctx context.Context, persona string) []string
+	// Left reports an address whose person is set to No access; they are told
+	// nothing (#3503). nil tells every address.
+	Left func(email string) bool
 	// Personas lists the personas the list may name, as name and display name.
 	Personas func() []PersonaOption
 	// Channels is the notification channel store a saved list is checked
@@ -123,6 +127,9 @@ func (s *Service) people(ctx context.Context, set Settings) []string {
 		}
 	}
 	all = append(all, set.Recipients.People...)
+	if s.d.Left != nil {
+		all = slices.DeleteFunc(all, s.d.Left)
+	}
 	return notification.RecipientsExcluding("", all...)
 }
 
@@ -163,8 +170,12 @@ func (s *Service) validate(ctx context.Context, in Settings) error {
 	if err := s.validatePersonas(r.Personas); err != nil {
 		return err
 	}
-	if err := notifyalert.Validate(ctx, s.d.Channels, r.Channels); err != nil {
-		return &InvalidError{Msg: "recipients: " + err.Error()}
+	err := notifyalert.Validate(ctx, s.d.Channels, r.Channels)
+	if refused, ok := errors.AsType[*notifyalert.RefusedError](err); ok {
+		return &InvalidError{Msg: refused.Msg}
+	}
+	if err != nil {
+		return fmt.Errorf("checking the channels: %w", err)
 	}
 	return nil
 }
@@ -179,7 +190,7 @@ func (s *Service) validatePersonas(names []string) error {
 	}
 	for _, p := range names {
 		if !known[p] {
-			return &InvalidError{Msg: fmt.Sprintf("recipients: no persona is named %q", p)}
+			return &InvalidError{Msg: fmt.Sprintf("The persona %s was deleted, so nobody is told through it. Take it out and save again.", p)}
 		}
 	}
 	return nil

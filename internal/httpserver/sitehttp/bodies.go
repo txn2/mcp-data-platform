@@ -30,7 +30,7 @@ type PublishBody struct {
 
 // CopyBody names a site to copy into a release.
 type CopyBody struct {
-	URL         string `json:"url" example:"https://www.example.com"`
+	URL         string `json:"url" example:"https://www.example.com" validate:"required"`
 	Environment string `json:"environment,omitempty" example:"dev"`
 	Note        string `json:"note"`
 	MaxPages    int    `json:"max_pages,omitempty"`
@@ -41,9 +41,11 @@ type CopyBody struct {
 
 // PromoteBody moves a release to an environment.
 type PromoteBody struct {
-	From    string `json:"from,omitempty" example:"stage"`
-	To      string `json:"to" example:"prod"`
-	Release int    `json:"release,omitempty"`
+	From string `json:"from,omitempty" example:"stage"`
+	To   string `json:"to" example:"prod"`
+	// Release is the one that was looked at. When the environment before to
+	// serves another one now, nothing is promoted.
+	Release int    `json:"release,omitempty" example:"3"`
 	Reason  string `json:"reason,omitempty"`
 }
 

@@ -22,7 +22,7 @@ func OnTools(tb testing.TB, kinds ...string) {
 			tb.Fatalf("group %s: %v", label, err)
 		}
 		for _, a := range attributes {
-			if _, err := s.SaveAttribute(context.Background(), Admin, g.Key, a, true); err != nil {
+			if _, err := s.SaveConfirmed(context.Background(), Admin, g.Key, a, nil); err != nil {
 				tb.Fatalf("attribute %s: %v", a.Label, err)
 			}
 		}

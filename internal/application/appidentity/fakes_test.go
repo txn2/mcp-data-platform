@@ -215,6 +215,7 @@ type fakeProvider struct {
 	secret   string
 	verifier string
 	tokenErr string
+	signOut  string
 	exchange []url.Values
 }
 
@@ -225,7 +226,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/auth", "token_endpoint": f.srv.URL + "/token",
-			"jwks_uri": f.srv.URL + "/keys",
+			"jwks_uri": f.srv.URL + "/keys", "end_session_endpoint": f.signOut,
 		})
 	})
 	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
@@ -323,4 +324,16 @@ func (m *memStore) sessionOf(_ context.Context, a *CaptureAccount, now time.Time
 		}
 	}
 	return nil, ErrNoSession
+}
+
+func (m *memStore) SessionCounts(ctx context.Context, appID string, now time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	for _, env := range []string{"dev", "prod"} {
+		list, err := m.Sessions(ctx, appID, env, now)
+		if err != nil {
+			return nil, err
+		}
+		out[env] = len(list)
+	}
+	return out, nil
 }

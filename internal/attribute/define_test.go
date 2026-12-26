@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
+	"github.com/txn2/mcp-data-platform/internal/attribute/usecount"
 )
 
 var admin = attributetest.Admin
@@ -23,7 +24,7 @@ func TestDefinitionsTakeAnAdministrator(t *testing.T) {
 	for what, call := range map[string]func() error{
 		"group": func() error { _, err := s.SaveGroup(ctx, lead, attribute.Group{}, true); return err },
 		"attribute": func() error {
-			_, err := s.SaveAttribute(ctx, lead, "client-project", attribute.Attribute{}, true)
+			_, err := s.SaveConfirmed(ctx, lead, "client-project", attribute.Attribute{}, nil)
 			return err
 		},
 		"merge": func() error {
@@ -58,7 +59,7 @@ func TestDeleteGroup(t *testing.T) {
 
 	g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: "Launch checks", Kinds: []string{"site"}}, true)
 	require.NoError(t, err)
-	_, err = s.SaveAttribute(ctx, admin, g.Key, attribute.Attribute{Label: "Reviewer", Type: attribute.TypePerson}, true)
+	_, err = s.SaveConfirmed(ctx, admin, g.Key, attribute.Attribute{Label: "Reviewer", Type: attribute.TypePerson}, nil)
 	require.NoError(t, err)
 	require.NoError(t, s.DeleteGroup(ctx, admin, g.Key))
 	assert.Equal(t, []map[string]any{{"group": "launch-checks", "label": "Launch checks"}}, recorded)
@@ -75,11 +76,11 @@ func TestDeleteGroup(t *testing.T) {
 // used is a store whose delete finds the group used, or fails.
 type used struct {
 	attribute.Repo
-	usage attribute.Usage
+	usage usecount.Usage
 	err   error
 }
 
-func (u used) DeleteGroup(context.Context, string) (attribute.Usage, error) { return u.usage, u.err }
+func (u used) DeleteGroup(context.Context, string) (usecount.Usage, error) { return u.usage, u.err }
 
 // TestDeleteGroupSaysWhatUsesIt: the refusal counts the items that have the
 // group, the projects a group on every project has a value on, and the items it
@@ -101,7 +102,7 @@ func TestDeleteGroupSaysWhatUsesIt(t *testing.T) {
 		s, _ := service(t)
 		g, err := s.SaveGroup(ctx, admin, attribute.Group{Label: "Billing", Kinds: []string{"project", "site"}, EveryProject: tc.everywhere}, true)
 		require.NoError(t, err)
-		s.Repo = used{Repo: s.Repo, usage: attribute.Usage{Added: tc.added, Holding: tc.holding}}
+		s.Repo = used{Repo: s.Repo, usage: usecount.Usage{Added: tc.added, Holding: tc.holding}}
 		err = s.DeleteGroup(ctx, admin, g.Key)
 		var inUse *attribute.InUseError
 		require.ErrorAs(t, err, &inUse)
@@ -154,7 +155,10 @@ func TestSaveGroup(t *testing.T) {
 func TestSaveAttribute(t *testing.T) {
 	s := filled(t)
 	save := func(a attribute.Attribute, isNew bool) (*attribute.Attribute, error) {
-		return s.SaveAttribute(ctx, admin, "client-project", a, isNew)
+		if isNew {
+			return s.SaveConfirmed(ctx, admin, "client-project", a, nil)
+		}
+		return s.SaveAttribute(ctx, admin, "client-project", a, nil)
 	}
 	_, err := save(attribute.Attribute{Label: "Biling codes", Type: "text"}, false)
 	var alike *attribute.AlikeError
@@ -210,7 +214,7 @@ func TestSaveAttribute(t *testing.T) {
 		var r *attribute.RefusedError
 		require.ErrorAs(t, err, &r, "%+v", bad)
 	}
-	_, err = s.SaveAttribute(ctx, admin, "none", attribute.Attribute{Label: "X", Type: "text"}, true)
+	_, err = s.SaveConfirmed(ctx, admin, "none", attribute.Attribute{Label: "X", Type: "text"}, nil)
 	require.ErrorContains(t, err, "no attribute group")
 }
 
@@ -219,7 +223,7 @@ func TestSaveAttribute(t *testing.T) {
 func TestRetiredAttribute(t *testing.T) {
 	s := filled(t)
 	require.NoError(t, s.Set(ctx, lead, project, "b", attribute.Edit{AddGroup: "client-project"}))
-	_, err := s.SaveAttribute(ctx, admin, "client-project", attribute.Attribute{Key: "billing-code", Label: "Billing code", Type: "text", Retired: true}, true)
+	_, err := s.SaveConfirmed(ctx, admin, "client-project", attribute.Attribute{Key: "billing-code", Label: "Billing code", Type: "text", Retired: true}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ACME-2041"}, shown(t, s, lead, "a")["billing-code"])
 	assert.NotContains(t, shown(t, s, lead, "b"), "billing-code")

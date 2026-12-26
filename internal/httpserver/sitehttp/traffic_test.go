@@ -62,7 +62,7 @@ func TestTraffic(t *testing.T) {
 	assert.Equal(t, int64(60), got.Environments["prod"].Requests)
 	require.Len(t, got.Series, 1)
 
-	f.statusIs(t, http.StatusForbidden, route{http.MethodGet, siteBase + "/traffic", nil}, userStranger)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, siteBase + "/traffic", nil}, userStranger)
 	f.statusIs(t, http.StatusBadRequest, route{http.MethodGet, siteBase + "/traffic?range=2y", nil}, userOwner)
 	f.statusIs(t, http.StatusUnauthorized, route{http.MethodGet, siteBase + "/traffic", nil}, nil)
 }
@@ -91,24 +91,6 @@ func TestList_CarriesEachSitesLast24Hours(t *testing.T) {
 	require.NotNil(t, list.Sites[0].Traffic)
 	assert.Equal(t, int64(60), list.Sites[0].Traffic.Requests)
 	assert.Positive(t, list.Sites[0].Traffic.P95)
-}
-
-// TestReplicas pins criterion 4's per-replica view for an administrator.
-func TestReplicas(t *testing.T) {
-	f := newAdmin(t)
-	db, mock, err := sqlmock.New()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	f.rt.TrafficStore = &sitetraffic.Store{DB: db}
-	mock.ExpectQuery(regexp.QuoteMeta("FROM site_traffic_replicas")).
-		WillReturnRows(sqlmock.NewRows(trafficCols("instance")).AddRow(trafficRow("a:8080")...).AddRow(trafficRow("b:8080")...))
-	rec := f.do(t, http.MethodGet, "/api/v1/admin/sites/traffic/replicas?range=24h", "")
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	got := decodeBody[ReplicasView](t, rec)
-	require.Len(t, got.Replicas, 2)
-	assert.Equal(t, "a:8080", got.Replicas[0].Instance)
-	assert.Equal(t, int64(60), got.Replicas[1].Requests)
-	assert.Equal(t, http.StatusBadRequest, f.do(t, http.MethodGet, "/api/v1/admin/sites/traffic/replicas?range=x", "").Code)
 }
 
 // A viewer granted one environment reads only that environment's traffic

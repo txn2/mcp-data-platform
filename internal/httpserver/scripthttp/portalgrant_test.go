@@ -51,11 +51,11 @@ func (m *memGrants) List(_ context.Context, scriptID string) ([]scriptgrant.Gran
 	return out, m.err
 }
 
-func (m *memGrants) Add(_ context.Context, g scriptgrant.Grant) error {
+func (m *memGrants) Add(_ context.Context, g ...scriptgrant.Grant) error {
 	if m.err != nil {
 		return m.err
 	}
-	m.grants = append(m.grants, g)
+	m.grants = append(m.grants, g...)
 	return nil
 }
 
@@ -186,7 +186,7 @@ func TestPortalGrants_OwnerGrantsAndWithdrawsAudited(t *testing.T) {
 		`{"principal_kind":"api_key","principal":"reporting-app"}`)
 	require.Equal(t, http.StatusCreated, resp.Code, resp.Body.String())
 	require.Len(t, grants.grants, 1)
-	assert.Equal(t, carol.owner(), grants.grants[0].GrantedBy)
+	assert.Equal(t, carol.Owner(), grants.grants[0].GrantedBy)
 
 	resp = servePortalRequest(t, deps, http.MethodDelete, "/api/v1/portal/scripts/script_2/grants/api_key/reporting-app", "")
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())

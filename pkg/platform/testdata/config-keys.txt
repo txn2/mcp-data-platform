@@ -80,6 +80,7 @@ auth.oidc.issuer
 auth.oidc.role_claim_path
 auth.oidc.role_prefix
 auth.oidc.scopes
+auth.oidc.trust_email
 calls
 calls.exclude_personas
 calls.retention_days
@@ -197,6 +198,7 @@ memory.staleness.batch_size
 memory.staleness.enabled
 memory.staleness.interval
 notifications
+notifications.digest_hour
 notifications.digest_hour_utc
 notifications.enabled
 notifications.inbox_retention_days
@@ -332,6 +334,7 @@ portal.s3_prefix
 portal.support_contact
 portal.tagline
 portal.terms_url
+portal.timezone
 portal.title
 portal.version_url
 progress
@@ -472,6 +475,7 @@ sites.crawl.max_bytes
 sites.crawl.max_pages
 sites.dns_instructions
 sites.domain_addresses
+sites.domain_target
 sites.enabled
 sites.identity
 sites.identity.allow_private_cidrs

@@ -1,58 +1,11 @@
-// Package publicviewer holds the embedded assets of the portal's public share
-// pages: the two HTML templates, their Content-Security-Policy, and the default
-// brand mark.
-//
-// These are the parts of the public viewer that are pure content — no request
-// handling, no storage access, no share gating. Keeping them here means a
-// change to the viewer's markup or its CSP is reviewed on its own, separate
-// from the access-control code in pkg/portal that decides who may reach it.
+// Package publicviewer holds the Content-Security-Policy of the pages a
+// shared link opens (internal/portal/shareview). A change to it is reviewed
+// here on its own, apart from the code that decides who reaches the pages.
 package publicviewer
 
-import (
-	"embed"
-	"html/template"
+import "github.com/txn2/mcp-data-platform/internal/portal/embedhosts"
 
-	"github.com/txn2/mcp-data-platform/internal/pageframe"
-	"github.com/txn2/mcp-data-platform/internal/portal/embedhosts"
-)
-
-//go:embed templates/public_viewer.html templates/public_collection_viewer.html templates/viewer_header.html
-var templateFS embed.FS
-
-// AssetTemplate renders the single-asset public viewer page. It is also used
-// for a collection item opened in the collection viewer's iframe.
-var AssetTemplate = parse("public_viewer.html")
-
-// CollectionTemplate renders the public collection viewer page.
-var CollectionTemplate = parse("public_collection_viewer.html")
-
-// parse reads one viewer's page, with the portal's colors and the header both
-// viewers share.
-func parse(page string) *template.Template {
-	return template.Must(pageframe.WithTheme(template.New(page)).ParseFS(templateFS, "templates/"+page, "templates/viewer_header.html"))
-}
-
-// DefaultLogoSVG is the platform logo used in the public viewer header when no
-// brand logo is configured. It matches the platform-info app's default icon.
-//
-// SVG markup.
-const DefaultLogoSVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">` +
-	`<circle cx="20" cy="20" r="4.5" fill="currentColor" opacity=".95"/>` +
-	`<circle cx="6"  cy="11" r="3"   fill="currentColor" opacity=".65"/>` +
-	`<circle cx="34" cy="11" r="3"   fill="currentColor" opacity=".65"/>` +
-	`<circle cx="6"  cy="29" r="3"   fill="currentColor" opacity=".45"/>` +
-	`<circle cx="34" cy="29" r="3"   fill="currentColor" opacity=".45"/>` +
-	`<circle cx="20" cy="4"  r="2.2" fill="currentColor" opacity=".55"/>` +
-	`<circle cx="20" cy="36" r="2.2" fill="currentColor" opacity=".35"/>` +
-	`<line x1="20" y1="20" x2="6"  y2="11" stroke="currentColor" stroke-width="1.4" opacity=".3"/>` +
-	`<line x1="20" y1="20" x2="34" y2="11" stroke="currentColor" stroke-width="1.4" opacity=".3"/>` +
-	`<line x1="20" y1="20" x2="6"  y2="29" stroke="currentColor" stroke-width="1.4" opacity=".22"/>` +
-	`<line x1="20" y1="20" x2="34" y2="29" stroke="currentColor" stroke-width="1.4" opacity=".22"/>` +
-	`<line x1="20" y1="20" x2="20" y2="4"  stroke="currentColor" stroke-width="1.4" opacity=".28"/>` +
-	`<line x1="20" y1="20" x2="20" y2="36" stroke="currentColor" stroke-width="1.4" opacity=".18"/>` +
-	`</svg>`
-
-// baseCSP is the policy both viewers share.
+// CSP is the policy of every shared page, with the deployment's embed hosts.
 //
 // It governs two documents at once, which is what bounds how far it narrows:
 // the viewer page, and the untrusted HTML and JSX assets it renders in blob:
@@ -60,8 +13,8 @@ const DefaultLogoSVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w
 // permissive source is required by one of them:
 //
 //   - script-src 'unsafe-inline' — both documents carry inline script. The
-//     page's theme, expiry and modal handlers are inline
-//     (templates/public_viewer.html), and a stored HTML asset's own <script>
+//     page chooses its theme before it is painted
+//     (internal/portal/shareview/page.html), and a stored HTML asset's own <script>
 //     blocks are the artifact itself. A per-response nonce would cover the
 //     page and blank every HTML asset, because the inherited policy would
 //     then reject script the server never saw. What isolates an artifact is
@@ -118,8 +71,10 @@ const DefaultLogoSVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w
 // evaluates source at runtime.
 //
 // CSP directives are necessarily long.
-func baseCSP(embeds string) string {
-	return "default-src 'none'; " +
+func CSP(hosts []string) string {
+	embeds := embedSources(hosts)
+	return "frame-src blob: data: 'self'" + embeds + "; " +
+		"default-src 'none'; " +
 		"script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https:; " +
 		"style-src 'self' 'unsafe-inline' https:; " +
 		"img-src * data: blob:; " +
@@ -136,19 +91,4 @@ func embedSources(hosts []string) string {
 		return " " + s
 	}
 	return ""
-}
-
-// AssetCSP returns the Content-Security-Policy for the single-asset viewer,
-// with the deployment's embed hosts.
-func AssetCSP(hosts []string) string {
-	embeds := embedSources(hosts)
-	return "frame-src blob: data: 'self'" + embeds + "; " + baseCSP(embeds)
-}
-
-// CollectionCSP returns the Content-Security-Policy for the collection viewer.
-// It adds 'self' to frame-src so the per-item asset viewer iframe, served from
-// the same origin, can load.
-func CollectionCSP(hosts []string) string {
-	embeds := embedSources(hosts)
-	return "frame-src 'self' blob: data:" + embeds + "; " + baseCSP(embeds)
 }

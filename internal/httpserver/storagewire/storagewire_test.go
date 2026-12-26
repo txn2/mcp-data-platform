@@ -24,10 +24,10 @@ func TestAssemble(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 	t.Setenv("MCP_PLATFORM_STORAGE_BUDGETS", "portal=1GiB")
-	assert.NotNil(t, assemble(db, nil, "https://platform.example.com/", nil))
-	assert.NotNil(t, assemble(db, nil, "", nil))
+	assert.NotNil(t, assemble(db, nil, "https://platform.example.com/", nil, nil))
+	assert.NotNil(t, assemble(db, nil, "", nil, nil))
 	t.Setenv("MCP_PLATFORM_STORAGE_BUDGETS", "portal=lots")
-	assert.NotNil(t, assemble(db, nil, "", nil), "a malformed budget is logged and ignored")
+	assert.NotNil(t, assemble(db, nil, "", nil, nil), "a malformed budget is logged and ignored")
 }
 
 func TestInterval(t *testing.T) {

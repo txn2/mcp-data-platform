@@ -28,6 +28,9 @@ type Decision struct {
 	UserID        string
 	Email         string
 	Persona       string
+	// Unavailable is a token that could not be checked, because the database
+	// or the identity provider did not answer: neither valid nor refused.
+	Unavailable bool
 }
 
 // Authorizer authorizes a proxy request from its context (the request
@@ -87,6 +90,10 @@ func (h *Handler) serveQueryRange(w http.ResponseWriter, r *http.Request) {
 // from the inbound request reaches the upstream.
 func (h *Handler) serve(w http.ResponseWriter, r *http.Request, upstreamPath string, passParams []string) {
 	dec := h.authz.Authorize(r.Context())
+	if dec.Unavailable {
+		writeError(w, http.StatusServiceUnavailable, "your sign-in could not be checked just now; try again in a moment")
+		return
+	}
 	if !dec.Authenticated {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return

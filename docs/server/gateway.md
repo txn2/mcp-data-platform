@@ -89,9 +89,9 @@ Two grants are supported:
 
 **`client_credentials`** — set `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, and `oauth_scope`. The platform fetches a token on first use and refreshes automatically as it expires. No human interaction required.
 
-**`authorization_code`** — adds `oauth_authorization_url` and uses PKCE (RFC 7636), or takes every address and the client from the server with [automatic registration](#automatic-registration). After saving the connection, click **Connect** in the admin portal. The browser is redirected to the upstream, you sign in, and the upstream redirects back to `/api/v1/admin/oauth/callback` with an authorization code. The platform exchanges the code for an access token + refresh token, encrypts both at rest, and persists them.
+**`authorization_code`** — adds `oauth_authorization_url` and uses PKCE (RFC 7636), or takes every address and the client from the server with [automatic registration](#automatic-registration). After saving the connection, choose **Sign in** on its page in the admin portal. The browser is redirected to the upstream, you sign in, and the upstream redirects back to `/api/v1/admin/oauth/callback` with an authorization code. The platform exchanges the code for an access token + refresh token, encrypts both at rest, and persists them.
 
-Once connected, the refresh token keeps the access token alive without further interaction — including for cron jobs and scheduled prompts running at 3 a.m. The platform reauthorizes silently every time the access token expires. Operators only need to click Connect again if the upstream invalidates the refresh token.
+Once connected, the refresh token keeps the access token alive without further interaction — including for cron jobs and scheduled prompts running at 3 a.m. The platform reauthorizes silently every time the access token expires. Operators only need to sign in again if the upstream invalidates the refresh token.
 
 The OAuth token row lives in `gateway_oauth_tokens` (migration `000035`). When `ENCRYPTION_KEY` is set, both `access_token` and `refresh_token` are encrypted with AES-256-GCM. Without an encryption key, tokens are stored in plaintext and the admin UI surfaces a warning.
 
@@ -116,7 +116,7 @@ On save the platform:
 2. uses its own client metadata document where that server accepts one, and registers a client (RFC 7591) otherwise;
 3. stores the sign-in addresses, the client and who registered it when.
 
-An administrator then clicks **Connect** and signs in. PKCE is always used.
+An administrator then chooses **Sign in** on its page and signs in. PKCE is always used.
 
 | Key | Written by | Meaning |
 |-----|------------|---------|
@@ -156,7 +156,7 @@ Salesforce's Hosted MCP Server (Beta as of Dreamforce 2025) requires `authorizat
     - `oauth_token_url`: `https://login.salesforce.com/services/oauth2/token`
     - `oauth_client_id` / `oauth_client_secret`: ECA consumer key/secret
     - `oauth_scope`: `api refresh_token <mcp scope>`
-4. Save the connection, then click **Connect**. Sign in to Salesforce, approve the scopes, and the platform persists the tokens.
+4. Save the connection, then choose **Sign in** on its page. Sign in to Salesforce, approve the scopes, and the platform persists the tokens.
 5. The connection's tools are now usable by any persona that allows them, including from scheduled cron prompts that run while no one is watching.
 
 ### Test and refresh endpoints
@@ -195,6 +195,8 @@ See [Tool Filtering](../personas/tool-filtering.md) for the full pattern grammar
 ## Cross-enrichment rules
 
 The gateway can run declarative enrichment rules that augment a proxied tool's response with context fetched from another platform source (Trino query, catalog lookup). Rules let operators turn a vendor MCP from "tool that returns vendor data" into "tool that returns vendor data joined with the customer's warehouse context" — without writing Go code.
+
+A rule only reads: a query that does more is refused when the rule is saved and when it runs. A stored rule that does more is turned off when the platform starts, and `off_reason` says why. Rules run in the order they were made. A rule has a `name`, can be tried before it is saved, and gets the email address of the person who calls.
 
 A rule has three structured fields stored as JSONB:
 

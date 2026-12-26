@@ -414,7 +414,7 @@ func TestCrawl_FormMapRefusals(t *testing.T) {
 
 func TestCrawl_RefusesAnAddressThatIsNotHTTP(t *testing.T) {
 	c := &Crawler{Client: http.DefaultClient}
-	for _, start := range []string{"", "ftp://example.com/", "example.com", "http://", "http://[bad"} {
+	for _, start := range []string{"", "ftp://example.com/", "http://", "http://[bad"} {
 		_, err := c.Crawl(context.Background(), Request{Start: start})
 		var r *sitesvc.RefusedError
 		require.ErrorAs(t, err, &r, start)

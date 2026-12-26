@@ -20,6 +20,12 @@ export interface ListViews {
   ready: ListView[];
   /** The reader's own. Left out where they cannot be kept. */
   own?: ListView[];
+  /** The ones other people share with the reader, under who shares them. */
+  shared?: { label: string; views: ListView[] }[];
+  /** Asks for what a new view needs with a form of the page's own, in place of a name alone. */
+  onAsk?: () => void;
+  /** After saving one: where all of them are. */
+  more?: Action[];
   onSave?: (name: string, look: ListLook) => void | Promise<void>;
   onRename?: (id: string, name: string) => void | Promise<void>;
   onUpdate?: (id: string, look: ListLook) => void | Promise<void>;
@@ -36,8 +42,10 @@ export const openView = (state: ListState, view: ListView | null): ListState => 
   page: 1,
 });
 
+const everyView = (views?: ListViews) => [...(views?.ready ?? []), ...(views?.own ?? []), ...(views?.shared ?? []).flatMap((s) => s.views)];
+
 export function findView(views: ListViews | undefined, state: ListState): { view: ListView | null; changed: boolean } {
-  const view = [...(views?.ready ?? []), ...(views?.own ?? [])].find((v) => v.id === state.view) ?? null;
+  const view = everyView(views).find((v) => v.id === state.view) ?? null;
   return { view, changed: view !== null && !sameLook(view.look, state) };
 }
 
@@ -60,9 +68,9 @@ function viewActions({ views, state, onState }: MenuProps, name: (naming: Naming
     toast({ text: `View “${view.name}” deleted. The list stays as it is.`, undo: views.onRestore && (() => void views.onRestore?.(view)) });
   };
   const change: Action[] = mine && views.onRename ? [{ id: "rename", label: "Rename this view…", icon: Pencil, onSelect: () => name({ kind: "rename", view: mine }) }] : [];
-  const save: Action[] = views.onSave ? [{ id: "save", label: "Save this list as a view…", icon: Plus, reason: nothingChosen(state) ? "Search, filter or sort first" : undefined, onSelect: () => name({ kind: "new" }) }] : [];
+  const save: Action[] = views.onSave || views.onAsk ? [{ id: "save", label: "Save this list as a view…", icon: Plus, reason: nothingChosen(state) ? "Search, filter or sort first" : undefined, onSelect: () => (views.onAsk ? views.onAsk() : name({ kind: "new" })) }] : [];
   const drop: Action[] = mine && views.onDelete ? [{ id: "delete", label: "Delete this view", icon: Trash2, onSelect: () => remove(mine) }] : [];
-  return { groups: [[...change, ...save]], destructive: drop };
+  return { groups: [[...change, ...save], views.more ?? []], destructive: drop };
 }
 
 const options = (list: ListView[]) => list.map((v) => ({ value: v.id, label: v.name }));
@@ -76,7 +84,7 @@ export function ViewsMenu({ nouns, says, ...menu }: MenuProps & {
   const [naming, setNaming] = React.useState<Naming>(null);
   const { views, state, onState } = menu;
   const own = views.own ?? [];
-  const every = [...views.ready, ...own];
+  const every = everyView(views);
   return (
     <>
       <ListMenu
@@ -84,7 +92,7 @@ export function ViewsMenu({ nouns, says, ...menu }: MenuProps & {
         choices={{
           value: state.view ?? "",
           onChange: (id) => onState(openView(state, every.find((v) => v.id === id) ?? null)),
-          sections: [{ options: [{ value: "", label: `All ${nouns[1]}` }, ...options(views.ready)] }, { label: "Saved by you", options: options(own) }],
+          sections: [{ options: [{ value: "", label: `All ${nouns[1]}` }, ...options(views.ready)] }, { label: "Saved by you", options: options(own) }, ...(views.shared ?? []).map((s) => ({ label: s.label, options: options(s.views) }))],
         }}
         {...viewActions(menu, setNaming)}
       />

@@ -102,14 +102,14 @@ func newRecorder() *fakeRecorder {
 	return &fakeRecorder{marks: map[string]int{}, counts: map[string]int64{}, statuses: map[string]int64{}}
 }
 
-func (f *fakeRecorder) MarkSegment(_ context.Context, source string, start time.Time, length time.Duration, bytes int64) error {
+func (f *fakeRecorder) MarkSegment(_ context.Context, m whstore.SegmentMark) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.markErr != nil {
 		return f.markErr
 	}
-	f.bytes += bytes
-	f.marks[source+"@"+start.Format(time.RFC3339)+"/"+length.String()]++
+	f.bytes += m.Bytes
+	f.marks[m.Source+"@"+m.Start.Format(time.RFC3339)+"/"+m.Length.String()]++
 	return nil
 }
 

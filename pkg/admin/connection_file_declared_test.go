@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -208,9 +209,9 @@ func TestEffectiveConnectionsReportFileDeclared(t *testing.T) {
 	h.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
 
-	var got []effectiveConnection
+	var got []connserved.Connection
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
-	byName := map[string]effectiveConnection{}
+	byName := map[string]connserved.Connection{}
 	for _, c := range got {
 		byName[c.Name] = c
 	}

@@ -16,13 +16,17 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/imapmail"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/secretset"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
 )
 
 // Prefix is where the cards are served.
@@ -34,7 +38,8 @@ const maxBody = secretset.MaxValueBytes + 1024
 // Service is what the routes read and write. *whadmin.Service satisfies it.
 type Service interface {
 	PasswordsFor(ctx context.Context, email string) ([]whsource.Source, error)
-	SetPassword(ctx context.Context, name, value, actor string, at time.Time) (whsource.Source, error)
+	SetPassword(ctx context.Context, name string, in whadmin.Entered) (whsource.Source, error)
+	TryPassword(ctx context.Context, name, actor string) error
 }
 
 // Config wires the routes.
@@ -66,7 +71,11 @@ type cardsResponse struct {
 
 // passwordRequest is a password to set.
 type passwordRequest struct {
-	Password string `json:"password" example:"app-password"`
+	Password string `json:"password" example:"app-password" validate:"required"`
+	// Host and Username are the server and the account the person was shown.
+	// When the source reads another mailbox by now, nothing is saved.
+	Host     string `json:"host,omitempty" example:"imap.example.com"`
+	Username string `json:"username,omitempty" example:"lee@example.com"`
 }
 
 // Register mounts the routes behind wrap, the portal's sign-in.
@@ -74,14 +83,74 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	if cfg.Service == nil || cfg.Email == nil {
 		return
 	}
-	h := &handler{cfg: cfg}
+	h := &handler{cfg: cfg, tries: ratelimit.New(ratelimit.Config{RequestsPerMinute: triesPerMinute, BurstSize: triesPerMinute})}
 	mux.Handle("GET "+Prefix, wrap(http.HandlerFunc(h.list)))
 	mux.Handle("PUT "+Prefix+"/{name}", wrap(http.HandlerFunc(h.set)))
+	mux.Handle("POST "+Prefix+"/{name}/try", wrap(http.HandlerFunc(h.try)))
 }
 
 type handler struct {
-	cfg Config
+	cfg   Config
+	tries *ratelimit.Limiter
 }
+
+// triesPerMinute is how often one person tries a mailbox, so that nobody
+// guesses a password through it.
+const triesPerMinute = 5
+
+// Tried is what the mailbox said of the stored password.
+type Tried struct {
+	Works bool `json:"works"`
+	// Outcome is works, refused (the mailbox did not accept the password) or
+	// unreachable (it did not answer, or its folders could not be read, which
+	// an administrator looks into).
+	Outcome string `json:"outcome" enums:"works,refused,unreachable"`
+	Message string `json:"message" example:"The password works."`
+}
+
+// try signs in to the mailbox with the password that is stored.
+//
+// @Summary      Try a mailbox password
+// @Description  Signs in to the mailbox of source NAME with the stored password, for the one person its administrator named (#3434), and says if it works. The server of the mailbox is the one an administrator set. At most five tries a minute.
+// @Param        name  path  string  true  "Source name"
+// @Success      200  {object}  Tried
+// @Tags         Webhooks
+// @Produce      json
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      429  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/mailbox-passwords/{name}/try [post]
+func (h *handler) try(w http.ResponseWriter, r *http.Request) {
+	email := h.cfg.Email(r)
+	if email == "" {
+		httpjson.WriteError(w, http.StatusUnauthorized, "sign in to try a mailbox password")
+		return
+	}
+	if !h.tries.Allow(strings.ToLower(email)) {
+		httpjson.WriteError(w, http.StatusTooManyRequests, "You tried this several times. Wait a minute and try again.")
+		return
+	}
+	err := h.cfg.Service.TryPassword(r.Context(), r.PathValue("name"), email)
+	switch {
+	case err == nil:
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Works: true, Outcome: "works", Message: "The password works."})
+	case errors.Is(err, whadmin.ErrNotSetter), errors.Is(err, whadmin.ErrNotFound):
+		httpjson.WriteError(w, http.StatusForbidden, notYours)
+	case errors.Is(err, whadmin.ErrNoPassword):
+		httpjson.WriteError(w, http.StatusConflict, "Enter the password first.")
+	case errors.Is(err, imapmail.ErrLogin):
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "refused", Message: "The mailbox did not accept the password. Check it and enter it again."})
+	default:
+		slog.Warn("webhooks: trying a mailbox password failed", "error", logsan.SanitizeForLog(err.Error()))
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "unreachable", Message: "The mailbox could not be read. An administrator has to look at its settings."})
+	}
+}
+
+// notYours answers a source that names someone else, or none, alike.
+const notYours = "An administrator has asked someone else for this password. Yours was not saved, and you have nothing more to do here."
 
 // cardOf is a source as its person's card.
 func cardOf(src whsource.Source) Card {
@@ -128,7 +197,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // set stores the password of a mailbox source naming the signed-in person.
 //
 // @Summary      Set a mailbox password
-// @Description  Sets or replaces the password of mailbox source NAME, for the one person its administrator named to set it (#3129). The password is encrypted and never shown again, to them or to an administrator; the answer says only that it is set, by whom and when. Nothing else on the source changes: an enabled source reads with it at its next check, and one waiting for it stays off until an administrator enables it.
+// @Description  Sets or replaces the password of mailbox source NAME, for the one person its administrator named to set it (#3129). The password is encrypted and never shown again, to them or to an administrator; the answer says only that it is set, by whom and when. Nothing else on the source changes: an enabled source reads with it at its next check, and one waiting for it stays off until an administrator enables it. Send the host and the username the person was shown: when the source reads another mailbox by now, the answer is 409 and nothing is saved.
 // @Param        name  path  string           true  "Source name"
 // @Param        body  body  passwordRequest  true  "The password"
 // @Success      200  {object}  Card
@@ -138,6 +207,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/mailbox-passwords/{name} [put]
@@ -152,15 +222,16 @@ func (h *handler) set(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	t := &target{svc: h.cfg.Service, name: r.PathValue("name")}
+	t := &target{svc: h.cfg.Service, name: r.PathValue("name"), host: req.Host, username: req.Username}
 	_, err := h.cfg.Setter.Set(r.Context(), t, req.Password, email)
 	req.Password = ""
 	switch {
 	case errors.Is(err, secretset.ErrInvalid), errors.Is(err, whsource.ErrInvalid):
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, whadmin.ErrNotSetter), errors.Is(err, whadmin.ErrNotFound):
-		// A source that names someone else, or none, is refused alike.
-		httpjson.WriteError(w, http.StatusForbidden, "You are no longer the person who sets the password for "+t.name+". Ask an administrator.")
+		httpjson.WriteError(w, http.StatusForbidden, notYours)
+	case errors.Is(err, whadmin.ErrMovedMailbox), errors.As(err, new(*basedon.StaleError)):
+		httpjson.WriteError(w, http.StatusConflict, "An administrator has just changed this mailbox, so the password was not saved. Look at the server and the account, then enter it again.")
 	case err != nil:
 		failed(w, err)
 	default:
@@ -176,14 +247,15 @@ func failed(w http.ResponseWriter, err error) {
 
 // target is one source's password as the setter stores it.
 type target struct {
-	svc   Service
-	name  string
-	saved whsource.Source
+	svc            Service
+	name           string
+	host, username string
+	saved          whsource.Source
 }
 
 // Store saves value as the source's password through the service.
 func (t *target) Store(ctx context.Context, value, actor string, at time.Time) error {
-	saved, err := t.svc.SetPassword(ctx, t.name, value, actor, at)
+	saved, err := t.svc.SetPassword(ctx, t.name, whadmin.Entered{Value: value, By: actor, At: at, Host: t.host, Username: t.username})
 	if err != nil {
 		return err
 	}

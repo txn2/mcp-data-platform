@@ -32,12 +32,13 @@ them, and their Notifications tab and unread count leave out any written before
 their persona changed.
 
 Every email says what happened in a sentence of its own kind (#2876): a site
-share reads "alice@example.com shared the site "marketing" with you", an
-approval request names its purpose ("release 55 of site marketing to be
-served in prod", "the address www.example.com of site marketing to be opened
-to anyone, without signing in", "version 3 of the form intake for use without
-signing in"), and a notification of a kind this build has no sentence for
-reads "A notification about "<item>" (<kind>)", never another kind's words.
+share reads "Alice shared the site “marketing” with you", an
+approval request names what it is for ("Alice needs your approval: ..."), its
+answer "Approved: ..." or "Not approved: ...", and a notification of a kind this
+build has no sentence for reads "News about “<item>”", never another kind's
+words. An email has one button, loads no picture, and says the same in its plain
+text. A mail rule that looks for the words of an earlier release has to be
+changed.
 
 Email is one of three ways the platform tells someone that something needs
 them. The [portal activity feed](../portal/activity.md) shows it to anyone who
@@ -104,14 +105,15 @@ graph LR
    whose author cannot be resolved queues no general fan-out at all -- it
    cannot be shown not to be a self-notification -- though addresses the body
    named explicitly still get their mention.
-   One recipient is dropped for a reason that is not a preference: an API key
-   that configured no `email` authenticates as a synthetic `name@apikey.local`
-   address. That is an identity, not a mailbox, and it becomes the owner of
-   every asset an agent saves under that key, so without the check each comment
-   on an agent-produced asset would queue a message no mail server can accept.
-   The drop happens at the same enqueue seam as the others, so it holds for
-   every category. An API key configured with a real address is a real mailbox
-   and receives mail normally.
+   Two kinds of recipient are dropped for a reason that is not a preference,
+   because their address is an identity and not a mailbox. A service API key
+   acts as `name@apikey.local`, which becomes the owner of every asset an agent
+   saves under that key; its contact is whom to ask about the key and is sent
+   nothing either. A person whose identity provider says that their address is
+   not verified has an address at `unverified.local`
+   ([People](../personas/people.md#an-address-that-is-not-verified)), so no mail
+   goes to one that may be somebody else's. The drop happens at the same enqueue
+   seam as the others, so it holds for every category.
 2. A background send worker claims due rows (immediately via Postgres
    LISTEN/NOTIFY, or on a poll interval), renders a branded HTML email with
    a plaintext alternative, and delivers it over SMTP. Failed sends retry
@@ -141,7 +143,7 @@ write-only: no API response ever includes it.
 | `username`, `password` | SMTP AUTH credentials. The auth mechanism is negotiated automatically from what the server advertises (SCRAM-SHA-1/256, LOGIN, PLAIN, CRAM-MD5, and others). Leave username empty for unauthenticated relays. An empty password on update keeps the stored one. |
 | `from`, `from_name` | Sender address and optional display name. |
 
-![Admin Settings: the SMTP card and the review-queue alert card](../images/screenshots/light/admin-admin-settings-light.webp#only-light)![Admin Settings: the SMTP card and the review-queue alert card](../images/screenshots/dark/admin-admin-settings-dark.webp#only-dark)
+![Admin Settings: the Email section](../images/screenshots/light/admin-admin-settings-light.webp#only-light)![Admin Settings: the Email section](../images/screenshots/dark/admin-admin-settings-dark.webp#only-dark)
 
 The Settings page carries both cards: the mail server above, and the review
 queue alert below it.
@@ -157,7 +159,7 @@ stored settings rather than the request body, so it still fires when the
 write-only password field was left empty and the previously stored
 credential was kept.
 
-The **Send test** action delivers a test email through the stored settings
+The **Send a test** action delivers a test email through the stored settings
 so the configuration can be verified end to end before users depend on it.
 It requires an enabled, saved configuration; a disabled or unconfigured
 setup gets a 409 rather than sending around the master switch. A test send
@@ -215,11 +217,11 @@ so turning it on later does not mean naming it again. Every list reads back as
 address list, its `channels`, and General feedback's `personas`) was carried
 into this object when the platform upgraded.
 
-In the portal every alert's settings show the same **Who is told** control:
-personas with how many people each reaches, people, channels, and how many
-people and channels the alert tells today, with **Show who** naming them. A
-persona that was deleted, a persona nobody holds yet, a channel that was
-deleted and an address with no account each say so beside it. The count comes
+In the portal every alert's settings have the same field, **People, personas and
+channels**, and **Told now** beside it names the people and the channels the
+alert tells today. A persona or a channel that was deleted, a persona nobody
+holds yet, a channel that is turned off and an address with no account each say
+so. **Send a test** sends the alert to them. The list comes
 from the server, which resolves a routing without storing or sending anything:
 
 ```
@@ -241,8 +243,8 @@ An `apply_knowledge` review queue that nobody works erodes the knowledge
 flywheel silently: captures stop becoming shared knowledge and agents keep
 re-deriving facts nobody promoted. The pending count and its age are already
 visible to anyone who looks (`bulk_review`, `platform_info`, and the portal's
-Insights tab all report them). This is the push signal for everyone who does
-not look.
+**Knowledge > Insights** list all report them). This is the push signal for
+everyone who does not look.
 
 A scheduled check reads the pending queue once an hour through the same
 lightweight rollup `platform_info` uses -- one aggregate query, never on a
@@ -289,17 +291,17 @@ replica's check wins a given window.
 
 **What the email says.** The pending count, the age of the oldest pending
 insight, how many are past the staleness threshold, and a deep link to the
-review queue itself (`<portal>/knowledge#review`) -- the queue, not the tab it
-lives behind. The figures are the queue as the check saw it, so a digest
+review queue itself (`<portal>/knowledge#review`, which opens **Knowledge >
+Insights > To review**). The figures are the queue as the check saw it, so a digest
 delivered hours later still reports what actually tripped the threshold. The
 link opens the review queue for anyone holding `apply_knowledge`; a recipient
-without that capability lands on the Insights tab's own-captures view, since
+without that capability lands on their own insights in the same place, since
 the review queue is not a surface they can act on.
 
 **Preferences.** A recipient chooses how the Knowledge review kind is emailed
 in their own Settings, or turns it off through the unsubscribe link the email
 carries like any other; the alert still reaches their Inbox. Removing a person
-or persona from **Who is told** is how an operator stops telling them.
+or persona from the alert's settings is how an operator stops telling them.
 
 ## Connection revocation alerts
 
@@ -316,6 +318,10 @@ deliberately not the person using the connection day to day, which is exactly
 why that person is not watching the status card. On a scheduled script there
 is no person at all: the run comes back with an empty or partial answer that
 reads like data rather than like an outage.
+
+**Before a sign-in ends.** When it is known until when a sign-in holds, the person
+who signed in and the people of this alert are told before: 7 days before the end,
+or in the last quarter of a shorter sign-in. Nobody is told twice of the same end.
 
 **Who is told, and when.** The moment the credential is discarded, the
 platform emails the identity that authorized the connection. The email names
@@ -338,7 +344,7 @@ Open revocations are checked for escalation every minute;
 `MCP_PLATFORM_CONNECTION_ALERT_INTERVAL` (a duration such as `2s`) overrides
 that, for a local stack proved against in seconds.
 
-![Admin Settings: the connection revocation alert card](../images/screenshots/light/admin-admin-settings-connection-alert-light.webp#only-light)![Admin Settings: the connection revocation alert card](../images/screenshots/dark/admin-admin-settings-connection-alert-dark.webp#only-dark)
+![Admin Settings: the Connection revocations section](../images/screenshots/light/admin-admin-settings-connection-alert-light.webp#only-light)![Admin Settings: the Connection revocations section](../images/screenshots/dark/admin-admin-settings-connection-alert-dark.webp#only-dark)
 
 Admins configure it in the portal under **Admin > Settings > Connection
 revocations** (`/portal/admin/settings/connection-revocations`), or via the REST
@@ -346,7 +352,7 @@ API:
 
 | Field | Description |
 |-------|-------------|
-| `enabled` | Master switch for both emails. Off, the revocation is still recorded in the auth-event history and shown on the status card, and nobody is told. |
+| `enabled` | Master switch for these emails. Off, the revocation is still recorded in the history of the sign-in and shown on the connection's page, and nobody is told. |
 | `escalate_after_hours` | How long a connection stays revoked before the escalation is raised (1-720, default 24). |
 | `recipients` | [Who the alert tells](#who-an-alert-tells). The people and personas are told when it escalates; the channels are posted to at once, when the credential is discarded or an assertion is refused, and again when it escalates. The connection is a channel post's [key](#repeating-alerts-key). Naming nobody is the default and means no escalation: the person who authorized the connection is still told, and nobody else is. |
 
@@ -396,8 +402,7 @@ link the email carries, and the alert still reaches their Inbox.
 A managed script's run that nobody was present for, a scheduled one or one an
 incoming webhook event started (#2332), that fails emails the script's owner:
 they are accountable for the automation and can fix it. The email names the
-script and what started the run ("The scheduled automation ... failed", "The
-event automation ... failed"), why the run failed, the head of its error and
+script and what started the run (subject "Failed: ..."), why the run failed, the head of its error and
 the tail of its log, and links to the run's page. A run the platform refused
 because the script was disabled, deprecated, superseded or made a library
 after the run was queued has cause `refused` and says nothing in the script
@@ -409,7 +414,7 @@ scheduled run that starts it is the one emailed; the scheduled runs that fail
 while it continues are counted and send nothing, so a script that fails every
 five minutes overnight sends one email, not dozens. The next run of the script
 that succeeds, scheduled or started by hand, ends the incident and sends one
-**recovered** email: the run that succeeded, when the failing began and how long
+**recovered** email (subject "Works again: ..."): the run that succeeded, when the failing began and how long
 it lasted, how many runs failed, and the cause, the error line naming the failure and the link of
 the run that began it. A single failed run followed by a success therefore
 sends exactly two emails. The failure says further failed runs are not
@@ -417,7 +422,7 @@ announced only where the incident was recorded; with none recorded every
 failure is told, and the alert says nothing about holding the next ones. A canceled run neither starts nor ends an incident;
 a run failed because its worker was lost counts as a failure.
 
-"Recovered" says the latest run succeeded. It does not say that what the
+It says that the latest run succeeded. It does not say that what the
 failed runs left undone was redone: that happens only if the script redoes it,
 and the email says so. The incident is kept in the database
 (`script_failure_incidents`), so it survives a restart and a failure on one
@@ -495,7 +500,7 @@ form submission.
 
 ## Notification channels
 
-![Admin Settings: the notification channels section](../images/screenshots/light/admin-admin-settings-channels-light.webp#only-light)![Admin Settings: the notification channels section](../images/screenshots/dark/admin-admin-settings-channels-dark.webp#only-dark)
+![Admin Settings: the Channels section](../images/screenshots/light/admin-admin-settings-channels-light.webp#only-light)![Admin Settings: the Channels section](../images/screenshots/dark/admin-admin-settings-channels-dark.webp#only-dark)
 
 A **channel** is an operator-configured destination that is not one person: a
 Slack channel, a Mattermost channel, an incoming webhook, or a named list of email addresses. A managed script posts what it found to one, a person in a
@@ -609,7 +614,8 @@ not count.
 #### Daily channels
 
 A channel with `mode: daily` delivers once a day, at the deployment's
-`notifications.digest_hour_utc`. A chat or text webhook channel posts the
+digest hour (`notifications.digest_hour`, or `digest_hour_utc` where that is
+not set). A chat or text webhook channel posts the
 day's documents as **one bulletin**: each document's title, its first
 paragraph and its link, titled `<channel>: daily bulletin, <n> updates`. It goes
 out at the digest hour with what arrived since the last one, so it claims no
@@ -728,7 +734,7 @@ for a system that routes on fields rather than a person reading a chat client:
   recovered automation, a revoked connection, a queue past its threshold),
   `api.change` and `api.warning` (an API catalog spec's change report and an
   upstream's warning), `feedback.posted` (a General feedback post),
-  `bulletin` (a daily bulletin of mixed types), or `test` (**Send test**). A
+  `bulletin` (a daily bulletin of mixed types), or `test` (**Send a test**). A
   document with no type is `document`; before #2876 the platform's alerts
   arrived as `notify.sent`, a person's send. A receiver routes on it.
 - `source` is a script's reference and run, or `{"kind": "user"}`.
@@ -740,7 +746,7 @@ for a system that routes on fields rather than a person reading a chat client:
 **Signing comes from the connection.** The channel holds no secret: with
 [`auth_mode: hmac`](api-gateway.md#hmac-signing) on its connection, every
 delivery is signed, and with `hmac_id_header` set the envelope's `id` is sent
-in that header too, covered by the signature. **Send test** delivers a `test`
+in that header too, covered by the signature. **Send a test** delivers a `test`
 envelope through the same path, so a receiver's signature check is proved from
 the editor.
 
@@ -783,7 +789,7 @@ excerpt of the upstream's answer.
 | A person in a session | the `notify` tool: `action=list`, then `action=send` (to a `channel`, with optional `target`, `data`, `attachments`, `key`, `repeat_after` and `reply_to`, or to [`people`](#messages-to-people)) or `action=publish` (with optional `target`, `access`, `expires_in`, `key` and `repeat_after`) |
 | A managed script | `platform.notify(channel, title, body="", link=<the run's page>, data=None, key="", repeat_after="", attachments=None, target="", reply_to="", people=None)` and `platform.publish(channel, name, message="", key="", repeat_after="", access="", expires_in="", target="", people=None)` |
 | A person in the portal | **Share** on an asset they own, under **Share to a Channel**: the channel, who can open the posted link, and an optional message |
-| An administrator | **Send test** on the channel's editor, which delivers immediately and reports what the upstream said |
+| An administrator | **Send a test** in the channel's menu, which delivers immediately and reports what the upstream said |
 | The platform | the [review-queue](#review-queue-alerts), [connection revocation](#connection-revocation-alerts) and [scheduled run failure](#scheduled-run-failures) alerts, to the channels each names |
 
 `attachments` takes a list whose entries are an asset id, an asset's portal
@@ -823,7 +829,7 @@ finds only the script's own outputs: another script's output of the same name
 is never published, and a name the script has none under fails the run with the
 outputs it has. The same holds for a publish to a channel.
 
-**Who may send.** The persona's [Message people](../personas/overview.md#message-people)
+**Who may send.** The persona's [Messages to people](../personas/overview.md#messages-to-people)
 setting, off until an administrator turns it on; administrators always may, and
 an external persona never may. `action=list` answers `message_people` and
 `people_per_hour` for the session asking.
@@ -993,27 +999,32 @@ delivery saying so, rather than retrying and posting the message twice.
 ## User notification preferences
 
 Each person manages their own preferences in the portal under **Settings >
-Notifications** (their own settings, not admin), or through the self-scoped
+Emails** (their own settings, not admin), or through the self-scoped
 REST API. A person can only ever read or write their own preferences, and they
 decide email alone: everything addressed to the person reaches their Inbox
 whatever they say (#2906).
 
-Each kind has its own choice: **Immediately** (one email per event, the
-default), **Daily digest** (one email per day) or **Off**.
+Each kind has its own choice: **At once** (one email per event, the default),
+**Once a day** (one email per day) or **No email**.
 
 | Kind | `categories` key | What it covers |
 |------|------------------|----------------|
 | Shares | `share` | An asset, collection, prompt, file or site shared with you. |
-| Feedback | `comment` | Comments, status changes and validation requests on threads about what you own or is shared with you, and on threads you took part in. |
+| Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in. |
 | Mentions | `mention` | Someone names you with an @-mention. |
-| Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), and the approvals queue waiting past its threshold. |
+| Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), what a reviewer decided about an insight your assistant noted, and the approvals queue waiting past its threshold. |
 | Alerts | `alert` | The platform's alerts you are named on, directly or through a persona, that are none of the kinds here: storage, webhooks, application databases, API changes and platform feedback among them. |
 | Automations | `script_run` | A run of your automation failed, and when it recovered; a vendor library your automation loads lost its trusted connection. |
 | Connections | `connection_auth` | A connection you authorized lost its credential, or one you are named on was not reauthorized. |
 | Knowledge review | `review_queue` | The knowledge review queue went unworked. |
 | Verification | `verification` | The Verified badge on an asset you verified or own expires within a week. |
 | Channels | `channel` | Posts to an email channel you are on. |
-| Messages | `message` | Someone, or their automation, sends you a message or a report by name (#3044). |
+| Messages | `message` | Someone, or their automation, sends you a message or a report by name (#3044), or an asset that yours uses was moved to Trash. |
+
+What can be undone for 10 minutes is told when they are over, and not at all when
+it was undone: a changed status, a request to validate, the answer that it is
+solved, and a decision about an insight. The answer that it is not solved is told
+at once, and so is a decision an assistant made with `apply_knowledge`.
 
 **Account** has no choice: an administrator changing how you sign in, such as
 adding an address, is always emailed, so a change you did not make reaches you.
@@ -1053,10 +1064,11 @@ reach the Settings page, every notification email carries an unsubscribe
 footer link that works without signing in: it opens
 `GET /portal/notifications/unsubscribe?tok=...&c=<kind>`, which verifies an
 HMAC token bound to the recipient address and renders a confirmation page.
-For an email of one kind the page offers **Stop <kind> emails** first and
-**Stop all email instead** second; for a digest of several kinds, or a link
-sent before per-kind preferences, it offers **Stop all email**. Either way the
-page says notifications keep reaching the Inbox. The GET itself records
+For an email of one kind the page offers **Stop these emails**, **One email a day
+instead** and **Stop all emails**; for a daily email of several kinds, or a link
+sent before per-kind preferences, it offers **Stop all emails** and **One email a
+day instead**. Each can be taken back on the same page with **Turn them on again**.
+Either way the page says notifications keep reaching the Inbox. The GET itself records
 nothing: corporate mail security layers (Safe Links, Proofpoint, and similar)
 prefetch URLs in message bodies, and since the token is a bearer credential a
 mutating GET would let a recipient's own mail infrastructure silently opt
@@ -1081,14 +1093,8 @@ Transactional sends (one-time guest links, admin SMTP tests) carry neither
 the footer nor the headers, and neither does a [delivery list](#delivery-lists)'s
 message (#2743).
 
-An opted-out share recipient keeps a way back in: when the recipient of an
-email share has Shares email off, the share's landing page shows a
-notice with a **Resume notification emails** action. The opt-back-in is a
-deliberate `POST /portal/view/{token}/resubscribe` (same
-no-mutation-on-GET rule as the unsubscribe endpoint it reverses), answers
-uniformly for every share state, is rate limited alongside the other
-public share routes, and turns Shares email back on, at once, for the
-share's stored recipient address, touching no other kind.
+Somebody without an account turns emails on again on the same page, from the last
+line of any email they still have.
 
 ## Sharer control over the share email
 
@@ -1147,14 +1153,16 @@ The admin's Delivery history and each person's Notifications read the same
 rows. Both are bounded by the retention pass below: they show recent history,
 not an archive, and both state the effective window.
 
-**Admin (Dashboard > Delivery history, `/portal/admin/audit#delivery`)** lists
-every email and channel post with its recipient, category, subject, status,
-attempt count, and -- on drill-in -- the error the mail server returned. A row
-kept for the Inbox alone was never sent, so it is not listed. Counts by
-status sit above the list as an at-a-glance health read, and each count
-doubles as a filter. Each channel in **Admin > Settings > Channels** links to
-its own history (`/portal/admin/audit?channel=<name>#delivery`), and an
-address naming the tab's old name, `#notifications`, opens it. The routes sit
+**Admin (Dashboard > Delivery history, `/portal/admin/audit/delivery`)** lists
+every email and channel post with its subject, whom it went to, its kind, its
+status and what happened: the try it was sent on, when the next one is, or why
+it was not sent. A message opens beside the list with the reason in words and
+what was kept of the error, and one that failed can be sent again. A row
+kept for the Inbox alone was never sent, so it is not listed. When many
+messages failed for the same reason, a note above the list says so. Each
+channel in **Admin > Settings > Channels** links to its own history
+(`/portal/admin/audit/delivery?f.ch=<name>`). Addresses with the old names of
+the tab, `#delivery` and `#notifications`, still open it. The routes sit
 behind the admin persona gate:
 
 ```
@@ -1163,8 +1171,8 @@ GET /api/v1/admin/notifications?channel=ops-alerts
 GET /api/v1/admin/notifications/stats
 ```
 
-A row sent to a notification channel names its channel in the list, and its
-drill-in says how many repeats its key held back before it went through.
+A message to a notification channel names its channel in the list, and opened,
+it says how many repeats its key held back before it went through.
 
 ![Dashboard: Delivery history](../images/screenshots/light/admin-admin-audit-delivery-light.webp#only-light)![Dashboard: Delivery history](../images/screenshots/dark/admin-admin-audit-delivery-dark.webp#only-dark)
 
@@ -1253,10 +1261,15 @@ connection itself is admin-configured at runtime as described above.
 ```yaml
 notifications:
   enabled: false            # opt out of email notifications entirely
-  digest_hour_utc: 13       # UTC hour (0-23) daily digests are sent (default: 13)
+  digest_hour: 7            # hour (0-23) daily digests are sent, in portal.timezone
   inbox_retention_days: 90  # how long a person's notifications are kept in their Inbox (default: 90)
   people_per_hour: 100      # how many people one person's messages may reach in an hour (default: 100)
 ```
+
+`digest_hour` is an hour in the time zone `portal.timezone` names (default UTC)
+and stays that hour when the clocks change. Without it `digest_hour_utc`, an
+hour in UTC, decides (default: 13). A `digest_hour` that is not from 0 to 23,
+or a `portal.timezone` that is not the name of a time zone, stops the start.
 
 `inbox_retention_days` unset, or below one day, is 90. It bounds every row
 addressed to a person, emailed or not; a channel's posts keep the 30-day

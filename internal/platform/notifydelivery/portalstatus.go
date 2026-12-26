@@ -3,6 +3,7 @@ package notifydelivery
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -33,6 +34,7 @@ func (n *PortalNotifier) NotifyThreadStatus(ctx context.Context, sn threads.Stat
 	payload := notification.Payload{
 		Kind: notification.KindThreadStatus, ItemID: thread.ID, ItemTitle: target.title,
 		Actor: sn.ActorEmail, Link: threadLink(target, thread.ID), EventID: sn.EventID, Status: sn.Status,
+		About: target.about(),
 	}
 	people := n.audienceOf(ctx, thread, n.reachable(ctx, thread,
 		notification.RecipientsExcluding(sn.ActorEmail, append([]string{thread.AuthorEmail}, n.participants(ctx, thread)...)...)))
@@ -68,27 +70,68 @@ func (n *PortalNotifier) WithdrawThreadStatus(ctx context.Context, eventID strin
 	}
 }
 
-// NotifyValidationRequest tells the thread's author that actorEmail asks them
-// to validate it. The route refuses the request when the author cannot open
+// NotifyValidationRequest tells the thread's author that somebody asks them
+// to validate it, when the window in which the request can be taken back
+// closes (#3306). The route refuses the request when the author cannot open
 // the thread's target; an internal thread tells no external account.
-func (n *PortalNotifier) NotifyValidationRequest(ctx context.Context, thread *threads.Thread, actorEmail string) {
-	if thread == nil {
+func (n *PortalNotifier) NotifyValidationRequest(ctx context.Context, sn threads.StatusNotice) {
+	if sn.Thread != nil {
+		n.tellOne(ctx, sn, sn.Thread.AuthorEmail, notification.Payload{Kind: notification.KindValidationRequest}, sn.At.Add(threads.StatusUndoWindow))
+	}
+}
+
+// NotifyValidationAnswer tells the person who asked what the author answered:
+// a yes when it can no longer be taken back, a no at once, since the feedback
+// is open again (#3306).
+func (n *PortalNotifier) NotifyValidationAnswer(ctx context.Context, sn threads.StatusNotice, to, reason string) {
+	var at time.Time
+	if sn.Status == threads.ValidationStateValidated {
+		at = sn.At.Add(threads.StatusUndoWindow)
+	}
+	if sn.Thread != nil {
+		n.tellOne(ctx, sn, to, notification.Payload{Kind: notification.KindValidationAnswer, Status: sn.Status, Message: reason}, at)
+	}
+}
+
+// tellOne queues p about a thread for one person who can open it now.
+func (n *PortalNotifier) tellOne(ctx context.Context, sn threads.StatusNotice, to string, p notification.Payload, at time.Time) {
+	people := n.audienceOf(ctx, sn.Thread, n.reachable(ctx, sn.Thread, []string{to}))
+	if len(people) == 0 {
 		return
 	}
-	to := n.audienceOf(ctx, thread, []string{thread.AuthorEmail})
-	if len(to) == 0 {
-		return
-	}
-	target := n.threadTarget(ctx, thread)
+	target := n.threadTarget(ctx, sn.Thread)
 	if target.title == "" {
-		target.title = n.headingOf(ctx, threads.MessageNotice{Thread: thread})
+		target.title = n.headingOf(ctx, threads.MessageNotice{Thread: sn.Thread})
 	}
-	if _, err := n.enq.Notify(ctx, to[0], notification.CategoryComment, notification.Payload{
-		Kind: notification.KindValidationRequest, ItemID: thread.ID, ItemTitle: target.title,
-		Actor: actorEmail, Link: threadLink(target, thread.ID),
-	}); err != nil {
-		slog.WarnContext(ctx, "notification: validation request enqueue failed", // #nosec G706 -- structured slog call; error sanitized
+	p.ItemID, p.ItemTitle, p.Actor, p.EventID, p.Link = sn.Thread.ID, target.title, sn.ActorEmail, sn.EventID, threadLink(target, sn.Thread.ID)
+	p.About = target.about()
+	if _, err := n.enq.NotifyAt(ctx, people[0], notification.CategoryComment, p, at); err != nil {
+		slog.WarnContext(ctx, "notification: validation notice enqueue failed", // #nosec G706 -- structured slog call; error sanitized
 			logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+}
+
+// InsightDecision is what a reviewer decided about an insight.
+type InsightDecision struct {
+	To, By string
+	// ID and Name are the insight's, and Status approved, declined or outdated.
+	ID, Name, Status string
+	// Note is what the reviewer wrote.
+	Note string
+	// EventID names the decision, for WithdrawThreadStatus.
+	EventID string
+	// At is when the decision can no longer be taken back, zero for now.
+	At time.Time
+}
+
+// NotifyInsightDecision tells the person whose assistant noted an insight what
+// was decided about it (#3339).
+func (n *PortalNotifier) NotifyInsightDecision(ctx context.Context, d InsightDecision) {
+	if _, err := n.enq.NotifyAt(ctx, d.To, notification.CategoryApproval, notification.Payload{
+		Kind: notification.KindInsightDecision, ItemID: d.ID, ItemTitle: d.Name, Actor: d.By, Status: d.Status, Message: d.Note, EventID: d.EventID,
+		Link: notification.PortalLink(n.baseURL, "/knowledge/insights/"+d.ID),
+	}, d.At); err != nil {
+		slog.WarnContext(ctx, "notification: insight decision enqueue failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 
@@ -96,5 +139,6 @@ func (n *PortalNotifier) NotifyValidationRequest(ctx context.Context, thread *th
 var _ interface {
 	NotifyThreadStatus(context.Context, threads.StatusNotice) threads.StatusTold
 	WithdrawThreadStatus(context.Context, string)
-	NotifyValidationRequest(context.Context, *threads.Thread, string)
+	NotifyValidationRequest(context.Context, threads.StatusNotice)
+	NotifyValidationAnswer(context.Context, threads.StatusNotice, string, string)
 } = (*PortalNotifier)(nil)

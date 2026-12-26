@@ -3,6 +3,7 @@ package admin
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/brandingapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/changelogapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	httpswagger "github.com/swaggo/http-swagger/v2"
@@ -21,10 +23,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/admin/settingsapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/toolhide"
 	"github.com/txn2/mcp-data-platform/internal/apidocs"
 	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
+	"github.com/txn2/mcp-data-platform/internal/connhealth"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/storagecap"
@@ -165,8 +170,10 @@ type Deps struct {
 	DatabaseAvailable bool
 	PlatformTools     []platform.ToolInfo
 	AssetStore        portal.AssetStore
-	ShareStore        portal.ShareStore
-	VersionStore      portal.VersionStore
+	// OnAssetDeleted drops the tables over a deleted asset, as the portal does.
+	OnAssetDeleted func(ctx context.Context, assetID string)
+	ShareStore     portal.ShareStore
+	VersionStore   portal.VersionStore
 	// CollectionStore backs the admin asset-collection routes (#1292). nil
 	// leaves them unregistered, as a deployment without a database has no
 	// collections to serve.
@@ -203,7 +210,10 @@ type Deps struct {
 	// persona, which a delete lists and refuses over until confirmed
 	// (#2257). nil deletes without asking.
 	PersonaReferences func(ctx context.Context, name string) (personaaccess.References, error)
-	APIKeyStore       platform.APIKeyStore
+	// KeepAnAdmin runs a change of personas or people unless it would leave
+	// nobody who can administer. nil, with no directory of people, runs it.
+	KeepAnAdmin func(ctx context.Context, c people.Change, write func(ctx context.Context) error) error
+	APIKeyStore platform.APIKeyStore
 	// UserStore is the known-users directory (#614). nil disables the
 	// /api/v1/admin/users routes (no database configured).
 	UserStore user.Store
@@ -363,6 +373,15 @@ type Deps struct {
 	// through another replica is testable the moment its save returns
 	// (#1888). Optional.
 	ConnectionCatchUp ConnectionCatchUp
+	// OutsidePages is who a page outside the portal is from: the one a sign-in
+	// at another service comes back to (#3478).
+	OutsidePages func() pageframe.Deployment
+	// PlatformDB is the platform's own database, nil without one: an application
+	// database tried in the editor is told apart from it (#3474).
+	PlatformDB *sql.DB
+	// ConnectionTests keeps the outcome of a connection test (#3461). nil, with
+	// no database, keeps none.
+	ConnectionTests func(ctx context.Context, kind, name string, outcome connhealth.Test)
 }
 
 // IndexJobsService is the cross-kind index-jobs surface the admin
@@ -435,17 +454,9 @@ type Handler struct {
 	// authed is mux behind authMiddle (or mux itself), wrapped once at
 	// construction with the route-template resolution (#1889).
 	authed http.Handler
-	// toolsDenyMu serializes read-modify-write of the tools.deny config
-	// entry across concurrent setToolVisibility calls. Without it, two
-	// admins toggling visibility on different tools could each load the
-	// same starting list, modify their own copy, and the second writer
-	// overwrites the first — silently losing one of the changes (#343).
-	//
-	// In-process serialization is sufficient for single-replica
-	// deployments. Multi-replica deployments would additionally need a
-	// row-level DB lock or version-token CAS at the config_entries layer;
-	// that's a separate concern not addressed here.
-	toolsDenyMu sync.Mutex
+	// hide changes the hidden tools; hiddenTools makes it once.
+	hideOnce sync.Once
+	hide     *toolhide.Service
 }
 
 // statusResponse is a generic status response.
@@ -508,6 +519,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.authed.ServeHTTP(w, r)
+}
+
+// Handler names the route of the admin API a request takes, as
+// http.ServeMux.Handler does, with an empty pattern for none.
+func (h *Handler) Handler(r *http.Request) (next http.Handler, pattern string) {
+	return h.mux.Handler(r)
 }
 
 // registerRoutes registers all admin API routes.

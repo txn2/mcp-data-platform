@@ -1,111 +1,78 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { authenticate } from "../screenshots/helpers/auth";
 
-// Admin > Platform feedback with the sentences agents write (#2923): 300
-// characters in every field and an unbroken 120-character word. The old table
-// printed each column's text over the columns beside it.
+// Platform feedback (#3498 to #3501): what agents reported, what is done about
+// it, and long texts that stay in their places (#2923).
 
-const LIST = "/portal/admin/platform-feedback";
-
-async function open(page: Page, width = 1280, path = LIST): Promise<void> {
-  // Signed in at the suite's width: a phone hides the nav that says so.
+async function open(page: Page, path = "") {
   await authenticate(page);
-  await page.setViewportSize({ width, height: 900 });
-  await page.goto(path);
-}
-
-/** Each piece of text in a post's row that is drawn past its own cell. */
-async function spilled(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-cell]")).flatMap((cell) => {
-      const box = cell.getBoundingClientRect();
-      const out: string[] = [];
-      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(n);
-        for (const r of Array.from(range.getClientRects())) {
-          if (r.width > 0 && (r.right > box.right + 1 || r.left < box.left - 1)) out.push(n.textContent ?? "");
-        }
-      }
-      return out;
-    }),
-  );
+  await page.goto(`/portal/admin/platform-feedback${path}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 /** What scrolls sideways. */
-async function sideways(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
+const sideways = (page: Page) =>
+  page.evaluate(() =>
     [document.documentElement, document.body, ...Array.from(document.querySelectorAll("main"))]
       .filter((el) => el.scrollWidth > el.clientWidth + 1)
       .map((el) => `${el.tagName} ${el.scrollWidth}>${el.clientWidth}`),
   );
-}
+
+test("a post is read, planned and taken back, by keyboard", async ({ page }) => {
+  await open(page);
+  await page.getByRole("link", { name: /^Export the sales of all 212 stores/ }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Blocked on trino_export", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Decide" }).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Decided by you/)).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(page.getByText(/^Nobody has decided yet/)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Platform feedback", level: 1 })).toBeVisible();
+});
+
+test("several posts are declined with one reason", async ({ page }) => {
+  await open(page);
+  await page.getByRole("checkbox", { name: /^Select Find out which columns/ }).click();
+  await page.getByRole("checkbox", { name: /^Select Look at a picture/ }).click();
+  await page.getByRole("button", { name: "Decline…" }).click();
+  const sheet = page.getByRole("dialog", { name: "Decline 2 posts" });
+  await sheet.getByRole("button", { name: "Decline" }).click();
+  await expect(sheet.getByRole("textbox", { name: /Reason/ })).toBeFocused();
+  await page.keyboard.type("The catalog says this.");
+  await sheet.getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByText("2 posts are declined")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Look at a picture/ })).toHaveCount(0);
+});
+
+test("a message that did not arrive is found and sent again", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Show them" }).click();
+  await page.getByRole("link", { name: /^Send the weekly report/ }).click();
+  await page.getByRole("button", { name: "Send again to platform-team" }).click();
+  await expect(page.getByText("Waiting to be sent")).toBeVisible();
+});
+
+test("a post becomes a task", async ({ page }) => {
+  await open(page, "/pfb_blocked_6");
+  await page.getByRole("button", { name: "Make a task…" }).click();
+  const sheet = page.getByRole("dialog", { name: "New task" });
+  await sheet.getByRole("combobox", { name: /Project/ }).click();
+  await page.getByRole("option").first().click();
+  await sheet.getByRole("button", { name: "Create task" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Task" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Find out which columns/ })).toBeVisible();
+});
 
 for (const width of [390, 768, 1280, 1920]) {
-  test(`long posts stay in their cells at ${width}px`, async ({ page }) => {
-    await open(page, width);
-    await expect(page.getByTestId("post-pfb_long")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId("post-pfb_word")).toBeVisible();
-    expect(await spilled(page)).toEqual([]);
+  test(`long posts stay in their places at ${width}px`, async ({ page }) => {
+    await open(page);
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole("link", { name: /^Compare the totals/ })).toBeVisible();
     expect(await sideways(page)).toEqual([]);
-
-    await page.getByRole("tab", { name: /^Improvements/ }).click();
-    const row = page.getByTestId("post-pfb_cursor");
-    await expect(row).toBeVisible();
-    expect(await spilled(page)).toEqual([]);
-    expect(await sideways(page)).toEqual([]);
-
-    // What the reader needs is on screen at every width, the phone's included.
-    await expect(row.getByText(/^Described/)).toBeVisible();
-    await expect(row.getByText(/^A filter on trino_describe_table/)).toBeVisible();
-    await expect(row.getByRole("button", { name: "Change status, Open" })).toBeVisible();
-    await expect(row.locator(":visible", { hasText: /^4( reports)?$/ }).first()).toBeVisible();
-
-    await page.goto(`${LIST}/pfb_long`);
-    await expect(page.getByRole("heading", { name: "Blocked on manage_table" })).toBeVisible();
-    await expect(page.getByText(/^Compare the totals in a quarterly/)).toHaveCount(1);
+    await page.getByRole("link", { name: /^Compare the totals/ }).click();
+    await page.getByRole("button", { name: "Show all of it: What stopped it" }).click();
     expect(await sideways(page)).toEqual([]);
   });
 }
-
-test("the list opens on open posts, and marking one shipped takes it off", async ({ page }) => {
-  await open(page);
-  const tab = page.getByRole("tab", { name: /^Blocked/ });
-  await expect(tab).toHaveText("Blocked 4", { timeout: 20_000 });
-  await expect(page.locator('[data-testid^="post-"]')).toHaveCount(4);
-  const before = await page.getByRole("button", { name: /^Shipped \d/ }).innerText();
-
-  await page.getByTestId("post-pfb_csv").getByRole("button", { name: /Change status/ }).click();
-  await page.getByRole("menuitem", { name: /Shipped/ }).click();
-  await page.getByRole("textbox", { name: "Release" }).fill("v1.176.0");
-  await page.getByRole("button", { name: "Save status" }).click();
-  await expect(page.getByTestId("post-pfb_csv")).toHaveCount(0);
-  await expect(tab).toHaveText("Blocked 3");
-  await expect(page.getByRole("button", { name: `Shipped ${Number(before.split(" ")[1]) + 1}` })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-});
-
-test("a tool named only on page two is offered, and one page has no pager", async ({ page }) => {
-  await open(page);
-  await expect(page.getByTestId("post-pfb_long")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
-
-  await page.getByRole("button", { name: /^Shipped \d/ }).click();
-  await expect(page.getByRole("button", { name: "Next page" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Tool" }).click();
-  await page.getByRole("option", { name: "notify" }).click();
-  await expect(page.locator('[data-testid^="post-"]')).toHaveCount(1);
-  await page.getByRole("combobox", { name: "Tool" }).click();
-  await expect(page.getByRole("option")).toHaveText(["All tools", "fetch", "manage_asset", "manage_script", "manage_table", "notify", "s3_object"]);
-});
-
-test("clicking anywhere on a row opens its post, and a failed delivery leads to its posts", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: "2 deliveries failed" }).click({ timeout: 20_000 });
-  await expect(page.locator('[data-testid^="post-"]')).toHaveCount(2);
-  const row = page.getByTestId("post-pfb_shared");
-  const box = (await row.boundingBox())!;
-  await page.mouse.click(box.x + box.width - 8, box.y + box.height - 8);
-  await expect(page).toHaveURL(new RegExp(`${LIST}/pfb_shared$`));
-});

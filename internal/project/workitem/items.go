@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/workpage"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/workversion"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 )
 
@@ -304,11 +305,10 @@ type itemSave struct {
 	rank                  *float64
 }
 
-// events is the history a change to cur records.
-func (e *itemSave) events(cur *Item) []projectevent.Event {
-	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: cur.ID}
+// events is the history a change to cur records, but for a change of its text.
+func (e *itemSave) events(cur *Item, base projectevent.Event) []projectevent.Event {
 	events := e.v.events(base, e.was)
-	if e.epic != "" && e.epic != cur.Epic {
+	if e.moves(cur) {
 		moved := base
 		moved.Action, moved.From, moved.To = projectevent.WorkMoved, cur.Epic, e.epic
 		events = append(events, moved)
@@ -320,19 +320,28 @@ func (e *itemSave) events(cur *Item) []projectevent.Event {
 // transaction, raising its version; a change that changes nothing writes
 // nothing.
 func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemSave) error {
-	events := e.events(cur)
-	last, changed := lastOf(e.by, events, e.rank != nil, c.textChange())
+	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: cur.ID}
+	events := e.events(cur, base)
+	last, changed := workversion.Last(e.by, events, workversion.When(e.v.reason != e.was.reason || e.v.blockedBy != e.was.blockedBy, workversion.Waits),
+		workversion.When(e.rank != nil, workversion.Ranked), workversion.When(c.textChange(), workversion.Edited))
 	if !changed {
 		return nil
 	}
 	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+		if e.moves(cur) {
+			if err := takesWork(ctx, tx, e.epic); err != nil {
+				return nil, err
+			}
+		}
 		if err := bump(ctx, tx, cur.ID, c.BaseVersion, last); err != nil {
 			return nil, err
 		}
 		if c.textChange() {
-			if err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text)); err != nil {
+			n, err := retext(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, given(c.Title, e.title), given(c.Text, e.text))
+			if err != nil {
 				return nil, err
 			}
+			events = append(events, workversion.Text(base, n, e.title != cur.Title, e.text != cur.Text)...)
 		}
 		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was); err != nil {
 			return nil, err
@@ -341,12 +350,13 @@ func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemS
 	})
 }
 
+// moves reports whether the change puts the item in another epic, whose row is
+// locked before the item's.
+func (e *itemSave) moves(cur *Item) bool { return e.epic != "" && e.epic != cur.Epic }
+
 // place writes the item's new epic and rank.
 func (e *itemSave) place(ctx context.Context, tx *sql.Tx, cur *Item) error {
-	if e.epic != "" && e.epic != cur.Epic {
-		if err := takesWork(ctx, tx, e.epic); err != nil {
-			return err
-		}
+	if e.moves(cur) {
 		if _, err := tx.ExecContext(ctx, `UPDATE project_work SET epic_id = $2 WHERE page_id = $1`, cur.ID, e.epic); err != nil {
 			return fmt.Errorf("move work: %w", err)
 		}
@@ -595,6 +605,29 @@ func (w *Writer) ByID(ctx context.Context, ids []string) (map[string]*Item, erro
 	return byID, err
 }
 
+// Projects is the projects the caller opens.
+func (w *Writer) Projects() []project.Summary {
+	return slices.Collect(maps.Values(w.r.projects))
+}
+
+// May is what the caller may do with the work of a project they open: change it
+// as a Member, and archive it as a Lead.
+func (w *Writer) May(projectID string) (write, archive bool) {
+	return w.r.writes(projectID), w.r.leads(projectID)
+}
+
+// Page is the work items with ids that the caller opens, in that order, for a
+// list: without their text, each marked when its assignee left the team.
+func (w *Writer) Page(ctx context.Context, ids []string) ([]Item, error) {
+	if len(ids) == 0 {
+		return []Item{}, nil
+	}
+	list, err := w.s.items(ctx, w.r, ItemFilter{IDs: ids})
+	slices.SortFunc(list, func(a, b Item) int { return slices.Index(ids, a.ID) - slices.Index(ids, b.ID) })
+	w.s.markOffTeam(ctx, list)
+	return list, err
+}
+
 // addItems writes new work items, their values and their history. Epics are
 // locked in the order of their ids, so two calls adding to the same ones wait
 // for each other rather than deadlock.
@@ -615,19 +648,19 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 			return nil, err
 		}
 		added := workpage.Pages{Kind: KindItem, Group: groupItem, By: by, List: make([]workpage.Page, len(list))}
-		start := []held{}
+		start := []workpage.Value{}
 		events := []projectevent.Event{}
 		for i, n := range list {
 			n.Number = number[n.Project]
 			number[n.Project]++
 			added.List[i] = n.Page
-			start = append(start, n.values.held(n.ID)...)
+			start = append(start, n.values.start(n.ID)...)
 			events = append(events, n.created(by)...)
 		}
 		if err := workpage.Insert(ctx, tx, added); err != nil {
 			return nil, err
 		}
-		return events, setValues(ctx, tx, by, start)
+		return events, workpage.SetValues(ctx, tx, by, start)
 	})
 }
 
@@ -636,7 +669,7 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 func numbers(ctx context.Context, tx *sql.Tx, perProject map[string]int) (map[string]int, error) {
 	first := make(map[string]int, len(perProject))
 	for _, id := range slices.Sorted(maps.Keys(perProject)) {
-		n, err := next(ctx, tx, id, perProject[id])
+		n, err := workpage.Numbers(ctx, tx, id, perProject[id])
 		if err != nil {
 			return nil, err
 		}

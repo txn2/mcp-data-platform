@@ -1,10 +1,9 @@
 import { http, HttpResponse } from "msw";
-import { producedByScript, producersByTarget } from "../data/producers";
+import { producersByTarget } from "../data/producers";
 
 const PORTAL_BASE = "/api/v1/portal";
 
-// What produced a file, and what a script has produced (#1569), from both ends
-// of one relation.
+// What produced a file (#1569).
 
 /** listBody answers a producer listing the way the portal route does. */
 function listBody(kind: "asset" | "resource", id: string) {
@@ -20,9 +19,4 @@ export const producerHandlers = [
   http.get(`${PORTAL_BASE}/resources/:id/producers`, ({ params }) =>
     listBody("resource", String(params.id)),
   ),
-
-  http.get(`${PORTAL_BASE}/scripts/:id/produced`, ({ params }) => {
-    const data = producedByScript[String(params.id)] ?? [];
-    return HttpResponse.json({ data, total: data.length });
-  }),
 ];

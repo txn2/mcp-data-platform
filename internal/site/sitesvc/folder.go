@@ -91,7 +91,7 @@ func (s *Service) treeAt(ctx context.Context, current *sourceTree, release int, 
 // servedLately reports whether the environment moved off release within
 // folderHold.
 func (s *Service) servedLately(ctx context.Context, current *sourceTree, release int) (bool, error) {
-	moves, err := s.Store.Deployments(ctx, current.st.ID, current.env.Name, 0)
+	moves, err := s.Store.Deployments(ctx, current.st.ID, current.env.Name, site.EveryMove)
 	if err != nil {
 		return false, err
 	}

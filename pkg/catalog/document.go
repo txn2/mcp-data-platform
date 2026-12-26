@@ -22,6 +22,13 @@ type SchemaDocument struct {
 	// reads the same content again does not move it.
 	Version   int       `json:"version"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// MadeFrom is the format the document was made from, such as wsdl, when
+	// the service publishes another one than this (#3455).
+	MadeFrom string `json:"made_from,omitempty"`
+	// APICatalog is the API catalog that holds the original, when one does.
+	APICatalog string `json:"api_catalog,omitempty"`
+	// MissingSince is when a scan first did not find it any more.
+	MissingSince *time.Time `json:"missing_since,omitempty"`
 	// Content is the document itself. A listing leaves it empty.
 	Content []byte `json:"-"`
 }
@@ -33,6 +40,8 @@ type DocumentInput struct {
 	Filename       string
 	MIMEType       string
 	Content        []byte
+	MadeFrom       string
+	APICatalog     string
 }
 
 // DocumentStore keeps connections' schema documents.

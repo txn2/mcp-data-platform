@@ -738,7 +738,9 @@ func (*mockVersionedPromptStore) ApproveVersion(context.Context, string, int, st
 	return nil, nil //nolint:nilnil // unused in these tests
 }
 
-func (*mockVersionedPromptStore) RejectVersion(context.Context, string, int) error { return nil }
+func (*mockVersionedPromptStore) RejectVersion(context.Context, string, int, string, string) error {
+	return nil
+}
 
 var _ prompt.VersionStore = (*mockVersionedPromptStore)(nil)
 
@@ -772,10 +774,12 @@ func TestUpdatePrompt_ApprovedSharedContentEditPends(t *testing.T) {
 	assert.Empty(t, registrar.registered, "draft content is never re-registered")
 }
 
-// A gated content edit combined with a status change is rejected whole.
-func TestUpdatePrompt_MixedGatedEditConflicts(t *testing.T) {
+// The text of a mixed edit waits for approval, and the rest applies at once
+// and is served.
+func TestUpdatePrompt_MixedGatedEditAppliesTheRest(t *testing.T) {
 	store := &mockVersionedPromptStore{mockPromptStore: newMockPromptStore()}
-	h := NewHandler(Deps{PromptStore: store, Config: testConfig()}, nil)
+	registrar := &mockPromptRegistrar{}
+	h := NewHandler(Deps{PromptStore: store, PromptRegistrar: registrar, Config: testConfig()}, nil)
 	store.prompts["g"] = &prompt.Prompt{
 		ID: "uuid-1", Name: "g", Content: "approved body", Scope: prompt.ScopeGlobal,
 		Status: prompt.StatusApproved, Enabled: true, Version: 2,
@@ -791,7 +795,9 @@ func TestUpdatePrompt_MixedGatedEditConflicts(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusConflict, w.Code, w.Body.String())
-	assert.Empty(t, store.draftContents)
+	assert.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.Equal(t, []string{"draft body"}, store.draftContents)
 	assert.Equal(t, "approved body", store.prompts["g"].Content)
+	assert.Equal(t, prompt.StatusDeprecated, store.prompts["g"].Status)
+	assert.Len(t, registrar.registered, 1)
 }

@@ -46,7 +46,7 @@ func TestContent_RenderedReadsWhatIsServed(t *testing.T) {
 	assert.Contains(t, paths(list.Files), layoutPath, "without it the source is read, as before")
 
 	_, err = svc.ReadFile(ctx, viewer, renderedAt("p/a/index.html"))
-	require.ErrorIs(t, err, site.ErrNotAllowed, "no one gains access by asking for the rendered files")
+	require.ErrorIs(t, err, site.ErrNotFound, "no one gains access by asking for the rendered files")
 	grant(store, viewer.Email, site.LevelView)
 	page, err = svc.ReadFile(ctx, viewer, renderedAt("p/a/index.html"))
 	require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestContent_RenderedReadsTheContentRenderServed(t *testing.T) {
 	assert.NotContains(t, paths(list.Files), "blog/index.html", "the source is read as before")
 
 	_, err = svc.ReadFile(ctx, viewer, renderedAt("blog/index.html"))
-	require.ErrorIs(t, err, site.ErrNotAllowed, "no one gains a page they could not open")
+	require.ErrorIs(t, err, site.ErrNotFound, "no one gains a page they could not open")
 
 	store.failServed = errors.New("down")
 	_, err = svc.ReadFile(ctx, owner, renderedAt("blog/index.html"))

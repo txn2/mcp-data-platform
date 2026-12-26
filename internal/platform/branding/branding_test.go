@@ -743,3 +743,29 @@ func TestInjectPortalLogoCachesBrandURL(t *testing.T) {
 		}
 	})
 }
+
+// TestInlineLogo is the logo of a page at an address that loads nothing from
+// the platform's (#3535).
+func TestInlineLogo(t *testing.T) {
+	var none *Handle
+	if got := none.InlineLogo(); got != "" {
+		t.Errorf("no handle: %q", got)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`))
+	}))
+	defer srv.Close()
+	h := New(Config{PortalLogo: srv.URL + "/logo.svg"})
+	if got := h.InlineLogo(); got != "" {
+		t.Errorf("nothing was read yet: %q", got)
+	}
+	h.InjectPortalLogo(nil)
+	if got := h.InlineLogo(); !strings.HasPrefix(got, "data:image/svg+xml;base64,") || strings.Contains(got, srv.URL) {
+		t.Errorf("logo = %q", got)
+	}
+	h.appLogoSVG = "<svg>" + strings.Repeat("x", maxInlineLogo) + "</svg>"
+	if got := h.InlineLogo(); got != "" {
+		t.Errorf("a logo of %d bytes is not sent with every page", len(got))
+	}
+}

@@ -290,8 +290,12 @@ func TestChangesAndDecisions(t *testing.T) {
 	assert.Equal(t, http.StatusOK, g.do(t, http.MethodPost, base+"/changes/c1/discard", nil).Code)
 
 	g.svc.err = apichange.ErrNotPending
+	decided := time.Now()
+	g.store.changes[0].DecidedBy, g.store.changes[0].DecidedAt = "jordan@example.com", &decided
 	assert.Equal(t, http.StatusConflict, g.do(t, http.MethodPost, base+"/changes/c1/apply", nil).Code)
-	assert.Equal(t, http.StatusConflict, g.do(t, http.MethodPost, base+"/changes/c1/discard", nil).Code)
+	rec = g.do(t, http.MethodPost, base+"/changes/c1/discard", nil)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"changed_by":"jordan@example.com"`, "the one who decided first is named (#3458)")
 	g.svc.err = errors.New("the held spec is not valid: x")
 	assert.Equal(t, http.StatusBadRequest, g.do(t, http.MethodPost, base+"/changes/c1/apply", nil).Code)
 	g.svc.err = apichange.ErrNoChange
@@ -403,4 +407,24 @@ func TestRegister_ReadOnlyAndNoDatabase(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "no database: no watch routes")
 
 	Register(http.NewServeMux(), nil, Config{}) // nothing to serve, nothing registered
+}
+
+// TestWatch_ShowsNoValueOfAnAddress: an address can carry a key, so its values
+// are masked, and the masked one sent back leaves it as it is.
+func TestWatch_ShowsNoValueOfAnAddress(t *testing.T) {
+	const address, shown = "https://x.example/a?key=k-4711", "https://x.example/a?key=••••••"
+	upload := "/api/v1/admin/api-catalogs/acme/specs/upload/watch"
+	g := newRig(true)
+	g.store.watch = apichange.Watch{UpstreamURL: address, LastError: "Get " + address + ": k-4711"}
+	rec := g.do(t, http.MethodGet, upload, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "4711")
+	assert.Contains(t, rec.Body.String(), shown)
+	rec = g.do(t, http.MethodPut, upload, WatchInput{RefreshInterval: "24h", UpstreamURL: shown})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, address, g.store.watch.UpstreamURL)
+	assert.NotContains(t, rec.Body.String(), "4711")
+	rec = g.do(t, http.MethodPut, upload, WatchInput{UpstreamURL: "https://other.example/a?key=••••••"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "send the whole address")
 }

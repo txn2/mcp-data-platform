@@ -141,7 +141,7 @@ func TestPortal_ExportARelease(t *testing.T) {
 
 	filed := len(lander.filed)
 	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, siteBase + "/releases/1/export", map[string]any{}}, userViewer)
-	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, siteBase + "/releases/1/export", map[string]any{}}, userStranger)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodPost, siteBase + "/releases/1/export", map[string]any{}}, userStranger)
 	assert.Len(t, lander.filed, filed, "a refused export files nothing")
 	f.statusIs(t, http.StatusNotFound, route{http.MethodPost, siteBase + "/releases/9/export", map[string]any{}}, userOwner)
 	f.statusIs(t, http.StatusBadRequest, route{http.MethodPost, siteBase + "/releases/one/export", map[string]any{}}, userOwner)

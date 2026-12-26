@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/apichange"
+	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -44,6 +46,8 @@ const (
 const (
 	minInterval = time.Hour
 	maxInterval = 90 * 24 * time.Hour
+	// checkTimeout ends a look at the vendor's address that was asked for.
+	checkTimeout = 2 * time.Minute
 	// changesLimit is how many changes a spec's history lists.
 	changesLimit = 50
 	// maxBody bounds a settings or watch body.
@@ -126,6 +130,9 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	}
 }
 
+// pathChange is the path parameter naming a change.
+const pathChange = "change"
+
 func specKey(r *http.Request) apichange.SpecKey {
 	return apichange.SpecKey{CatalogID: r.PathValue("id"), SpecName: r.PathValue("spec")}
 }
@@ -165,7 +172,11 @@ type RefreshView struct {
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/specs/{spec}/refresh [post]
 func (h *handler) refresh(w http.ResponseWriter, r *http.Request) {
-	res, err := h.cfg.Service.Check(r.Context(), specKey(r), apichange.TriggerManual, h.author(r))
+	// A look that began is finished when the person leaves the page: it may
+	// have put a new text in use, which has to be recorded.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), checkTimeout)
+	defer cancel()
+	res, err := h.cfg.Service.Check(ctx, specKey(r), apichange.TriggerManual, h.author(r))
 	if err != nil {
 		h.checkError(r.Context(), w, err)
 		return
@@ -210,10 +221,11 @@ type WatchView struct {
 	// never checked on a schedule.
 	RefreshInterval string `json:"refresh_interval"`
 	HoldChanges     bool   `json:"hold_changes"`
-	UpstreamURL     string `json:"upstream_url"`
-	NextCheckAt     string `json:"next_check_at,omitempty"`
-	LastCheckedAt   string `json:"last_checked_at,omitempty"`
-	LastError       string `json:"last_error,omitempty"`
+	// UpstreamURL has the values of its query masked: one can be a key.
+	UpstreamURL   string `json:"upstream_url"`
+	NextCheckAt   string `json:"next_check_at,omitempty"`
+	LastCheckedAt string `json:"last_checked_at,omitempty"`
+	LastError     string `json:"last_error,omitempty"`
 	// PendingChange is the id of the change waiting for review, if any.
 	PendingChange string `json:"pending_change,omitempty"`
 	UpdatedBy     string `json:"updated_by,omitempty"`
@@ -249,8 +261,8 @@ func (h *handler) writeWatch(w http.ResponseWriter, r *http.Request, k apichange
 		return
 	}
 	view := WatchView{
-		HoldChanges: watch.HoldChanges, UpstreamURL: watch.UpstreamURL,
-		LastError: watch.LastError, UpdatedBy: watch.UpdatedBy,
+		HoldChanges: watch.HoldChanges, UpstreamURL: apiknowledge.MaskedURL(watch.UpstreamURL),
+		LastError: apiknowledge.Scrub(watch.LastError, watch.UpstreamURL), UpdatedBy: watch.UpdatedBy,
 	}
 	if watch.RefreshInterval > 0 {
 		view.RefreshInterval = watch.RefreshInterval.String()
@@ -283,7 +295,8 @@ type WatchInput struct {
 	// to check only on request.
 	RefreshInterval string `json:"refresh_interval"`
 	HoldChanges     bool   `json:"hold_changes"`
-	// UpstreamURL is for an uploaded or pasted spec; "" for none.
+	// UpstreamURL is for an uploaded or pasted spec; "" for none. The masked
+	// one an answer showed keeps the one that is stored.
 	UpstreamURL string `json:"upstream_url"`
 }
 
@@ -316,6 +329,12 @@ func (h *handler) putWatch(w http.ResponseWriter, r *http.Request) {
 		h.readError(r.Context(), w, err)
 		return
 	}
+	was, err := h.cfg.Store.GetWatch(r.Context(), k)
+	if err != nil {
+		h.readError(r.Context(), w, err)
+		return
+	}
+	in.UpstreamURL = apiknowledge.Unmasked(in.UpstreamURL, was.UpstreamURL)
 	watch, err := validateWatch(in, spec)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
@@ -377,6 +396,9 @@ func validateUpstream(in WatchInput, spec *apicatalog.SpecEntry, scheduled bool)
 // checkURL refuses an upstream URL the fetch would refuse on its face: not
 // http(s), or without a host. Where it points is checked when it is fetched.
 func checkURL(raw string) error {
+	if apiknowledge.IsMasked(raw) {
+		return errors.New("upstream_url has a masked value; send the whole address")
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return errors.New("upstream_url must be an http or https URL with a host")
@@ -430,7 +452,7 @@ func (h *handler) listChanges(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/specs/{spec}/changes/{change} [get]
 func (h *handler) getChange(w http.ResponseWriter, r *http.Request) {
-	c, err := h.cfg.Store.GetChange(r.Context(), specKey(r), r.PathValue("change"))
+	c, err := h.cfg.Store.GetChange(r.Context(), specKey(r), r.PathValue(pathChange))
 	if err != nil {
 		h.readError(r.Context(), w, err)
 		return
@@ -455,9 +477,9 @@ func (h *handler) getChange(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/specs/{spec}/changes/{change}/apply [post]
 func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
-	res, err := h.cfg.Service.Apply(r.Context(), specKey(r), r.PathValue("change"), h.author(r))
+	res, err := h.cfg.Service.Apply(r.Context(), specKey(r), r.PathValue(pathChange), h.author(r))
 	if err != nil {
-		h.decideError(r.Context(), w, err)
+		h.decideError(w, r, err)
 		return
 	}
 	view := RefreshView{Change: res.Change}
@@ -483,21 +505,27 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/api-catalogs/{id}/specs/{spec}/changes/{change}/discard [post]
 func (h *handler) discard(w http.ResponseWriter, r *http.Request) {
-	if err := h.cfg.Service.Discard(r.Context(), specKey(r), r.PathValue("change"), h.author(r)); err != nil {
-		h.decideError(r.Context(), w, err)
+	if err := h.cfg.Service.Discard(r.Context(), specKey(r), r.PathValue(pathChange), h.author(r)); err != nil {
+		h.decideError(w, r, err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, httpjson.StatusResponse{Status: "discarded"})
 }
 
-func (h *handler) decideError(ctx context.Context, w http.ResponseWriter, err error) {
+// decideError answers a decision that was not made. One somebody else made
+// first names them, as any change does that was made since the page was read.
+func (h *handler) decideError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, apichange.ErrNotPending):
-		httpjson.WriteError(w, http.StatusConflict, "the change is not waiting for review")
+		stale := &basedon.StaleError{}
+		if c, gone := h.cfg.Store.GetChange(r.Context(), specKey(r), r.PathValue(pathChange)); gone == nil && c.DecidedAt != nil {
+			stale.By, stale.At = c.DecidedBy, *c.DecidedAt
+		}
+		basedon.Write(w, stale)
 	case strings.Contains(err.Error(), "is not valid"):
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 	default:
-		h.readError(ctx, w, err)
+		h.readError(r.Context(), w, err)
 	}
 }
 

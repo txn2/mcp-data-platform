@@ -8,10 +8,17 @@ import (
 	"github.com/vektah/gqlparser/v2/formatter"
 )
 
+// The scalars whose JSON is not a string.
+const (
+	scalarInt     = "Int"
+	scalarFloat   = "Float"
+	scalarBoolean = "Boolean"
+)
+
 // builtinTypes are defined by the parser's prelude. Re-emitting them
 // from an introspection result would redefine them and fail the load.
 var builtinTypes = map[string]bool{
-	"String": true, "Int": true, "Float": true, "Boolean": true, "ID": true,
+	"String": true, scalarInt: true, scalarFloat: true, scalarBoolean: true, "ID": true,
 	"__Schema": true, "__Type": true, "__TypeKind": true, "__Field": true,
 	"__InputValue": true, "__EnumValue": true, "__Directive": true,
 	"__DirectiveLocation": true,

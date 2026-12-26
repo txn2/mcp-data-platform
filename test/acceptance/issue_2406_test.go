@@ -170,7 +170,7 @@ func TestIssue2406_AColumnAddedByHandIsDriftAndAnAlertThatResolves(t *testing.T)
 
 	title := "Application database " + conn + ": 1 object(s) in schema " + schema + " differ"
 	waitFor(t, "the drift alert", func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: "+title, "column "+schema+".t.coupon added")
+		n := issue2148Count(t, env, "Warning: "+title, "column "+schema+".t.coupon added")
 		return n == 1, fmt.Sprintf("%d warning posts", n)
 	})
 

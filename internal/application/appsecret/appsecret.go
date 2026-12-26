@@ -34,7 +34,7 @@ type Apps interface {
 	Get(ctx context.Context, id string) (*application.Application, error)
 	GetByName(ctx context.Context, name string) (*application.Application, error)
 	Owning(ctx context.Context, kind, id string) (*application.Application, error)
-	SetSecretConnections(ctx context.Context, id string, conns []string) error
+	SetSecretConnections(ctx context.Context, id string, conns []string, by string) error
 }
 
 // Store keeps the secrets. *secretstore.Store satisfies it.

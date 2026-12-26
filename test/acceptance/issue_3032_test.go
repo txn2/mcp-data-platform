@@ -275,7 +275,7 @@ func TestIssue3032_AFormRefusesAnInfectedUpload(t *testing.T) {
 	before := count()
 
 	told := refusedUpload3032(t, admin, form, image3032(canary+eicarHead3032+eicarTail3032))
-	if !strings.Contains(told, "hero.png") || !strings.Contains(told, "the virus scan found it infected") {
+	if !strings.Contains(told, "hero.png") || !strings.Contains(told, "a virus was found in it") {
 		t.Errorf("the submitter is told %q", told)
 	}
 	kept := history3032(t, admin, script, signature3032)
@@ -367,7 +367,7 @@ func TestIssue3032_AScannerThatIsDownIsNeverClean(t *testing.T) {
 			t.Errorf("%s: platform.scan answered %v", name, got)
 		}
 		told := refusedUpload3032(t, admin, form, image3032(""))
-		if !strings.Contains(told, "could not be checked for viruses; try again later") {
+		if !strings.Contains(told, "could not be checked for viruses. Try again later.") {
 			t.Errorf("%s: the submitter is told %q", name, told)
 		}
 		history3032(t, admin, script, tc.message)

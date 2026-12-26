@@ -36,14 +36,22 @@ type File struct {
 	Data        []byte
 }
 
+// SavedFile is where a file is, and whether this call made it. One that was
+// there already can belong to an event that is stored.
+type SavedFile struct {
+	URI, ID string
+	Created bool
+}
+
 // Files saves a form's files as managed resources in its source's library,
 // under the folder the source's attachments are kept in, which is removed
 // with the source.
 type Files interface {
 	// FileURI is the address f will be saved at.
 	FileURI(src whsource.Source, f File) string
-	// PutFile saves f and says where.
-	PutFile(ctx context.Context, src whsource.Source, f File) (uri, id string, err error)
+	// PutFile saves f and says where. A file an earlier try of the same
+	// submission saved is found there, not refused.
+	PutFile(ctx context.Context, src whsource.Source, f File) (SavedFile, error)
 	// DeleteFile removes a saved file.
 	DeleteFile(ctx context.Context, id string) error
 }
@@ -80,11 +88,18 @@ func (c *Collector) Prepare(ctx context.Context, sub *Submission, uploads []epfo
 	if !ok {
 		return nil, ErrNoSource
 	}
-	id, err := newEventID()
-	if err != nil {
-		return nil, err
+	id := sub.EventID
+	if id == "" {
+		var err error
+		if id, err = NewEventID(); err != nil {
+			return nil, err
+		}
 	}
-	sub.EventID, sub.ReceivedAt = id, c.now().UTC()
+	sub.EventID = id
+	if sub.ReceivedAt.IsZero() {
+		sub.ReceivedAt = c.now()
+	}
+	sub.ReceivedAt = sub.ReceivedAt.UTC()
 	taken := map[string]bool{}
 	index := map[string]int{}
 	for _, u := range uploads {
@@ -132,11 +147,11 @@ func unique(taken map[string]bool, field, name string) string {
 }
 
 // saveFiles saves a submission's files, writing where each was saved into its
-// description, and returns the ids saved; on a failure it removes those it
-// saved and returns the failure.
+// description, and returns the ids of those it created; on a failure it removes
+// them and returns the failure.
 func (c *Collector) saveFiles(ctx context.Context, src whsource.Source, sub Submission) ([]string, error) {
 	var mu sync.Mutex
-	var saved []string
+	var created []string
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(filesAtOnce)
 	index := map[string]int{}
@@ -144,29 +159,31 @@ func (c *Collector) saveFiles(ctx context.Context, src whsource.Source, sub Subm
 		desc := describedFile(sub.Values, f.Field, index[f.Field])
 		index[f.Field]++
 		g.Go(func() error {
-			uri, id, err := c.Files.PutFile(gctx, src, f)
+			saved, err := c.Files.PutFile(gctx, src, f)
 			if err != nil {
 				return fmt.Errorf("saving file %q of field %q: %w", f.Name, f.Field, err)
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			saved = append(saved, id)
+			if saved.Created {
+				created = append(created, saved.ID)
+			}
 			if desc != nil {
-				desc[epform.FileKeyURI], desc[epform.FileKeyResourceID] = uri, id
+				desc[epform.FileKeyURI], desc[epform.FileKeyResourceID] = saved.URI, saved.ID
 			}
 			return nil
 		})
 	}
 	if err := g.Wait(); err != nil {
-		c.removeFiles(ctx, saved)
+		c.removeFiles(ctx, created)
 		return nil, err //nolint:wrapcheck // the goroutine's error names the file
 	}
-	return saved, nil
+	return created, nil
 }
 
-// removeFiles removes files saved for a submission that was not stored. A
-// removal that fails leaves the file, which is better than refusing the
-// submission's refusal; the source's deletion removes it with the rest.
+// removeFiles removes files created for a submission that was not stored. A
+// removal that fails leaves the file: PutFile finds it when the answers are sent
+// again, and the source's deletion removes it with the rest.
 func (c *Collector) removeFiles(ctx context.Context, ids []string) {
 	ctx = context.WithoutCancel(ctx)
 	for _, id := range ids {

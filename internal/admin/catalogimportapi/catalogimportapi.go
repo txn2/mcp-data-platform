@@ -13,9 +13,16 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport/skipped"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
+	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
 // importsPath is the route an import is started at and its runs are read from.
@@ -23,6 +30,9 @@ const importsPath = "/api/v1/admin/catalog/imports"
 
 // maxBodyBytes bounds a start request.
 const maxBodyBytes = 16 << 10
+
+// maxAddress is the longest address of a DataHub, in characters.
+const maxAddress = 2000
 
 // listedRuns is how many runs a read returns.
 const listedRuns = 10
@@ -34,12 +44,29 @@ type Runner interface {
 	StartConfigured(ctx context.Context, by string) (catalogimport.Run, error)
 	Runs(ctx context.Context, limit int) ([]catalogimport.Run, error)
 	Configured() string
+	// Check asks a DataHub whether it answers and takes the token; an empty
+	// address is the configured one.
+	Check(ctx context.Context, address, token string) error
+	List(ctx context.Context, id string) ([]catalogimport.Run, error)
+	StopRun(ctx context.Context, id, by string) error
+	Imported(ctx context.Context) (bool, error)
+}
+
+// Skipped reads what an import did not carry over. *skipped.Store satisfies
+// it.
+type Skipped interface {
+	List(ctx context.Context, importID string, req listquery.Request) ([]*skipped.Item, listquery.Counts, error)
+	Each(ctx context.Context, importID string, fn func(*skipped.Item) error) error
 }
 
 // Config carries the runner and the parent-owned helpers.
 type Config struct {
 	// Runner runs imports. nil mounts nothing.
 	Runner Runner
+	// Skipped reads what each run skipped.
+	Skipped Skipped
+	// Audit records the checks of a DataHub an administrator asked for.
+	Audit audit.Logger
 	// Author resolves the acting admin.
 	Author func(*http.Request) string
 }
@@ -75,6 +102,12 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	h := &handler{cfg: cfg}
 	mux.Handle("GET "+importsPath, wrap(http.HandlerFunc(h.list)))
 	mux.Handle("POST "+importsPath, wrap(http.HandlerFunc(h.start)))
+	mux.Handle("GET "+importsPath+"/list", wrap(http.HandlerFunc(h.listRuns)))
+	mux.Handle("GET "+importsPath+"/list/export", wrap(http.HandlerFunc(h.exportRuns)))
+	mux.Handle("GET "+importsPath+"/{id}", wrap(http.HandlerFunc(h.one)))
+	mux.Handle("POST "+importsPath+"/{id}/stop", wrap(http.HandlerFunc(h.stop)))
+	mux.Handle("GET "+importsPath+"/{id}/skipped", wrap(http.HandlerFunc(h.listSkipped)))
+	mux.Handle("GET "+importsPath+"/{id}/skipped.csv", wrap(http.HandlerFunc(h.downloadSkipped)))
 }
 
 // list handles GET /api/v1/admin/catalog/imports.
@@ -94,13 +127,16 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "reading the imports failed")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, RunList{Imports: runs, Configured: h.cfg.Runner.Configured()})
+	for i := range runs {
+		runs[i] = shown(runs[i])
+	}
+	httpjson.WriteJSON(w, http.StatusOK, RunList{Imports: runs, Configured: h.configured()})
 }
 
 // start handles POST /api/v1/admin/catalog/imports.
 //
 // @Summary      Import from DataHub
-// @Description  Starts an import of a DataHub into the platform catalog and answers 202 at once; GET reports the run. An empty body reads the DataHub the configuration names, and answers 400 when it names none. It reads every dataset, the ones DataHub marked removed included, and every glossary node, glossary term, tag, domain and data product. A dataset's curation lands on the catalog dataset with the same path, so scan the connections first; a removed record fills what the live record of the same path lacks. An aspect something other than the import wrote in the catalog is kept. It then rewrites the DataHub URNs stored in memories, insights, changesets, knowledge pages and call records into catalog references. Running it again writes only what changed. Answers 409 while an import is running.
+// @Description  Starts an import of a DataHub into the platform catalog and answers 202 at once; GET reports the run. An empty body reads the DataHub the configuration names, and answers 400 when it names none. It reads every dataset, the ones DataHub marked removed included, and every glossary node, glossary term, tag, domain and data product. A dataset's curation lands on the catalog dataset with the same path, so scan the connections first; a removed record fills what the live record of the same path lacks. An aspect something other than the import wrote in the catalog is kept. It then rewrites the DataHub URNs stored in memories, insights, changesets, knowledge pages and call records into catalog references. Running it again writes only what changed. Answers 409 while an import is running. Before anything is started DataHub is asked whether it answers and takes the token; 400 has the type urn:mcp-data-platform:problem:datahub-token when it refuses the token and urn:mcp-data-platform:problem:datahub-address when it does not answer. The check is recorded in the audit log.
 // @Tags         Catalog
 // @Accept       json
 // @Produce      json
@@ -121,25 +157,39 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("the body is not an import request: %v", err))
 		return
 	}
-	var run catalogimport.Run
-	var err error
-	if in.configured() {
-		run, err = h.cfg.Runner.StartConfigured(r.Context(), h.author(r))
-	} else {
-		if verr := in.validate(); verr != nil {
-			httpjson.WriteError(w, http.StatusBadRequest, verr.Error())
+	configured, address := in.configured(), strings.TrimSpace(in.URL)
+	if !configured {
+		if err := in.validate(); err != nil {
+			httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		run, err = h.cfg.Runner.Start(r.Context(), strings.TrimSpace(in.URL), in.Token, h.author(r))
 	}
+	if !h.check(w, r, configured, address, in.Token) {
+		return
+	}
+	run, address, err := h.begin(r, configured, address, in.Token)
+	_, unread := errors.AsType[*catalogimport.OpenError](err)
 	switch {
 	case errors.Is(err, catalogimport.ErrRunning):
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
+	case unread, errors.Is(err, catalogimport.ErrNoSource):
+		httpjson.WriteError(w, http.StatusBadRequest, apiknowledge.Scrub(err.Error(), address))
 	case err != nil:
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		reqlog.Failed(r, "starting the import from DataHub failed", errors.New(apiknowledge.Scrub(err.Error(), address)))
+		httpjson.WriteError(w, http.StatusInternalServerError, "The import did not start. Try again.")
 	default:
-		httpjson.WriteJSON(w, http.StatusAccepted, run)
+		httpjson.WriteJSON(w, http.StatusAccepted, shown(run))
 	}
+}
+
+// begin starts the run and says which address it reads.
+func (h *handler) begin(r *http.Request, configured bool, address, token string) (run catalogimport.Run, read string, err error) {
+	if configured {
+		run, err = h.cfg.Runner.StartConfigured(r.Context(), h.author(r))
+		return run, h.cfg.Runner.Configured(), err
+	}
+	run, err = h.cfg.Runner.Start(r.Context(), address, token, h.author(r))
+	return run, address, err
 }
 
 // configured reports whether the request names no DataHub, so the one the
@@ -148,14 +198,29 @@ func (in StartRequest) configured() bool {
 	return strings.TrimSpace(in.URL) == "" && strings.TrimSpace(in.Token) == ""
 }
 
+// refusal is why a request is refused, as the page says it.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
 // validate requires an http or https URL and a token.
 func (in StartRequest) validate() error {
-	u, err := url.Parse(strings.TrimSpace(in.URL))
+	address := strings.TrimSpace(in.URL)
+	if utf8.RuneCountInString(address) > maxAddress {
+		return refusal(fmt.Sprintf("The address of DataHub can have at most %d characters.", maxAddress))
+	}
+	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return errors.New("url must be DataHub's http or https address, such as https://datahub.example.com:8080")
+		return refusal("Type a full address that starts with https:// or http://.")
+	}
+	if u.User != nil {
+		return refusal("Type the address without a name and a password.")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return refusal("Type the address without a question mark or a # and what follows it. The token has its own field.")
 	}
 	if strings.TrimSpace(in.Token) == "" {
-		return errors.New("token is required: a DataHub personal access token")
+		return refusal("Type a token.")
 	}
 	return nil
 }

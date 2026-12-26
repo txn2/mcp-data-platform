@@ -13,16 +13,13 @@ import (
 // run opens one, or is counted on the one already open; a succeeded run closes
 // it. A canceled run does neither.
 //
-// Only a scheduled failure is told. A run somebody asked for through
-// run_script reports its own failure in the tool response they are already
-// reading, and mailing that as well would be telling a person something they
-// just read. A schedule is the case with nobody present, which is the whole
-// reason this exists.
+// Only a scheduled failure is told: a run somebody asked for through run_script
+// reports its own failure in the answer they are reading.
 func (w *worker) notifyOutcome(ctx context.Context, run *script.Run, sc *script.Script, res script.RunResult) {
 	if sc == nil || (w.cfg.notifier == nil && w.cfg.channels == nil) {
 		return
 	}
-	alerts := scriptincident.Alerter{Store: w.cfg.incidents, PortalURL: w.cfg.portalURL}
+	alerts := scriptincident.Alerter{Store: w.cfg.incidents, PortalURL: w.cfg.portalURL, Schedules: w.cfg.schedules}
 	if w.cfg.notifier != nil {
 		alerts.Notifier = w.cfg.notifier
 	}

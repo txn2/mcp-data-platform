@@ -1,309 +1,182 @@
 import { http, HttpResponse } from "msw";
-import type { ApprovalKind, ApprovalRequest, RecentCall } from "@/api/portal/hooks/approvals";
-import { fileApprovalStates, mockFileRequests } from "../data/fileVersions";
-import { mockPlanCall, mockPlanRequests } from "../data/plans";
 
-// The Approvals queue (#2437, #2494) and a form's preview: module state, so a
-// request filed or decided within one mock session is what the page reads.
-//   GET  /portal/approvals, POST /portal/approvals
-//   GET  /portal/approvals/files?reference=
-//   GET  /portal/approvals/:id, POST /portal/approvals/:id/decide
-//   GET  /portal/approvals/:id/calls, GET /portal/approvals/:id/plan/:n
-//   POST /portal/scripts/:id/form-preview
+import type { ApprovalKind, ApprovalRequest } from "@/api/portal/hooks/approvals";
+import type { RequestAnswer, RequestPage, RequestPart, RequestRow } from "@/api/portal/hooks/requests";
+import { ended, mockRecentCalls, mockRequests, mockVersionSource, outcomeOf, requestTypes, type MockRequest } from "../data/approvals";
+import { ME } from "../data/feedback";
+import { fileApprovalStates } from "../data/fileVersions";
+import { mockPlanCall } from "../data/plans";
+import { mockDirectoryUsers } from "../data/users";
+import { mockList, mockPlace, type MockList } from "../serverList";
 
-const BASE = "/api/v1/portal/approvals";
+// Approvals (#3331, #3332), and a form's preview. A request that is filed or
+// decided stays so until the page is loaded again.
 
-const requests: ApprovalRequest[] = [
-  ...mockPlanRequests,
-  ...mockFileRequests,
-  {
-    id: "apr_intake2",
-    subject_kind: "script_version",
-    purpose: "form_public",
-    script_id: "script-intake",
-    script_name: "order-intake",
-    version: 2,
-    source_sha256: "9f2c4d8e1b7a",
-    requester_email: "j.martinez@example.com",
-    requester_persona: "analyst",
-    reason: "The intake form goes on the public site next week.",
-    changes: {
-      approved_version: 1,
-      diff: "--- version 1 (approved)\n+++ version 2\n@@ -3,3 +3,4 @@\n     return {\n         \"fields\": [\n             {\"name\": \"email\", \"type\": \"email\", \"required\": True},\n+            {\"name\": \"company\", \"type\": \"text\"},\n",
-      added: 1,
-      removed: 0,
-    },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-05T09:30:00Z",
-  },
-  {
-    id: "apr_intake1",
-    subject_kind: "script_version",
-    purpose: "form_public",
-    script_id: "script-intake",
-    script_name: "order-intake",
-    version: 1,
-    source_sha256: "4a1b9c3d2e0f",
-    requester_email: "j.martinez@example.com",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "approved",
-    decided_by: "admin@example.com",
-    decided_at: "2026-10-28T15:00:00Z",
-    decision_comment: "Fields and confirmation read well.",
-    self_approved: false,
-    created_at: "2026-10-28T14:00:00Z",
-  },
-  {
-    id: "apr_call_subscribers",
-    subject_kind: "call",
-    purpose: "call_allowance",
-    kind: "call",
-    script_id: "",
-    version: 0,
-    source_sha256: "",
-    requester_email: "jo@example.com",
-    requester_persona: "marketing",
-    reason: "Weekly newsletter import for the Nov 14 send.",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-13T15:41:00Z",
-    tool: "api_invoke_endpoint",
-    connection: "billing-api",
-    operation: "addSubscribers",
-    rendering:
-      "POST /lists/newsletter-weekly/subscribers     5 items\nheaders  X-Api-Key: {{secret:billing-key}}\nbody     { \"subscribers\": [ { \"email\": \"a@example.com\" }, … 4 more ] }",
-    handlers: [{ id: "ch_ratelimit", script: "subscriber-rate-limit", summary: "5 subscribers in one call; the limit is 3 per hour, 0 used." }],
-    approvers: ["ops-leads"],
-    calls_asked: 1,
-  },
-  {
-    id: "apr_call_leads",
-    subject_kind: "call",
-    purpose: "call_allowance",
-    kind: "call",
-    script_id: "",
-    version: 0,
-    source_sha256: "",
-    requester_email: "sarah.chen@example.com",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "approved",
-    decided_by: "ana@example.com",
-    decided_at: "2026-11-13T10:00:00Z",
-    self_approved: false,
-    created_at: "2026-11-13T09:40:00Z",
-    tool: "api_invoke_endpoint",
-    connection: "crm",
-    operation: "createLead",
-    rendering: "POST /leads     1 item",
-    approvers: [],
-    calls_asked: 10,
-    calls_approved: 10,
-    calls_used: 3,
-    until: "2026-11-15T17:00:00Z",
-  },
-  {
-    id: "apr_handler_paying",
-    subject_kind: "script_version",
-    purpose: "call_handler",
-    kind: "handler_version",
-    script_id: "script-paying",
-    script_name: "paying-customer-check",
-    version: 5,
-    source_sha256: "7c1d",
-    requester_email: "kim@example.com",
-    changes: {
-      approved_version: 4,
-      diff: "@@ changes since version 4 @@\n-  if acct[\"plan\"] == \"free\":\n+  if acct[\"plan\"] in (\"free\", \"trial\"):\n",
-      added: 1,
-      removed: 1,
-    },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-13T14:10:00Z",
-  },
-  // #2878: opening a site environment to an application's people, and
-  // naming an application environment's identity provider.
-  {
-    id: "apr_site_app",
-    subject_kind: "site_environment",
-    purpose: "site_application",
-    kind: "site",
-    script_id: "",
-    site_name: "partner-web",
-    target: "prod",
-    application_id: "app-partner",
-    application_name: "partner-portal",
-    rendering: "https://auth.example-business.com/realms/staff as client partner-portal",
-    version: 0,
-    source_sha256: "site_application:https://auth.example-business.com/realms/staff|partner-portal",
-    requester_email: "asset.owner@example.com",
-    reason: "Partner staff sign in with the business's accounts.",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-30T09:10:00Z",
-  },
-  // #2956: an agent asking for another folder behind an address of prod.
-  {
-    id: "apr_site_folder",
-    subject_kind: "site_environment",
-    purpose: "site_folder",
-    kind: "site",
-    script_id: "",
-    site_name: "city-news",
-    target: "prod",
-    rendering: "/content/ from global:Newsroom/live to global:Newsroom/launch",
-    version: 0,
-    source_sha256: "site_folder:91ab",
-    requester_email: "asset.owner@example.com",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-30T09:20:00Z",
-  },
-  {
-    id: "apr_idp_prod",
-    subject_kind: "application_environment",
-    purpose: "application_identity",
-    kind: "application",
-    script_id: "",
-    target: "prod",
-    application_id: "app-partner",
-    application_name: "partner-portal",
-    rendering: "https://auth.example-business.com/realms/staff as client partner-portal",
-    version: 0,
-    source_sha256: "3f9c",
-    requester_email: "asset.owner@example.com",
-    changes: { approved_version: 0, added: 0, removed: 0 },
-    status: "pending",
-    self_approved: false,
-    created_at: "2026-11-30T09:05:00Z",
-  },
-];
+const PORTAL = "/api/v1/portal";
+const BASE = `${PORTAL}/approvals`;
+const DAY = 86_400_000;
 
-// recentCalls are a held call's requester's calls of its operation.
-/** mockApprovalRequests is the queue the Inbox's Waiting on you reads (#2907). */
-export const mockApprovalRequests = requests;
+let requests: MockRequest[] = mockRequests();
 
-const recentCalls: Record<string, RecentCall[]> = {
-  apr_call_subscribers: [
-    { at: "2026-11-13T15:41:00Z", items: 5, outcome: "held" },
-    { at: "2026-11-13T11:02:00Z", items: 1, outcome: "ran" },
-    { at: "2026-11-12T16:20:00Z", items: 2, outcome: "ran" },
-  ],
+const problem = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", title: detail, status, detail, ...more }, { status });
+const missing = () => problem(404, "This request does not exist, or another person has to decide it.");
+const administers = () => globalThis.localStorage?.getItem("mock-persona") !== "analyst";
+const names = (email = "") => {
+  const u = mockDirectoryUsers.find((x) => x.email === email);
+  return u ? `${u.first_name} ${u.last_name}` : email;
 };
 
-// kindOf is the type a request is listed under, as the server reads it.
+const decides = (r: MockRequest) => r.status === "pending" && (administers() || (r.request.approvers ?? []).includes(ME));
+const sees = (r: MockRequest) => administers() || r.requested_by === ME || (r.request.approvers ?? []).includes(ME);
+const withdraws = (r: MockRequest) => r.status === "pending" && r.requested_by === ME && (r.type === "plan" || r.type === "file");
+const inPart: Record<RequestPart, (r: MockRequest) => boolean> = { decide: decides, asked: (r) => r.requested_by === ME, all: sees };
+
+const text = (a = "", b = "") => a.localeCompare(b);
+const listOf = (part: RequestPart): MockList<MockRequest> => ({
+  text: (r) => [r.asks, r.reason, r.requested_by, names(r.requested_by), r.decided_by, names(r.decided_by), r.id],
+  filters: {
+    type: (r) => [r.type],
+    status: (r) => [r.status],
+    by: (r) => [r.requested_by],
+    decided_by: (r) => [r.decided_by ?? (r.status === "pending" ? "not_yet" : "nobody")],
+    agent: (r) => (r.by_agent ? ["yes"] : []),
+  },
+  times: { at: (r) => r.created_at, closed: (r) => r.closed_at },
+  labels: { type: (v) => requestTypes.find((t) => t.type === v)!.label },
+  sorts: {
+    name: (a, b) => text(a.asks, b.asks),
+    at: (a, b) => text(a.created_at, b.created_at),
+    ends: (a, b) => text(a.expires_at ?? "9", b.expires_at ?? "9"),
+    closed: (a, b) => text(a.closed_at, b.closed_at),
+    by: (a, b) => text(names(a.requested_by), names(b.requested_by)),
+    decided_by: (a, b) => text(names(a.decided_by), names(b.decided_by)),
+    status: (a, b) => text(a.status, b.status),
+    type: (a, b) => text(a.type, b.type),
+  },
+  order: part === "decide" ? (a, b) => text(a.expires_at ?? "9", b.expires_at ?? "9") : (a, b) => text(b.created_at, a.created_at),
+});
+
+const rowOf = ({ id, type, asks, reason, status, requested_by, by_agent, created_at, expires_at, closed_at, decided_by, ...r }: MockRequest): RequestRow =>
+  ({ id, type, asks, reason, status, requested_by, by_agent, created_at, expires_at, closed_at, decided_by, can_decide: decides({ ...r, id, status } as MockRequest), can_withdraw: withdraws({ ...r, id, type, status, requested_by } as MockRequest) });
+
+/** What waits for the reader, in the order it is shown. */
+export const mockWaitingRequests = (): MockRequest[] => requests.filter(decides);
+
+const pageOf = (r: MockRequest): RequestPage =>
+  ({ ...r, ...rowOf(r), queue: mockPlace(new Request("http://mock/"), requests.filter(decides), listOf("decide"), r.id) });
+
+const waits = (n: number): Date => new Date(Date.now() + n);
+
+/** Decides, takes back, or says who was faster. */
+function answer(id: string, { answer: a, note, calls, until }: Omit<RequestAnswer, "id">) {
+  const r = requests.find((x) => x.id === id);
+  if (!r || !sees(r)) return missing();
+  const did = { approved: "approved", denied: "declined", withdrawn: "taken back", expired: "ended", pending: "" }[r.status];
+  if (r.status !== "pending") return problem(409, `This request was already ${did}.`, { decided_status: r.status, decided_by: r.decided_by, decided_at: r.closed_at, note: r.request.decision_comment });
+  if (a === "approve" && r.words.blocked) return problem(422, "The connection was deleted since. There is nothing left to approve, so the request can only be declined.");
+  if (a === "decline" && !note?.trim()) return problem(422, "Say why, so that it can be done better next time.");
+  const status = { approve: "approved", decline: "denied", withdraw: "withdrawn" } as const;
+  const request: ApprovalRequest = r.type === "call" && a === "approve"
+    ? { ...r.request, calls_approved: calls ?? r.request.calls_asked, calls_used: 0, until: until ?? waits(DAY).toISOString() }
+    : r.request;
+  const next = ended({ ...r, request }, { status: status[a], by: ME, hours: 0, note, outcome: outcomeOf({ ...r, request }, status[a], ME) });
+  requests = requests.map((x) => (x.id === id ? next : x));
+  return HttpResponse.json(pageOf(next));
+}
+
+// kindOf is the type a request is listed under by the older list.
 function kindOf(r: ApprovalRequest): ApprovalKind {
-  if (r.subject_kind === "call" || r.subject_kind === "plan") return r.subject_kind;
   if (r.subject_kind === "file_version") return "file";
   if (r.purpose === "call_handler") return "handler_version";
   if (r.purpose === "form_public") return "form";
-  return "site";
+  return r.kind ?? "site";
 }
 
-function problem(status: number, detail: string) {
-  return HttpResponse.json({ status, detail }, { status });
+/** Notes that an administrator approved a version of a form with a save. false when it was approved already. */
+export function approveForm(script: string, version: number): boolean {
+  const own = requests.map((r) => r.request).filter((r) => r.purpose === "form_public" && r.script_id === script && r.status === "approved");
+  if (own.some((r) => r.version! >= version)) return false;
+  const like = requests.find((r) => r.type === "form")!;
+  const id = `apr_new_${requests.length + 1}`;
+  requests = [ended({ ...like, id, requested_by: ME, request: { ...like.request, id, script_id: script, version, status: "approved", created_at: new Date().toISOString() } }, { status: "approved", by: ME, hours: 0, outcome: "" }), ...requests];
+  return true;
 }
 
 export const approvalHandlers = [
+  http.get(`${BASE}/list`, ({ request }) => {
+    const part = (new URL(request.url).searchParams.get("part") ?? "decide") as RequestPart;
+    const count = (p: RequestPart) => ({ all: requests.filter(inPart[p]).length, total: requests.filter(inPart[p]).filter((r) => searched(request, r)).length });
+    return mockList(request, requests.filter(inPart[part]), { ...listOf(part), id: (r) => r.id }, { parts: { decide: count("decide"), asked: count("asked"), all: count("all") }, types: requestTypes });
+  }),
+  http.get(`${BASE}/:id/page`, ({ params }) => {
+    const r = requests.find((x) => x.id === params.id && sees(x));
+    return r ? HttpResponse.json(pageOf(r)) : missing();
+  }),
+  http.post(`${BASE}/:id/approve`, async ({ params, request }) => answer(String(params.id), { answer: "approve", ...((await request.json()) as object) })),
+  http.post(`${BASE}/:id/decline`, async ({ params, request }) => answer(String(params.id), { answer: "decline", note: ((await request.json()) as { reason?: string }).reason })),
+  http.post(`${BASE}/:id/withdraw`, ({ params }) => answer(String(params.id), { answer: "withdraw" })),
+  http.post(`${PORTAL}/sites/:site/requests/:id/carry-out`, ({ params }) => {
+    const r = requests.find((x) => x.id === params.id);
+    if (!r) return missing();
+    requests = requests.map((x) => (x === r ? { ...r, facts: { ...r.facts, done: true, done_at: new Date().toISOString() }, words: { ...r.words, outcome: "It was done." } } : x));
+    return HttpResponse.json({ status: "ok" });
+  }),
+
+  // The requests of one script, one site or one file, on their own pages.
   http.get(BASE, ({ request }) => {
-    const url = new URL(request.url);
-    const status = url.searchParams.get("status");
-    const script = url.searchParams.get("script_id");
-    const kind = url.searchParams.get("kind");
-    const since = url.searchParams.get("decided_since");
-    const site = url.searchParams.get("site");
-    const page = Number(url.searchParams.get("page") ?? 1);
-    const perPage = Number(url.searchParams.get("per_page") ?? 100);
-    const out = requests.filter(
-      (r) =>
-        (!status || r.status === status) &&
-        (!script || r.script_id === script) &&
-        (!kind || kindOf(r) === kind) &&
-        (!site || r.site_name === site) &&
-        (!since || (!!r.decided_at && r.decided_at >= since)),
-    );
-    // decided_since lists the most recently decided first, as the server does (#2725).
-    if (since) out.sort((a, b) => (b.decided_at ?? "").localeCompare(a.decided_at ?? ""));
+    const asked = new URL(request.url).searchParams;
+    const [status, script, kind, site] = ["status", "script_id", "kind", "site"].map((k) => asked.get(k));
+    const [page, perPage] = [Number(asked.get("page") ?? 1), Number(asked.get("per_page") ?? 100)];
+    const out = requests.map((r) => r.request).filter((r) => (!status || r.status === status) && (!script || r.script_id === script) && (!kind || kindOf(r) === kind) && (!site || r.site_name === site));
     const shown = out.slice((page - 1) * perPage, page * perPage);
     return HttpResponse.json({ requests: shown, count: shown.length, total: out.length, page, per_page: perPage });
   }),
-
   http.post(BASE, async ({ request }) => {
     const body = (await request.json()) as { script?: string; version?: number; reason?: string };
     if (!body.script) return problem(422, "name the script: its id, or the name of one of your scripts");
-    const r: ApprovalRequest = {
-      id: `apr_${requests.length + 1}`,
-      subject_kind: "script_version",
-      purpose: "form_public",
-      script_id: body.script,
-      version: body.version || 3,
-      source_sha256: "0000",
-      requester_email: "sarah.chen@example.com",
-      reason: body.reason,
-      changes: { approved_version: 0, added: 0, removed: 0 },
-      status: "pending",
-      self_approved: false,
-      created_at: new Date().toISOString(),
-    };
-    requests.unshift(r);
-    return HttpResponse.json(r);
+    const like = requests.find((r) => r.type === "form")!;
+    const id = `apr_new_${requests.length + 1}`;
+    const made: MockRequest = { ...like, id, requested_by: ME, reason: body.reason, created_at: new Date().toISOString(), request: { ...like.request, id, script_id: body.script, version: body.version || 3, requester_email: ME, reason: body.reason, created_at: new Date().toISOString() } };
+    requests = [made, ...requests];
+    return HttpResponse.json(made.request);
   }),
-
-  // Where each version of a file stands (#2439).
   http.get(`${BASE}/files`, ({ request }) => {
     const reference = new URL(request.url).searchParams.get("reference") ?? "";
-    return HttpResponse.json({ versions: fileApprovalStates(requests, reference) });
+    return HttpResponse.json({ versions: fileApprovalStates(requests.map((r) => r.request), reference) });
   }),
-
   http.get(`${BASE}/:id`, ({ params }) => {
     const r = requests.find((x) => x.id === params.id);
-    return r ? HttpResponse.json(r) : problem(404, "no such request");
+    return r ? HttpResponse.json(r.request) : missing();
   }),
-
   http.post(`${BASE}/:id/decide`, async ({ params, request }) => {
-    const r = requests.find((x) => x.id === params.id);
-    if (!r) return problem(404, "no such request");
-    if (r.status !== "pending") return problem(409, "the request was already decided");
-    const body = (await request.json()) as { decision?: string; comment?: string; calls?: number; until?: string };
-    if (r.subject_kind === "call" && body.decision === "approve") {
-      if ((body.calls ?? 0) > (r.calls_asked ?? 1)) {
-        return problem(422, `${r.calls_asked} calls were asked for; an approval grants at most that many`);
-      }
-      r.calls_approved = body.calls || r.calls_asked;
-      r.calls_used = 0;
-      r.until = body.until ?? new Date(Date.now() + 24 * 3600 * 1000).toISOString();
-      r.arguments = undefined;
-    }
-    r.status = body.decision === "approve" ? "approved" : body.decision === "withdraw" ? "withdrawn" : "denied";
-    r.decided_by = body.decision === "withdraw" ? r.requester_email : "admin@example.com";
-    r.decided_at = new Date().toISOString();
-    r.decision_comment = body.comment;
-    return HttpResponse.json(r);
+    const body = (await request.json()) as { decision: string; comment?: string; calls?: number; until?: string };
+    const a: RequestAnswer["answer"] = body.decision === "approve" || body.decision === "withdraw" ? body.decision : "decline";
+    const told = answer(String(params.id), { ...body, answer: a, note: body.comment || (a === "decline" ? "Declined" : undefined) });
+    return told.ok ? HttpResponse.json(((await told.json()) as unknown as RequestPage).request) : told;
   }),
-
   http.get(`${BASE}/:id/plan/:n`, ({ params }) => {
-    const r = requests.find((x) => x.id === params.id);
-    if (!r) return problem(404, "no such request");
+    const r = requests.find((x) => x.id === params.id)?.request;
+    if (!r) return missing();
     if (r.status !== "pending" || !r.plan?.kept) return problem(410, "the plan's recorded calls are not kept");
     const call = mockPlanCall(r, Number(params.n));
     return call ? HttpResponse.json(call) : problem(404, "the plan records no such call");
   }),
+  http.get(`${BASE}/:id/calls`, ({ params }) => HttpResponse.json({ data: mockRecentCalls[String(params.id)] ?? [] })),
 
-  http.get(`${BASE}/:id/calls`, ({ params }) => {
-    const r = requests.find((x) => x.id === params.id);
-    if (!r) return problem(404, "no such request");
-    return HttpResponse.json({ data: recentCalls[r.id] ?? [] });
+  // The code of a version, and the files of a release, that a request is about.
+  http.get(`${PORTAL}/scripts/:id/versions/:version`, ({ params }) => {
+    const version = Number(params.version);
+    const source = mockVersionSource(String(params.id), version);
+    return source ? HttpResponse.json({ version, source, saved_at: waits(-version * DAY).toISOString(), saved_by: ME }) : problem(404, "This version does not exist.");
   }),
-
-  http.post("/api/v1/portal/scripts/:id/form-preview", () =>
-    HttpResponse.json({
-      id: "fp0123",
-      url: "/forms/_preview/fp0123",
-      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-    }),
+  http.post(`${PORTAL}/scripts/:id/form-preview`, () =>
+    HttpResponse.json({ id: "fp0123", url: "/forms/_preview/fp0123", expires_at: waits(30 * 60_000).toISOString() }),
   ),
 ];
+
+/** Whether the search of a request finds a row, for the numbers of the other tabs. */
+function searched(request: Request, r: MockRequest): boolean {
+  const words = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const all = listOf("all").text(r).join("\n").toLowerCase();
+  return words.every((w) => all.includes(w));
+}

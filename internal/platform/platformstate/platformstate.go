@@ -74,10 +74,12 @@ type Deps struct {
 
 // Sampler holds the last probe results and refreshes them.
 type Sampler struct {
-	deps    Deps
-	now     func() time.Time
-	mu      sync.Mutex
-	last    observability.PlatformStateSample
+	deps Deps
+	now  func() time.Time
+	mu   sync.Mutex
+	last observability.PlatformStateSample
+	// since is when each dependency began to answer, or stopped.
+	since   map[string]time.Time
 	at      time.Time
 	running bool
 	done    chan struct{}
@@ -165,7 +167,7 @@ func (s *Sampler) Refresh(ctx context.Context) {
 	)
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(probeParallelism)
-	for name, p := range s.dependencies() {
+	for name, p := range s.pingers() {
 		g.Go(func() error {
 			up := s.ping(gctx, p)
 			mu.Lock()
@@ -184,12 +186,13 @@ func (s *Sampler) Refresh(ctx context.Context) {
 	_ = g.Wait()
 	sortSample(&next)
 	s.mu.Lock()
+	s.changed(next.Dependencies)
 	s.last, s.at, s.running = next, s.now(), false
 	s.mu.Unlock()
 }
 
 // dependencies is the configured probes plus the database.
-func (s *Sampler) dependencies() map[string]Pinger {
+func (s *Sampler) pingers() map[string]Pinger {
 	out := make(map[string]Pinger, len(s.deps.Dependencies))
 	for name, p := range s.deps.Dependencies {
 		if p != nil {

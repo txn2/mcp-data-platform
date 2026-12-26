@@ -127,14 +127,6 @@ export function isGenericType(ct: string): boolean {
   return GENERIC.has(normalizeContentType(ct));
 }
 
-/** True for types that hold human-readable text. */
-export function isTextualType(ct: string): boolean {
-  const n = normalizeContentType(ct);
-  if (n.startsWith("text/")) return true;
-  const structured: string[] = [CT.json, CT.ndjson, CT.xml, CT.yaml, CT.svg, CT.javascript, CT.sql, CT.vegalite, CT.excalidraw, CT.lottie];
-  return structured.includes(n);
-}
-
 /** Extension-to-type map for the filename fallback. */
 const BY_EXTENSION: Record<string, string> = {
   json: CT.json,

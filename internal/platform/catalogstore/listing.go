@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -117,6 +118,11 @@ const countUses = `
 SELECT count(*) FROM catalog_aspects a JOIN catalog_entities e ON e.id = a.entity_id
 WHERE a.aspect = $1 AND e.kind IN ('dataset', 'column') AND a.value @> $2::jsonb`
 
+const countMembers = `SELECT count(*) FROM catalog_product_members WHERE product_id = $1`
+
+// tagRefPrefix is what a tag's reference has before the tag's name.
+var tagRefPrefix = catalog.KeyRef(catalog.KindTag, "").String()
+
 const deleteEntity = `DELETE FROM catalog_entities WHERE id = $1`
 
 // DeleteDefinition deletes a definition no glossary entry sits under and no
@@ -130,7 +136,7 @@ func (s *Store) DeleteDefinition(ctx context.Context, ref catalog.Ref) error {
 		if err != nil {
 			return err
 		}
-		if err := refuseInUse(ctx, tx, e, ref); err != nil {
+		if err := refuseInUse(ctx, tx, e); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, deleteEntity, e.id); err != nil {
@@ -142,7 +148,7 @@ func (s *Store) DeleteDefinition(ctx context.Context, ref catalog.Ref) error {
 
 // refuseInUse refuses the delete of a definition a glossary entry sits under
 // or a dataset or column carries, naming how many.
-func refuseInUse(ctx context.Context, tx *sql.Tx, e entity, ref catalog.Ref) error {
+func refuseInUse(ctx context.Context, tx *sql.Tx, e entity) error {
 	var children int
 	if err := tx.QueryRowContext(ctx, countChildren, e.id).Scan(&children); err != nil {
 		return fmt.Errorf("counting the entries under %s: %w", e.reference, err)
@@ -150,12 +156,14 @@ func refuseInUse(ctx context.Context, tx *sql.Tx, e entity, ref catalog.Ref) err
 	if children > 0 {
 		return &catalog.InUseError{Reference: e.reference, Children: children}
 	}
-	aspect, needle, ok := useNeedle(e, ref)
-	if !ok {
-		return nil
-	}
 	var uses int
-	if err := tx.QueryRowContext(ctx, countUses, aspect, needle).Scan(&uses); err != nil {
+	var err error
+	if e.kind == catalog.KindDataProduct {
+		err = tx.QueryRowContext(ctx, countMembers, e.id).Scan(&uses)
+	} else if aspect, needle, ok := useNeedle(e); ok {
+		err = tx.QueryRowContext(ctx, countUses, aspect, needle).Scan(&uses)
+	}
+	if err != nil {
 		return fmt.Errorf("counting the uses of %s: %w", e.reference, err)
 	}
 	if uses > 0 {
@@ -166,13 +174,13 @@ func refuseInUse(ctx context.Context, tx *sql.Tx, e entity, ref catalog.Ref) err
 
 // useNeedle is the aspect a definition is carried in and the JSON a carrying
 // value contains: a tag's name in the tags list, a term's reference in the
-// glossary terms list, a domain's reference as the domain. A glossary node
-// and a data product are carried by nothing.
-func useNeedle(e entity, ref catalog.Ref) (aspect string, needle []byte, ok bool) {
+// glossary terms list, a domain's reference as the domain. A glossary node is
+// carried by nothing, and the tables of a data product are its members.
+func useNeedle(e entity) (aspect string, needle []byte, ok bool) {
 	var v any
 	switch e.kind {
 	case catalog.KindTag:
-		aspect, v = string(catalog.AspectTags), []string{ref.Key}
+		aspect, v = string(catalog.AspectTags), []string{strings.TrimPrefix(e.reference, tagRefPrefix)}
 	case catalog.KindGlossaryTerm:
 		aspect, v = string(catalog.AspectGlossaryTerms), []string{e.reference}
 	case catalog.KindDomain:
@@ -195,21 +203,32 @@ WHERE a.aspect = $1 AND e.kind IN ('dataset', 'column') AND a.value @> $2::jsonb
 ORDER BY e.reference
 LIMIT $3`
 
+const selectMembers = `
+SELECT e.reference, e.reference, e.name, '', e.connection_name
+FROM catalog_product_members m JOIN catalog_entities e ON e.id = m.entity_id
+WHERE m.product_id = $1
+ORDER BY e.reference
+LIMIT $2`
+
 // Uses returns the datasets and columns carrying a glossary term, a tag or a
-// domain.
+// domain, and the datasets of a data product.
 func (s *Store) Uses(ctx context.Context, ref catalog.Ref, limit int) ([]catalog.Use, error) {
 	e, err := resolve(ctx, s.db, ref)
 	if err != nil {
 		return nil, err
 	}
-	aspect, needle, ok := useNeedle(e, ref)
-	if !ok {
-		return []catalog.Use{}, nil
-	}
 	if limit <= 0 {
 		limit = defaultSearchLimit
 	}
-	rows, err := s.db.QueryContext(ctx, selectUses, aspect, needle, limit)
+	query, args := selectMembers, []any{e.id, limit}
+	if e.kind != catalog.KindDataProduct {
+		aspect, needle, ok := useNeedle(e)
+		if !ok {
+			return []catalog.Use{}, nil
+		}
+		query, args = selectUses, []any{aspect, needle, limit}
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing the uses of %s: %w", e.reference, err)
 	}

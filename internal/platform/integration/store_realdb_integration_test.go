@@ -8,6 +8,8 @@ package integration
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -15,6 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/script"
@@ -246,4 +250,64 @@ func TestStore_StartRunAndClearDoNotDeadlock_RealDB(t *testing.T) {
 	assert.Zero(t, left, "the cleared items stay cleared")
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM script_runs WHERE id = 'run-2'`).Scan(&queued))
 	assert.Zero(t, queued, "no run is queued for a cleared binding")
+}
+
+// savedMeanwhile saves another version of the script right after it is read.
+type savedMeanwhile struct {
+	*scriptstore.Store
+	save func()
+}
+
+func (s savedMeanwhile) GetByID(ctx context.Context, id string) (*script.Script, error) {
+	sc, err := s.Store.GetByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", id, err)
+	}
+	s.save()
+	return sc, nil
+}
+
+// An administrator approves the version whose code they read (#3522). One saved
+// between reading and approving refuses the approval with both numbers, and one
+// saved while the approval is made is not approved with it.
+func TestBind_AVersionSavedSinceItWasRead_RealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	scripts := scriptstore.New(db)
+	const source = "INTEGRATION = \"site_routing\"\n\ndef route(req):\n    return {}\n"
+	sc := &script.Script{Name: "ingress-routes", Source: source, OwnerEmail: "sam@example.com", Enabled: true}
+	require.NoError(t, scripts.Create(ctx, sc, script.Author{Email: "sam@example.com"}))
+	read := sc.Version
+	saveAnother := func() {
+		cur, err := scripts.GetByID(ctx, sc.ID)
+		require.NoError(t, err)
+		cur.Source += "# changed\n"
+		require.NoError(t, scripts.UpdateWithVersion(ctx, cur, script.Author{Email: "sam@example.com"}))
+	}
+	approvals := &approval.Service{Store: approval.NewPostgresStore(db), Scripts: scripts}
+	svc := &Service{Store: &Store{DB: db}, Scripts: scripts, Approvals: approvals}
+	bind := func(version int) error {
+		_, err := svc.Bind(ctx, admin, BindRequest{Operation: OpSiteRouting, ScriptID: sc.ID, Approve: true, Version: version})
+		return err
+	}
+
+	saveAnother()
+	err := bind(read)
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, []int{read, read + 1}, []int{newer.Asked, newer.Current})
+	assert.Equal(t, "sam@example.com", newer.By)
+	assert.False(t, newer.At.IsZero())
+	require.ErrorIs(t, bind(0), ErrInvalid)
+	_, approved := approvals.HandlerRunAs(ctx, sc.ID)
+	assert.False(t, approved, "nothing was approved")
+	b, err := svc.Store.Binding(ctx, OpSiteRouting)
+	require.NoError(t, err)
+	assert.Nil(t, b, "nothing was chosen")
+
+	svc.Scripts = savedMeanwhile{scripts, saveAnother}
+	require.NoError(t, bind(read+1))
+	run, approved := approvals.HandlerRunAs(ctx, sc.ID)
+	require.True(t, approved)
+	assert.Equal(t, read+1, run.Version, "the version read, though a newer one was saved meanwhile")
 }

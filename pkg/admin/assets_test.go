@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -870,6 +871,20 @@ func TestDeleteAdminAssetSuccess(t *testing.T) {
 	err := json.NewDecoder(w.Body).Decode(&resp)
 	require.NoError(t, err)
 	assert.Equal(t, "deleted", resp.Status)
+}
+
+// The tables over an asset go with it when an administrator deletes it, and
+// stay when the delete fails (#3449).
+func TestDeleteAdminAssetTellsTheTables(t *testing.T) {
+	for _, failed := range []error{nil, errors.New("not found")} {
+		var told []string
+		h := NewHandler(Deps{
+			AssetStore: &mockAdminAssetStore{deleteErr: failed}, ShareStore: &mockAdminShareStore{}, S3Client: &mockAdminS3Client{},
+			OnAssetDeleted: func(_ context.Context, id string) { told = append(told, id) },
+		}, nil)
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/api/v1/admin/assets/a1", http.NoBody))
+		assert.Equal(t, failed == nil, len(told) == 1, told)
+	}
 }
 
 func TestDeleteAdminAssetNotFound(t *testing.T) {

@@ -34,7 +34,7 @@ it("names two and counts the rest", () => {
 
 describe("findSettings", () => {
   const groups = [
-    { title: "Delivery", items: [{ id: "email", label: "Email", settings: [{ id: "host", label: "Server", words: "smtp mail host" }] }] },
+    { title: "Delivery", items: [{ id: "email", label: "Email", words: "messages", settings: [{ id: "host", label: "Server", words: "smtp mail host maps" }, { id: "from", label: "Address of the sender" }] }] },
     { title: "Content", items: [{ id: "sites", label: "Sites", settings: [{ id: "big", label: "Largest file" }] }, { id: "maps", label: "Maps" }] },
   ];
   const found = (text: string) => findSettings(groups, text).map((f) => f.setting?.label ?? f.item.label);
@@ -42,7 +42,13 @@ describe("findSettings", () => {
   it("finds a setting by its name or another word for it, and a section by its own", () => {
     expect(found("largest")).toEqual(["Largest file"]);
     expect(found("smtp")).toEqual(["Server"]);
-    expect(found("MAPS")).toEqual(["Maps"]);
+    expect(found("MAPS")[0]).toBe("Maps");
+    expect(found("messages")).toEqual(["Email"]);
     expect(found("zebra")).toEqual([]);
+  });
+
+  it("puts a name before another word for it", () => {
+    expect(found("maps")).toEqual(["Maps", "Server"]);
+    expect(found("e")).toEqual(["Email", "Sites", "Server", "Address of the sender", "Largest file"]);
   });
 });

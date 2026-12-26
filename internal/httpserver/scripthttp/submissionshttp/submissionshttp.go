@@ -63,6 +63,11 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 	}
 	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions", wrap(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions/export", wrap(http.HandlerFunc(h.export)))
+	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions/form", wrap(http.HandlerFunc(h.form)))
+	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions/list", wrap(http.HandlerFunc(h.sent)))
+	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions/file", wrap(http.HandlerFunc(h.file)))
+	mux.Handle("GET /api/v1/portal/scripts/{id}/submissions/one/{submission}", wrap(http.HandlerFunc(h.one)))
+	mux.Handle("POST /api/v1/portal/scripts/{id}/submissions/one/{submission}/show", wrap(http.HandlerFunc(h.show)))
 }
 
 // list returns a form's newest submissions.

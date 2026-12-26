@@ -178,10 +178,13 @@ func (everyScript) ForScript(context.Context, string, string) (*appenv.Script, e
 
 // releasedEnvs is an environment that runs released versions alone, holding
 // version of s1 (0 is none).
-type releasedEnvs struct{ version int }
+type releasedEnvs struct {
+	version int
+	last    bool // the last of several, which runs what is promoted to it
+}
 
 func (e releasedEnvs) ForScript(context.Context, string, string) (*appenv.Script, error) {
-	return &appenv.Script{OK: true, Environment: "prod", Version: e.version, ReleasedOnly: true}, nil
+	return &appenv.Script{OK: true, Environment: "prod", Version: e.version, ReleasedOnly: !e.last, Last: e.last}, nil
 }
 
 // savedVersions reads every version of a script as saved.
@@ -234,6 +237,31 @@ func TestHandlerSaysWhatItRuns(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, list, fieldCannotRun)
 	assert.NotContains(t, list, fieldRunsVersion)
+}
+
+// An address can be set before the first promotion: until then it serves the
+// version the script itself names. An environment that cannot be read is the
+// platform's failure.
+func TestServedVersion(t *testing.T) {
+	w := newWorld()
+	sc := w.add("s1", "daily", "jane@example.com", mainSource)
+	svc := w.service()
+	for name, tc := range map[string]struct {
+		envs appenv.Resolver
+		want int
+	}{
+		"no release holds it": {envs: releasedEnvs{}, want: sc.RunVersion()},
+		"nothing is promoted": {envs: releasedEnvs{last: true}, want: sc.RunVersion()},
+		"a release holds it":  {envs: releasedEnvs{version: 7}, want: 7},
+	} {
+		svc.Environments = tc.envs
+		got, err := svc.ServedVersion(t.Context(), sc)
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.want, got, name)
+	}
+	svc.Environments = envs{err: errors.New("down")}
+	_, err := svc.ServedVersion(t.Context(), sc)
+	assert.True(t, Failed(err), "%v", err)
 }
 
 // paramVersions is savedVersions whose versions declare params.

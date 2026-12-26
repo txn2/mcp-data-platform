@@ -1,160 +1,155 @@
 import { http, HttpResponse } from "msw";
-import type { TimelineChoices, TimelineEntry, TimelineKind, TimelineMarks, TimelinePage, TimelineRun } from "@/api/portal/hooks/projectTimeline";
-import { projectNamed, projectsWithin } from "./projects";
 
-// A project's timeline (#3159), as internal/project/timeline answers it. The
+import type { RunDay, TimelineLine, TimelinePart, TimelineSum } from "@/api/portal/hooks/projectTimeline";
+import { store } from "../data/projectStore";
+import { mockDirectoryUsers } from "../data/users";
+import { projectsWithin } from "./projects";
+
+// A project's timeline (#3322), as internal/project/timeline answers it. The
 // website project has a history; any other has its creation. Times stand at
-// fixed distances before today, so the drawing's ranges always hold some.
-//   GET /portal/projects/:id/timeline, /timeline/marks, /timeline/runs, /timeline/filters
+// fixed distances before today, so that every range holds some.
 
 const PORTAL = "/api/v1/portal";
 const KEPT = 365;
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const [SARAH, MARCUS, LISA] = ["sarah.chen@example.com", "marcus.johnson@example.com", "lisa.chang@example.com"];
 
-/** ago is a time of day some days before today. */
-function ago(days: number, hour: number, minute = 0): string {
+/** A time of day some days before today. */
+const ago = (days: number, hour: number, minute = 0) => {
   const d = new Date();
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days, hour, minute).toISOString();
-}
-
-const DANA = "dana@example.com";
-const SAM = "sam@example.com";
+};
 
 let n = 0;
-const entry = (at: string, kind: TimelineKind, action: string, actor: string, summary: string, more: Partial<TimelineEntry> = {}): TimelineEntry => ({
-  id: `e${++n}`,
-  at,
-  kind,
-  action,
-  actor,
-  agent: false,
-  who: more.agent ? `agent for ${actor}` : actor,
-  summary,
-  project: "prj_web",
-  project_name: "",
-  ...more,
-});
+const line = (at: string, kind: string, what: string, actor: string, said: TimelinePart[], more: Partial<TimelineLine> = {}): TimelineLine => ({ id: `t${++n}`, at, kind, what: `${kind}:${what}`, actor, said, project: "prj_web", project_name: "Northwind website", ...more });
 
-const site = (release: number) => ({ name: "northwind-www", path: `/portal/sites/northwind-www/releases/${release}`, link: "release" });
+const site = (release: number) => ({ name: "northwind-www", path: `/portal/sites/northwind-www/releases/${release}`, detail: `release ${release}` });
+const item = (ref: string, title: string) => ({ name: `${ref} ${title}`, path: `/portal/projects/prj_web/work/${ref}` });
+const page = { name: "Opening day", path: "/portal/projects/prj_web/knowledge/kp_web_opening" };
+const SYNC = { automation: "scr_sync", name: "Nightly inventory sync", path: "/portal/automations/scr_sync" };
 
-/** The nightly sync's day: one run each ten minutes for the last day, one a night before it. */
-function runDay(days: number, runs: number, failed: number): TimelineEntry {
-  const from = ago(days, 0);
-  const to = ago(days - 1, 0);
-  const how = failed ? `${failed} failed` : runs === 1 ? "succeeded" : "all succeeded";
-  return {
-    ...entry(new Date(Date.parse(to) - 1).toISOString(), "automation", "ran", "", `Nightly inventory sync: ${runs === 1 ? "1 run" : `${runs} runs`}, ${how}`, {
-      name: "Nightly inventory sync",
-      path: "/portal/automations/scr_sync",
-      link: "automation",
-      runs: { automation: "scr_sync", day: from.slice(0, 10), from, to, runs, failed, succeeded: runs - failed },
-    }),
-    actor: undefined,
-    who: "Schedule",
-  };
+function runDay(days: number, runs: number, failed: number): TimelineLine {
+  const first = ago(days, 2);
+  return line(failed ? ago(days, 1 + failed) : ago(days, runs === 1 ? 2 : 23), "automation", "ran", "", [], {
+    wrong: failed > 0,
+    runs: { ...SYNC, day: ago(days, 12).slice(0, 10), runs, failed, first_at: first, ...(failed > 0 && { failed_from: first, failed_to: ago(days, 1 + failed) }) },
+  });
 }
 
-const WEB: TimelineEntry[] = [
-  runDay(1, 24, 1),
-  runDay(2, 24, 0),
-  runDay(3, 1, 0),
-  entry(ago(3, 16, 12), "site", "promoted", DANA, "northwind-www promoted to prod, release 14", { ...site(14), note: "Booking form on the home page" }),
-  entry(ago(3, 15, 40), "site", "published", DANA, "northwind-www published to dev, release 14", { ...site(14), agent: true, note: "Booking form on the home page" }),
-  entry(ago(3, 11, 5), "site", "published", DANA, "northwind-www published to dev, release 13", { ...site(13), agent: true, note: "Spacing on phones" }),
-  entry(ago(5, 14, 30), "application", "rolled_back", SAM, "booking prod rolled back from release 5 to release 4", { name: "booking", path: "/portal/applications/app-shop/releases", link: "release" }),
-  entry(ago(5, 13, 10), "application", "promoted", SAM, "booking promoted to prod, release 5", { name: "booking", path: "/portal/applications/app-shop/releases", link: "release" }),
-  entry(ago(8, 10, 20), "knowledge_page", "saved", SAM, "Brand voice saved, version 3", { name: "Brand voice", path: "/portal/projects/prj_web/knowledge/kp_prj_web_brand", link: "page" }),
-  entry(ago(9, 9, 15), "automation", "saved", DANA, "Nightly inventory sync saved, version 7", { name: "Nightly inventory sync", path: "/portal/automations/scr_sync?version=7", link: "version", agent: true, note: "Retries a refused page" }),
-  entry(ago(12, 13), "project", "linked", DANA, "Linked northwind-www", { name: "northwind-www", path: "/portal/sites/northwind-www", link: "site" }),
-  entry(ago(12, 12, 50), "project", "member_added", DANA, `${SAM} added as a Member`, { name: SAM, path: "/portal/projects/prj_web/team", link: "Team" }),
-  entry(ago(15, 10), "site", "published", DANA, "northwind-www published to prod, release 12", { ...site(12), before_link: true }),
+const LABELS: Record<string, string> = {
+  "work:close": "closed", "work:create": "created", "work:due": "moved the day", "site:release": "released", "site:roll_back": "rolled back",
+  "application:release": "released", "automation:save": "saved", "automation:ran": "ran", "asset:save": "saved a new version", "knowledge_page:save": "saved", "project:create": "created", "project:link": "added", "project:member": "changed the team", "resource:add": "added", "prompt:save": "saved",
+};
+
+const WEB: TimelineLine[] = [
+  ...Array.from({ length: 28 }, (_, i) => runDay(i, i < 9 ? 24 : 1, i === 1 ? 3 : i === 4 ? 1 : 0)),
+  line(ago(0, 0, 40), "site", "release", SARAH, [{ text: "released " }, site(14), { text: " to live" }], { note: "Opening hours for the first week, and the new map." }),
+  line(ago(0, 0, 25), "work", "close", MARCUS, [{ text: "closed " }, item("WEB-5", "Check the map on a phone"), { text: " as done" }]),
+  line(ago(1, 16, 12), "work", "due", SARAH, [{ text: "moved the day of " }, item("WEB-3", "Order the photos"), { text: " to " }, { day: "2027-01-04" }]),
+  line(ago(1, 15, 5), "work", "create", LISA, [{ text: "created " }, item("WEB-9", "Print the price tags")]),
+  line(ago(2, 11, 5), "site", "roll_back", SARAH, [{ text: "rolled " }, { name: "northwind-www", path: "/portal/sites/northwind-www" }, { text: " back to release 12" }], { wrong: true, note: "The form did not send." }),
+  line(ago(3, 14, 30), "application", "release", MARCUS, [{ text: "released " }, { name: "booking", path: "/portal/applications/app-shop/releases", detail: "release 5" }, { text: " to live" }], { agent: true }),
+  line(ago(3, 13, 10), "application", "release", MARCUS, [{ text: "released " }, { name: "booking", path: "/portal/applications/app-shop/releases", detail: "release 4" }, { text: " to test" }], { agent: true }),
+  line(ago(6, 10, 20), "knowledge_page", "save", LISA, [{ text: "saved " }, page, { text: ", version 12" }]),
+  line(ago(7, 9, 15), "automation", "save", MARCUS, [{ text: "saved " }, { name: SYNC.name, path: `${SYNC.path}?version=7`, detail: "version 7" }], { agent: true, note: "Tries again when a page is refused" }),
+  line(ago(9, 9), "asset", "save", SARAH, [{ text: "saved a new version of " }, { name: "Store map" }]),
+  line(ago(11, 12), "resource", "add", LISA, [{ text: "added " }, { name: "floor-plan.pdf" }]),
+  line(ago(12, 8), "prompt", "save", MARCUS, [{ text: "saved " }, { name: "Reply to a supplier" }]),
+  line(ago(12, 13), "project", "link", SARAH, [{ text: "added " }, { name: "northwind-www", path: "/portal/sites/northwind-www" }]),
+  line(ago(13, 12, 50), "project", "member", SARAH, [{ text: "added " }, { person: MARCUS }, { text: " as a Member" }]),
+  line(ago(15, 10), "site", "release", SARAH, [{ text: "released " }, site(12), { text: " to live" }], { before_link: true }),
 ];
 
-/** madeAt is when a project was made: before its history, where it has one here. */
-const madeAt = (id: string) => (id === "prj_web" ? ago(13, 9) : projectNamed(id)!.created_at);
-
-/** entriesOf is every entry of the projects asked for, newest first, each one's creation the last of its own. */
-function entriesOf(id: string, sub: boolean): TimelineEntry[] {
+/** Every line of the projects asked for, the newest first, a project's creation the last of its own. */
+function linesOf(id: string, sub: boolean): TimelineLine[] {
   return projectsWithin(id, sub)
-    .flatMap((p) => {
-      const made = projectNamed(p.id)!;
-      const created = { ...entry(madeAt(p.id), "project", "created", made.created_by, `Created ${p.name}`, { name: p.name, path: `/portal/projects/${p.id}`, link: "project" }), id: `c:${p.id}` };
-      return [...(p.id === "prj_web" ? WEB : []), created].map((e) => ({ ...e, project: p.id, project_name: p.name }));
+    .flatMap(({ id: at }) => {
+      const s = store.get(at)!.summary;
+      const made = line(at === "prj_web" ? ago(29, 9) : s.created_at, "project", "create", SARAH, [{ text: `created ${at === id ? "the project" : "the sub-project"}` }]);
+      return [...(at === "prj_web" ? WEB : []), { ...made, id: `made:${at}` }].map((l) => ({ ...l, project: at, project_name: s.name }));
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
-const words = (q: URLSearchParams, key: string) => (q.get(key) ?? "").split(",").filter(Boolean);
-
-/** asked is the entries a request's filters leave. */
-function asked(id: string, q: URLSearchParams): TimelineEntry[] {
-  const [kinds, actions, actor] = [words(q, "kinds"), words(q, "actions"), q.get("actor")];
-  const from = q.get("from") ? Date.parse(q.get("from")!) : -Infinity;
-  const to = q.get("to") ? Date.parse(q.get("to")!) : Infinity;
-  return entriesOf(id, q.get("include_sub_projects") === "true").filter(
-    (e) => (!kinds.length || kinds.includes(e.kind)) && (!actions.length || actions.includes(e.action)) && (!actor || e.actor === actor) && Date.parse(e.at) >= from && Date.parse(e.at) < to,
-  );
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+function period(q: URLSearchParams): [number, number] {
+  const [from, to] = [q.get("from"), q.get("to")];
+  const end = to ? (isDay(to) ? Date.parse(`${to}T00:00:00`) + DAY : Date.parse(to)) : Date.parse(ago(-1, 0));
+  return [from ? Date.parse(isDay(from) ? `${from}T00:00:00` : from) : 0, end];
 }
 
-function marksOf(id: string, q: URLSearchParams): TimelineMarks {
-  const entries = asked(id, q);
-  const made = projectNamed(id)!;
-  const changes = entries.filter((e) => !e.runs);
-  const days = entries.flatMap((e) => (e.runs ? [e.runs] : [])).reverse();
-  const kinds = [...new Set(changes.map((e) => e.kind))];
-  return {
-    from: q.get("from") ?? entries[entries.length - 1]?.at ?? madeAt(id),
-    to: q.get("to") ?? new Date().toISOString(),
-    created_at: madeAt(id),
-    created_by: made.created_by,
-    lanes: kinds.map((kind) => ({
-      kind,
-      marks: changes
-        .filter((e) => e.kind === kind)
-        .reverse()
-        .map((e) => ({ from: e.at, to: e.at, count: 1, rolled_back: e.action === "rolled_back" ? 1 : 0 })),
-    })),
-    days: days.map((d) => ({ from: d.from, to: d.to, runs: d.runs, failed: d.failed })),
-    failures: days.flatMap((d) => runsOf(d.from, d.runs, d.failed).flatMap((r) => (r.status === "failed" ? [r.at] : []))),
-    runs_kept_days: KEPT,
-  };
+const nameOf = (email = "") => { const u = mockDirectoryUsers.find((x) => x.email === email); return u ? `${u.first_name} ${u.last_name}` : ""; };
+const textOf = (l: TimelineLine) => `${l.runs?.name ?? ""} ${nameOf(l.actor)} ${l.said.map((p) => `${p.text ?? ""}${p.name ?? ""}`).join("")} ${l.note ?? ""}`.toLowerCase();
+
+function within(id: string, q: URLSearchParams): TimelineLine[] {
+  const [from, to] = period(q);
+  return linesOf(id, q.get("include_sub_projects") === "true").filter((l) => Date.parse(l.at) >= from && Date.parse(l.at) < to);
 }
 
-/** runsOf is a day's runs, newest first, the earliest ones failed. */
-function runsOf(from: string, runs: number, failed: number): TimelineRun[] {
-  return Array.from({ length: runs }, (_, i) => ({
-    id: `run_${from.slice(0, 10)}_${i}`,
-    at: new Date(Date.parse(from) + (i + 0.5) * (DAY / runs)).toISOString(),
-    status: i < failed ? "failed" : "succeeded",
-    path: `/portal/automations/scr_sync/runs/run_${from.slice(0, 10)}_${i}`,
-  })).reverse();
+function asked(id: string, q: URLSearchParams): TimelineLine[] {
+  const [kinds, what, who, text] = [q.getAll("kind"), q.getAll("what"), q.getAll("who"), (q.get("q") ?? "").toLowerCase()];
+  return within(id, q).filter((l) => (!kinds.length || kinds.includes(l.kind)) && (!what.length || what.includes(l.what)) && (!who.length || who.includes(l.actor || "-")) && (q.get("wrong") !== "true" || l.wrong) && textOf(l).includes(text));
 }
 
-const unknown = (id: string) => HttpResponse.json({ detail: `no project "${id}" that you are on the team of` }, { status: 404 });
+const sumOf = (lines: TimelineLine[]): TimelineSum => ({
+  changes: lines.filter((l) => !l.runs).length,
+  runs: lines.reduce((x, l) => x + (l.runs?.runs ?? 0), 0),
+  failed: lines.reduce((x, l) => x + (l.runs?.failed ?? 0), 0),
+  rolled_back: lines.filter((l) => l.wrong && !l.runs).length,
+});
 
-/** serving is a route of a project the caller opens, given its id and the request's query. */
+const STEPS: [string, number][] = [["15m", HOUR / 4], ["1h", HOUR], ["6h", 6 * HOUR], ["1d", DAY], ["3d", 3 * DAY], ["7d", 7 * DAY], ["1mo", 30 * DAY], ["1y", 365 * DAY]];
+
+function table(id: string, q: URLSearchParams) {
+  const lines = asked(id, q);
+  const [asks, to] = period(q);
+  const from = asks || Math.min(to - DAY, Date.parse(lines[lines.length - 1]?.at ?? ago(0, 0)));
+  const start = new Date(from).setHours(asks ? new Date(from).getHours() : 0, asks ? new Date(from).getMinutes() : 0, 0, 0);
+  const [step, long] = STEPS.find(([, l]) => (to - start) / l <= Number(q.get("columns") ?? 30)) ?? STEPS[STEPS.length - 1]!;
+  const cuts: number[] = [];
+  for (let t = start; t < to; t += long) cuts.push(t);
+  const kinds = [...new Set(lines.map((l) => l.kind))];
+  const rows = kinds.map((kind) => ({
+    kind,
+    cells: cuts.map((c, column) => ({ column, ...sumOf(lines.filter((l) => l.kind === kind && Date.parse(l.at) >= c && Date.parse(l.at) < c + long)) })).filter((c) => c.changes + c.runs > 0),
+  }));
+  return { from: new Date(start).toISOString(), to: new Date(to).toISOString(), step, cuts: [...cuts, to].map((c) => new Date(c).toISOString()), rows, sum: sumOf(lines), runs_kept_days: KEPT };
+}
+
+function runsOf({ automation, day, runs, failed }: RunDay) {
+  const start = Date.parse(`${day}T02:00:00`);
+  return Array.from({ length: runs }, (_, i) => ({ id: `run_${day}_${i}`, at: new Date(start + i * 0.9 * HOUR).toISOString(), status: i < failed ? "failed" : "succeeded", started: i === 7 ? "portal" : "schedule", ...(i === 7 && { by: SARAH }), ...(i < failed && { why: "The store system did not answer." }), path: `/portal/automations/${automation}/runs/run_${day}_${i}` }));
+}
+
+const counted = (values: string[]) => [...new Set(values)].map((value) => ({ value, label: LABELS[value], count: values.filter((v) => v === value).length }));
+
+/** A route of a project the caller opens, given its id and the request's query. */
 const serving = <T extends object>(part: string, answer: (id: string, q: URLSearchParams) => T) =>
-  http.get(`${PORTAL}/projects/:id/timeline${part}`, ({ params, request }) => {
+  http.get(`${PORTAL}/projects/:id/timeline/${part}`, ({ params, request }) => {
     const id = String(params.id);
-    return projectNamed(id) ? HttpResponse.json(answer(id, new URL(request.url).searchParams)) : unknown(id);
+    return store.has(id) ? HttpResponse.json(answer(id, new URL(request.url).searchParams)) : HttpResponse.json({ detail: "no project by that id that you are on the team of" }, { status: 404 });
   });
 
 export const projectTimelineHandlers = [
-  serving("", (id, q): TimelinePage => {
-    const entries = asked(id, q);
-    const at = Number(q.get("cursor") || 0);
-    const limit = Number(q.get("limit") || 50);
-    return { entries: entries.slice(at, at + limit), runs_kept_days: KEPT, ...(at + limit < entries.length ? { next_cursor: String(at + limit) } : {}) };
+  serving("table", table),
+  serving("lines", (id, q) => {
+    const all = asked(id, q);
+    const every = q.get("all_runs") === "true" || q.get("q") || q.getAll("what").length > 0 || q.getAll("kind").includes("automation");
+    const lines = every ? all : all.filter((l) => !l.runs || l.runs.failed > 0);
+    const [from, to] = period(q);
+    const [at, limit] = [Number(q.get("cursor") || 0), Number(q.get("limit") || 50)];
+    return { lines: lines.slice(at, at + limit), ...(at + limit < lines.length && { next_cursor: String(at + limit) }), total: lines.length, sum: sumOf(all), quiet_runs: every ? 0 : all.reduce((x, l) => x + (l.runs && !l.runs.failed ? l.runs.runs : 0), 0), from: new Date(from).toISOString(), to: new Date(to).toISOString(), runs_kept_days: KEPT };
   }),
-  serving("/marks", marksOf),
-  serving("/runs", (id, q) => {
-    const day = entriesOf(id, true).find((e) => e.runs && e.runs.automation === q.get("automation") && e.runs.from === q.get("from"))?.runs;
-    const runs = day ? runsOf(day.from, day.runs, day.failed) : [];
+  serving("offered", (id, q) => {
+    const lines = within(id, q);
+    const all = linesOf(id, q.get("include_sub_projects") === "true");
+    const before = all.find((l) => Date.parse(l.at) < period(q)[0]);
+    return { kinds: counted(lines.map((l) => l.kind)), what: counted(lines.map((l) => l.what)), people: counted(lines.map((l) => l.actor || "-")), wrong: lines.filter((l) => l.wrong).length, before_at: before?.at, first_at: all[all.length - 1]?.at, all: all.length };
+  }),
+  serving("runs", (id, q) => {
+    const day = linesOf(id, true).find((l) => l.runs?.automation === q.get("automation") && l.runs.day === q.get("from"))?.runs;
+    const runs = day ? runsOf(day) : [];
     return { runs, total: runs.length };
-  }),
-  serving("/filters", (id, q): TimelineChoices => {
-    const entries = entriesOf(id, q.get("include_sub_projects") === "true");
-    const of = <T,>(pick: (e: TimelineEntry) => T | undefined) => [...new Set(entries.flatMap((e) => pick(e) ?? []))] as T[];
-    return { kinds: of((e) => e.kind), actions: of((e) => e.action), people: of((e) => e.actor || undefined) };
   }),
 ];

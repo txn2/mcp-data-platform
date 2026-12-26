@@ -269,29 +269,29 @@ func TestPortal_WritesRefused(t *testing.T) {
 		status int
 		want   string
 	}{
-		{"update, stranger", http.MethodPatch, siteBase, userStranger, map[string]any{"description": "x"}, 403, "permission"},
+		{"update, stranger", http.MethodPatch, siteBase, userStranger, map[string]any{"description": "x"}, 404, "no such site"},
 		{"update, manager's description", http.MethodPatch, siteBase, userManager, map[string]any{"description": "x"}, 403, "permission"},
 		{"update, unknown site", http.MethodPatch, base + "/nope", userAdmin, map[string]any{"description": "x"}, 404, "no such site"},
 		{"update, owner not an email", http.MethodPatch, siteBase, userAdmin, map[string]any{"owner_email": "jane"}, 422, "an email address"},
 		{"update, bad JSON", http.MethodPatch, siteBase, userOwner, "{", 400, "not valid JSON"},
 		{"delete, owner", http.MethodDelete, siteBase, userOwner, nil, 403, "permission"},
 		{"delete, unknown", http.MethodDelete, base + "/nope", userAdmin, nil, 404, "no such site"},
-		{"promote, stranger", http.MethodPost, siteBase + "/promote", userStranger, map[string]any{"to": "stage", "release": 1}, 403, "permission"},
+		{"promote, stranger", http.MethodPost, siteBase + "/promote", userStranger, map[string]any{"to": "stage", "release": 1}, 404, "no such site"},
 		{"promote, unknown environment", http.MethodPost, siteBase + "/promote", userOwner, map[string]any{"to": "qa", "release": 1}, 404, "no such environment"},
 		{"promote, a release the environment before does not serve", http.MethodPost, siteBase + "/promote", userOwner, map[string]any{"to": "stage", "release": 9}, 422, "dev serves no release yet"},
 		{"promote, from an environment that is not the one before", http.MethodPost, siteBase + "/promote", userOwner, map[string]any{"from": "dev", "to": "prod"}, 422, "prod takes releases only from stage"},
 		{"promote, bad JSON", http.MethodPost, siteBase + "/promote", userOwner, "{", 400, "not valid JSON"},
 		{"rollback, no earlier release", http.MethodPost, siteBase + "/rollback", userOwner, map[string]any{"environment": "dev"}, 422, "no earlier release"},
-		{"rollback, stranger", http.MethodPost, siteBase + "/rollback", userStranger, map[string]any{"environment": "default"}, 403, "permission"},
+		{"rollback, stranger", http.MethodPost, siteBase + "/rollback", userStranger, map[string]any{"environment": "default"}, 404, "no such site"},
 		{"rollback, unknown environment", http.MethodPost, siteBase + "/rollback", userOwner, map[string]any{"environment": "qa"}, 404, "no such environment"},
 		{"rollback, bad JSON", http.MethodPost, siteBase + "/rollback", userOwner, "{", 400, "not valid JSON"},
-		{"environment, stranger", http.MethodPut, siteBase + "/environments/qa", userStranger, map[string]any{"who_may_release": "people"}, 403, "permission"},
+		{"environment, stranger", http.MethodPut, siteBase + "/environments/qa", userStranger, map[string]any{"who_may_release": "people"}, 404, "no such site"},
 		{"environment, bad name", http.MethodPut, siteBase + "/environments/Bad%20Name", userOwner, map[string]any{"who_may_release": "people"}, 422, "environment name"},
 		{"environment, owner takes the rule off", http.MethodPut, siteBase + "/environments/prod", userOwner, map[string]any{"requires_approval": false}, 403, "permission"},
 		{"environment, bad JSON", http.MethodPut, siteBase + "/environments/qa", userOwner, "{", 400, "not valid JSON"},
 		{"environment, a limit that is not one", http.MethodPut, siteBase + "/environments/prod", userOwner, map[string]any{"keep_releases": "ten"}, 400, "keep_releases"},
 		{"environment, a manager changing the limit", http.MethodPut, siteBase + "/environments/prod", userManager, map[string]any{"keep_releases": 3}, 403, "permission"},
-		{"domain, stranger", http.MethodPost, siteBase + "/domains", userStranger, map[string]any{"hostname": "a.example.org", "environment": "x"}, 403, "permission"},
+		{"domain, stranger", http.MethodPost, siteBase + "/domains", userStranger, map[string]any{"hostname": "a.example.org", "environment": "x"}, 404, "no such site"},
 		{"domain, viewer", http.MethodPost, siteBase + "/domains", userViewer, map[string]any{"hostname": "a.example.org", "environment": "x"}, 403, "permission"},
 		{"domain, reserved host", http.MethodPost, siteBase + "/domains", userOwner, map[string]any{"hostname": "mcp.example.org", "environment": "x"}, 422, "answers on itself"},
 		{"domain, the portal", http.MethodPost, siteBase + "/domains", userOwner, map[string]any{"hostname": "portal.example.com", "environment": "x"}, 422, "answers on itself"},
@@ -300,16 +300,16 @@ func TestPortal_WritesRefused(t *testing.T) {
 		{"domain, dev by its old name", http.MethodPost, siteBase + "/domains", userOwner, map[string]any{"hostname": "a.example.org", "environment": "default"}, 422, "cannot have a domain"},
 		{"domain, unknown site", http.MethodPost, base + "/nope/domains", userOwner, map[string]any{"hostname": "a.example.org", "environment": "x"}, 404, "no such site"},
 		{"domain, bad JSON", http.MethodPost, siteBase + "/domains", userOwner, "{", 400, "not valid JSON"},
-		{"access, stranger", http.MethodGet, siteBase + "/access", userStranger, nil, 403, "permission"},
+		{"access, stranger", http.MethodGet, siteBase + "/access", userStranger, nil, 404, "no such site"},
 		{"access, viewer", http.MethodGet, siteBase + "/access", userViewer, nil, 403, "permission"},
 		{"access, unknown site", http.MethodGet, base + "/nope/access", userOwner, nil, 404, "no such site"},
-		{"grant, stranger", http.MethodPut, siteBase + "/access", userStranger, map[string]any{"email": "x@example.com", "level": "view"}, 403, "permission"},
+		{"grant, stranger", http.MethodPut, siteBase + "/access", userStranger, map[string]any{"email": "x@example.com", "level": "view"}, 404, "no such site"},
 		{"grant, manager adding a manager", http.MethodPut, siteBase + "/access", userManager, map[string]any{"email": "x@example.com", "level": "manage"}, 403, "permission"},
 		{"grant, bad level", http.MethodPut, siteBase + "/access", userOwner, map[string]any{"email": "x@example.com", "level": "owner"}, 422, "level:"},
 		{"grant, not an email", http.MethodPut, siteBase + "/access", userOwner, map[string]any{"email": "nobody", "level": "view"}, 422, "email"},
 		{"grant, unknown site", http.MethodPut, base + "/nope/access", userOwner, map[string]any{"email": "x@example.com", "level": "view"}, 404, "no such site"},
 		{"grant, bad JSON", http.MethodPut, siteBase + "/access", userOwner, "{", 400, "not valid JSON"},
-		{"revoke, stranger", http.MethodDelete, siteBase + "/access?email=vi@client.example", userStranger, nil, 403, "permission"},
+		{"revoke, stranger", http.MethodDelete, siteBase + "/access?email=vi@client.example", userStranger, nil, 404, "no such site"},
 		{"revoke, manager on a manager", http.MethodDelete, siteBase + "/access?email=mo@example.com", userManager, nil, 403, "permission"},
 		{"revoke, no such grant", http.MethodDelete, siteBase + "/access?email=none@example.com", userOwner, nil, 404, "no access"},
 		{"revoke, no email", http.MethodDelete, siteBase + "/access", userOwner, nil, 400, "email or persona is required"},
@@ -321,7 +321,7 @@ func TestPortal_WritesRefused(t *testing.T) {
 		{"environment, a public dev", http.MethodPut, siteBase + "/environments/dev", userOwner, map[string]any{"public": true}, 422, "public is a setting of a domain"},
 		{"environment, a new one with two places", http.MethodPut, siteBase + "/environments/qa", userOwner, map[string]any{}, 422, "say which environment qa goes after: dev or stage"},
 		{"environment, moving prod", http.MethodPut, siteBase + "/environments/prod", userOwner, map[string]any{"after": "dev"}, 422, "prod is always last"},
-		{"domain access, stranger", http.MethodPut, siteBase + "/domains/x.example.org", userStranger, map[string]any{"public": true}, 404, "no such domain"},
+		{"domain access, stranger", http.MethodPut, siteBase + "/domains/x.example.org", userStranger, map[string]any{"public": true}, 404, "no such site"},
 		{"domain access, bad JSON", http.MethodPut, siteBase + "/domains/x.example.org", userOwner, "{", 400, "not valid JSON"},
 		{"environment, bad JSON", http.MethodPut, siteBase + "/environments/stage", userOwner, "{", 400, "not valid JSON"},
 		{"main address, a manager", http.MethodPut, siteBase + "/main-environment", userManager, map[string]any{"environment": "stage"}, 403, "permission"},
@@ -329,16 +329,16 @@ func TestPortal_WritesRefused(t *testing.T) {
 		{"main address, bad JSON", http.MethodPut, siteBase + "/main-environment", userOwner, "{", 400, "not valid JSON"},
 		{"grant, no email", http.MethodPut, siteBase + "/access", userOwner, map[string]any{"level": "view"}, 422, "email"},
 		{"revoke, unknown site", http.MethodDelete, base + "/nope/access?email=x@example.com", userOwner, nil, 404, "no such site"},
-		{"stop, stranger", http.MethodPost, siteBase + "/jobs/sjob_1/stop", userStranger, nil, 403, "permission"},
+		{"stop, stranger", http.MethodPost, siteBase + "/jobs/sjob_1/stop", userStranger, nil, 404, "no such site"},
 		{"stop, unknown job", http.MethodPost, siteBase + "/jobs/none/stop", userOwner, nil, 404, "no such job"},
-		{"publish, stranger", http.MethodPost, siteBase + "/publish", userStranger, map[string]any{"archive": "a"}, 403, "permission"},
+		{"publish, stranger", http.MethodPost, siteBase + "/publish", userStranger, map[string]any{"archive": "a"}, 404, "no such site"},
 		{"publish, bad JSON", http.MethodPost, siteBase + "/publish", userOwner, "{", 400, "not valid JSON"},
 		{"publish, no source", http.MethodPost, siteBase + "/publish", userOwner, map[string]any{}, 422, "one source"},
 		{"publish, two sources", http.MethodPost, siteBase + "/publish", userOwner, map[string]any{"archive": "a", "folder": "b"}, 422, "one source"},
 		{"publish, an environment people use", http.MethodPost, siteBase + "/publish", userOwner, map[string]any{"archive": "a", "environment": "prod"}, 422, `environment \"prod\" is read-only`},
 		{"publish, any environment but dev", http.MethodPost, siteBase + "/publish", userOwner, map[string]any{"archive": "a", "environment": "qa"}, 422, "is read-only"},
 		{"publish, unknown site", http.MethodPost, base + "/nope/publish", userOwner, map[string]any{"archive": "a"}, 404, "no such site"},
-		{"copy, stranger", http.MethodPost, siteBase + "/copy", userStranger, map[string]any{"url": "https://a.example/"}, 403, "permission"},
+		{"copy, stranger", http.MethodPost, siteBase + "/copy", userStranger, map[string]any{"url": "https://a.example/"}, 404, "no such site"},
 		{"copy, bad JSON", http.MethodPost, siteBase + "/copy", userOwner, "{", 400, "not valid JSON"},
 		{"copy, any environment but dev", http.MethodPost, siteBase + "/copy", userOwner, map[string]any{"url": "https://a.example/", "environment": "qa"}, 422, "is read-only"},
 		{"create, bad name", http.MethodPost, base, userOwner, map[string]any{"name": "9 lives"}, 422, "site name"},
@@ -458,7 +458,7 @@ func TestPortal_ReadsThatFail(t *testing.T) {
 			f := newFixture(t)
 			f.release(1, site.EnvDev)
 			tc.breakIt(f.store)
-			rec := f.statusIs(t, http.StatusInternalServerError, route{http.MethodGet, tc.target, nil}, userStranger)
+			rec := f.statusIs(t, http.StatusInternalServerError, route{http.MethodGet, tc.target, nil}, userManager)
 			assert.Contains(t, rec.Body.String(), internalErr)
 			assert.NotContains(t, rec.Body.String(), secretText)
 		})
@@ -517,8 +517,8 @@ func TestPortal_AnUnverifiedEmailMatchesNoOneThroughTheRoutes(t *testing.T) {
 	view := decodeBody[SiteView](t, f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, unverifiedOwner))
 	assert.Equal(t, sitesvc.Permissions{}, view.Permissions)
 
-	f.statusIs(t, http.StatusForbidden, route{http.MethodGet, siteBase + "/access", nil}, unverifiedOwner)
-	f.statusIs(t, http.StatusForbidden, route{http.MethodPost, siteBase + "/promote", map[string]any{"to": "stage", "release": 1}}, unverifiedOwner)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, siteBase + "/access", nil}, unverifiedOwner)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodPost, siteBase + "/promote", map[string]any{"to": "stage", "release": 1}}, unverifiedOwner)
 
 	verified := &portal.User{UserID: "u-owner", Email: userOwner.Email, Roles: []string{"analyst"}, Claims: map[string]any{claimUnverif: true}}
 	f.statusIs(t, http.StatusOK, route{http.MethodGet, siteBase + "/access", nil}, verified)
@@ -579,7 +579,7 @@ func TestPortal_ReleasesAndDeployments(t *testing.T) {
 	assert.Equal(t, []string{site.EnvDev}, list.Releases[0].ServedIn)
 	assert.Equal(t, []string{}, list.Releases[1].ServedIn, "none is [], never null")
 
-	detail := decodeBody[ReleaseDetail](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases/2", nil}, userViewer))
+	detail := decodeBody[ReleaseDetail](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/releases/2", nil}, userManager))
 	require.Len(t, detail.Files, 1)
 	assert.Equal(t, "index.html", detail.Files[0].Path)
 
@@ -643,14 +643,17 @@ func TestPortal_Compare(t *testing.T) {
 	f.store.files[idOne] = []site.File{{Path: "a.html", SHA256: "before"}, {Path: "gone.html", SHA256: "g"}}
 	f.store.files[idTwo] = []site.File{{Path: "a.html", SHA256: "after"}, {Path: "new.html", SHA256: "n"}}
 
-	got := decodeBody[sitesvc.Comparison](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/compare?from=1&to=2", nil}, userViewer))
+	got := decodeBody[sitesvc.Comparison](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/compare?from=1&to=2", nil}, userManager))
 	assert.Equal(t, []string{"a.html"}, got.Changed)
 	assert.Equal(t, []string{"new.html"}, got.Added)
 	assert.Equal(t, []string{"gone.html"}, got.Removed)
 
-	first := decodeBody[sitesvc.Comparison](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/compare?to=1", nil}, userViewer))
+	first := decodeBody[sitesvc.Comparison](t, f.statusIs(t, 200, route{http.MethodGet, siteBase + "/compare?to=1", nil}, userManager))
 	assert.Zero(t, first.From, "no from compares against nothing")
 	assert.Len(t, first.Added, 2)
+
+	f.statusIs(t, http.StatusForbidden, route{http.MethodGet, siteBase + "/compare?from=1&to=2", nil}, userViewer)
+	f.statusIs(t, http.StatusNotFound, route{http.MethodGet, siteBase + "/compare?from=1&to=1", nil}, userStranger)
 }
 
 func TestPortal_PublishRunsApartAndAsTheCaller(t *testing.T) {
@@ -932,9 +935,8 @@ func TestPortal_AViewerSeesOnlyWhatOpensForThem(t *testing.T) {
 
 	f.store.domains["www.client.example"].Public = false
 	delete(f.store.grants, siteID)
-	none := f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userStranger).Body.String()
-	assert.Contains(t, none, `"environments":[]`)
-	assert.Contains(t, none, `"media":[]`, "no folder is named of a site they open none of")
+	none := decodeBody[SiteView](t, f.statusIs(t, 200, route{http.MethodGet, siteBase, nil}, userStranger))
+	assert.Equal(t, named(&site.Site{Name: siteName, OwnerEmail: userOwner.Email}), none, "of a site they can open nothing of: its name, whom to ask, and nothing else")
 
 	f.store.failGrant = errBoom
 	f.statusIs(t, http.StatusInternalServerError, route{http.MethodGet, siteBase, nil}, userViewer)
@@ -963,7 +965,8 @@ func TestPortal_Domains(t *testing.T) {
 		{"a domain of another site, named on this one", siteBase + "/domains/other.client.example", userOwner, 404},
 		{"a domain that does not exist", siteBase + "/domains/none.client.example", userOwner, 404},
 		{"an unknown site", base + "/nope/domains/www.client.example", userOwner, 404},
-		{"someone who does not manage it", siteBase + "/domains/www.client.example", userStranger, 403},
+		{"someone who can open nothing of it", siteBase + "/domains/www.client.example", userStranger, 404},
+		{"someone who does not manage it", siteBase + "/domains/www.client.example", userViewer, 403},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

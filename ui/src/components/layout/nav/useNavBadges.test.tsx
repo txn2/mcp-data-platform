@@ -44,12 +44,12 @@ describe("the My work badge", () => {
   });
 
   it("counts the late and due work from the count route", async () => {
-    const { result } = renderHook(() => useNavBadges(false, true), { wrapper });
+    const { result } = renderHook(() => useNavBadges(true), { wrapper });
     await waitFor(() => expect(result.current["/my-work"]).toEqual({ count: 3, label: "3 late or due today" }));
   });
 
   it("never asks for the count of a person without My work", async () => {
-    const { result } = renderHook(() => useNavBadges(false, false), { wrapper });
+    const { result } = renderHook(() => useNavBadges(false), { wrapper });
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
     expect(counted()).toBe(0);
     expect(result.current["/my-work"]!.count).toBe(0);
@@ -57,7 +57,7 @@ describe("the My work badge", () => {
 
   it("reads the count again every 15 seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { result } = renderHook(() => useNavBadges(false, true), { wrapper });
+    const { result } = renderHook(() => useNavBadges(true), { wrapper });
     await waitFor(() => expect(result.current["/my-work"]!.count).toBe(3));
     due = 0;
     const before = counted();

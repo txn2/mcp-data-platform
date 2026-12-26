@@ -151,7 +151,7 @@ func TestIssue1935_ARepeatedFailureEmailSaysToCorrectTheScript(t *testing.T) {
 		body = issue1935MailBody(t, name)
 		return body != ""
 	})
-	if !strings.Contains(body, "failed 3 runs in a row the same way, so the script needs correcting") {
+	if !strings.Contains(body, "now 3 times in a row for the same reason") {
 		t.Errorf("the email for a third failure in a row reads:\n%s", body)
 	}
 	if strings.Contains(body, "fails the same way") {

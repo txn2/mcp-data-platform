@@ -312,17 +312,17 @@ PKCE (Proof Key for Code Exchange) is **required** for all authorization request
 
 An administrator registers the programs that sign people in under **Admin > OAuth clients** (#2958), with no change to the configuration and no restart. A program that cannot use an API key or register itself connects this way.
 
-1. Select **Register client**, give the program's name, and paste each redirect URI exactly as the program shows it. An address that differs at all is refused, another port on `localhost` included. It is `https`, or `http` on `localhost`, with no wildcard.
+1. Select **Register a client**, give the program's name, and paste each redirect URI exactly as the program shows it. An address that differs at all is refused, another port on `localhost` included. It is `https`, or `http` on `localhost`, with no wildcard.
 2. Copy the client ID and secret into the program. The secret is shown once and stored only as a hash.
 3. Connect from the program, which opens the platform's sign-in.
 
 | Action | Effect |
 |---|---|
-| **Edit** | Changes the name and redirect URIs, from the next sign-in |
+| **Change** | Changes the name and redirect URIs, from the next sign-in. It can be undone for 10 minutes |
 | **New secret** | The current secret stops working at once. People stay signed in until the program next needs it |
 | **Revoke** | The program can sign no one in, and everything it was given stops working on the next request, on every replica. It cannot be undone |
 
-A client from `oauth.clients` is listed and changed only there. One that registered itself, or was removed from the file, can be revoked. Every change is audited without the secret. The routes are under `/api/v1/admin/oauth-clients`; an agent's call to them can list, edit and revoke, and is refused a secret, since what a tool answers is recorded.
+The list says how many people are signed in through each program and when it was last used. A client from `oauth.clients` is listed and changed only there. One that registered itself, or was removed from the file, can be revoked. Every change is audited without the secret. The routes are under `/api/v1/admin/oauth-clients`; an agent's call to them can list, edit and revoke, and is refused a secret, since what a tool answers is recorded.
 
 The OAuth server must be on (`oauth.enabled: true`) with an upstream identity provider. With `dcr.enabled: false` a client still cannot register itself, and the metadata names no `registration_endpoint`.
 
@@ -349,7 +349,7 @@ The authorization endpoint applies the same rules to a dynamically registered cl
 
 ### Consent
 
-A client that registered itself through `/oauth/register` is not one an operator configured, so before the platform sends it an authorization code it asks the person signing in. After the identity provider signs them in, the platform shows a page with the deployment's name and logo (`portal.title`, `portal.logo_light`, `portal.logo_dark`, `portal.logo`), who is signed in, the redirect URI the person will be sent to (its host in large type), and the name the client gave itself, marked as unchecked. **Allow** sends the code to the redirect URI. **Deny** sends `error=access_denied` with the client's `state` there (RFC 6749 section 4.1.2.1).
+A client that registered itself through `/oauth/register` is not one an operator configured, so before the platform sends it an authorization code it asks the person signing in. After the identity provider signs them in, the platform shows a page with the deployment's name and logo (`portal.title`, `portal.logo_light`, `portal.logo_dark`, `portal.logo`), who is signed in with a way to use another account, what the program could use with that account's access, until when it stays connected, the redirect URI the person will be sent to (its host in large type), and the name the client gave itself, marked as unchecked. **Allow** sends the code to the redirect URI. **Deny** sends `error=access_denied` with the client's `state` there (RFC 6749 section 4.1.2.1).
 
 The page is asked on every sign-in; nothing is remembered. It cannot be framed (`X-Frame-Options: DENY`, `frame-ancestors 'none'`), loads nothing from another host but the configured logos, and is answered at most once, within 10 minutes, by the browser it was served to (a `SameSite=Strict`, `HttpOnly` cookie set with the page; its SHA-256 is all the state store keeps). An answer that is late, repeated or from another browser gets a page saying the request has ended, and nothing is connected. The pending request is held in the authorization-state store (`oauth_authorization_states` with a database) with the person's ID and claims, never an upstream token, and is deleted when it is answered.
 

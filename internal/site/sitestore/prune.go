@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
 )
 
 // Release retention (#2602). A sweep of one site runs in one transaction under
@@ -154,7 +155,7 @@ func (s *Store) planPrune(ctx context.Context, tx *sql.Tx, siteID string, res *P
 // limits existed.
 func (s *Store) leaveAlone(ctx context.Context, tx *sql.Tx, siteID string) (busy, keepsAll bool, err error) {
 	err = tx.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM site_jobs WHERE site_id = $1 AND status = 'running' AND updated_at > NOW() - make_interval(secs => $3))
+		SELECT EXISTS (SELECT 1 FROM site_jobs WHERE site_id = $1 AND status = 'running' AND `+jobstore.OfSite+` AND updated_at > NOW() - make_interval(secs => $3))
 		    OR EXISTS (SELECT 1 FROM site_object_holds WHERE site_id = $1 AND kind = 'upload' AND expires_at > clock_timestamp()),
 		       COALESCE(bool_and(COALESCE(e.keep_releases, $2) = 0), TRUE)
 		  FROM site_environments e WHERE e.site_id = $1`,
@@ -187,19 +188,37 @@ func releaseLinks(ctx context.Context, q querier, siteID string) ([]releaseLink,
 	return out, nil
 }
 
-// keptNumbers is every release number the site must keep: each environment's
-// window and the release it serves, each release an application release pins,
-// each release a pending approval request names, and each release an open
-// branch is compared with.
+// keptReleases is every release each site must keep: each environment's window
+// and the release it serves, each release an application release pins, each
+// release a pending approval request names, and each release an open branch is
+// compared with. $2 is the deployment's release limit.
+const keptReleases = `
+	SELECT e.site_id, w.to_release AS number FROM site_environments e, LATERAL (` + windowOf + `) w
+	UNION SELECT site_id, release_number FROM site_environments WHERE release_number IS NOT NULL
+	UNION SELECT st.id, p.version FROM application_release_pins p JOIN sites st ON split_part(p.part_id, '/', 1) = st.name WHERE p.kind = 'site'
+	UNION SELECT r.site_id, r.number FROM approval_requests a JOIN site_releases r ON r.id = a.site_release_id WHERE a.status = 'pending'
+	UNION SELECT original_id, start_release FROM site_branches WHERE status = 'open'`
+
+// WouldPrune is how many releases of how many sites the next sweep deletes when
+// the deployment's release limit is keep (#3517). A site with a job running is
+// counted although that sweep skips it.
+func (s *Store) WouldPrune(ctx context.Context, keep int) (releases, sites int, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		WITH kept AS (`+keptReleases+`)
+		SELECT COUNT(*), COUNT(DISTINCT r.site_id) FROM site_releases r
+		 WHERE ($1 = '' OR r.site_id = $1) AND r.pruned_at IS NULL
+		   AND NOT EXISTS (SELECT 1 FROM kept k WHERE k.site_id = r.site_id AND k.number = r.number)
+		   AND EXISTS (SELECT 1 FROM site_environments e WHERE e.site_id = r.site_id AND COALESCE(e.keep_releases, $2) <> 0)`,
+		"", keep).Scan(&releases, &sites)
+	if err != nil {
+		return 0, 0, fmt.Errorf("counting the releases a limit deletes: %w", err)
+	}
+	return releases, sites, nil
+}
+
+// keptNumbers is the number of every release the site must keep.
 func (s *Store) keptNumbers(ctx context.Context, q querier, siteID string) (map[int]bool, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT w.to_release FROM site_environments e, LATERAL (`+windowOf+`) w WHERE e.site_id = $1
-		UNION SELECT release_number FROM site_environments WHERE site_id = $1 AND release_number IS NOT NULL
-		UNION SELECT p.version FROM application_release_pins p JOIN sites st ON st.id = $1
-		       WHERE p.kind = 'site' AND split_part(p.part_id, '/', 1) = st.name
-		UNION SELECT r.number FROM approval_requests a JOIN site_releases r ON r.id = a.site_release_id
-		       WHERE r.site_id = $1 AND a.status = 'pending'
-		UNION SELECT start_release FROM site_branches WHERE original_id = $1 AND status = 'open'`, siteID, s.keepDefault())
+	rows, err := q.QueryContext(ctx, `SELECT k.number FROM (`+keptReleases+`) k WHERE k.site_id = $1`, siteID, s.keepDefault())
 	if err != nil {
 		return nil, fmt.Errorf("read the releases to keep: %w", err)
 	}
@@ -454,6 +473,11 @@ func verifyRewrite(ctx context.Context, tx *sql.Tx, rw rewrite) error {
 func markPruned(ctx context.Context, tx *sql.Tx, ids []string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM site_release_files WHERE release_id = ANY($1)`, pq.Array(ids)); err != nil {
 		return fmt.Errorf("delete pruned files: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM site_release_pictures p USING site_releases r
+		 WHERE r.id = ANY($1) AND p.site_id = r.site_id AND p.release_number = r.number`, pq.Array(ids)); err != nil {
+		return fmt.Errorf("delete pictures of pruned releases: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE site_releases SET pruned_at = NOW() WHERE id = ANY($1)`, pq.Array(ids)); err != nil {
 		return fmt.Errorf("mark releases pruned: %w", err)

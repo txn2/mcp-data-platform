@@ -45,14 +45,14 @@ func TestOpen_RemembersPerReader(t *testing.T) {
 	require.NoError(t, err)
 
 	one := WithReadMemo(ctx)
-	a, err := svc.open(one, priya, p.ID)
+	a, err := svc.seen(one, priya, p.ID)
 	require.NoError(t, err)
-	again, err := svc.open(one, priya, p.ID)
+	again, err := svc.seen(one, priya, p.ID)
 	require.NoError(t, err)
 	assert.Same(t, a, again, "a read opens a project once for one reader")
-	_, err = svc.open(one, sam, p.ID)
+	_, err = svc.seen(one, sam, p.ID)
 	require.ErrorIs(t, err, ErrNotFound, "another reader in the same read is judged on their own")
-	b, err := svc.open(one, admin, p.ID)
+	b, err := svc.seen(one, admin, p.ID)
 	require.NoError(t, err)
 	assert.NotSame(t, a, b)
 }

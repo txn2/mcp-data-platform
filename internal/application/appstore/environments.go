@@ -24,6 +24,7 @@ const envColumns = `name, release, who_may_release, released_only, schema_name, 
 func scanEnvironment(r rowScanner) (application.Environment, error) {
 	var e application.Environment
 	err := r.Scan(&e.Name, &e.Release, &e.WhoMayRelease, &e.ReleasedOnly, &e.Schema, &e.UpdatedBy, &e.UpdatedAt)
+	e.Version = application.RulesVersion(&e)
 	return e, err
 }
 
@@ -73,6 +74,7 @@ func (s *Store) listEnvironments(ctx context.Context, apps []application.Applica
 		if err := rows.Scan(&id, &e.Name, &e.Release, &e.WhoMayRelease, &e.ReleasedOnly, &e.Schema, &e.UpdatedBy, &e.UpdatedAt); err != nil {
 			return fmt.Errorf("list environment: %w", err)
 		}
+		e.Version = application.RulesVersion(&e)
 		if i, ok := at[id]; ok {
 			apps[i].Environments = append(apps[i].Environments, e)
 		}
@@ -143,6 +145,9 @@ func (s *Store) SetEnvironmentRelease(ctx context.Context, applicationID string,
 		if running != m.Expect {
 			return application.ErrStale
 		}
+		if err := runs(ctx, tx, applicationID, m); err != nil {
+			return err
+		}
 		if err := runRelease(ctx, tx, applicationID, m); err != nil {
 			return err
 		}
@@ -155,6 +160,48 @@ func (s *Store) SetEnvironmentRelease(ctx context.Context, applicationID string,
 		}
 		return nil
 	})
+}
+
+// LastRollback is the release the environment was moved back to, when a
+// rollback was the last move recorded for it, else 0.
+func (s *Store) LastRollback(ctx context.Context, applicationID, name string) (int, error) {
+	var to int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT CASE WHEN action = 'rollback' THEN to_release ELSE 0 END FROM application_moves
+		 WHERE application_id = $1 AND environment = $2 ORDER BY created_at DESC, id DESC LIMIT 1`, applicationID, name).Scan(&to)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read an environment's last move: %w", err)
+	}
+	return to, nil
+}
+
+// runs refuses a promotion of a release that its source does not run any more.
+// The lock on the application, which every move takes, keeps the source as it
+// is until this move is made.
+func runs(ctx context.Context, tx *sql.Tx, applicationID string, m application.Move) error {
+	if m.From == "" {
+		return nil
+	}
+	env, running, err := lockEnvironment(ctx, tx, applicationID, m.From)
+	if err != nil {
+		return err
+	}
+	if env != m.From {
+		return appenv.ErrNoEnvironment
+	}
+	if running == m.Number {
+		return nil
+	}
+	now := application.Release{Number: running}
+	err = tx.QueryRowContext(ctx, `SELECT created_by, created_at FROM application_releases WHERE application_id = $1 AND number = $2`, applicationID, running).
+		Scan(&now.CreatedBy, &now.CreatedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read who made a release: %w", err)
+	}
+	return application.Looked(m.From, m.Number, now)
 }
 
 // AddEnvironment inserts e after the environment named after, "" for first.
@@ -258,33 +305,50 @@ func (s *Store) RemoveEnvironment(ctx context.Context, applicationID, name strin
 
 // SetEnvironmentRules changes who may release into it and what it runs.
 func (s *Store) SetEnvironmentRules(ctx context.Context, applicationID, name string, r application.EnvironmentRules, by string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE application_environments
-		   SET who_may_release = COALESCE($3, who_may_release), released_only = COALESCE($4, released_only), updated_by = $5, updated_at = NOW()
-		 WHERE application_id = $1 AND name = $2`, applicationID, name, r.WhoMayRelease, r.ReleasedOnly, by)
-	if err != nil {
-		return fmt.Errorf("set environment rules: %w", err)
-	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
-		return appenv.ErrNoEnvironment
-	}
-	return nil
+	return s.changeEnvironment(ctx, applicationID, name, by, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE application_environments
+			   SET who_may_release = COALESCE($3, who_may_release), released_only = COALESCE($4, released_only), updated_by = $5, updated_at = NOW()
+			 WHERE application_id = $1 AND name = $2`, applicationID, name, r.WhoMayRelease, r.ReleasedOnly, by)
+		if err != nil {
+			return fmt.Errorf("set environment rules: %w", err)
+		}
+		return changedEnvironment(res)
+	})
 }
 
 // SetEnvironmentSchema makes the environment run in held's schema and
 // stores held's run role, in one transaction (#3151).
 func (s *Store) SetEnvironmentSchema(ctx context.Context, applicationID, name string, held application.HeldSchema, by string) error {
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	return s.changeEnvironment(ctx, applicationID, name, by, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE application_environments
 			   SET schema_name = $3, updated_by = $4, updated_at = NOW()
 			 WHERE application_id = $1 AND name = $2`, applicationID, name, held.Schema, by)
 		if err != nil {
 			return fmt.Errorf("set environment schema: %w", err)
 		}
-		if n, err := res.RowsAffected(); err == nil && n == 0 {
-			return appenv.ErrNoEnvironment
+		if err := changedEnvironment(res); err != nil {
+			return err
 		}
 		return putRunRole(ctx, tx, applicationID, held)
 	})
+}
+
+// changeEnvironment is one save of an environment's rules.
+func (s *Store) changeEnvironment(ctx context.Context, applicationID, name, by string, write func(context.Context, *sql.Tx) error) error {
+	return s.revise(ctx, revision{
+		applicationID: applicationID, subject: subjectRules + name, by: by, current: rulesVersion(applicationID, name), write: write,
+	})
+}
+
+func changedEnvironment(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
+	if n == 0 {
+		return appenv.ErrNoEnvironment
+	}
+	return nil
 }
 
 // Variables is the application's variables, defaults first.
@@ -294,6 +358,10 @@ func (s *Store) Variables(ctx context.Context, applicationID string) ([]applicat
 	if err != nil {
 		return nil, fmt.Errorf("read variables: %w", err)
 	}
+	return scanVariables(rows)
+}
+
+func scanVariables(rows *sql.Rows) ([]application.Variable, error) {
 	defer func() { _ = rows.Close() }()
 	out := []application.Variable{}
 	for rows.Next() {
@@ -309,27 +377,33 @@ func (s *Store) Variables(ctx context.Context, applicationID string) ([]applicat
 	return out, nil
 }
 
-// SetVariable writes one variable.
-func (s *Store) SetVariable(ctx context.Context, applicationID string, v application.Variable) error {
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO application_variables (application_id, environment, name, value, updated_by)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (application_id, environment, name)
-		DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-		applicationID, v.Environment, v.Name, v.Value, v.UpdatedBy); err != nil {
-		return fmt.Errorf("set variable: %w", err)
-	}
-	return nil
-}
-
-// DeleteVariable removes one variable; removing one that is not set is not
-// an error.
-func (s *Store) DeleteVariable(ctx context.Context, applicationID, environment, name string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM application_variables
-		 WHERE application_id = $1 AND environment = $2 AND name = $3`, applicationID, environment, name); err != nil {
-		return fmt.Errorf("delete variable: %w", err)
-	}
-	return nil
+// SaveVariable gives a variable its values and takes it out of environments,
+// all or nothing. Taking out one that is not set is not an error.
+func (s *Store) SaveVariable(ctx context.Context, applicationID string, c application.VariableChange) error {
+	return s.revise(ctx, revision{
+		applicationID: applicationID, subject: subjectVariable + c.Name, by: c.By, current: variableVersion(applicationID, c.Name),
+		write: func(ctx context.Context, tx *sql.Tx) error {
+			for env, value := range c.Set {
+				if _, err := tx.ExecContext(ctx, `
+					INSERT INTO application_variables (application_id, environment, name, value, updated_by)
+					VALUES ($1, $2, $3, $4, $5)
+					ON CONFLICT (application_id, environment, name)
+					DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+					WHERE application_variables.value <> EXCLUDED.value`,
+					applicationID, env, c.Name, value, c.By); err != nil {
+					return fmt.Errorf("set variable: %w", err)
+				}
+			}
+			if len(c.Remove) == 0 {
+				return nil
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM application_variables
+				 WHERE application_id = $1 AND name = $2 AND environment = ANY($3)`, applicationID, c.Name, pq.Array(c.Remove)); err != nil {
+				return fmt.Errorf("delete variable: %w", err)
+			}
+			return nil
+		},
+	})
 }
 
 // ForScript resolves env ("" for the last, appenv.First for the first) for

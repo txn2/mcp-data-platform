@@ -113,6 +113,19 @@ function EditDetails() {
   );
 }
 
+/** One document, which takes the whole of the sheet and scrolls by itself. */
+function OneDocument() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>Look at a document</Button>
+      <Sheet open={open} onClose={() => setOpen(false)} wide fills title="Opening checklist" about="Version 3" footer={<Button type="button" variant="outline" onClick={() => setOpen(false)}>Close</Button>}>
+        <Scrolls label="The document" className="min-h-0 flex-1 px-5 py-4">{Array.from({ length: 60 }, (_, i) => <p key={i}>Line {i + 1} of the document.</p>)}</Scrolls>
+      </Sheet>
+    </>
+  );
+}
+
 function Older() {
   const [open, setOpen] = useState(false);
   return (
@@ -131,7 +144,7 @@ function Older() {
 export const dialogs: GalleryEntry = {
   id: "dialogs",
   title: "Dialogs and sheets",
-  covers: ["sheet", "dialog", "scrolls"],
+  covers: ["sheet", "sheet-buttons", "dialog", "scrolls"],
   use: "To add or change something small enough not to need its own page. The title says what will happen, and the button repeats it.",
   avoid: "Never open one dialog from another. More than about eight fields, or anything people link to, is a page. The older dialog is for pages not yet redesigned.",
   specimens: [
@@ -139,6 +152,7 @@ export const dialogs: GalleryEntry = {
     { name: "Several steps", show: () => <UploadLink /> },
     { name: "A short question", show: () => <CloseItem /> },
     { name: "Beside the page", show: () => <EditDetails /> },
+    { name: "One document", show: () => <OneDocument /> },
     { name: "Long text in a small box", show: () => <Scrolls label="Notice" className="max-h-24 max-w-90 rounded-md border bg-muted px-3 py-2">{"Every store is listed with its sales, returns and exchanges for the week. ".repeat(8)}</Scrolls> },
     { name: "On pages not yet redesigned", show: () => <Older /> },
   ],

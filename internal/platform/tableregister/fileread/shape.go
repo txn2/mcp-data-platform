@@ -29,7 +29,12 @@ const MaxColumns = 512
 
 // RefusalError is a file or a request a CSV cannot be read by: the caller's to
 // change, never the platform's failure. Its text is what the caller reads.
-type RefusalError struct{ msg string }
+type RefusalError struct {
+	msg string
+	// Line and Column say where in the file the value is that does not fit.
+	Line   int
+	Column string
+}
 
 func (e *RefusalError) Error() string { return e.msg }
 
@@ -109,20 +114,44 @@ func ParseColumnSpecs(specs []string) ([]tablecsv.Column, error) {
 		return nil, refusef("%d columns were named, more than the %d a registered table may declare", len(specs), MaxColumns)
 	}
 	out := make([]tablecsv.Column, 0, len(specs))
-	seen := make(map[string]string, len(specs))
 	for i, spec := range specs {
 		c, err := parseColumnSpec(spec)
 		if err != nil {
 			return nil, refusef("columns[%d] %q: %s", i, spec, err.Error())
 		}
-		lower := strings.ToLower(c.Name)
-		if prior, dup := seen[lower]; dup {
-			return nil, refusef("the columns %q and %q are one column to the table, which matches names without regard to case", prior, c.Name)
-		}
-		seen[lower] = c.Name
 		out = append(out, c)
 	}
-	return out, nil
+	return out, eachOnce(out)
+}
+
+// eachOnce refuses two names one apart by case.
+func eachOnce(columns []tablecsv.Column) error {
+	seen := make(map[string]string, len(columns))
+	for _, c := range columns {
+		lower := strings.ToLower(c.Name)
+		if prior, dup := seen[lower]; dup {
+			return refusef("the columns %q and %q are one column to the table, which matches names without regard to case", prior, c.Name)
+		}
+		seen[lower] = c.Name
+	}
+	return nil
+}
+
+// CheckColumns holds columns named one field at a time to the rules of
+// ParseColumnSpecs. An empty type is text.
+func CheckColumns(columns []tablecsv.Column) ([]tablecsv.Column, error) {
+	out := make([]tablecsv.Column, 0, len(columns))
+	for _, c := range columns {
+		if err := tabletype.CheckName(c.Name); err != nil {
+			return nil, &RefusalError{msg: err.Error(), Column: c.Name}
+		}
+		typ, err := columnType(c.Type)
+		if err != nil {
+			return nil, &RefusalError{msg: "the column " + strconv.Quote(c.Name) + ": " + err.Error(), Column: c.Name}
+		}
+		out = append(out, tablecsv.Column{Name: c.Name, Type: typ})
+	}
+	return out, eachOnce(out)
 }
 
 // parseColumnSpec reads one "name" or "name TYPE".
@@ -131,18 +160,27 @@ func parseColumnSpec(spec string) (tablecsv.Column, error) {
 	if err := tabletype.CheckName(name); err != nil {
 		return tablecsv.Column{}, err
 	}
-	typ = strings.TrimSpace(typ)
-	if typ == "" {
-		return tablecsv.Column{Name: name, Type: tablecsv.ColumnType}, nil
-	}
-	t, err := tabletype.Parse(typ)
+	kind, err := columnType(typ)
 	if err != nil {
 		return tablecsv.Column{}, err
 	}
-	if !specKinds[t.Kind] {
-		return tablecsv.Column{}, errors.New("a CSV column may be BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE, DECIMAL(p,s), VARCHAR, DATE or TIMESTAMP")
+	return tablecsv.Column{Name: name, Type: kind}, nil
+}
+
+// columnType is the SQL type a CSV column is declared with; none is text.
+func columnType(typ string) (string, error) {
+	typ = strings.TrimSpace(typ)
+	if typ == "" {
+		return tablecsv.ColumnType, nil
 	}
-	return tablecsv.Column{Name: name, Type: t.SQL()}, nil
+	t, err := tabletype.Parse(typ)
+	if err != nil {
+		return "", err
+	}
+	if !specKinds[t.Kind] {
+		return "", errors.New("a CSV column may be BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, REAL, DOUBLE, DECIMAL(p,s), VARCHAR, DATE or TIMESTAMP")
+	}
+	return t.SQL(), nil
 }
 
 // FirstRecord reads a CSV's first record from its bytes, the byte-order mark

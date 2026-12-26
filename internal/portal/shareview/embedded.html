@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Name}}</title>
+<style>{{template "theme"}}html,body{margin:0;height:100%}body{background:hsl(var(--background));color:hsl(var(--foreground));font-family:var(--font-sans)}#shared-page{display:flex;flex-direction:column;height:100vh}</style>
+<style>{{.Style}}</style>
+<script>
+(function(){
+  var t = null;
+  try { t = localStorage.getItem("mcp-portal-theme"); } catch (e) {}
+  if (t !== "dark" && t !== "light") t = "";
+  var root = document.documentElement;
+  if (t) root.setAttribute("data-theme", t);
+  root.classList.toggle("dark", t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+})();
+</script>
+</head>
+<body>
+<div id="shared-page"></div>
+<script type="application/json" id="shared-data">{{.Data}}</script>
+{{if .Entry}}<script type="module" src="{{.Entry}}"></script>{{end}}
+</body>
+</html>

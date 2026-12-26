@@ -11,7 +11,6 @@ issue_2107_test.go:TestIssue2107_ResponseTimeIsReportedPerSource reported figure
 issue_2647_test.go:TestIssue2647_TheTrafficViewShowsProdsRequests reported figures compared with each other and with zero, not a measured duration against a bound
 issue_2112_test.go:TestIssue2112_AScriptPollsEveryTenSecondsWithShortCalls a lower bound (the script waited at least 20s): load can only make it longer
 issue_2209_test.go:TestIssue2209_ALimitedConnectionTakesOneCallAtATimeAcrossReplicas a lower bound (four serialized 700ms calls take at least 2.8s): load can only make it longer
-issue_2381_test.go:issue2381Drain polls the index drain; the 5-minute stall and 25-minute cap are the claim and sit far past any runner's slowness
 issue_1868_test.go:TestIssue1868_ADocumentThatPinnedTheRendererIsDrawn the renderer's own render timeout releases the pinned document; 60s is that timeout's multiple, not a workstation figure
 issue_2009_test.go:TestIssue2009_ARunScriptTaskReportsProgressAndItsResult the task handle is answered before the work runs; 10s is past the request itself on any runner
 issue_2408_test.go:TestIssue2408_AnInsertIntoAnOutboxedTableRunsTheScriptWithTheRowWithinSeconds 30s against a 300s poll: the claim is that the notification, not the poll, ran the script, and the margin is tenfold
@@ -32,3 +31,4 @@ issue_2853_test.go:TestIssue2853_ABulkImportOfFilesNoTileIsOwedForLeavesTheDueSe
 issue_2112_test.go:TestIssue2112_ATestOfThePollingScriptRunsInstantly the script sleeps 20s in total; 10s is half of that, so the bound separates a test that waited from one that did not on any runner
 issue_2965_test.go:TestIssue2965_APublicPageOutlivesTheDatabase the database is stalled, so a page that waits on it answers only at a query timeout of seconds and one served from memory in milliseconds; the bound tells them apart on any runner
 issue_3246_test.go:TestIssue3246_AnAllowedMembersDraftRunsInTheBackground an upper bound of a minute on a draft held for 240 seconds: a draft run inline answers only after 240 seconds, and load adds seconds, not minutes, to an answer given at once
+issue_3583_test.go:TestIssue3583_TheListAnswersAtOnceAndSaysWhenItWasRead the claim is a latency: the list answers from the statuses it stored and waits for no application to be counted; the other bound is a timestamp the platform reports

@@ -32,6 +32,9 @@ type Connection struct {
 	Name        string
 	Kind        string
 	Description string
+	// ReadOnly says that the connection refuses to change anything. It is
+	// false too for a kind that knows no such setting.
+	ReadOnly bool
 }
 
 // Deps are the live registries a listing reads. They are held rather than
@@ -75,6 +78,22 @@ func New(deps Deps) *Lister {
 	}
 }
 
+// ForRoles lists what somebody with roles reaches: every connection for an
+// administrator, none for roles no persona has.
+func (l *Lister) ForRoles(ctx context.Context, roles []string, adminPersona string) []Connection {
+	if l == nil || l.personas == nil {
+		return nil
+	}
+	if l.personas.AdminRule(adminPersona)(roles) {
+		return l.ForPersona(ctx, "", true)
+	}
+	found, ok := l.personas.GetForRoles(roles)
+	if !ok {
+		return nil
+	}
+	return l.ForPersona(ctx, found.Name, false)
+}
+
 // ForPersona lists what one resolved persona reaches. unrestricted lifts the
 // persona boundary for an administrator, whose reach is unrestricted by design.
 func (l *Lister) ForPersona(ctx context.Context, personaName string, unrestricted bool) []Connection {
@@ -91,7 +110,7 @@ func (l *Lister) ForPersona(ctx context.Context, personaName string, unrestricte
 	out := connview.Build(ctx, l.toolkits.All(), connview.Deps{Permit: permit, Stored: l.stored})
 	conns := make([]Connection, 0, len(out.Connections))
 	for _, c := range out.Connections {
-		conns = append(conns, Connection{Name: value(c), Kind: c.Kind, Description: c.Description})
+		conns = append(conns, Connection{Name: value(c), Kind: c.Kind, Description: c.Description, ReadOnly: c.ReadOnly != nil && *c.ReadOnly})
 	}
 	// A picker lists what it is given in order, so the order is a person's:
 	// by name, whatever order the toolkits were registered in (#2389).

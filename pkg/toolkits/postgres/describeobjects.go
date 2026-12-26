@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/txn2/mcp-data-platform/internal/pgtext"
 )
 
 // The objects describe reports beside tables (#2447): what the server is,
@@ -180,43 +182,6 @@ var (
 	triggerStates = map[string]string{"O": "enabled", "D": "disabled", "R": "replica", "A": "always"}
 )
 
-// pg_trigger.tgtype bits.
-const (
-	tgRow      = 1 << 0
-	tgBefore   = 1 << 1
-	tgInsert   = 1 << 2
-	tgDelete   = 1 << 3
-	tgUpdate   = 1 << 4
-	tgTruncate = 1 << 5
-	tgInstead  = 1 << 6
-)
-
-// triggerShape reads a trigger's timing, events and level from its tgtype.
-func triggerShape(tgtype int) (timing string, events []string, level string) {
-	switch {
-	case tgtype&tgInstead != 0:
-		timing = "instead_of"
-	case tgtype&tgBefore != 0:
-		timing = "before"
-	default:
-		timing = "after"
-	}
-	events = []string{}
-	for _, e := range []struct {
-		bit  int
-		name string
-	}{{tgInsert, "insert"}, {tgUpdate, "update"}, {tgDelete, "delete"}, {tgTruncate, "truncate"}} {
-		if tgtype&e.bit != 0 {
-			events = append(events, e.name)
-		}
-	}
-	level = "statement"
-	if tgtype&tgRow != 0 {
-		level = "row"
-	}
-	return timing, events, level
-}
-
 // viewOf reads a view's options from its reloptions ("security_invoker=true").
 func viewOf(definition string, options []string) *View {
 	v := &View{Definition: definition}
@@ -296,7 +261,7 @@ func scanTrigger(rows pgx.Rows, at tableAt) error {
 	if err := rows.Scan(&table, &tr.Name, &tgtype, &state, &tr.Function, &tr.When, &tr.Definition); err != nil {
 		return err //nolint:wrapcheck // read by its type
 	}
-	tr.Timing, tr.Events, tr.Level = triggerShape(tgtype)
+	tr.Timing, tr.Events, tr.Level = pgtext.Trigger(tgtype)
 	tr.Enabled = triggerStates[state]
 	if tb := at(table); tb != nil {
 		tb.Triggers = append(tb.Triggers, tr)

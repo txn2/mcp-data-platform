@@ -9,7 +9,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
-	"github.com/txn2/mcp-data-platform/internal/site"
 )
 
 // sent is a call's arguments as they arrive.
@@ -58,7 +57,7 @@ func TestUpdate_Attributes(t *testing.T) {
 	missing := sent(t, `{"command": "update", "site": "nowhere", "add_group": "client-deliverable"}`)
 	assert.Contains(t, refusal(t, f, admin(), missing), "no such site")
 	stranger := sent(t, `{"command": "update", "site": "`+siteName+`", "add_group": "client-deliverable"}`)
-	assert.Contains(t, refusal(t, f, ctxAs("stranger@example.com", false, ""), stranger), site.ErrNotAllowed.Error())
+	assert.Contains(t, refusal(t, f, ctxAs("stranger@example.com", false, ""), stranger), "no such site")
 
 	out = call(t, f, admin(), sent(t, `{"command": "update", "site": "`+siteName+`", "remove_group": "client-deliverable", "clear_values": true}`))
 	assert.Equal(t, []any{}, out["attributes"])

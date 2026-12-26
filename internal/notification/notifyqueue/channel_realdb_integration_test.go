@@ -43,7 +43,7 @@ func TestChannelKey_ConcurrentSendsOfOneKeyDeliverOnce_RealDB(t *testing.T) {
 	db := testdb.New(t)
 	store := NewPostgresStore(db)
 	ctx := context.Background()
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 
 	const senders = 8
@@ -57,7 +57,7 @@ func TestChannelKey_ConcurrentSendsOfOneKeyDeliverOnce_RealDB(t *testing.T) {
 		wg.Go(func() {
 			// Separate enqueuers stand in for separate replicas: nothing in
 			// process is shared but the database.
-			r := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), 13)
+			r := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), NewPostgresStore(db), notification.DailyAt{Hour: 13})
 			defer r.Close()
 			res, err := r.NotifyChannel(ctx, keyedSend(monitorChannel(), "feed:orders"))
 			require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestChannelKey_ASendAfterTheWindowCarriesTheSuppressedCount_RealDB(t *testi
 	db := testdb.New(t)
 	store := NewPostgresStore(db)
 	ctx := context.Background()
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	ch := monitorChannel()
 
@@ -131,7 +131,7 @@ func TestChannelKey_ALongerWindowHoldsAgainstAShorterOne_RealDB(t *testing.T) {
 	db := testdb.New(t)
 	store := NewPostgresStore(db)
 	ctx := context.Background()
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	ch := monitorChannel()
 
@@ -157,13 +157,13 @@ func TestChannelCap_The61stSendInAnHourIsRefused_RealDB(t *testing.T) {
 	for i := range notification.DefaultChannelMaxPerHour {
 		// An enqueuer per send keeps the per-actor rate limit, which is a
 		// separate in-process bound, out of what this test measures.
-		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 		res, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{Title: "t"}})
 		e.Close()
 		require.NoError(t, err, "send %d", i+1)
 		require.Equal(t, 1, res.Queued)
 	}
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	_, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{Title: "t"}})
 	require.ErrorIs(t, err, notification.ErrChannelOverCap)
@@ -189,13 +189,13 @@ func TestChannelCap_AnEmailListCountsOneSendNotOneRowPerRecipient_RealDB(t *test
 		Recipients: []string{"a@example.com", "b@example.com", "c@example.com"}, MaxPerHour: 2,
 	}
 	for range 2 {
-		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 		res, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{Title: "t"}})
 		e.Close()
 		require.NoError(t, err)
 		require.Equal(t, 3, res.Queued)
 	}
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	_, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{Title: "t"}})
 	require.True(t, errors.Is(err, notification.ErrChannelOverCap), "third send of a cap-2 list: %v", err)
@@ -210,7 +210,7 @@ func TestChannelDigest_OneChannelsRowsClaimAsOneBatch_RealDB(t *testing.T) {
 	ctx := context.Background()
 	ch := monitorChannel()
 	ch.Mode = notification.ChannelModeDaily
-	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+	e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 	t.Cleanup(e.Close)
 	for range 3 {
 		res, err := e.NotifyChannel(ctx, keyedSend(ch, "same-key"))
@@ -269,7 +269,7 @@ func TestChannelActivity_ReadsWhatTheStatusRouteShows_RealDB(t *testing.T) {
 
 	ch := monitorChannel()
 	for _, key := range []string{"a", "a", "a", "b"} {
-		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 		_, err := e.NotifyChannel(ctx, keyedSend(ch, key))
 		e.Close()
 		require.NoError(t, err)
@@ -309,7 +309,7 @@ func TestRunPosts_GathersARunsPostsByChannelAndSend_RealDB(t *testing.T) {
 	store := NewPostgresStore(db)
 	ctx := context.Background()
 	send := func(ch notification.Channel, title, runID string) {
-		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, 13)
+		e := notification.NewEnqueuer(notifyprefs.NewPostgresStore(db), store, notification.DailyAt{Hour: 13})
 		defer e.Close()
 		_, err := e.NotifyChannel(ctx, notification.ChannelSend{Channel: ch, Document: notification.Document{
 			Title: title, Source: &notification.DocumentSource{Kind: notification.DocumentSourceScript, RunID: runID},

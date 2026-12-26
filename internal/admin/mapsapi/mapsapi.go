@@ -176,6 +176,12 @@ func (h *handler) refreshRegion(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusAccepted, region)
 }
 
+// EstimateFailed is an estimate the map source could not be read for.
+type EstimateFailed struct {
+	httpjson.ProblemDetail
+	Failure maps.FailKind `json:"failure" example:"source_silent" enums:"source_silent,source_refused,source_missing,source_changed,source_whole,not_a_map,outside,storage,file_unread,file_not_a_map,other"`
+}
+
 // estimate handles POST /api/v1/admin/settings/maps/estimate.
 //
 // @Summary      Estimate a basemap region
@@ -186,7 +192,7 @@ func (h *handler) refreshRegion(w http.ResponseWriter, r *http.Request) {
 // @Param        body  body  maps.EstimateInput  true  "The region"
 // @Success      200  {object}  maps.Estimate
 // @Failure      400  {object}  httpjson.ProblemDetail
-// @Failure      503  {object}  httpjson.ProblemDetail
+// @Failure      503  {object}  mapsapi.EstimateFailed
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/settings/maps/estimate [post]
@@ -201,7 +207,11 @@ func (h *handler) estimate(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &inputErr):
 		httpjson.WriteError(w, http.StatusBadRequest, inputErr.Error())
 	case err != nil:
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "the source build could not be read: "+err.Error())
+		kind := maps.FailOf(err)
+		slog.WarnContext(r.Context(), "maps: estimating a region failed", "kind", kind, "error", logsan.SanitizeForLog(err.Error()))
+		httpjson.WriteProblem(w, http.StatusServiceUnavailable, EstimateFailed{
+			ProblemDetail: httpjson.Problem(http.StatusServiceUnavailable, kind.Sentence()), Failure: kind,
+		})
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, est)
 	}

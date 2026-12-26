@@ -28,6 +28,8 @@ type Store interface {
 	ReleaseBranch(ctx context.Context, siteID string, released int, r *site.Release, move *site.Pointer) error
 	LeftGone(ctx context.Context, siteID string) ([]string, error)
 	SetLeftGone(ctx context.Context, siteID, page string, gone bool) error
+	ChosenRedirects(ctx context.Context, siteID string) (map[string]string, error)
+	ChooseRedirects(ctx context.Context, siteID string, set map[string]string) (map[string]string, error)
 	HoldUpload(ctx context.Context, siteID string) (*sitestore.Hold, error)
 	ServedMedia(ctx context.Context, siteID, env string) ([]site.Mount, error)
 }
@@ -134,7 +136,7 @@ func (s *Service) branchable(ctx context.Context, actor sitesvc.Actor, ref strin
 	if err != nil {
 		return nil, err
 	}
-	if err := s.manages(ctx, actor, orig, "Starting a branch of "+orig.Name); err != nil {
+	if err := s.managesNamed(ctx, actor, orig, "Starting a branch of "+orig.Name); err != nil {
 		return nil, err
 	}
 	if b := orig.Branch; b != nil {
@@ -153,6 +155,17 @@ func (s *Service) manages(ctx context.Context, actor sitesvc.Actor, st *site.Sit
 		return notAllowed("%s needs manage access to it. Ask its owner, %s.", doing, st.OwnerEmail)
 	}
 	return nil
+}
+
+// managesNamed is manages of a site the caller named themselves: that there is
+// no such site, when they can open nothing of it. The original of a branch they
+// manage is one the branch tells them of.
+func (s *Service) managesNamed(ctx context.Context, actor sitesvc.Actor, st *site.Site, doing string) error {
+	err := s.manages(ctx, actor, st, doing)
+	if errors.Is(err, site.ErrNotAllowed) {
+		return s.Sites.Denied(ctx, actor, st, err)
+	}
+	return err
 }
 
 // startOf is whose files a branch starts with and the original's release it

@@ -13,9 +13,11 @@
 package attachhttp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
@@ -49,6 +51,10 @@ type Deps struct {
 	// Caller resolves the authenticated caller's permission claims, or nil when
 	// the request carries no user. Injected per surface by the composition root.
 	Caller func(r *http.Request) *Identity
+
+	// SharedPromptIDs names the prompts shared with the caller, who gets their
+	// files with them (#3428). Nil without shares.
+	SharedPromptIDs func(ctx context.Context, userID, email string) ([]string, error)
 }
 
 // Handler serves the prompt attachment routes.
@@ -151,7 +157,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, who *Identity) {
 	}
 	// Visibility, not just existence: another user's personal prompt must not
 	// disclose its attachment list, which names the material and its attacher.
-	if !canViewPrompt(pr, who) {
+	if !canViewPrompt(pr, who) && !h.sharedWith(r, pr.ID, who) {
 		writeError(w, http.StatusNotFound, errPromptNotFound)
 		return
 	}
@@ -212,7 +218,7 @@ func fillView(view *AttachmentView, res *resource.Resource) {
 
 // attachRequest is the POST body.
 type attachRequest struct {
-	ResourceID string `json:"resource_id"`
+	ResourceID string `json:"resource_id" validate:"required"`
 }
 
 // attach links a resource to a prompt after checking that the caller may edit
@@ -484,14 +490,28 @@ func canEditPrompt(pr *prompt.Prompt, who *Identity) bool {
 	return pr.Scope == prompt.ScopePersonal && strings.EqualFold(pr.OwnerEmail, who.Email)
 }
 
-// canViewPrompt reports whether the caller may see a prompt exists: global and
-// persona prompts are listable by everyone, a personal prompt only by its owner
-// or an admin.
+// canViewPrompt reports whether the caller may see a prompt exists: one of the
+// library that is for them, their own, and for an administrator every one.
 func canViewPrompt(pr *prompt.Prompt, who *Identity) bool {
-	if who.IsAdmin || pr.Scope != prompt.ScopePersonal {
+	switch {
+	case who.IsAdmin, strings.EqualFold(pr.OwnerEmail, who.Email) && who.Email != "":
 		return true
+	case !pr.Enabled:
+		return false
+	case pr.Scope == prompt.ScopePersona:
+		return slices.ContainsFunc(who.Personas, func(name string) bool { return slices.Contains(pr.Personas, name) })
 	}
-	return strings.EqualFold(pr.OwnerEmail, who.Email)
+	return pr.Scope == prompt.ScopeGlobal
+}
+
+// sharedWith reports whether the prompt is shared with the caller. A share
+// that cannot be read opens nothing.
+func (h *Handler) sharedWith(r *http.Request, id string, who *Identity) bool {
+	if h.deps.SharedPromptIDs == nil {
+		return false
+	}
+	ids, err := h.deps.SharedPromptIDs(r.Context(), who.Sub, who.Email)
+	return err == nil && slices.Contains(ids, id)
 }
 
 // writeJSON writes a JSON response.

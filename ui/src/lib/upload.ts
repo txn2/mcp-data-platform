@@ -29,6 +29,8 @@ export interface UploadRules {
   room?: number;
   /** Why this one is refused, or "". */
   refuse?: (file: Picked) => string;
+  /** What a computer keeps in a folder for itself. It is not listed at all. */
+  ignores?: (file: Picked) => boolean;
 }
 
 /** The part of a File this needs. */
@@ -59,6 +61,8 @@ export interface UploadFile extends Picked {
   twice: boolean;
   /** The name it gets. */
   as: string;
+  /** What came of it, where the server says more than that it arrived. */
+  said?: string;
 }
 
 export const pathOf = (f: Picked): string => f.path || f.name;
@@ -125,7 +129,7 @@ export function addTo(files: UploadFile[], picked: Picked[], rules: UploadRules,
   let over = 0;
   let held = next.filter((f) => f.state !== "refused").length;
   for (const p of picked) {
-    if (same(p)) continue;
+    if (rules.ignores?.(p) || same(p)) continue;
     const why = whyRefused(p, rules);
     if (!why && held >= rules.maxCount) {
       over++;
@@ -168,6 +172,7 @@ export interface UploadWords {
 }
 
 function sayDone(f: UploadFile, { versions, form }: UploadWords): string {
+  if (f.said) return f.said;
   if (f.clash && f.take === "new") return versions ? "Added as the new version" : "Replaced";
   if (f.as !== pathOf(f)) return `${form ? "Sent" : "Added"} as ${f.as}`;
   return form ? "Sent" : "Added";

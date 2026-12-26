@@ -1,7 +1,6 @@
 package scripthttp
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -18,7 +17,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/pkg/script"
-	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 )
 
 // Running a script from the portal (#1363).
@@ -94,7 +92,31 @@ func (h *Handler) portalRunScript(w http.ResponseWriter, r *http.Request, user *
 	if !ok {
 		return
 	}
-	params, err := scriptgrant.BindCaller(version.Params, req.Params, user.Claims)
+	h.runWith(w, r, queuedRun{script: sc, version: version, params: req.Params, user: user}, wait)
+}
+
+// RunAgain starts the script in the path as the run route does, with what an
+// earlier run was started for (#3417). Whether the caller reads that run is
+// asked before.
+func (h *Handler) RunAgain(w http.ResponseWriter, r *http.Request, params, event, data map[string]any) {
+	user := h.deps.PortalUser(r)
+	if user == nil {
+		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	sc, ok := h.runnableScript(w, r, user)
+	if !ok {
+		return
+	}
+	if version, ok := h.admittedVersion(w, r, sc); ok {
+		h.runWith(w, r, queuedRun{script: sc, version: version, params: params, user: user, event: event, data: data}, 0)
+	}
+}
+
+// runWith binds the values and queues the run, answering it when it finishes
+// inside the wait.
+func (h *Handler) runWith(w http.ResponseWriter, r *http.Request, asked queuedRun, wait time.Duration) {
+	params, err := scriptgrant.BindCaller(asked.version.Params, asked.params, asked.user.Claims)
 	if errors.Is(err, scriptgrant.ErrClaimMissing) {
 		httpjson.WriteError(w, http.StatusForbidden, err.Error())
 		return
@@ -103,9 +125,8 @@ func (h *Handler) portalRunScript(w http.ResponseWriter, r *http.Request, user *
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	run, ok := h.enqueueRun(w, r, queuedRun{
-		script: sc, version: version, params: params, user: user,
-	})
+	asked.params = params
+	run, ok := h.enqueueRun(w, r, asked)
 	if !ok {
 		return
 	}
@@ -176,7 +197,7 @@ func (h *Handler) portalCancelRun(w http.ResponseWriter, r *http.Request, user *
 	if !ok {
 		return
 	}
-	prior, now, err := h.deps.Runs.CancelRun(r.Context(), run.ID, user.owner())
+	prior, now, err := h.deps.Runs.CancelRun(r.Context(), run.ID, user.Owner())
 	if errors.Is(err, script.ErrRunNotFound) {
 		httpjson.WriteError(w, http.StatusNotFound, errRunNot)
 		return
@@ -227,7 +248,7 @@ func (h *Handler) portalMarkLookedAt(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	run, sc, err := h.deps.Looked.Mark(r.Context(), runlooked.Request{
-		RunID: r.PathValue(pathRunID), ScriptID: r.PathValue(pathID), Note: body.Note, By: user.owner(),
+		RunID: r.PathValue(pathRunID), ScriptID: r.PathValue(pathID), Note: body.Note, By: user.Owner(),
 		May: func(sc *script.Script) bool { return ownsScript(sc, user) }, Visible: true,
 	})
 	if err != nil {
@@ -240,6 +261,30 @@ func (h *Handler) portalMarkLookedAt(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, detailRun(run))
+}
+
+// portalMarkRunLookedAt is portalMarkLookedAt where only the run is known, for
+// a list of runs (#3401).
+//
+// @Summary      Mark a failed run as looked at, by its id alone
+// @Description  Records on a failed run that the caller looked at it, with a note of what they found (required, plain text, at most 2000 characters), and answers the run. The script no longer counts as failing for that run, and its next failed run starts a new failure. Marking a run again replaces who, when and the note. Restricted to the script's owner and administrators. Every reader of the run is shown who looked and when; the note is shown to the readers of the whole run.
+// @Tags         Scripts
+// @Accept       json
+// @Produce      json
+// @Param        runID  path  string         true  "Run ID"
+// @Param        body   body  lookedRequest  true  "What was found"
+// @Success      200  {object}  portalRunDetail
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      401  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      500  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/scripts/runs/{runID}/looked [put]
+func (h *Handler) portalMarkRunLookedAt(w http.ResponseWriter, r *http.Request, user *PortalIdentity) {
+	h.portalMarkLookedAt(w, r, user)
 }
 
 // writeLookedError answers why a run was not recorded as looked at.
@@ -290,7 +335,7 @@ func (h *Handler) admittedVersion(w http.ResponseWriter, r *http.Request, sc *sc
 		return nil, false
 	}
 	number, err := h.deps.Handlers.RunVersion(r.Context(), sc)
-	if errors.Is(err, appenv.ErrNotReleased) {
+	if err != nil && !errors.Is(err, appenv.ErrRead) {
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 		return nil, false
 	}
@@ -317,29 +362,25 @@ type queuedRun struct {
 	version *script.Version
 	params  map[string]any
 	user    *PortalIdentity
+	// event and data are what an earlier run was started for, on a run that
+	// repeats it.
+	event, data map[string]any
 }
 
 // enqueueRun mints the run identity and puts the run on the queue.
 //
-// The id is minted here because it is also the run's session id: the worker
-// threads it onto the session the run drives, so every audit row the run
-// produces carries it and the id handed back identifies the whole run rather
-// than a queue entry. Enqueuing wakes a worker; nothing is executed here.
+// Enqueuing wakes a worker; nothing is executed here.
 func (h *Handler) enqueueRun(
 	w http.ResponseWriter,
 	r *http.Request,
 	req queuedRun,
 ) (*script.Run, bool) {
-	runID, err := pkgsession.GenerateScriptSessionID()
+	run, err := runcontrol.NewRun(req.version, script.TriggerPortal, req.user.Owner(), req.params)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to queue the run")
 		return nil, false
 	}
-	run := &script.Run{
-		ID: runID, ScriptID: req.script.ID,
-		VersionID: req.version.ID, Version: req.version.Version,
-		Trigger: script.TriggerPortal, Params: req.params, RequestedBy: req.user.owner(),
-	}
+	run.Event, run.Data = req.event, req.data
 	if err := h.deps.Runs.Enqueue(r.Context(), run); err != nil {
 		// An exclusive script with a run still open (#1986): nothing was
 		// queued, and the refusal names the run so the owner can wait for it
@@ -352,18 +393,4 @@ func (h *Handler) enqueueRun(
 		return nil, false
 	}
 	return run, true
-}
-
-// liveState reads a script's state for a draft, or nil where this deployment
-// keeps none; nil reads as {} inside the run.
-func (h *Handler) liveState(ctx context.Context, sc *script.Script) map[string]any {
-	if h.deps.States == nil {
-		return nil
-	}
-	st, err := h.deps.States.GetState(ctx, sc.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "failed to read script state for a draft; the draft reads {}", "script_id", sc.ID, "error", err)
-		return nil
-	}
-	return st.Value
 }

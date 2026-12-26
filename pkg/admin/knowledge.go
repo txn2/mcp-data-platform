@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/insightobs"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
@@ -152,12 +154,13 @@ type statusUpdateRequest struct {
 	Status       string `json:"status" example:"approved"`
 	ReviewNotes  string `json:"review_notes" example:"Verified with data engineering team"`
 	SupersededBy string `json:"superseded_by,omitempty" example:"mcp:knowledge_page:orders-export"` // for superseded (#3022)
+	Version      string `json:"version,omitempty" example:"9f2c1a7be0d4c853"`                       // the version that was read
 }
 
 // UpdateInsightStatus handles PUT /api/v1/admin/knowledge/insights/{id}/status.
 //
 // @Summary      Update insight status
-// @Description  Approve, reject or supersede an insight. Status is 'approved', 'rejected' or 'superseded'. Superseding retires a pending or applied insight, with an optional superseded_by (an mcp:insight or mcp:knowledge_page reference) and review notes; an applied insight's changeset stays applied (#3022).
+// @Description  Approve, reject or supersede an insight. Status is 'approved', 'rejected' or 'superseded'. Superseding retires a pending or applied insight, with an optional superseded_by (an mcp:insight or mcp:knowledge_page reference) and review notes; an applied insight's changeset stays applied (#3022). version is the insight's version that was read, as the insight's answer gives it: when it has another one by now, answers 409 with who changed it and when, and changes nothing. Without it nothing is compared.
 // @Tags         Knowledge
 // @Accept       json
 // @Produce      json
@@ -166,14 +169,12 @@ type statusUpdateRequest struct {
 // @Success      200  {object}  statusResponse
 // @Failure      400  {object}  problemDetail
 // @Failure      404  {object}  problemDetail
-// @Failure      409  {object}  problemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/knowledge/insights/{id}/status [put]
 func (h *KnowledgeHandler) UpdateInsightStatus(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue(pathParamID)
-
 	var req statusUpdateRequest
 	if err := decodeStrict(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -185,29 +186,41 @@ func (h *KnowledgeHandler) UpdateInsightStatus(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	insight, err := h.insightStore.Get(r.Context(), id)
-	if err != nil || insight.Withdrawn {
-		writeError(w, http.StatusNotFound, "insight not found")
-		return
+	ctx := r.Context()
+	if req.Version != "" {
+		ctx = basedon.With(ctx, req.Version)
 	}
-
-	if err := knowledge.ValidateStatusTransition(insight.Status, req.Status); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
-		return
-	}
-
-	reviewedBy := ""
-	if user := GetUser(r.Context()); user != nil {
-		reviewedBy = user.UserID
-	}
-	decision := knowledge.Decision{Status: req.Status, By: reviewedBy, Notes: req.ReviewNotes, SupersededBy: req.SupersededBy}
-	if err := knowledge.Review(r.Context(), h.insightStore, h.pageReverter, id, decision); err != nil {
+	if err := h.review(ctx, r.PathValue(pathParamID), req); err != nil {
+		if basedon.Write(w, err) {
+			return
+		}
 		code, msg := knowledge.ReviewFailure(err)
 		writeError(w, code, msg)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, statusResponse{Status: statusUpdated})
+}
+
+// review makes one decision on an insight as it stands.
+func (h *KnowledgeHandler) review(ctx context.Context, id string, req statusUpdateRequest) error {
+	insight, err := h.insightStore.Get(ctx, id)
+	if err != nil || insight.Withdrawn {
+		return knowledge.ErrInsightNotFound
+	}
+	if err := knowledge.AsRead(ctx, insight); err != nil {
+		return err
+	}
+	if err := knowledge.ValidateStatusTransition(insight.Status, req.Status); err != nil {
+		return err
+	}
+	reviewedBy := ""
+	if user := GetUser(ctx); user != nil {
+		reviewedBy = cmp.Or(user.Email, user.UserID)
+	}
+	return knowledge.Review(ctx, h.insightStore, h.pageReverter, id, knowledge.Decision{
+		Status: req.Status, By: reviewedBy, Notes: req.ReviewNotes, SupersededBy: req.SupersededBy,
+	})
 }
 
 // insightUpdateRequest represents the body of PUT /insights/:id.
@@ -322,7 +335,14 @@ type changesetListResponse struct {
 // @Security     BearerAuth
 // @Router       /admin/knowledge/changesets [get]
 func (h *KnowledgeHandler) ListChangesets(w http.ResponseWriter, r *http.Request) {
+	h.ListChangesetsAmong(w, r, nil)
+}
+
+// ListChangesetsAmong answers the same list, of the changesets with one of the
+// ids alone. Nil lists every one.
+func (h *KnowledgeHandler) ListChangesetsAmong(w http.ResponseWriter, r *http.Request, ids []string) {
 	filter := parseChangesetFilter(r)
+	filter.IDs = ids
 	changesets, total, err := h.changesetStore.ListChangesets(r.Context(), filter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -393,7 +413,7 @@ func (h *KnowledgeHandler) RollbackChangeset(w http.ResponseWriter, r *http.Requ
 
 	rolledBackBy := ""
 	if user := GetUser(r.Context()); user != nil {
-		rolledBackBy = user.UserID
+		rolledBackBy = cmp.Or(user.Email, user.UserID)
 	}
 
 	deps := knowledge.RollbackDeps{

@@ -364,3 +364,38 @@ func TestServePage_ApplicationSignIn(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, f.serve(http.MethodGet, route, dana).Code, "past the per-caller limit")
 	assert.Zero(t, f.portal, "an application endpoint never reads a portal session")
 }
+
+// TestServePage_ARefusalMayBeAPage: the page origin's own answer stands in for
+// the JSON of a refusal (#3537), which is what is written when it declines.
+func TestServePage_ARefusalMayBeAPage(t *testing.T) {
+	for _, draws := range []bool{true, false} {
+		var status int
+		var why error
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		page := PageRoute{Refuse: func(w http.ResponseWriter, _ *http.Request, s int, err error) bool {
+			status, why = s, err
+			if draws {
+				w.WriteHeader(s)
+			}
+			return draws
+		}}
+		r = r.WithContext(context.WithValue(r.Context(), pageKey{}, &page))
+		refuse(w, r, http.StatusServiceUnavailable, noApplicationIdentity, ErrNoApplicationIdentity)
+		if status != http.StatusServiceUnavailable || !errors.Is(why, ErrNoApplicationIdentity) || w.Code != status {
+			t.Errorf("draws %v: %d %v", draws, status, why)
+		}
+		if got := strings.Contains(w.Body.String(), noApplicationIdentity); got == draws {
+			t.Errorf("draws %v: body %q", draws, w.Body.String())
+		}
+	}
+}
+
+// TestPersonRefused is ErrForbidden to a program, word for word, and names the
+// person to a page.
+func TestPersonRefused(t *testing.T) {
+	err := error(PersonRefusedError{Email: "a@example.com", Why: "an external persona reaches no endpoint"})
+	if !errors.Is(err, ErrForbidden) || err.Error() != "an external persona reaches no endpoint: the request's credential was refused" {
+		t.Errorf("%v", err)
+	}
+}

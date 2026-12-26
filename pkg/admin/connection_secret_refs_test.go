@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/connsave"
 	"github.com/txn2/mcp-data-platform/internal/connredacted"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
@@ -185,7 +186,7 @@ func TestCheckSecretReferencesByKind(t *testing.T) {
 	})
 	ctx := context.Background()
 	check := func(ctx context.Context, kind, name string, config map[string]any) error {
-		_, err := h.checkSecretReferences(ctx, kind, name, config)
+		_, err := h.saver().SecretReferences(ctx, kind, name, config)
 		return err
 	}
 	// An mcp connection is addressed by its connection_name.
@@ -278,7 +279,7 @@ func TestAWaitingConnectionIsNotTested(t *testing.T) {
 	}
 	code, got, _ := test()
 	assert.Equal(t, http.StatusServiceUnavailable, code)
-	assert.Equal(t, testConnectionResponse{Kind: "api", Name: "shipping", Error: "Not tested: ship-key and ship-user have no value yet"}, got)
+	assert.Equal(t, testConnectionResponse{Kind: "api", Name: "shipping", Detail: notTestedDetail, Error: "Not tested: ship-key and ship-user have no value yet"}, got)
 
 	delete(inst.Config, "username")
 	_, got, _ = test()
@@ -296,7 +297,7 @@ func TestAWaitingConnectionIsNotTested(t *testing.T) {
 	h.deps.Secrets = fakeSecretScopes{"down": {}}
 	code, _, body := test()
 	assert.Equal(t, http.StatusInternalServerError, code)
-	assert.Contains(t, body, errReadWaits)
+	assert.Contains(t, body, connsave.ErrReadWaits.Error())
 
 	// With no store there is no configuration to judge, and the test goes on.
 	h.deps.Secrets, h.deps.Config, h.deps.ConnectionStore = waitingSecrets, nil, nil
@@ -316,6 +317,7 @@ func TestAWaitingGatewayConnectionIsNotTested(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	cfg := map[string]any{"endpoint": upstream.URL, "auth_mode": "bearer", "credential": "{{secret:crm-key}}", "connect_timeout": "3s"}
 	h, _ := gatewayHandlerDeps(t, &mockConnectionStore{getResult: &platform.ConnectionInstance{Kind: "mcp", Name: "crm", Config: cfg}})
+	h.deps.Secrets = fakeSecretScopes{"crm-key": {Name: "crm-key", AllowConnections: []string{"crm"}, Waiting: true}}
 
 	body, err := json.Marshal(testGatewayConnectionRequest{Config: cfg})
 	require.NoError(t, err)

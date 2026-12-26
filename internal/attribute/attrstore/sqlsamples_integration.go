@@ -9,5 +9,10 @@ func SQLSamples() map[string]string {
 		"entriesSQL/held":    entriesSQL(heldQuery),
 		"entriesSQL/holders": entriesSQL(holdersQuery),
 		"entriesSQL/found":   entriesSQL(foundQuery),
+		"carriersSQL":        carriersSQL,
+		"usageSQL":           usageSQL(),
+		"groupCountsSQL":     groupCountsSQL,
+		"attributeCountsSQL": attributeCountsSQL,
+		"optionCountsSQL":    optionCountsSQL,
 	}
 }

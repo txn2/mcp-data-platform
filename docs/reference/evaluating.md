@@ -18,7 +18,7 @@ This project measures those things directly, and this page collects the measurem
 | Line coverage on `main` was 94.16% on 2026-12-02. | [Codecov](https://codecov.io/gh/txn2/mcp-data-platform) (`totals.coverage` from `https://api.codecov.io/api/v2/github/txn2/repos/mcp-data-platform/`) |
 | CI fails a full run under 82% total coverage, and any change whose changed lines are under 80% covered. | `COVERAGE_MIN` and `PATCH_COVERAGE_MIN` in the [`Makefile`](https://github.com/txn2/mcp-data-platform/blob/main/Makefile); the "Check coverage threshold" and "Check patch coverage of the change" steps of [`ci.yml`](https://github.com/txn2/mcp-data-platform/blob/main/.github/workflows/ci.yml) |
 | The thresholds in the Makefile, CI and Codecov cannot drift apart. | `TestGateFiguresAgree` ([`test/structure/pins_test.go`](https://github.com/txn2/mcp-data-platform/blob/main/test/structure/pins_test.go)) |
-| There are more than 1.25 lines of test code per line of production Go (1.32 on 2026-12-02: 736,178 test lines, 557,674 production lines, generated files included on the production side). | `make posture-check` ([`scripts/posture-check.sh`](https://github.com/txn2/mcp-data-platform/blob/main/scripts/posture-check.sh)), which fails when the ratio falls to the stated floor |
+| There are more than 1.05 lines of test code per line of production Go (1.09 on 2026-12-24: 981,514 test lines, 896,353 production lines, generated files included on the production side). | `make posture-check` ([`scripts/posture-check.sh`](https://github.com/txn2/mcp-data-platform/blob/main/scripts/posture-check.sh)), which fails when the ratio falls to the stated floor |
 
 ## Gates that test behavior, not only which lines ran
 

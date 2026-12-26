@@ -186,6 +186,27 @@ func TestStandalone_PlatformDataIsAConflict(t *testing.T) {
 	assert.Equal(t, "build_failed", refusal.Error)
 }
 
+// TestStandalone_CheckSaysWhatADownloadComesTo, before it is started (#3363).
+func TestStandalone_CheckSaysWhatADownloadComesTo(t *testing.T) {
+	stub := &platformStub{docs: map[string]stubDoc{
+		"page": {ct: "text/html", name: "p.html", body: `<p>Hello</p><img src="https://unreachable.invalid/x.png">`},
+		"form": {ct: "text/html", name: "f.html", body: `<div>mcp:form:signup</div>`},
+		"csv":  {ct: "text/csv", name: "d.csv", body: "a,b"},
+		"bad":  {ct: "text/jsx", name: "b.jsx", body: `import x from "left-pad"; export default function A(){return <p/>}`},
+	}}
+	mux := newServer(t, stub, nil, Deps{})
+	for id, want := range map[string]string{"page": "", "form": "platform_data", "csv": "not_a_page", "bad": "build_failed"} {
+		rec := get(t, mux, "/api/v1/portal/assets/"+id+"/standalone/check")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var got Check
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, want, got.Error, id)
+		assert.Equal(t, want == "", got.Works, id)
+		assert.Equal(t, id == "form" || id == "bad", len(got.Reasons) > 0, id)
+	}
+	assert.Equal(t, http.StatusNotFound, get(t, mux, "/api/v1/portal/assets/missing/standalone/check").Code)
+}
+
 // TestStandalone_PublicRoutesAreLimitedAndPortalRoutesGated: a public route
 // past its limit is refused with Retry-After, and a portal route is held to the
 // caller's download setting.

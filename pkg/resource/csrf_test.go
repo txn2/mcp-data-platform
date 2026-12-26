@@ -2,11 +2,14 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/httpjson"
 )
 
 // csrfHeaderName mirrors browsersession.CSRFHeaderName. Duplicated as a literal
@@ -106,4 +109,27 @@ func TestResourcesCSRFEnforcement(t *testing.T) {
 			t.Fatalf("expected safe GET to pass auth, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+// TestAuthenticate_AnswersEachRefusal is what each refusal of a caller is
+// answered with.
+func TestAuthenticate_AnswersEachRefusal(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusServiceUnavailable: fmt.Errorf("reading the caller: %w", httpjson.ErrSignInUnavailable),
+		http.StatusForbidden:          ErrForbidden,
+		http.StatusUnauthorized:       errors.New("authentication required"),
+	} {
+		rec := httptest.NewRecorder()
+		Authenticate(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody),
+			func(*http.Request) (*Claims, error) { return nil, err })
+		if rec.Code != want {
+			t.Errorf("Authenticate for %v answered %d; want %d", err, rec.Code, want)
+		}
+	}
+	var nobody *Claims
+	rec := httptest.NewRecorder()
+	if _, ok := Authenticate(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody),
+		func(*http.Request) (*Claims, error) { return nobody, nil }); ok || rec.Code != http.StatusUnauthorized {
+		t.Errorf("Authenticate for nobody answered %d, %v; want 401", rec.Code, ok)
+	}
 }

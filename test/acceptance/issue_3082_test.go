@@ -18,7 +18,7 @@ import (
 // built-in guides say what dev is for. The portal's sentences (the site page
 // with and without a release, the Branches tab, the New branch dialog and the
 // Publish dialog's Upload tab) are drawn by the portal and checked by its
-// tests in ui/src/pages/sites/SiteBranchCopy.test.tsx.
+// tests in ui/src/pages/sites/branches and publish.
 //
 // Wire forms: manage_site takes command, site, hostname, environment and status
 // as strings, all literal tools/call params; fetch takes reference and purpose

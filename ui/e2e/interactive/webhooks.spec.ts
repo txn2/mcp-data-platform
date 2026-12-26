@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+import { failing, fitsPhone, openAdmin } from "./helpers/access";
+
+// Webhooks (#3490 to #3497): what comes in, what was refused, and where it is set.
+
+test("a source that refuses everything leads to what was refused and what to do", async ({ page }) => {
+  await openAdmin(page, "webhooks", "Webhooks");
+  await page.getByRole("button", { name: /^Show all \d+$/ }).first().click();
+  await page.getByRole("button", { name: "Show them, the refused requests of stock-counts" }).click();
+  await expect(page.getByRole("tab", { name: "Refused" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("main").getByRole("table").getByRole("link").first().click();
+  await expect(page.getByText("What to do:")).toBeVisible();
+});
+
+test("the numbers of the last seven days are one press away", async ({ page }) => {
+  await openAdmin(page, "webhooks?tab=requests", "Webhooks");
+  await page.getByRole("button", { name: /^(7 days|Last 7 days)/ }).click();
+  await expect(page).toHaveURL(/at=7d/);
+  await expect(page.getByRole("heading", { name: "What came in" })).toBeVisible();
+});
+
+test("a source is turned off after a question, and on again with Undo", async ({ page }) => {
+  await openAdmin(page, "webhooks/supplier-prices", "supplier-prices");
+  await page.getByRole("button", { name: "More for this source" }).press("Enter");
+  await page.getByRole("menuitem", { name: /^Turn off/ }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Turn off" }).press("Enter");
+  await expect(page.getByText("supplier-prices is turned off")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(page.getByText("It is turned off.")).toHaveCount(0);
+});
+
+test("a change that was not saved keeps what was typed", async ({ page }) => {
+  await failing(page, "PUT", "/webhooks/sources/");
+  await openAdmin(page, "webhooks/email-events/edit", "email-events");
+  await page.getByRole("button", { name: "Settings", exact: true }).last().click();
+  const most = page.getByLabel(/^Requests in a minute/);
+  await most.fill("4321");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/the database did not answer/).first()).toBeVisible();
+  await expect(most).toHaveValue(/^4,?321$/);
+});
+
+test("the list, a mailbox and a new source fit a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAdmin(page, "webhooks", "Webhooks");
+  await fitsPhone(page);
+  await page.goto("/portal/admin/webhooks/invoice-inbox");
+  await expect(page.getByRole("heading", { name: "invoice-inbox", level: 1 })).toBeVisible();
+  await fitsPhone(page);
+  await page.goto("/portal/admin/webhooks/new");
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await fitsPhone(page);
+});

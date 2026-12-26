@@ -3,6 +3,7 @@ package maps
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -257,6 +258,8 @@ func TestSettingsValidate(t *testing.T) {
 	assert.NotEmpty(t, Settings{MaxZoom: 16}.Validate())
 	assert.NotEmpty(t, Settings{MaxZoom: 14, SourceURL: "not a url"}.Validate())
 	assert.NotEmpty(t, Settings{MaxZoom: 14, SourceURL: "https://"}.Validate())
+	assert.Contains(t, Settings{MaxZoom: 14, SourceURL: "https://a.example.com/" + strings.Repeat("a", 2000)}.Validate(), "at most 2,000 characters")
+	assert.Contains(t, Settings{MaxZoom: 14, AllowedOrigins: make([]string, 51)}.Validate(), "at most 50 websites")
 	assert.Empty(t, Settings{MaxZoom: 14, SourceURL: "http://mirror.internal/planet.pmtiles"}.Validate())
 }
 

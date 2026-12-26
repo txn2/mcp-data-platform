@@ -160,22 +160,32 @@ func (rs *render) checkAccessibility(ctx context.Context, session string) *Acces
 // axeViolations is the rule set's violations on the page, as runAxe encodes
 // them.
 func (rs *render) axeViolations(ctx context.Context, session string) (string, error) {
+	world, err := rs.isolated(ctx, session)
+	if err != nil {
+		return "", err
+	}
+	if _, err := rs.evaluateIn(ctx, session, world, axe.Source+";void 0"); err != nil {
+		return "", err
+	}
+	return rs.evaluateIn(ctx, session, world, axe.Run)
+}
+
+// isolated is a world of the page's main document that its own script neither
+// sees nor changes.
+func (rs *render) isolated(ctx context.Context, session string) (int, error) {
 	var tree struct {
 		FrameTree frameTree `json:"frameTree"`
 	}
 	if err := rs.c.call(ctx, session, "Page.getFrameTree", nil, &tree); err != nil {
-		return "", err
+		return 0, err
 	}
 	var world struct {
 		ExecutionContextID int `json:"executionContextId"`
 	}
 	if err := rs.c.call(ctx, session, "Page.createIsolatedWorld", map[string]any{"frameId": tree.FrameTree.Frame.ID, "worldName": a11yWorld}, &world); err != nil {
-		return "", err
+		return 0, err
 	}
-	if _, err := rs.evaluateIn(ctx, session, world.ExecutionContextID, axe.Source+";void 0"); err != nil {
-		return "", err
-	}
-	return rs.evaluateIn(ctx, session, world.ExecutionContextID, axe.Run)
+	return world.ExecutionContextID, nil
 }
 
 // errThrown is an evaluation that threw. What the page threw is not

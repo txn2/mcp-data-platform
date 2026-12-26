@@ -125,7 +125,7 @@ func newHarness(t *testing.T, settings Settings, pending, oldestDays, over30d in
 		review.OldestPendingAt = &oldest
 	}
 	queue := &captureQueue{}
-	enq := notification.NewEnqueuer(defaultPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(defaultPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	state := &memState{}
 	checker := New(Config{
@@ -154,7 +154,7 @@ func TestNew_MissingDependencyIsANoop(t *testing.T) {
 		Target:   KnowledgeTarget(),
 		Settings: &stubSettings{}, State: &memState{},
 		Source:   InsightSource{Insights: &fakeInsights{}},
-		Enqueuer: notification.NewEnqueuer(defaultPrefs{}, &captureQueue{}, 13),
+		Enqueuer: notification.NewEnqueuer(defaultPrefs{}, &captureQueue{}, notification.DailyAt{Hour: 13}),
 	}
 	assert.NotNil(t, New(full))
 
@@ -283,7 +283,7 @@ func TestCheck_EmptyQueueNeverAlerts(t *testing.T) {
 func TestCheck_ErrorPaths(t *testing.T) {
 	base := func(t *testing.T) Config {
 		t.Helper()
-		enq := notification.NewEnqueuer(defaultPrefs{}, &captureQueue{}, 13)
+		enq := notification.NewEnqueuer(defaultPrefs{}, &captureQueue{}, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		settings := alertSettings()
 		oldest := time.Now().AddDate(0, 0, -90)
@@ -325,7 +325,7 @@ func TestCheck_ErrorPaths(t *testing.T) {
 
 	t.Run("one recipient's enqueue failure does not stop the check", func(t *testing.T) {
 		cfg := base(t)
-		enq := notification.NewEnqueuer(defaultPrefs{}, &captureQueue{err: errors.New("queue down")}, 13)
+		enq := notification.NewEnqueuer(defaultPrefs{}, &captureQueue{err: errors.New("queue down")}, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		cfg.Enqueuer = enq
 		assert.NoError(t, New(cfg).Check(context.Background()),

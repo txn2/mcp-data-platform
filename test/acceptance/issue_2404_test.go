@@ -218,11 +218,16 @@ func TestIssue2404_TwoConcurrentAppliesApplyEachVersionOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	// While one move of an application runs another is refused at once, and
+	// does not wait for its migrations (#3584).
 	applied := 0
 	for i, text := range results {
 		if failed[i] {
-			if !strings.Contains(text, "migration lock") {
+			if !strings.Contains(text, "migration of this application is running, so nothing was changed; try again when it has finished") {
 				t.Errorf("apply %d failed for a reason other than the lock: %s", i, text)
+			}
+			if done, _ := schemaCall(admin, schema, map[string]any{"command": "apply"})["done"].([]any); len(done) != 0 {
+				t.Errorf("made again when the other had finished, apply %d applied %v", i, done)
 			}
 			continue
 		}

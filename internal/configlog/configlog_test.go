@@ -1,6 +1,7 @@
 package configlog
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +85,8 @@ func TestWrites(t *testing.T) {
 // Every write of what the Change Log covers is one it records: a statement
 // that changes one of these tables is built into a Change (#3563).
 func TestEveryWriteIsRecorded(t *testing.T) {
-	write := regexp.MustCompile(`(?i)(INSERT INTO|UPDATE|DELETE FROM)\s+(platform_settings|connection_instances|persona_definitions|notification_channels|bot_checks)\b`)
+	tables := []string{"platform_settings", "connection_instances", "persona_definitions", "notification_channels", "bot_checks"}
+	write := regexp.MustCompile(`(?i)(INSERT INTO|UPDATE|DELETE FROM)\s+(` + strings.Join(tables, "|") + `)\b`)
 	// Rows the platform adds for connections its own file declares, by no one.
 	const exempt = "internal/platform/connbackfill/connbackfill.go"
 	repo := os.DirFS(filepath.Join("..", ".."))
@@ -96,6 +99,13 @@ func TestEveryWriteIsRecorded(t *testing.T) {
 			src, err := fs.ReadFile(repo, path)
 			if err != nil {
 				return fmt.Errorf("reading %s: %w", path, err)
+			}
+			// The names first: the expression over every file of the tree took two
+			// minutes with the race detector.
+			if !slices.ContainsFunc(tables, func(name string) bool {
+				return bytes.Contains(src, []byte(name)) || bytes.Contains(src, []byte(strings.ToUpper(name)))
+			}) {
+				return nil
 			}
 			for _, at := range write.FindAllIndex(src, -1) {
 				found++
@@ -111,4 +121,54 @@ func TestEveryWriteIsRecorded(t *testing.T) {
 
 func TestKinds(t *testing.T) {
 	assert.Equal(t, []string{"platform", "setting", "connection", "persona"}, Kinds())
+}
+
+// A change of a part that fails at any step says so and is not committed.
+func TestChangeSection_Failures(t *testing.T) {
+	down := errors.New("down")
+	same := func(v embedded, _ bool) (embedded, error) { return v, nil }
+	row := func(v string) *sqlmock.Rows { return sqlmock.NewRows([]string{"value"}).AddRow([]byte(v)) }
+	for name, prepare := range map[string]func(sqlmock.Sqlmock){
+		"begin": func(m sqlmock.Sqlmock) { m.ExpectBegin().WillReturnError(down) },
+		"hold": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec("pg_advisory_xact_lock").WillReturnError(down)
+			m.ExpectRollback()
+		},
+		"read": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			m.ExpectQuery("FOR UPDATE").WillReturnError(down)
+			m.ExpectRollback()
+		},
+		"decode": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			m.ExpectQuery("FOR UPDATE").WillReturnRows(row("[]"))
+			m.ExpectRollback()
+		},
+		"write": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			m.ExpectQuery("FOR UPDATE").WillReturnRows(row("{}"))
+			m.ExpectExec("INSERT INTO platform_settings").WillReturnError(down)
+			m.ExpectRollback()
+		},
+		"commit": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+			m.ExpectQuery("FOR UPDATE").WillReturnRows(row("{}"))
+			m.ExpectExec("INSERT INTO platform_settings").WillReturnResult(sqlmock.NewResult(0, 1))
+			m.ExpectCommit().WillReturnError(down)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = db.Close() })
+			prepare(mock)
+			require.Error(t, ChangeSection(t.Context(), db, "s", "ana", same))
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

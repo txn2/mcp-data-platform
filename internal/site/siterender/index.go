@@ -111,6 +111,40 @@ func (c changes) touches(input string) bool {
 	return c.paths[input]
 }
 
+// Readers are the outputs that read one of the files at paths, or data in a
+// folder one of them is in. A page that only lists the pages of the site
+// reads none of them.
+func (i *Index) Readers(paths []string) []string {
+	if i.current() == nil {
+		return nil
+	}
+	c := newChanges(paths)
+	c.pages = false
+	var out []string
+	for _, e := range i.Entries {
+		if slices.ContainsFunc(e.Inputs, func(in string) bool { return in != sitebuild.SiteMetaInput && c.touches(in) }) {
+			out = append(out, e.Output)
+		}
+	}
+	return out
+}
+
+// Only is the index as if output alone read anything, so a render makes that
+// one again, and what is new, and keeps the rest (#3389).
+func (i *Index) Only(output string) *Index {
+	if i.current() == nil {
+		return nil
+	}
+	out := *i
+	out.Entries = slices.Clone(i.Entries)
+	for k := range out.Entries {
+		if out.Entries[k].Output != output {
+			out.Entries[k].Inputs = nil
+		}
+	}
+	return &out
+}
+
 // Without is the index with no output that read one of the files at paths, or
 // a collection one is in, and the outputs left out: the same outputs a render
 // makes again when those files change.

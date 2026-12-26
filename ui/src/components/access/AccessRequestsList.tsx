@@ -6,7 +6,7 @@ import {
   type AccessTargetType,
 } from "@/api/portal/hooks";
 
-const KIND: Record<AccessTargetType, string> = { asset: "Asset", collection: "Collection", prompt: "Prompt", resource: "Resource" };
+const KIND: Record<AccessRequest["target_type"], string> = { asset: "Asset", collection: "Collection", prompt: "Prompt", resource: "Resource", site: "Site", portal: "The portal", section: "A section of the portal" };
 
 function asked(r: AccessRequest, named: boolean): AskedAccess {
   return {
@@ -14,6 +14,9 @@ function asked(r: AccessRequest, named: boolean): AskedAccess {
     email: r.requester_email,
     at: r.created_at,
     message: r.message,
+    wanted: r.wanted === "editor" ? "editor" : "viewer",
+    gone: r.gone,
+    viewOnly: r.target_type === "site",
     item: named ? { kind: KIND[r.target_type], name: r.target_name || `this ${r.target_type}` } : undefined,
   };
 }
@@ -28,10 +31,11 @@ export function AccessRequestsList({ target }: { target?: { type: AccessTargetTy
   return (
     <AccessRequests
       quiet
+      tellsWhy
       id="access-requests"
       title="Asking for access"
       requests={(data?.requests ?? []).map((r) => asked(r, !target))}
-      onDecide={(r, decision) => mutateAsync({ id: r.id, decision })}
+      onDecide={(r, decision, reason) => mutateAsync({ id: r.id, decision, reason })}
     />
   );
 }

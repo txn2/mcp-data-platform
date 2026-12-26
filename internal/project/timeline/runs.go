@@ -1,14 +1,22 @@
 package timeline
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"net/url"
 	"slices"
 	"time"
 
+	"github.com/lib/pq"
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/project"
 )
+
+// statusFailed is a run that failed.
+const statusFailed = "failed"
 
 // Run is one run of an automation, as whoever opens the automation sees it:
 // when, how it ended and where to open it, and nothing it was given or printed.
@@ -17,6 +25,12 @@ type Run struct {
 	At     time.Time `json:"at"`
 	Status string    `json:"status" example:"failed"`
 	Path   string    `json:"path" example:"/portal/automations/scr_1/runs/run_1"`
+	// Started is what started it: schedule, event, portal, tool or watch. By is
+	// who did where a person or their assistant did.
+	Started string `json:"started" example:"portal"`
+	By      string `json:"by,omitempty" example:"sam@example.com"`
+	// Why is why a failed run failed, in a sentence (#3322).
+	Why string `json:"why,omitempty" example:"A service did not answer."`
 }
 
 // Runs is the runs of a range, newest first. Total is how many there are when
@@ -26,7 +40,11 @@ type Runs struct {
 	Total int   `json:"total"`
 }
 
-// Runs is what a run row opens to: one linked automation's runs of q's range.
+// startedByPeople is what a person or their assistant starts a run with.
+var startedByPeople = []string{"portal", "tool"}
+
+// Runs is what a run row opens to: one linked automation's runs of q's range,
+// the failed ones before the others when q asks for them first.
 func (s *Service) Runs(ctx context.Context, actor project.Actor, q Query, automation string) (*Runs, error) {
 	q.Kinds, q.Actions, q.Actor = []string{project.KindAutomation}, []string{ActionRan}, ""
 	if err := q.check(); err != nil {
@@ -45,12 +63,19 @@ func (s *Service) Runs(ctx context.Context, actor project.Actor, q Query, automa
 	}
 	out := &Runs{Runs: []Run{}}
 	err = s.each(ctx, "runs", `
-		SELECT r.id, r.created_at, r.status, count(*) OVER ()::int FROM script_runs r
+		SELECT r.id, r.created_at, r.status, r.trigger_kind, r.requested_by, r.failure_cause, r.error, count(*) OVER ()::int FROM script_runs r
 		 WHERE r.script_id = $1 AND r.created_at >= $2 AND r.created_at < $3 AND `+ranSQL+`
-		 ORDER BY r.created_at DESC, r.id DESC LIMIT $4`, []any{automation, q.From, q.To, maxRuns}, func(scan scanner) error {
+		 ORDER BY ($5 AND r.status = 'failed') DESC, r.created_at DESC, r.id DESC LIMIT $4`, []any{automation, q.From, q.To, maxRuns, q.FailedFirst}, func(scan scanner) error {
 		var r Run
-		if err := scan(&r.ID, &r.At, &r.Status, &out.Total); err != nil {
+		var by, cause, text string
+		if err := scan(&r.ID, &r.At, &r.Status, &r.Started, &by, &cause, &text, &out.Total); err != nil {
 			return err
+		}
+		if slices.Contains(startedByPeople, r.Started) {
+			r.By = by
+		}
+		if r.Status == statusFailed {
+			r.Why = s.Why(actor.Admin, r.Started, cause, text)
 		}
 		r.At, r.Path = r.At.UTC(), it.Path+"/runs/"+url.PathEscape(r.ID)
 		out.Runs = append(out.Runs, r)
@@ -115,4 +140,175 @@ func sorted(set map[string]bool) []string {
 		out = []string{}
 	}
 	return out
+}
+
+// daysSQL is d: a row for each automation and day with runs in the scope's
+// time, at the time the line stands: when the last failed run started, where a
+// reader looks for what broke, or the end of the day.
+func (s *scope) daysSQL(a *args, with string) string {
+	zone := a.add("zone", s.Zone.String()) + "::text"
+	return with + `, d AS (
+		SELECT i.uid::text AS uid, i.item, i.project, to_char(x.day, 'YYYY-MM-DD') AS day, x.n, x.failed, x.first_at, x.failed_from, x.failed_to,
+		       'rd' || i.uid || '/' || to_char(x.day, 'YYYY-MM-DD') AS key,
+		       COALESCE(x.failed_to, ((x.day + INTERVAL '1 day') AT TIME ZONE ` + zone + `) - INTERVAL '1 microsecond') AS at
+		  FROM i JOIN LATERAL (
+			SELECT date_trunc('day', r.created_at AT TIME ZONE ` + zone + `) AS day, count(*)::int AS n, (count(*) FILTER (WHERE r.status = 'failed'))::int AS failed,
+			       min(r.created_at) AS first_at, min(r.created_at) FILTER (WHERE r.status = 'failed') AS failed_from,
+			       max(r.created_at) FILTER (WHERE r.status = 'failed') AS failed_to
+			  FROM script_runs r
+			 WHERE r.script_id = i.uid AND ` + ranSQL + ` AND r.created_at >= ` + a.add("from", s.From) + `::timestamptz AND r.created_at < ` + a.add("to", s.To) + `::timestamptz
+			 GROUP BY 1) x ON TRUE
+		 WHERE i.kind = 'automation' AND i.item ` + among(a.add("scripts", pq.Array(s.scripts))+"::text[]") + `)`
+}
+
+// ranDays is how many days and runs the scope has, and how many of both without
+// a failed run.
+type ranDays struct{ days, runs, failed, quietDays, quiet int }
+
+func (s *scope) sumRunsSQL() (stmt string, values []any) {
+	a, with := statement(s.view)
+	return s.daysSQL(a, with) + ` SELECT count(*)::int, COALESCE(sum(n), 0)::int, COALESCE(sum(failed), 0)::int,
+		(count(*) FILTER (WHERE failed = 0))::int, COALESCE(sum(n) FILTER (WHERE failed = 0), 0)::int FROM d`, a.values
+}
+
+func (s *Service) sumRuns(ctx context.Context, sc *scope) (out ranDays, err error) {
+	if !sc.ran() {
+		return out, nil
+	}
+	stmt, values := sc.sumRunsSQL()
+	return out, s.each(ctx, "runs", stmt, values, func(scan scanner) error {
+		return scan(&out.days, &out.runs, &out.failed, &out.quietDays, &out.quiet)
+	})
+}
+
+func (s *scope) runLinesSQL(after place) (stmt string, values []any) {
+	a, with := statement(s.view)
+	cond := following(a, after)
+	if s.Wrong || !s.AllRuns {
+		cond += " AND failed > 0"
+	}
+	return s.daysSQL(a, with) + ` SELECT key, at, item, project, day, n, failed, first_at, failed_from, failed_to FROM d
+		 WHERE ` + cond + ` ORDER BY at DESC, key COLLATE "C" DESC LIMIT ` + a.add("limit", s.Limit+1) + `::int`, a.values
+}
+
+func (s *Service) runLines(ctx context.Context, sc *scope, after place) ([]Line, error) {
+	out := []Line{}
+	if !sc.ran() {
+		return out, nil
+	}
+	stmt, values := sc.runLinesSQL(after)
+	return out, s.each(ctx, "runs", stmt, values, func(scan scanner) error {
+		l, r := Line{Kind: project.KindAutomation, What: whatRan}, Ran{}
+		if err := scan(&l.ID, &l.At, &r.Automation, &l.Project, &r.Day, &r.Runs, &r.Failed, &r.First, &r.FailedFrom, &r.FailedTo); err != nil {
+			return err
+		}
+		it := sc.names[ref(project.KindAutomation, r.Automation)]
+		r.Name, r.Path, r.First = it.Name, it.Path, r.First.UTC()
+		l.At, l.ProjectName, l.Runs, l.Wrong = l.At.UTC(), sc.projects[l.Project], &r, r.Failed > 0
+		out = append(out, l)
+		return nil
+	})
+}
+
+// Count is one value a filter offers and how much of it is in the time.
+type Count struct {
+	Value string `json:"value" example:"work:close"`
+	Label string `json:"label,omitempty" example:"closed"`
+	Count int    `json:"count" example:"4"`
+}
+
+// Offered is what the filters offer: what this reader sees in the project, at
+// any time, with how much of it is in the time asked for.
+type Offered struct {
+	Period
+	Kinds []Count `json:"kinds"`
+	What  []Count `json:"what"`
+	// People is addresses, with "-" for the automations.
+	People []Count `json:"people"`
+	// Wrong is the failed runs and what was rolled back in the time.
+	Wrong int `json:"wrong" example:"4"`
+	// First is when the first change is, and Before when the newest one before
+	// the time is. All is how many changes and runs there are at any time.
+	First  *time.Time `json:"first_at,omitempty"`
+	Before *time.Time `json:"before_at,omitempty"`
+	All    int        `json:"all" example:"312"`
+}
+
+// offeredSQL is one row for each kind, what and person, and one for each
+// automation's runs, over all the time before the scope's end.
+func (s *scope) offeredSQL() (stmt string, values []any) {
+	a, with := statement(s.view)
+	from := a.add("since", s.From) + "::timestamptz"
+	inTime := "(count(*) FILTER (WHERE at >= " + from + "))::int"
+	return with + `
+		SELECT line, what, lower(actor), count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND action = 'rolled_back'))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
+		  FROM ` + s.lineSQL(a) + ` GROUP BY 1, 2, 3
+		UNION ALL
+		SELECT 'automation', 'ran', '', count(*)::int, ` + inTime + `, (count(*) FILTER (WHERE at >= ` + from + ` AND failed))::int, min(at), max(at) FILTER (WHERE at < ` + from + `)
+		  FROM (SELECT r.created_at AS at, r.status = 'failed' AS failed FROM i JOIN script_runs r ON r.script_id = i.uid
+			 WHERE i.kind = 'automation' AND r.created_at < ` + a.add("to", s.To) + `::timestamptz AND ` + ranSQL + `) x HAVING count(*) > 0`, a.values
+}
+
+// Offer reads what the filters of the page offer.
+func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offered, error) {
+	a.Kinds, a.What, a.People, a.Text, a.Wrong = nil, nil, nil, "", false
+	sc, err := s.scope(ctx, actor, a)
+	if err != nil {
+		return nil, err
+	}
+	sc.base.From = time.Time{}
+	out := &Offered{Period: s.period(sc)}
+	kinds, whats, people := map[string]int{}, map[string]int{}, map[string]int{}
+	stmt, values := sc.offeredSQL()
+	err = s.each(ctx, "timeline filters", stmt, values, func(scan scanner) error {
+		var kind, what, who string
+		var all, n, wrong int
+		var first, before *time.Time
+		if err := scan(&kind, &what, &who, &all, &n, &wrong, &first, &before); err != nil {
+			return err
+		}
+		if who == "" {
+			who = Automations
+		}
+		kinds[kind] += n
+		whats[kind+":"+what] += n
+		people[who] += n
+		out.All, out.Wrong = out.All+all, out.Wrong+wrong
+		out.First, out.Before = nearest(out.First, first, -1), nearest(out.Before, before, 1)
+		return nil
+	})
+	for _, k := range LineKinds {
+		if n, ok := kinds[k]; ok {
+			out.Kinds = append(out.Kinds, Count{Value: k, Count: n})
+		}
+		for _, w := range whatWords {
+			if n, ok := whats[k+":"+w[0]]; ok {
+				out.What = append(out.What, Count{Value: k + ":" + w[0], Label: cmp.Or(whatOfKind[k+":"+w[0]], w[1]), Count: n})
+			}
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(people)) {
+		out.People = append(out.People, Count{Value: p, Count: people[p]})
+	}
+	return out, err
+}
+
+// nearest is the earlier (-1) or the later (1) of two times, either of which
+// may be missing.
+func nearest(a, b *time.Time, way int) *time.Time {
+	if a == nil || (b != nil && b.Compare(*a) == way) {
+		return b
+	}
+	return a
+}
+
+// both is two reads at the same time.
+func both(ctx context.Context, one, other func(ctx context.Context) error) error {
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return one(gctx) })
+	g.Go(func() error { return other(gctx) })
+	if err := g.Wait(); err != nil {
+		return fmt.Errorf("read the timeline: %w", err)
+	}
+	return nil
 }

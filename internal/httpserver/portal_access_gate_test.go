@@ -193,7 +193,7 @@ func TestPortalChain_UnmappedRoleCannotReadKnowledgePages(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
 		t.Errorf("Content-Type = %q, want application/problem+json", ct)
 	}
-	if !strings.Contains(rec.Body.String(), "unmapped@example.com") {
+	if !strings.Contains(rec.Body.String(), "unmapped@apikey.local") {
 		t.Errorf("refusal did not name the refused account: %s", rec.Body.String())
 	}
 }

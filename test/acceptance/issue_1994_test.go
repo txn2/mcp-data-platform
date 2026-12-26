@@ -101,8 +101,13 @@ func TestIssue1994_AnAnalystReadsAnotherPersonsAutomation(t *testing.T) {
 	if status, _ := analyst.rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/runs/"+runID+"/cancel", http.NoBody); status != http.StatusNotFound {
 		t.Errorf("the analyst may cancel another person's run: HTTP %d", status)
 	}
-	if status, _ := analyst.rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/handlers",
-		jsonBody(t, map[string]any{"kind": "schedule", "cron": "@daily", "timezone": "UTC"})); status != http.StatusNotFound {
-		t.Errorf("the analyst may change another person's schedule: HTTP %d", status)
+	// Since #3584 a schedule needs manage_script, which the analyst's persona
+	// does not hold; who holds it reads that somebody else's script is not there.
+	daily := map[string]any{"kind": "schedule", "cron": "@daily", "timezone": "UTC"}
+	if status, out := analyst.rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/handlers", jsonBody(t, daily)); status != http.StatusForbidden || out["tool"] != "manage_script" {
+		t.Errorf("the analyst may change another person's schedule: HTTP %d: %v", status, out)
+	}
+	if status, out := connectAs(t, devPeerAPIKey).rest(http.MethodPost, "/api/v1/portal/scripts/"+id+"/handlers", jsonBody(t, daily)); status != http.StatusNotFound {
+		t.Errorf("somebody else who writes automations may change this one's schedule: HTTP %d: %v", status, out)
 	}
 }

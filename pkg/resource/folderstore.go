@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/grantsource"
 	"github.com/txn2/mcp-data-platform/internal/indexpolicy"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 )
 
 // ErrFolderExists is returned when a folder is created at a path its library
@@ -383,9 +384,9 @@ const selectPeople = `
 	SELECT scope_id, SUM(n) AS count, MAX(email) AS email FROM (
 		SELECT scope_id, 1 AS n,
 		       CASE WHEN uploader_sub = scope_id THEN uploader_email END AS email
-		FROM resources WHERE scope = 'user' AND scope_id IS NOT NULL
+		FROM resources WHERE scope = 'user' AND scope_id IS NOT NULL AND deleted_at IS NULL
 		UNION ALL
-		SELECT scope_id, 0, NULL FROM resource_folders WHERE scope = 'user' AND scope_id IS NOT NULL
+		SELECT scope_id, 0, NULL FROM resource_folders WHERE scope = 'user' AND scope_id IS NOT NULL AND scope_id <> '` + libscope.Trash + `'
 	) AS libraries
 	GROUP BY scope_id
 	ORDER BY scope_id`

@@ -2,29 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
-import { CollectionsPage } from "./collections/CollectionsPage";
-import { AdminCollectionsPage } from "./collections/AdminCollectionsPage";
-import { AdminAssetsPage } from "./assets/AdminAssetsPage";
-import { MyAssetsPage } from "./assets/MyAssetsPage";
-import { TrashPage } from "./library/TrashPage";
-import { HomePage } from "./library/HomePage";
-import { MyKnowledgeSection, MyMemorySection } from "./knowledge/MyKnowledgePage";
-import { KnowledgeCaptureTab } from "./knowledge/capture/KnowledgeCaptureTab";
-import { ChangesetsTab } from "./knowledge/capture/ChangesetsTab";
-import { MyPromptsPage } from "./prompts/MyPromptsPage";
-import { AdminPromptsPage } from "./prompts/AdminPromptsPage";
-import { CollectionsManagerDialog } from "./prompts/CollectionsManagerDialog";
-import { MyCallsPage } from "./activity/MyCallsPage";
-import { MySessionsPage } from "./activity/MySessionsPage";
-import { CallsPage } from "./calls/CallsPage";
-import { SessionsPage } from "./sessions/SessionsPage";
-import { CatalogsPanel } from "./settings/CatalogsPanel";
-import { ConnectionsPanel } from "./settings/ConnectionsPanel";
-import { PersonasPanel } from "./settings/PersonasPanel";
+import { AdminAssetsPage } from "./assets/admin/AdminAssetsPage";
+import { AdminCollectionsPage } from "./assets/admin/AdminCollectionsPage";
+import { CollectionsPage } from "./assets/collections/CollectionsPage";
+import { AssetsPage } from "./assets/list/AssetsPage";
+import { TrashPage } from "./assets/tidy/TrashPage";
+import { FilesPage } from "./resources/files/FilesPage";
+import { CallsList } from "./calls/CallsList";
+import { SessionsList } from "./sessions/SessionsList";
 import { ToolsPage } from "./tools/ToolsPage";
-import { ScriptListing } from "./scripts/ScriptListing";
-import { SharedWithMe } from "./resources/browser/SharedWithMe";
-import { ResourcesPage } from "./resources/ResourcesPage";
 import { FeedbackPanel } from "@/components/feedback/FeedbackPanel";
 
 // A list that did not load says so and offers to try again; it never says there is
@@ -34,30 +20,18 @@ import { FeedbackPanel } from "@/components/feedback/FeedbackPanel";
 const go = () => {};
 
 const PAGES: [string, string, () => React.ReactElement][] = [
-  ["Resources", "This folder could not be loaded", () => <ResourcesPage location="/resources" onNavigate={go} />],
-  ["Resources shared with me", "The files shared with you could not be loaded", () => <SharedWithMe onOpen={go} />],
-  ["Trash", "Trash could not be loaded", () => <TrashPage onNavigate={go} />],
-  ["Assets", "Your assets could not be loaded", () => <MyAssetsPage onNavigate={go} />],
-  ["Collections", "Your collections could not be loaded", () => <CollectionsPage onNavigate={go} />],
-  ["Admin assets", "The assets could not be loaded", () => <AdminAssetsPage onNavigate={go} />],
-  ["Admin collections", "The collections could not be loaded", () => <AdminCollectionsPage onNavigate={go} />],
-  ["Home", "Recent could not be loaded", () => <HomePage onNavigate={go} />],
-  ["My insights", "Your insights could not be loaded", () => <MyKnowledgeSection />],
-  ["My memories", "Your memories could not be loaded", () => <MyMemorySection />],
-  ["Insights", "The insights could not be loaded", () => <KnowledgeCaptureTab onNavigate={go} />],
-  ["Changesets", "The changesets could not be loaded", () => <ChangesetsTab />],
-  ["Prompts", "Your prompts could not be loaded", () => <MyPromptsPage onNavigate={go} />],
-  ["Admin prompts", "The prompts could not be loaded", () => <AdminPromptsPage onNavigate={go} />],
-  ["Prompt collections", "The collections could not be loaded", () => <CollectionsManagerDialog onClose={go} />],
-  ["My calls", "Your calls could not be loaded", () => <MyCallsPage onNavigate={go} />],
-  ["My sessions", "Your sessions could not be loaded", () => <MySessionsPage onNavigate={go} />],
-  ["Calls", "The calls could not be loaded", () => <CallsPage onNavigate={go} />],
-  ["Sessions", "The sessions could not be loaded", () => <SessionsPage onNavigate={go} />],
-  ["Catalogs", "The catalogs could not be loaded", () => <CatalogsPanel />],
-  ["Connections", "The connections could not be loaded", () => <ConnectionsPanel onNavigate={go} />],
-  ["Personas", "The personas could not be loaded", () => <PersonasPanel />],
-  ["Tools", "The tools could not be loaded", () => <ToolsPage />],
-  ["Automations", "Your automations could not be loaded", () => <ScriptListing audience="owner" basePath="/scripts" onNavigate={go} />],
+  ["Resources", "The files could not be loaded", () => <FilesPage currentPath="/resources" onNavigate={go} />],
+  ["Resources shared with me", "The files could not be loaded", () => <FilesPage currentPath="/resources/lib/shared-with-me" onNavigate={go} />],
+  ["Trash", "Trash could not be loaded", () => <TrashPage currentPath="/trash" onNavigate={go} />],
+  ["Assets", "Assets could not be loaded", () => <AssetsPage currentPath="/assets" onNavigate={go} />],
+  ["Collections", "Collections could not be loaded", () => <CollectionsPage currentPath="/collections" onNavigate={go} />],
+  ["Admin assets", "Assets of everyone could not be loaded", () => <AdminAssetsPage currentPath="/admin/assets" onNavigate={go} />],
+  ["Admin collections", "Collections of everyone could not be loaded", () => <AdminCollectionsPage currentPath="/admin/collections" onNavigate={go} />],
+  ["My calls", "Your calls could not be loaded", () => <CallsList currentPath="/activity/calls" onNavigate={go} />],
+  ["My sessions", "Your sessions could not be loaded", () => <SessionsList currentPath="/activity/sessions" onNavigate={go} />],
+  ["Calls", "The calls could not be loaded", () => <CallsList all currentPath="/admin/calls" onNavigate={go} />],
+  ["Sessions", "The sessions could not be loaded", () => <SessionsList all currentPath="/admin/sessions" onNavigate={go} />],
+  ["Tools", "Tools could not be loaded", () => <ToolsPage currentPath="/admin/tools" onNavigate={go} />],
   [
     "Feedback",
     "The feedback could not be loaded",
@@ -96,13 +70,5 @@ describe("a list that failed to load (#3545)", () => {
     const before = fetched.mock.calls.length;
     fireEvent.click(alert.querySelector("button")!);
     await waitFor(() => expect(fetched.mock.calls.length).toBeGreaterThan(before));
-  });
-
-  it("shows Trash once trying again reaches the server", async () => {
-    show(<TrashPage onNavigate={go} />);
-    await screen.findByText("Trash could not be loaded");
-    fetched.mockImplementation(() => Response.json({ items: [], total: 0, retention_days: 12 }));
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(/Trash is empty\. .* for 12 days/)).toBeInTheDocument();
   });
 });

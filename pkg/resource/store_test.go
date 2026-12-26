@@ -128,15 +128,15 @@ func TestBuildScopeWhere_AllFilters(t *testing.T) {
 // placeholders from $1.
 func TestBuildScopeWhere_EveryLibrary(t *testing.T) {
 	where, args := buildScopeWhere(Filter{AllScopes: true})
-	if where != unrestrictedVisibility {
-		t.Fatalf("where = %q, want %s", where, unrestrictedVisibility)
+	if where != notInTrash {
+		t.Fatalf("where = %q, want %s", where, notInTrash)
 	}
 	if len(args) != 0 {
 		t.Fatalf("expected no args, got %d: %v", len(args), args)
 	}
 
 	where, args = buildScopeWhere(Filter{AllScopes: true, Path: "samples", Tag: "finance"})
-	if !strings.HasPrefix(where, "TRUE AND ") {
+	if !strings.HasPrefix(where, notInTrash+" AND ") {
 		t.Fatalf("where = %q, want the filters appended to the constant", where)
 	}
 	// The folder, its subtree pattern, and the tag.
@@ -155,7 +155,7 @@ func TestBuildScopeWhere_EveryLibraryIgnoresScopes(t *testing.T) {
 		AllScopes: true,
 		Scopes:    []ScopeFilter{{Scope: ScopeUser, ScopeID: "u1"}},
 	})
-	if where != unrestrictedVisibility || len(args) != 0 {
+	if where != notInTrash || len(args) != 0 {
 		t.Fatalf("where = %q args = %v, want an unnarrowed listing", where, args)
 	}
 }

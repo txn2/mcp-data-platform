@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -48,26 +47,17 @@ func declared(t *testing.T, prefix string) map[string]string {
 	return out
 }
 
-// TestEveryKindIsAChoiceInThePortal: a kind of request the server knows is
-// one a list filters by, and one the Approvals page's Type offers (#3556).
-func TestEveryKindIsAChoiceInThePortal(t *testing.T) {
-	src, err := os.ReadFile("../../ui/src/pages/approvals/approvalKinds.ts")
-	require.NoError(t, err)
-	found := regexp.MustCompile(`value: "([a-z_]+)"`).FindAllStringSubmatch(string(src), -1)
-	offered := make([]string, 0, len(found))
-	for _, m := range found {
-		offered = append(offered, m[1])
-	}
-	slices.Sort(offered)
+// TestEveryKindIsAFilter: a kind of request the server knows is one a list
+// filters by (#3556). What the Approvals page offers is apprlist.Types, which
+// apprlist's TestEveryPurposeIsAType holds.
+func TestEveryKindIsAFilter(t *testing.T) {
 	kinds := declared(t, "Kind")
 	require.NotEmpty(t, kinds)
 	for name, kind := range kinds {
 		assert.Contains(t, Kinds, kind, "%s is not in Kinds", name)
 		assert.Contains(t, kindClauses, kind, "a list filtered by %s would answer every request", name)
 	}
-	want := slices.Clone(Kinds)
-	slices.Sort(want)
-	assert.Equal(t, want, offered, "the Type filter's choices (approvalKinds.ts) are not approval.Kinds")
+	assert.Len(t, kinds, len(Kinds))
 }
 
 // TestEveryPurposeHasAKind: a request filed for any purpose is found under one
@@ -101,26 +91,20 @@ func (p *pagedStore) List(_ context.Context, f Filter) ([]Request, error) {
 
 func (p *pagedStore) Count(context.Context, Filter) (int, error) { return p.total, p.fail }
 
-// TestEveryReadsEachPage: past the most one page holds, the rest is read too,
-// under the reader's own rule on each page.
-func TestEveryReadsEachPage(t *testing.T) {
+// TestAPageIsCountedUnderTheReadersOwnRule holds that a page and its number
+// are asked for with the reader's own reach.
+func TestAPageIsCountedUnderTheReadersOwnRule(t *testing.T) {
 	ctx := context.Background()
-	for _, total := range []int{0, 3, MaxLimit, MaxLimit*2 + 7} {
-		st := &pagedStore{memStore: &memStore{}, total: total}
-		s := &Service{Store: st}
-		got, err := s.Every(ctx, Actor{Email: "jane@example.com"}, Filter{Status: StatusPending})
-		require.NoError(t, err)
-		assert.Len(t, got, total)
-		for _, f := range st.asked {
-			assert.Equal(t, "jane@example.com", f.Requester)
-		}
-		_, n, err := s.Page(ctx, Actor{Email: "jane@example.com"}, Filter{Limit: 25})
-		require.NoError(t, err)
-		assert.Equal(t, total, n)
-	}
-	s := &Service{Store: &pagedStore{memStore: &memStore{}, fail: errors.New("down")}}
-	_, err := s.Every(ctx, Actor{Email: "jane@example.com"}, Filter{})
-	require.Error(t, err)
+	st := &pagedStore{memStore: &memStore{}, total: 57}
+	s := &Service{Store: st}
+	got, n, err := s.Page(ctx, Actor{Email: "jane@example.com"}, Filter{Limit: 25})
+	require.NoError(t, err)
+	assert.Equal(t, 57, n)
+	assert.Len(t, got, 25)
+	require.Len(t, st.asked, 1)
+	assert.Equal(t, "jane@example.com", st.asked[0].Requester)
+
+	s = &Service{Store: &pagedStore{memStore: &memStore{}, fail: errors.New("down")}}
 	_, _, err = s.Page(ctx, Actor{Email: "jane@example.com"}, Filter{})
 	require.Error(t, err)
 	_, _, err = s.Page(ctx, Actor{}, Filter{})

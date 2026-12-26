@@ -1,6 +1,9 @@
 package connoauth
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ErrTokenNotFound is returned by Store.Get when no token row exists
 // for the supplied (kind, name). Callers treat this as "needs
@@ -15,6 +18,8 @@ var ErrTokenNotFound = errors.New("connoauth: token not found")
 //   - The IdP-disclosed refresh deadline has passed.
 //   - The IdP rejected the most recent refresh attempt with RFC 6749
 //     §5.2 invalid_grant at HTTP 400 (revoked / expired refresh).
+//   - The stored sign-in is for another place than the connection has now
+//     (Config.Holds), or it ended while it was renewed.
 //
 // Transient failures (network drops, 5xx, request cancellation) DO
 // NOT produce this error — they surface as transport errors so the
@@ -56,6 +61,10 @@ var (
 	errNoRefreshToken = errors.New("connoauth: no refresh token persisted")
 	errRefreshExpired = errors.New("connoauth: refresh token has expired")
 )
+
+// errSignInEnded is a renewal whose sign-in ended, or was replaced by another,
+// while the token endpoint answered: what it answered with is not kept (#3470).
+var errSignInEnded = fmt.Errorf("the sign-in ended while it was renewed: %w", ErrNeedsReauth)
 
 // ErrVocabularyConflict is returned by Canonicalize when a config
 // carries a legacy `oauth2_*` key alongside its canonical `oauth_*`

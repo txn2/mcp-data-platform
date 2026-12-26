@@ -13,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebranch"
@@ -29,10 +30,15 @@ const route = "/api/v1/portal/sites/{site}"
 // paramSite names the site in the routes' paths and the audit.
 const paramSite = "site"
 
+// paramName is a name, in a sort and in the record of a change.
+const paramName = "name"
+
 // Branches is sitebranch.Service.
 type Branches interface {
 	Start(ctx context.Context, actor sitesvc.Actor, req sitebranch.StartRequest) (*sitebranch.Started, error)
 	List(ctx context.Context, actor sitesvc.Actor, ref string) ([]site.BranchSummary, error)
+	PlanStart(ctx context.Context, actor sitesvc.Actor, ref, from string) (*sitebranch.StartPlan, error)
+	Choose(ctx context.Context, actor sitesvc.Actor, ref string, in []sitebranch.PageRedirect) ([]sitebranch.PageRedirect, error)
 	Check(ctx context.Context, actor sitesvc.Actor, ref string) (*sitebranch.Check, error)
 	Copy(ctx context.Context, actor sitesvc.Actor, req sitebranch.CopyRequest) (*sitebranch.Copied, error)
 	AddRedirects(ctx context.Context, actor sitesvc.Actor, ref string, in []sitebranch.PageRedirect) (*sitesvc.Published, error)
@@ -52,6 +58,9 @@ type Deps struct {
 	Branches Branches
 	// Who is the caller; on a refusal it has answered the request itself.
 	Who func(w http.ResponseWriter, r *http.Request) (Caller, *http.Request, bool)
+	// Names are the names of people by address, for the search and the order
+	// by owner.
+	Names func(ctx context.Context, emails []string) (map[string]string, error)
 	// Fail answers an error from the site service.
 	Fail func(w http.ResponseWriter, r *http.Request, err error)
 }
@@ -62,6 +71,9 @@ func Register(mux *http.ServeMux, d Deps) {
 		return
 	}
 	mux.HandleFunc("GET "+route+"/branches", d.list)
+	mux.HandleFunc("GET "+route+"/branches/list", d.page)
+	mux.HandleFunc("GET "+route+"/branches/plan", d.plan)
+	mux.HandleFunc("PUT "+route+"/branch/redirects/chosen", d.choose)
 	mux.HandleFunc("POST "+route+"/branches", d.start)
 	mux.HandleFunc("GET "+route+"/copies/plan", d.planCopy)
 	mux.HandleFunc("POST "+route+"/copies", d.copySite)
@@ -100,6 +112,118 @@ func (d Deps) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, List{Branches: got})
 }
 
+// page handles GET /api/v1/portal/sites/{site}/branches/list.
+//
+// @Summary      A site's branches with search, filters and counts
+// @Description  The branches of a site for someone who manages it (#3393), the newest first: each with its owner, what it started from, how many releases it has made and when the last one was, and for one that ended when and by whom. q looks in names, descriptions and owners.
+// @Tags         Sites
+// @Produce      json
+// @Param        site      path   string    true   "Site name or id"
+// @Param        q         query  string    false  "Words to find"
+// @Param        f.state   query  []string  false  "open or ended; released or closed for one kind of ended"  collectionFormat(multi)
+// @Param        f.owner   query  []string  false  "Addresses of owners"  collectionFormat(multi)
+// @Param        sort      query  string    false  "name, started or owner; with - the other way"
+// @Param        page      query  int       false  "Page, from 1"
+// @Param        per_page  query  int       false  "At most 200, 50 without it"
+// @Success      200  {object}  Page
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/branches/list [get]
+func (d Deps) page(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	req, err := listquery.Read(r, branchList(nil).Fields())
+	if refused, bad := errors.AsType[*listquery.RefusedError](err); bad {
+		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
+		return
+	}
+	all, err := d.Branches.List(r.Context(), c.Actor, ref(r))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	emails := make([]string, len(all))
+	for i := range all {
+		emails[i] = all[i].OwnerEmail
+	}
+	names, err := d.Names(r.Context(), emails)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	out := Page{}
+	out.Items, out.Counts = branchList(names).Of(all, req)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// plan handles GET /api/v1/portal/sites/{site}/branches/plan.
+//
+// @Summary      What a new branch would start with
+// @Description  For someone who manages the site: the release a branch would start from, and the folders of Resources that the branch would not show because the caller cannot open them, each with who put it on the site. Nothing is created.
+// @Tags         Sites
+// @Produce      json
+// @Param        site  path   string  true   "Site name or id"
+// @Param        from  query  string  false  "prod, dev or empty; prod without it"
+// @Success      200  {object}  sitebranch.StartPlan
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/branches/plan [get]
+func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	got, err := d.Branches.PlanStart(r.Context(), c.Actor, ref(r), r.URL.Query().Get("from"))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// choose handles PUT /api/v1/portal/sites/{site}/branch/redirects/chosen.
+//
+// @Summary      Choose where missing pages of a branch lead
+// @Description  Keeps a redirect for each page given, without a new release of the branch. The redirects are published with the branch when it is released. An empty address takes a choice back. The answer has every choice of the branch.
+// @Tags         Sites
+// @Accept       json
+// @Produce      json
+// @Param        site  path  string         true  "Branch name or id"
+// @Param        body  body  RedirectsBody  true  "The choices"
+// @Success      200  {object}  RedirectsBody
+// @Failure      400  {object}  httpjson.ProblemDetail
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      422  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/sites/{site}/branch/redirects/chosen [put]
+func (d Deps) choose(w http.ResponseWriter, r *http.Request) {
+	c, r, ok := d.Who(w, r)
+	if !ok {
+		return
+	}
+	var in RedirectsBody
+	if !decode(w, r, &in) {
+		return
+	}
+	all, err := d.Branches.Choose(r.Context(), c.Actor, ref(r), in.Redirects)
+	record(r, c, write{sitetool.CmdUpdate, map[string]any{paramSite: ref(r), "redirects_chosen": len(in.Redirects)}, nil}, err)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, RedirectsBody{Redirects: all})
+}
+
 // start handles POST /api/v1/portal/sites/{site}/branches.
 //
 // @Summary      Start a branch of a site
@@ -133,7 +257,7 @@ func (d Deps) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	made, err := d.Branches.Start(r.Context(), c.Actor, sitebranch.StartRequest{Original: ref(r), Name: in.Name, Description: in.Description, From: in.From})
-	record(r, c, write{sitetool.CmdCreate, map[string]any{"name": in.Name, sitebranch.FactOriginal: ref(r), "from": in.From}, factsOf(made, err)}, err)
+	record(r, c, write{sitetool.CmdCreate, map[string]any{paramName: in.Name, sitebranch.FactOriginal: ref(r), "from": in.From}, factsOf(made, err)}, err)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -201,7 +325,7 @@ func (d Deps) copySite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	made, err := d.Branches.CopySite(r.Context(), c.Actor, sitebranch.SiteCopyRequest{Original: ref(r), Name: in.Name, Description: in.Description, From: in.From})
-	record(r, c, write{sitetool.CmdCreate, map[string]any{"name": in.Name, sitebranch.FactCopied: ref(r), "from": in.From}, factsOf(made, err)}, err)
+	record(r, c, write{sitetool.CmdCreate, map[string]any{paramName: in.Name, sitebranch.FactCopied: ref(r), "from": in.From}, factsOf(made, err)}, err)
 	if err != nil {
 		d.fail(w, r, err)
 		return

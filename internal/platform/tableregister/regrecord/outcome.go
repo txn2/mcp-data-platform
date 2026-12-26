@@ -1,6 +1,7 @@
 package regrecord
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,6 +54,9 @@ type FollowOutcome struct {
 	// from the write (#3147); the table reads the version before until the
 	// conversion is done.
 	Converting bool `json:"converting,omitempty"`
+	// Changed means somebody changed the registration while it was moved, so
+	// nothing was recorded.
+	Changed bool `json:"-"`
 }
 
 // Sentence renders the outcome as the write reports it: the table, what
@@ -107,6 +111,12 @@ func Sentences(outcomes []FollowOutcome) []string {
 		out = append(out, o.Sentence())
 	}
 	return out
+}
+
+// SameColumns reports whether two column lists declare the same table. What a
+// file stores a column as before it is converted is not part of that.
+func SameColumns(a, b []tablecsv.Column) bool {
+	return slices.EqualFunc(a, b, func(x, y tablecsv.Column) bool { return x.Name == y.Name && x.Type == y.Type })
 }
 
 // OutcomeOf is the outcome of a write for one registration, before anything
@@ -169,4 +179,44 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return strconv.Itoa(n) + space + many
+}
+
+// RepairRegistrant is the registration a correction of a defective new version
+// is made for: the oldest following one carrying the repair choice. Nil means
+// no registration over this file asked for it to be corrected, and a defective
+// version then leaves every table where it was, exactly as it does today.
+//
+// One registration answers for the whole file, because the correction is a new
+// version of the file rather than something each table gets its own copy of.
+// Its registrant is who that version is written under, which is the identity a
+// follow already acts and is audited under.
+//
+// Which one is chosen here rather than taken from the order the rows arrived
+// in. A person's file must not be rewritten under a different name depending
+// on how a query sorted, and the store's own order is newest first -- so
+// taking the first row would attribute the correction to whoever registered
+// most recently. The oldest is the standing choice: the registration that has
+// been asking for this file to be corrected the longest.
+func RepairRegistrant(regs []Registration, exceptID string) *Registration {
+	var oldest *Registration
+	for i := range regs {
+		reg := &regs[i]
+		if reg.ID == exceptID || !reg.Follow || !reg.Repair {
+			continue
+		}
+		if oldest == nil || registeredBefore(*reg, *oldest) {
+			oldest = reg
+		}
+	}
+	return oldest
+}
+
+// registeredBefore orders two registrations by when they were made, with the
+// id breaking a tie so two made in the same instant still resolve the same way
+// on every read.
+func registeredBefore(a, b Registration) bool {
+	if !a.RegisteredAt.Equal(b.RegisteredAt) {
+		return a.RegisteredAt.Before(b.RegisteredAt)
+	}
+	return a.ID < b.ID
 }

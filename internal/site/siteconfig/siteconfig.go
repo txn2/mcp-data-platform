@@ -71,7 +71,11 @@ type Config struct {
 	// with them, and the DNS instructions name them as {{address4}} and
 	// {{address6}} (#3136). Empty compares with nothing; the portal's own
 	// hostname is never taken for them.
-	DomainAddresses []string    `yaml:"domain_addresses"`
+	DomainAddresses []string `yaml:"domain_addresses"`
+	// DomainTarget is the name the CNAME record of a site domain points at
+	// (#3397). A domain with no name before its zone cannot have one and
+	// points at DomainAddresses.
+	DomainTarget    string      `yaml:"domain_target"`
 	MaxFiles        int         `yaml:"max_release_files"`
 	MaxFileBytes    int64       `yaml:"max_file_bytes"`
 	MaxReleaseBytes int64       `yaml:"max_release_bytes"`
@@ -390,6 +394,9 @@ func (c Config) Validate(portalHost, cookieDomain string) error {
 func (c Config) validateDNS() error {
 	if utf8.RuneCountInString(c.DNSInstructions) > MaxDNSInstructions {
 		return fmt.Errorf("sites.dns_instructions: %w", ErrDNSInstructionsTooLong)
+	}
+	if c.DomainTarget != "" && site.ValidateHostname(c.DomainTarget) != nil {
+		return fmt.Errorf("sites.domain_target: %q is not a name such as edge.example.net", c.DomainTarget)
 	}
 	return ValidateDomainAddresses(c.DomainAddresses)
 }

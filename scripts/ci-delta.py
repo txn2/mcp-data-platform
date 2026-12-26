@@ -76,6 +76,7 @@ FULL_RUN_FILES = {
     "scripts/ci-delta.py",
     "scripts/schedule-lane.py",
     "scripts/patch-coverage.sh",
+    "scripts/coverage-merge.py",
     "scripts/realdb-lane.py",
     "scripts/verify-diff.py",
 }
@@ -278,7 +279,7 @@ def find_green_base(repo: str, branch: str, head: str) -> dict:
 # criterion runs none and a change reaching one runs that one.
 CARRY_GROUPS = {
     "lint": (("Lint",), reads_lint),
-    "test": (("Test",), reads_test),
+    "test": (("Test", "Schedule lane", "Benchmark allocations"), reads_test),
     "build": (("Build",), reads_build),
     "frontend": (("Frontend Build",), reads_frontend),
     "frontend_e2e": (("Frontend E2E",), reads_frontend),

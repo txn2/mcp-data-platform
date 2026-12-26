@@ -108,7 +108,7 @@ func (r *Reclassifier) Run(ctx context.Context) (ReclassifyResult, error) {
 func (r *Reclassifier) batch(ctx context.Context, cursor string) ([]reclassRow, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, index_policy, index_policy_explicit, path, mime_type,
 		size_bytes, scope, COALESCE(scope_id, ''), uploader_sub, content_text <> ''
-		FROM resources WHERE id > $1 ORDER BY id LIMIT 500`, cursor)
+		FROM resources WHERE id > $1 AND deleted_at IS NULL ORDER BY id LIMIT 500`, cursor)
 	if err != nil {
 		return nil, fmt.Errorf("resourceindex: reclassify read: %w", err)
 	}

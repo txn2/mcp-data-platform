@@ -51,9 +51,9 @@ type owners struct {
 
 // Person implements collectionsweep.People.
 func (o owners) Person(ctx context.Context, userID, email string) (user *access.User, persona string) {
-	if name, ok := strings.CutPrefix(userID, auth.APIKeySubjectPrefix); ok && o.keys != nil {
+	if strings.HasPrefix(userID, auth.APIKeySubjectPrefix) && o.keys != nil {
 		for _, k := range o.keys() {
-			if k.Name == name && k.UserEmail == "" {
+			if k.UserID == userID && k.UserEmail == "" {
 				return &access.User{UserID: userID, Email: email, Roles: k.Roles}, o.reach.PersonaName(k.Roles)
 			}
 		}

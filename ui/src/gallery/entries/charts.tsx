@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Globe, SquareCheck, Zap } from "lucide-react";
 
 import { Breakdown } from "@/components/ui/chart-breakdown";
 import { Chart } from "@/components/ui/chart-plot";
 import { TimeRangeControl } from "@/components/ui/chart-range";
 import { WeekChart } from "@/components/ui/chart-week";
-import { Capacity, Figure, Figures } from "@/components/ui/figure";
+import { Capacity, Figure, Figures, Meter } from "@/components/ui/figure";
+import { TimeTable, TimeTableKey, type TimeRow } from "@/components/ui/time-table";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { byteTicks, formatBytesAxis, formatCount, formatShare, formatTook, total, type ChartMoment, type Measured } from "@/lib/chart";
 import { dayAfter, daysBetween, sayRange, type TimeRange } from "@/lib/chartTime";
 import { formatBytes } from "@/lib/format";
@@ -121,13 +124,29 @@ const quiet = dayMoments(7).map((m, i) => ({ m, v: i === 3 ? 0 : i % 2 ? 2 : 1 }
 const grown = dayMoments(30);
 const size = (now: number, seed: number) => grown.map((_, i) => now * GB * (0.97 + i * 0.001 + chance(i, seed) * 0.0005));
 
+const TIME_ROWS: TimeRow[] = [
+  { id: "work", label: "Work", icon: SquareCheck, places: [{ column: 0, changes: 1, says: "Work, Dec 16: 1 change" }, { column: 5, changes: 12, says: "Work, Dec 21: 12 changes" }] },
+  { id: "sites", label: "Sites", icon: Globe, places: [{ column: 4, changes: 1, rolledBack: 1, says: "Sites, Dec 20: 1 change, 1 time rolled back" }] },
+  { id: "runs", label: "Automations", short: "Autom.", icon: Zap, places: [{ column: 2, changes: 1, runs: 24, says: "Automations, Dec 18: 1 change, 24 runs" }, { column: 6, changes: 0, runs: 1200, failed: 3, says: "Automations, Dec 22: 1,200 runs, 3 failed" }] },
+];
+
+function WhatHappened() {
+  const [chosen, setChosen] = useState<{ row: string; column: number } | null>(null);
+  // A page draws the newest that fit, each as wide as a finger.
+  const from = useIsMobile() ? 2 : 0;
+  const columns = Array.from({ length: 7 - from }, (_, i) => ({ id: `d${i + from}`, label: `Dec ${16 + i + from}`, says: `Dec ${16 + i + from}`, now: i + from === 6 }));
+  const rows = TIME_ROWS.map((r) => ({ ...r, places: r.places.filter((p) => p.column >= from).map((p) => ({ ...p, column: p.column - from })) }));
+  return <div className="grid w-full gap-2"><TimeTable caption="What happened, by day" columns={columns} rows={rows} every={2} chosen={chosen} onChoose={(row, column) => setChosen({ row, column })} onCloser={() => setChosen(null)} /><TimeTableKey /></div>;
+}
+
 export const charts: GalleryEntry = {
   id: "charts",
   title: "Charts and figures",
-  covers: ["chart", "chart-plot", "chart-week", "chart-breakdown", "chart-range", "figure"],
+  covers: ["chart", "chart-plot", "chart-week", "chart-breakdown", "chart-range", "figure", "time-table"],
   use: "Figures for what people ask first, at most four beside each other. Bars for parts of a whole over time, lines for a level that goes up and down, a breakdown for which ones, a week by hour for when. The time stands once, above all of them.",
   avoid: "For fewer than three moments write the numbers. Never two scales in one chart, never a circle cut in pieces, and no small line inside a figure.",
   specimens: [
+    { name: "What happened, by kind and day", show: () => <WhatHappened /> },
     { name: "A page", show: () => <Page /> },
     {
       name: "Figures",
@@ -181,6 +200,7 @@ export const charts: GalleryEntry = {
           <Breakdown title="Long names" sub="Now" format={formatBytes} rows={[{ name: LONG_NAME, value: 212 * GB, note: "57.1%, 1.6 GB more" }, { name: LONG_WORD, value: 118 * GB }, { name: "Sites", value: 41 }]} none="Nothing is stored yet." />
           <Breakdown title="None" sub="Last 7 days" rows={[]} none="Nothing was refused in this time." />
           <Breakdown title="Many" sub="Last 7 days" rows={Array.from({ length: 46 }, (_, i) => ({ name: `Tool ${i + 1}`, value: Math.round(3000 / (i + 1.4)) }))} none="Nothing was called in this time." onOpen={noop} />
+          <Breakdown title="With the rest summed up" sub="Last 7 days" by={<p className="text-xs text-muted-foreground">By number of calls. The last row leads nowhere.</p>} rows={[{ name: "Search", value: 412 }, { name: "Run a query", value: 230 }, { name: "176 other tools", value: 96, rest: true }]} none="Nothing was called in this time." onOpen={noop} />
         </Pair>
       ),
     },
@@ -201,6 +221,7 @@ export const charts: GalleryEntry = {
           <Capacity title="Little used" used={2 * GB} limit={430 * GB} over="New files are refused." />
           <Capacity title="Over the limit" used={431 * GB} limit={430 * GB} over="New files are refused." told="Administrators are told at 80%." />
           <Capacity title="Without a limit" used={0} limit={null} over="" />
+          <div className="grid gap-1"><p>The bar alone, beside words that say the same: 951 MB of 1 GB</p><Meter label="Memory" percent={93} tone="error" says="951 MB of 1 GB" /></div>
         </Pair>
       ),
     },

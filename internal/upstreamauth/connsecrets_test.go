@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,6 +121,33 @@ func TestCredentialNamingAStoredSecretIsReadAtSend(t *testing.T) {
 	req, err = applied(ctx, t, plain)
 	require.NoError(t, err)
 	assert.Equal(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("u:p")), req.Header.Get(AuthorizationHeader))
+}
+
+// A signed request is signed with the stored secret's value, not with the
+// placeholder that names it (#3471).
+func TestHMACSignsWithTheStoredSecret(t *testing.T) {
+	store := installSecrets(t, map[string]string{"sign": "value-one"})
+	signed := func(credential string) string {
+		c := parsed(t, map[string]any{"auth_mode": "hmac", "credential": credential})
+		a, err := NewAuthenticator(c)
+		require.NoError(t, err)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://h.example.com/x", strings.NewReader("body"))
+		require.NoError(t, err)
+		require.NoError(t, a.Apply(req))
+		return req.Header.Get(DefaultHMACSignatureHeader)
+	}
+	first := signed("{{secret:sign}}")
+	assert.Equal(t, signed("value-one"), first)
+	store.set("sign", "value-two")
+	assert.Equal(t, signed("value-two"), signed("{{secret:sign}}"), "a replaced value signs the next request")
+
+	c := parsed(t, map[string]any{"auth_mode": "hmac", "credential": "{{secret:gone}}"})
+	a, err := NewAuthenticator(c)
+	require.NoError(t, err)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://h.example.com/x", strings.NewReader("body"))
+	require.NoError(t, err)
+	require.ErrorContains(t, a.Apply(req), `secret "gone" does not exist`)
+	assert.Empty(t, req.Header.Get(DefaultHMACSignatureHeader), "nothing is signed with a name")
 }
 
 func TestCredentialOutsideTheSecretsScopeIsRefused(t *testing.T) {

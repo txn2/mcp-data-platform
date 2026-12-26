@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/configlog"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
@@ -37,6 +38,9 @@ type Config struct {
 	Secret func(ctx context.Context, name string) (string, error)
 	// Author resolves the acting admin.
 	Author func(*http.Request) string
+	// Trier tries a check before it is saved, and Trail records each try.
+	Trier Trier
+	Trail adminchange.Trail
 }
 
 // View is one check as the settings page reads it.
@@ -71,6 +75,9 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("GET "+onePath, wrap(http.HandlerFunc(h.get)))
 	mux.Handle("PUT "+onePath, wrap(http.HandlerFunc(h.put)))
 	mux.Handle("DELETE "+onePath, wrap(http.HandlerFunc(h.delete)))
+	if cfg.Trier.Trial != nil && cfg.Trier.Try != nil {
+		mux.Handle("POST "+tryPath, wrap(http.HandlerFunc(h.try)))
+	}
 }
 
 // list handles GET /api/v1/admin/bot-checks.

@@ -1,0 +1,116 @@
+import * as React from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { openHere } from "@/components/ui/list-name";
+import { Loading, LoadingRows, NotLoaded } from "@/components/ui/say";
+import { inBase } from "@/lib/inApp";
+import { sayMomentInFull, sayWhen } from "@/lib/values";
+
+export type Go = (path: string) => void;
+
+/** A link of the portal inside a line, such as "Open Inbox". */
+export function PartLink({ to, onNavigate, children }: { to: string; onNavigate: Go; children: React.ReactNode }) {
+  return <Button asChild variant="link" className="h-auto justify-self-start px-0 max-md:min-h-11"><a href={inBase(to)} onClick={openHere(() => onNavigate(to))}>{children}</a></Button>;
+}
+
+/**
+ * One part of Home. Each is read by itself, so one that fails says so and
+ * leaves the others. Trying again brings the cursor to its title.
+ */
+export function Part<T>({ title, count, link, query, still, more, children }: {
+  title: string;
+  count?: number;
+  link?: React.ReactNode;
+  query: Pick<UseQueryResult<T>, "data" | "isError" | "refetch">;
+  /** What is so although it did not load. */
+  still: string;
+  more?: React.ReactNode;
+  children: (data: T) => React.ReactNode;
+}) {
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const id = React.useId();
+  const { data } = query;
+  const again = () => {
+    heading.current?.focus();
+    void query.refetch();
+  };
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1 rounded-lg border bg-card px-3.5 py-3">
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <h2 ref={heading} tabIndex={-1} className="flex items-center gap-1.5 font-semibold outline-none">
+          <span id={id}>{title}</span>
+          {count ? <Badge variant="muted" className="font-semibold text-foreground">{count > 99 ? "99+" : count}</Badge> : null}
+        </h2>
+        {link}
+      </div>
+      {data !== undefined && children(data)}
+      {data === undefined && (query.isError
+        ? <NotLoaded small what={title} still={still} onRetry={again} />
+        : <Loading label={`Loading ${title.toLowerCase()}`} onRestart={again}><LoadingRows rows={3} /></Loading>)}
+      {data !== undefined && more}
+    </section>
+  );
+}
+
+export const Rows = ({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLUListElement> }) => <ul ref={ref} className="-mx-1.5 grid grid-cols-[minmax(0,1fr)]">{children}</ul>;
+export const Nothing = ({ children }: { children: React.ReactNode }) => <p className="py-1.5 text-muted-foreground">{children}</p>;
+
+const BOX = "flex w-full min-w-0 items-start gap-2.5 rounded-md px-1.5 py-1.75 max-md:min-h-11 max-md:py-2.5";
+
+/** What a row shows: a picture, a name on up to two lines, and what is to know about it. */
+function Inside({ icon: Icon, name, line, note, end }: { icon: LucideIcon; name: string; line: React.ReactNode; note?: React.ReactNode; end?: React.ReactNode }) {
+  return (
+    <>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <bdi className="line-clamp-2 font-semibold wrap-anywhere group-hover:text-link group-hover:underline">{name}</bdi>
+        <span className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{line}</span>
+        {note}
+      </span>
+      {end}
+    </>
+  );
+}
+
+/** A row that opens something. The whole of it is the link, so that it opens in a new tab too. */
+export function Row({ at, to, onNavigate, ...inside }: React.ComponentProps<typeof Inside> & { at?: string; to: string; onNavigate: Go }) {
+  const moment = at ? new Date(at) : undefined;
+  return (
+    <li>
+      <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className={`group ${BOX} text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring`}>
+        <Inside {...inside} end={moment && <time dateTime={at} title={sayMomentInFull(moment)} className="shrink-0 text-sm text-muted-foreground">{sayWhen(moment)}</time>} />
+      </a>
+    </li>
+  );
+}
+
+/** A row that goes to another website, or nowhere while there is nothing to open. */
+export function OutsideRow({ href, ...inside }: React.ComponentProps<typeof Inside> & { href?: string }) {
+  if (!href) return <li className={BOX}><Inside {...inside} /></li>;
+  return (
+    <li>
+      <a href={href} target="_blank" rel="noopener noreferrer" className={`group ${BOX} text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring`}>
+        <Inside {...inside} />
+      </a>
+    </li>
+  );
+}
+
+/** The first of many, and a button for the rest. The cursor goes to the first new one, and back to the button. */
+export function Folded<T>({ items, first, show }: { items: T[]; first: number; show: (item: T) => React.ReactNode }) {
+  const [all, setAll] = React.useState(false);
+  const list = React.useRef<HTMLUListElement>(null);
+  const turn = () => {
+    setAll(!all);
+    if (!all) setTimeout(() => list.current?.querySelectorAll<HTMLElement>("li a")[first]?.focus());
+  };
+  return (
+    <>
+      <Rows ref={list}>{items.slice(0, all ? undefined : first).map(show)}</Rows>
+      {items.length > first && <Button type="button" variant="link" aria-expanded={all} className="h-auto justify-self-start px-0 max-md:min-h-11" onClick={turn}>{all ? "Show fewer" : `Show ${items.length - first} more`}</Button>}
+    </>
+  );
+}

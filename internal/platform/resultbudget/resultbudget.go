@@ -122,6 +122,24 @@ type ownResult struct {
 	structured any
 }
 
+// Own is which part of a call's result the tool itself gave.
+type Own struct{ r *ownResult }
+
+// Recorded is ctx for a call whose caller wants to tell what the tool answered
+// from what the platform added to it (#3443). It is for a call Middleware does
+// not fit, which has no recorder of its own.
+func Recorded(ctx context.Context) (context.Context, Own) {
+	own := Own{r: &ownResult{}}
+	return context.WithValue(ctx, ownResultKey{}, own.r), own
+}
+
+// Blocks is how many of the result's first content blocks are the tool's, and
+// false when no tool answered.
+func (o Own) Blocks() (int, bool) { return o.r.blocks, o.r.captured }
+
+// Structured is the tool's own structured answer.
+func (o Own) Structured() any { return o.r.structured }
+
 // Middleware fits a model client's tools/call results to its budget, those
 // of the tools that have a fitter. It reads the PlatformContext the tool-call middleware writes, so
 // it must be inner to it. It sits outer to enrichment and the call

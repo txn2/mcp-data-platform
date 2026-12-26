@@ -19,32 +19,6 @@ var EmailCategories = []string{
 	CategoryChannel, CategoryMessage,
 }
 
-// categoryLabels are the names the settings page and the unsubscribe page
-// give each category a person chooses email for.
-var categoryLabels = map[string]string{
-	CategoryShare:          "Shares",
-	CategoryComment:        "Feedback",
-	CategoryMention:        "Mentions",
-	CategoryApproval:       "Approvals",
-	CategoryAlert:          "Alerts",
-	CategoryScriptRun:      "Automations",
-	CategoryConnectionAuth: "Connections",
-	CategoryReviewQueue:    "Knowledge review",
-	CategoryVerification:   "Verification",
-	CategoryChannel:        "Channels",
-	CategoryMessage:        "Messages",
-	CategoryAccount:        "Account",
-}
-
-// CategoryLabel returns the name a person reads for category, or category
-// itself when it has none.
-func CategoryLabel(category string) string {
-	if l, ok := categoryLabels[category]; ok {
-		return l
-	}
-	return category
-}
-
 // Prefs is one person's email preferences: for each category, whether its
 // notifications are emailed at once, in a daily digest, or not at all. They
 // decide only email. Every notification addressed to the person reaches

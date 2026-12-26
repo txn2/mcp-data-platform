@@ -71,6 +71,10 @@ func (*store) LatestApproved(context.Context, string, string) (*approval.Request
 	return nil, approval.ErrNotFound
 }
 
+func (*store) Unapproved(context.Context, string, int, string) ([]approval.Lines, error) {
+	return nil, nil
+}
+
 type scripts struct{}
 
 var errNoScript = errors.New("no such script")

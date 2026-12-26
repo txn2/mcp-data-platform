@@ -45,7 +45,7 @@ nav a.active{background:var(--badge-bg);color:var(--badge-text)}
   var params=new URLSearchParams(location.search);
   var forced=params.get("theme");
   if(forced==="light"||forced==="dark"){var theme=forced}
-  else{var saved=null;try{saved=localStorage.getItem("mdp-theme")}catch(e){}
+  else{var saved=null;try{saved=localStorage.getItem("mcp-portal-theme")}catch(e){}
   var theme=saved||(window.matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");}
   document.documentElement.setAttribute("data-theme",theme);
   document.documentElement.classList.toggle("dark",theme==="dark");
@@ -56,7 +56,7 @@ nav a.active{background:var(--badge-bg);color:var(--badge-text)}
 <div class="header">
   <h1>{{.Name}}</h1>
   <span class="badge">{{.ContentType}}</span>
-  <button class="theme-toggle" id="tt" onclick="var h=document.documentElement,t=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',t);h.classList.toggle('dark',t==='dark');try{localStorage.setItem('mdp-theme',t)}catch(e){}">Toggle Theme</button>
+  <button class="theme-toggle" id="tt" onclick="var h=document.documentElement,t=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',t);h.classList.toggle('dark',t==='dark');try{localStorage.setItem('mcp-portal-theme',t)}catch(e){}">Toggle Theme</button>
 </div>
 <nav>
   <a href="/?type=markdown">Markdown</a>
@@ -67,8 +67,8 @@ nav a.active{background:var(--badge-bg);color:var(--badge-text)}
 </nav>
 <div class="content">
   <style>{{.ContentViewerCSS}}</style>
-  <div id="content-root"><p style="color:var(--text-muted);padding:16px">Loading...</p></div>
-  <script type="application/json" id="content-data">{{.ContentJSON}}</script>
+  <div id="shared-page"><p style="color:var(--text-muted);padding:16px">Loading...</p></div>
+  <script type="application/json" id="shared-data">{{.ContentJSON}}</script>
   {{if .ContentViewerURL}}<script type="module" src="{{.ContentViewerURL}}"></script>{{end}}
 </div>
 </body>
@@ -108,15 +108,15 @@ func newHandler() http.HandlerFunc {
 			sample = samples[sampleMarkdown]
 		}
 
-		contentJSON, _ := wirejson.Marshal(map[string]string{ // #nosec G104 -- string map marshaling cannot fail
-			"contentType": sample[0],
-			"content":     sample[1],
+		contentJSON, _ := wirejson.Marshal(map[string]any{ // #nosec G104 -- string map marshaling cannot fail
+			"kind": "asset", "embedded": true, "name": typ,
+			"file": map[string]any{"contentType": sample[0], "content": sample[1], "sizeBytes": len(sample[1])},
 		})
 
 		// The same policy the real share page runs under. Previewing the
 		// viewer without it is how a change that the browser refuses reaches a
 		// live share unnoticed.
-		w.Header().Set("Content-Security-Policy", publicviewer.AssetCSP(embedhosts.Defaults()))
+		w.Header().Set("Content-Security-Policy", publicviewer.CSP(embedhosts.Defaults()))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = viewerTpl.Execute(w, map[string]any{ // #nosec G104 -- template execution on ResponseWriter; error is logged by http.Server
 			"Name":             fmt.Sprintf("Preview: %s", typ),

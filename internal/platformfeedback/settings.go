@@ -15,9 +15,11 @@
 package platformfeedback
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -49,6 +51,9 @@ type Settings struct {
 	PersonaDailyLimit int `json:"persona_daily_limit"`
 }
 
+// DefaultSettings is what applies until an administrator saves the section.
+func DefaultSettings() Settings { return Settings{}.withDefaults() }
+
 // withDefaults fills unset limits and empty lists.
 func (s Settings) withDefaults() Settings {
 	if s.SessionLimit <= 0 {
@@ -65,7 +70,7 @@ func (s Settings) withDefaults() Settings {
 }
 
 // validate refuses settings a save may not store.
-func (s Settings) validate(knownPersona, knownChannel func(string) bool) error {
+func (s Settings) validate(knownPersona func(string) bool, channels func([]string) error) error {
 	if s.SessionLimit < 0 || s.SessionLimit > maxSessionLimit {
 		return &InvalidError{Msg: fmt.Sprintf("session_limit: between 1 and %d", maxSessionLimit)}
 	}
@@ -79,10 +84,14 @@ func (s Settings) validate(knownPersona, knownChannel func(string) bool) error {
 	if _, err := (&notification.RoutingInput{People: &r.People, Personas: &r.Personas, Channels: &r.Channels}).Apply(notification.Routing{}); err != nil {
 		return &InvalidError{Msg: "recipients: " + err.Error()}
 	}
-	if err := allKnown(r.Personas, knownPersona, "recipients: no persona %q"); err != nil {
+	if err := allKnown(r.Personas, knownPersona, "The persona %s was deleted, so nobody is told through it. Take it out and save again."); err != nil {
 		return err
 	}
-	return allKnown(r.Channels, knownChannel, "recipients: no notification channel %q")
+	err := channels(r.Channels)
+	if refused, ok := errors.AsType[*notifyalert.RefusedError](err); ok {
+		return &InvalidError{Msg: refused.Msg}
+	}
+	return err
 }
 
 // allKnown refuses the first name known does not know; a nil known checks

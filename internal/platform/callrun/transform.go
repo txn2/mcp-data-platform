@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.starlark.net/starlark"
 
+	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/starlarkconv"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
@@ -105,15 +106,13 @@ func readResult(v starlark.Value) (map[string]any, error) {
 func resultMap(res *mcp.CallToolResult) map[string]any {
 	if res.StructuredContent != nil {
 		if raw, err := json.Marshal(res.StructuredContent); err == nil {
-			var m map[string]any
-			if json.Unmarshal(raw, &m) == nil && m != nil {
+			if m, err := starlarkconv.Object(raw); err == nil && m != nil {
 				return m
 			}
 		}
 	}
 	text := firstText(res)
-	var m map[string]any
-	if json.Unmarshal([]byte(text), &m) == nil && m != nil {
+	if m, err := starlarkconv.Object([]byte(text)); err == nil && m != nil {
 		return m
 	}
 	return map[string]any{"text": text}
@@ -194,4 +193,49 @@ func stringsAny(in []string) []any {
 		out = append(out, s)
 	}
 	return out
+}
+
+// Trial runs the code of a policy or a transform that need not be saved, on
+// calls that were made or could be (#3414). Nothing is sent, counted or
+// recorded; what the code reads, it does read.
+type Trial struct {
+	e *Evaluator
+	h callhandler.Handler
+}
+
+// fixedVersion has a trial run one version as one administrator.
+type fixedVersion struct {
+	Approvals
+	as approval.RunAs
+}
+
+// HandlerRunAs is who the version runs as, whatever handler is asked about.
+func (f fixedVersion) HandlerRunAs(context.Context, string) (approval.RunAs, bool) { return f.as, true }
+
+// TryAtOnce is how many calls a trial runs side by side.
+const TryAtOnce = 5
+
+// Trial is h run as as says. It holds none of the slots real calls wait for.
+func (e *Evaluator) Trial(h callhandler.Handler, as approval.RunAs) *Trial {
+	h.Enabled = true
+	return &Trial{h: h, e: &Evaluator{
+		Store: e.Store, Scripts: e.Scripts, Approvals: fixedVersion{e.Approvals, as}, Environments: e.Environments,
+		Limits: e.Limits, Classifier: e.Classifier, Scanner: e.Scanner, server: e.server, slots: make(chan struct{}, TryAtOnce), now: e.now,
+	}}
+}
+
+// Policy is what the policy makes of c, and why its code failed.
+func (t *Trial) Policy(ctx context.Context, c *callhandler.Call) (v Verdict, failure string) {
+	ctx, _ = withNotices(ctx)
+	v = t.e.combine(ctx, []callhandler.Handler{t.h}, c, "", true)
+	return v, v.Errors[t.h.ID]
+}
+
+// Transform is what the transform makes of result, the answer of c.
+func (t *Trial) Transform(ctx context.Context, c *callhandler.Call, result map[string]any) (map[string]any, error) {
+	ctx, _ = withNotices(ctx)
+	h := t.h
+	h.OnFailure = callhandler.FailCall // the reader wants the failure, not what hides it
+	out, _, err := t.e.transformOne(ctx, h, c, result, true)
+	return out, err
 }

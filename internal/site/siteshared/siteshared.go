@@ -1,7 +1,7 @@
 // Package siteshared lists the site environments shared with a person
 // (#2718): each environment a grant to their verified email or to their
-// persona opens, with its address and whether it is online. It is what
-// someone without the Sites area, an external person above all, has to find a
+// persona opens, with its address, whether it is online and, for the people
+// who work here, whose site it is. It is what someone without the Sites area, an external person above all, has to find a
 // site they were given: Home lists it, and nothing in it names the site's other
 // environments or who else they are shared with, which stay the managers' to
 // know.
@@ -49,6 +49,24 @@ type Environment struct {
 	// pointed it elsewhere; Message is what they said, if anything.
 	Online  bool   `json:"online"`
 	Message string `json:"message,omitempty"`
+	// OwnerEmail is whom to ask about it (#3305), left out for a person of an
+	// external persona.
+	OwnerEmail string `json:"owner_email,omitempty" example:"jane@example.com"`
+}
+
+// Reader is who asks for the list.
+type Reader struct {
+	sitesvc.Actor
+	// Told is the address of somebody who works here as the reader may read it;
+	// nil reads every one.
+	Told func(address string) string
+}
+
+func (r Reader) told(address string) string {
+	if r.Told == nil {
+		return address
+	}
+	return r.Told(address)
 }
 
 // List is the environments shared with the caller, in site name order and,
@@ -60,7 +78,7 @@ type List struct {
 // Shared is the environments a grant opens for actor. A grant that names a
 // site the actor's grant no longer opens, or a site removed meanwhile, adds
 // nothing.
-func Shared(ctx context.Context, store Store, at site.Addressing, actor sitesvc.Actor) ([]Environment, error) {
+func Shared(ctx context.Context, store Store, at site.Addressing, actor Reader) ([]Environment, error) {
 	ids, err := store.GrantedSiteIDs(ctx, actor.Email, actor.Persona)
 	if err != nil {
 		return nil, fmt.Errorf(errShared, err)
@@ -78,7 +96,7 @@ func Shared(ctx context.Context, store Store, at site.Addressing, actor sitesvc.
 }
 
 // sharedOf is the environments of one site a grant opens for actor.
-func sharedOf(ctx context.Context, store Store, at site.Addressing, actor sitesvc.Actor, id string) ([]Environment, error) {
+func sharedOf(ctx context.Context, store Store, at site.Addressing, actor Reader, id string) ([]Environment, error) {
 	st, err := store.Get(ctx, id)
 	if errors.Is(err, site.ErrNotFound) {
 		return nil, nil
@@ -94,7 +112,7 @@ func sharedOf(ctx context.Context, store Store, at site.Addressing, actor sitesv
 		if err != nil {
 			return nil, fmt.Errorf(errShared, err)
 		}
-		if !sitesvc.GrantOpens(actor, a) {
+		if !sitesvc.GrantOpens(actor.Actor, a) {
 			continue
 		}
 		if domains == nil {
@@ -104,7 +122,7 @@ func sharedOf(ctx context.Context, store Store, at site.Addressing, actor sitesv
 		}
 		out = append(out, Environment{
 			Site: st.Name, Environment: e.Name, Address: at.Address(st, e.Name, domains),
-			Online: e.Online(), Message: e.StatusMessage,
+			Online: e.Online(), Message: e.StatusMessage, OwnerEmail: actor.told(st.OwnerEmail),
 		})
 	}
 	return out, nil
@@ -120,7 +138,7 @@ func sortBySite(envs []Environment) {
 // changed pages domain shows at once.
 //
 // @Summary      List the site environments shared with me
-// @Description  Each environment of a site that a grant to the caller's verified email or to their persona opens, with its address and whether it is online (#2718). Nothing else of those sites is named: not their other environments and not who else they are shared with. Every signed-in person may ask, an external person included; one with no grant gets an empty list.
+// @Description  Each environment of a site that a grant to the caller's verified email or to their persona opens, with its address, whether it is online (#2718), and the owner of the site, whom to ask about it (#3305), which an external person is not told. Nothing else of those sites is named: not their other environments and not who else they are shared with. Every signed-in person may ask, an external person included; one with no grant gets an empty list.
 // @Tags         Sites
 // @Produce      json
 // @Success      200  {object}  List
@@ -129,7 +147,7 @@ func sortBySite(envs []Environment) {
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/shared-sites [get]
-func Handler(store Store, addressing func() site.Addressing, actorOf func(http.ResponseWriter, *http.Request) (sitesvc.Actor, bool)) http.HandlerFunc {
+func Handler(store Store, addressing func() site.Addressing, actorOf func(http.ResponseWriter, *http.Request) (Reader, bool)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actor, ok := actorOf(w, r)
 		if !ok {

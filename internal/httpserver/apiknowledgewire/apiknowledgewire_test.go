@@ -113,12 +113,12 @@ func (f *fakePages) VendorPages(context.Context, string) ([]knowledgepage.Vendor
 
 var sourceCols = []string{
 	"catalog_id", "url", "hold_changes", "refresh_interval_seconds", "etag", "vendor_name", "entry_slug",
-	"last_checked_at", "last_result", "last_error", "last_applied_at", "updated_by", "updated_at",
+	"next_check_at", "last_checked_at", "last_result", "last_error", "last_applied_at", "updated_by", "updated_at",
 }
 
 func sourceRows() *sqlmock.Rows {
 	return sqlmock.NewRows(sourceCols).AddRow("vectorline", "https://kb.example/x?key=k", false, 86400, "", "Vectorline", "overview",
-		nil, "", "", nil, "", time.Now())
+		nil, nil, "", "", nil, "", time.Now())
 }
 
 func TestKnowledgeLinksAndTemplates(t *testing.T) {

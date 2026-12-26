@@ -14,21 +14,7 @@ import {
   useInfiniteResult,
   type InfiniteResult,
 } from "./infinite";
-import type {
-  Asset,
-  AssetSharing,
-  RemovedShare,
-  AssetVersion,
-  AssetResponse,
-  Share,
-  SharedAsset,
-  SharePermission,
-  PaginatedResponse,
-  ShareResponse,
-  ScoredAsset,
-  CreateShareBody,
-  AssetFacets,
-} from "../types";
+import type { Asset, AssetSharing, RemovedShare, AssetVersion, AssetResponse, Share, SharedAsset, PaginatedResponse, ShareResponse, ScoredAsset, CreateShareBody, AssetFacets } from "../types";
 import type { Scope } from "@/components/ScopeFilter";
 
 // Re-exported so existing importers (assets.test.ts and page components) keep
@@ -104,7 +90,7 @@ export function useAssets(params?: {
 
 // useSearchAssets ranks the caller's own assets by relevance to a free-text
 // query (semantic + keyword, server-side). Disabled when the query is empty so
-// the asset library falls back to the plain list. Mirrors useSearchMyMemories.
+// the asset library falls back to the plain list.
 export function useSearchAssets(query: string, params?: { limit?: number; scope?: Scope }) {
   const q = query.trim();
   const sp = new URLSearchParams({ q });
@@ -314,34 +300,6 @@ export function useSharedWithMe(params?: { limit?: number }) {
   });
 }
 
-// --- Mutations ---
-
-export function useUpdateAsset() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      ...body
-    }: {
-      id: string;
-      name?: string;
-      description?: string;
-      tags?: string[];
-      // null clears the per-asset retention override, returning the asset to
-      // the deployment default; omitting the field leaves it as it is.
-      max_versions?: number | null;
-    }) =>
-      apiFetch(`/assets/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["assets"] });
-      void qc.invalidateQueries({ queryKey: ["asset"] });
-    },
-  });
-}
-
 /**
  * useClearAssetThumbnail discards an asset's stored tile, and any failure
  * recorded against it, so the platform's renderer draws it again.
@@ -365,38 +323,6 @@ export function useClearAssetThumbnail() {
         qc.invalidateQueries({ queryKey: ["asset", id] }),
         qc.invalidateQueries({ queryKey: ["assets"] }),
       ]),
-  });
-}
-
-export function useDeleteAsset() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/assets/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["assets"] });
-    },
-  });
-}
-
-export function useUpdateAssetContent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, content, changeSummary }: { id: string; content: string; changeSummary?: string }) => {
-      const headers: Record<string, string> = { "Content-Type": "text/plain" };
-      if (changeSummary) headers["X-Change-Summary"] = changeSummary;
-      return apiFetch(`/assets/${id}/content`, {
-        method: "PUT",
-        headers,
-        body: content,
-      });
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["asset-content"] });
-      void qc.invalidateQueries({ queryKey: ["asset"] });
-      void qc.invalidateQueries({ queryKey: ["assets"] });
-      void qc.invalidateQueries({ queryKey: ["asset-versions"] });
-    },
   });
 }
 
@@ -468,17 +394,6 @@ export function useRevokeShare() {
   });
 }
 
-export function useCopyAsset() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<Asset>(`/assets/${id}/copy`, { method: "POST" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["assets"] });
-    },
-  });
-}
-
 export function useCreateAsset() {
   const qc = useQueryClient();
   return useMutation({
@@ -499,49 +414,6 @@ export function useCreateAsset() {
   });
 }
 
-// --- Versions ---
-
-// useAssetVersions reads an asset's version history. enabled is false for a
-// reader whose access is viewer, who is shown the current version only and
-// whom the route refuses (#2226).
-/** Who is behind an asset (#2531): its owner and the others who wrote a version. */
-export interface AssetPeople {
-  owner: { email: string };
-  contributors: { email: string; versions: number; last_change: string }[];
-}
-
-/** Whom an asset is shared with (#2531): never a token or a link address. */
-export interface AssetShareSummary {
-  total: number;
-  personas: { persona: string; permission: SharePermission }[];
-  people: { email: string; permission: SharePermission; expires_at?: string }[];
-  links: {
-    access_mode: "public" | "authenticated" | "restricted";
-    origin?: string;
-    posted_to?: string;
-    created_by: string;
-    opened: number;
-    expires_at?: string;
-  }[];
-}
-
-export function useAssetPeople(assetId: string) {
-  return useQuery({
-    queryKey: ["asset-people", assetId],
-    queryFn: () => apiFetch<AssetPeople>(`/assets/${encodeURIComponent(assetId)}/people`),
-    enabled: assetId !== "",
-  });
-}
-
-/** The share summary; only fetched for a reader who is not external. */
-export function useAssetShareSummary(assetId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["asset-share-summary", assetId],
-    queryFn: () => apiFetch<AssetShareSummary>(`/assets/${encodeURIComponent(assetId)}/share-summary`),
-    enabled: enabled && assetId !== "",
-  });
-}
-
 export function useAssetVersions(assetId: string, enabled = true) {
   return useQuery({
     queryKey: ["asset-versions", assetId],
@@ -550,21 +422,5 @@ export function useAssetVersions(assetId: string, enabled = true) {
         `/assets/${assetId}/versions`,
       ),
     enabled: !!assetId && enabled,
-  });
-}
-
-export function useRevertVersion() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ assetId, version }: { assetId: string; version: number }) =>
-      apiFetch(`/assets/${assetId}/versions/${version}/revert`, {
-        method: "POST",
-      }),
-    onSuccess: (_data, { assetId }) => {
-      void qc.invalidateQueries({ queryKey: ["asset", assetId] });
-      void qc.invalidateQueries({ queryKey: ["asset-content", assetId] });
-      void qc.invalidateQueries({ queryKey: ["asset-versions", assetId] });
-      void qc.invalidateQueries({ queryKey: ["assets"] });
-    },
   });
 }

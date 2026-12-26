@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/transferwords"
@@ -149,7 +150,7 @@ func (h *Handler) portalTransferOwner(w http.ResponseWriter, r *http.Request, us
 		resp.OwnerEmail, resp.Version, name = after.OwnerEmail, after.Version, after.Name
 		slog.Info("script owner transferred", keyScriptID, moved.ScriptID,
 			"from", logsan.SanitizeForLog(moved.From), "to", logsan.SanitizeForLog(after.OwnerEmail),
-			"by", logsan.SanitizeForLog(user.owner()))
+			"by", logsan.SanitizeForLog(user.Owner()))
 	}
 	// A read-back that failed reports the address that was asked for rather
 	// than failing a write that succeeded; the version stays unknown.
@@ -262,7 +263,7 @@ func outputsSentence(acct *ownerOutputs, owner string) string {
 // themselves is the case worth naming outright: it is how a script comes to run
 // with administrative reach.
 func transferMessage(name, owner string, user *PortalIdentity) string {
-	if ownsEmail(owner, user.owner()) {
+	if ownsEmail(owner, user.Owner()) {
 		return name + " now belongs to you and runs with the access you hold."
 	}
 	return name + " now belongs to " + owner + " and runs with the access you hold, captured now."
@@ -275,7 +276,7 @@ func transferMessage(name, owner string, user *PortalIdentity) string {
 func writeTransferError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, script.ErrNameTaken):
-		httpjson.WriteError(w, http.StatusConflict, err.Error())
+		httpjson.WriteError(w, http.StatusConflict, strings.TrimSuffix(err.Error(), ": "+script.ErrNameTaken.Error())+".")
 	case errors.Is(err, script.ErrVersionConflict):
 		httpjson.WriteError(w, http.StatusConflict, err.Error())
 	default:
@@ -419,7 +420,7 @@ func (h *Handler) portalDeleteScript(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 	slog.Info("script deleted", keyScriptID, id,
-		"name", logsan.SanitizeForLog(name), "by", logsan.SanitizeForLog(user.owner()))
+		"name", logsan.SanitizeForLog(name), "by", logsan.SanitizeForLog(user.Owner()))
 	httpjson.WriteJSON(w, http.StatusOK, deleteResponse{
 		Status: "deleted", Name: name, Message: script.DeleteMessage(name, removed),
 	})

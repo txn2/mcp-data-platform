@@ -31,6 +31,8 @@ export interface NewerVersion {
 
 export interface CodeFileProps {
   name: string;
+  /** What people call it, where that is not the name of the file. */
+  title?: string;
   contentType: string;
   /** The text as it was last saved. */
   text: string;
@@ -45,6 +47,12 @@ export interface CodeFileProps {
   whenBroken: string;
   /** Someone else saved while this one was being written. */
   newer?: NewerVersion;
+  /** Whoever opened it came to write. */
+  startEditing?: boolean;
+  /** What else goes with a save, above the text while it is written: a description, or who reads it. */
+  extra?: (dirty: boolean) => React.ReactNode;
+  /** Why it cannot be saved yet, such as a description that is too long. */
+  held?: string;
   /** Posts a comment on lines, counted from 1. */
   onComment?: (lines: { from: number; to: number }, text: string) => Promise<void>;
   className?: string;
@@ -57,6 +65,8 @@ interface Lines {
   to?: number;
 }
 
+const titleOf = ({ title, name }: CodeFileProps) => title || name;
+
 /**
  * One file, with its name and its actions in the same place wherever a file is
  * opened. It opens for reading. Editing is a step of its own, and nothing is
@@ -66,8 +76,8 @@ export function CodeFile(props: CodeFileProps) {
   const { state } = props;
   if (state === undefined) return <OpenFile {...props} />;
   return (
-    <Frame {...props} status={{ loading: "Opening…", failed: "Not opened" }[String(state)] ?? "Not opened, because of its size"}>
-      <div className="px-4">{state === "loading" ? <Loading label="Opening the file" /> : <NotOpened {...props} />}</div>
+    <Frame {...props} name={titleOf(props)} status={{ loading: "Opening…", failed: "Not opened" }[String(state)] ?? "Not opened, because of its size"}>
+      <div className="px-4">{state === "loading" ? <Loading label="Opening the file" /> : <NotOpened {...props} name={titleOf(props)} />}</div>
     </Frame>
   );
 }
@@ -100,10 +110,18 @@ function Frame({ name, status, onBack, actions, notes, className, children }: { 
   );
 }
 
+const startOf = ({ startEditing, onSave, text }: CodeFileProps) => (startEditing && onSave ? text : null);
+
+/** What stands in place of a file without text. */
+const EmptyFile = ({ canEdit }: { canEdit: boolean }) => <div className="px-4"><Say icon={FileCode} title="This file is empty">{canEdit && "Press Edit to write in it."}</Say></div>;
+
+/** What goes with a save, above the text while it is written. */
+const Extra = ({ children }: { children: React.ReactNode }) => <div className="grid flex-none gap-2 px-3.5 py-2.5 empty:hidden">{children}</div>;
+
 function OpenFile(props: CodeFileProps) {
-  const { name, contentType, text, onBack, onSave, onComment, newer, whenBroken, className } = props;
+  const { name, contentType, text, onBack, onSave, onComment, newer, whenBroken, className, extra, held } = props;
   const editor = React.useRef<SourceEditorHandle>(null);
-  const [draft, setDraft] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState<string | null>(startOf(props));
   const [asking, setAsking] = React.useState<Question>("");
   const [picked, setPicked] = React.useState<Lines | "none" | null>(null);
   const editing = draft !== null;
@@ -125,7 +143,7 @@ function OpenFile(props: CodeFileProps) {
   };
   const store = () => { if (onSave) void send(onSave); };
   const save = () => {
-    if (!dirty || saving === "busy" || newer) return;
+    if (!dirty || saving === "busy" || newer || held) return;
     if (mistakeNow()) setAsking("broken");
     else store();
   };
@@ -139,15 +157,16 @@ function OpenFile(props: CodeFileProps) {
 
   return (
     <Frame
-      name={name}
+      name={titleOf(props)}
       className={className}
       status={sayStatus({ canEdit, editing, dirty, saving, newer: newer !== undefined })}
       onBack={orAsk("leave", onBack)}
       actions={picked
         ? <Picking lines={picked} onCancel={() => setPicked(null)} onComment={onComment} />
-        : <Actions canEdit={canEdit} editing={editing} dirty={dirty} busy={saving === "busy"} blocked={newer !== undefined} onEdit={() => setDraft(text)} onSave={save} onStop={orAsk("discard", drop)} />}
+        : <Actions canEdit={canEdit} editing={editing} dirty={dirty} busy={saving === "busy"} blocked={newer !== undefined} held={held} onEdit={() => setDraft(text)} onSave={save} onStop={orAsk("discard", drop)} />}
       notes={<Notes newer={newer} text={shown} saving={saving} picked={picked} onAgain={store} onKeep={(keep) => void send(keep)} onUse={orAsk("newer", answers.newer)} />}
     >
+      {editing && <Extra>{extra?.(dirty)}</Extra>}
       {shown || editing ? (
         <React.Suspense fallback={<div className="px-4"><Loading label="Opening the file" /></div>}>
           <SourceEditor
@@ -164,9 +183,7 @@ function OpenFile(props: CodeFileProps) {
             tools={!picked && <CommentButton onComment={onComment} dirty={dirty} onPick={() => setPicked("none")} />}
           />
         </React.Suspense>
-      ) : (
-        <div className="px-4"><Say icon={FileCode} title="This file is empty">{canEdit && "Press Edit to write in it."}</Say></div>
-      )}
+      ) : <EmptyFile canEdit={canEdit} />}
       <Asking asking={asking} mistakeNow={mistakeNow} whenBroken={whenBroken} onStay={() => setAsking("")} onGo={(question) => { setAsking(""); answers[question](); }} />
     </Frame>
   );
@@ -218,7 +235,7 @@ function useSaving(text: string) {
   return { saving, send, reset: () => setSaving("") };
 }
 
-function Actions({ canEdit, editing, dirty, busy, blocked, onEdit, onSave, onStop }: { canEdit: boolean; editing: boolean; dirty: boolean; busy: boolean; blocked: boolean; onEdit: () => void; onSave: () => void; onStop: () => void }) {
+function Actions({ canEdit, editing, dirty, busy, blocked, held, onEdit, onSave, onStop }: { canEdit: boolean; editing: boolean; dirty: boolean; busy: boolean; blocked: boolean; held?: string; onEdit: () => void; onSave: () => void; onStop: () => void }) {
   const edit = React.useRef<HTMLButtonElement>(null);
   const was = React.useRef(editing);
   React.useEffect(() => {
@@ -230,7 +247,7 @@ function Actions({ canEdit, editing, dirty, busy, blocked, onEdit, onSave, onSto
   return (
     <>
       <Button type="button" variant="outline" disabled={busy} onClick={onStop}>{dirty ? "Discard" : "Done"}</Button>
-      <Button type="button" busy={busy && "Saving…"} disabled={!dirty || blocked} onClick={onSave}>Save</Button>
+      <Button type="button" busy={busy && "Saving…"} disabled={!dirty || blocked} reason={dirty && held} onClick={onSave}>Save</Button>
     </>
   );
 }

@@ -33,8 +33,8 @@ connection and catalog have is on one page:
 
 ## Registering
 
-**In the portal.** Open a CSV, JSON-lines or Parquet resource or asset. A *Query as a table*
-section offers the connections you can reach that can hold one, and shows what
+**In the portal.** Open a CSV, JSON-lines or Parquet resource or asset. The *As a table*
+card offers the connections you can reach that can hold one, and shows what
 is already registered with the columns each table has.
 
 **From a session.** `manage_table` carries three actions, on either kind of
@@ -116,19 +116,18 @@ every other surface said `tables`, so a script checking for an existing
 registration found nothing and registered again on every run, changing the
 registration id each time while the table itself survived.
 
-### Scratch Tables
+### Scratch tables
 
 The scratch schema is shared: everyone granted the connection sees every table
 in it. So the question "what is registered here" is one a reader has to be able
 to ask of the platform rather than of one file at a time.
 
-**Scratch Tables**, in the portal's own section list, answers that. One list of
-every registration, whichever kind of file each was built over: the qualified
-name to write in a `FROM` clause, the connection it lives on, the file behind
-it, how many columns it has, who registered it and when, and whether it is
-still reading that file's current contents.
+**Scratch tables**, in the portal's own section list, answers that: every
+registration, whichever kind of file it was built over, with the qualified name
+to write in a `FROM` clause, the connection, the file, the columns, who made it
+and when, and whether it shows the newest version of its file.
 
-![Scratch Tables](../images/screenshots/light/user-scratch-tables-light.webp#only-light)![Scratch Tables](../images/screenshots/dark/user-scratch-tables-dark.webp#only-dark)
+![Scratch tables](../images/screenshots/light/user-scratch-tables-light.webp#only-light)![Scratch tables](../images/screenshots/dark/user-scratch-tables-dark.webp#only-dark)
 
 What you see is decided by the **connection**, which is the boundary Trino
 itself applies: the registrations on connections your persona is granted, and
@@ -138,30 +137,25 @@ form's connection list, which narrows further to connections that can hold a
 drop that table out of the list for the person who made it, while the engine
 went on answering queries against it.
 
-The state column says which rule each table is under and whether it is
-keeping to it. **Follows the file** is the ordinary registration: each new
-version written over the file moves the table onto it. **Pinned** is a
-registration made with follow off, which stays on the version it was
-registered over until somebody registers it again. Two exceptions are called
-out because nothing else can report them. **Behind the file** is a registration
-whose source has a newer revision or version than the table points at: a
-pinned one by design, or a following one whose last follow could not move it,
-in which case the reason is on the registration. **Source deleted** is a
-registration whose file is no longer on the platform; deleting a file
-unregisters its tables, so this is the residue of a cleanup that did not
-complete.
+The state says whether a table keeps to its file. **Newest version** is the
+ordinary registration: each new version written over the file moves the table
+onto it. **Kept at one version** is a registration made with follow off. **Older
+than its file** and **Could not be updated** show an older version than the file
+has, the second with the reason. **Its file was deleted** is a registration
+whose file is no longer on the platform; deleting a file unregisters its tables,
+so this is the residue of a cleanup that did not complete. The whole list is in
+[Scratch tables](../portal/scratch-tables.md).
 
-Opening a row opens the registration at an address of its own: the sample
-statement with the cast a join needs, the columns with their types, the file it
-came from, and the directory it reads.
+Opening a row opens the registration at an address of its own: its first rows,
+a query with the cast a join needs, the columns with their types, and the file
+it came from.
 
-![One registered table](../images/screenshots/light/user-scratch-table-detail-light.webp#only-light)![One registered table](../images/screenshots/dark/user-scratch-table-detail-dark.webp#only-dark)
+![One scratch table](../images/screenshots/light/user-scratch-table-detail-light.webp#only-light)![One scratch table](../images/screenshots/dark/user-scratch-table-detail-dark.webp#only-dark)
 
-Unregistering is offered here on the tables you may drop, which is the rule the
-per-file panel applies: authority over the file, and having registered the
-table yourself or being an administrator. Registering stays on the file's own
-page, because it needs the file - the platform reads the header row to learn
-the columns.
+Removing a table is offered here on the tables you may drop, which is the rule
+the per-file panel applies: authority over the file, and having registered the
+table yourself or being an administrator. **Make a table** asks for
+a file from Resources or Assets, or starts on the file's own page.
 
 ![A table behind its file](../images/screenshots/light/user-scratch-table-stale-light.webp#only-light)![A table behind its file](../images/screenshots/dark/user-scratch-table-stale-dark.webp#only-dark)
 
@@ -186,7 +180,7 @@ exist.
 ## The lifecycle
 
 Registration is a pointer and a name, not an import. Six things can happen to
-one, and the portal's *Query as a table* panel is where four of them are done.
+one, and the portal's *As a table* card is where four of them are done.
 
 **Register.** Pick a connection and, optionally, a name. The platform reads the
 file's header for column names, creates the external table over the directory
@@ -239,8 +233,9 @@ touched: dropping a Hive external table removes the catalog entry and nothing
 else, and the object stays exactly where it was, byte for byte. Unregistering is
 the registrant's call or an administrator's.
 
-**Delete the file.** Deleting the resource or asset drops every table registered
-over it, whoever registered them, and forgets the registrations.
+**Delete the file.** The file goes to Trash. Every table registered over it is
+dropped at once, whoever registered it, and the registrations are forgotten:
+putting the file back does not bring its tables back.
 
 ## CSV, JSON lines or Parquet
 
@@ -316,7 +311,7 @@ says *Read from a Parquet copy, rebuilt with each new version of the file.*
 `converted_because` is the reason in a sentence: the CSV is compressed, too
 large to read directly or given types, or a Parquet file
 [stores unsigned integers](#unsigned-integers). The table's own page under
-**Scratch Tables** shows it, and the listing there tags a table whose conversion
+**Scratch tables** shows it, and the listing there marks a table whose conversion
 is running, with its percentage, or failed. `GET /api/v1/tables` and
 `GET /api/v1/tables/{regID}` answer the same conversion fields as the file's own
 route, and no `sample_sql` until the table exists (#3176).
@@ -721,12 +716,12 @@ person's file only where the registration was made asking for exactly that:
 see [Correcting the file as it follows](#correcting-the-file-as-it-follows).
 
 **Pinning is the choice.** `follow=false` on the tool, `"follow": false` in
-the REST body, or the *Follow the file* box unticked in the portal registers a
+the REST body, or **The table keeps this version** in the portal registers a
 table that stays on the version of the file it was registered over. That is
 the right shape for a report that must keep returning the same rows until
 somebody decides otherwise. The choice is stored on the registration, shown
-as *Pinned* in Scratch Tables and on the registration's page, and re-settable
-by registering the same name again.
+as **Kept at one version** in Scratch tables, and can be changed on the page of
+the table or by registering the same name again.
 
 **Changing the file, then, is four cases:**
 
@@ -739,7 +734,7 @@ by registering the same name again.
 
 The last case, and a follow that could not be completed, are reported as
 **stale** everywhere a registration is shown: in the portal panel, on a
-`search` hit, in Scratch Tables, and in `manage_table action=list`. A stale
+`search` hit, in Scratch tables, and in `manage_table action=list`. A stale
 table is not broken and is not dropped, so a report built on it keeps running;
 it is behind, and the platform will not move a pinned table forward on its
 own.
@@ -972,28 +967,29 @@ run; see [Configuration](configuration.md#trino).
 ## Reconciling the scratch schema
 
 An administrator sees the scratch schema against the registrations on the
-**Reconcile** tab of **Scratch Tables** (#2136), per connection, in three
+**Reconcile** tab of **Scratch tables** (#2136), per connection, in three
 lists:
 
-- **Tables with no registration**: each with the location it reads and the
+- **Leftover tables**: tables with no registration, each with the location it reads and the
   file that location belongs to. A table over a file the platform stores is
-  offered for repair, which drops it; any other is marked *Not the platform's;
-  left alone*.
-- **Registrations whose table is gone**: offered for repair, which removes the
-  registration. A webhook source's is not: it goes with the source.
-- **Tables reading somewhere else**: a registration whose table reads another
-  location. Shown, never repaired.
+  offered for removal; any other is marked as made outside the portal and is
+  not touched.
+- **Entries without a table**: a registration whose table is gone, offered for
+  removal. A webhook source's is not: it goes with the source.
+- **Tables that read from another place**: a registration whose table reads
+  another location. Shown, never changed.
 
-**Repair selected** asks first, naming each table it drops and each registration
-it removes (#3550). Someone who is not an administrator and opens the tab's
-address is told one is needed, with a link to **Scratch Tables** (#3555).
+**Remove …** asks first, naming each table it drops and each registration it
+removes (#3550). Someone who is not an administrator and opens the tab's address
+is told that only administrators can open it, with a link to **Scratch tables**
+(#3555).
 
 A managed table, one with no external location such as the working tables a
 managed script creates with `trino_execute`, is in none of the lists (#2141).
 A registration is always an external table over a stored file, so a managed
 table is never one, and a repair never drops it.
 
-**Repair selected** proves each choice again as it is made and lists the ones
+The platform proves each choice again as it is made and lists the ones
 that could not be made with the reason. The routes behind it are on the
 [Admin API](admin-api.md#table-registration-endpoints).
 

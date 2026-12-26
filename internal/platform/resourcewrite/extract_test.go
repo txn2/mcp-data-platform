@@ -282,7 +282,7 @@ func TestMembersAreBoundByTheExtractLimitsNotTheUploadCeiling(t *testing.T) {
 	archive = tight.storeArchive(t, zipOf(t, member{"big.csv", body}))
 	_, err = tight.extract(t, resourcewrite.Extraction{ArchiveID: archive.ID, Path: "staging"})
 	require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
-	assert.Contains(t, err.Error(), `an administrator raises "Largest extracted file" in Admin > Settings > Resources`)
+	assert.Contains(t, err.Error(), `an administrator raises "Largest file in it" for an archive in Admin > Settings > Resources`)
 }
 
 func TestExtractNeedsAnArchiveTheCallerCanSee(t *testing.T) {

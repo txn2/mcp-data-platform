@@ -51,6 +51,19 @@ func partRows(parts ...[2]string) *sqlmock.Rows {
 
 func unique(constraint string) error { return &pq.Error{Code: uniqueViolation, Constraint: constraint} }
 
+// expectSave is what a save of one thing of an application begins with, and
+// expectSaved what it ends with: the version it left is read and recorded.
+func expectSave(mock sqlmock.Sqlmock) {
+	mock.ExpectBegin()
+	mock.ExpectExec("SELECT 1 FROM applications").WillReturnResult(sqlmock.NewResult(0, 1))
+}
+
+func expectSaved(mock sqlmock.Sqlmock, query string, rows *sqlmock.Rows) {
+	mock.ExpectQuery(query).WillReturnRows(rows)
+	mock.ExpectExec("INSERT INTO application_changes").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+}
+
 func envRows() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{"name", "release", "who_may_release", "released_only", "schema_name", "updated_by", "updated_at"}).
 		AddRow("prod", 0, "anyone", false, "", "jane@example.com", now)
@@ -148,9 +161,13 @@ func TestPage(t *testing.T) {
 func TestUpdateAndDelete(t *testing.T) {
 	s, mock := newMock(t)
 	ctx := context.Background()
+	expectSave(mock)
 	mock.ExpectExec("UPDATE applications SET description").WillReturnResult(sqlmock.NewResult(0, 1))
+	expectSaved(mock, "FROM applications WHERE id", appRow(0))
 	require.NoError(t, s.Update(ctx, &application.Application{ID: "app_1"}))
+	expectSave(mock)
 	mock.ExpectExec("UPDATE applications SET description").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectRollback()
 	require.ErrorIs(t, s.Update(ctx, &application.Application{ID: "app_2"}), application.ErrNotFound)
 
 	mock.ExpectBegin()
@@ -501,10 +518,16 @@ func TestSecretConnections(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"zendesk-api"}, a.SecretConnections)
 
+	expectSave(mock)
 	mock.ExpectExec("UPDATE applications SET secret_connections").WithArgs("app_1", "{}").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.SetSecretConnections(context.Background(), "app_1", nil), "none is stored as an empty list")
+	expectSaved(mock, "FROM applications WHERE id", appRow(0))
+	require.NoError(t, s.SetSecretConnections(context.Background(), "app_1", nil, "j@e"), "none is stored as an empty list")
+	expectSave(mock)
 	mock.ExpectExec("UPDATE applications SET secret_connections").WillReturnResult(sqlmock.NewResult(0, 0))
-	require.ErrorIs(t, s.SetSecretConnections(context.Background(), "none", []string{"a"}), application.ErrNotFound)
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.SetSecretConnections(context.Background(), "none", []string{"a"}, "j@e"), application.ErrNotFound)
+	expectSave(mock)
 	mock.ExpectExec("UPDATE applications SET secret_connections").WillReturnError(errors.New("down"))
-	require.ErrorContains(t, s.SetSecretConnections(context.Background(), "app_1", []string{"a"}), "down")
+	mock.ExpectRollback()
+	require.ErrorContains(t, s.SetSecretConnections(context.Background(), "app_1", []string{"a"}, "j@e"), "down")
 }

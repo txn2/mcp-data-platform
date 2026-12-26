@@ -34,6 +34,13 @@ func TestRefusedNamesTheAreaAPersonaLacks(t *testing.T) {
 		{http.MethodGet, "/api/v1/portal/shared-prompts", AreaPrompts},
 		{http.MethodGet, "/api/v1/portal/scripts", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/applications", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/application-list", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/application-jobs", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/application-name-available", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/schedules/list", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/handler-scripts", AreaAutomations},
+		{http.MethodDelete, "/api/v1/portal/handlers/h1", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/endpoints/name-available", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/application-databases", AreaAutomations},
 		// The queue and filing a request are Automations'; one request is
 		// open to the people it names, whatever their areas (#2907), and the
@@ -43,6 +50,15 @@ func TestRefusedNamesTheAreaAPersonaLacks(t *testing.T) {
 		{http.MethodGet, "/api/v1/portal/approvals/apr_1", ""},
 		{http.MethodGet, "/api/v1/portal/approvals/apr_1/calls", ""},
 		{http.MethodPost, "/api/v1/portal/approvals/apr_1/decide", ""},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/page", ""},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/plan/2", ""},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/approve", ""},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/decline", ""},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/withdraw", ""},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/approve", AreaAutomations},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/page", AreaAutomations},
+		{http.MethodGet, "/api/v1/portal/approvals/apr_1/plan", AreaAutomations},
+		{http.MethodPost, "/api/v1/portal/approvals/apr_1/approve/again", AreaAutomations},
 		{http.MethodPost, "/api/v1/portal/approvals/apr_1", AreaAutomations},
 		{http.MethodGet, "/api/v1/portal/approvals/apr_1/decide", AreaAutomations},
 		{http.MethodPost, "/api/v1/portal/approvals/apr_1/calls", AreaAutomations},
@@ -102,6 +118,7 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/shared-collections", "/api/v1/portal/threads", "/api/v1/portal/worklist", "/api/v1/portal/feedback",
 		"/api/v1/portal/notification-prefs", "/api/v1/portal/notifications",
 		"/api/v1/portal/recents", "/api/v1/portal/favorites", "/api/v1/portal/shared-sites",
+		"/api/v1/portal/resources/list", "/api/v1/portal/resources/r1/ended-share", "/api/v1/portal/resources/r1/access-request",
 		// #2505: the views shared with their persona or address.
 		"/api/v1/portal/views", "/api/v1/portal/views/v1/run",
 		// #2907: what is waiting on them, each source applying their areas.
@@ -109,6 +126,11 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 	} {
 		assert.Empty(t, Refused(ext, http.MethodGet, path), path)
 	}
+	// #3306: they take back their own request, and answer none.
+	assert.Empty(t, Refused(ext, http.MethodDelete, "/api/v1/portal/access-requests/ar_1"))
+	assert.Equal(t, AreaExternal, Refused(ext, http.MethodPost, "/api/v1/portal/access-requests/ar_1/approve"))
+	assert.Equal(t, AreaExternal, Refused(ext, http.MethodPost, "/api/v1/portal/access-requests/portal"))
+	assert.Equal(t, AreaExternal, Refused(ext, http.MethodDelete, "/api/v1/portal/access-requests/ar_1/approve"))
 	// #2724: Home records an open and stars an item for them too.
 	assert.Empty(t, Refused(ext, http.MethodPost, "/api/v1/portal/recents"))
 	assert.Empty(t, Refused(ext, http.MethodPut, "/api/v1/portal/favorites/asset/a1"))

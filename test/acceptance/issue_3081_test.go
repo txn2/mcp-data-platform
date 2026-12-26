@@ -118,13 +118,19 @@ func TestIssue3081_ThreeFilenamesOneMissing(t *testing.T) {
 // audited3081 waits, to a bound, for one resource_delete audit row per id.
 func audited3081(t *testing.T, admin *client, ids ...string) {
 	t.Helper()
+	rowEach3081(t, admin, "resource_delete", ids...)
+}
+
+// rowEach3081 waits, to a bound, for one row of a deletion under tool per id.
+func rowEach3081(t *testing.T, admin *client, tool string, ids ...string) {
+	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		seen := map[string]int{}
 		for _, raw := range admin.list("/api/v1/admin/audit/events?event_kind=resource_delete&per_page=200") {
 			row, _ := raw.(map[string]any)
 			params, _ := row["parameters"].(map[string]any)
-			if id, _ := params["resource_id"].(string); id != "" {
+			if id, _ := params["resource_id"].(string); id != "" && row["tool_name"] == tool {
 				seen[id]++
 			}
 		}
@@ -138,7 +144,7 @@ func audited3081(t *testing.T, admin *client, ids ...string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no single resource_delete audit row for %v", missing)
+			t.Fatalf("no single %s audit row for %v", tool, missing)
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
@@ -256,6 +262,7 @@ func TestIssue3081_AScriptDeletesAListInOneCall(t *testing.T) {
 		t.Errorf("the save flagged the one call as a call in a loop: %v", saved)
 	}
 	audited3081(t, c, a.id, b.id)
+	rowEach3081(t, c, "resource_purge", a.id, b.id) // a script's delete is for good
 }
 
 // TestIssue3081_ThePortalsMultiDeleteIsUnchanged: a person deleting several

@@ -80,6 +80,9 @@ type Store interface {
 	// created from its old principal to its new one, in one transaction,
 	// refusing a script renamed meanwhile.
 	Rename(ctx context.Context, sc *script.Script, to string) error
+	// WithSave is ctx whose save of a script also renames it to to: both are
+	// done, or neither.
+	WithSave(ctx context.Context, to string) context.Context
 }
 
 // Approvals is the queue an agent's rename waits on.
@@ -243,7 +246,31 @@ func unchanged(name string) []string {
 // on a person answers a *WaitingError until the person accepts it or a
 // request for it is approved.
 func (r *Renamer) Rename(ctx context.Context, actor Actor, sc *script.Script, to, decided string) (*Result, error) {
-	to = strings.TrimSpace(to)
+	p, err := r.allowed(ctx, actor, sc, to, decided)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Store.Rename(ctx, sc, p.To); err != nil {
+		return nil, err
+	}
+	return r.renamed(ctx, actor, sc, p), nil
+}
+
+// RenameWith renames sc to to together with save, which saves another change of
+// it with the context it is handed: both are done, or neither.
+func (r *Renamer) RenameWith(ctx context.Context, actor Actor, sc *script.Script, to string, save func(ctx context.Context) error) (*Result, error) {
+	p, err := r.allowed(ctx, actor, sc, to, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := save(r.Store.WithSave(ctx, p.To)); err != nil {
+		return nil, err
+	}
+	return r.renamed(ctx, actor, sc, p), nil
+}
+
+// allowed is what renaming sc to to changes, or why it is not done.
+func (r *Renamer) allowed(ctx context.Context, actor Actor, sc *script.Script, to, decided string) (*Preview, error) {
 	p, err := r.Preview(ctx, actor, sc, to)
 	if err != nil {
 		return nil, err
@@ -254,11 +281,13 @@ func (r *Renamer) Rename(ctx context.Context, actor Actor, sc *script.Script, to
 	if err := r.decided(ctx, sc, p, decided); err != nil {
 		return nil, err
 	}
-	if err := r.Store.Rename(ctx, sc, to); err != nil {
-		return nil, err
-	}
-	r.record(ctx, actor, sc, to)
-	return &Result{ID: sc.ID, Name: to, RenamedFrom: sc.Name, Outputs: p.Outputs, Changes: p.Changes}, nil
+	return p, nil
+}
+
+// renamed records a rename that was made.
+func (r *Renamer) renamed(ctx context.Context, actor Actor, sc *script.Script, p *Preview) *Result {
+	r.record(ctx, actor, sc, p.To)
+	return &Result{ID: sc.ID, Name: p.To, RenamedFrom: sc.Name, Outputs: p.Outputs, Changes: p.Changes}
 }
 
 // decided answers whether a rename that waits on a person may go ahead: the

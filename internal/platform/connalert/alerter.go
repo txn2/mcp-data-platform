@@ -39,6 +39,9 @@ type Config struct {
 	Channels *notifyalert.Sender
 	// BaseURL is the portal's public base URL, for the alert's deep link.
 	BaseURL string
+	// Ending is the sign-ins that end in some days and that nobody was told of
+	// yet, each once (#3462). nil tells of none.
+	Ending func(context.Context) ([]Alert, error)
 	// Interval overrides DefaultSweepInterval. Testing hook.
 	Interval time.Duration
 	// Now overrides time.Now. Testing hook.
@@ -209,7 +212,7 @@ func (a *Alerter) deliver(ctx context.Context, recipients, channels []string, al
 		Kind:      notification.KindConnectionAuth,
 		ItemID:    alert.Kind + "/" + alert.Name,
 		ItemTitle: alert.Name,
-		Link:      notification.PortalLink(a.cfg.BaseURL, Route),
+		Link:      notification.PortalLink(a.cfg.BaseURL, pageOf(alert.Kind, alert.Name)),
 		Connection: &notification.ConnectionAuth{
 			Kind:                alert.Kind,
 			Name:                alert.Name,
@@ -219,6 +222,7 @@ func (a *Alerter) deliver(ctx context.Context, recipients, channels []string, al
 			SignedAssertion:     alert.SignedAssertion,
 			AuthorizedBy:        alert.AuthorizedBy,
 			RevokedAt:           alert.RevokedAt,
+			EndsAt:              alert.EndsAt,
 			Escalated:           esc != nil,
 			EscalatedAfterHours: escalatedHours(esc),
 		},
@@ -242,13 +246,23 @@ func (a *Alerter) deliver(ctx context.Context, recipients, channels []string, al
 	// log an operator checks after a silent alert.
 	// The connection is the key: a credential revoked again soon after it was
 	// restored is the same alert to a channel's repeat window.
-	posted := a.cfg.Channels.Send(ctx, channels, "connection:"+alert.Kind+"/"+alert.Name, payload)
-	slog.InfoContext(ctx, "connection revocation alert enqueued",
+	posted := a.cfg.Channels.Send(ctx, channels, channelKey(alert), payload)
+	slog.InfoContext(ctx, "connection sign-in alert enqueued",
 		logKeyKind, logsan.SanitizeForLog(alert.Kind),
 		logKeyName, logsan.SanitizeForLog(alert.Name),
 		"escalated", esc != nil,
 		"recipients", len(recipients), "queued", queued,
 		"channels", len(channels), "channels_queued", posted)
+}
+
+// channelKey is what a channel's repeat window knows an alert by. A sign-in
+// that is about to end is not the alert that it has ended.
+func channelKey(a Alert) string {
+	key := "connection:" + a.Kind + "/" + a.Name
+	if !a.EndsAt.IsZero() {
+		return key + ":ends"
+	}
+	return key
 }
 
 // escalatedHours reads the window off an escalation, or zero when this is the

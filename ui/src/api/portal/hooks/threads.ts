@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { toastWithUndo, undoChange, type UndoTicket } from "@/api/changes";
 import { apiFetch } from "../client";
 import { refreshWaiting } from "./waiting";
 import {
@@ -6,24 +7,7 @@ import {
   paginatedFetch,
   type InfiniteResult,
 } from "./infinite";
-import type {
-  PaginatedResponse,
-  Thread,
-  ThreadUpdateResult,
-  ThreadVisibility,
-  ThreadWithMeta,
-  ThreadActivityItem,
-  ThreadEvent,
-  ThreadKind,
-  ThreadStatus,
-  ThreadTargetType,
-  ThreadEventType,
-  ThreadAnchor,
-  ThreadChain,
-  ThreadCounts,
-  SignoffSummary,
-} from "../types";
-import { compareOrdinal } from "@/lib/sortByName";
+import type { PaginatedResponse, Thread, ThreadUpdateResult, ThreadVisibility, ThreadWithMeta, ThreadEvent, ThreadKind, ThreadStatus, ThreadTargetType, ThreadEventType, ThreadAnchor, ThreadChain, SignoffSummary } from "../types";
 
 // THREAD_PAGE_SIZE matches the server-side default thread window and stays under
 // the API max (200), so the feedback lists load incrementally rather than
@@ -31,7 +15,6 @@ import { compareOrdinal } from "@/lib/sortByName";
 export const THREAD_PAGE_SIZE = 50;
 
 const threadKey = (t: ThreadWithMeta): string => t.id;
-const activityKey = (t: ThreadActivityItem): string => t.id;
 
 // --- Feedback threads (#601) ---
 
@@ -117,31 +100,6 @@ export function useThreadEvents(id: string) {
   });
 }
 
-// useFeedbackActivity fetches the unified feed (#617): every feedback thread on
-// an asset, collection, or prompt the caller can view, most recent first. With
-// no push notifications, this is how a user discovers new feedback on their work.
-export function useFeedbackActivity(enabled = true) {
-  return useQuery({
-    queryKey: ["feedback", "activity"],
-    queryFn: () => apiFetch<PaginatedResponse<ThreadActivityItem>>(`/feedback/activity`),
-    enabled,
-  });
-}
-
-// useInfiniteFeedbackActivity is the paginated counterpart of useFeedbackActivity:
-// it accumulates pages so a user with more than one page of recent feedback can
-// reach older threads.
-export function useInfiniteFeedbackActivity(enabled = true): InfiniteResult<ThreadActivityItem> {
-  return useOffsetInfiniteQuery<ThreadActivityItem>({
-    queryKey: ["feedback", "activity", "infinite"],
-    pageSize: THREAD_PAGE_SIZE,
-    keyOf: activityKey,
-    enabled,
-    fetchPage: (offset, limit) =>
-      paginatedFetch<ThreadActivityItem>("/feedback/activity", offset, limit),
-  });
-}
-
 // useSignoff fetches "signed off by N of M" for an asset or collection (#603).
 export function useSignoff(targetType: "assets" | "collections", id: string, enabled = true) {
   return useQuery({
@@ -169,7 +127,7 @@ export function useRespondValidation() {
         method: "POST",
         body: JSON.stringify({ result, reason }),
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
@@ -183,7 +141,7 @@ export function useRequestValidation() {
   return useMutation({
     mutationFn: (threadId: string) =>
       apiFetch<Thread>(`/threads/${threadId}/validation-request`, { method: "POST" }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
@@ -195,21 +153,6 @@ export function useThreadChain(id: string, hasInsight: boolean) {
     queryKey: ["thread-chain", id],
     queryFn: () => apiFetch<ThreadChain>(`/threads/${id}/chain`),
     enabled: !!id && hasInsight,
-  });
-}
-
-export function useThreadCounts(
-  targetType: "asset" | "collection" | "knowledge_page",
-  ids: string[],
-) {
-  const sorted = [...ids].sort(compareOrdinal);
-  return useQuery({
-    queryKey: ["thread-counts", targetType, sorted],
-    queryFn: () => {
-      const sp = new URLSearchParams({ target_type: targetType, ids: sorted.join(",") });
-      return apiFetch<ThreadCounts>(`/threads/counts?${sp.toString()}`);
-    },
-    enabled: sorted.length > 0,
   });
 }
 
@@ -230,9 +173,9 @@ export interface CreateThreadInput {
   rating?: number;
 }
 
-// invalidateThreadQueries refreshes every thread-related cache key after a
-// mutation so lists, detail, timeline, and badges all reflect the change.
-function invalidateThreadQueries(qc: ReturnType<typeof useQueryClient>) {
+/** Refreshes everything that shows a thread: lists, one thread, its messages and the numbers. */
+export function refreshThreads(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ["conversations"] });
   void qc.invalidateQueries({ queryKey: ["threads"] });
   void qc.invalidateQueries({ queryKey: ["thread"] });
   void qc.invalidateQueries({ queryKey: ["thread-events"] });
@@ -241,7 +184,7 @@ function invalidateThreadQueries(qc: ReturnType<typeof useQueryClient>) {
   // create/reply/status change must refresh them too, not just the scoped lists.
   void qc.invalidateQueries({ queryKey: ["feedback"] });
   void qc.invalidateQueries({ queryKey: ["worklist"] });
-  // A reply, a status change or a validation answer can leave Waiting on you
+  // A reply, a status change or a validation answer can leave Waiting for you
   // (#2907).
   refreshWaiting(qc);
 }
@@ -254,7 +197,7 @@ export function useCreateThread() {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
@@ -285,7 +228,7 @@ export function useCaptureThreadInsight() {
         body: JSON.stringify(body),
       }),
     onSuccess: () => {
-      invalidateThreadQueries(qc);
+      refreshThreads(qc);
       // A new pending insight enters the review queue and its stats.
       void qc.invalidateQueries({ queryKey: ["insights"] });
       void qc.invalidateQueries({ queryKey: ["insight-stats"] });
@@ -299,6 +242,8 @@ export interface AppendThreadEventInput {
   body?: string;
   rating?: number;
   parent_event_id?: string;
+  /** The newest event the reader has seen: refused when somebody else wrote since. */
+  after?: string;
 }
 
 export function useAppendThreadEvent() {
@@ -309,7 +254,8 @@ export function useAppendThreadEvent() {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    // Refused too: somebody may have written first, and that is to be read.
+    onSettled: () => refreshThreads(qc),
   });
 }
 
@@ -331,7 +277,7 @@ export function useUpdateThread() {
         method: "PATCH",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
@@ -348,7 +294,7 @@ export function useUndoStatusChange() {
       apiFetch<{ thread_id: string; status: string }>(`/threads/${threadId}/events/${eventId}/undo`, {
         method: "POST",
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
@@ -365,14 +311,22 @@ export function useEditThreadEvent() {
         method: "PATCH",
         body: JSON.stringify({ body }),
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: () => refreshThreads(qc),
   });
 }
 
 export interface DeleteThreadEventResult {
   event_id: string;
   deleted: boolean;
+  /** It was the only message, so the conversation went with it. */
   thread_deleted: boolean;
+  undo?: UndoTicket;
+}
+
+/** What was deleted can be brought back for ten minutes, so it is not asked about first. */
+function deleted(qc: QueryClient, said: string, undo: UndoTicket | undefined) {
+  refreshThreads(qc);
+  toastWithUndo(said, undo && (() => undoChange(undo)), () => refreshThreads(qc), "It is back");
 }
 
 // useDeleteThreadEvent deletes a message (#2514): its author's, or any on a
@@ -384,7 +338,7 @@ export function useDeleteThreadEvent() {
       apiFetch<DeleteThreadEventResult>(`/threads/${threadId}/events/${eventId}`, {
         method: "DELETE",
       }),
-    onSuccess: () => invalidateThreadQueries(qc),
+    onSuccess: (res) => deleted(qc, res.thread_deleted ? "The conversation was deleted" : "The message was deleted", res.undo),
   });
 }
 
@@ -392,7 +346,7 @@ export function useDeleteThread() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      apiFetch<{ status: string }>(`/threads/${id}`, { method: "DELETE" }),
-    onSuccess: () => invalidateThreadQueries(qc),
+      apiFetch<{ status: string; undo?: UndoTicket }>(`/threads/${id}`, { method: "DELETE" }),
+    onSuccess: ({ undo }) => deleted(qc, "The conversation was deleted", undo),
   });
 }

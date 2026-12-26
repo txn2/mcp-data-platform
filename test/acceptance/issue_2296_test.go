@@ -124,12 +124,12 @@ func TestIssue2296_ASpecSentAsAnObjectOrAStringDrawsWhereItIsRead(t *testing.T) 
 		{
 			Name: "Vega-Lite sent as an object", Kind: "vegalite", Asset: asObject,
 			AuthShare: issue2373Share(t, c, asObject, "authenticated"), PublicShare: issue2373Share(t, c, asObject, "public"),
-			SourceLabel: "View Spec", SourceText: `"vconcat"`, Marks: points, Selection: selection,
+			SourceText: `"vconcat"`, Marks: points, Selection: selection,
 		},
 		{
 			Name: "Vega-Lite sent as a string", Kind: "vegalite", Asset: asString,
 			PublicShare: issue2373Share(t, c, asString, "public"),
-			SourceLabel: "View Spec", SourceText: `"vconcat"`, Marks: points,
+			SourceText:  `"vconcat"`, Marks: points,
 		},
 	})
 }
@@ -157,7 +157,7 @@ func TestIssue2296_ASpecOnACSVResourceRedrawsWhenTheResourceIsReplaced(t *testin
 	bars := func(n int) []drawnCase {
 		return []drawnCase{{
 			Name: fmt.Sprintf("Vega-Lite on a CSV resource, %d rows", n), Kind: "vegalite", Asset: id,
-			SourceLabel: "View Spec", SourceText: `"csv"`, Marks: &drawnMarks{Selector: "g.mark-rect path", Count: n},
+			SourceText: `"csv"`, Marks: &drawnMarks{Selector: "g.mark-rect path", Count: n},
 		}}
 	}
 	runDrawnSuite(t, bars(2))
@@ -219,7 +219,7 @@ func TestIssue2296_AScriptExportsASpecThatDraws(t *testing.T) {
 	}
 	runDrawnSuite(t, []drawnCase{{
 		Name: "Vega-Lite exported by a script", Kind: "vegalite", Asset: id,
-		SourceLabel: "View Spec", SourceText: `"mark"`, Marks: &drawnMarks{Selector: "g.mark-rect path", Count: 3},
+		SourceText: `"mark"`, Marks: &drawnMarks{Selector: "g.mark-rect path", Count: 3},
 	}})
 }
 

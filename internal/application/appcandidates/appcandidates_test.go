@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
-	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -23,7 +22,6 @@ var (
 
 type lister struct {
 	scriptFilter  script.ListFilter
-	assetFilter   portaldomain.AssetFilter
 	fail          error
 	failSources   error
 	sourcesCalled bool
@@ -31,13 +29,7 @@ type lister struct {
 
 func (l *lister) ListScripts(_ context.Context, f script.ListFilter) ([]script.Script, error) {
 	l.scriptFilter = f
-	return []script.Script{{ID: "s1", Name: "revenue-close", OwnerEmail: jane.Email}}, l.fail
-}
-
-func (l *lister) ListAssets(_ context.Context, f portaldomain.AssetFilter) ([]portaldomain.Asset, int, error) {
-	l.assetFilter = f
-	gone := time.Now()
-	return []portaldomain.Asset{{ID: "a1", Name: "revenue", OwnerEmail: jane.Email}, {ID: "a2", Name: "old", DeletedAt: &gone}}, 2, nil
+	return []script.Script{{ID: "s0", Name: "revenue", OwnerEmail: jane.Email}, {ID: "s1", Name: "revenue-close", OwnerEmail: jane.Email}}, l.fail
 }
 
 func (l *lister) ListSources(context.Context, string, int) ([]string, error) {
@@ -63,7 +55,7 @@ func ids(c *Candidates) []string {
 	return out
 }
 
-// A person lists their own scripts, assets and site environments; a part of
+// A person lists their own scripts and site environments; a part of
 // another application is marked with it, one of this application is left
 // out, and kind narrows the list but not the counts (#2527, #2613).
 func TestFind(t *testing.T) {
@@ -74,7 +66,7 @@ func TestFind(t *testing.T) {
 		Lister: l,
 		Sites:  sites{{Site: "web", Environment: "dev", Owner: "JANE@example.com", UpdatedAt: moved}, {Site: "other", Environment: "prod", Owner: "joe@example.com"}},
 		Apps: apps(
-			application.Application{ID: "app_shop", Name: "shop", Parts: []application.Part{{Kind: application.KindAsset, ID: "a1"}}},
+			application.Application{ID: "app_shop", Name: "shop", Parts: []application.Part{{Kind: application.KindScript, ID: "s0"}}},
 			application.Application{ID: "app_billing", Name: "billing", Parts: []application.Part{{Kind: application.KindScript, ID: "s1"}}},
 		),
 	}
@@ -84,7 +76,6 @@ func TestFind(t *testing.T) {
 	assert.Equal(t, &AppRef{ID: "app_billing", Name: "billing"}, got.Candidates[0].Application)
 	assert.Equal(t, &moved, got.Candidates[1].UpdatedAt)
 	assert.Equal(t, jane.Email, l.scriptFilter.OwnerEmail)
-	assert.Equal(t, []string{jane.Email}, l.assetFilter.Owners)
 	assert.False(t, l.sourcesCalled, "a person is offered no webhook source")
 
 	got, err = f.Find(ctx, admin, "app_shop", "", application.KindSource)

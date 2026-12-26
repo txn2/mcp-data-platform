@@ -78,7 +78,7 @@ type GrantList struct {
 
 // AddInput grants write on a Global folder to a person or a persona.
 type AddInput struct {
-	Folder  string `json:"folder" example:"reports"`
+	Folder  string `json:"folder" example:"reports" validate:"required"`
 	Email   string `json:"email,omitempty" example:"jane@example.com"`
 	Persona string `json:"persona,omitempty" example:"finance"`
 }

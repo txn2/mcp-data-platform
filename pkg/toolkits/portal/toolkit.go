@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
 	"github.com/txn2/mcp-data-platform/internal/portal/contentrefs"
+	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcebatch"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourcetext"
@@ -210,6 +211,7 @@ type manageAssetInput struct {
 	// (#2507), each authorized as its own call is; AddTags and RemoveTags
 	// change tags on update without replacing them.
 	AssetIDs   []string `json:"asset_ids,omitempty"`
+	Permanent  bool     `json:"permanent,omitempty"` // delete for good, not into Trash (#3357)
 	AddTags    []string `json:"add_tags,omitempty"`
 	RemoveTags []string `json:"remove_tags,omitempty"`
 	Content    string   `json:"content,omitempty"`
@@ -493,6 +495,8 @@ type Toolkit struct {
 	// library is a person's recents, favorites and trash (#2504, #2509);
 	// nil until SetLibrary, which leaves those actions unknown.
 	library *libraryAccess
+	// purger deletes assets and collections in Trash for good.
+	purger Purger
 	// views lists and runs saved views (#2505); nil until SetViews, which
 	// leaves list_views and run_view unknown.
 	views Views
@@ -648,7 +652,7 @@ const manageToolDescription = "Manages saved assets and collections. " +
 	"update_collection, delete_collection, set_sections. " +
 	"Library actions: list_recents (what you opened in the portal, newest first), " +
 	"list_favorites (what you starred), list_trash (what you deleted, with the day each is purged) " +
-	"and restore (asset_id or collection_id back out of the trash with its shares and collection places). " +
+	"and restore (asset_id or collection_id back out of the trash with its shares and collection places); a delete with permanent=true deletes for good. " +
 	"Views: list_views (your saved views and the ones shared with you) and run_view (view_id, limit, offset) " +
 	"return the assets a view's filters match that you can open, with counts per status and per tag, " +
 	"the same rows the portal shows you for it. " +
@@ -763,9 +767,9 @@ const manageResourceToolDescription = "Manages files in the managed resource lib
 	"capped, so a file it does not return is not a file that is not there. " +
 	"'list' reports the files under a folder path, newest first. " +
 	"visible_from and visible_until, on create and update, set when sites show a file, so a post written today appears on its date. " +
-	"'delete' removes a file and its version history. It refuses while an asset references it, a prompt " +
+	"'delete' moves a file to Trash with its versions; a person can restore it there in the portal for a time (30 days by default). It refuses while an asset references it, a prompt " +
 	"attaches it, or a table is registered over it, naming what would break; pass force=true to delete " +
-	"anyway. " +
+	"anyway. Pass permanent=true to delete for good at once, the content removed from storage, also a file already in Trash. " +
 	"'replace_content' writes new bytes over an existing file, keeping its id, its uri and its filename, so " +
 	"every asset referencing it serves the new content without being re-saved and every citation and prompt " +
 	"attachment pointing at it keeps resolving. The replacement is recorded in the file's version history " +
@@ -1629,8 +1633,14 @@ func (t *Toolkit) handleDelete(ctx context.Context, input manageAssetInput) (*mc
 		return middleware.NotFoundResult("asset not found: "+err.Error(), assetNotFoundHint), nil, nil
 	}
 
+	if input.Permanent && asset.DeletedAt != nil {
+		return t.deleteTrashed(ctx, manageAssetInput{AssetID: input.AssetID})
+	}
 	if !t.isAdmin(ctx) && !ownsResource(ctx, asset.OwnerID, asset.OwnerEmail) {
 		return toolkit.ErrorResult("you can only delete your own assets"), nil, nil
+	}
+	if input.Permanent && t.purger == nil {
+		return toolkit.ErrorResult(noPurger), nil, nil
 	}
 
 	if err := t.assetStore.SoftDelete(ctx, input.AssetID); err != nil {
@@ -1641,10 +1651,7 @@ func (t *Toolkit) handleDelete(ctx context.Context, input manageAssetInput) (*mc
 	// the connection, out of a schema the owner can no longer see (#1327).
 	t.dropTablesFor(ctx, input.AssetID)
 
-	return toolkit.JSONResultTyped(map[string]any{
-		fieldAssetID: input.AssetID,
-		fieldMessage: "Asset deleted successfully.",
-	})
+	return t.deleted(ctx, library.KindAsset, input.AssetID, input.Permanent)
 }
 
 func (t *Toolkit) handleListVersions(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {

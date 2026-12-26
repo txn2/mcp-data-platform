@@ -23,14 +23,14 @@ var bindingColumns = []string{
 	"id", "script_id", "name", "methods", "path", "auth_mode", "callers", "bot_check", "checked_methods", "timeout_seconds",
 	"max_memory_bytes", "max_body_bytes", "allowed_origins", "rate_limit", "caller_rate_limit", "enabled",
 	"created_by", "updated_by", "created_at", "updated_at", "response_mode", "page_cdns",
-	"page_frame_origins", "page_connect_origins", "page_form_origins", "ip_rate_limit", "token_audiences",
+	"page_frame_origins", "page_connect_origins", "page_form_origins", "ip_rate_limit", "token_audiences", "caller_key_ids",
 }
 
 func bindingRow() []driver.Value {
 	return []driver.Value{
 		"e1", "s1", "orders", "{GET,POST}", "/{id}", epbinding.AuthAuthenticated, "{persona:analyst}", "", nil, 10,
 		int64(64 << 20), 1 << 20, "{}", 600, 120, true, "a@example.com", "a@example.com", rowTime, rowTime, "api", "{}",
-		"{https://js.stripe.com}", "{}", nil, 30, "{}",
+		"{https://js.stripe.com}", "{}", nil, 30, "{}", []byte(`{"etl":"k-1"}`),
 	}
 }
 
@@ -300,11 +300,11 @@ func TestFailures(t *testing.T) {
 func TestStamp(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("FROM script_endpoints e JOIN scripts s")).WithArgs("orders").
-		WillReturnRows(sqlmock.NewRows([]string{"e", "s", "a", "app", "conn"}).AddRow(rowTime, rowTime.Add(time.Second), 2, "app_1", "shop"))
+		WillReturnRows(sqlmock.NewRows([]string{"e", "s", "a", "all", "app", "conn"}).AddRow(rowTime, rowTime.Add(time.Second), 2, "2,1", "app_1", "shop"))
 	st, err := s.Stamp(context.Background(), "orders")
 	require.NoError(t, err)
 	assert.Equal(t, epbinding.Stamp{
-		Binding: rowTime, Script: rowTime.Add(time.Second), ApprovedVersion: 2, Application: "app_1", AppConnection: "shop",
+		Binding: rowTime, Script: rowTime.Add(time.Second), ApprovedVersion: 2, ApprovedVersions: "2,1", Application: "app_1", AppConnection: "shop",
 	}, st)
 
 	mock.ExpectQuery(regexp.QuoteMeta("FROM script_endpoints e JOIN scripts s")).WillReturnError(sql.ErrNoRows)

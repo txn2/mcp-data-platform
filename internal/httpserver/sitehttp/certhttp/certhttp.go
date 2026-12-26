@@ -19,8 +19,9 @@ type Deps struct {
 	// Certificates is what checks, read on each request; nil refuses.
 	Certificates func() *sitecert.Service
 	Service      *sitesvc.Service
-	// Belongs reports whether the hostname is a domain of the named site.
-	Belongs func(ctx context.Context, site, hostname string) error
+	// Belongs reports whether the hostname is a domain of the named site, to
+	// someone who can open some of the site.
+	Belongs func(ctx context.Context, actor sitesvc.Actor, site, hostname string) error
 	// Who is the caller; on a refusal it has answered the request itself.
 	Who func(w http.ResponseWriter, r *http.Request) (teamhttp.Caller, *http.Request, bool)
 	// Fail answers an error from the site service.
@@ -63,7 +64,7 @@ func (d Deps) check(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) checkAgain(ctx context.Context, c teamhttp.Caller, siteRef, host string) (*sitecert.CheckResult, error) {
-	if err := d.Belongs(ctx, siteRef, host); err != nil {
+	if err := d.Belongs(ctx, c.Actor, siteRef, host); err != nil {
 		return nil, err
 	}
 	certs := d.Certificates()

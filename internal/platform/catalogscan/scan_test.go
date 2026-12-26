@@ -63,6 +63,8 @@ type fakeRecorder struct {
 	err      error
 }
 
+func (f *fakeRecorder) RecordStart(context.Context, ConnectionName) error { return f.err }
+
 func (f *fakeRecorder) RecordOutcome(_ context.Context, o Outcome) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,7 +121,7 @@ func TestScanWritesWhatEachConnectionSees(t *testing.T) {
 	set.Exclusions = []Exclusion{{ConnectionKind: KindTrino, Connection: "warehouse", Entries: []string{"hive.tmp", "pg"}}}
 	s := New(w, fakeSettings{set: set}, rec, NewTrinoSource(trinoFixture()))
 
-	out, err := s.Scan(context.Background())
+	out, err := s.Scan(context.Background(), nil)
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 	assert.Equal(t, 2, out[0].Datasets)
@@ -143,7 +145,7 @@ func TestAnUnreadableCatalogIsReportedAndKeptFromRemoval(t *testing.T) {
 	src := trinoFixture()
 	src.colErr = map[string]error{"pg": errBoom}
 	w, rec := &fakeWriter{markRets: 1}, &fakeRecorder{}
-	out, err := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(src)).Scan(context.Background())
+	out, err := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(src)).Scan(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Empty(t, out[0].Error, "one unreadable catalog does not fail the connection")
 	assert.Equal(t, []Unread{{Path: "pg", Error: "reading columns: boom"}}, out[0].Unread)
@@ -155,7 +157,7 @@ func TestAnUnreadableCatalogIsReportedAndKeptFromRemoval(t *testing.T) {
 
 func TestAnOutcomeListsNoUnreadPartsAsEmpty(t *testing.T) {
 	w, rec := &fakeWriter{}, &fakeRecorder{}
-	out, err := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(trinoFixture())).Scan(context.Background())
+	out, err := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(trinoFixture())).Scan(context.Background(), nil)
 	require.NoError(t, err)
 	require.NotNil(t, out[0].Unread)
 	assert.Empty(t, out[0].Unread)
@@ -187,7 +189,7 @@ func TestAConnectionThatDoesNotAnswerHoldsUpNoOther(t *testing.T) {
 	rec := &fakeRecorder{}
 	done := make(chan []Outcome)
 	go func() {
-		out, _ := New(&fakeWriter{}, fakeSettings{set: Defaults()}, rec, NewTrinoSource(h)).Scan(context.Background())
+		out, _ := New(&fakeWriter{}, fakeSettings{set: Defaults()}, rec, NewTrinoSource(h)).Scan(context.Background(), nil)
 		done <- out
 	}()
 
@@ -236,7 +238,7 @@ func TestConnectionsToOneEngineMarkRemovedTogether(t *testing.T) {
 	w, rec := &fakeWriter{}, &fakeRecorder{}
 	done := make(chan []Outcome)
 	go func() {
-		out, _ := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(h)).Scan(context.Background())
+		out, _ := New(w, fakeSettings{set: Defaults()}, rec, NewTrinoSource(h)).Scan(context.Background(), nil)
 		done <- out
 	}()
 
@@ -273,7 +275,7 @@ func TestAFailedConnectionMarksNothingAndItsPeerDoes(t *testing.T) {
 	h := hangingTrino{fakeTrino: src, release: make(chan struct{})}
 	close(h.release)
 	w := &fakeWriter{}
-	out, err := New(w, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(h)).Scan(context.Background())
+	out, err := New(w, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(h)).Scan(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Contains(t, out[0].Error, "listing catalogs")
 	assert.Empty(t, out[1].Error)
@@ -288,20 +290,20 @@ func TestUnreadErrorNamesEachPart(t *testing.T) {
 
 func TestScanFailures(t *testing.T) {
 	ctx := context.Background()
-	_, err := New(&fakeWriter{}, fakeSettings{err: errBoom}, &fakeRecorder{}).Scan(ctx)
+	_, err := New(&fakeWriter{}, fakeSettings{err: errBoom}, &fakeRecorder{}).Scan(ctx, nil)
 	require.ErrorIs(t, err, errBoom)
 
 	src := trinoFixture()
 	src.catErr = errBoom
-	out, err := New(&fakeWriter{}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(src)).Scan(ctx)
+	out, err := New(&fakeWriter{}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(src)).Scan(ctx, nil)
 	require.NoError(t, err)
 	assert.Contains(t, out[0].Error, "listing catalogs")
 
-	out, err = New(&fakeWriter{putErr: errBoom}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(trinoFixture())).Scan(ctx)
+	out, err = New(&fakeWriter{putErr: errBoom}, fakeSettings{set: Defaults()}, &fakeRecorder{}, NewTrinoSource(trinoFixture())).Scan(ctx, nil)
 	require.NoError(t, err)
 	assert.Contains(t, out[0].Error, "writing")
 
-	out, err = New(&fakeWriter{markErr: errBoom}, fakeSettings{set: Defaults()}, &fakeRecorder{err: errBoom}, NewTrinoSource(trinoFixture())).Scan(ctx)
+	out, err = New(&fakeWriter{markErr: errBoom}, fakeSettings{set: Defaults()}, &fakeRecorder{err: errBoom}, NewTrinoSource(trinoFixture())).Scan(ctx, nil)
 	require.NoError(t, err, "a recorder failure is logged, not returned")
 	assert.Contains(t, out[0].Error, "boom")
 }
@@ -334,8 +336,14 @@ func (f fakeOps) Documents(context.Context, string) ([]Document, error) {
 
 // fakeKeeper keeps documents in memory, failing the filename named in fail.
 type fakeKeeper struct {
-	kept []string
-	fail string
+	found []string
+	kept  []string
+	fail  string
+}
+
+func (k *fakeKeeper) MarkDocuments(_ context.Context, _, _ string, found []string) error {
+	k.found = found
+	return nil
 }
 
 func (k *fakeKeeper) PutDocument(_ context.Context, in catalog.DocumentInput) (*catalog.SchemaDocument, bool, error) {
@@ -403,7 +411,7 @@ func TestOperationSources(t *testing.T) {
 	w := &fakeWriter{}
 	set := Defaults()
 	set.Exclusions = []Exclusion{{ConnectionKind: KindGraphQL, Connection: "gh", Entries: []string{"mutation"}}}
-	out, err := New(w, fakeSettings{set: set}, &fakeRecorder{}, NewGraphQLSource(ops)).Scan(context.Background())
+	out, err := New(w, fakeSettings{set: set}, &fakeRecorder{}, NewGraphQLSource(ops)).Scan(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, out[0].Datasets)
 	assert.Equal(t, "mcp:dataset:(graphql,gh,query.repository)", w.put[0].Ref.String())

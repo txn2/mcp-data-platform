@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowcompare"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stepwords"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -65,6 +66,8 @@ type graphResponse struct {
 	ScriptID string `json:"script_id" example:"script_a1b2c3"`
 	Version  int    `json:"version" example:"4"`
 	scriptflow.Graph
+	// StepNames names each step in plain words, by its id (#3408).
+	StepNames map[string]stepwords.Words `json:"step_names"`
 }
 
 // RegisterPortal mounts the portal route, wrapped in the portal authentication
@@ -150,7 +153,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	if sc != nil && sc.Library {
 		g.Library = scriptflow.LibraryOf(scriptlib.Ref{Name: sc.Name, Version: v.Version}, v.Source)
 	}
-	httpjson.WriteJSON(w, http.StatusOK, graphResponse{ScriptID: v.ScriptID, Version: v.Version, Graph: g})
+	httpjson.WriteJSON(w, http.StatusOK, graphResponse{ScriptID: v.ScriptID, Version: v.Version, Graph: g, StepNames: stepwords.Of(g)})
 }
 
 // olderVersion reads the version ?compare= names, writing the refusal when it

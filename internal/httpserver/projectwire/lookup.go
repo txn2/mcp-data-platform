@@ -3,12 +3,16 @@ package projectwire
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
+	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -70,4 +74,47 @@ func folderForm(item string) error {
 	}
 	return &project.RefusedError{Msg: fmt.Sprintf("the resource folder %q names no library: write it as global/<path>, "+
 		"persona/<name>/<path>, project/<id>/<path> or user/<id>/<path>, or pass scope (and scope_id) with the plain path", item)}
+}
+
+// rowsAtOnce is how many items one read of the projects and the attributes of
+// a list's rows names.
+const rowsAtOnce = 500
+
+// rowsOf reads the projects and attributes a list's rows carry (#3584), by the
+// rules each item's own page applies: a project the caller is not on and an
+// attribute the caller does not read are left out.
+func rowsOf(svc *project.Service, reg *persona.Registry, isAdmin func([]string) bool) linkfilter.ByRow {
+	return func(ctx context.Context, kind string, ids []string) (map[string]linkfilter.Row, error) {
+		out := map[string]linkfilter.Row{}
+		a, ok := actorOf(ctx, reg, isAdmin)
+		if !ok {
+			return out, nil
+		}
+		for chunk := range slices.Chunk(ids, rowsAtOnce) {
+			rows, err := readRows(ctx, svc, a, kind, chunk)
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(out, rows)
+		}
+		return out, nil
+	}
+}
+
+func readRows(ctx context.Context, svc *project.Service, a project.Actor, kind string, ids []string) (map[string]linkfilter.Row, error) {
+	projects, err := svc.ItemsProjects(ctx, a, kind, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading the projects of a list: %w", err)
+	}
+	groups := map[string][]attribute.GroupView{}
+	if svc.Attributes != nil {
+		if groups, err = svc.Attributes.Views(ctx, attribute.Who(a), kind, ids); err != nil {
+			return nil, fmt.Errorf("reading the attributes of a list: %w", err)
+		}
+	}
+	out := map[string]linkfilter.Row{}
+	for _, id := range ids {
+		out[id] = linkfilter.Row{Projects: projects[id], Attributes: linkfilter.RowAttributes(groups[id])}
+	}
+	return out, nil
 }

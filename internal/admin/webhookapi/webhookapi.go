@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whadmin"
@@ -31,6 +32,9 @@ const sourcesPath = "/api/v1/admin/webhooks/sources"
 
 // nameParam is the path parameter naming a source.
 const nameParam = "name"
+
+// fieldSource names a source in a filter, in what is recorded and in a refusal.
+const fieldSource = "source"
 
 // maxBodyBytes bounds a request body. A source is a few hundred bytes of
 // settings.
@@ -86,7 +90,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // decode reads a source's JSON body, refusing unknown fields and trailing
 // data.
 func decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	return decodeAs(w, r, dst, "source")
+	return decodeAs(w, r, dst, fieldSource)
 }
 
 // decodeAs reads a JSON body that is a what, refusing unknown fields and
@@ -198,6 +202,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		Name: in.Name, Enabled: enabled, Connection: in.Connection,
 		Auth: setBy(authOf(in.Auth), h.cfg.Author(r)), Config: in.Config, CreatedBy: h.cfg.Author(r),
 	})
+	h.record(r, createTool, map[string]any{fieldSource: in.Name}, err)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -210,7 +215,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 // update handles PUT /api/v1/admin/webhooks/sources/{name}.
 //
 // @Summary      Change a webhook source
-// @Description  Replaces a source's auth and config. An empty auth.secret keeps the stored secret; a new one rotates it, keeping the previous one valid for rotation_overlap_seconds. The name and connection cannot change.
+// @Description  Replaces a source's auth and config. An empty auth.secret keeps the stored secret; a new one rotates it, keeping the previous one valid for rotation_overlap_seconds. The name and connection cannot change. A mailbox whose server, account or trusted certificates change needs its password again: the stored one is only used with those it was entered for, and one another person entered is dropped, which turns the source off until they enter it again. With an If-Match header holding the source's version, a source changed since is refused with 409.
 // @Tags         Webhooks
 // @Accept       json
 // @Produce      json
@@ -219,6 +224,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  SourceView
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/webhooks/sources/{name} [put]
@@ -232,6 +238,7 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		Enabled: in.Enabled, Auth: setBy(authOf(in.Auth), h.cfg.Author(r)), Config: in.Config,
 		RotationOverlap: time.Duration(in.RotationOverlapSeconds) * time.Second,
 	})
+	h.record(r, updateTool, map[string]any{fieldSource: r.PathValue(nameParam), "secret_changed": in.Auth.Secret != ""}, err)
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -253,7 +260,9 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/webhooks/sources/{name} [delete]
 func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
-	if err := h.cfg.Service.Delete(r.Context(), r.PathValue(nameParam)); err != nil {
+	err := h.cfg.Service.Delete(r.Context(), r.PathValue(nameParam))
+	h.record(r, deleteTool, map[string]any{fieldSource: r.PathValue(nameParam)}, err)
+	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
@@ -290,6 +299,9 @@ func (h *handler) syncPartitions(w http.ResponseWriter, r *http.Request) {
 // text names what to change and is returned as written; any other failure is
 // not.
 func writeServiceError(w http.ResponseWriter, err error) {
+	if basedon.Write(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, whadmin.ErrNotFound):
 		httpjson.WriteError(w, http.StatusNotFound, "webhook source not found")
@@ -351,6 +363,6 @@ func viewOf(s whsource.Source) SourceView {
 	return SourceView{
 		Name: s.Name, Enabled: s.Enabled, Connection: s.Connection, Path: path,
 		Table: s.TableName(), Auth: view, Config: s.Config, CreatedBy: s.CreatedBy,
-		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Version: whadmin.Version(s),
 	}
 }

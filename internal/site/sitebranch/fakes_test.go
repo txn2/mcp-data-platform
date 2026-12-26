@@ -29,6 +29,7 @@ type mem struct {
 	sites    map[string]*site.Site
 	releases map[string][]*site.Release
 	gone     map[string][]string
+	chosen   map[string]map[string]string
 	media    map[string][]site.Mount
 	// own is each environment's own folders, by site/environment, and shared
 	// and domains what a site has that is not copied (#3256).
@@ -330,6 +331,25 @@ func (m *mem) SetLeftGone(_ context.Context, siteID, page string, gone bool) err
 	return nil
 }
 
+func (m *mem) ChosenRedirects(_ context.Context, siteID string) (map[string]string, error) {
+	return m.chosen[siteID], m.fails("ChosenRedirects")
+}
+
+func (m *mem) ChooseRedirects(_ context.Context, siteID string, set map[string]string) (map[string]string, error) {
+	if err := m.fails("ChooseRedirects"); err != nil {
+		return nil, err
+	}
+	if m.chosen == nil {
+		m.chosen = map[string]map[string]string{}
+	}
+	if m.chosen[siteID] == nil {
+		m.chosen[siteID] = map[string]string{}
+	}
+	maps.Copy(m.chosen[siteID], set)
+	maps.DeleteFunc(m.chosen[siteID], func(_, to string) bool { return to == "" })
+	return m.chosen[siteID], nil
+}
+
 func (m *mem) HoldUpload(_ context.Context, siteID string) (*sitestore.Hold, error) {
 	return nil, m.fails("HoldUpload:" + siteID)
 }
@@ -339,7 +359,7 @@ func (m *mem) ServedMedia(_ context.Context, siteID, _ string) ([]site.Mount, er
 }
 
 // SetMedia is sitesvc.MediaStore's write.
-func (m *mem) SetMedia(_ context.Context, siteID string, mounts []site.Mount, _ string) error {
+func (m *mem) SetMedia(_ context.Context, siteID string, _, mounts []site.Mount, _ string) error {
 	m.media[siteID] = mounts
 	return nil
 }

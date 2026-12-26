@@ -1,0 +1,57 @@
+import { Download, ExternalLink, FolderPlus, Link, PackageCheck, Pencil, TextCursorInput, Trash2 } from "lucide-react";
+
+import { useEnvironmentFacts } from "@/api/applications/environments";
+import { ActionMenu } from "@/components/ui/action-menu";
+import { Button } from "@/components/ui/button";
+import { copyLink } from "@/lib/copyLink";
+import { inBase } from "@/lib/inApp";
+import { pageOf } from "../words";
+import { firstOf, lastOf, waitingOf, type AppPage } from "./asks";
+
+/** Why nothing can be released now, or "". */
+function whyNotRelease({ detail }: AppPage): string {
+  if ((detail.findings ?? []).some((f) => f.blocks)) return "Correct the problems first that stop the release.";
+  if (detail.parts.length === 0) return "It has no parts yet. Add parts first.";
+  return waitingOf(detail) === 0 && firstOf(detail).release > 0 && !(detail.site_parts ?? []).some((s) => s.step !== s.serves) ? "Nothing has changed since the last release." : "";
+}
+
+function ReleaseButton(page: AppPage) {
+  const why = whyNotRelease(page);
+  return <Button type="button" variant={why ? "outline" : "default"} reason={why || undefined} onClick={() => page.ask({ is: "release" })}><PackageCheck aria-hidden />Release…</Button>;
+}
+
+/** The address of the environment people use. */
+function OpenButton({ id, detail }: AppPage) {
+  const { data = [] } = useEnvironmentFacts(id);
+  const address = data.find((e) => e.name === lastOf(detail).name)?.addresses?.[0];
+  if (!address) return null;
+  return <Button asChild variant="outline"><a href={address} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />Open<span className="sr-only"> the application in a new tab</span></a></Button>;
+}
+
+export function HeaderActions(page: AppPage) {
+  const { detail: { application: a }, id, admin, mayEdit, ask } = page;
+  return (
+    <>
+      {admin && <ReleaseButton {...page} />}
+      <OpenButton {...page} />
+      <ActionMenu
+        label="More for this application"
+        groups={[
+          mayEdit ? [
+            { id: "edit", label: admin ? "Edit description and owner…" : "Edit description…", icon: Pencil, onSelect: () => ask({ is: "edit" }) },
+            { id: "rename", label: "Rename…", icon: TextCursorInput, onSelect: () => ask({ is: "rename" }) },
+          ] : [],
+          [
+            { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => ask({ is: "project" }) },
+            { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(pageOf(id))) },
+          ],
+          admin ? [{
+            id: "export", label: a.current_release ? `Export release ${a.current_release}…` : "Export…", icon: Download, hint: "A file for another portal, without secrets",
+            reason: a.current_release ? undefined : "Make a release first.", onSelect: () => ask({ is: "export", release: a.current_release }),
+          }] : [],
+        ]}
+        destructive={mayEdit ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => ask({ is: "delete" }) }] : undefined}
+      />
+    </>
+  );
+}

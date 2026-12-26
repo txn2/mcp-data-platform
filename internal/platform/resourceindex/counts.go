@@ -28,7 +28,7 @@ func (s *Store) Counts(ctx context.Context) (PolicyCounts, error) {
 		COUNT(*) FILTER (WHERE index_policy_explicit),
 		COALESCE(SUM(octet_length(content_text)), 0),
 		(SELECT COUNT(*) FROM resource_folders WHERE embedding IS NOT NULL)
-		FROM resources`).Scan(&c.Full, &c.Metadata, &c.None, &c.Explicit, &c.ContentBytes, &c.Folders)
+		FROM resources WHERE deleted_at IS NULL`).Scan(&c.Full, &c.Metadata, &c.None, &c.Explicit, &c.ContentBytes, &c.Folders)
 	if err != nil {
 		return c, fmt.Errorf("resourceindex: policy counts: %w", err)
 	}

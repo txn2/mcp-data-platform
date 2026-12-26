@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
@@ -57,6 +58,12 @@ func (s *Service) Release(ctx context.Context, actor sitesvc.Actor, req ReleaseR
 		if number = devRelease(st); number == 0 {
 			return nil, refused("%s has no release yet: publish to it first", st.Name)
 		}
+	}
+	if _, err := releaseNote(req.Note, st.Name, number); err != nil {
+		return nil, err
+	}
+	if number, err = s.withChosen(ctx, actor, st, number); err != nil {
+		return nil, err
 	}
 	note, err := releaseNote(req.Note, st.Name, number)
 	if err != nil {
@@ -122,8 +129,8 @@ func releaseNote(written, branch string, number int) (string, error) {
 	if written = strings.TrimSpace(written); written != "" {
 		note = written + "\n\n" + note
 	}
-	if len(note) > site.MaxNote {
-		return "", refused("note: at most %d bytes, the branch's name and release included", site.MaxNote)
+	if n := utf8.RuneCountInString(note); n > site.MaxNote {
+		return "", refused("The note has %d characters with the name and release of the branch. It can have at most %d.", n, site.MaxNote)
 	}
 	return note, nil
 }

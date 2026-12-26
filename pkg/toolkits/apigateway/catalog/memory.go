@@ -187,15 +187,24 @@ func (s *MemoryStore) UpsertSpec(_ context.Context, catalogID string, spec SpecE
 		bucket = make(map[string]SpecEntry)
 		s.specs[catalogID] = bucket
 	}
-	now := time.Now()
-	if existing, ok := bucket[spec.SpecName]; ok {
-		spec.CreatedAt = existing.CreatedAt
-	} else {
-		spec.CreatedAt = now
-	}
-	spec.UpdatedAt = now
-	bucket[spec.SpecName] = spec
+	existing, ok := bucket[spec.SpecName]
+	bucket[spec.SpecName] = spec.stamped(existing, ok, time.Now())
 	return nil
+}
+
+// stamped is s with the times it is stored with. Fetching the same document
+// again is no update.
+func (s SpecEntry) stamped(existing SpecEntry, replaces bool, now time.Time) SpecEntry {
+	if !replaces {
+		s.CreatedAt, s.UpdatedAt = now, now
+		return s
+	}
+	s.CreatedAt, s.UpdatedAt = existing.CreatedAt, existing.UpdatedAt
+	existing.ETag, existing.LastFetchedAt = s.ETag, s.LastFetchedAt
+	if existing != s {
+		s.UpdatedAt = now
+	}
+	return s
 }
 
 // GetSpec returns one spec from the catalog, or a spec-naming error

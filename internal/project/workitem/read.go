@@ -11,6 +11,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
 // reader is who reads and the projects they open at this moment, with their
@@ -61,7 +62,7 @@ func (s *Service) items(ctx context.Context, r *reader, f ItemFilter) ([]Item, e
 		return []Item{}, nil
 	}
 	today := day(s.now()).Format(dateForm)
-	st := &stmt{args: []any{pq.Array(r.ids)}}
+	st := &worksql.Statement{Args: []any{pq.Array(r.ids)}}
 	f.conditions(st, today)
 	body := "''"
 	if f.Body {
@@ -69,9 +70,9 @@ func (s *Service) items(ctx context.Context, r *reader, f ItemFilter) ([]Item, e
 	}
 	order, limit := f.order(), ""
 	if f.Limit > 0 {
-		limit = " LIMIT " + st.arg(f.Limit) + " OFFSET " + st.arg(f.Archive.Offset)
+		limit = " LIMIT " + st.Arg(f.Limit) + " OFFSET " + st.Arg(f.Archive.Offset)
 	}
-	rows, err := s.DB.QueryContext(ctx, itemsSQL(body, st, order, limit), st.args...)
+	rows, err := s.DB.QueryContext(ctx, itemsSQL(body, st, order, limit), st.Args...)
 	if err != nil {
 		return nil, fmt.Errorf("read work items: %w", err)
 	}
@@ -96,10 +97,10 @@ func (s *Service) countItems(ctx context.Context, r *reader, f ItemFilter) (int,
 	if len(r.ids) == 0 {
 		return 0, nil
 	}
-	st := &stmt{args: []any{pq.Array(r.ids)}}
+	st := &worksql.Statement{Args: []any{pq.Array(r.ids)}}
 	f.conditions(st, day(s.now()).Format(dateForm))
 	var n int
-	if err := s.DB.QueryRowContext(ctx, countSQL(st), st.args...).Scan(&n); err != nil {
+	if err := s.DB.QueryRowContext(ctx, countSQL(st), st.Args...).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count work items: %w", err)
 	}
 	return n, nil
@@ -166,9 +167,24 @@ func (s *Service) blockers(ctx context.Context, r *reader, items []Item) error {
 			items[i].BlockedBy = nil
 			continue
 		}
-		items[i].BlockedBy = &Ref{ID: f.ID, Reference: f.Reference, Title: f.Title, Due: f.Due, Archived: f.ArchivedAt != nil}
+		items[i].BlockedBy = f.ref()
 	}
 	return nil
+}
+
+// ref is the item as another names it.
+func (it *Item) ref() *Ref {
+	return &Ref{ID: it.ID, Reference: it.Reference, Title: it.Title, Due: it.Due, State: it.State, Assignee: it.Assignee, Archived: it.ArchivedAt != nil}
+}
+
+// waiting is the open work items r opens that are blocked by the one with id.
+func (s *Service) waiting(ctx context.Context, r *reader, id string) ([]Ref, error) {
+	list, err := s.items(ctx, r, ItemFilter{WaitsFor: id})
+	out := make([]Ref, 0, len(list))
+	for i := range list {
+		out = append(out, *list[i].ref())
+	}
+	return out, err
 }
 
 // epics reads the epics r opens that f keeps, with how their items stand.
@@ -177,7 +193,7 @@ func (s *Service) epicList(ctx context.Context, r *reader, f EpicFilter) ([]Epic
 		return []Epic{}, nil
 	}
 	now := s.now()
-	st := &stmt{args: []any{pq.Array(r.ids), day(now).Format(dateForm), now.Add(-LatelyDays * 24 * time.Hour)}}
+	st := &worksql.Statement{Args: []any{pq.Array(r.ids), day(now).Format(dateForm), now.Add(-LatelyDays * 24 * time.Hour)}}
 	f.conditions(st)
 	body := "''"
 	if f.Body {
@@ -185,9 +201,9 @@ func (s *Service) epicList(ctx context.Context, r *reader, f EpicFilter) ([]Epic
 	}
 	limit := ""
 	if f.Limit > 0 {
-		limit = " LIMIT " + st.arg(f.Limit)
+		limit = " LIMIT " + st.Arg(f.Limit)
 	}
-	rows, err := s.DB.QueryContext(ctx, epicsSQL(body, st, limit), st.args...)
+	rows, err := s.DB.QueryContext(ctx, epicsSQL(body, st, limit), st.Args...)
 	if err != nil {
 		return nil, fmt.Errorf("read epics: %w", err)
 	}

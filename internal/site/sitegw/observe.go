@@ -17,10 +17,6 @@ import (
 const (
 	kindSite  = "site"
 	kindPages = "pages"
-
-	attrSiteKind = "site.kind"
-	attrSiteName = "site.name"
-	attrSiteEnv  = "site.environment"
 )
 
 // observedWriter counts one request answered for a resolved route: its status
@@ -50,7 +46,7 @@ func (g *Gateway) observe(w http.ResponseWriter, r *http.Request, route *site.Ro
 		o.kind, o.name, o.env, o.subject = kindPages, route.Application, "", route.Application
 	}
 	trace.SpanFromContext(r.Context()).SetAttributes(
-		attribute.String(attrSiteKind, o.kind), attribute.String(attrSiteName, o.name), attribute.String(attrSiteEnv, o.env))
+		attribute.String("site.kind", o.kind), attribute.String("site.name", o.name), attribute.String("site.environment", o.env))
 	return o
 }
 
@@ -83,7 +79,7 @@ func (o *observedWriter) Unwrap() http.ResponseWriter { return o.ResponseWriter 
 // take admits the request, or answers it 503 over a limit (#2965). The work is
 // what is limited, not the sending: a request's place is given back when its
 // answer begins, so a site's slow readers do not fill it.
-func (o *observedWriter) take() bool {
+func (o *observedWriter) take(r *http.Request) bool {
 	slot := o.kind + pathSep + o.subject
 	if o.g.limiter.Take(slot) {
 		o.slot = slot
@@ -93,7 +89,10 @@ func (o *observedWriter) take() bool {
 	h := o.Header()
 	h.Set("Retry-After", "1")
 	h.Set(hdrCache, "no-store")
-	http.Error(o, "this site is very busy; try again in a moment", http.StatusServiceUnavailable)
+	cards := o.g.deps.Cards
+	cards.Refuse(o, r, http.StatusServiceUnavailable, cards.Busy(r), func() {
+		http.Error(o, "this site is very busy; try again in a moment", http.StatusServiceUnavailable)
+	})
 	return false
 }
 

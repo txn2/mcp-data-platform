@@ -19,6 +19,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/trino"
 )
@@ -120,7 +123,7 @@ func (f *fakeTrino) TableLocation(_ context.Context, _, catalog, schema, table s
 	if f.locationErr != nil {
 		return "", false, f.locationErr
 	}
-	name := QuoteIdentifier(catalog) + "." + QuoteIdentifier(schema) + "." + QuoteIdentifier(table)
+	name := regrecord.QuoteIdentifier(catalog) + "." + regrecord.QuoteIdentifier(schema) + "." + regrecord.QuoteIdentifier(table)
 	if !f.tables[name] {
 		return "", false, nil
 	}
@@ -225,6 +228,7 @@ type memStore struct {
 	// onInsert runs just before Insert answers, which is how a test arranges
 	// the request to be canceled by the time the row is written.
 	onInsert func()
+	onWrite  func()
 	// clock stamps registered_at, one second apart, so rows written in order
 	// are ordered by it -- which is what the column's NOW() default gives the
 	// real store.
@@ -256,6 +260,7 @@ func (m *memStore) Insert(_ context.Context, r Registration) error {
 	// The column is NOT NULL DEFAULT NOW(), so the store stamps it and the
 	// record always carries one. A fake that left it zero would hide every
 	// ordering the real store decides by it.
+	r.Revision = max(r.Revision, 1)
 	if r.RegisteredAt.IsZero() {
 		m.clock = m.clock.Add(time.Second)
 		r.RegisteredAt = m.clock
@@ -393,9 +398,51 @@ func (m *memStore) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (m *memStore) DeleteAt(ctx context.Context, id string, revision int) error {
+	if err := m.over(id, revision); err != nil {
+		return err
+	}
+	return m.Delete(ctx, id)
+}
+
+// over refuses a write from an older revision. onWrite runs before it, which is
+// how a test has somebody else change the row first.
+func (m *memStore) over(id string, revision int) error {
+	if first := m.onWrite; first != nil {
+		m.onWrite = nil
+		first()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.rows[id]; ok && r.Revision != revision {
+		return &basedon.StaleError{By: r.ChangedBy, Asked: strconv.Itoa(revision), Current: strconv.Itoa(r.Revision)}
+	}
+	return nil
+}
+
+func (m *memStore) SetFollow(_ context.Context, id string, c FollowChoice) error {
+	if err := m.over(id, c.Revision); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[id]
+	if !ok {
+		return ErrNotFound
+	}
+	r.Follow, r.Repair, r.ChangedBy, r.Revision = c.Follow, c.Repair, c.By, r.Revision+1
+	m.rows[id] = r
+	return nil
+}
+
 // Relocate models the store half of a follow: the row moves and any earlier
 // failure is cleared, or the id is not there.
 func (m *memStore) Relocate(_ context.Context, id string, moved Registration) error {
+	if moved.Token == "" {
+		if err := m.over(id, moved.Revision); err != nil {
+			return err
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.relocateErr != nil {
@@ -407,11 +454,19 @@ func (m *memStore) Relocate(_ context.Context, id string, moved Registration) er
 	}
 	r.Location, r.Format, r.Columns, r.FollowError = moved.Location, moved.Format, moved.Columns, ""
 	r.ConvertedKey, r.Rows, r.Conversion = moved.ConvertedKey, moved.Rows, Conversion{}
+	r.Headerless, r.ColumnsGiven, r.AllVarchar, r.Asked = moved.Headerless, moved.ColumnsGiven, moved.AllVarchar, nil
+	r.ChangedBy, r.Revision = moved.ChangedBy, r.Revision+1
+	if moved.Token == "" {
+		r.Follow, r.Repair = moved.Follow, moved.Repair
+	}
 	m.rows[id] = r
 	return nil
 }
 
-func (m *memStore) ClaimConversion(_ context.Context, id, token string, total int64) error {
+func (m *memStore) ClaimConversion(_ context.Context, id string, c Claim) error {
+	if err := m.over(id, c.Revision); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.claimErr != nil {
@@ -421,7 +476,10 @@ func (m *memStore) ClaimConversion(_ context.Context, id, token string, total in
 	if !ok {
 		return ErrNotFound
 	}
-	r.Conversion = Conversion{State: StateConverting, Token: token, TotalBytes: total, At: time.Now()}
+	r.Conversion = Conversion{State: StateConverting, Token: c.Token, TotalBytes: c.Total, At: time.Now()}
+	if c.By != "" {
+		r.Follow, r.Repair, r.ChangedBy, r.Revision = c.Follow, c.Repair, c.By, r.Revision+1
+	}
 	m.rows[id] = r
 	return nil
 }
@@ -838,10 +896,10 @@ func TestRegister_OwnReRegistrationReplaces(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, h.trino.statements[1], `DROP TABLE IF EXISTS "scratch"."uploads"."analyst_content"`)
 
-	_, err = h.store.Get(context.Background(), "reg_existing")
-	assert.ErrorIs(t, err, ErrNotFound, "the replaced record goes with the replaced table")
-	_, err = h.store.Get(context.Background(), reg.ID)
-	assert.NoError(t, err)
+	assert.Equal(t, "reg_existing", reg.ID, "a table made again from its file keeps its id, and so its address (#3432)")
+	kept, err := h.store.Get(context.Background(), reg.ID)
+	require.NoError(t, err)
+	assert.Len(t, kept.Columns, 3)
 }
 
 // TestRegister_AdminReplacesAnotherPersonsRegistration: administrators are
@@ -1578,7 +1636,7 @@ func TestRegister_ACorrectionThatAFailedDeleteFollowedIsStillReported(t *testing
 
 // TestRegister_ARecordThatCouldNotBeWrittenTakesItsTableBackOut is why the
 // answer can tell the caller to register again: a table nothing records is one
-// no surface lists and one BuildDDL will not drop, so the second attempt would
+// no surface lists and one regrecord.Build will not drop, so the second attempt would
 // meet it in Trino and fail. It is taken out with the failure that made it
 // unrecorded.
 func TestRegister_ARecordThatCouldNotBeWrittenTakesItsTableBackOut(t *testing.T) {
@@ -1653,8 +1711,7 @@ func TestRegister_AReplacementThatCouldNotBeRecordedTakesItsTableBackOut(t *test
 		{Name: "vendor_code", Type: "VARCHAR"},
 		{Name: "rebate_pct", Type: "VARCHAR"},
 	}, reg.Columns)
-	_, getErr = h.store.Get(context.Background(), "reg_existing")
-	assert.ErrorIs(t, getErr, ErrNotFound)
+	assert.Equal(t, "reg_existing", reg.ID)
 }
 
 // replacedHarness sets up the registration a replacement takes over, and the
@@ -1973,8 +2030,7 @@ func TestRegister_TheRepairChoiceIsTheOneMadeAtTheCurrentRegistration(t *testing
 	stored, err = h.store.Get(context.Background(), second.ID)
 	require.NoError(t, err)
 	assert.False(t, stored.Repair)
-	_, err = h.store.Get(context.Background(), first.ID)
-	assert.ErrorIs(t, err, ErrNotFound, "there is one registration of this name, not two")
+	assert.Equal(t, first.ID, second.ID, "there is one registration of this name, not two")
 }
 
 // TestSaveCorrected_SeparatesARefusalFromAPlatformFailure. Both callers of the

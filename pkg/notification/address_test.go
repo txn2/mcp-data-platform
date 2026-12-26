@@ -100,7 +100,7 @@ func TestEnqueue_DropsActorInEveryAddressShape(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			queue := &fakeQueueStore{}
-			enq := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+			enq := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 			defer enq.Close()
 
 			queued, err := enq.Notify(context.Background(), tt.recipient, CategoryComment,
@@ -120,7 +120,7 @@ func TestEnqueue_DropsActorInEveryAddressShape(t *testing.T) {
 // the row keyed by the bare address the preference store is keyed by.
 func TestEnqueue_DisplayFormRecipientIsQueuedNormalized(t *testing.T) {
 	queue := &fakeQueueStore{}
-	enq := NewEnqueuer(&fakePrefsStore{}, queue, 13)
+	enq := NewEnqueuer(&fakePrefsStore{}, queue, DailyAt{Hour: 13})
 	defer enq.Close()
 
 	queued, err := enq.Notify(context.Background(), "Team Mate <TeamMate@Example.com>", CategoryComment,
@@ -176,6 +176,10 @@ func TestSyntheticDomainMatchesTheOneAuthMints(t *testing.T) {
 	if syntheticAPIKeyDomain != auth.SyntheticEmailDomain {
 		t.Fatalf("synthetic domain drifted: notification has %q, auth mints %q",
 			syntheticAPIKeyDomain, auth.SyntheticEmailDomain)
+	}
+	if unverifiedDomain != auth.UnverifiedEmailDomain {
+		t.Errorf("domain drift: notification treats %q as undeliverable but pkg/auth makes %q",
+			unverifiedDomain, auth.UnverifiedEmailDomain)
 	}
 	// And the address auth actually builds must be one this package refuses,
 	// which is the property that matters rather than the constants alone.

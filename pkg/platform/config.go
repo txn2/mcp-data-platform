@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/configwarn"
 	"github.com/txn2/mcp-data-platform/internal/platform/datasetindex"
 	"github.com/txn2/mcp-data-platform/internal/platform/dedup"
+	"github.com/txn2/mcp-data-platform/internal/platform/notifycfg"
 	"github.com/txn2/mcp-data-platform/internal/platform/personacfg"
 	"github.com/txn2/mcp-data-platform/internal/platform/portalcfg"
 	"github.com/txn2/mcp-data-platform/internal/platform/reflexivecapture"
@@ -457,6 +458,7 @@ type PortalConfig struct {
 	TermsURL       string                `yaml:"terms_url"`       // optional terms-of-service link rendered in notification email footers
 	PrivacyURL     string                `yaml:"privacy_url"`     // optional privacy-policy link rendered in notification email footers
 	AboutText      string                `yaml:"about_text"`      // optional sentence or two about the platform, rendered as a footer block on all outgoing email
+	Timezone       string                `yaml:"timezone"`        // IANA zone the times on pages outside the portal and in emails are written in (default: UTC)
 	SupportContact string                `yaml:"support_contact"` // optional help contact (email address or http(s) URL) rendered with about_text in email footers
 	ReplyTo        string                `yaml:"reply_to"`        // optional Reply-To address applied to all outgoing email; unset leaves the header off
 	RateLimit      PortalRateLimitConfig `yaml:"rate_limit"`
@@ -583,6 +585,10 @@ type OIDCAuthConfig struct {
 	RoleClaimPath string   `yaml:"role_claim_path"`
 	RolePrefix    string   `yaml:"role_prefix"`
 	Scopes        []string `yaml:"scopes"` // default: [openid, profile, email]
+	// TrustEmail counts every address the provider states as verified, whatever
+	// it says in email_verified: for a provider whose accounts an administrator
+	// adds, where nobody can register an address of their own choice.
+	TrustEmail bool `yaml:"trust_email"` // default: false
 }
 
 // BrowserSessionConfig configures cookie-based browser sessions.
@@ -1454,54 +1460,11 @@ type CallsConfig struct {
 	ExcludePersonas []string `yaml:"exclude_personas"`
 }
 
-// NotificationsConfig configures the email notification substrate: the
-// delivery queue, send worker, and daily digest scheduling. SMTP connection
-// settings are admin-configured at runtime (platform_settings), not here.
-type NotificationsConfig struct {
-	// Enabled is the master switch for notification enqueue and delivery.
-	// Enabled by default when a database is available (nil = enabled); set
-	// enabled: false to disable.
-	Enabled *bool `yaml:"enabled"`
-
-	// DigestHourUTC is the UTC hour of day (0-23) daily digest emails are
-	// scheduled for. Defaults to 13:00 UTC.
-	DigestHourUTC *int `yaml:"digest_hour_utc"`
-
-	// InboxRetentionDays is how long a notification addressed to a person is
-	// kept in their Inbox, whatever was emailed (#2906). Unset or below one
-	// day is 90 (notifydelivery.InboxRetention).
-	InboxRetentionDays *int `yaml:"inbox_retention_days"`
-
-	// PeoplePerHour is how many people one person's messages to others by
-	// name, and their automations' messages, may reach in an hour (#3044).
-	// Unset or below one is 100.
-	PeoplePerHour int `yaml:"people_per_hour"`
-}
+// NotificationsConfig is the notifications section (notifycfg.Config).
+type NotificationsConfig = notifycfg.Config
 
 // DefaultDigestHourUTC is the digest send hour applied when unset.
-const DefaultDigestHourUTC = 13
-
-// maxHourOfDay bounds a valid hour-of-day value.
-const maxHourOfDay = 23
-
-// IsEnabled reports whether email notifications are enabled, defaulting to
-// true when not explicitly set.
-func (c *NotificationsConfig) IsEnabled() bool {
-	return !isExplicitlyDisabled(c.Enabled)
-}
-
-// DigestHour returns the configured digest hour clamped to [0,23], applying
-// the default when unset.
-func (c *NotificationsConfig) DigestHour() int {
-	if c.DigestHourUTC == nil {
-		return DefaultDigestHourUTC
-	}
-	h := *c.DigestHourUTC
-	if h < 0 || h > maxHourOfDay {
-		return DefaultDigestHourUTC
-	}
-	return h
-}
+const DefaultDigestHourUTC = notifycfg.DefaultDigestHourUTC
 
 // SessionGateConfig configures the session initialization gate that requires
 // agents to call platform_info before using any other tool.
@@ -2131,7 +2094,7 @@ func (c *Config) Validate() error {
 	if msg := portalcfg.MaxVersionsError(c.Portal.MaxVersions); msg != "" {
 		errs = append(errs, msg)
 	}
-	if err := c.Audit.ValidateDelivery(); err != nil {
+	if err := errors.Join(c.Audit.ValidateDelivery(), c.Notifications.Validate(), portalcfg.TimezoneError(c.Portal.Timezone)); err != nil {
 		errs = append(errs, err.Error())
 	}
 

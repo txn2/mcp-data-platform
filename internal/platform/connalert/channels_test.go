@@ -33,7 +33,7 @@ func (opsChannels) Delete(context.Context, string) error            { return nil
 func channelHarness(t *testing.T, settings Settings) (*Alerter, *recordingQueue) {
 	t.Helper()
 	queue := &recordingQueue{}
-	enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	a := NewAlerter(Config{
 		Settings: stubSettings{settings: &settings},
@@ -69,7 +69,7 @@ func TestAlerter_ARevocationPostsToTheChannelsUnderTheConnectionsKey(t *testing.
 	doc := posts[0].payload.Document
 	require.NotNil(t, doc)
 	assert.Equal(t, "connection:api/billing", doc.Key)
-	assert.Equal(t, "https://platform.example.com/portal/admin/connections", doc.Link)
+	assert.Equal(t, "https://platform.example.com/portal/admin/connections/api/billing", doc.Link)
 	assert.Contains(t, doc.Title, "billing")
 	assert.Len(t, rows, 2, "the person who authorized it still gets their email")
 }
@@ -113,5 +113,5 @@ func TestEscalator_EscalatesToChannelsWithNoRecipients(t *testing.T) {
 
 	posts := channelRows(queue.all())
 	require.Len(t, posts, 1, "a revocation nobody acted on is raised in the channel")
-	assert.Equal(t, `The connection "billing" is still unauthorized`, posts[0].payload.Document.Title)
+	assert.Equal(t, "Still not working: the connection “billing”", posts[0].payload.Document.Title)
 }

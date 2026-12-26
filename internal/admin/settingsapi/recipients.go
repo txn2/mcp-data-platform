@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
@@ -15,11 +16,12 @@ import (
 // now. notifyalert.Sender implements it.
 type RecipientChecker interface {
 	Check(ctx context.Context, r notification.Routing) error
-	People(ctx context.Context, r notification.Routing) []string
+	Told(ctx context.Context, r notification.Routing) []notifyalert.Told
+	Left(r notification.Routing) []string
 }
 
 // routingValid refuses an alert's recipients naming a persona or channel
-// that does not exist, answering 400 itself, so an operator's typo is
+// that does not exist, or a channel that is turned off, answering 400 itself, so an operator's typo is
 // reported where it was made rather than discovered when the alert fires into
 // nothing. With no checker wired the channels are checked against the
 // channel store and any persona is refused.
@@ -30,12 +32,12 @@ func (h *handler) routingValid(w http.ResponseWriter, r *http.Request, to notifi
 	} else {
 		err = h.cfg.Recipients.Check(r.Context(), to)
 	}
+	var refused *notifyalert.RefusedError
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, notifyalert.ErrUnknownChannel), errors.Is(err, notifyalert.ErrUnknownPersona),
-		errors.Is(err, notifyalert.ErrNoChannelStore), len(to.Channels) > notifyalert.MaxChannels:
-		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &refused):
+		writeError(w, http.StatusBadRequest, refused.Msg)
 	default:
 		writeError(w, http.StatusInternalServerError, "reading notification channels failed")
 	}
@@ -64,6 +66,10 @@ type RecipientsView struct {
 	// People is everyone told now: the addresses named and each member of
 	// the personas named, once each.
 	People []string `json:"people"`
+	// Told is the same people, each with whether the alert names them and the
+	// personas they are told through (#3503). Their names come from
+	// POST /portal/users/names.
+	Told []notifyalert.Told `json:"told"`
 	// Channels is how many of the channels named exist and are enabled.
 	Channels int `json:"channels" example:"1"`
 	// PersonaOptions is every persona an alert may name, with its people.
@@ -76,6 +82,12 @@ type RecipientsView struct {
 	UnknownChannels []string `json:"unknown_channels"`
 	// DisabledChannels are channels named that are turned off.
 	DisabledChannels []string `json:"disabled_channels"`
+	// DisconnectedChannels are channels named whose connection is gone, so
+	// nothing reaches them (#3503).
+	DisconnectedChannels []string `json:"disconnected_channels"`
+	// Left are addresses named whose person is set to No access. They are
+	// told nothing.
+	Left []string `json:"left"`
 	// NoAccount are addresses named that no account here holds; they get
 	// email only.
 	NoAccount []string `json:"no_account"`
@@ -84,7 +96,7 @@ type RecipientsView struct {
 // resolveRecipients handles POST /api/v1/admin/settings/alert-recipients/resolve.
 //
 // @Summary      Preview who an alert's recipients tell
-// @Description  Resolves an alert's recipients as they would be sent now (#2909): people is everyone told (the addresses named and each member of the personas named, once each), channels how many named channels exist and are enabled, and persona_options every persona with how many people it reaches. unknown_personas and unknown_channels name recipients that no longer exist, empty_personas personas nobody holds yet, disabled_channels channels turned off, and no_account addresses with no account here, which get email only. Nothing is stored or sent.
+// @Description  Resolves an alert's recipients as they would be sent now (#2909): people is everyone told (the addresses named and each member of the personas named, once each), channels how many named channels exist and are enabled, and persona_options every persona with how many people it reaches. unknown_personas and unknown_channels name recipients that no longer exist, empty_personas personas nobody holds yet, disabled_channels channels turned off, disconnected_channels channels whose connection is gone, left addresses whose person is set to No access and is told nothing, and no_account addresses with no account here, which get email only. told lists the same people with whether the alert names them and the personas they are told through. Nothing is stored or sent.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -108,18 +120,23 @@ func (h *handler) resolveRecipients(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	view := RecipientsView{
-		People: to.People, PersonaOptions: []PersonaOption{}, UnknownPersonas: []string{}, EmptyPersonas: []string{},
+		People: to.People, Told: []notifyalert.Told{}, Left: []string{}, DisconnectedChannels: []string{},
+		PersonaOptions: []PersonaOption{}, UnknownPersonas: []string{}, EmptyPersonas: []string{},
 		UnknownChannels: []string{}, DisabledChannels: []string{}, NoAccount: []string{},
 	}
 	if h.cfg.Recipients != nil {
-		view.People = h.cfg.Recipients.People(ctx, to)
+		view.Told, view.Left = h.cfg.Recipients.Told(ctx, to), h.cfg.Recipients.Left(to)
+		view.People = make([]string, 0, len(view.Told))
+		for _, t := range view.Told {
+			view.People = append(view.People, t.Email)
+		}
 	}
 	if !h.resolveChannels(w, r, to.Channels, &view) {
 		return
 	}
 	h.resolvePersonas(ctx, to.Personas, &view)
 	for _, addr := range to.People {
-		if !h.cfg.Directory.HasAccount(ctx, addr) {
+		if !slices.Contains(view.Left, addr) && !h.cfg.Directory.HasAccount(ctx, addr) {
 			view.NoAccount = append(view.NoAccount, addr)
 		}
 	}
@@ -162,6 +179,8 @@ func (h *handler) resolveChannels(w http.ResponseWriter, r *http.Request, names 
 			return false
 		case !ch.Enabled:
 			view.DisabledChannels = append(view.DisabledChannels, name)
+		case ch.Connection != "" && h.cfg.ConnectionExists != nil && !h.cfg.ConnectionExists(r.Context(), ch.Connection):
+			view.DisconnectedChannels = append(view.DisconnectedChannels, name)
 		default:
 			view.Channels++
 		}

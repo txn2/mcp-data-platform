@@ -29,6 +29,10 @@ const (
 // SourceScript is this constant.
 const SourceScript = "script"
 
+// AuthTypeScript is the AuthType of a Caller that is a managed script. It is
+// defined here for the reason SourceScript is; middleware's is this constant.
+const AuthTypeScript = "script"
+
 // WithServerSession adds a ServerSession to the context.
 func WithServerSession(ctx context.Context, ss *mcp.ServerSession) context.Context {
 	return context.WithValue(ctx, serverSessionKey, ss)
@@ -184,4 +188,19 @@ func ProtocolVersion(req *mcp.CallToolRequest) string {
 		}
 	}
 	return ""
+}
+
+type wholeToolListKey struct{}
+
+// WithWholeToolList is ctx for a session opened inside this process whose
+// tools/list leaves nothing out and replaces no description. No request can
+// carry it.
+func WithWholeToolList(ctx context.Context) context.Context {
+	return context.WithValue(ctx, wholeToolListKey{}, true)
+}
+
+// WholeToolList reports whether ctx is one of WithWholeToolList.
+func WholeToolList(ctx context.Context) bool {
+	whole, _ := ctx.Value(wholeToolListKey{}).(bool)
+	return whole
 }

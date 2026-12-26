@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,10 @@ func (environmentsOf) ForScript(_ context.Context, _, env string) (*appenv.Scrip
 
 type audited struct{ rows []middleware.AuditEvent }
 
-func (a *audited) Log(_ context.Context, e middleware.AuditEvent) error {
+func (a *audited) Log(ctx context.Context, e middleware.AuditEvent) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	a.rows = append(a.rows, e)
 	return nil
 }
@@ -151,7 +155,7 @@ func newWorld() *world {
 	}
 	w.calls = &Service{Apps: apps{}}
 	w.calls.Serve(h, func(p Person) (*eprun.Caller, error) {
-		c := &eprun.Caller{UserID: p.UserID, Email: p.Email, AuthType: p.AuthType, APIKey: p.APIKey}
+		c := &eprun.Caller{UserID: p.UserID, Email: p.Email, AuthType: p.AuthType, KeyName: p.APIKey}
 		if len(p.Roles) > 0 {
 			c.Persona, c.Admin = p.Roles[0], p.Roles[0] == "admin"
 		}

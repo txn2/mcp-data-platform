@@ -102,7 +102,7 @@ func TestExtractPrefixRefusesBeforeWritingAnything(t *testing.T) {
 		xf := newPrefixFixture(t, unarchive.Limits{MaxMembers: 1}, b)
 		_, err := xf.extractor.ExtractPrefix(ctx, prefixReq(), analyst())
 		require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
-		assert.Contains(t, err.Error(), `"Most files in an archive" in Admin > Settings > Resources`)
+		assert.Contains(t, err.Error(), `"Most files in it" for an archive in Admin > Settings > Resources`)
 		assert.Zero(t, b.reads, "nothing is read past a limit")
 	})
 	t.Run("an empty prefix", func(t *testing.T) {
@@ -141,7 +141,7 @@ func TestExtractPrefixRefusesBeforeWritingAnything(t *testing.T) {
 		xf := newPrefixFixture(t, unarchive.Limits{MaxMemberBytes: 100}, b)
 		out, err := xf.extractor.ExtractPrefix(ctx, prefixReq(), analyst())
 		require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
-		assert.Contains(t, err.Error(), `"Largest extracted file" in Admin > Settings > Resources`)
+		assert.Contains(t, err.Error(), `"Largest file in it" for an archive in Admin > Settings > Resources`)
 		assert.Empty(t, out.Members, "the grown object is not written")
 	})
 	t.Run("objects that grew past the total", func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestExtractPrefixRefusesBeforeWritingAnything(t *testing.T) {
 		xf := newPrefixFixture(t, unarchive.Limits{MaxTotalBytes: 80}, b)
 		out, err := xf.extractor.ExtractPrefix(ctx, prefixReq(), analyst())
 		require.ErrorIs(t, err, resourcewrite.ErrExtractRefused)
-		assert.Contains(t, err.Error(), `"Extracted files in total" in Admin > Settings > Resources`)
+		assert.Contains(t, err.Error(), `"All files together" for an archive in Admin > Settings > Resources`)
 		assert.Len(t, out.Members, 1, "what was written before the total was passed is reported")
 	})
 	t.Run("a read that fails part way", func(t *testing.T) {

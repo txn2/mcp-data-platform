@@ -152,7 +152,7 @@ type ConnectionRules struct {
 type APIRouteRule struct {
 	// Connection is a glob (e.g. "crm-*") matched against the connection
 	// name. Required.
-	Connection string `json:"connection" yaml:"connection"`
+	Connection string `json:"connection" yaml:"connection" validate:"required"`
 
 	// Methods is a list of HTTP method globs (e.g. ["GET", "HEAD"]).
 	// Empty = any method. Patterns are case-sensitive — typically

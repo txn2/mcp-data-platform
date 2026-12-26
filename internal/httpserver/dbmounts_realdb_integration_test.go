@@ -4,9 +4,8 @@ package httpserver
 
 // Real-Postgres tests for the two composition-root mount functions in
 // dbmounts.go. Their bodies only run once the platform has constructed its
-// Postgres-backed portal/resource stores, which the unit suite cannot provide,
-// so these lines are excluded from the coverage gates and exercised here
-// instead. Run under `make test-realdb`.
+// Postgres-backed portal/resource stores, which the unit suite cannot provide.
+// Run under `make test-realdb`, whose profile the coverage gates read.
 
 import (
 	"context"
@@ -17,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/alertwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/guestwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
@@ -57,7 +57,7 @@ func TestMountPortalAPI_RealDB(t *testing.T) {
 	require.NotNil(t, p.PortalShareStore(), "portal share store must be wired from the real DB")
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
+	require.NoError(t, mountPortalAPI(mux, p, portalParts{notify: notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: guestwire.UnsubscribeURL(p)}), steps: undoSteps(p), uiAvailable: true}))
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/assets", http.NoBody)
 	w := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestMountAssetRefRoute_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
+	require.NoError(t, mountPortalAPI(mux, p, portalParts{notify: notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: guestwire.UnsubscribeURL(p)}), steps: undoSteps(p), uiAvailable: true}))
 	// The SPA is mounted the way the composition root mounts it, so the
 	// pattern that shadowed the route is present in this mux too.
 	mux.Handle("/portal/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -111,7 +111,7 @@ func TestMountScriptPortalAPI_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
 	mux := http.NewServeMux()
-	require.NoError(t, mountPortalAPI(mux, p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}), true, nil))
+	require.NoError(t, mountPortalAPI(mux, p, portalParts{notify: notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: guestwire.UnsubscribeURL(p)}), steps: undoSteps(p), uiAvailable: true}))
 
 	// The pattern the mux matched is what proves these routes exist: every
 	// /api/v1/portal/ path is answered by the portal subtree handler otherwise,
@@ -151,7 +151,7 @@ func TestMountResourcesAPI_RealDB(t *testing.T) {
 func TestBuildNotifications_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
-	h := notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)})
+	h := notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: guestwire.UnsubscribeURL(p)})
 	require.NotNil(t, h, "database-backed platform must yield a notification handle")
 	require.NotNil(t, h.Enqueuer())
 	require.NotNil(t, h.Prefs())
@@ -174,7 +174,7 @@ func TestBuildNotifications_RealDB(t *testing.T) {
 func TestBuildReviewAlert_RealDB(t *testing.T) {
 	p := newRealDBPlatform(t)
 
-	checker := alertwire.BuildReviewAlert(p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: unsubscribeURLFn(p)}))
+	checker := alertwire.BuildReviewAlert(p, notifywire.BuildNotifications(p, notifywire.Brand{Name: portalBrandName(p), UnsubscribeURL: guestwire.UnsubscribeURL(p)}))
 	require.NotNil(t, checker, "database-backed platform must yield a review-queue checker")
 	require.NotNil(t, alertwire.ReviewAlertSettings(p, reviewalert.KnowledgeTarget()))
 

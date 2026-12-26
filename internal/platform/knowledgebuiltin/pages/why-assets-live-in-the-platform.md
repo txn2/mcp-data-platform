@@ -39,7 +39,9 @@ flowchart LR
   the portal land in one history. An asset with a published version keeps
   serving that version to the people it is shared with while newer ones are
   saved, until its owner or an editor publishes again (`manage_asset`
-  `publish_version`); `get` reports `newer_than_published`.
+  `publish_version`); `get` reports `newer_than_published`. A deleted asset is in
+  Trash for 30 days unless the deployment sets another time, and `manage_asset`
+  `restore` brings it back; `delete` with `permanent=true` removes it for good.
 - **Refreshable.** An asset that names its data by reference
   (mcp:knowledge_page:platform-asset-references-and-the-refresh-loop) or whose
   data region a scheduled script rewrites

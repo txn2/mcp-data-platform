@@ -17,6 +17,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/admin/catalogimportapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/catalogscanapi"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport/skipped"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogscan"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
@@ -43,6 +44,7 @@ type Catalog struct {
 	// after a scan, from the DataHub the configuration names (#2124), and
 	// whenever an administrator starts it.
 	Import   *catalogimport.Runner
+	db       *sql.DB
 	platform *platform.Platform
 	admin    bool
 }
@@ -90,7 +92,7 @@ func assemble(db *sql.DB, reg *registry.Registry) *Catalog {
 		catalogscan.NewAPISource(apiReader{reg: reg}).KeepDocuments(docs),
 		catalogscan.NewGraphQLSource(graphqlReader{reg: reg}).KeepDocuments(docs),
 	)
-	return &Catalog{Settings: settings, Loop: catalogscan.NewLoop(scanner, settings, db), Documents: docs}
+	return &Catalog{Settings: settings, Loop: catalogscan.NewLoop(scanner, settings, db), Documents: docs, db: db}
 }
 
 // MountAdmin mounts the scan's settings and scan routes behind the admin API's
@@ -103,10 +105,34 @@ func (c *Catalog) MountAdmin(
 	}
 	catalogscanapi.Register(mux, auth(c.platform), catalogscanapi.Config{
 		Store: c.Settings, Scanner: c.Loop, Documents: c.Documents, Author: author,
+		Known: c.known,
 	})
 	if c.Import != nil {
-		catalogimportapi.Register(mux, auth(c.platform), catalogimportapi.Config{Runner: c.Import, Author: author})
+		catalogimportapi.Register(mux, auth(c.platform), catalogimportapi.Config{
+			Runner: c.Import, Skipped: skipped.New(c.db), Audit: auditLogger(c.platform), Author: author,
+		})
 	}
+}
+
+// known lists every connection there is: the ones that run, and the stored ones
+// that do not.
+func (c *Catalog) known(ctx context.Context) ([]catalogscan.ConnectionName, error) {
+	out := c.Loop.Connections()
+	if c.platform == nil {
+		return out, nil
+	}
+	store := c.platform.ConnectionStore()
+	if store == nil {
+		return out, nil
+	}
+	stored, err := store.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing the connections: %w", err)
+	}
+	for _, s := range stored {
+		out = append(out, catalogscan.ConnectionName{Kind: s.Kind, Name: s.Name})
+	}
+	return out, nil
 }
 
 // Start begins scanning.
@@ -303,8 +329,13 @@ func specDocuments(ctx context.Context, store apicatalog.Store, catalogID string
 		if strings.HasPrefix(strings.TrimSpace(content), "{") {
 			mime, ext = contenttype.JSON, ".json"
 		}
+		madeFrom := ""
+		if spec.SpecFormat != apicatalog.FormatOpenAPI {
+			madeFrom = spec.SpecFormat
+		}
 		out = append(out, catalogscan.Document{
 			Key: spec.SpecName, Filename: spec.SpecName + ext, MIMEType: mime, Content: []byte(content),
+			MadeFrom: madeFrom, APICatalog: catalogID,
 		})
 	}
 	return out, nil
@@ -379,6 +410,7 @@ func (r graphqlReader) Documents(_ context.Context, bound string) ([]catalogscan
 		if sdl, found := t.SchemaSDL(bound); found {
 			return []catalogscan.Document{{
 				Key: graphqlSchemaKey, Filename: "schema.graphql", MIMEType: contenttype.PlainText, Content: []byte(sdl),
+				APICatalog: t.SchemaCatalog(bound),
 			}}, nil
 		}
 	}

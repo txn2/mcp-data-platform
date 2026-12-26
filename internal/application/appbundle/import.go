@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcmd"
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptrec"
@@ -40,7 +41,48 @@ type Imported struct {
 	// gave it a new version, or found it unchanged.
 	Scripts map[string]string `json:"scripts"`
 	Assets  map[string]string `json:"assets"`
+	// SchedulesOff is how many schedules the import added, each turned off
+	// until someone turns it on (#3368).
+	SchedulesOff int `json:"schedules_off" example:"2"`
+	// LeftOut are the pages the file names that the application here does not
+	// have: an asset can no longer become a part (#3367), and a bundle carries
+	// no site.
+	LeftOut []LeftOut `json:"left_out"`
+	// FormsWaiting are the forms for people who are not signed in to the
+	// platform whose imported version waits for an administrator's approval:
+	// an import approves nothing (#3584).
+	FormsWaiting []WaitingForm `json:"forms_waiting"`
 }
+
+// WaitingForm is a form an import opened to people who are not signed in to the
+// platform, and that does not answer them at its imported version yet.
+type WaitingForm struct {
+	Script   string `json:"script" example:"gift-request"`
+	ScriptID string `json:"script_id" example:"script_a1b2c3d4"`
+	Endpoint string `json:"endpoint" example:"gift-request"`
+	AuthMode string `json:"auth_mode" enums:"public,bot_check,application" example:"public"`
+	// Version is the imported version, the one to read and approve.
+	Version int `json:"version" example:"1"`
+	// ApprovedVersion is the version they are served until then, left out
+	// when none is approved here and the form answers them nothing.
+	ApprovedVersion int `json:"approved_version,omitempty" example:"1"`
+}
+
+// LeftOut is a part of the exported application an import did not make.
+type LeftOut struct {
+	Kind string `json:"kind" enums:"asset,site" example:"site"`
+	Name string `json:"name" example:"gift-planner/prod"`
+}
+
+// StoppedError is an import that failed after it had written something: what
+// it had made by then stays, and importing the file again goes on from it.
+type StoppedError struct {
+	Imported *Imported
+	Err      error
+}
+
+func (e *StoppedError) Error() string { return e.Err.Error() }
+func (e *StoppedError) Unwrap() error { return e.Err }
 
 // What the import did to a part.
 const (
@@ -54,7 +96,6 @@ type importer struct {
 	*Bundler
 	actor   application.Actor
 	author  script.Author
-	ownerID string
 	mapping map[string]string
 	app     *application.Application
 	scripts map[string]*script.Script
@@ -101,31 +142,50 @@ func (b *Bundler) ImportBundle(ctx context.Context, actor application.Actor, bun
 		return nil, err
 	}
 	im := b.importer(actor, mapping)
+	application.Enter(ctx, application.StepChecking, 0, 0)
 	// Everything an import refuses is decided before the first write: the
 	// application it lands in is found (not yet created), and every migration
 	// and every script is reviewed as this deployment reviews a save (#2476).
-	if err := im.locate(ctx, bundle); err != nil {
+	ctx, found, err := im.locateHeld(ctx, bundle)
+	if err != nil {
 		return nil, err
 	}
+	defer found()
 	if err := im.review(ctx, bundle); err != nil {
 		return nil, err
 	}
+	application.Enter(ctx, application.StepCreating, 0, 0)
 	if err := im.application(ctx, bundle); err != nil {
 		return nil, err
 	}
+	// Held already when it was found; an application made here is taken now.
+	ctx, done, err := im.Service.HoldMove(ctx, im.app.ID)
+	if err != nil {
+		return nil, &StoppedError{Imported: im.imported, Err: err}
+	}
+	defer done()
+	if err := im.write(ctx, bundle); err != nil {
+		return nil, &StoppedError{Imported: im.imported, Err: err}
+	}
+	return im.imported, nil
+}
+
+// write is everything an import writes once its application exists.
+func (im *importer) write(ctx context.Context, bundle *Bundle) error {
 	if err := im.migrations(ctx, bundle.Schema); err != nil {
-		return nil, err
+		return err
 	}
 	if err := im.parts(ctx, bundle); err != nil {
-		return nil, err
+		return err
 	}
+	application.Enter(ctx, application.StepReleasing, 0, 0)
 	note := fmt.Sprintf("imported from release %d of %s", bundle.Release, bundle.Application.Name)
-	rel, err := b.Service.ReleaseAs(ctx, actor, im.app.ID, note, application.ActionImport)
+	rel, err := im.Service.ReleaseAs(ctx, im.actor, im.app.ID, note, application.ActionImport)
 	if err != nil {
-		return nil, fmt.Errorf("the parts were written but the release did not apply: %w", err)
+		return fmt.Errorf("the parts were written but the release did not apply: %w", err)
 	}
 	im.imported.Release = rel
-	return im.imported, nil
+	return nil
 }
 
 func (b *Bundler) importer(actor application.Actor, mapping map[string]string) *importer {
@@ -135,15 +195,12 @@ func (b *Bundler) importer(actor application.Actor, mapping map[string]string) *
 		scripts: map[string]*script.Script{}, assets: map[string]*portaldomain.Asset{},
 		gated:   map[string]scriptsave.Result{},
 		carried: map[string]map[string][]byte{}, fresh: map[string]map[string]bool{},
-		imported: &Imported{Scripts: map[string]string{}, Assets: map[string]string{}},
+		imported: &Imported{Scripts: map[string]string{}, Assets: map[string]string{}, LeftOut: []LeftOut{}, FormsWaiting: []WaitingForm{}},
 	}
 	// The run identity of an imported script is the importing administrator's,
 	// captured from their own session (the MCP call or the portal request):
 	// nothing in a bundle names who a part runs as.
-	im.author.Roles, im.author.Subject, im.ownerID = slices.Clone(actor.Roles), actor.Subject, actor.Subject
-	if im.ownerID == "" {
-		im.ownerID = actor.Email
-	}
+	im.author.Roles, im.author.Subject = slices.Clone(actor.Roles), actor.Subject
 	return im
 }
 
@@ -215,6 +272,24 @@ func (im *importer) mapped(name string) string {
 		return v
 	}
 	return name
+}
+
+// locateHeld is locate with the application it finds held until the import is
+// done (#3584), and read again once it is: the parts, the migrations and the
+// release an import makes are one move.
+func (im *importer) locateHeld(ctx context.Context, bundle *Bundle) (held context.Context, done func(), err error) {
+	if err := im.locate(ctx, bundle); err != nil || im.app == nil {
+		return ctx, func() {}, err
+	}
+	held, done, err = im.Service.HoldMove(ctx, im.app.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := im.locate(held, bundle); err != nil {
+		done()
+		return nil, nil, err
+	}
+	return held, done, nil
 }
 
 // locate finds the application the bundle names and reads its parts, or
@@ -466,6 +541,7 @@ func (im *importer) migrations(ctx context.Context, s *Schema) error {
 // application.
 func (im *importer) parts(ctx context.Context, bundle *Bundle) error {
 	for i := range bundle.Scripts {
+		application.Enter(ctx, application.StepParts, i, len(bundle.Scripts))
 		sc, err := im.script(ctx, &bundle.Scripts[i])
 		if err != nil {
 			return err
@@ -481,12 +557,13 @@ func (im *importer) parts(ctx context.Context, bundle *Bundle) error {
 		}
 	}
 	for i := range bundle.Assets {
-		id, err := im.asset(ctx, &bundle.Assets[i])
-		if err != nil {
+		if err := im.asset(ctx, &bundle.Assets[i]); err != nil {
 			return err
 		}
-		if err := im.add(ctx, application.KindAsset, id); err != nil {
-			return err
+	}
+	for _, id := range bundle.Sites {
+		if !slices.ContainsFunc(im.app.Parts, func(p application.Part) bool { return p.Kind == application.KindSite && p.ID == id }) {
+			im.imported.LeftOut = append(im.imported.LeftOut, LeftOut{Kind: application.KindSite, Name: id})
 		}
 	}
 	for _, src := range bundle.Sources {
@@ -649,10 +726,16 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 		in.Connection = im.mapped(e.FormConnection)
 	}
 	out, err := im.Handlers.Set(ctx, scripthandler.SetRequest{
-		Caller: caller, Script: sc, Kind: scripthandler.KindEndpoint, Endpoint: in, TimeoutSeconds: e.TimeoutSeconds,
+		Caller: caller, Script: sc, Kind: scripthandler.KindEndpoint, Endpoint: in, TimeoutSeconds: e.TimeoutSeconds, Unapproved: true,
 	})
 	if err != nil {
 		return fmt.Errorf("binding script %s to endpoint %s: %w", sc.Name, e.Name, err)
+	}
+	mode, _ := out["auth_mode"].(string)
+	if approved, asks := im.Handlers.PublicApproval(ctx, sc); asks && mode != epbinding.AuthAuthenticated && approved < sc.Version {
+		im.imported.FormsWaiting = append(im.imported.FormsWaiting, WaitingForm{
+			Script: sc.Name, ScriptID: sc.ID, Endpoint: e.Name, AuthMode: mode, Version: sc.Version, ApprovedVersion: approved,
+		})
 	}
 	return im.setEnabled(ctx, out, e.Enabled, caller)
 }
@@ -662,12 +745,14 @@ func (im *importer) endpoint(ctx context.Context, sc *script.Script, caller scri
 // or as a new one.
 // A schedule in an environment the application here does not have is
 // imported pinned to none, as every schedule was before bundles carried the
-// environment (#3030).
+// environment (#3030). A new one is off until someone turns it on, whatever it
+// was in the bundle, and one held here stays as it is here: an import starts no
+// work of its own (#3368).
 func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scripthandler.Caller, s *Schedule) error {
 	env := im.environment(s.Environment)
 	req := scripthandler.SetRequest{
 		Caller: caller, Script: sc, Kind: scripthandler.KindSchedule,
-		Cron: s.CronSpec, Timezone: s.Timezone, Args: maps.Clone(s.Params), Environment: env,
+		Cron: s.CronSpec, Timezone: s.Timezone, Args: maps.Clone(s.Params), Environment: env, EndsOn: &s.EndsOn,
 	}
 	held, err := im.Handlers.MatchingSchedule(ctx, sc.ID, scripthandler.ScheduleMatch{Environment: env, Cron: s.CronSpec, Timezone: s.Timezone, Args: s.Params})
 	if err != nil {
@@ -678,7 +763,11 @@ func (im *importer) schedule(ctx context.Context, sc *script.Script, caller scri
 	if err != nil {
 		return refused("the schedule of script %s: %v", sc.Name, err)
 	}
-	return im.setEnabled(ctx, out, s.Enabled, caller)
+	if held != "" {
+		return nil
+	}
+	im.imported.SchedulesOff++
+	return im.setEnabled(ctx, out, false, caller)
 }
 
 // environment is env when the application here has an environment of that
@@ -705,48 +794,39 @@ func (im *importer) webhookEnvironment(env string) string {
 	return env
 }
 
-// asset writes one asset: a new version of the part with its name, or a new
-// asset owned by the importing administrator.
-func (im *importer) asset(ctx context.Context, a *Asset) (string, error) {
-	if im.Blobs == nil || im.Assets == nil || im.AssetVersions == nil || im.Bucket == "" {
-		return "", refused("this deployment has no asset storage to import asset %q into", a.Name)
-	}
+// asset gives the asset part with the bundle asset's name a new version. One
+// the application here does not hold is left out: an asset can no longer
+// become a part of an application (#3367).
+func (im *importer) asset(ctx context.Context, a *Asset) error {
 	existing := im.assets[a.Name]
-	if existing != nil {
-		if cur, _, err := im.Blobs.GetObject(ctx, existing.S3Bucket, existing.S3Key); err == nil && bytes.Equal(cur, a.Content) {
-			im.imported.Assets[a.Name] = partUnchanged
-			return existing.ID, nil
-		}
-		return existing.ID, im.assetVersion(ctx, a, assetHome{existing.ID, existing.OwnerID, existing.S3Bucket}, partNewVer)
+	if existing == nil {
+		im.imported.LeftOut = append(im.imported.LeftOut, LeftOut{Kind: application.KindAsset, Name: a.Name})
+		return nil
 	}
-	id := uuid.NewString()
-	if err := im.Assets.Insert(ctx, portaldomain.Asset{
-		ID: id, OwnerID: im.ownerID, OwnerEmail: im.actor.Email, Name: a.Name, Description: a.Description,
-		ContentType: a.ContentType, S3Bucket: im.Bucket, Tags: orEmpty(a.Tags),
-	}); err != nil {
-		return "", fmt.Errorf("creating asset %q: %w", a.Name, err)
+	if im.Blobs == nil || im.AssetVersions == nil {
+		return refused("this deployment has no asset storage to import asset %q into", a.Name)
 	}
-	return id, im.assetVersion(ctx, a, assetHome{id, im.ownerID, im.Bucket}, partCreated)
+	if cur, _, err := im.Blobs.GetObject(ctx, existing.S3Bucket, existing.S3Key); err == nil && bytes.Equal(cur, a.Content) {
+		im.imported.Assets[a.Name] = partUnchanged
+		return nil
+	}
+	return im.assetVersion(ctx, a, existing)
 }
 
-// assetHome is the asset a version is written to, its owner and its bucket.
-type assetHome struct{ id, owner, bucket string }
-
 // assetVersion stores the bundle's content as the asset's next version.
-func (im *importer) assetVersion(ctx context.Context, a *Asset, home assetHome, state string) error {
-	id, owner, bucket := home.id, home.owner, home.bucket
+func (im *importer) assetVersion(ctx context.Context, a *Asset, to *portaldomain.Asset) error {
 	versionID := uuid.NewString()
-	key := portaldomain.AssetContentKey(im.Prefix, owner, id, versionID, portaldomain.ExtensionForContentType(a.ContentType))
-	if err := im.Blobs.PutObject(ctx, bucket, key, a.Content, a.ContentType); err != nil {
+	key := portaldomain.AssetContentKey(im.Prefix, to.OwnerID, to.ID, versionID, portaldomain.ExtensionForContentType(a.ContentType))
+	if err := im.Blobs.PutObject(ctx, to.S3Bucket, key, a.Content, a.ContentType); err != nil {
 		return fmt.Errorf("storing asset %q: %w", a.Name, err)
 	}
 	if _, err := im.AssetVersions.CreateVersion(ctx, portaldomain.AssetVersion{
-		ID: versionID, AssetID: id, S3Key: key, S3Bucket: bucket, ContentType: a.ContentType,
+		ID: versionID, AssetID: to.ID, S3Key: key, S3Bucket: to.S3Bucket, ContentType: a.ContentType,
 		SizeBytes: int64(len(a.Content)), CreatedBy: im.actor.Email, ChangeSummary: "Imported from an application bundle",
 	}); err != nil {
 		return fmt.Errorf("recording asset %q: %w", a.Name, err)
 	}
-	im.imported.Assets[a.Name] = state
+	im.imported.Assets[a.Name] = partNewVer
 	return nil
 }
 

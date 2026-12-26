@@ -1,7 +1,7 @@
 // Package appbundle moves an application between deployments (#2412): export
 // writes one release as a bundle, a JSON managed resource holding the
 // release's migrations, script versions with their endpoint bindings and
-// schedules, and asset versions, with the connections, secrets, webhook
+// schedules, and the versions of its asset parts, with the connections, secrets, webhook
 // sources and bot checks they use named; import reads a bundle, maps every
 // name to one on this deployment, and creates or releases the application.
 //
@@ -46,7 +46,10 @@ type Bundle struct {
 	// Sources is the webhook sources that are parts of the application, by
 	// name; each is mapped to one on the importing deployment.
 	Sources []string `json:"sources"`
-	Names   Names    `json:"names"`
+	// Sites are the site parts the release pins, which a bundle does not
+	// carry: they are published on the importing deployment (#3368).
+	Sites []string `json:"sites,omitempty" example:"gift-planner/prod"`
+	Names Names    `json:"names"`
 }
 
 // AppInfo is the application's own record.
@@ -186,6 +189,8 @@ type Schedule struct {
 	Timezone    string         `json:"timezone"`
 	Params      map[string]any `json:"params,omitempty"`
 	Enabled     bool           `json:"enabled"`
+	// EndsOn is the last day it fires, empty for no end (#3410).
+	EndsOn string `json:"ends_on,omitempty"`
 }
 
 // Asset is one asset at its pinned version.

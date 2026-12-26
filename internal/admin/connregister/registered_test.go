@@ -194,3 +194,43 @@ func TestAClientTheConnectionCannotUse(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, save(t, s, store, g.config()))
 	assert.Equal(t, 1, g.made, "nothing is registered with a server that names an address inside the network")
 }
+
+// SignOut ends a sign-in of any kind of connection and says whether there was
+// one (#3470).
+func TestSignOut(t *testing.T) {
+	ctx := context.Background()
+	var none *Service
+	ended, err := none.SignOut(ctx, "api", "shop", "admin@example.com")
+	require.NoError(t, err)
+	assert.False(t, ended)
+
+	tokens, key := connoauth.NewMemoryStore(), connoauth.Key{Kind: "api", Name: "shop"}
+	s := New(Config{Tokens: tokens, AuthEvents: authevents.NewWriter(authevents.NewMemoryStore(), nil)})
+	ended, err = s.SignOut(ctx, "api", "shop", "admin@example.com")
+	require.NoError(t, err)
+	assert.False(t, ended)
+	require.NoError(t, tokens.Set(ctx, connoauth.PersistedToken{Key: key, AccessToken: "t"}))
+	ended, err = s.SignOut(ctx, "api", "shop", "admin@example.com")
+	require.NoError(t, err)
+	assert.True(t, ended)
+	_, err = tokens.Get(ctx, key)
+	require.ErrorIs(t, err, connoauth.ErrTokenNotFound)
+
+	_, err = New(Config{Tokens: brokenTokens{}}).SignOut(ctx, "api", "shop", "admin@example.com")
+	require.ErrorIs(t, err, assert.AnError)
+}
+
+// With another CA to trust the client is registered again, as at another
+// address.
+func TestAClientIsRegisteredAgainForAnotherCA(t *testing.T) {
+	g := newRegistrar(t)
+	store := &keeping{}
+	s := New(Config{Connections: store, Tokens: connoauth.NewMemoryStore(), PublicBaseURL: "https://platform.example"})
+	require.Equal(t, http.StatusOK, save(t, s, store, g.config()))
+	require.Equal(t, http.StatusOK, save(t, s, store, g.config()))
+	assert.Equal(t, 1, g.made, "the same settings keep it")
+	twice := g.config()
+	twice["tls_ca_bundle_pem"] = fmt.Sprint(twice["tls_ca_bundle_pem"], twice["tls_ca_bundle_pem"])
+	require.Equal(t, http.StatusOK, save(t, s, store, twice))
+	assert.Equal(t, 2, g.made)
+}

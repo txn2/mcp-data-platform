@@ -16,7 +16,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetrefs"
 )
 
@@ -44,7 +46,7 @@ func session(r *http.Request) (*eprun.Caller, error) {
 	case "":
 		return nil, nil //nolint:nilnil // no session is no caller and no error, as the authenticator answers
 	case "refused":
-		return nil, errors.New("an external persona reaches no endpoint")
+		return nil, ephttp.PersonRefusedError{Email: "sam@example.org", Why: "an external persona reaches no endpoint"}
 	default:
 		return &eprun.Caller{UserID: who, Email: who + "@example.com", Persona: "analyst"}, nil
 	}
@@ -52,20 +54,41 @@ func session(r *http.Request) (*eprun.Caller, error) {
 
 func targets() runner {
 	return runner{
-		"contact": {Form: true, Binding: &epbinding.Binding{Name: "contact", Enabled: true, AuthMode: epbinding.AuthBotCheck, CheckedMethods: []string{"POST"}}},
-		"open":    {Form: true, Binding: &epbinding.Binding{Name: "open", Enabled: true, AuthMode: epbinding.AuthPublic}},
-		"listed":  {Form: true, Binding: &epbinding.Binding{Name: "listed", Enabled: true, AuthMode: epbinding.AuthPublic, AllowedOrigins: []string{"https://www.example.org"}}},
-		"members": {Form: true, Binding: &epbinding.Binding{Name: "members", Enabled: true, AuthMode: epbinding.AuthAuthenticated, Callers: []string{"*"}}},
-		"off":     {Form: true, Binding: &epbinding.Binding{Name: "off", AuthMode: epbinding.AuthPublic}},
-		"lookup":  {Binding: &epbinding.Binding{Name: "lookup", Enabled: true, AuthMode: epbinding.AuthPublic}},
+		"contact":  {Form: true, Binding: &epbinding.Binding{Name: "contact", Enabled: true, AuthMode: epbinding.AuthBotCheck, CheckedMethods: []string{"POST"}}},
+		"untitled": {Form: true, Binding: &epbinding.Binding{Name: "untitled", Enabled: true, AuthMode: epbinding.AuthAuthenticated, Callers: []string{"*"}}},
+		"open":     {Form: true, Binding: &epbinding.Binding{Name: "open", Enabled: true, AuthMode: epbinding.AuthPublic}},
+		"listed":   {Form: true, Binding: &epbinding.Binding{Name: "listed", Enabled: true, AuthMode: epbinding.AuthPublic, AllowedOrigins: []string{"https://www.example.org"}}},
+		"members":  {Form: true, Binding: &epbinding.Binding{Name: "members", Enabled: true, AuthMode: epbinding.AuthAuthenticated, Callers: []string{"*"}}},
+		"off":      {Form: true, Binding: &epbinding.Binding{Name: "off", AuthMode: epbinding.AuthPublic}},
+		"lookup":   {Binding: &epbinding.Binding{Name: "lookup", Enabled: true, AuthMode: epbinding.AuthPublic}},
 	}
 }
 
 func fixture() *http.ServeMux {
 	mux := http.NewServeMux()
-	(&Handler{Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: epform.LoginURL}).Mount(mux)
+	handler().Mount(mux)
 	return mux
 }
+
+// handler is the page over a named deployment whose members' form has a title.
+func handler() *Handler {
+	return &Handler{
+		Runner: targets(), BaseURL: "https://data.example.com", ViewerKey: viewerKey, Session: session, SignIn: epform.LoginURL,
+		OtherAccount: func(returnTo string) string { return epform.LoginAs(returnTo, true) },
+		From: func() pageframe.Deployment {
+			return pageframe.Deployment{Brand: pageframe.Brand{Name: "Harbor Street Data", LogoLight: "https://logo.example.com/l.svg"}, Images: []string{"https://logo.example.com"}, Portal: "/portal/"}
+		},
+		Title: func(_ context.Context, endpoint string) (string, error) {
+			if endpoint == "untitled" {
+				return "", errors.New("down")
+			}
+			return map[string]string{"members": "Report a <damaged> delivery"}[endpoint], nil
+		},
+	}
+}
+
+// browser is what a browser opening a page asks with.
+var browser = []string{"Accept", "text/html,application/xhtml+xml", fetchDest, "document"}
 
 func get(mux *http.ServeMux, path string, headers ...string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
@@ -175,7 +198,10 @@ func TestPage_AuthenticatedFormSignsIn(t *testing.T) {
 	refused := get(mux, "/forms/members", sessionHeader, "refused", fetchDest, "document")
 	require.Equal(t, http.StatusOK, refused.Code, "a refused session is not sent to sign in again")
 	rc := pageConfig(t, refused.Body.String())
-	assert.NotEmpty(t, rc.Refused)
+	assert.Equal(t, refusedAccount, rc.Refused)
+	assert.Equal(t, "sam@example.org", rc.Account, "the page says as whom they are signed in")
+	assert.Contains(t, rc.OtherAccount, "prompt=select_account")
+	assert.NotContains(t, refused.Body.String(), "damaged", "a refused person is not told what the form is called")
 	assert.Empty(t, rc.SignIn)
 
 	carried := get(mux, "/forms/members?"+epform.ViewerParam+"=tok", fetchDest, "document")
@@ -213,14 +239,14 @@ func TestReferenceRewriteNamesThisPage(t *testing.T) {
 // previews owns one preview, fp1, opened by ann.
 type previews struct{ err error }
 
-func (p previews) Owner(_ context.Context, id string) (string, error) {
+func (p previews) Owner(_ context.Context, id string) (Opened, error) {
 	if p.err != nil {
-		return "", p.err
+		return Opened{}, p.err
 	}
 	if id != "fp1" {
-		return "", ErrNoPreview
+		return Opened{}, ErrNoPreview
 	}
-	return "ann@example.com", nil
+	return Opened{Email: "ann@example.com", Script: "s1"}, nil
 }
 
 // TestPreview is #2494's preview page: rendered for the person who opened
@@ -245,7 +271,8 @@ func TestPreview(t *testing.T) {
 	rec = get(mux, "/forms/_preview/fp1", sessionHeader, "bob")
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	cfg = pageConfig(t, rec.Body.String())
-	assert.Contains(t, cfg.Refused, "belongs to the person who opened it")
+	assert.Equal(t, refusedNotYours, cfg.Refused)
+	assert.Equal(t, "/portal/automations/s1", cfg.Automation)
 	assert.Empty(t, cfg.Viewer)
 	assert.Equal(t, http.StatusForbidden, get(mux, "/forms/_preview/fp1", sessionHeader, "refused").Code)
 
@@ -279,12 +306,84 @@ func TestPage_ConfigurationClosesNoScript(t *testing.T) {
 	const bad = `</script><script>alert(1)</script>`
 	draw := func(v string) string {
 		var b strings.Builder
-		require.NoError(t, page.Execute(&b, map[string]any{
+		require.NoError(t, page.Execute(&b, pageframe.Page{Title: v, Body: map[string]any{
 			"Config": config{Endpoint: v, URL: v, SignIn: v, Refused: v, Viewer: v}, "Solver": "/s.js", "Script": ScriptPath,
-		}))
+		}}))
 		return b.String()
 	}
 	body := draw(bad)
 	assert.Equal(t, strings.Count(draw("x"), "</script"), strings.Count(body, "</script"))
 	assert.Equal(t, bad, pageConfig(t, body).Refused)
+}
+
+// #3534: a person opening a form they must sign in for is asked on the form's
+// own page, under the name the form gave itself; a program is redirected.
+func TestPage_AsksABrowserToSignIn(t *testing.T) {
+	mux := fixture()
+	rec := get(mux, "/forms/members?ref=42", browser...)
+	require.Equal(t, http.StatusOK, rec.Code)
+	cfg := pageConfig(t, rec.Body.String())
+	assert.Equal(t, epform.LoginURL("/forms/members?ref=42"), cfg.SignIn)
+	assert.Equal(t, "Report a <damaged> delivery", cfg.Title)
+	assert.Contains(t, rec.Body.String(), "<title>Report a &lt;damaged&gt; delivery - Harbor Street Data</title>")
+	assert.Empty(t, pageConfig(t, get(mux, "/forms/untitled", browser...).Body.String()).Title, "a name that cannot be read is left out")
+}
+
+// The person's own page says who they are, so that what they typed is kept
+// apart from what another person typed in the same browser.
+func TestPage_TellsPeopleApart(t *testing.T) {
+	mux := fixture()
+	ann := pageConfig(t, get(mux, "/forms/members", sessionHeader, "ann").Body.String())
+	bob := pageConfig(t, get(mux, "/forms/members", sessionHeader, "bob").Body.String())
+	assert.NotEmpty(t, ann.Person)
+	assert.NotEqual(t, ann.Person, bob.Person)
+	assert.NotContains(t, ann.Person, "ann")
+}
+
+// The frame around the form is the deployment's, except inside another page,
+// which has a header of its own.
+func TestPage_Frame(t *testing.T) {
+	mux := fixture()
+	own := get(mux, "/forms/open", browser...)
+	assert.Contains(t, own.Body.String(), "Harbor Street Data")
+	assert.Contains(t, own.Body.String(), "<header>")
+	assert.Contains(t, own.Header().Get("Content-Security-Policy"), "img-src 'self' data: https://logo.example.com;")
+	assert.Contains(t, own.Body.String(), "<noscript>")
+	inside := get(mux, "/forms/listed", "Accept", "text/html", fetchDest, "iframe")
+	assert.NotContains(t, inside.Body.String(), "<header>")
+	assert.Equal(t, "Harbor Street Data", pageConfig(t, inside.Body.String()).Site)
+}
+
+// #3537: in place of a form a browser gets a page, a frame gets the card alone,
+// and a program the text it always got.
+func TestPage_InsteadOfAForm(t *testing.T) {
+	h := handler()
+	h.Previews = previews{}
+	mux := http.NewServeMux()
+	h.Mount(mux)
+	for path, want := range map[string]struct {
+		status             int
+		heading, forOthers string
+	}{
+		"/forms/missing":       {http.StatusNotFound, "There is no form here", "No form answers at this address."},
+		"/forms/off":           {http.StatusNotFound, "There is no form here", "No form answers at this address."},
+		"/forms/broken":        {http.StatusInternalServerError, "This form cannot be shown just now", "The form could not be read."},
+		"/forms/_preview/gone": {http.StatusNotFound, "This preview has ended", "This preview does not exist or has expired. Open a new one from the script's page."},
+	} {
+		page := get(mux, path, browser...)
+		assert.Equal(t, want.status, page.Code, path)
+		assert.Contains(t, page.Body.String(), "<h1>"+want.heading+"</h1>", path)
+		assert.Contains(t, page.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'", path)
+		assert.NotContains(t, page.Body.String(), "db down", path)
+		inside := get(mux, path, "Accept", "text/html", fetchDest, "iframe")
+		assert.Equal(t, want.status, inside.Code, path)
+		assert.Contains(t, inside.Body.String(), want.heading, path)
+		assert.NotContains(t, inside.Body.String(), "<header>", path)
+		assert.NotContains(t, inside.Header().Get("Content-Security-Policy"), "frame-ancestors", path)
+		program := get(mux, path, "Accept", "*/*")
+		assert.Equal(t, want.status, program.Code, path)
+		assert.Equal(t, want.forOthers+"\n", program.Body.String(), path)
+	}
+	missing, off := get(mux, "/forms/missing", browser...), get(mux, "/forms/off", browser...)
+	assert.Equal(t, missing.Body.String(), off.Body.String(), "a form that is off reads as one that never was")
 }

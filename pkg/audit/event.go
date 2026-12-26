@@ -63,7 +63,9 @@ const (
 	// EventTypeResourceDelete categorizes a managed resource deleted through
 	// manage_resource or a script (issue #3081): one event per file, whether
 	// the call named one file or several, carrying resource_id, the display
-	// name, and the scope, scope id and URI the file had.
+	// name, and the scope, scope id and URI the file had. An asset or a
+	// collection removed for good, and what the daily cleanup of Trash
+	// removed, are of this kind too.
 	EventTypeResourceDelete EventType = "resource_delete"
 
 	// EventTypeScriptRun categorizes one execution of an approved managed

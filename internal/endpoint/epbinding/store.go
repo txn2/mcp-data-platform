@@ -2,6 +2,9 @@ package epbinding
 
 import (
 	"context"
+	"iter"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -73,9 +76,24 @@ type Stamp struct {
 	// ApprovedVersion is the highest version approved for form_public, 0
 	// for none.
 	ApprovedVersion int
+	// ApprovedVersions are all of them, newest first and separated by commas:
+	// text, so that two stamps can be compared. An environment whose release is
+	// behind the last one serves the newest it holds (#3584).
+	ApprovedVersions string
 	// Application is the id of the application the script is a part of and
 	// AppConnection the connection that application's schema is on, both ""
 	// for none (#2539). Read with the stamp, so a request learns the run role
 	// its statements log in as with no query of its own.
 	Application, AppConnection string
+}
+
+// Approved yields the versions approved for form_public, newest first.
+func (s Stamp) Approved() iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for one := range strings.SplitSeq(s.ApprovedVersions, ",") {
+			if v, err := strconv.Atoi(one); err == nil && !yield(v) {
+				return
+			}
+		}
+	}
 }

@@ -399,11 +399,11 @@ func raiseHint(limit string) string {
 // settingOf is where a limit is set, by the name its field has on the page.
 func settingOf(limit string) string {
 	name := map[string]string{
-		unarchive.LimitMembers:     "Most files in an archive",
-		unarchive.LimitMemberBytes: "Largest extracted file",
-		unarchive.LimitTotalBytes:  "Extracted files in total",
+		unarchive.LimitMembers:     "Most files in it",
+		unarchive.LimitMemberBytes: "Largest file in it",
+		unarchive.LimitTotalBytes:  "All files together",
 	}[limit]
-	return strconv.Quote(name) + " in Admin > Settings > Resources"
+	return strconv.Quote(name) + " for an archive in Admin > Settings > Resources"
 }
 
 // refused marks an archive's own refusal as ErrExtractRefused without changing

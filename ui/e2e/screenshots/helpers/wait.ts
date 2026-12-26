@@ -18,21 +18,7 @@ export async function waitForPageReady(
       .catch(() => {});
   }
 
-  // Wait for transient spinners/skeletons to clear, but HARD-cap it: on pages
-  // with a legitimately persistent spinner (e.g. the Indexing dashboard's
-  // running-job indicator) that re-render on a poll interval, Playwright's
-  // own waitForFunction timeout is not honored reliably (observed 30s+ for a
-  // 10s cap, up to the full per-test timeout in a suite run). Racing it against
-  // a fixed timer guarantees we move on. The losing promise keeps a .catch so
-  // it cannot surface as an unhandled rejection.
-  const spinnersSettled = page
-    .waitForFunction(
-      () =>
-        document.querySelectorAll(".animate-spin, .animate-pulse").length === 0,
-      { timeout: 5_000 },
-    )
-    .catch(() => {});
-  await Promise.race([spinnersSettled, page.waitForTimeout(3_000)]);
+  await loadingEnded(page);
 
   if (route.waitForThumbnails) {
     await waitForThumbnails(page, route.waitForThumbnails);
@@ -42,7 +28,26 @@ export async function waitForPageReady(
 
   if (route.beforeCapture) {
     await route.beforeCapture(page);
+    // A step can load the page again, or a window can read what it shows.
+    await loadingEnded(page);
   }
+}
+
+/** What stands in for content that is still loading. The skeleton's own class is under "motion-safe:", so it is found by its slot. */
+const LOADING = ".animate-spin, .animate-pulse, [data-slot=skeleton]";
+
+/**
+ * loadingEnded waits until nothing stands in for content any more, but not
+ * longer than 5 seconds: a running job shows its spinner for as long as it
+ * runs, and such a page draws itself again on each poll, where Playwright's
+ * own timeout is not honored. The timer decides then. The losing promise has
+ * a catch, so that it is not an unhandled rejection.
+ */
+export async function loadingEnded(page: Page): Promise<void> {
+  const ended = page
+    .waitForFunction((sel) => document.querySelectorAll(sel).length === 0, LOADING, { timeout: 5_000 })
+    .catch(() => {});
+  await Promise.race([ended, page.waitForTimeout(5_000)]);
 }
 
 async function waitForThumbnails(

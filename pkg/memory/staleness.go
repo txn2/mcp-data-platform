@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
 )
@@ -115,7 +117,7 @@ func (w *StalenessWatcher) checkBatch(ctx context.Context) error {
 		return fmt.Errorf("listing records for staleness check: %w", err)
 	}
 
-	var staleIDs []string
+	stale := map[string][]string{}
 	var verifiedIDs []string
 
 	for _, record := range records {
@@ -125,19 +127,20 @@ func (w *StalenessWatcher) checkBatch(ctx context.Context) error {
 			continue
 		}
 
-		reason := w.checkEntityStaleness(ctx, record)
-		if reason != "" {
-			staleIDs = append(staleIDs, record.ID)
+		reason, looked := w.checkEntityStaleness(ctx, record)
+		switch {
+		case reason != "":
+			stale[reason] = append(stale[reason], record.ID)
 			slog.InfoContext(ctx, "memory flagged as stale",
-				"id", record.ID, "reason", reason,
+				"id", record.ID, "reason", logsan.SanitizeForLog(reason),
 				"entity_urns", record.EntityURNs)
-		} else {
+		case looked:
 			verifiedIDs = append(verifiedIDs, record.ID)
 		}
 	}
 
-	if len(staleIDs) > 0 {
-		if err := w.store.MarkStale(ctx, staleIDs, "entity changed or deprecated"); err != nil {
+	for reason, ids := range stale {
+		if err := w.store.MarkStale(ctx, ids, reason); err != nil {
 			return fmt.Errorf("marking stale: %w", err)
 		}
 	}
@@ -151,40 +154,51 @@ func (w *StalenessWatcher) checkBatch(ctx context.Context) error {
 	return nil
 }
 
-// checkEntityStaleness checks if any entity referenced by a memory has changed.
-// Returns a non-empty reason string if stale, empty string if still valid.
-func (w *StalenessWatcher) checkEntityStaleness(ctx context.Context, record Record) string {
+// checkEntityStaleness looks at the tables a memory is about. reason says, for
+// the person whose memory it is, which of them are marked as outdated (#3341),
+// and is empty when none is. A table that the person was asked about already,
+// and said that the memory is still right, is no reason again. looked is false
+// when a table could not be read: that says nothing about the memory, which is
+// then neither marked nor noted as checked.
+func (w *StalenessWatcher) checkEntityStaleness(ctx context.Context, record Record) (reason string, looked bool) {
 	var reasons []string
-
+	looked = true
+	confirmed := stillRight(record)
 	for _, urn := range record.EntityURNs {
 		table, err := ParseURNToTable(urn)
-		if err != nil {
+		if err != nil || slices.Contains(confirmed, urn) {
 			continue
 		}
-
 		tc, err := w.semanticProvider.GetTableContext(ctx, table)
 		if err != nil {
 			// A catalog that holds no entity for the URN is not evidence the
 			// record went stale: most deployments catalog only some of the
 			// tables their memories cite, and a URN that was never ingested
 			// looks exactly like one that was removed. Marking on it would flag
-			// every such memory at once, so it is left verified (#1610). A read
-			// that failed for any other reason is still
-			// reported, which is the behavior this watcher has always had.
-			if errors.Is(err, semantic.ErrNotFound) {
-				slog.DebugContext(ctx, "staleness: catalog holds no entity for a cited urn", "urn", urn)
-				continue
+			// every such memory at once, so it is left verified (#1610).
+			if !errors.Is(err, semantic.ErrNotFound) {
+				slog.WarnContext(ctx, "staleness: a cited table could not be read", "urn", urn, "error", logsan.SanitizeForLog(err.Error()))
+				looked = false
 			}
-			reasons = append(reasons, fmt.Sprintf("entity %s: lookup failed", urn))
 			continue
 		}
-
 		if tc.Deprecation != nil {
-			reasons = append(reasons, fmt.Sprintf("entity %s is deprecated", urn))
+			reasons = append(reasons, fmt.Sprintf("The table %s is marked as Outdated.", table.Table))
 		}
 	}
+	return strings.Join(reasons, " "), looked
+}
 
-	return strings.Join(reasons, "; ")
+// stillRight are the tables the person was asked about already.
+func stillRight(record Record) []string {
+	items, _ := record.Metadata[MetaKeyStillRight].([]any)
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if s, ok := it.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // ParseURNToTable extracts the TableIdentifier a platform catalog reference to

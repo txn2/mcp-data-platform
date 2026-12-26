@@ -220,7 +220,7 @@ func TestResolveDeclaredContentTypes_NilSpecs(t *testing.T) {
 }
 
 // TestOperationForMethod_UnknownVerb covers the defensive fallthrough
-// branch for HTTP verbs not in pathItemMethods. The branch is
+// branch for HTTP verbs not in pathtemplate.Methods. The branch is
 // unreachable from the resolver in practice (validateMethod gates the
 // invoke entry point to the six verbs the toolkit supports), but the
 // nil-return is documented behavior and must stay tested per the

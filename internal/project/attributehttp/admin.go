@@ -65,7 +65,7 @@ func (a *API) addGroup(r *http.Request, who project.Actor) (any, error) { return
 // saveGroup handles PUT /api/v1/admin/attribute-groups/{group}.
 //
 // @Summary      Change an attribute group
-// @Description  Changes a group's name, description, default visibility, the kinds it applies to and whether every project carries it (#3156). A kind taken off hides the group on its items and keeps their values.
+// @Description  Changes a group's name, description, default visibility, the kinds it applies to and whether every project carries it (#3156). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. A kind taken off hides the group on its items and keeps their values.
 // @Tags         Attributes
 // @Accept       json
 // @Produce      json
@@ -77,7 +77,7 @@ func (a *API) addGroup(r *http.Request, who project.Actor) (any, error) { return
 // @Security     BearerAuth
 // @Router       /admin/attribute-groups/{group} [put]
 func (a *API) saveGroup(r *http.Request, who project.Actor) (any, error) {
-	return a.save(r, who, r.PathValue("group"))
+	return a.save(r, who, r.PathValue(groupParam))
 }
 
 // deleteGroup handles DELETE /api/v1/admin/attribute-groups/{group}.
@@ -94,7 +94,7 @@ func (a *API) saveGroup(r *http.Request, who project.Actor) (any, error) {
 // @Security     BearerAuth
 // @Router       /admin/attribute-groups/{group} [delete]
 func (a *API) deleteGroup(r *http.Request, who project.Actor) (any, error) {
-	if err := a.Attributes.DeleteGroup(r.Context(), attribute.Who(who), r.PathValue("group")); err != nil {
+	if err := a.Attributes.DeleteGroup(r.Context(), attribute.Who(who), r.PathValue(groupParam)); err != nil {
 		return nil, err
 	}
 	return a.catalog(r, who)
@@ -148,7 +148,7 @@ func (a *API) orderAttributes(r *http.Request, who project.Actor) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	if err := a.Attributes.OrderAttributes(r.Context(), attribute.Who(who), r.PathValue("group"), in.Keys); err != nil {
+	if err := a.Attributes.OrderAttributes(r.Context(), attribute.Who(who), r.PathValue(groupParam), in.Keys); err != nil {
 		return nil, err
 	}
 	return a.catalog(r, who)
@@ -170,6 +170,9 @@ type AttributeInput struct {
 	// Options are a choice's, in order: one with a key is changed, one without
 	// added, and one left out kept.
 	Options []OptionInput `json:"options"`
+	// Merge are the options that become others with this save, by key: every
+	// value of from becomes into, and from is gone (#3519).
+	Merge []attribute.Merging `json:"merge,omitempty"`
 	// New confirms a name that looks like one in use.
 	New bool `json:"new,omitempty"`
 }
@@ -182,6 +185,9 @@ type OptionInput struct {
 	Retired bool     `json:"retired"`
 }
 
+// groupParam is the part of a path that holds the key of a group.
+const groupParam = "group"
+
 func (a *API) saveIn(r *http.Request, who project.Actor, key string) (any, error) {
 	var in AttributeInput
 	if err := decode(r, &in); err != nil {
@@ -191,10 +197,14 @@ func (a *API) saveIn(r *http.Request, who project.Actor, key string) (any, error
 	for _, o := range in.Options {
 		options = append(options, attribute.Option{Key: o.Key, Label: o.Label, Aliases: o.Aliases, Retired: o.Retired})
 	}
-	return a.Attributes.SaveAttribute(r.Context(), attribute.Who(who), r.PathValue("group"), attribute.Attribute{
+	save := a.Attributes.SaveAttribute
+	if in.New {
+		save = a.Attributes.SaveConfirmed
+	}
+	return save(r.Context(), attribute.Who(who), r.PathValue(groupParam), attribute.Attribute{
 		Key: key, Label: in.Label, Help: in.Help, Type: in.Type, Visibility: in.Visibility, Multiple: in.Multiple, Required: in.Required,
 		Unit: in.Unit, Currency: in.Currency, ShowInLists: in.ShowInLists, Retired: in.Retired, Options: options,
-	}, in.New)
+	}, in.Merge)
 }
 
 // addAttribute handles POST /api/v1/admin/attribute-groups/{group}/attributes.
@@ -219,7 +229,7 @@ func (a *API) addAttribute(r *http.Request, who project.Actor) (any, error) {
 // saveAttribute handles PUT /api/v1/admin/attribute-groups/{group}/attributes/{attribute}.
 //
 // @Summary      Change an attribute
-// @Description  Changes an attribute and its options (#3156). Its type stays while an item holds a value. An attribute or option is retired, never deleted: what holds it keeps it. An attribute made managers-only leaves the search index at once.
+// @Description  Changes an attribute and its options (#3156). Its type stays while an item holds a value. An attribute or option is retired, never deleted: what holds it keeps it. merge moves every value of an option to another in the same step and removes the first, whose spellings then mean the other (#3519). A changed name that looks like one in use is answered 409 with the names, and accepted with new set. help is at most 300 characters and unit 20. An attribute made managers-only leaves the search index at once.
 // @Tags         Attributes
 // @Accept       json
 // @Produce      json
@@ -262,5 +272,5 @@ func (a *API) merge(r *http.Request, who project.Actor) (any, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	return a.Attributes.Merge(r.Context(), attribute.Who(who), r.PathValue("group")+"."+r.PathValue("attribute"), in.From, in.Into)
+	return a.Attributes.Merge(r.Context(), attribute.Who(who), r.PathValue(groupParam)+"."+r.PathValue("attribute"), in.From, in.Into)
 }

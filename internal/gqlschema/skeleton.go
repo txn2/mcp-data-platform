@@ -255,11 +255,11 @@ func inputPlaceholder(schema *ast.Schema, def *ast.Definition, depth int) map[st
 // missing one would have to be invented by them.
 func scalarPlaceholder(name string) any {
 	switch name {
-	case "Int":
+	case scalarInt:
 		return 0
-	case "Float":
+	case scalarFloat:
 		return floatPlaceholder
-	case "Boolean":
+	case scalarBoolean:
 		return false
 	default:
 		return ""

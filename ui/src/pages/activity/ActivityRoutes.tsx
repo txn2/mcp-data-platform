@@ -1,105 +1,44 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { goBack } from "@/lib/goBack";
-import { ActivityPage } from "./ActivityPage";
-import { MyCallDetailPage } from "./MyCallDetailPage";
-import { MyCallsPage } from "./MyCallsPage";
-import { MySessionDetailPage } from "./MySessionDetailPage";
-import { MySessionsPage } from "./MySessionsPage";
-import {
-  ACTIVITY_ROUTE,
-  MY_CALLS_ROUTE,
-  MY_SESSIONS_ROUTE,
-  myCallIdFrom,
-  mySessionIdFrom,
-} from "./routes";
+import type { ReactNode } from "react";
 
-// ActivityRoutes is the reader's own activity, in two faces of one section:
-// the dashboard of aggregates, and the sessions those aggregates are made of.
-// It owns its route matching so the shell composes the section rather than each
-// of its pages, the same shape the script and admin-session sections take.
-//
-// The two faces are routes rather than in-page state because a session detail
-// has to be addressable — an asset links to the session that made it — and a
-// detail hanging off a hash would not survive being handed to someone else.
+import { PageHeader } from "@/components/patterns/PageHeader";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CallsList } from "../calls/CallsList";
+import { CallPage } from "../calls/page/CallPage";
+import { SessionsList } from "../sessions/SessionsList";
+import { SessionPage } from "../sessions/page/SessionPage";
+import { Overview } from "./Overview";
+import { ACTIVITY_ROUTE, MY_CALLS_ROUTE, MY_SESSIONS_ROUTE, myCallIdFrom, mySessionIdFrom } from "./routes";
+
+type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 const TABS = [
-  { key: "overview", label: "Overview", path: ACTIVITY_ROUTE },
-  { key: "sessions", label: "My Sessions", path: MY_SESSIONS_ROUTE },
-  { key: "calls", label: "My Calls", path: MY_CALLS_ROUTE },
-] as const;
+  { path: ACTIVITY_ROUTE, label: "Overview" },
+  { path: MY_SESSIONS_ROUTE, label: "Sessions" },
+  { path: MY_CALLS_ROUTE, label: "Calls" },
+];
 
-/** Which tab a route is in. The detail routes are handled before this. */
-function activeTab(route: string): (typeof TABS)[number]["key"] {
-  if (route === MY_SESSIONS_ROUTE) return "sessions";
-  if (route === MY_CALLS_ROUTE) return "calls";
-  return "overview";
+/** The reader's own activity: the numbers, the sessions and calls they are made of, and one of either. Each is an address of its own. */
+export function ActivityRoutes({ route, currentPath, onNavigate }: { route: string; currentPath: string; onNavigate: Navigate }) {
+  const session = mySessionIdFrom(route);
+  if (session) return <SessionPage key={session} all={false} id={session} currentPath={currentPath} onNavigate={onNavigate} />;
+  const call = myCallIdFrom(route);
+  if (call) return <CallPage all={false} id={call} onNavigate={onNavigate} />;
+  const at = { currentPath, onNavigate };
+  if (route === MY_SESSIONS_ROUTE) return <Part path={route} onNavigate={onNavigate}><SessionsList {...at} /></Part>;
+  if (route === MY_CALLS_ROUTE) return <Part path={route} onNavigate={onNavigate}><CallsList {...at} /></Part>;
+  return route === ACTIVITY_ROUTE ? <Part path={route} onNavigate={onNavigate}><Overview {...at} /></Part> : null;
 }
 
-export function ActivityRoutes({
-  route,
-  onNavigate,
-}: {
-  route: string;
-  onNavigate: (path: string) => void;
-}) {
-  // The detail is its own page: it carries a back link to the list rather than
-  // the tab bar, so the reader is never one stray click from losing the
-  // session they opened.
-  const sessionId = mySessionIdFrom(route);
-  if (sessionId) {
-    return (
-      <MySessionDetailPage
-        sessionId={sessionId}
-        onNavigate={onNavigate}
-        onBack={() => goBack(onNavigate, MY_SESSIONS_ROUTE)}
-      />
-    );
-  }
-
-  const callId = myCallIdFrom(route);
-  if (callId) {
-    return (
-      <MyCallDetailPage
-        callId={callId}
-        onNavigate={onNavigate}
-        onBack={() => goBack(onNavigate, MY_CALLS_ROUTE)}
-      />
-    );
-  }
-
-  if (!TABS.some((tab) => tab.path === route)) return null;
-  const active = activeTab(route);
-
+function Part({ path, onNavigate, children }: { path: string; onNavigate: Navigate; children: ReactNode }) {
   return (
-    <Tabs
-      value={active}
-      onValueChange={(v) => {
-        const tab = TABS.find((t) => t.key === v);
-        if (tab) onNavigate(tab.path);
-      }}
-      className="gap-6"
-    >
-      <TabsList>
-        {TABS.map((t) => (
-          <TabsTrigger key={t.key} value={t.key}>
-            {t.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-
-      {/* Each tab is a route, so only the active one is ever on the page.
-          It still renders inside TabsContent: that is what the trigger's
-          aria-controls points at, and a tab bar controlling nothing is a tab
-          bar assistive tech cannot follow. */}
-      <TabsContent value="overview">
-        <ActivityPage />
-      </TabsContent>
-      <TabsContent value="sessions">
-        <MySessionsPage onNavigate={onNavigate} />
-      </TabsContent>
-      <TabsContent value="calls">
-        <MyCallsPage onNavigate={onNavigate} />
-      </TabsContent>
-    </Tabs>
+    <>
+      <PageHeader title="Activity" />
+      <Tabs value={path} onValueChange={onNavigate} className="gap-3">
+        <TabsList aria-label="Parts of Activity">
+          {TABS.map((t) => <TabsTrigger key={t.path} value={t.path}>{t.label}</TabsTrigger>)}
+        </TabsList>
+        <TabsContent value={path}>{children}</TabsContent>
+      </Tabs>
+    </>
   );
 }

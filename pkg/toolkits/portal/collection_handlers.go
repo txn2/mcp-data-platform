@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/library"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -205,6 +206,9 @@ func (t *Toolkit) handleDeleteCollection(ctx context.Context, input manageAssetI
 	if input.CollectionID == "" {
 		return toolkit.ErrorResult("collection_id is required for delete_collection action"), nil, nil
 	}
+	if trashed := (manageAssetInput{CollectionID: input.CollectionID}); input.Permanent && t.deletedItem(ctx, trashed).found {
+		return t.deleteTrashed(ctx, trashed)
+	}
 
 	coll, errResult := t.getActiveCollection(ctx, input.CollectionID)
 	if errResult != nil {
@@ -214,15 +218,15 @@ func (t *Toolkit) handleDeleteCollection(ctx context.Context, input manageAssetI
 	if !t.isAdmin(ctx) && !ownsResource(ctx, coll.OwnerID, coll.OwnerEmail) {
 		return toolkit.ErrorResult("you can only delete your own collections"), nil, nil
 	}
+	if input.Permanent && t.purger == nil {
+		return toolkit.ErrorResult(noPurger), nil, nil
+	}
 
 	if err := t.collectionStore.SoftDelete(ctx, input.CollectionID); err != nil {
 		return toolkit.ErrorResult("failed to delete collection: " + err.Error()), nil, nil
 	}
 
-	return toolkit.JSONResultTyped(map[string]any{
-		fieldCollectionID: input.CollectionID,
-		fieldMessage:      "Collection deleted successfully.",
-	})
+	return t.deleted(ctx, library.KindCollection, input.CollectionID, input.Permanent)
 }
 
 func (t *Toolkit) handleSetSections(ctx context.Context, input manageAssetInput) (*mcp.CallToolResult, any, error) {

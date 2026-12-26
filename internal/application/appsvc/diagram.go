@@ -26,6 +26,9 @@ type DiagramDeps struct {
 	Bindings     func(ctx context.Context, scriptID string) ([]appdiagram.Binding, error)
 	AssetContent func(ctx context.Context, assetID string, version int) string
 	SchemaTables func(ctx context.Context, connection, schema string) appdiagram.SchemaTables
+	// SiteCalls is the endpoints the pages of a site's release call, for
+	// somebody who reads its files (#3374).
+	SiteCalls func(ctx context.Context, actor application.Actor, partID string, release int) ([]string, bool)
 }
 
 // DiagramRequest is a diagram asked for: the application, the version drawn
@@ -149,7 +152,7 @@ func blocking(fs []appdiagram.Finding) error {
 	if len(lines) == 0 {
 		return nil
 	}
-	return refused("nothing was released: %s; inside an application the release's pin is the version, so load the version it pins", strings.Join(lines, "; "))
+	return refused("nothing was released: %s", strings.Join(lines, " "))
 }
 
 // diagramReader is what the diagram reads, over the service's stores.
@@ -228,6 +231,15 @@ func (r *diagramReader) AssetContent(ctx context.Context, id string, version int
 	return r.s.Diagrams.AssetContent(ctx, id, version)
 }
 
+// SiteCalls reads the endpoints a site part's pages call. A release's own check
+// reads none: a site calls, and nothing is found wrong in that.
+func (r *diagramReader) SiteCalls(ctx context.Context, partID string, release int) ([]string, bool) {
+	if r.hideAssets || r.s.Diagrams.SiteCalls == nil {
+		return nil, false
+	}
+	return r.s.Diagrams.SiteCalls(ctx, r.actor, partID, release)
+}
+
 // SchemaTables reads the tables a schema's migrations create and fill.
 func (r *diagramReader) SchemaTables(ctx context.Context, connection, schema string) appdiagram.SchemaTables {
 	if r.s.Diagrams.SchemaTables == nil {
@@ -265,11 +277,11 @@ func (s *Service) FindingsIntroduced(ctx context.Context, scriptID string, befor
 	}
 	had := map[string]bool{}
 	for _, f := range appdiagram.Build(ctx, r, appdiagram.Input{App: a, Parts: prior, Version: DiagramLatest}).Findings {
-		had[f.Message] = true
+		had[f.Key()] = true
 	}
 	out := []string{}
 	for _, f := range appdiagram.Build(ctx, r, appdiagram.Input{App: a, Parts: after, Version: DiagramLatest}).Findings {
-		if !had[f.Message] {
+		if !had[f.Key()] {
 			out = append(out, "application "+a.Name+": "+f.Message)
 		}
 	}

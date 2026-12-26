@@ -1,5 +1,5 @@
 import { type Page } from "@playwright/test";
-import { openFeedbackMentionComposer } from "./route-actions";
+import { openFeedback, openFeedbackMentionComposer } from "./route-actions";
 import { type ScreenshotRoute } from "./route-types";
 
 /**
@@ -19,7 +19,7 @@ const SMALL_PHONE = { width: 375, height: 667 };
 async function openSheet(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
   await page.waitForTimeout(400);
-  await page.getByRole("main").getByRole("button", { name: /Feedback/ }).first().click();
+  await openFeedback(page);
   await page.locator("[data-item-panel]").getByRole("button").first().waitFor();
   await page.waitForTimeout(300);
 }

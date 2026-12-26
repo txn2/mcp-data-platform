@@ -10,7 +10,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"time"
+	"unicode/utf8"
 )
 
 // ErrRuleNotFound is returned when Get or Delete target a missing rule id.
@@ -39,17 +42,36 @@ const (
 // Rule is a single enrichment configuration row. Fields map 1:1 to the
 // gateway_enrichment_rules table.
 type Rule struct {
-	ID             string    `json:"id"`
-	ConnectionName string    `json:"connection_name"`
-	ToolName       string    `json:"tool_name"`
-	WhenPredicate  Predicate `json:"when_predicate"`
-	EnrichAction   Action    `json:"enrich_action"`
-	MergeStrategy  Merge     `json:"merge_strategy"`
-	Description    string    `json:"description,omitempty"`
-	Enabled        bool      `json:"enabled"`
-	CreatedBy      string    `json:"created_by,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string `json:"id"`
+	ConnectionName string `json:"connection_name"`
+	ToolName       string `json:"tool_name"`
+	// Name is what people and warnings call the rule; it may be empty.
+	Name          string    `json:"name,omitempty"`
+	WhenPredicate Predicate `json:"when_predicate"`
+	EnrichAction  Action    `json:"enrich_action"`
+	MergeStrategy Merge     `json:"merge_strategy"`
+	Description   string    `json:"description,omitempty"`
+	Enabled       bool      `json:"enabled"`
+	CreatedBy     string    `json:"created_by,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	UpdatedBy     string    `json:"updated_by,omitempty"`
+	// OffReason is why the platform turned the rule off, empty when a person
+	// did or it is on.
+	OffReason string `json:"off_reason,omitempty"`
+}
+
+// Version changes with every write of the rule.
+func (r Rule) Version() string { return strconv.FormatInt(r.UpdatedAt.UnixMicro(), decimal) }
+
+const decimal = 10
+
+// Label is how a message calls the rule.
+func (r Rule) Label() string {
+	if r.Name != "" {
+		return strconv.Quote(r.Name)
+	}
+	return r.ID
 }
 
 // Predicate decides whether a rule fires for a given tool call. v1
@@ -85,6 +107,40 @@ type Store interface {
 	Create(ctx context.Context, r Rule) (Rule, error)
 	Update(ctx context.Context, r Rule) (Rule, error)
 	Delete(ctx context.Context, id string) error
+}
+
+// Limits of what a rule holds, in characters where it is a text.
+const (
+	MaxNameLength     = 200
+	MaxQueryLength    = 20_000
+	MaxPredicatePaths = 20
+)
+
+// mergeName is what the name in the answer may be.
+var mergeName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
+
+// CheckLimits refuses a value over its limit. What prior, the stored rule,
+// already holds may stay as it is.
+func (r Rule) CheckLimits(prior Rule) error {
+	if r.Name != prior.Name && utf8.RuneCountInString(r.Name) > MaxNameLength {
+		return fmt.Errorf("the name of a rule can have up to %d characters", MaxNameLength)
+	}
+	if sql := r.EnrichAction.query(); sql != prior.EnrichAction.query() && utf8.RuneCountInString(sql) > MaxQueryLength {
+		return fmt.Errorf("the query can have up to %d characters", MaxQueryLength)
+	}
+	if n := len(r.WhenPredicate.Paths); n > MaxPredicatePaths && n != len(prior.WhenPredicate.Paths) {
+		return fmt.Errorf("a rule can ask for up to %d fields", MaxPredicatePaths)
+	}
+	if path := r.MergeStrategy.Path; path != "" && path != prior.MergeStrategy.Path && !mergeName.MatchString(path) {
+		return errors.New("the name in the answer can have letters, digits, _ and -, up to 100")
+	}
+	return nil
+}
+
+// query is the SQL a rule holds, empty for another kind of lookup.
+func (a Action) query() string {
+	sql, _ := a.Parameters["sql_template"].(string)
+	return sql
 }
 
 // Validate checks the rule's shape. Call before persisting to give

@@ -512,3 +512,32 @@ func TestListMentionCandidates_AKnowledgePageOffersItsReaders(t *testing.T) {
 	reach.callerErr = assert.AnError
 	assert.Equal(t, http.StatusInternalServerError, serve(t, deps, path).Code)
 }
+
+type fakeNames struct{ asked []string }
+
+func (f *fakeNames) Names(_ context.Context, emails []string) (map[string]string, error) {
+	f.asked = emails
+	return map[string]string{"dana@example.com": "Dana Reyes"}, nil
+}
+
+func TestNamesOfAddresses(t *testing.T) {
+	post := func(deps Deps, body string) *httptest.ResponseRecorder {
+		mux := http.NewServeMux()
+		New(deps).Register(mux, func(h http.Handler) http.Handler { return h })
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/portal/users/names", strings.NewReader(body)))
+		return rec
+	}
+	names := &fakeNames{}
+	rec := post(Deps{Names: names, Caller: callerIs(member)}, `{"emails":["dana@example.com","x@example.com"]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"dana@example.com":"Dana Reyes"`) || len(names.asked) != 2 {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post(Deps{Names: names, Caller: func(*http.Request) *Identity { return nil }}, `{}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without a sign-in got %d", rec.Code)
+	}
+	many := `{"emails":["` + strings.Repeat(`a@example.com","`, 101) + `b@example.com"]}`
+	if rec := post(Deps{Names: names, Caller: callerIs(member)}, many); rec.Code != http.StatusBadRequest {
+		t.Fatalf("too many got %d", rec.Code)
+	}
+}

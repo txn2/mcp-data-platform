@@ -75,7 +75,7 @@ func TestIssue2873_ASitePromotionsEmailNamesTheRelease(t *testing.T) {
 	if got["status"] != "awaiting_approval" {
 		t.Fatalf("the promote did not wait on Approvals: %v", got["_raw"])
 	}
-	want := "asked for approval of release 1 of site " + s.name + " to be served in prod"
+	want := "needs your approval: Release 1 of site " + s.name
 	asked := issue2873Subjects(t, want)
 	if len(asked) == 0 {
 		t.Fatalf("no administrator was asked %q; the history holds %v", want, issue2873Subjects(t, s.name))
@@ -95,7 +95,7 @@ func TestIssue2873_ASitePromotionsEmailNamesTheRelease(t *testing.T) {
 	id, _ := req["id"].(string)
 	status, decided := rest2559(t, keyAdmin2604, http.MethodPost, "/api/v1/portal/approvals/"+url.PathEscape(id)+"/decide", map[string]any{"decision": "deny"})
 	want2559(t, "denying in the portal", status, http.StatusOK, decided)
-	told := issue2873Subjects(t, "decided your request for approval of release 1 of site "+s.name+" to be served in prod")
+	told := issue2873Subjects(t, "Not approved: Release 1 of site "+s.name)
 	if len(told[devOwnerEmail]) != 1 {
 		t.Errorf("the owner was not told of the decision on their release: %v", issue2873Subjects(t, s.name))
 	}
@@ -114,7 +114,7 @@ func TestIssue2873_APublicAddressEmailSaysAnyone(t *testing.T) {
 	if asked := s.domainAccess2604(t, s.key, host, map[string]any{"public": true}); asked["status"] != "awaiting_approval" {
 		t.Fatalf("making prod's domain public did not wait: %v", asked["_raw"])
 	}
-	want := "asked for approval of the address " + host + " of site " + s.name + " to be opened to anyone, without signing in"
+	want := "needs your approval: The address " + host
 	if asked := issue2873Subjects(t, want); len(asked) == 0 {
 		t.Fatalf("no administrator was asked %q; the history holds %v", want, issue2873Subjects(t, s.name))
 	}
@@ -135,7 +135,7 @@ func TestIssue2873_ADirectPromoteWithdrawsTheWaitingRequest(t *testing.T) {
 		t.Fatalf("the agent's promote to prod did not wait on a person: %v %s", err, text)
 	}
 	id := requestIn2643(t, text)
-	if asked := issue2873Subjects(t, "asked for approval of release 1 of site "+s.name+" to be served in prod"); len(asked) == 0 {
+	if asked := issue2873Subjects(t, "needs your approval: Release 1 of site "+s.name); len(asked) == 0 {
 		t.Errorf("the agent's request named no release to the administrators: %v", issue2873Subjects(t, s.name))
 	}
 

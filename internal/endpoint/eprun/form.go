@@ -20,9 +20,14 @@ import (
 
 // The keys a form's answers carry.
 const (
+	keyError        = "error" // in the log too
 	keyErrors       = "errors"
 	keyConfirmation = "confirmation"
 	keyRedirect     = "redirect"
+	keyNumber       = "number"
+	keyFiles        = "files"
+	keyReason       = "reason"
+	keyWait         = "wait_seconds"
 )
 
 // invocation is the function a request calls, the arguments it is called
@@ -36,6 +41,9 @@ type invocation struct {
 	sensitive *secretref.Redactor
 	// caller is who sent the request, nil on a public endpoint (#2403).
 	caller *Caller
+	// ended is told whether a sending that can be recognized arrived (#3534);
+	// nil for any other request.
+	ended func(ctx context.Context, as epform.SendState)
 }
 
 // invocationFor is what t calls for req (#2176): handle(req) on a script that
@@ -49,7 +57,7 @@ func (r *Runner) invocationFor(ctx context.Context, t *Target, req Request, reqV
 		return &invocation{name: scriptdialect.HandlerName, args: starlark.Tuple{reqValue}, respond: handlerResponse}, nil, nil
 	}
 	if req.Method == http.MethodGet || req.Method == http.MethodHead {
-		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.specResponse(ctx, t)}, nil, nil
+		return &invocation{name: epform.SpecName, args: starlark.Tuple{reqValue}, respond: r.named(ctx, t, req, r.specResponse(ctx, t))}, nil, nil
 	}
 	ok, refusal := r.checkSubmission(ctx, t, req)
 	if refusal != nil {
@@ -58,19 +66,57 @@ func (r *Runner) invocationFor(ctx context.Context, t *Target, req Request, reqV
 	if refusal, found := r.scanFiles(ctx, ok); refusal != nil {
 		return nil, refusal, found
 	}
-	sub := submission{target: t, req: req, spec: ok.spec, values: ok.values}
-	if refusal := r.prepareFiles(ctx, &sub, ok.uploads); refusal != nil {
-		return nil, refusal, nil
+	return r.submission(ctx, t, req, reqValue, ok)
+}
+
+// submission is the call of form_submit a checked submission makes, or the
+// answer to one it does not run for: one sent before, or that cannot be saved.
+func (r *Runner) submission(ctx context.Context, t *Target, req Request, reqValue starlark.Value, ok checked) (*invocation, *Response, error) {
+	send := r.sendOf(t, req, ok)
+	s, answer, err := r.begin(ctx, t, send, ok.spec)
+	if answer != nil {
+		return nil, answer, err
+	}
+	ended := r.ender(send, s.Began)
+	sub := submission{target: t, req: req, spec: ok.spec, values: ok.values, eventID: send, receivedAt: s.Received}
+	refused := r.prepareFiles(ctx, &sub, ok.uploads)
+	if s.State == epform.SendAccepted {
+		resp, err := r.storeAccepted(ctx, sub, refused, ended)
+		return nil, &resp, err
 	}
 	sv, err := starlarkconv.ToStarlark(ok.values)
-	if err != nil {
+	if err != nil && refused == nil {
 		resp := errorResponse(http.StatusBadRequest, "the submission could not be read")
-		return nil, &resp, nil //nolint:nilerr // the submitter is answered; the form's history keeps refused files only
+		refused = &resp
+	}
+	if refused != nil {
+		if ended != nil {
+			ended(context.WithoutCancel(ctx), epform.SendFresh)
+		}
+		return nil, refused, nil // the submitter is answered; the form's history keeps refused files only
 	}
 	return &invocation{
 		name: epform.SubmitName, args: starlark.Tuple{reqValue, sv}, respond: r.submitResponse(ctx, sub),
-		sensitive: sensitiveValues(ok.spec.Sensitive(), ok.values),
+		sensitive: sensitiveValues(ok.spec.Sensitive(), ok.values), ended: ended,
 	}, nil, nil
+}
+
+// storeAccepted stores a submission form_submit accepted before and that could
+// not be stored then, unless it is refused again.
+func (r *Runner) storeAccepted(ctx context.Context, sub submission, refused *Response, ended func(context.Context, epform.SendState)) (Response, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeWithin)
+	defer cancel()
+	as := epform.SendAccepted
+	if refused != nil {
+		ended(ctx, as)
+		return *refused, nil
+	}
+	resp, err := r.store(ctx, sub, jsonResponse(http.StatusOK, acceptedAs(sub.spec, numberOf(r.collector(), sub.eventID))))
+	if err == nil {
+		as = epform.SendArrived
+	}
+	ended(context.WithoutCancel(ctx), as)
+	return resp, redactFailure(sensitiveValues(sub.spec.Sensitive(), sub.values), err)
 }
 
 // sensitiveValues records each sensitive field's submitted value under the
@@ -160,11 +206,13 @@ func handlerResponse(v starlark.Value) (Response, error) {
 }
 
 // checked is a submission that passed its spec: the spec its token carried,
-// its values, and the files it carries.
+// its values, and the files it carries. submitted is its fields as they came,
+// while they are not checked.
 type checked struct {
-	spec    epform.Spec
-	values  map[string]any
-	uploads []epform.Upload
+	spec      epform.Spec
+	values    map[string]any
+	uploads   []epform.Upload
+	submitted map[string][]string
 }
 
 // checkSubmission is a submission checked against the spec its token
@@ -183,17 +231,21 @@ func (r *Runner) checkSubmission(ctx context.Context, t *Target, req Request) (c
 	}
 	spec, issued, err := epform.Open(r.FormKey, t.Binding.Name, token, now)
 	if err != nil {
-		resp := errorResponse(http.StatusBadRequest, err.Error())
-		return checked{}, &resp
+		if c, ok := r.sentBefore(ctx, t, req, err, checked{spec: spec, uploads: uploads, submitted: submitted}); ok {
+			return c, nil
+		}
+		return checked{}, refusedForm(err)
+	}
+	if t.atOnce {
+		issued = time.Time{}
 	}
 	spec = r.collector().Limited(ctx, spec)
 	values, fieldErrs, err := epform.Check(spec, issued, submitted, uploads, now)
 	switch {
 	case err != nil:
-		resp := errorResponse(http.StatusBadRequest, err.Error())
-		return checked{}, &resp
+		return checked{}, refusedForm(err)
 	case len(fieldErrs) > 0:
-		resp := jsonResponse(http.StatusUnprocessableEntity, map[string]any{keyErrors: fieldErrs})
+		resp := refusedFields(fieldErrs, spec.FileFaults(uploads, nil))
 		return checked{}, &resp
 	}
 	return checked{spec: spec, values: values, uploads: uploads}, nil
@@ -230,10 +282,21 @@ func (r *Runner) specResponse(ctx context.Context, t *Target) func(starlark.Valu
 // answered 503 rather than confirmed.
 func (r *Runner) submitResponse(ctx context.Context, sub submission) func(starlark.Value) (Response, error) {
 	return func(v starlark.Value) (Response, error) {
-		resp, err := formAnswer(sub.spec, v)
+		if sub.eventID == "" && r.collector() != nil {
+			id, err := epcollect.NewEventID()
+			if err != nil {
+				return errorResponse(http.StatusInternalServerError, "the form failed"), fmt.Errorf("naming the submission: %w", err)
+			}
+			sub.eventID = id
+		}
+		resp, err := formAnswer(sub.spec, v, numberOf(r.collector(), sub.eventID))
 		if err != nil || resp.Status != http.StatusOK {
 			return resp, err
 		}
+		// form_submit has run, so its answers are stored though whoever sent
+		// them has gone.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeWithin)
+		defer cancel()
 		return r.store(ctx, sub, resp)
 	}
 }
@@ -293,7 +356,7 @@ func (r *Runner) store(ctx context.Context, s submission, accepted Response) (Re
 		if ra, ok := errors.AsType[retryable](err); ok && ra.RetryAfter() > 0 {
 			resp.Header.Set("Retry-After", strconv.Itoa(ra.RetryAfter()))
 		}
-		return resp, fmt.Errorf("storing the submission: %w", err)
+		return resp, &unstoredError{err: err}
 	}
 	return accepted, nil
 }
@@ -304,9 +367,10 @@ type retryable interface {
 	RetryAfter() int
 }
 
-// formAnswer is the answer form_submit's return value makes.
-func formAnswer(spec epform.Spec, v starlark.Value) (Response, error) {
-	accepted := map[string]any{"ok": true, keyConfirmation: spec.Confirmation, keyRedirect: spec.Redirect}
+// formAnswer is the answer form_submit's return value makes. number is what a
+// stored submission is called, "" for one that is not stored.
+func formAnswer(spec epform.Spec, v starlark.Value, number string) (Response, error) {
+	accepted := acceptedAs(spec, number)
 	if v == starlark.None {
 		return jsonResponse(http.StatusOK, accepted), nil
 	}

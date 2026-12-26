@@ -16,11 +16,13 @@ interface TextProps extends FieldProps {
   /** The most characters the product accepts. Said up front, counted near the end. */
   max?: number;
   example?: string;
+  /** What to say when a needed text is missing, where why it is needed helps. */
+  missing?: string;
   /** What is wrong with the value, or "". */
   check?: (value: string) => string;
 }
 
-function useText({ value, max, example, check, ...field }: TextProps, kind?: "email") {
+function useText({ value, max, example, missing, check, ...field }: TextProps, kind?: "email") {
   const over = max === undefined ? 0 : length(value) - max;
   const problem = () => {
     if (over > 0) return `${field.label} can have up to ${showNumber(max!)} characters. Take out ${showNumber(over)}.`;
@@ -29,7 +31,7 @@ function useText({ value, max, example, check, ...field }: TextProps, kind?: "em
     }
     return check?.(value) ?? "";
   };
-  const state = useField({ ...field, blank: value.trim() === "", missing: typeOne(field.label, example), check: problem });
+  const state = useField({ ...field, blank: value.trim() === "", missing: missing ?? typeOne(field.label, example), check: problem });
   const near = max !== undefined && length(value) > max * 0.8;
   const help = max === undefined ? field.help : <>{field.help} Up to {showNumber(max)} characters.</>;
   const note = near ? `${showNumber(length(value))} of ${showNumber(max!)}` : undefined;
@@ -85,14 +87,15 @@ export function TextField({
 }
 
 /** Several lines of text. */
-export function TextAreaField({ rows = 3, ...props }: TextProps & { rows?: number }) {
+export function TextAreaField({ rows = 3, code, ...props }: TextProps & { rows?: number; /** Text for a program, such as JSON. */ code?: boolean }) {
   const { control, leave, frame } = useText(props);
   return (
     <Field {...frame}>
       <textarea
         {...control}
         rows={rows}
-        className={cn(boxClass, "block h-auto min-h-17 resize-y py-1.5 leading-normal")}
+        className={cn(boxClass, "block h-auto min-h-17 resize-y py-1.5 leading-normal", code && "font-mono text-code")}
+        spellCheck={code ? false : undefined}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         onBlur={() => afterPress(leave)}

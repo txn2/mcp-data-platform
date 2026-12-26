@@ -359,7 +359,7 @@ func authenticateAndAuthorize(
 				return BuildErrorResult(NewToolError(
 					CodeFeatureUnavailable, ErrCategoryUnavailable,
 					"authentication temporarily unavailable: "+err.Error(),
-					"The identity provider could not be reached to validate your credentials. This is a transient server-side condition, not a problem with your credentials. Retry shortly.",
+					"What validates your credentials (the identity provider, or the platform's own database for an API key) could not be reached. This is a transient server-side condition, not a problem with your credentials. Retry shortly.",
 				)), nil
 			}
 			return BuildErrorResult(NewToolError(
@@ -379,7 +379,9 @@ func authenticateAndAuthorize(
 		params.pc.UserClaims = userInfo.Claims
 		params.pc.Roles = userInfo.Roles
 		params.pc.AuthType = userInfo.AuthType
-		params.pc.APIKeyName = userInfo.APIKeyName
+		params.pc.APIKeyName, params.pc.APIKeyID = userInfo.APIKeyName, userInfo.APIKeyID
+		params.pc.EndpointEmail = userInfo.EndpointEmail
+		params.pc.Purpose = userInfo.Purpose
 	}
 
 	authorized, personaName, reason := params.authorizer.IsAuthorized(ctx, params.pc.UserID, params.pc.Roles, params.toolName, params.pc.Connection)

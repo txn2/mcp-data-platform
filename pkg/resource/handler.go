@@ -130,6 +130,8 @@ type Deps struct {
 	// Absent when audit is disabled, which silences the event and not the
 	// delete.
 	DeleteRecorder deleteRecorder
+	// Trash keeps a deleted file; nil deletes it for good.
+	Trash trash
 	// Producers records what wrote each resource (#1569): the script, session
 	// or person behind the create and behind every content revision since.
 	// Absent on a deployment with no database, which records nothing and
@@ -196,6 +198,14 @@ func Authenticate(w http.ResponseWriter, r *http.Request, extract ClaimsExtracto
 			writeError(w, http.StatusForbidden, "invalid or missing CSRF token")
 			return nil, false
 		}
+		if errors.Is(err, httpjson.ErrSignInUnavailable) {
+			writeError(w, http.StatusServiceUnavailable, err.Error())
+			return nil, false
+		}
+		writeError(w, http.StatusUnauthorized, msgUnauthorized)
+		return nil, false
+	}
+	if claims == nil {
 		writeError(w, http.StatusUnauthorized, msgUnauthorized)
 		return nil, false
 	}
@@ -871,7 +881,7 @@ func (h *Handler) writeFolderLevel(w http.ResponseWriter, r *http.Request, filte
 // handleGet handles GET /api/v1/resources/{id}.
 //
 // @Summary      Get resource
-// @Description  Retrieve metadata for a single managed resource by ID.
+// @Description  Retrieve metadata for a single managed resource by ID. For somebody the file is only shared with, scope, scope_id, path and uri are empty in this answer, as in the lists of files and their search. An assistant that names the file to manage_resource or fetch is given its address, which holds the folder: the address is what a file is read by.
 // @Tags         Resources
 // @Produce      json
 // @Param        id   path  string  true  "Resource ID"
@@ -891,7 +901,18 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 	// instead.
 	h.applyUsage(r.Context(), res)
 	h.applyOnSites(r.Context(), claims, res)
-	writeJSON(w, http.StatusOK, res)
+	writeJSON(w, http.StatusOK, res.ToldTo(*claims))
+}
+
+// ToldTo is the resource as c may read it: which folder it is in is told to
+// those who open its library, and not to somebody it is only shared with.
+func (r *Resource) ToldTo(c Claims) *Resource {
+	if r == nil || CanSeeLibrary(c, ScopeFilter{Scope: r.Scope, ScopeID: r.ScopeID}) {
+		return r
+	}
+	told := *r
+	told.Scope, told.ScopeID, told.Path, told.URI = "", "", "", ""
+	return &told
 }
 
 // --- Get Content ---
@@ -1137,7 +1158,7 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "reading updated resource")
 		return
 	}
-	writeJSON(w, http.StatusOK, updated)
+	writeJSON(w, http.StatusOK, updated.ToldTo(*claims))
 	// A moved resource is registered with MCP under a new URI, so the address it
 	// left has to be withdrawn or clients keep listing a resource that is no
 	// longer there -- the registry is keyed on the URI, not on the id.
@@ -1220,7 +1241,7 @@ func (h *Handler) applyMove(w http.ResponseWriter, r *http.Request, claims *Clai
 // handleDelete handles DELETE /api/v1/resources/{id}.
 //
 // @Summary      Delete resource
-// @Description  Delete a managed resource, removing both the S3 blob and database metadata. A file a site serves from a mounted media folder is refused with 409 unless force is true.
+// @Description  Move a managed resource to Trash, where it can be restored for 30 days (portal.deleted_retention_days) and is then removed with its stored content. Its address, its links and the tables over it stop at once. A file a site serves from a mounted media folder is refused with 409 unless force is true.
 // @Tags         Resources
 // @Param        id     path   string  true   "Resource ID"
 // @Param        force  query  bool    false  "Delete a file a site serves from a mounted media folder"
@@ -1247,7 +1268,7 @@ func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := DeleteResource(r.Context(), h.deps, res); err != nil {
+	if err := h.deps.Remove(r.Context(), res, *claims); err != nil {
 		slog.Error("resource delete failed", msgError, logsan.SanitizeForLog(err.Error()))
 		if errors.Is(err, ErrDeleteContent) {
 			writeError(w, http.StatusInternalServerError, "deleting resource blob")

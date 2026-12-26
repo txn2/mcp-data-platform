@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -35,6 +36,10 @@ const MaxChannels = notification.MaxRoutingChannels
 type Personas struct {
 	Known   func(name string) bool
 	Members func(ctx context.Context, name string) []string
+	// Left reports whether the person at an address is set to No access, who
+	// is told nothing even when an alert still names them (#3503). A nil func
+	// knows nobody who left.
+	Left func(email string) bool
 }
 
 // Sender sends an alert to people, personas and channels. A nil Sender sends
@@ -100,16 +105,75 @@ func (s *Sender) Tell(ctx context.Context, r notification.Routing, p notificatio
 	return len(s.enqueuer.NotifyFanout(ctx, people, category, p))
 }
 
-// People is who r reaches now: its addresses and each member of its
-// personas, deduplicated, in that order. A nil Sender resolves no persona.
-func (s *Sender) People(ctx context.Context, r notification.Routing) []string {
-	all := append([]string{}, r.People...)
-	if s != nil && s.personas.Members != nil {
-		for _, persona := range r.Personas {
-			all = append(all, s.personas.Members(ctx, persona)...)
+// Told is one person an alert reaches, and which entries of its recipients
+// lead to them.
+type Told struct {
+	Email string `json:"email" example:"dana@example.com"`
+	// Named is whether the alert names the person themself.
+	Named bool `json:"named"`
+	// Personas are the personas named that they hold, in the alert's order.
+	Personas []string `json:"personas"`
+}
+
+// Told is who r reaches now: its addresses and each member of its personas,
+// once each, in that order. Someone set to No access is not among them. A nil
+// Sender resolves no persona.
+func (s *Sender) Told(ctx context.Context, r notification.Routing) []Told {
+	out := []Told{}
+	at := map[string]int{}
+	each := func(people []string, mark func(*Told)) {
+		for _, email := range s.open(people) {
+			i, ok := at[email]
+			if !ok {
+				i = len(out)
+				at[email] = i
+				out = append(out, Told{Email: email, Personas: []string{}})
+			}
+			mark(&out[i])
 		}
 	}
-	return notification.Routing{People: all}.Normalized().People
+	each(r.People, func(t *Told) { t.Named = true })
+	if s == nil || s.personas.Members == nil {
+		return out
+	}
+	for _, persona := range r.Personas {
+		each(s.personas.Members(ctx, persona), func(t *Told) { t.Personas = append(t.Personas, persona) })
+	}
+	return out
+}
+
+// open is people, each once and in the form an address is compared in, without
+// those set to No access.
+func (s *Sender) open(people []string) []string {
+	all := (notification.Routing{People: people}).Normalized().People
+	if s == nil || s.personas.Left == nil {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), s.personas.Left)
+}
+
+// Left are the addresses r names whose person is set to No access.
+func (s *Sender) Left(r notification.Routing) []string {
+	out := []string{}
+	if s == nil || s.personas.Left == nil {
+		return out
+	}
+	for _, email := range (notification.Routing{People: r.People}).Normalized().People {
+		if s.personas.Left(email) {
+			out = append(out, email)
+		}
+	}
+	return out
+}
+
+// People is the addresses of Told.
+func (s *Sender) People(ctx context.Context, r notification.Routing) []string {
+	told := s.Told(ctx, r)
+	out := make([]string, 0, len(told))
+	for _, t := range told {
+		out = append(out, t.Email)
+	}
+	return out
 }
 
 // Send queues the alert's payload for each named channel under key and
@@ -182,47 +246,70 @@ func Normalize(names []string) []string {
 // deployment that stores no channels.
 var ErrNoChannelStore = errors.New("this deployment has no notification channels to name")
 
-// ErrUnknownChannel is wrapped by Validate for a name no channel is stored
-// under.
+// ErrUnknownChannel is what a RefusedError wraps for a name no channel is
+// stored under.
 var ErrUnknownChannel = errors.New("no notification channel has that name")
 
-// Validate refuses a channel list an alert cannot send to: too many entries,
-// or a name no channel is stored under. A channel that exists but is disabled
-// is accepted, as it is everywhere else an operator names one: enabling it
-// later should not mean re-entering it here.
+// ErrChannelOff is what a RefusedError wraps for a channel that is turned off.
+var ErrChannelOff = errors.New("the notification channel is turned off")
+
+// ErrUnknownPersona is what a RefusedError wraps for a name no persona has.
+var ErrUnknownPersona = errors.New("no persona has that name")
+
+// errTooManyChannels is what a RefusedError wraps for a list past MaxChannels.
+var errTooManyChannels = errors.New("too many channels")
+
+// RefusedError is a recipient an alert cannot be saved with, in a sentence for
+// the person who saves it.
+type RefusedError struct {
+	Msg   string
+	cause error
+}
+
+func (e *RefusedError) Error() string { return e.Msg }
+
+// Unwrap is which rule refused it.
+func (e *RefusedError) Unwrap() error { return e.cause }
+
+func refuse(cause error, format string, args ...any) error {
+	return &RefusedError{Msg: fmt.Sprintf(format, args...), cause: cause}
+}
+
+// Validate refuses a channel list an alert cannot send to: too many entries, a
+// name no channel is stored under, or a channel that is turned off, which
+// nothing would reach (#3503).
 func Validate(ctx context.Context, store notification.ChannelStore, names []string) error {
 	if len(names) > MaxChannels {
-		return fmt.Errorf("an alert names at most %d channels, not %d", MaxChannels, len(names))
+		return refuse(errTooManyChannels, "An alert names at most %d channels, not %d.", MaxChannels, len(names))
 	}
 	if len(names) == 0 {
 		return nil
 	}
 	if store == nil {
-		return ErrNoChannelStore
+		return refuse(ErrNoChannelStore, "This platform has no notification channels to name.")
 	}
 	for _, name := range names {
-		_, err := store.Get(ctx, name)
-		if errors.Is(err, notifychannel.ErrChannelNotFound) {
-			return fmt.Errorf("channel %q: %w", name, ErrUnknownChannel)
-		}
-		if err != nil {
+		ch, err := store.Get(ctx, name)
+		switch {
+		case errors.Is(err, notifychannel.ErrChannelNotFound):
+			return refuse(ErrUnknownChannel, "The channel %s was removed. Take it out and save again.", name)
+		case err != nil:
 			return fmt.Errorf("reading channel %q: %w", name, err)
+		case !ch.Enabled:
+			return refuse(ErrChannelOff, "The channel %s is turned off, so nothing would reach it. Take it out, or turn it on first.", name)
 		}
 	}
 	return nil
 }
 
-// ValidateRouting refuses a routing naming a persona known does not report
-// or a channel no channel is stored under. Its bounds and addresses are
-// checked by notification.RoutingInput.Apply. known nil refuses any persona.
+// ValidateRouting refuses a routing naming a persona known does not report,
+// or a channel Validate refuses. Its bounds and addresses are checked by
+// notification.RoutingInput.Apply. known nil refuses any persona.
 func ValidateRouting(ctx context.Context, store notification.ChannelStore, known func(persona string) bool, r notification.Routing) error {
 	for _, name := range r.Personas {
 		if known == nil || !known(name) {
-			return fmt.Errorf("persona %q: %w", name, ErrUnknownPersona)
+			return refuse(ErrUnknownPersona, "The persona %s was deleted, so nobody is told through it. Take it out and save again.", name)
 		}
 	}
 	return Validate(ctx, store, r.Channels)
 }
-
-// ErrUnknownPersona is wrapped by ValidateRouting for a name no persona has.
-var ErrUnknownPersona = errors.New("no persona has that name")

@@ -1,0 +1,62 @@
+// Package worksql is how a statement reads what an epic or a work item holds:
+// its state, its day and the person on it are values of built-in attributes.
+// Statement builds one, with every value a numbered placeholder.
+package worksql
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Statement is a statement being built: the values it numbers, the first the
+// ones its fixed text has, and its conditions.
+type Statement struct {
+	Args []any
+	cond []string
+}
+
+// Arg adds a value and is its placeholder.
+func (s *Statement) Arg(v any) string {
+	s.Args = append(s.Args, v)
+	return "$" + strconv.Itoa(len(s.Args))
+}
+
+// Keep adds a condition, whose values are placeholders already.
+func (s *Statement) Keep(cond string) { s.cond = append(s.cond, cond) }
+
+// Where adds a condition built around one new value.
+func (s *Statement) Where(before string, v any, after string) { s.Keep(before + s.Arg(v) + after) }
+
+// And is the conditions joined, each after AND.
+func (s *Statement) And() string {
+	if len(s.cond) == 0 {
+		return ""
+	}
+	return " AND " + strings.Join(s.cond, " AND ")
+}
+
+// The built-in attributes of a work item, and the state that ends it.
+const (
+	State    = "atr_work_state"
+	Assignee = "atr_work_assignee"
+	Due      = "atr_work_due"
+	Outcome  = "atr_work_outcome"
+	Closed   = "ato_work_closed"
+	Done     = "ato_work_done"
+	Dropped  = "ato_work_dropped"
+)
+
+// Value joins one built-in attribute's value at position 0 as alias. It is
+// read by the item's key once per row, whatever the planner knows of the table:
+// as a plain join it compared every item with every value until the table was
+// next analyzed, which took seconds on 2,000 items just archived (#3575). The
+// attribute is an expression so only the item's index serves the read: the one
+// on an attribute's text reads every item's value of it.
+func Value(alias, of, attr string) string {
+	return " LEFT JOIN LATERAL (SELECT v.text_value, v.set_at FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = " + of +
+		" AND v.attribute_id || '' = '" + attr + "' AND v.position = 0 LIMIT 1) " + alias + " ON TRUE"
+}
+
+// StateKey is the key of the state joined as st: backlog for an item that holds
+// none, and todo for a Doing an older version wrote.
+const StateKey = `(CASE COALESCE(st.text_value, '') WHEN '' THEN 'backlog' WHEN 'ato_work_doing' THEN 'todo' ELSE replace(st.text_value, 'ato_work_', '') END)`

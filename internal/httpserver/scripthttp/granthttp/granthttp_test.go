@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,12 +38,12 @@ func (f *fakeGrants) List(context.Context, string) ([]scriptgrant.Grant, error) 
 	return append([]scriptgrant.Grant{}, f.grants...), nil
 }
 
-func (f *fakeGrants) Add(_ context.Context, g scriptgrant.Grant) error {
-	f.lastAdded = g
+func (f *fakeGrants) Add(_ context.Context, g ...scriptgrant.Grant) error {
+	f.lastAdded = g[len(g)-1]
 	if f.addErr != nil {
 		return f.addErr
 	}
-	f.grants = append(f.grants, g)
+	f.grants = append(f.grants, g...)
 	return nil
 }
 
@@ -147,4 +148,84 @@ func TestFailedGrantIsAudited(t *testing.T) {
 	serve(t, &fakeGrants{addErr: errors.New("boom")}, &acts, call{ownerID, http.MethodPost, grantsPath, `{"principal_kind":"role","principal":"r"}`})
 	require.Len(t, acts, 1)
 	assert.True(t, acts[0].failed)
+}
+
+func servKnown(t *testing.T, grants *fakeGrants, c call) *httptest.ResponseRecorder {
+	t.Helper()
+	twelve, none := 12, 0
+	used := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	deps := Deps{
+		Grants: grants,
+		Known: func(context.Context) ([]scriptgrant.Principal, error) {
+			return []scriptgrant.Principal{
+				{Kind: "persona", Name: "store-managers", DisplayName: "Store managers", People: &twelve},
+				{Kind: "api_key", Name: "supplier-sync", LastUsedAt: &used},
+				{Kind: "role", Name: "night-shift", People: &none},
+			}, nil
+		},
+		Owned: func(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+			if c.caller == strangerID {
+				http.Error(w, "script not found", http.StatusNotFound)
+				return "", "", false
+			}
+			return r.PathValue("id"), c.caller, true
+		},
+	}
+	mux := http.NewServeMux()
+	New(deps).Register(mux, func(h http.Handler) http.Handler { return h })
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), c.method, c.path, strings.NewReader(c.body)))
+	return rec
+}
+
+// Several can be given access in one request, all or none, and only what
+// exists (#3421).
+func TestAddSeveral(t *testing.T) {
+	grants := &fakeGrants{}
+	rec := servKnown(t, grants, call{
+		ownerID, http.MethodPost, grantsPath,
+		`{"principals":[{"principal_kind":"persona","principal":"store-managers"},{"principal_kind":"api_key","principal":"supplier-sync"}]}`,
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	require.Len(t, grants.grants, 2)
+	assert.Contains(t, rec.Body.String(), `"display_name":"Store managers","people":12`)
+	assert.Contains(t, rec.Body.String(), `"last_used_at":"2026-12-20T08:00:00Z"`)
+
+	rec = servKnown(t, grants, call{
+		ownerID, http.MethodPost, grantsPath,
+		`{"principals":[{"principal_kind":"role","principal":"night-shift"},{"principal_kind":"api_key","principal":"old-till"}]}`,
+	})
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), `there is no API key named \"old-till\"`)
+	assert.Len(t, grants.grants, 2, "nobody was added")
+
+	rec = servKnown(t, grants, call{ownerID, http.MethodPost, grantsPath, `{"principal_kind":"deleted_key","principal":"old-till"}`})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestWhoNoLongerExistsIsMarked(t *testing.T) {
+	grants := &fakeGrants{grants: []scriptgrant.Grant{
+		{Kind: "deleted_key", Principal: "old-till"}, {Kind: "persona", Principal: "season-staff"}, {Kind: "role", Principal: "night-shift"},
+	}}
+	rec := servKnown(t, grants, call{ownerID, http.MethodGet, grantsPath, ""})
+	var body grantListResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.True(t, body.Data[0].Missing)
+	assert.True(t, body.Data[1].Missing)
+	assert.False(t, body.Data[2].Missing)
+	assert.Equal(t, 0, *body.Data[2].People)
+}
+
+func TestPrincipals(t *testing.T) {
+	const path = "/api/v1/portal/scripts/script_2/principals"
+	rec := servKnown(t, &fakeGrants{}, call{ownerID, http.MethodGet, path + "?q=s&f.kind=api_key", ""})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var body principalList
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, body.Items, 1)
+	assert.Equal(t, "supplier-sync", body.Items[0].Name)
+	assert.Equal(t, 3, body.All)
+	assert.Equal(t, http.StatusNotFound, servKnown(t, &fakeGrants{}, call{strangerID, http.MethodGet, path, ""}).Code,
+		"the names are for whoever may give access")
+	assert.Equal(t, http.StatusBadRequest, servKnown(t, &fakeGrants{}, call{ownerID, http.MethodGet, path + "?f.owner=x", ""}).Code)
 }

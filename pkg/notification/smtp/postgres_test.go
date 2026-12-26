@@ -180,7 +180,7 @@ func TestSettingsStore_SetSMTP_EmptyPasswordKeepsStored(t *testing.T) {
 
 	// Existing row holds an encrypted password.
 	mock.ExpectQuery("SELECT value, updated_by, updated_at FROM platform_settings").
-		WillReturnRows(smtpRow(t, Settings{Password: reverse("keepme")}, "", time.Now()))
+		WillReturnRows(smtpRow(t, Settings{Host: "h", Password: reverse("keepme")}, "", time.Now()))
 
 	var captured []byte
 	mock.ExpectExec("INSERT INTO platform_settings").
@@ -227,5 +227,49 @@ func TestSettingsStore_SetSMTP_ExecError(t *testing.T) {
 
 	if err := store.Set(context.Background(), Settings{Password: "x"}, "a"); err == nil {
 		t.Fatal("expected exec error")
+	}
+}
+
+// The stored password is only ever used with the server it was saved for
+// (#3504).
+func TestSettingsStore_SetSMTP_OtherServerNeedsItsPassword(t *testing.T) {
+	for name, tc := range map[string]struct {
+		in      Settings
+		refused bool
+	}{
+		"another server":                {in: Settings{Host: "elsewhere.example.com", Username: "u"}, refused: true},
+		"another server, no sign-in":    {in: Settings{Host: "elsewhere.example.com"}},
+		"no server, as when turned off": {in: Settings{Username: "u"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, mock, done := newMockSettingsStore(t, reverseEncryptor{})
+			defer done()
+			mock.ExpectQuery("SELECT value, updated_by, updated_at FROM platform_settings").
+				WillReturnRows(smtpRow(t, Settings{Host: "h", Username: "u", Password: reverse("keepme")}, "", time.Now()))
+			var captured []byte
+			if !tc.refused {
+				mock.ExpectExec("INSERT INTO platform_settings").
+					WithArgs(SettingsSection, capture{&captured}, "a@b.io", sqlmock.AnyArg()).
+					WillReturnResult(sqlmock.NewResult(0, 1))
+			}
+			err := store.Set(context.Background(), tc.in, "a@b.io")
+			if tc.refused != errors.Is(err, ErrPasswordNeeded) {
+				t.Fatalf("Set: %v", err)
+			}
+			if strings.Contains(string(captured), reverse("keepme")) {
+				t.Errorf("the password was kept for another server: %s", captured)
+			}
+		})
+	}
+}
+
+func TestSettingsInput_Lengths(t *testing.T) {
+	in := SettingsInput{FromName: strings.Repeat("é", 80), Host: strings.Repeat("h", 253)}
+	if msg := in.Validate(); msg != "" {
+		t.Errorf("the longest values were refused: %s", msg)
+	}
+	in.FromName += "é"
+	if msg := in.Validate(); msg != "The sender name can have up to 80 characters. This has 81." {
+		t.Errorf("a longer sender name: %q", msg)
 	}
 }

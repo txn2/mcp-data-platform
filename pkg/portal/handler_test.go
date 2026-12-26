@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 
 	"github.com/stretchr/testify/assert"
@@ -3009,7 +3010,7 @@ func TestListMyInsights_Unauthenticated(t *testing.T) {
 
 func TestListMyInsights_Error(t *testing.T) {
 	store := &mockInsightStore{listErr: fmt.Errorf("db error")}
-	user := &User{UserID: "user-1"}
+	user := &User{UserID: "user-1", Email: "alice@example.com"}
 	h := newKnowledgeTestHandler(store, user)
 
 	req := httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/knowledge/insights", http.NoBody)
@@ -3021,7 +3022,7 @@ func TestListMyInsights_Error(t *testing.T) {
 
 func TestListMyInsights_EmptyResult(t *testing.T) {
 	store := &mockInsightStore{listResult: nil, listTotal: 0}
-	user := &User{UserID: "user-1"}
+	user := &User{UserID: "user-1", Email: "alice@example.com"}
 	h := newKnowledgeTestHandler(store, user)
 
 	req := httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/knowledge/insights", http.NoBody)
@@ -3068,7 +3069,7 @@ func TestGetMyInsightStats_Unauthenticated(t *testing.T) {
 
 func TestGetMyInsightStats_Error(t *testing.T) {
 	store := &mockInsightStore{statsErr: fmt.Errorf("db error")}
-	user := &User{UserID: "user-1"}
+	user := &User{UserID: "user-1", Email: "alice@example.com"}
 	h := newKnowledgeTestHandler(store, user)
 
 	req := httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/knowledge/insights/stats", http.NoBody)
@@ -3842,6 +3843,35 @@ func TestCopyAssetSuccess(t *testing.T) {
 	// Written under the configured prefix, not a fixed "portal/" (#1903).
 	assert.True(t, strings.HasPrefix(result.S3Key, "custom/u1/"), result.S3Key)
 	assert.Equal(t, int64(5), result.SizeBytes)
+}
+
+// A copy is called what the body says (#3363).
+func TestCopyAssetName(t *testing.T) {
+	long := strings.Repeat("ä", 255)
+	for _, tc := range []struct {
+		body, of, want string
+		code           int
+	}{
+		{`{"name":" My notes "}`, "Weekly", "My notes", http.StatusCreated},
+		{`{}`, "Weekly", "Weekly (copy)", http.StatusCreated},
+		{"", long, strings.Repeat("ä", 248) + " (copy)", http.StatusCreated},
+		{`{"name":"` + long + `ä"}`, "Weekly", "", http.StatusBadRequest},
+		{`{"name":`, "Weekly", "", http.StatusBadRequest},
+	} {
+		h := NewHandler(Deps{
+			AssetStore: &mockAssetStore{getAsset: &Asset{ID: "a1", OwnerID: "u1", Name: tc.of, ContentType: "text/html", S3Bucket: "b", S3Key: "k"}},
+			ShareStore: &mockShareStore{}, S3Client: &mockS3Client{getData: []byte("hello"), getCT: "text/html"}, S3Bucket: "b",
+		}, testAuthMiddleware(&User{UserID: "u1", Email: "u1@example.com"}))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/portal/assets/a1/copy", strings.NewReader(tc.body)))
+		require.Equal(t, tc.code, w.Code, w.Body.String())
+		if tc.want == "" {
+			continue
+		}
+		var got Asset
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		assert.Equal(t, tc.want, got.Name)
+	}
 }
 
 func TestCopyAssetOwnerCanCopy(t *testing.T) {
@@ -4917,6 +4947,25 @@ func TestListMyMemories_Unauthenticated(t *testing.T) {
 	h.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+// A memory and an insight belong to an address, so an identity without one is
+// told so and the store is not asked.
+func TestOwnListsNeedAnAddress(t *testing.T) {
+	store := &mockMemoryStore{listErr: errors.New("asked")}
+	h := newMemoryTestHandler(store, &User{UserID: "key"})
+	for _, path := range []string{"", "/stats"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "GET", "/api/v1/portal/memory/records"+path, http.NoBody))
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.Contains(t, w.Body.String(), "email address")
+	}
+	for _, own := range []http.HandlerFunc{(&Handler{}).listMyInsights, (&Handler{}).getMyInsightStats} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+		own(w, r.WithContext(access.ContextWithUser(r.Context(), &User{UserID: "key"})))
+		assert.Equal(t, http.StatusForbidden, w.Code)
+	}
 }
 
 func TestListMyMemories_Error(t *testing.T) {

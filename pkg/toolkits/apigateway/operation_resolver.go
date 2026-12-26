@@ -36,7 +36,19 @@ func (t *Toolkit) ResolveOperationID(ctx context.Context, connection, method, pa
 	if !ok {
 		return ""
 	}
+	return c.operationID(method, path)
+}
 
+// operationSent is operationID for the path of a request as it was sent, with
+// the path of the connection's base URL in front.
+func (c *conn) operationSent(method, path string) string {
+	if base, err := url.Parse(c.cfg.BaseURL); err == nil {
+		path = strings.TrimPrefix(path, strings.TrimRight(base.Path, "/"))
+	}
+	return c.operationID(method, path)
+}
+
+func (c *conn) operationID(method, path string) string {
 	upper := strings.ToUpper(strings.TrimSpace(method))
 	normPath := ensureLeadingSlash(stripQueryAndFragment(path))
 
@@ -83,16 +95,16 @@ func (c *conn) resolveViaRouter(upper, normPath string) string {
 	// id api_discover advertises for it (appendItemOperations) so
 	// the metric label agrees with the listed, invokable id instead of
 	// falling through to "unknown". Only methods the catalog lists qualify:
-	// the router also matches OPTIONS/TRACE/CONNECT, which pathItemMethods
+	// the router also matches OPTIONS/TRACE/CONNECT, which pathtemplate.Methods
 	// omits, so synthesizing for them would invent a label no catalog entry
 	// carries. rawPath is spec-relative, NOT route.Path (the
 	// effectiveBasePath-prefixed router key), because that is what the list
 	// side synthesizes from.
-	if !listableMethod(upper) {
+	if !pathtemplate.Listable(upper) {
 		return ""
 	}
 	if raw := c.rawPathForRoute(route.Path); raw != "" {
-		return synthesizedOperationID(upper, raw)
+		return pathtemplate.SynthesizedID(upper, raw)
 	}
 	return ""
 }

@@ -250,7 +250,7 @@ func TestRelease_Refusals(t *testing.T) {
 		b := f.start(t, "")
 		f.store.grants[f.orig.ID+"/"+viewer.Email] = site.LevelManage
 		_, err := f.svc.Release(ctx, viewer, ReleaseRequest{Branch: b.Name})
-		assert.ErrorIs(t, err, site.ErrNotAllowed)
+		assert.ErrorIs(t, err, site.ErrNotFound)
 	})
 	t.Run("a site that is no branch", func(t *testing.T) {
 		f := newFixture(t)
@@ -286,7 +286,7 @@ func TestRelease_Refusals(t *testing.T) {
 		f := newFixture(t)
 		b := f.start(t, "")
 		_, err := f.svc.Release(ctx, owner, ReleaseRequest{Branch: b.Name, Note: strings.Repeat("x", site.MaxNote)})
-		assert.ErrorContains(t, err, "note: at most")
+		assert.ErrorContains(t, err, "with the name and release of the branch. It can have at most 2000.")
 	})
 	t.Run("the write fails", func(t *testing.T) {
 		f := newFixture(t)
@@ -348,7 +348,7 @@ func TestClose(t *testing.T) {
 	ctx := context.Background()
 	b := f.start(t, "")
 	_, err := f.svc.Close(ctx, viewer, b.Name)
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	f.store.failOn = "CloseBranch"
 	_, err = f.svc.Close(ctx, owner, b.Name)
 	require.ErrorIs(t, err, errDown)

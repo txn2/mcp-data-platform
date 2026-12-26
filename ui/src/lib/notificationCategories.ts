@@ -1,21 +1,21 @@
 // The categories a notification is queued under (pkg/notification), each with
-// the label a person reads it by. One list, so the Inbox and the admin
-// delivery history name a category the same way and neither shows a raw key
+// the label a person reads it by in their Inbox, and the plural the admin
+// delivery history uses. One list, so neither shows a raw key
 // (#2876). notificationCategories.test.ts holds it to the Go constants.
 export const NOTIFICATION_CATEGORIES: { value: string; label: string; plural: string }[] = [
   // In the order Settings > Notifications lists them (#2906), Account last.
-  { value: "share", label: "Share", plural: "Shares" },
+  { value: "share", label: "Shared with you", plural: "Shares" },
   { value: "comment", label: "Feedback", plural: "Feedback" },
-  { value: "mention", label: "Mention", plural: "Mentions" },
-  { value: "approval", label: "Approval", plural: "Approvals" },
-  { value: "alert", label: "Alert", plural: "Alerts" },
-  { value: "script_run", label: "Automation", plural: "Automations" },
-  { value: "connection_auth", label: "Connection", plural: "Connections" },
-  { value: "review_queue", label: "Knowledge review", plural: "Knowledge review" },
+  { value: "mention", label: "Mentions", plural: "Mentions" },
+  { value: "approval", label: "Approvals", plural: "Approvals" },
+  { value: "alert", label: "Alerts", plural: "Alerts" },
+  { value: "script_run", label: "Automations", plural: "Automations" },
+  { value: "connection_auth", label: "Connections", plural: "Connections" },
+  { value: "review_queue", label: "Knowledge to review", plural: "Knowledge review" },
   { value: "verification", label: "Verification", plural: "Verification" },
-  { value: "channel", label: "Channel", plural: "Channels" },
-  { value: "message", label: "Message", plural: "Messages" },
-  { value: "account", label: "Account", plural: "Account" },
+  { value: "channel", label: "Channels", plural: "Channels" },
+  { value: "message", label: "Messages and reports", plural: "Messages" },
+  { value: "account", label: "Your account", plural: "Account" },
 ];
 
 // categoryLabel is the label a category is shown by; a category this list

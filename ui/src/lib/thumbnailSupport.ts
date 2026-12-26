@@ -284,22 +284,6 @@ export function thumbnailBase(target: ThumbnailTarget): string {
 }
 
 /**
- * The route a target's tile is served from and cleared through, in full.
- *
- * An absolute path rather than a fragment for one client to prefix: an asset
- * lives under /api/v1/portal and a resource under /api/v1/resources, so a
- * fragment handed to the wrong client is a 404 (#1554).
- */
-export function thumbnailPath(target: ThumbnailTarget): string {
-  return `${thumbnailBase(target)}/${target.id}/thumbnail`;
-}
-
-/** The route a target's own bytes are read from. */
-export function contentPath(target: ThumbnailTarget): string {
-  return `${thumbnailBase(target)}/${target.id}/content`;
-}
-
-/**
  * One target's stored captures, and what makes a re-capture a new URL.
  *
  * The stamp is the version an asset's capture was taken from and the moment a
@@ -458,62 +442,6 @@ export function resourceThumbnailSrc(
   isDark = false,
 ): string | undefined {
   return thumbnailSrc({ kind: "resource", id: resource.id }, resourceCaptures(resource), isDark);
-}
-
-/** The parts of a collection item that say which capture its tile shows. */
-interface ItemThumbnailState {
-  asset_id: string;
-  asset_thumbnail_s3_key?: string;
-  asset_thumbnail_dark_s3_key?: string;
-  asset_thumbnail_version?: number;
-  asset_thumbnail_dark_version?: number;
-  asset_thumbnail_renderer?: number;
-}
-
-/**
- * The URL a collection item's tile is fetched from.
- *
- * A collection item names the same captures as the asset it points at, under
- * the item's own field names, and its tile is fetched from whichever asset
- * route the reader is entitled to: the portal route for a collection they own
- * or a share gives them, the admin route for an administrator reading someone
- * else's (#1292). Hence the base rather than the fixed portal path.
- */
-export function collectionItemThumbnailSrc(
-  item: ItemThumbnailState,
-  assetBase: string,
-  isDark = false,
-): string | undefined {
-  return thumbnailSrc(
-    { kind: "asset", id: item.asset_id },
-    {
-      light: item.asset_thumbnail_s3_key,
-      dark: item.asset_thumbnail_dark_s3_key,
-      stamp: item.asset_thumbnail_version,
-      darkStamp: item.asset_thumbnail_dark_version,
-      renderer: item.asset_thumbnail_renderer,
-    },
-    isDark,
-    assetBase,
-  );
-}
-
-/**
- * The URL a collection's own tile -- the mosaic of its first members -- is
- * fetched from, or undefined when it has none.
- *
- * A collection has a dark mosaic composed from its members' dark tiles (#1789).
- * It is stored beside the light one rather than recorded on the row, so it is
- * always asked for in a dark portal, and the route answers with the light
- * mosaic for a collection composed before it had one.
- */
-export function collectionMosaicSrc(
-  collection: { id: string; thumbnail_s3_key?: string },
-  isDark = false,
-): string | undefined {
-  if (!collection.thumbnail_s3_key) return undefined;
-  const path = `/api/v1/portal/collections/${collection.id}/thumbnail`;
-  return isDark ? `${path}?variant=dark` : path;
 }
 
 /**

@@ -649,6 +649,18 @@ func (t *Toolkit) Tools() []string {
 	return out
 }
 
+// ToolsOf names the tools of one connection. live is false when the
+// connection has no session, and its tools are not known.
+func (t *Toolkit) ToolsOf(connection string) (tools []string, live bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	u, ok := t.connections[connection]
+	if !ok || u.client == nil {
+		return nil, false
+	}
+	return slices.Clone(u.toolNames), true
+}
+
 // ConnectionForTool maps a namespaced local tool name (e.g.
 // "vendor__list_contacts") back to its source connection name. Used by
 // the platform's audit middleware to attribute proxied tool calls to
@@ -1131,6 +1143,7 @@ func (t *Toolkit) IngestOAuthToken(ctx context.Context, in IngestOAuthTokenInput
 		Scope:            in.Scope,
 		AuthenticatedBy:  in.AuthenticatedBy,
 		AuthenticatedAt:  now,
+		Place:            connoauthConfigFor(cfg.OAuth).Place(),
 	}
 	if err := store.Set(ctx, persisted); err != nil {
 		slog.Error("gateway: IngestOAuthToken — persist failed",

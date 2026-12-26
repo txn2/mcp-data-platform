@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { render, renderHook, screen } from "@testing-library/react";
+import { renderHook, screen } from "@testing-library/react";
 import { useAuthStore } from "@/stores/auth";
 import { FULL_PORTAL } from "@/lib/portalAccess";
 import { SectionHiddenNotice } from "@/components/layout/RouteFallbacks";
 import { SectionGate } from "@/components/layout/SectionGate";
+import { renderWithQuery as render } from "@/test/serve";
 import { usePortalAccess } from "./usePortalAccess";
 
 // The caller's portal permissions as the pages read them (#2225).

@@ -96,8 +96,8 @@ func TestFileContent(t *testing.T) {
 		assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "sandbox", p)
 	}
 
-	assert.Equal(t, http.StatusForbidden, f.get(t, contentRoute+"?path=img/logo.png", userStranger, nil).Code)
-	assert.Equal(t, http.StatusForbidden, f.get(t, contentRoute+"?path=img/logo.png&release=1", userStranger, nil).Code)
+	assert.Equal(t, http.StatusNotFound, f.get(t, contentRoute+"?path=img/logo.png", userStranger, nil).Code)
+	assert.Equal(t, http.StatusNotFound, f.get(t, contentRoute+"?path=img/logo.png&release=1", userStranger, nil).Code)
 	assert.Equal(t, http.StatusUnprocessableEntity, f.get(t, contentRoute+"?path=../x", userOwner, nil).Code)
 	assert.Equal(t, http.StatusUnprocessableEntity, f.get(t, contentRoute+"?path=missing.png", userOwner, nil).Code)
 	assert.Equal(t, http.StatusBadRequest, f.get(t, contentRoute+"?path=img/logo.png&release=x", userOwner, nil).Code)

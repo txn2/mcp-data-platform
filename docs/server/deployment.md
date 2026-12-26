@@ -465,6 +465,15 @@ spec:
                 secretKeyRef:
                   name: mcp-data-platform-secrets
                   key: database-url
+          # A new release changes the database before it answers, for minutes on a
+          # large one. The other probes begin once this one has passed.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 360
           readinessProbe:
             httpGet:
               path: /readyz
@@ -811,6 +820,15 @@ spec:
                 secretKeyRef:
                   name: mcp-data-platform-secrets
                   key: database-url
+          # A new release changes the database before it answers, for minutes on a
+          # large one. The other probes begin once this one has passed.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 360
           readinessProbe:
             httpGet:
               path: /readyz
@@ -998,6 +1016,39 @@ about 26 KiB of extracted text each, the resources table took 2 minutes 50
 seconds, so allow about 6 seconds per 1,000 files with content, and well under
 that for files indexed on their details alone. Searches and uploads wait for it;
 plan the upgrade for a quiet window on a large library.
+
+### An upgrade that is interrupted
+
+A release changes the database before it answers any request. The log names the
+migration that runs every 10 seconds (`a database migration is running`, with
+`version`, `seconds` and `left_after_it`), and a replica that waits for another
+one to finish says so (`waiting for another server that changes the database`).
+
+Give the container a `startupProbe`, as in the manifest above: it allows an hour
+here (`failureThreshold` times `periodSeconds`). Without one, the liveness probe
+ends a container whose migrations take longer than about 100 seconds.
+
+A start that ends in the middle of a migration, also one of an earlier release,
+needs no repair. The next start waits until PostgreSQL is done with what the
+ended one sent, finds out whether that migration is in the database, and goes on
+from there. It logs `an earlier start ended during a database migration, and this
+one goes on`. When the host of a server disappears without closing its
+connection, PostgreSQL notices within about a minute, ends what that server ran,
+and the next start goes on.
+
+Run no `pg_dump` and no other long query on the platform's database during the
+upgrade. A migration that needs a table somebody reads waits until that ends, and
+the upgrade with it. It waits for a few seconds at a time, so the replicas of the
+release before are still answered, with calls to that table up to 5 seconds
+slower. The log says `a migration waits for somebody who uses a table for long`.
+
+Three cases need a person, and the error of the start says which one it is:
+
+| The error says | What to do |
+|---|---|
+| `failed at 3 starts and is not tried again`, with the kind of the error, the migration and the line | Nothing of that migration is in the database. The log of PostgreSQL has the full message, which can contain values of a row and is not logged by the platform. Repair the cause, run `UPDATE schema_migrations_run SET tries = 0`, and start again. |
+| `a newer release began to change the database` | Start the newer release so that it can finish. |
+| `changes data only, and nothing shows whether it ran` | Run the statement that the error gives for your case. |
 
 ---
 

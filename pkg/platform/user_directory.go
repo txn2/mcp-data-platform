@@ -11,6 +11,9 @@ import (
 // (nil handle) and every consumer degrades cleanly to free-typed email sharing.
 func (p *Platform) initUserStore() {
 	p.users = userdir.New(p.db, p.config.Database.DSN)
+	if p.config.Auth.OIDC.TrustEmail {
+		p.users.TrustAddresses()
+	}
 	p.lifecycle.OnComponent(p.users.Start, p.users.Stop)
 }
 

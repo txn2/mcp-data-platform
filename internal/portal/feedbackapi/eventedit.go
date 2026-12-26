@@ -1,19 +1,24 @@
 package feedbackapi
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
-	"github.com/txn2/mcp-data-platform/internal/selfcall"
-	"github.com/txn2/mcp-data-platform/pkg/audit"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi/feedbacktrail"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 )
@@ -26,21 +31,17 @@ import (
 
 const (
 	pathKeyEventID = "eventID"
-	// feedbackToolName is the tool a portal edit or delete is audited as,
-	// the one an agent makes the same change with.
-	feedbackToolName  = "manage_feedback"
-	auditSourcePortal = "portal"
-	// auditKeyAction and auditKeyThread are the audit parameters naming what
-	// was done and to which thread.
-	auditKeyAction   = "action"
+	// auditKeyThread is the audit parameter naming the thread something was
+	// done to.
 	auditKeyThread   = "thread_id"
+	auditKeyEvent    = "event_id"
 	errEventsUnavail = "editing messages is not available"
 	errEventNotFound = "message not found"
 )
 
 // editEventRequest is the body of PATCH /threads/{id}/events/{eventID}.
 type editEventRequest struct {
-	Body string `json:"body"`
+	Body string `json:"body" validate:"required"`
 }
 
 // deleteEventResponse reports a deleted message, and whether the thread went
@@ -49,6 +50,8 @@ type deleteEventResponse struct {
 	EventID       string `json:"event_id"`
 	Deleted       bool   `json:"deleted"`
 	ThreadDeleted bool   `json:"thread_deleted"`
+	// Undo brings the message back, and the thread that went with it.
+	Undo *undo.Ticket `json:"undo,omitempty"`
 }
 
 // editThreadEvent handles PATCH /api/v1/portal/threads/{id}/events/{eventID}.
@@ -86,6 +89,10 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "body is required")
 		return
 	}
+	// A longer one from before there was a limit is saved unchanged.
+	if body != strings.TrimSpace(event.Body) && tooLong(w, "message", body) {
+		return
+	}
 	if !isAuthor(event, user) {
 		httpjson.WriteError(w, http.StatusForbidden, "only the author of a message can edit it")
 		return
@@ -116,7 +123,7 @@ func (h *Handler) editThreadEvent(w http.ResponseWriter, r *http.Request) {
 // deleteThreadEvent handles DELETE /api/v1/portal/threads/{id}/events/{eventID}.
 //
 // @Summary      Delete a message
-// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread.
+// @Description  Deletes a message. Its author, the target's owner or editor, and an administrator may delete one. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id       path  string  true  "Thread ID"
@@ -139,6 +146,7 @@ func (h *Handler) deleteThreadEvent(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusForbidden, "only the author, the target owner, or an admin can delete this message")
 		return
 	}
+	ticket := h.keepUndo(r.Context(), user, undoMessage, deleted{Thread: thread.ID, Event: event.ID, TargetType: thread.TargetType, TargetID: thread.TargetID(), Mine: isAuthor(event, user)})
 	threadDeleted, err := c.editor.DeleteEvent(r.Context(), thread.ID, event.ID, user.Email)
 	h.audit(r, c, "delete", err)
 	if err != nil {
@@ -146,7 +154,7 @@ func (h *Handler) deleteThreadEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.retractThreadMessage(r.Context(), event.ID)
-	httpjson.WriteJSON(w, http.StatusOK, deleteEventResponse{EventID: event.ID, Deleted: true, ThreadDeleted: threadDeleted})
+	httpjson.WriteJSON(w, http.StatusOK, deleteEventResponse{EventID: event.ID, Deleted: true, ThreadDeleted: threadDeleted, Undo: ticket})
 }
 
 // eventChange is a message a caller asked to change, with the thread it is
@@ -238,33 +246,182 @@ func writeEventChangeError(w http.ResponseWriter, err error) {
 
 // audit records a portal edit or delete as the manage_feedback call an agent
 // would make. The parameters name the thread and the message, never the text:
-// a deleted message's text is in no route, the audit log's among them. A
-// change an agent made through a tool call (manage_feedback, or this route
-// reached over the platform-admin connection) is served here in process and
-// already audited as that tool call, so it is not recorded twice.
+// a deleted message's text is in no route, the audit log's among them.
 func (h *Handler) audit(r *http.Request, c *eventChange, action string, opErr error) {
-	if h.cfg.Audit == nil {
+	h.auditThread(r, c.user, action, map[string]any{auditKeyThread: c.thread.ID, auditKeyEvent: c.event.ID}, opErr)
+}
+
+// Undo is what a deleted thread or message is kept with, to be brought back.
+type Undo struct {
+	Steps *undo.Steps
+	DB    undo.Execer
+}
+
+// The undo steps of a deleted thread and of a deleted message (#3307).
+const (
+	undoThread  = "feedback-thread"
+	undoMessage = "feedback-message"
+	// undoChange is a changed status, a request to confirm that it is fixed,
+	// or a yes to one (#3306).
+	undoChange = "feedback-change"
+)
+
+// deleted is what a step needs to bring one back: where it was, never what it
+// said.
+type deleted struct {
+	Thread     string `json:"thread"`
+	Event      string `json:"event,omitempty"`
+	TargetType string `json:"target_type"`
+	TargetID   string `json:"target_id,omitempty"`
+	// Mine is set when the person deleted what they wrote themselves.
+	Mine bool `json:"mine,omitempty"`
+}
+
+// on is a thread that nobody asking wrote, about what this one was about.
+func (d deleted) on() *threads.Thread {
+	t := &threads.Thread{TargetType: d.TargetType, AuthorID: noAuthor}
+	switch d.TargetType {
+	case portaldomain.TargetTypeAsset:
+		t.AssetID = d.TargetID
+	case portaldomain.TargetTypeCollection:
+		t.CollectionID = d.TargetID
+	case portaldomain.TargetTypePrompt:
+		t.PromptID = d.TargetID
+	case portaldomain.TargetTypeKnowledgePage:
+		t.KnowledgePageID = d.TargetID
+	}
+	return t
+}
+
+func (h *Handler) registerUndo() {
+	store, ok := h.cfg.Threads.(threads.Restorer)
+	if !ok || h.cfg.Undo.Steps == nil {
 		return
 	}
-	if selfcall.ByTool(r.Context()) {
-		return
+	h.cfg.Undo.Steps.Register(undoThread, undo.Route(http.MethodDelete, "/api/v1/portal/threads/{id}"), h.mayRestore, restore(func(ctx context.Context, d deleted, _ string) error {
+		return store.RestoreThread(ctx, d.Thread)
+	}))
+	h.cfg.Undo.Steps.Register(undoMessage, undo.Route(http.MethodDelete, "/api/v1/portal/threads/{id}/events/{eventID}"), h.mayRestore, restore(func(ctx context.Context, d deleted, by string) error {
+		return store.RestoreEvent(ctx, d.Thread, d.Event, by)
+	}))
+	if undoer, ok := h.cfg.Threads.(threads.StatusUndoer); ok {
+		h.cfg.Undo.Steps.Register(undoChange, undo.Route(http.MethodPatch, "/api/v1/portal/threads/{id}"), h.mayTakeBack, restore(func(ctx context.Context, d deleted, _ string) error {
+			return h.takeBack(ctx, undoer, d)
+		}))
 	}
-	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: feedbackToolName,
-		Source: auditSourcePortal, Transport: "http", Authorized: true, Success: opErr == nil,
-		UserID: c.user.UserID, UserEmail: c.user.Email,
-		Parameters: map[string]any{auditKeyAction: action, auditKeyThread: c.thread.ID, "event_id": c.event.ID},
+}
+
+// takeBack undoes the caller's own change, as the change's own route does.
+func (h *Handler) takeBack(ctx context.Context, undoer threads.StatusUndoer, d deleted) error {
+	user := access.GetUser(ctx)
+	_, err := undoer.UndoStatusChange(ctx, threads.StatusUndo{
+		ThreadID: d.Thread, EventID: d.Event, ActorID: user.UserID, ActorEmail: user.Email, Now: now(),
+	})
+	if r, ok := undo.Request(ctx); ok {
+		undo.Recorded(ctx)
+		h.auditThread(r, user, "undo_status", map[string]any{auditKeyThread: d.Thread, auditKeyEvent: d.Event}, err)
 	}
-	if h.cfg.PersonaName != nil {
-		ev.Persona = h.cfg.PersonaName(c.user.Roles)
+	if errors.Is(err, threads.ErrUndoSuperseded) || errors.Is(err, threads.ErrEventNotFound) {
+		return undo.ErrChanged
 	}
-	if opErr != nil {
-		ev.ErrorMessage = opErr.Error()
+	if errors.Is(err, threads.ErrUndoExpired) {
+		return undo.ErrNotThere
 	}
-	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.Warn("feedback audit failed", auditKeyAction, action, // #nosec G706 -- structured slog call; error sanitized
-			logKeyError, logsan.SanitizeForLog(err.Error()))
+	if err != nil {
+		return fmt.Errorf("undoing the change: %w", err)
 	}
+	h.withdrawStatus(ctx, d.Event)
+	return nil
+}
+
+// deletedOf is where an event of a thread is, for its undo step.
+func deletedOf(t *threads.Thread, event string) deleted {
+	return deleted{Thread: t.ID, Event: event, TargetType: t.TargetType, TargetID: t.TargetID()}
+}
+
+// opens reads a step and who asks for it, who still has to be able to open what
+// it was said about.
+func (h *Handler) opens(ctx context.Context, before json.RawMessage) (d deleted, user *access.User, err error) {
+	if err := json.Unmarshal(before, &d); err != nil {
+		return d, nil, fmt.Errorf("reading what was deleted: %w", err)
+	}
+	if user = access.GetUser(ctx); user == nil || h.reach.Decide(ctx, user, true, d.TargetType, d.TargetID) != threadreach.Open {
+		return d, nil, undo.ErrNotAllowed
+	}
+	return d, user, nil
+}
+
+// mayRestore lets the person who deleted it, while they could delete it now:
+// what they wrote themselves, or what is said about something of theirs.
+func (h *Handler) mayRestore(ctx context.Context, _, _ string, before json.RawMessage) error {
+	d, user, err := h.opens(ctx, before)
+	if err == nil && !d.Mine && !h.access.CanModerateThread(ctx, user, d.on()) {
+		return undo.ErrNotAllowed
+	}
+	return err
+}
+
+// mayTakeBack lets the person who changed the status of a thread, or answered
+// that it is fixed, while they could do that now.
+func (h *Handler) mayTakeBack(ctx context.Context, _, _ string, before json.RawMessage) error {
+	d, user, err := h.opens(ctx, before)
+	if err != nil {
+		return err
+	}
+	thread, err := h.cfg.Threads.GetThread(ctx, d.Thread)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && thread == nil {
+		return undo.ErrChanged
+	}
+	if err != nil {
+		return fmt.Errorf("reading the thread: %w", err)
+	}
+	if !h.access.CanModerateThread(ctx, user, thread) && !h.handlesGeneral(ctx, user, thread) {
+		return undo.ErrNotAllowed
+	}
+	return nil
+}
+
+// restore brings something back for the person who deleted it.
+func restore(bring func(context.Context, deleted, string) error) undo.Restore {
+	return func(ctx context.Context, by, _ string, before json.RawMessage) error {
+		var d deleted
+		if err := json.Unmarshal(before, &d); err != nil {
+			return fmt.Errorf("reading what was deleted: %w", err)
+		}
+		err := bring(ctx, d, by)
+		if errors.Is(err, threads.ErrRestoreChanged) || errors.Is(err, threads.ErrArchived) {
+			return undo.ErrChanged
+		}
+		if err != nil {
+			return fmt.Errorf("bringing it back: %w", err)
+		}
+		return nil
+	}
+}
+
+// keepUndo keeps the step before the delete, so that whatever is deleted can
+// come back; a step whose delete failed finds nothing to restore. Without a
+// step the delete still happens.
+func (h *Handler) keepUndo(ctx context.Context, user *access.User, kind string, d deleted) *undo.Ticket {
+	if _, ok := h.cfg.Threads.(threads.Restorer); !ok || h.cfg.Undo.Steps == nil || user.Email == "" {
+		return nil
+	}
+	t, err := h.cfg.Undo.Steps.Keep(ctx, h.cfg.Undo.DB, undo.Step{Kind: kind, Subject: d.Thread, By: user.Email, Before: d})
+	if err != nil {
+		slog.ErrorContext(ctx, "a delete cannot be undone", logKeyError, logsan.SanitizeForLog(err.Error()))
+		return nil
+	}
+	return t
+}
+
+// tooLong refuses a text over threads.MaxMessage characters, naming it.
+func tooLong(w http.ResponseWriter, field, text string) bool {
+	n := utf8.RuneCountInString(text)
+	if n <= threads.MaxMessage {
+		return false
+	}
+	httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("the %s has %d characters; at most %d are allowed", field, n, threads.MaxMessage))
+	return true
 }
 
 // Undoing a status change (#2532): the person who changed a thread's status
@@ -285,7 +442,7 @@ type undoStatusResponse struct {
 // undoStatusChange handles POST /api/v1/portal/threads/{id}/events/{eventID}/undo.
 //
 // @Summary      Undo a status change
-// @Description  Restores the status a status change replaced and removes the line it wrote, as if the change never happened. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody is told of either; the audit log records the change and the undo.
+// @Description  Restores the status a status change replaced and removes the line it wrote, as if the change never happened; a request to validate and a validation (validated) are undone the same way. Only the person who made the change, within 10 minutes of it, and only until someone else adds an event to the thread. The change's notice, held for those 10 minutes, is withdrawn, so nobody is told of either; the audit log records the change and the undo.
 // @Tags         Feedback
 // @Produce      json
 // @Param        id       path  string  true  "Thread ID"
@@ -312,7 +469,7 @@ func (h *Handler) undoStatusChange(w http.ResponseWriter, r *http.Request) {
 	restored, err := undoer.UndoStatusChange(r.Context(), threads.StatusUndo{
 		ThreadID: thread.ID, EventID: eventID, ActorID: user.UserID, ActorEmail: user.Email, Now: now(),
 	})
-	h.auditThread(r, user, "undo_status", map[string]any{auditKeyThread: thread.ID, "event_id": eventID}, err)
+	h.auditThread(r, user, "undo_status", map[string]any{auditKeyThread: thread.ID, auditKeyEvent: eventID}, err)
 	if err != nil {
 		writeUndoError(w, err)
 		return
@@ -337,30 +494,7 @@ func writeUndoError(w http.ResponseWriter, err error) {
 
 // auditThread records a portal change to a thread as the manage_feedback
 // call an agent would make: a status change and its undo (#2532). The
-// parameters name the thread and the statuses, never text. A change an agent
-// made through a tool call (manage_feedback, or the platform-admin
-// connection) is served in process and already audited as that call.
+// parameters name the thread and the statuses, never text.
 func (h *Handler) auditThread(r *http.Request, user *access.User, action string, params map[string]any, opErr error) {
-	if h.cfg.Audit == nil {
-		return
-	}
-	if selfcall.ByTool(r.Context()) {
-		return
-	}
-	params[auditKeyAction] = action
-	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: feedbackToolName,
-		Source: auditSourcePortal, Transport: "http", Authorized: true, Success: opErr == nil,
-		UserID: user.UserID, UserEmail: user.Email, Parameters: params,
-	}
-	if h.cfg.PersonaName != nil {
-		ev.Persona = h.cfg.PersonaName(user.Roles)
-	}
-	if opErr != nil {
-		ev.ErrorMessage = opErr.Error()
-	}
-	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.Warn("feedback audit failed", auditKeyAction, action, // #nosec G706 -- structured slog call; error sanitized
-			logKeyError, logsan.SanitizeForLog(err.Error()))
-	}
+	feedbacktrail.Trail{Audit: h.cfg.Audit, PersonaName: h.cfg.PersonaName}.Record(r, user, action, params, opErr)
 }

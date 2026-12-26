@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -123,6 +124,10 @@ type Evaluator struct {
 
 	mu      sync.Mutex
 	targets map[string]target
+
+	// persons is who a tested call would be made by; nil takes what the test
+	// says as it is.
+	persons atomic.Pointer[Persons]
 }
 
 // target is what one handler runs: its script, the approved version, who
@@ -329,6 +334,8 @@ type Verdict struct {
 	// AllowanceID is the approved allowance a held call ran on.
 	AllowanceID string
 	Runs        []audit.HandlerRun
+	// Errors is why a policy could not decide, by handler, for a test alone.
+	Errors map[string]string
 }
 
 // Decide runs every policy that applies to c and combines what they decided:
@@ -373,6 +380,12 @@ func (e *Evaluator) combine(ctx context.Context, policies []callhandler.Handler,
 	for _, h := range policies {
 		d, r := e.decideOne(ctx, h, c, callID, dry)
 		v.Runs = append(v.Runs, r)
+		if d.failure != "" {
+			if v.Errors == nil {
+				v.Errors = map[string]string{}
+			}
+			v.Errors[h.ID] = d.failure
+		}
 		switch d.kind {
 		case scriptdecide.DecisionDeny:
 			if !denied {
@@ -399,6 +412,9 @@ type decision struct {
 	reason    string
 	approvers []string
 	summary   string
+	// failure is why a policy could not decide, for a test alone: the caller
+	// of a real call is not told what its code printed or read.
+	failure string
 }
 
 // decideOne runs one policy on c. A policy that fails or runs out of time
@@ -419,13 +435,16 @@ func (e *Evaluator) decideOne(ctx context.Context, h callhandler.Handler, c *cal
 	}
 	if err != nil {
 		rec.Outcome = OutcomeError
-		if !dry {
+		failure := ""
+		if dry {
+			failure = err.Error()
+		} else {
 			e.recordFailure(ctx, h, c, r, err)
 		}
 		if h.OnFailure == callhandler.FailDeny {
-			return decision{kind: scriptdecide.DecisionDeny, reason: fmt.Sprintf("the policy %s could not decide, and refuses the call when it cannot", rec.Script)}, rec
+			return decision{kind: scriptdecide.DecisionDeny, failure: failure, reason: fmt.Sprintf("the policy %s could not decide, and refuses the call when it cannot", rec.Script)}, rec
 		}
-		return decision{kind: scriptdecide.DecisionApprove, summary: fmt.Sprintf("the policy %s could not decide, so the call waits for an administrator", rec.Script)}, rec
+		return decision{kind: scriptdecide.DecisionApprove, failure: failure, summary: fmt.Sprintf("the policy %s could not decide, so the call waits for an administrator", rec.Script)}, rec
 	}
 	rec.Outcome = d.kind
 	return d, rec
@@ -436,6 +455,9 @@ func (e *Evaluator) decideOne(ctx context.Context, h callhandler.Handler, c *cal
 func (e *Evaluator) counter(ctx context.Context, h callhandler.Handler, callID string, dry bool) scriptdecide.Counter {
 	return func(_ context.Context, key string, window time.Duration, amount int) (int, error) {
 		t := callhandler.Tally{HandlerID: h.ID, Key: key, CallID: callID, Amount: amount, Window: window}
+		if dry && h.ID == "" {
+			return amount, nil // a handler that is not saved has counted nothing
+		}
 		if dry {
 			t.Amount = 0
 		}

@@ -86,6 +86,7 @@ stateDiagram-v2
     pending --> superseded: newer insight replaces
     approved --> applied: changes written to the catalog
     applied --> pending: changeset rolled back
+    rejected --> pending: the author corrects it and sends it again
 ```
 
 | Status | Description |
@@ -96,14 +97,14 @@ stateDiagram-v2
 | `applied` | Changes have been written to the canonical sink (the platform catalog, a knowledge page, or the agent instructions). Also the point at which the insight becomes organization-wide: see Visibility below |
 | `superseded` | Replaced by a newer insight for the same entity |
 
-Rolling back a changeset returns its source insights to `pending`, so the review queue surfaces them for a decision again. There is no terminal `rolled_back` insight status: a rollback undoes the application, and `reject` remains the way to discard an insight for good. A returned insight keeps its `applied_by`, `applied_at` and `changeset_ref`, and its `review_notes` names the changeset that was rolled back, so the next reviewer can see the destination that was already tried. See [Governance: Rollback](governance.md#rollback).
+Rolling back a changeset returns its source insights to `pending`, so the review queue surfaces them for a decision again. There is no terminal `rolled_back` insight status: a rollback undoes the application, and `reject` is the way to decline an insight. Its author can correct a declined insight and send it again, and whoever decided can undo the decision in the portal for 10 minutes. A returned insight keeps its `applied_by`, `applied_at` and `changeset_ref`, and its `review_notes` names the changeset that was rolled back, so the next reviewer can see the destination that was already tried. See [Governance: Rollback](governance.md#rollback).
 
 ## Visibility
 
 ![Knowledge: the promoted, shared, canonical pages](../images/screenshots/light/user-knowledge-knowledge-light.webp#only-light)![Knowledge: the promoted, shared, canonical pages](../images/screenshots/dark/user-knowledge-knowledge-dark.webp#only-dark)
 
 The portal's **Knowledge** section is where the three statuses become
-visible to a reader: the Knowledge tab holds what has been promoted, the
+visible to a reader: the Pages and Catalog tabs hold what has been promoted, the
 Insights tab what is proposed, and the Memory tab what was captured
 automatically.
 
@@ -122,9 +123,9 @@ Two properties follow from this:
 
 ![Knowledge: the catalog view](../images/screenshots/light/user-knowledge-catalog-light.webp#only-light)![Knowledge: the catalog view](../images/screenshots/dark/user-knowledge-catalog-dark.webp#only-dark)
 
-The Catalog view browses the same corpus by catalog entity for one connection
--- tables, context docs, tags, domains and glossary terms -- rather than by
-the page that holds a fact.
+The Catalog tab shows what is known about each table, with the terms, tags,
+domains and data products that describe them, rather than the page that holds a
+fact.
 
 ![Knowledge: the corpus graph](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![Knowledge: the corpus graph](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
 
@@ -318,7 +319,7 @@ A capture can also name the calls it confirms. Every query and API invocation
 returns its own `call_id`, and `memory_capture` takes those ids in `sources`.
 
 That is not bookkeeping: it is the agent's verdict on its own query. The named
-[call record](../portal/activity.md#my-calls) becomes `satisfied` with the
+[call record](../portal/activity.md#calls) becomes `satisfied` with the
 capture as its route, and enters the review queue that promotes it to a Query
 entity in the catalog. Without it, the most valuable queries would be the ones
 the platform never learns about, since a refined statement that answers a
@@ -352,7 +353,7 @@ the way a person does — by what it was for, not by an id it kept (#1322):
 Both are scoped in the read itself: a session is derived from the calls one
 caller made, so another caller's session id is answered exactly as an id that
 never ran. The same read model serves the portal's
-[My Sessions](../portal/activity.md#my-sessions), so what an agent recalls
+[Activity > Sessions](../portal/activity.md#sessions), so what an agent recalls
 and what its owner opens are the same session.
 
 ## Feedback Bridge
@@ -368,24 +369,24 @@ Human feedback threads (left from the portal UI on an asset, collection, prompt,
 
 Both fields are omitted entirely when `thread_ids` is not supplied, so a capture without threads is unchanged.
 
-**Working threads from the agent.** The dedicated `manage_feedback` tool gives agents a discoverable home for feedback: `list` (with no target = the feedback the caller's Inbox lists under Waiting on you: open threads needing resolution on the assets and collections they own or can edit, General threads when the General feedback list reaches them, and their threads awaiting validation; with a target = threads on that one asset, collection, prompt or knowledge page, or the general channel, filterable by status, `requires_resolution`, `validation_state`), `create`, `get`, `reply`, `resolve`, `request_validation`, and `respond_validation`. Every action is served by the portal's own route as the caller (#2371, #2908), so the portal's terms apply on both surfaces: anyone who can open a thread's target reads and replies to it, the target's owner or editor, the author and an administrator change its status (on a General thread, so does a person the General feedback list reaches), and a reply's mentions and notifications are the portal's. A thread takes no title; it is listed by the first line of its first message (`first_message` on every list row, #2513). Calling `list` with no target is the "review and act on any pending feedback" entry point.
+**Working threads from the agent.** The dedicated `manage_feedback` tool gives agents a discoverable home for feedback: `list` (with no target = the feedback the caller's Inbox lists under Waiting for you: open threads needing resolution on the assets and collections they own or can edit, General threads when the General feedback list reaches them, and their threads awaiting validation; with a target = threads on that one asset, collection, prompt or knowledge page, or the general channel, filterable by status, `requires_resolution`, `validation_state`), `create`, `get`, `reply`, `resolve`, `request_validation`, and `respond_validation`. Every action is served by the portal's own route as the caller (#2371, #2908), so the portal's terms apply on both surfaces: anyone who can open a thread's target reads and replies to it, the target's owner or editor, the author and an administrator change its status (on a General thread, so does a person the General feedback list reaches), and a reply's mentions and notifications are the portal's. A thread takes no title; it is listed by the first line of its first message (`first_message` on every list row, #2513). Calling `list` with no target is the "review and act on any pending feedback" entry point.
 
 **Reading the chain.** `GET /api/v1/portal/threads/{id}/chain` returns the resolved chain for a thread: its `insight_id` and the changesets that insight produced (each with `target_urn`, `change_type`, and rollback state; a changeset of several targets has one entry per place). The portal feedback panel renders this as a "Knowledge chain" section on a resolved thread.
 
 ## Validation & Sign-off
 
-The loop closes with SME validation, and the Inbox's Waiting on you keeps what is open in front of the people who must act, so nothing is dropped.
+The loop closes with SME validation, and the Inbox's Waiting for you keeps what is open in front of the people who must act, so nothing is dropped.
 
-**Asking for validation.** The item's owner or an editor (or an administrator, or on a General thread a person the General feedback list reaches) asks the feedback's author to confirm it was resolved correctly: **Ask <author> to validate** on the thread in the portal, or `manage_feedback action=request_validation`, both through `POST /api/v1/portal/threads/{id}/validation-request` (#2908). It is refused when the author can no longer open what the thread is about.
+**Asking for validation.** The item's owner or an editor (or an administrator, or on a General thread a person the General feedback list reaches) asks the feedback's author to confirm it was resolved correctly: **Ask if it is fixed** on the thread in the portal, or `manage_feedback action=request_validation`, both through `POST /api/v1/portal/threads/{id}/validation-request` (#2908). It is refused when the author can no longer open what the thread is about.
 
-**Validation response.** The author confirms or disputes it: **Validate** or **Dispute** in their Waiting on you, `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation`. Each records a `validation_result` event and sets `validation_state`; **disputing re-opens the thread** so it is waiting on its owner again. Only the feedback author (or an admin) may respond.
+**Validation response.** The author confirms or disputes it: **Yes, it is fixed** or **No…** in their Waiting for you, `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation`. Each records a `validation_result` event and sets `validation_state`; **disputing re-opens the thread** so it is waiting on its owner again. Only the feedback author (or an admin) may respond.
 
-**Worklists.** Two self-scoped routes, which the Inbox's Waiting on you and `manage_feedback list` read:
+**Worklists.** Two self-scoped routes, which the Inbox's Waiting for you and `manage_feedback list` read:
 
 - `GET /api/v1/portal/worklist/practitioner`: open, resolution-required threads across every asset and collection the caller owns or can edit, and General threads when the General feedback list reaches them.
 - `GET /api/v1/portal/worklist/sme` — threads awaiting the caller's validation (validation requests routed back to them).
 
-**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows it where an asset's or collection's threads are listed ("N of M people have approved this" in the feedback panel, "Signed off by N of M" in Waiting on you), and nothing on an item shared with nobody (#2908).
+**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows it where an asset's or collection's threads are listed ("N of M people have approved this" in the feedback panel, "Signed off by N of M" in Waiting for you), and nothing on an item shared with nobody (#2908).
 
 ## AI Agent Guidance
 

@@ -55,7 +55,7 @@ type Row struct {
 func (s *Store) Load(ctx context.Context, id string) (Row, error) {
 	const q = `SELECT display_name, description, path, filename, tags, mime_type, size_bytes, s3_key,
 		content_text, content_indexed_at IS NOT NULL, index_policy
-		FROM resources WHERE id = $1`
+		FROM resources WHERE id = $1 AND deleted_at IS NULL`
 	var r Row
 	err := s.db.QueryRowContext(ctx, q, id).Scan(
 		&r.Resource.DisplayName, &r.Resource.Description, &r.Resource.Path, &r.Resource.Filename,
@@ -158,7 +158,7 @@ func (s *Store) UpsertVectors(ctx context.Context, id string, rows []indexjobs.V
 // content is still owed keeps coming back until it settles.
 func (s *Store) FindGaps(ctx context.Context, currentModel string) ([]string, error) {
 	const q = `SELECT id FROM resources
-		WHERE index_policy <> 'none'
+		WHERE index_policy <> 'none' AND deleted_at IS NULL
 		  AND (embedding IS NULL OR embedding_model IS DISTINCT FROM $1 OR content_indexed_at IS NULL)`
 	rows, err := s.db.QueryContext(ctx, q, currentModel)
 	if err != nil {
@@ -187,7 +187,7 @@ func (s *Store) FindGaps(ctx context.Context, currentModel string) ([]string, er
 // coverage must not report that as done.
 func (s *Store) Coverage(ctx context.Context) (indexed, expected int, err error) {
 	const q = `SELECT COUNT(*) FILTER (WHERE embedding IS NOT NULL AND content_indexed_at IS NOT NULL) AS indexed,
-		COUNT(*) AS expected FROM resources WHERE index_policy <> 'none'`
+		COUNT(*) AS expected FROM resources WHERE index_policy <> 'none' AND deleted_at IS NULL`
 	if err := s.db.QueryRowContext(ctx, q).Scan(&indexed, &expected); err != nil {
 		return 0, 0, fmt.Errorf("resourceindex: coverage: %w", err)
 	}

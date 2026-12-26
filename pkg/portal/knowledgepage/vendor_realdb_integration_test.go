@@ -92,9 +92,12 @@ func TestVendorPages_RealDB(t *testing.T) {
 	assert.Equal(t, []string{"Vectorline limits"}, stats.Removed)
 	_, err = store.GetBySlug(ctx, "vectorline/limits")
 	require.ErrorIs(t, err, ErrNotFound)
-	versions, _, err := store.ListVersions(ctx, page.ID, 10, 0)
+	_, total, err := store.ListVersions(ctx, page.ID, 10, 0)
 	require.NoError(t, err)
-	assert.Len(t, versions, 2, "a removed page keeps its history")
+	assert.Zero(t, total, "the history of a deleted page is not read")
+	var kept int
+	require.NoError(t, store.db.QueryRowContext(ctx, `SELECT count(*) FROM portal_knowledge_page_versions WHERE page_id = $1`, page.ID).Scan(&kept))
+	assert.Equal(t, 2, kept, "a removed page keeps its history")
 
 	// A caller whose persona reaches no trusted connection sees none of it.
 	SetVendorScope(func(context.Context) VendorAccess { return VendorAccess{Catalogs: []string{"other"}} })

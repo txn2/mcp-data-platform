@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/apiknowledgeapi"
+	"github.com/txn2/mcp-data-platform/internal/apicatalogs"
 	"github.com/txn2/mcp-data-platform/internal/apichange"
 	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
@@ -140,7 +141,7 @@ func fetcher(maxBytes int64) apiknowledge.Fetcher {
 			return nil, apiknowledge.TooLarge(maxBytes)
 		}
 		if err != nil {
-			return nil, err
+			return nil, errors.New(apicatalogs.Why(err.Error()))
 		}
 		return &apiknowledge.Fetched{Data: []byte(res.Content), ETag: res.ETag, NotModified: res.NotModified}, nil
 	}

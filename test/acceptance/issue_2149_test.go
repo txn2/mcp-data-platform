@@ -110,11 +110,11 @@ func TestIssue2149_SpoolAgeWalksWarningToCriticalAndResolves(t *testing.T) {
 		ids = append(ids, id)
 	}
 	waitFor(t, "the warning", func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: "+title)
+		n := issue2148Count(t, env, "Warning: "+title)
 		return n == 1, fmt.Sprintf("%d warning posts", n)
 	})
 	waitFor(t, "the critical", func() (bool, string) {
-		n := issue2148Count(t, env, "CRITICAL: "+title)
+		n := issue2148Count(t, env, "Critical: "+title)
 		return n == 1, fmt.Sprintf("%d critical posts", n)
 	})
 	store.resume()
@@ -123,7 +123,7 @@ func TestIssue2149_SpoolAgeWalksWarningToCriticalAndResolves(t *testing.T) {
 		n := issue2148Count(t, env, "Resolved: "+title)
 		return n == 1, fmt.Sprintf("%d resolved posts", n)
 	})
-	for _, level := range []string{"WARNING: ", "CRITICAL: "} {
+	for _, level := range []string{"Warning: ", "Critical: "} {
 		if n := issue2148Count(t, env, level+title); n != 1 {
 			t.Fatalf("%s%s was posted %d times; each step posts once", level, title, n)
 		}
@@ -165,7 +165,7 @@ func TestIssue2149_AStoppedReplicaHoldingEventsIsCritical(t *testing.T) {
 	r.kill()
 	title := "Replica " + stopped + " holds"
 	waitFor(t, "the critical", func() (bool, string) {
-		n := issue2148Count(t, env, "CRITICAL: "+title)
+		n := issue2148Count(t, env, "Critical: "+title)
 		return n == 1, fmt.Sprintf("%d critical posts", n)
 	})
 

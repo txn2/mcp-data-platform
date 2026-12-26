@@ -119,6 +119,14 @@ func TestIssue2258_ShareAFileWithAPerson(t *testing.T) {
 	if status, _ := owner.client.rest(http.MethodDelete, "/api/v1/resources/"+id, http.NoBody); status != http.StatusOK && status != http.StatusNoContent {
 		t.Fatalf("deleting the file answered %d", status)
 	}
+	// While the file is in Trash its shares are kept for a restore and open
+	// nothing (#3349); they go with the file.
+	if status, _ := reader.client.rest(http.MethodGet, "/api/v1/resources/"+id, http.NoBody); status != http.StatusNotFound {
+		t.Errorf("a file in Trash answers the person it was shared with %d", status)
+	}
+	if status, _ := owner.client.rest(http.MethodDelete, "/api/v1/portal/trash/resource/"+id, http.NoBody); status != http.StatusNoContent && status != http.StatusOK {
+		t.Fatalf("removing the file from Trash answered %d", status)
+	}
 	var n int
 	if err := issue2257DB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM portal_shares WHERE resource_id = $1`, id).Scan(&n); err != nil {
 		t.Fatal(err)

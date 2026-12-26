@@ -53,17 +53,21 @@ const (
 )
 
 // issue2169SlotHolders counts the granted two-integer advisory locks (the
-// form a slot takes) on the dev database and the sessions holding them.
-func issue2169SlotHolders(t *testing.T, db *sql.DB) (locks, sessions int) {
+// form a slot takes) on the dev database, and the most one session holds. The
+// other replica may hold such locks of its own, for a mailbox or a database
+// that starts automations, on its own session.
+func issue2169SlotHolders(t *testing.T, db *sql.DB) (locks, onOne int) {
 	t.Helper()
 	err := db.QueryRowContext(t.Context(), `
-		SELECT count(*), count(DISTINCT pid) FROM pg_locks
-		 WHERE locktype = 'advisory' AND objsubid = 2 AND granted
-		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&locks, &sessions)
+		SELECT COALESCE(sum(held), 0), COALESCE(max(held), 0) FROM (
+			SELECT count(*) AS held FROM pg_locks
+			 WHERE locktype = 'advisory' AND objsubid = 2 AND granted
+			   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+			 GROUP BY pid) s`).Scan(&locks, &onOne)
 	if err != nil {
 		t.Fatalf("reading the held advisory locks: %v", err)
 	}
-	return locks, sessions
+	return locks, onOne
 }
 
 // issue2169Timed runs fn and fails when it takes longer than the bound.
@@ -101,9 +105,9 @@ func TestIssue2169_AReplicaHoldingMoreLocksThanConnectionsKeepsServing(t *testin
 	}
 
 	deadline := time.Now().Add(issue2169Hold * time.Millisecond / 2)
-	var locks, sessions int
+	var locks, onOne int
 	for time.Now().Before(deadline) {
-		if locks, sessions = issue2169SlotHolders(t, db); locks-before >= issue2169Slots {
+		if locks, onOne = issue2169SlotHolders(t, db); locks-before >= issue2169Slots {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -111,8 +115,8 @@ func TestIssue2169_AReplicaHoldingMoreLocksThanConnectionsKeepsServing(t *testin
 	if locks-before < issue2169Slots {
 		t.Fatalf("%d slots held after %s; the criterion needs all %d in flight at once", locks-before, issue2169Hold*time.Millisecond/2, issue2169Slots)
 	}
-	if sessions > 1 {
-		t.Errorf("%d slots are held by %d database sessions; a replica holds its locks on one", locks, sessions)
+	if onOne < issue2169Slots {
+		t.Errorf("of %d slots held, one database session holds at most %d; a replica holds its %d on one", locks, onOne, issue2169Slots)
 	}
 
 	issue2169Timed(t, "search", func() {

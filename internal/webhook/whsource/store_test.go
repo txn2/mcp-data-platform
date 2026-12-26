@@ -167,9 +167,16 @@ func TestStoreUpdateDelete(t *testing.T) {
 	got, err := st.Update(context.Background(), validHMAC())
 	require.NoError(t, err)
 	assert.Equal(t, stamped, got, "Update returns the time the row was stamped with")
+	for there, want := range map[bool]error{false: ErrNotFound, true: ErrChanged} {
+		mock.ExpectQuery(`UPDATE webhook_sources`).WillReturnRows(sqlmock.NewRows([]string{"updated_at"}))
+		mock.ExpectQuery(`SELECT EXISTS`).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(there))
+		_, err = st.Update(context.Background(), validHMAC())
+		assert.ErrorIs(t, err, want)
+	}
 	mock.ExpectQuery(`UPDATE webhook_sources`).WillReturnRows(sqlmock.NewRows([]string{"updated_at"}))
+	mock.ExpectQuery(`SELECT EXISTS`).WillReturnError(errors.New("down"))
 	_, err = st.Update(context.Background(), validHMAC())
-	assert.ErrorIs(t, err, ErrNotFound)
+	assert.ErrorContains(t, err, "down")
 	mock.ExpectQuery(`UPDATE webhook_sources`).WillReturnError(errors.New("down"))
 	_, err = st.Update(context.Background(), validHMAC())
 	assert.Error(t, err)

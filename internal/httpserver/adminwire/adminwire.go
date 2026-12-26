@@ -10,18 +10,19 @@
 package adminwire
 
 import (
-	"log/slog"
+	"cmp"
 	"net/http"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
-	"github.com/txn2/mcp-data-platform/internal/admin/oauthclientapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/resindexapi"
-	"github.com/txn2/mcp-data-platform/internal/admin/secretapi"
 	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
+	"github.com/txn2/mcp-data-platform/internal/connhealth"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personaaccesswire"
 	"github.com/txn2/mcp-data-platform/internal/mcpregister"
-	"github.com/txn2/mcp-data-platform/internal/oauthclient"
-	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
@@ -44,8 +45,17 @@ func StoreDeps(deps *admin.Deps, p *platform.Platform) {
 	}
 	if db := p.DB(); db != nil {
 		deps.Secrets = secretstore.NewStore(db, p.RestEncryptor())
+		deps.PlatformDB = db
+		deps.OutsidePages = func() pageframe.Deployment {
+			return outsidebrand.Of(p, cmp.Or(strings.TrimSpace(p.Config().Portal.Title), pageframe.DefaultName))
+		}
+		deps.ConnectionTests = connhealth.Store{DB: db}.KeepTest
 		deps.CallArguments = &argchange.Log{DB: db, Audit: p.Audit().Logger()}
 		deps.PersonaReferences = personaaccesswire.Service(p).References
+	}
+	// No change of personas or people leaves nobody who can administer.
+	if svc := peoplewire.Service(p); svc != nil {
+		deps.KeepAnAdmin = svc.KeepAnAdmin
 	}
 	if store := p.ConnectionStore(); store != nil {
 		deps.ClientRegistration = connregister.New(connregister.Config{
@@ -66,11 +76,10 @@ func MountClientDocument(mux *http.ServeMux, p *platform.Platform) {
 
 // MountDatabaseAPIs registers the admin routes over database rows, behind the
 // admin API's authentication (auth): what a persona reaches (#2257), which
-// reads references from the database when there is one, the stored secrets
-// (#2051), the tags on every asset (#2508), and how managed resources are
-// indexed (#2111) where there are resources. author resolves the acting administrator.
+// reads references from the database when there is one, and how managed
+// resources are indexed (#2111) where there are resources.
 func MountDatabaseAPIs(mux *http.ServeMux, p *platform.Platform,
-	auth func(*platform.Platform) func(http.Handler) http.Handler, author func(*http.Request) string,
+	auth func(*platform.Platform) func(http.Handler) http.Handler,
 ) {
 	if p == nil || !p.Config().Admin.IsEnabled() {
 		return
@@ -79,23 +88,6 @@ func MountDatabaseAPIs(mux *http.ServeMux, p *platform.Platform,
 	if p.DB() == nil {
 		return
 	}
-	service := connectionService{
-		connections: p.ConnectionStore(), toolkits: p.ToolkitRegistry(), served: p.Config().ServedConfig, announce: p.PublishConnectionReload,
-	}
-	secretapi.Register(mux, auth(p), secretapi.Config{
-		Store: secretstore.NewStore(p.DB(), p.RestEncryptor()), Author: author, Filled: service.secretFilled,
-	})
-	slog.Info("Stored secret admin API enabled on /api/v1/admin/secrets")
-	// The tag list over every asset, with rename and merge (#2508).
-	assettags.RegisterAdmin(mux, auth(p), assettags.AdminConfig{Store: assettags.New(p.DB()), Author: author, Audit: p.Audit().Logger()})
-	// The programs that sign people in through the OAuth server (#2958).
-	configured := make([]string, 0, len(p.Config().OAuth.Clients))
-	for _, c := range p.Config().OAuth.Clients {
-		configured = append(configured, c.ID)
-	}
-	oauthclientapi.Register(mux, auth(p), oauthclientapi.Config{
-		Clients: oauthclient.New(p.DB(), configured), Enabled: p.OAuthServer() != nil, Author: author, Audit: p.Audit().Logger(),
-	})
 	if p.ResourceStore() != nil {
 		resindexapi.Mount(mux, auth(p), p.DB(), p.Config().Resources.Index.Resolver(), embedding.IsConfigured(p.EmbeddingProvider()))
 	}

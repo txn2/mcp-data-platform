@@ -3,6 +3,8 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -430,6 +432,71 @@ func TestFilterToolVisibility_CallerWithNoRoles(t *testing.T) {
 		require.True(t, ok)
 		assert.True(t, asked, "roles %#v: the persona check was skipped", roles)
 		assert.Empty(t, listResult.Tools, "roles %#v: a caller with no roles listed tools", roles)
+	}
+}
+
+// A caller known only by the request's own credential is judged by the persona
+// check, as one the HTTP layer signed in is.
+func TestToolsList_FiltersForTheRequestsOwnCredential(t *testing.T) {
+	cfg := ToolVisibilityConfig{
+		Authenticator: &mockManagedAuth{user: &UserInfo{UserID: "p", Roles: []string{"dp_analyst"}}},
+		IsToolAllowedForPersona: func(_ context.Context, roles []string, tool string) bool {
+			return slices.Contains(roles, "dp_analyst") && tool == "trino_query"
+		},
+	}
+	got, err := filterToolVisibility(context.Background(), cfg, methodToolsList,
+		&mcp.ListToolsResult{Tools: []*mcp.Tool{{Name: "trino_query"}, {Name: "trino_execute"}}})
+	require.NoError(t, err)
+	list, ok := got.(*mcp.ListToolsResult)
+	require.True(t, ok)
+	require.Len(t, list.Tools, 1)
+	assert.Equal(t, "trino_query", list.Tools[0].Name)
+}
+
+// A caller who cannot be checked is not a caller without a sign-in: a list, a
+// read and a prompt answer that it cannot be checked now, and serve nothing.
+func TestACallerWhoCannotBeCheckedIsServedNothing(t *testing.T) {
+	served := func(why error) map[string]mcp.MethodHandler {
+		authn := &mockManagedAuth{err: why}
+		tools := MCPToolVisibilityMiddleware(ToolVisibilityConfig{
+			Authenticator:           authn,
+			IsToolAllowedForPersona: func(context.Context, []string, string) bool { return false },
+		})
+		prompts := MCPPromptVisibilityMiddleware(PromptVisibilityConfig{
+			Authenticator: authn,
+			ListVisible: func(context.Context, string, []string) []*mcp.Prompt {
+				return []*mcp.Prompt{{Name: "global-brief"}}
+			},
+			GetByName: func(context.Context, string, []string, string, map[string]string) (*mcp.GetPromptResult, bool) {
+				return &mcp.GetPromptResult{}, true
+			},
+		})
+		files := MCPManagedResourceMiddleware(ManagedResourceConfig{Authenticator: authn, Store: &mockResourceStore{}})
+		answer := func(res mcp.Result) mcp.MethodHandler {
+			return func(context.Context, string, mcp.Request) (mcp.Result, error) { return res, nil }
+		}
+		return map[string]mcp.MethodHandler{
+			methodToolsList:     tools(answer(&mcp.ListToolsResult{Tools: []*mcp.Tool{{Name: "trino_execute"}}})),
+			methodPromptsList:   prompts(answer(&mcp.ListPromptsResult{})),
+			methodPromptsGet:    prompts(answer(&mcp.GetPromptResult{})),
+			methodListResources: files(answer(&mcp.ListResourcesResult{Resources: []*mcp.Resource{{URI: "mcp://global/a/b.txt"}}})),
+			methodReadResource:  files(answer(&mcp.ReadResourceResult{})),
+		}
+	}
+	requests := map[string]mcp.Request{
+		methodPromptsGet:   &mcp.ServerRequest[*mcp.GetPromptParams]{Params: &mcp.GetPromptParams{Name: "global-brief"}},
+		methodReadResource: &mcp.ServerRequest[*mcp.ReadResourceParams]{Params: &mcp.ReadResourceParams{URI: "mcp://global/a/b.txt"}},
+	}
+	for method, handler := range served(fmt.Errorf("the key store: %w", ErrValidationUnavailable)) {
+		res, err := handler(context.Background(), method, requests[method])
+		require.ErrorContains(t, err, "authentication temporarily unavailable", method)
+		assert.NotContains(t, err.Error(), "key store", method)
+		assert.Nil(t, res, method)
+	}
+	for method, handler := range served(errors.New("no token")) {
+		res, err := handler(context.Background(), method, requests[method])
+		require.NoError(t, err, method)
+		assert.NotNil(t, res, method)
 	}
 }
 

@@ -347,3 +347,22 @@ func TestOAuthStore_Migration78HashesPlaintext_RealDB(t *testing.T) {
 	_, err = store.GetAuthorizationCode(ctx, rawCode)
 	require.NoError(t, err, "raw-code lookup must still succeed after re-running the migration")
 }
+
+// TestOAuthStore_ClientEnded_RealDB: a client that was ended is told from one
+// that never was, which GetClient answers the same.
+func TestOAuthStore_ClientEnded_RealDB(t *testing.T) {
+	ctx, store := context.Background(), New(testdb.New(t))
+	for _, id := range []string{"kept", "gone"} {
+		if err := store.CreateClient(ctx, &oauth.Client{ID: "id-" + id, ClientID: id, Name: id, RedirectURIs: []string{"https://a.example/cb"}, Active: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.DeleteClient(ctx, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"kept": false, "gone": true, "never": false} {
+		if ended, err := store.ClientEnded(ctx, id); err != nil || ended != want {
+			t.Errorf("ClientEnded(%s) = %v, %v; want %v", id, ended, err, want)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BarChart3, Download, ExternalLink, FileText, FolderPlus, Globe, Image, LayoutGrid, Link, Plus, Share2, Table2, Tag, Trash2, type LucideIcon } from "lucide-react";
+import { BarChart3, Download, FileText, FolderPlus, Globe, History, Image, LayoutGrid, Plus, Share2, Table2, Tag, Trash2, type LucideIcon } from "lucide-react";
 
 import { DEFAULT_ASSET_SORT } from "@/components/listSort";
 import { FilterChip } from "@/components/FilterChip";
@@ -10,7 +10,10 @@ import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { SortableHead } from "@/components/patterns/SortableHead";
 import { SortControl } from "@/components/patterns/SortControl";
 import { Button } from "@/components/ui/button";
+import { ListMenu } from "@/components/ui/list-menu";
 import { ListPage, type ListColumn, type ListFilter, type ListPageProps, type ListRow } from "@/components/ui/list";
+import { dayColumn } from "@/components/ui/list-days";
+import { ListSheet } from "@/components/ui/list-sheet";
 import type { ListView } from "@/components/ui/list-views";
 import { Note } from "@/components/ui/say";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -84,8 +87,6 @@ const rowOf = (a: Asset): ListRow => {
     starred: a.starred,
     picture: <Icon />,
     actions: [[
-      { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: say(a.name) },
-      { id: "link", label: "Copy link", icon: Link, onSelect: () => toast({ text: "Link copied" }) },
       { id: "share", label: "Share…", icon: Share2, onSelect: say("Share") },
     ]],
     destructive: [{ id: "trash", label: "Move to Trash…", icon: Trash2, onSelect: say("Move to Trash") }],
@@ -180,7 +181,6 @@ function Assets({ title, count, long, from, chosen, ...rest }: { title: string; 
         }}
         action={<Button type="button"><Plus aria-hidden />New asset</Button>}
         more={[[
-          { id: "link", label: "Copy link to this list", hint: "With its search, filters and sort", icon: Link, onSelect: () => toast({ text: "Link copied" }) },
           { id: "csv", label: "Download", hint: "All that match, not only this page", icon: Download, onSelect: say("Download") },
         ]]}
         selection={{
@@ -233,6 +233,121 @@ function Events() {
   );
 }
 
+/** What happened, day by day. A row opens beside the list. */
+function Days() {
+  const [state, setState] = useState(EMPTY_LIST);
+  const [open, setOpen] = useState<number | null>(null);
+  const [fresh, setFresh] = useState(3);
+  const all = useMemo(() => made(9), []);
+  const by = state.filters.owner ?? [];
+  const rows = all.map((a, i) => ({ ...a, updated: new Date(Date.now() - i * 9 * 3_600_000) })).filter((a) => by.length === 0 || by.includes(a.owner));
+  return (
+    <div className="w-full">
+      <ListPage
+        within
+        title="Changes"
+        nouns={["change", "changes"]}
+        icon={History}
+        nameLabel="What was changed"
+        nameSorts={false}
+        ranked={false}
+        wraps
+        state={state}
+        onState={setState}
+        startSort={{ key: "at", dir: "desc" }}
+        rows={rows}
+        rowOf={(a) => ({
+          // The last one is gone, so its name leads nowhere.
+          id: a.id, name: a.name, ...(a === rows[rows.length - 1] ? {} : { href: `#${a.id}`, onOpen: () => setOpen(rows.indexOf(a)) }), says: "The name and the description were changed.", line: [a.kind, a.owner],
+          only: [{ filter: "owner", value: a.owner, label: "Only changes of this person" }],
+        })}
+        open={open === null ? null : rows[open]!.id}
+        total={rows.length}
+        all={all.length}
+        fresh={{ count: fresh, onShow: () => setFresh(0) }}
+        columns={[dayColumn("at", "When", (a: Asset) => a.updated.toISOString()), { id: "owner", label: "Person", text: (a: Asset) => a.owner, width: 150, order: "text" }, { id: "kind", label: "Kind", text: (a: Asset) => a.kind, width: 110 }]}
+        filters={[{ id: "owner", label: "Person", options: counts(all, state, "owner") }]}
+        searchLabel="Search by name or person"
+        empty="When someone saves something, it is listed here."
+      />
+      {open !== null && (
+        <ListSheet id={rows[open]!.id} icon={History} title="Change" name={rows[open]!.name} what="This change" onAgain={() => {}} steps={{ at: open, total: rows.length, onStep: (n) => setOpen(open + n) }} onClose={() => setOpen(null)}>
+          <h3 className="text-base font-semibold wrap-anywhere">{rows[open]!.name}</h3>
+          <p>By {rows[open]!.owner}</p>
+        </ListSheet>
+      )}
+    </div>
+  );
+}
+
+/** The same rows drawn over time. Search and filters stay. */
+function Drawn() {
+  const all = useMemo(() => made(6), []);
+  const [state, setState] = useState(EMPTY_LIST);
+  return (
+    <div className="w-full">
+      <ListPage
+        within
+        title="Work in time"
+        holds="The plan"
+        nouns={["plan", "plans"]}
+        icon={Globe}
+        state={state}
+        onState={setState}
+        startSort={start}
+        rows={all}
+        rowOf={(a) => ({ id: a.id, name: a.name, href: `#${a.id}`, line: [] })}
+        total={all.length}
+        columns={columns}
+        filters={[{ id: "kind", label: "Kind", options: counts(all, state, "kind") }]}
+        searchLabel="Search by name"
+        empty="Planned work appears here."
+        drawing={<div className="grid gap-2 rounded-lg border bg-card p-4">{all.map((a, i) => <p key={a.id} className="truncate rounded-sm bg-accent px-2 py-1" style={{ marginLeft: `${i * 8}%`, width: "40%" }}>{a.name}</p>)}</div>}
+      />
+    </div>
+  );
+}
+
+/** Rows that say more than a line: a picture, where a word was found, a star, and what is done most. */
+function MoreInRows() {
+  const [state, onState] = useState<ListState>(EMPTY_LIST);
+  const [stars, setStars] = useState<ReadonlySet<string>>(new Set(["a1"]));
+  const flip = (id: string) => setStars((now) => new Set(now.has(id) ? [...now].filter((x) => x !== id) : [...now, id]));
+  const rows = useMemo(() => made(4), []);
+  return (
+    <ListPage
+      within
+      title="Found in assets"
+      nouns={["asset", "assets"]}
+      icon={LayoutGrid}
+      state={state}
+      onState={onState}
+      columns={columns}
+      total={rows.length}
+      rows={rows}
+      searchLabel="Search assets"
+      startSort={start}
+      empty="Nothing here yet."
+      rowOf={(a) => ({
+        ...rowOf(a),
+        tile: <span className="grid size-10 place-items-center rounded-md border bg-muted"><FileText aria-hidden className="size-4" /></span>,
+        after: <span className="text-xs text-muted-foreground">Verified</span>,
+        below: <span className="text-muted-foreground">Page 3: “… the <b>opening hours</b> for the holidays …”</span>,
+        starred: stars.has(a.id),
+        onStar: () => flip(a.id),
+        onPreview: say(`the preview of ${a.name}`),
+        direct: { id: "get", label: "Download", icon: Download, onSelect: say(a.name) },
+      })}
+    />
+  );
+}
+
+/** The page's own choice stands before the filters, which fold where the line is full. */
+function Folds() {
+  const [look, setLook] = useState<"here" | "all">("here");
+  return <Assets title="Assets of this store" count={12} folds within="bar" views={undefined} tools={<SegmentedControl label="Look in" value={look} onChange={setLook} options={[{ value: "here", label: "This store", text: "This store" }, { value: "all", label: "All stores", text: "All stores" }]} />} />;
+}
+
 function Parts() {
   const [layout, setLayout] = useState<"rows" | "pictures">("rows");
   const [sort, setSort] = useState(DEFAULT_ASSET_SORT);
@@ -257,7 +372,10 @@ function Parts() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow><TableCell>Harbor Street</TableCell><TableCell>yesterday</TableCell></TableRow>
+          <TableRow>
+            <TableCell>Harbor Street <ListMenu quiet label="+2" said="2 more for Harbor Street" groups={[[{ id: "till", label: "One till is offline", onSelect: () => {} }, { id: "sign", label: "The sign is broken", onSelect: () => {} }]]} /></TableCell>
+            <TableCell>yesterday</TableCell>
+          </TableRow>
           <TableRow data-state="selected"><TableCell>Market Square</TableCell><TableCell>2 days ago</TableCell></TableRow>
         </TableBody>
       </Table>
@@ -269,16 +387,23 @@ function Parts() {
 export const listPage: GalleryEntry = {
   id: "list-page",
   title: "List pages",
-  covers: ["list", "list-chosen", "list-columns", "list-filters", "list-menu", "list-name", "list-panel", "list-rows", "list-views", "table"],
+  covers: ["list", "list-chosen", "list-columns", "list-days", "list-filters", "list-menu", "list-name", "list-panel", "list-rows", "list-sheet", "list-views", "table"],
   use: "For every page, tab or section that lists things a person searches, filters or acts on. The page gives the rows and what they hold. Search, filters, columns, order, pages, selection and the phone's list come with it.",
   avoid: "Not for a handful of facts about one thing, nor for results that are read as a grid of numbers: use a plain table there.",
   specimens: [
     { name: "A list", show: () => <Assets title="Assets" count={138} /> },
+    { name: "Filters behind one button where they need a second line", show: () => <Folds /> },
     { name: "Two filters", show: () => <Assets title="Assets of week 5" count={138} from={{ q: "week 5", filters: { kind: ["Document", "Data"], owner: PEOPLE } }} /> },
     { name: "Long names, some selected", show: () => <Assets title="Assets for every store" count={6} long chosen={2} /> },
     { name: "Pictures, a view that was changed", show: () => <Assets title="Images" count={9} from={{ layout: "pictures", view: "mine", filters: { owner: ["Priya Shah", "Jordan Lee"] } }} /> },
     { name: "Many, on the last page", show: () => <Assets title="Every asset" count={10_214} chosen={3} from={{ page: 205 }} pageFailed /> },
     { name: "Counted only so far, in groups, to read", show: () => <Events /> },
+    { name: "Day by day, and one row beside it", show: () => <Days /> },
+    { name: "Inside a tab, which has its name already", show: () => <Assets title="Blocked" count={6} within="tab" intro="What was asked for in the last 7 days." /> },
+    { name: "Rows that say more", show: () => <MoreInRows /> },
+    { name: "Drawn another way than in rows", show: () => <Drawn /> },
+    { name: "Asked for something it does not have", show: () => <Assets title="Linked assets" count={0} load="refused" /> },
+    { name: "More than can be read in time", show: () => <Assets title="Assets of all years" count={0} load="refused" tooMuch="Reading that many assets takes too long. Choose a shorter time under “When”." /> },
     { name: "Nothing yet", show: () => <Assets title="New assets" count={0} /> },
     { name: "Nothing matches", show: () => <Assets title="Shared assets" count={20} from={{ q: "zebra", filters: { kind: ["Data"] } }} /> },
     { name: "Loading", show: () => <Assets title="Old assets" count={0} load="loading" /> },

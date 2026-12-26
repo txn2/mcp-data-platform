@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/txn2/mcp-data-platform/internal/apichange"
+	"github.com/txn2/mcp-data-platform/internal/gqlschema"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	graphqlkit "github.com/txn2/mcp-data-platform/pkg/toolkits/graphql"
 )
@@ -292,5 +294,85 @@ func TestAToolkitOfAnotherKindIsSkipped(t *testing.T) {
 	rec := call(t, mux, http.MethodGet, "/api/v1/admin/connection-instances/graphql/gql/schema", "")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d", rec.Code)
+	}
+}
+
+// keptUploads is who uploaded a schema, in memory.
+type keptUploads map[string]string
+
+func (k keptUploads) UploadedBy(_ context.Context, name string) (string, error) { return k[name], nil }
+
+func (k keptUploads) SetUploadedBy(_ context.Context, name, _, by string) error {
+	k[name] = by
+	return nil
+}
+
+// An upload is compared before it is used, names what uses the operations it
+// changes, and does not replace a schema it was not compared with (#3465).
+func TestAnUploadIsComparedBeforeItIsUsed(t *testing.T) {
+	server := endpoint(t, introspectionResult)
+	_, tk := mount(t, server.URL, true)
+	kept := keptUploads{}
+	mux := http.NewServeMux()
+	Register(mux, Config{
+		Toolkits: func() []registry.Toolkit { return []registry.Toolkit{tk} }, Mutable: true, Uploads: kept,
+		Author: func(context.Context) string { return "alex@example.com" },
+		Uses: func(_ context.Context, _ string, ops []gqlschema.Operation) (map[string][]apichange.Caller, error) {
+			out := map[string][]apichange.Caller{}
+			for _, op := range ops {
+				if op.ID == "query:notes" {
+					out[op.ID] = []apichange.Caller{{Kind: apichange.CallerPrompt, ID: "p1", Name: "Notes"}}
+				}
+			}
+			return out, nil
+		},
+	})
+	const base = "/api/v1/admin/connection-instances/graphql/gql/"
+	decode := func(rec *httptest.ResponseRecorder, into any) {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var first SchemaView
+	decode(call(t, mux, http.MethodPost, base+"refresh-schema", "type Query { notes: String old: String }\ntype Mutation { add: String }"), &first)
+	if first.UploadedBy != "alex@example.com" || first.Reads != 2 || first.Changes != 1 || !first.CanChange || !first.Difference.First {
+		t.Errorf("view = %+v", first)
+	}
+
+	const next = "type Query { notes(from: String!): String fresh: String }\ntype Mutation { add: String }"
+	var checked Checked
+	decode(call(t, mux, http.MethodPost, base+"schema/check", next), &checked)
+	d := checked.Difference
+	if checked.Held != first.Hash || checked.Operations != 3 || d.Totals != (DifferenceTotal{Removed: 1, Changed: 1, Added: 1, InUse: 1}) ||
+		d.Changed[0].Name != "notes" || len(d.Changed[0].UsedBy) != 1 || d.Changed[0].What[0] != "“from” is new and needed" {
+		t.Errorf("checked = %+v, difference = %+v", checked, d)
+	}
+	var now SchemaView
+	decode(call(t, mux, http.MethodGet, base+"schema", ""), &now)
+	if now.Hash != first.Hash {
+		t.Error("a check changed the schema in use")
+	}
+	var uses Uses
+	decode(call(t, mux, http.MethodGet, base+"used-by", ""), &uses)
+	if len(uses.Operations) != 1 || uses.Operations[0].Operation != "query:notes" {
+		t.Errorf("uses = %+v", uses)
+	}
+
+	decode(call(t, mux, http.MethodPost, base+"refresh-schema?held="+checked.Held, next), &now)
+	rec := call(t, mux, http.MethodPost, base+"refresh-schema?held="+checked.Held, "type Query { other: String }")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "alex@example.com changed the schema meanwhile") {
+		t.Errorf("an upload compared with another schema answered %d: %s", rec.Code, rec.Body)
+	}
+	rec = call(t, mux, http.MethodPost, base+"schema/check", "openapi: 3.0.0\npaths: {}")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "REST API") {
+		t.Errorf("an OpenAPI description answered %d: %s", rec.Code, rec.Body)
+	}
+	rec = call(t, mux, http.MethodPost, base+"schema/check", strings.Repeat(" ", maxSchemaUploadBytes+1))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a schema over the limit answered %d", rec.Code)
 	}
 }

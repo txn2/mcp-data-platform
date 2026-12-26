@@ -46,7 +46,9 @@ const promptColumns = `id, name, display_name, description, content, arguments,
 	category, scope, personas, owner_email, source, enabled, tags, status,
 	approved_by, approved_at, deprecated_at, superseded_by,
 	review_requested, requested_scope, requested_personas, version,
-	COALESCE(collection_id::text, ''), created_at, updated_at`
+	COALESCE(collection_id::text, ''), created_at, updated_at,
+	request_message, requested_by, requested_at, requested_version, refusal, refused_by, refused_at,
+	COALESCE(superseded_by_id::text, '')`
 
 // promptSelect is the base SELECT for the prompt columns.
 const promptSelect = "SELECT " + promptColumns + " FROM prompts"
@@ -68,6 +70,8 @@ func promptScanDest(p *prompt.Prompt, argsJSON *[]byte) []any {
 		&p.ApprovedBy, &p.ApprovedAt, &p.DeprecatedAt, &p.SupersededBy,
 		&p.ReviewRequested, &p.RequestedScope, pq.Array(&p.RequestedPersonas),
 		&p.Version, &p.CollectionID, &p.CreatedAt, &p.UpdatedAt,
+		&p.RequestMessage, &p.RequestedBy, &p.RequestedAt, &p.RequestedVersion, &p.Refusal, &p.RefusedBy, &p.RefusedAt,
+		&p.SupersededByID,
 	}
 }
 
@@ -121,6 +125,12 @@ func (s *Store) Create(ctx context.Context, p *prompt.Prompt) error {
 	// because the INSERT supplies an explicit value. tags is the field with no
 	// input source on the create path, so without this every create fails.
 	normalizeSlices(p)
+	if p.Source != prompt.SourceSystem {
+		p.Content = prompt.Braced(p.Content, p.Arguments)
+		if err := prompt.CheckLimits(nil, p); err != nil {
+			return err
+		}
+	}
 	argsJSON, err := json.Marshal(p.Arguments)
 	if err != nil {
 		return fmt.Errorf("marshal arguments: %w", err)
@@ -147,6 +157,9 @@ func (s *Store) Create(ctx context.Context, p *prompt.Prompt) error {
 			p.SupersededBy, p.ReviewRequested, p.RequestedScope, pq.Array(p.RequestedPersonas),
 			nullableID(p.CollectionID),
 		).Scan(&p.ID, &p.Version, &p.CreatedAt, &p.UpdatedAt)
+		if isUniqueViolation(err) {
+			return prompt.ErrNameTaken
+		}
 		if err != nil {
 			return fmt.Errorf("create prompt: %w", err)
 		}
@@ -233,9 +246,8 @@ func (s *Store) queryOne(ctx context.Context, query string, args ...any) (*promp
 
 // Update modifies an existing prompt identified by ID. It does not create a
 // version snapshot (use UpdateWithVersion for versioned edits), but it does
-// bind a first approval to the current version: when the update carries the
-// draft-to-approved transition, the approval stamp is copied onto the current
-// prompt_versions row in the same transaction, so "approved" always names a
+// bind an approval to the current version: when the update approves the prompt,
+// the approval stamp is copied onto the current prompt_versions row in the same transaction, so "approved" always names a
 // specific snapshot regardless of which path performed the approval. Like
 // UpdateWithVersion, it re-validates the review gate under the row lock, so a
 // write racing an approval cannot slip unreviewed content past it.
@@ -249,6 +261,12 @@ func (s *Store) Update(ctx context.Context, p *prompt.Prompt) error {
 		if err != nil {
 			return err
 		}
+		if err := checkBase(ctx, tx, before); err != nil {
+			return err
+		}
+		if err := checkRequested(ctx, tx, before, p); err != nil {
+			return err
+		}
 		if err := requireUngated(before, p); err != nil {
 			return err
 		}
@@ -256,7 +274,7 @@ func (s *Store) Update(ctx context.Context, p *prompt.Prompt) error {
 		if err := updateTx(ctx, tx, p); err != nil {
 			return err
 		}
-		return stampApprovalTransition(ctx, tx, p, before.Status)
+		return stampApproval(ctx, tx, before, p)
 	}); err != nil {
 		return err
 	}
@@ -284,7 +302,8 @@ func indexTextChanged(before, after *prompt.Prompt) bool {
 	return prompt.IndexText(before) != prompt.IndexText(after)
 }
 
-// updateTx writes every prompt column within the caller's transaction. Shared
+// updateTx writes every prompt column within the caller's transaction, and puts
+// the time of the write into p, which names the state it made. Shared
 // by Update, UpdateWithVersion, and ApproveVersion so the embedding
 // invalidation below applies identically on every write path.
 func updateTx(ctx context.Context, tx *sql.Tx, p *prompt.Prompt) error {
@@ -311,6 +330,8 @@ func updateTx(ctx context.Context, tx *sql.Tx, p *prompt.Prompt) error {
 		    status = $14, approved_by = $15, approved_at = $16, deprecated_at = $17,
 		    superseded_by = $18, review_requested = $19, requested_scope = $20,
 		    requested_personas = $21, collection_id = $24,
+		    request_message = $25, requested_by = $26,
+		    refusal = $27, refused_by = $28, refused_at = $29, superseded_by_id = $30,
 		    version = CASE WHEN $23 > 0 THEN $23 ELSE version END,
 		    embedding = CASE WHEN embedding_text_hash IS DISTINCT FROM $22
 		                     THEN NULL ELSE embedding END,
@@ -319,21 +340,24 @@ func updateTx(ctx context.Context, tx *sql.Tx, p *prompt.Prompt) error {
 		    embedding_text_hash = CASE WHEN embedding_text_hash IS DISTINCT FROM $22
 		                              THEN NULL ELSE embedding_text_hash END,
 		    updated_at = NOW()
-		WHERE id = $1`
+		WHERE id = $1
+		RETURNING updated_at`
 
-	res, err := tx.ExecContext(ctx, query,
+	err = tx.QueryRowContext(ctx, query,
 		p.ID, p.Name, p.DisplayName, p.Description, p.Content, argsJSON,
 		p.Category, p.Scope, pq.Array(p.Personas), p.OwnerEmail, p.Source, p.Enabled,
 		pq.Array(p.Tags), p.Status, p.ApprovedBy, p.ApprovedAt, p.DeprecatedAt,
 		p.SupersededBy, p.ReviewRequested, p.RequestedScope, pq.Array(p.RequestedPersonas),
 		newHash, p.Version, nullableID(p.CollectionID),
-	)
-	if err != nil {
-		return fmt.Errorf("update prompt: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
+		p.RequestMessage, p.RequestedBy, p.Refusal, p.RefusedBy, p.RefusedAt, nullableID(p.SupersededByID),
+	).Scan(&p.UpdatedAt)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return fmt.Errorf("prompt %s not found", p.ID)
+	case isUniqueViolation(err):
+		return prompt.ErrNameTaken
+	case err != nil:
+		return fmt.Errorf("update prompt: %w", err)
 	}
 	return nil
 }
@@ -412,61 +436,42 @@ func (s *Store) Count(ctx context.Context, filter prompt.ListFilter) (int, error
 	return count, nil
 }
 
+// where collects the conditions of a query and their parameters.
+type where struct {
+	conds []string
+	args  []any
+}
+
+// when adds cond while asked is true. %[1]d in cond is the number of value.
+func (w *where) when(asked bool, cond string, value any) {
+	if !asked {
+		return
+	}
+	w.args = append(w.args, value)
+	w.conds = append(w.conds, fmt.Sprintf(cond, len(w.args)))
+}
+
+// flag compares a column with value, unless that is nil.
+func (w *where) flag(column string, value *bool) {
+	if value != nil {
+		w.when(true, column+" = $%[1]d", *value)
+	}
+}
+
 // buildWhere constructs a WHERE clause and parameter list from a ListFilter.
 func buildWhere(f prompt.ListFilter) (clause string, params []any) {
-	var conds []string
-	var args []any
-	idx := 1
-
-	if f.Scope != "" {
-		conds = append(conds, fmt.Sprintf("scope = $%d", idx))
-		args = append(args, f.Scope)
-		idx++
-	}
-	if f.OwnerEmail != "" {
-		conds = append(conds, fmt.Sprintf("owner_email = $%d", idx))
-		args = append(args, f.OwnerEmail)
-		idx++
-	}
-	if f.Enabled != nil {
-		conds = append(conds, fmt.Sprintf("enabled = $%d", idx))
-		args = append(args, *f.Enabled)
-		idx++
-	}
-	if f.Status != "" {
-		conds = append(conds, fmt.Sprintf("status = $%d", idx))
-		args = append(args, f.Status)
-		idx++
-	}
-	if len(f.Personas) > 0 {
-		conds = append(conds, fmt.Sprintf("personas && $%d", idx))
-		args = append(args, pq.Array(f.Personas))
-		idx++
-	}
-	if f.ReviewRequested != nil {
-		conds = append(conds, fmt.Sprintf("review_requested = $%d", idx))
-		args = append(args, *f.ReviewRequested)
-		idx++
-	}
-	if f.Source != "" {
-		conds = append(conds, fmt.Sprintf("source = $%d", idx))
-		args = append(args, f.Source)
-		idx++
-	}
-	if f.ExcludeSource != "" {
-		conds = append(conds, fmt.Sprintf("source <> $%d", idx))
-		args = append(args, f.ExcludeSource)
-		idx++
-	}
-	if f.Search != "" {
-		conds = append(conds, fmt.Sprintf(
-			"(name ILIKE $%d OR display_name ILIKE $%d OR description ILIKE $%d)",
-			idx, idx, idx))
-		args = append(args, "%"+f.Search+"%")
-	}
-
-	if len(conds) == 0 {
+	var w where
+	w.when(f.Scope != "", "scope = $%[1]d", f.Scope)
+	w.when(f.OwnerEmail != "", "owner_email = $%[1]d", f.OwnerEmail)
+	w.flag("enabled", f.Enabled)
+	w.when(f.Status != "", "status = $%[1]d", f.Status)
+	w.when(len(f.Personas) > 0, "personas && $%[1]d", pq.Array(f.Personas))
+	w.flag("review_requested", f.ReviewRequested)
+	w.when(f.Source != "", "source = $%[1]d", f.Source)
+	w.when(f.ExcludeSource != "", "source <> $%[1]d", f.ExcludeSource)
+	w.when(f.Search != "", "(name ILIKE $%[1]d OR display_name ILIKE $%[1]d OR description ILIKE $%[1]d)", "%"+f.Search+"%")
+	if len(w.conds) == 0 {
 		return "", nil
 	}
-	return " WHERE " + strings.Join(conds, " AND "), args
+	return " WHERE " + strings.Join(w.conds, " AND "), w.args
 }

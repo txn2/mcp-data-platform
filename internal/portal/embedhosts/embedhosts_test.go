@@ -121,7 +121,15 @@ func TestResolver(t *testing.T) {
 
 	sec.readErr = errors.New("down")
 	clock = clock.Add(cacheFor)
-	assert.Equal(t, []string{"https://cdn.example.com"}, r.Hosts(ctx), "a failed read serves the configured list")
+	assert.Equal(t, []string{"https://cdn.example.com"}, NewResolver(sec, Config{Hosts: &own}).Hosts(ctx), "a failed first read serves the configured list")
+	assert.Equal(t, []string{"https://cdn.example.com"}, r.Hosts(ctx))
+
+	sec.readErr, sec.value = nil, Settings{Hosts: []string{"https://fast.wistia.net"}}
+	clock = clock.Add(cacheFor)
+	r.Hosts(ctx)
+	sec.readErr = context.Canceled
+	clock = clock.Add(cacheFor)
+	assert.Equal(t, []string{"https://fast.wistia.net"}, r.Hosts(ctx), "a failed read keeps the list that was read before")
 
 	assert.Equal(t, Default, NewResolver(nil, Config{}).Hosts(ctx))
 	var nilResolver *Resolver
@@ -180,12 +188,21 @@ func TestSettingsRoutes(t *testing.T) {
 
 	rec = call(t, mux, http.MethodPut, `{"hosts":["cdn.example.com; script-src *"]}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "cdn.example.com; script-src *", "the refusal names the entry")
+	assert.Contains(t, rec.Body.String(), "Website 1 is", "the refusal names the row")
+	assert.Contains(t, rec.Body.String(), "cdn.example.com; script-src *", "and the entry")
+	rec = call(t, mux, http.MethodPut, `{"hosts":["a.example.com","http://b.example.com"]}`)
+	assert.Contains(t, rec.Body.String(), "Website 2 has to start with https://.")
 	assert.Empty(t, sec.value.Hosts, "nothing stored")
 
 	assert.Equal(t, http.StatusBadRequest, call(t, mux, http.MethodPut, `not json`).Code)
 
+	assert.JSONEq(t, `[]`, string(mustField(t, call(t, mux, http.MethodGet, "").Body.Bytes(), "hosts")))
+	sec.value.Hosts = []string{"https://b.example.com"}
+	assert.JSONEq(t, `["https://b.example.com"]`, string(mustField(t, call(t, mux, http.MethodGet, "").Body.Bytes(), "hosts")),
+		"a save on another replica is shown at once")
+
 	sec.readErr = errors.New("down")
+	assert.JSONEq(t, `[]`, string(mustField(t, call(t, mux, http.MethodGet, "").Body.Bytes(), "hosts")), "a failed read answers the list in force")
 	assert.Equal(t, http.StatusInternalServerError, call(t, mux, http.MethodPut, `{"hosts":["a.example.com"]}`).Code)
 }
 

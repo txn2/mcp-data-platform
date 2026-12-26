@@ -2,12 +2,13 @@ package tableregister
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -16,7 +17,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/pkg/audit"
 )
 
 // A registration pins a directory, and a revision of a managed resource or a
@@ -34,10 +34,6 @@ type FollowOutcome = regrecord.FollowOutcome
 // Sentences renders every outcome, in order, as the lines a write's result
 // carries.
 func Sentences(outcomes []FollowOutcome) []string { return regrecord.Sentences(outcomes) }
-
-// followEvent is the audit tool name a follow is recorded under, beside the
-// table_register events of the registrations it moves.
-const followEvent = "table_follow"
 
 // FollowSource moves every following registration of a source onto the head
 // the write just produced, and reports what happened to each registration
@@ -69,8 +65,7 @@ func (r *Registrar) followOthers(ctx context.Context, src Source, version int, e
 		return nil
 	}
 	var (
-		out  []FollowOutcome
-		head *followHead
+		out []FollowOutcome
 		// movedOn is each connection a follow ran DDL on, with the table
 		// that moved: every such connection is checked afterwards for the
 		// other tables the DROP may have taken with it (#1546), once,
@@ -81,12 +76,12 @@ func (r *Registrar) followOthers(ctx context.Context, src Source, version int, e
 	// settled before the first follow rather than at whichever one meets the
 	// defect: the head is read once per write, so the file is corrected once
 	// for the version whatever the order the registrations come back in.
-	repairFor := repairRegistrant(regs, exceptID)
+	to := followTo{src: src, version: version, repairFor: regrecord.RepairRegistrant(regs, exceptID)}
 	for _, reg := range regs {
 		if reg.ID == exceptID {
 			continue
 		}
-		o, moved := r.followOne(ctx, reg, src, version, &head, repairFor)
+		o, moved := r.followOne(ctx, reg, &to)
 		out = append(out, o)
 		if moved {
 			if _, seen := movedOn[o.Connection]; !seen {
@@ -94,52 +89,12 @@ func (r *Registrar) followOthers(ctx context.Context, src Source, version int, e
 			}
 		}
 	}
-	movedTo := strconv.Itoa(headVersion(head, version))
-	for _, connection := range sortedKeys(movedOn) {
+	movedTo := strconv.Itoa(headVersion(to.head, version))
+	for _, connection := range slices.Sorted(maps.Keys(movedOn)) {
 		out = append(out, r.reconcileConnection(ctx, connection, "",
 			"the table was removed while "+movedOn[connection]+" was moved to version "+movedTo+".")...)
 	}
 	return out
-}
-
-// repairRegistrant is the registration a correction of a defective new version
-// is made for: the oldest following one carrying the repair choice. Nil means
-// no registration over this file asked for it to be corrected, and a defective
-// version then leaves every table where it was, exactly as it does today.
-//
-// One registration answers for the whole file, because the correction is a new
-// version of the file rather than something each table gets its own copy of.
-// Its registrant is who that version is written under, which is the identity a
-// follow already acts and is audited under.
-//
-// Which one is chosen here rather than taken from the order the rows arrived
-// in. A person's file must not be rewritten under a different name depending
-// on how a query sorted, and the store's own order is newest first -- so
-// taking the first row would attribute the correction to whoever registered
-// most recently. The oldest is the standing choice: the registration that has
-// been asking for this file to be corrected the longest.
-func repairRegistrant(regs []Registration, exceptID string) *Registration {
-	var oldest *Registration
-	for i := range regs {
-		reg := &regs[i]
-		if reg.ID == exceptID || !reg.Follow || !reg.Repair {
-			continue
-		}
-		if oldest == nil || registeredBefore(*reg, *oldest) {
-			oldest = reg
-		}
-	}
-	return oldest
-}
-
-// registeredBefore orders two registrations by when they were made, with the
-// id breaking a tie so two made in the same instant still resolve the same way
-// on every read.
-func registeredBefore(a, b Registration) bool {
-	if !a.RegisteredAt.Equal(b.RegisteredAt) {
-		return a.RegisteredAt.Before(b.RegisteredAt)
-	}
-	return a.ID < b.ID
 }
 
 // headVersion is the version a followed table now reads: the one the write
@@ -151,16 +106,6 @@ func headVersion(head *followHead, version int) int {
 		return version
 	}
 	return head.version
-}
-
-// sortedKeys orders a set of connection names so a report is stable.
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // reconcileConnection asks the connection whether every registration on it,
@@ -261,21 +206,50 @@ type followHead struct {
 	// with no header line or with named columns declares its columns from
 	// (#3146).
 	record []string
+	// as is the registration a person changed the shape of, which the moved
+	// table is made as; actor is that person, and copyAs names a converted
+	// file of its own, since the table reads the one before until it is done
+	// (#3432). All are empty on a follow.
+	as     *Registration
+	actor  Caller
+	copyAs string
 	// columnsErr is why a CSV version's header declares no columns, which
 	// fails only a registration that reads its header.
 	columnsErr error
 }
 
-// followOne moves one registration, or explains why it stays.
-func (r *Registrar) followOne(
-	ctx context.Context, reg Registration, src Source, version int, head **followHead, repairFor *Registration,
-) (FollowOutcome, bool) {
-	outcome := regrecord.OutcomeOf(reg, version)
-	if !reg.Follow {
-		return r.pinned(ctx, reg, src, outcome), false
+// followTo is the write that the registrations over a source follow: the
+// version it made, its head once it was read, and the registration that a
+// correction of it is made for.
+type followTo struct {
+	src       Source
+	version   int
+	head      *followHead
+	repairFor *Registration
+}
+
+// followOne moves one registration, or explains why it stays. One that
+// somebody changed meanwhile follows as they left it.
+func (r *Registrar) followOne(ctx context.Context, reg Registration, to *followTo) (FollowOutcome, bool) {
+	outcome, moved := r.tryFollow(ctx, reg, to)
+	if !outcome.Changed {
+		return outcome, moved
 	}
-	if *head == nil {
-		*head = r.readHead(ctx, src, version, repairFor)
+	now, err := r.deps.Store.Get(ctx, reg.ID)
+	if err != nil || now.Revision == reg.Revision {
+		return outcome, false
+	}
+	return r.followOne(ctx, *now, to)
+}
+
+func (r *Registrar) tryFollow(ctx context.Context, reg Registration, to *followTo) (FollowOutcome, bool) {
+	reg.Token = "" // the move is over the revision, whatever conversion runs
+	outcome := regrecord.OutcomeOf(reg, to.version)
+	if !reg.Follow {
+		return r.pinned(ctx, reg, to.src, outcome), false
+	}
+	if to.head == nil {
+		to.head = r.readHead(ctx, to.src, to.version, to.repairFor)
 	}
 	// The correction is reported on the registration it was made for: one
 	// sentence about the file, rather than the same sentence once per table
@@ -284,36 +258,50 @@ func (r *Registrar) followOne(
 	// The head is read by the first following registration in store order,
 	// which is the newest one over the file whether or not it carries the
 	// choice.
-	if repairFor != nil && reg.ID == repairFor.ID {
-		outcome.Repaired = (*head).repair.Summary()
+	if to.repairFor != nil && reg.ID == to.repairFor.ID {
+		outcome.Repaired = to.head.repair.Summary()
 	}
-	outcome.Version = (*head).version
-	if (*head).err != nil {
-		return r.followFailed(ctx, reg, outcome, (*head).err), false
+	outcome.Version = to.head.version
+	if to.head.err != nil {
+		return r.followFailed(ctx, reg, outcome, to.head.err), false
 	}
-	target, err := shapeTarget(reg, **head)
+	target, err := targetOf(reg, *to.head)
 	if err != nil {
 		return r.followFailed(ctx, reg, outcome, err), false
 	}
 	if target.pending {
 		return r.startFollow(ctx, reg, target, outcome), false
 	}
-	if target.keepColumns {
-		target.columns = reg.Columns
-	}
-	if reg.AllVarchar && target.format == FormatJSONLines {
-		columns, err := tablecsv.VarcharColumns(target.columns)
-		if err != nil {
-			return r.followFailed(ctx, reg, outcome, refusedf("%s", err.Error())), false
-		}
-		target.columns = columns
-	}
-	outcome.ColumnsChanged = !sameColumns(reg.Columns, target.columns)
+	outcome.ColumnsChanged = !regrecord.SameColumns(reg.Columns, target.columns)
 	outcome.ColumnChanges = tablecsv.ColumnChanges(reg.Columns, target.columns)
-	if reg.Location == target.location && !outcome.ColumnsChanged && reg.FormatOrDefault() == target.format {
+	if !outcome.ColumnsChanged && target.readBy(reg) {
 		return r.alreadyThere(ctx, reg, outcome), false
 	}
 	return r.moveTable(ctx, reg, target, outcome)
+}
+
+// readBy reports whether the table of reg points at the head's file already.
+func (h followHead) readBy(reg Registration) bool {
+	return reg.Location == h.location && reg.FormatOrDefault() == h.format
+}
+
+// targetOf is the head as one registration reads it, with the columns its
+// table declares when no conversion has to run first.
+func targetOf(reg Registration, head followHead) (followHead, error) {
+	target, err := shapeTarget(reg, head)
+	if err != nil || target.pending {
+		return target, err
+	}
+	if target.keepColumns {
+		target.columns = reg.Columns
+	}
+	if !reg.AllVarchar || target.format != FormatJSONLines {
+		return target, nil
+	}
+	if target.columns, err = tablecsv.VarcharColumns(target.columns); err != nil {
+		return target, refusedf("%s", err.Error())
+	}
+	return target, nil
 }
 
 // pinned answers a registration made without follow. It stays on its
@@ -403,16 +391,11 @@ func (r *Registrar) readHead(ctx context.Context, src Source, version int, repai
 		return head
 	}
 	if c.format == FormatCSV {
-		c.body, head.repair, err = r.repairHead(ctx, &src, c.body, repairFor)
-		if head.repair != nil {
-			head.version = head.repair.Version
-		}
-		if err != nil {
-			head.err = err
+		if c.body, head.err = r.correctHead(ctx, head, c.body, repairFor); head.err != nil {
 			return head
 		}
 	}
-	head.src = src
+	src = head.src
 	if head.location, err = r.locationFor(ctx, src); err != nil {
 		head.err = err
 		return head
@@ -434,6 +417,21 @@ func (r *Registrar) readHead(ctx context.Context, src Source, version int, repai
 		head.err = err
 	}
 	return head
+}
+
+// correctHead moves head onto the corrected version of a CSV when one was
+// written, and returns the bytes it is described from.
+func (r *Registrar) correctHead(ctx context.Context, head *followHead, body []byte, repairFor *Registration) ([]byte, error) {
+	src := head.src
+	body, repair, err := r.repairHead(ctx, &src, body, repairFor)
+	if head.repair = repair; repair != nil {
+		head.version = repair.Version
+	}
+	if err != nil {
+		return nil, err
+	}
+	head.src = src
+	return body, nil
 }
 
 // repairHead answers a new version of a file that cannot be read as a table
@@ -468,15 +466,17 @@ func (r *Registrar) repairHead(
 		return nil, nil, refusedf("%s %s", defect.Reason(), defect.Remedy())
 	}
 	if reg == nil {
-		return nil, nil, refusedf(
-			"%s Register it again asking for the file to be corrected, and the corrected version is registered.",
-			defect.Reason())
+		return nil, nil, needsRepairf("%s "+RepairOffer, defect.Reason())
 	}
 	if r.deps.Revisers[src.Kind] == nil {
 		return nil, nil, noReviserf(defect, src.Kind)
 	}
 	return r.saveCorrected(ctx, src, registrantCaller(*reg), body)
 }
+
+// RepairOffer ends the reason of a table that could not follow its file while a
+// corrected version of the file would let it.
+const RepairOffer = "Register it again asking for the file to be corrected, and the corrected version is registered."
 
 // registrantCaller is who a follow acts as: the person whose registration is
 // being moved, named by the address the registration records.
@@ -518,32 +518,55 @@ func (r *Registrar) alreadyThere(ctx context.Context, reg Registration, outcome 
 func (r *Registrar) moveTable(
 	ctx context.Context, reg Registration, target followHead, outcome FollowOutcome,
 ) (FollowOutcome, bool) {
+	if err := r.remakeTable(ctx, reg, target, outcome.Version); err != nil {
+		return r.followFailed(ctx, reg, outcome, err), false
+	}
+	outcome.Followed = true
+	return outcome, true
+}
+
+// remakeTable is the move of moveTable, by itself: nil once the table and its
+// record read the target, or once a later conversion took this one's place.
+func (r *Registrar) remakeTable(ctx context.Context, reg Registration, target followHead, version int) error {
 	moved := reg
+	if target.as != nil {
+		moved = *target.as
+		moved.Token = reg.Token
+	}
 	moved.Location, moved.Columns, moved.Format = target.location, target.columns, target.format
-	moved.ConvertedKey, moved.Rows = target.convertedKey, target.rows
-	ddl := BuildDDL(moved, true)
-	ran, execErr := r.runDDL(ctx, reg.Connection, ddl)
-	r.auditFollow(ctx, followRecord{from: reg, to: moved, ddl: ran, version: outcome.Version, err: execErr})
+	moved.ConvertedKey, moved.Rows, moved.ChangedBy = target.convertedKey, target.rows, target.actor.Email
+	ran, execErr := r.runDDL(ctx, reg.Connection, regrecord.BuildDDL(moved, true))
+	r.auditFollow(ctx, regrecord.Move{
+		From: reg, To: moved, DDL: ran, Version: version, Err: execErr, Actor: actorOf(target.actor),
+	})
 	if execErr != nil {
 		r.restoreDroppedTable(ctx, reg, ran, execErr)
 		r.dropNewConversion(ctx, reg, moved)
-		return r.followFailed(ctx, reg, outcome, execErr), false
+		return execErr
 	}
 	if err := r.deps.Store.Relocate(ctx, reg.ID, moved); err != nil {
-		if r.superseded(ctx, err, moved) {
-			r.dropNewConversion(ctx, reg, moved)
-			outcome.Followed = true
-			return outcome, true
-		}
-		return r.followFailed(ctx, reg, outcome,
-			fmt.Errorf("the table was moved but its record could not be updated: %w", err)), false
+		return r.unmoved(ctx, reg, moved, err)
 	}
 	// The file the table read before is read by nothing now.
 	if reg.ConvertedKey != moved.ConvertedKey {
 		r.removeConverted(ctx, reg.SourceKind, reg.Location, reg.ConvertedKey)
 	}
-	outcome.Followed = true
-	return outcome, true
+	return nil
+}
+
+// unmoved settles a table whose record would not take the move. One that
+// another change took first goes back to what the record says now, and that is
+// no failure of a conversion a later one replaced.
+func (r *Registrar) unmoved(ctx context.Context, reg, moved Registration, err error) error {
+	if !regrecord.Changed(err) && !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("the table was moved but its record could not be updated: %w", err)
+	}
+	r.putBack(ctx, moved)
+	r.dropNewConversion(ctx, reg, moved)
+	if moved.Token != "" {
+		return nil
+	}
+	return err
 }
 
 // restoreDroppedTable puts a table back at its old location when the CREATE at
@@ -552,14 +575,14 @@ func (r *Registrar) moveTable(
 // the failure the outcome carries tells the caller to register again, which
 // rebuilds it.
 func (r *Registrar) restoreDroppedTable(ctx context.Context, reg Registration, ran []string, cause error) {
-	if !slices.Contains(ran, DropTableStatement(reg)) {
+	if !slices.Contains(ran, regrecord.DropDDL(reg)) || !reg.Created() {
 		return
 	}
 	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
-	stmt := createTableStatement(reg)
+	stmt := regrecord.CreateDDL(reg)
 	execErr := r.deps.Trino.Exec(ctx, reg.Connection, stmt)
-	r.auditFollow(ctx, followRecord{from: reg, to: reg, ddl: []string{stmt}, err: errors.Join(cause, execErr)})
+	r.auditFollow(ctx, regrecord.Move{From: reg, To: reg, DDL: []string{stmt}, Err: errors.Join(cause, execErr)})
 	if execErr != nil {
 		slog.WarnContext(ctx, "table registration: a follow dropped the table and could not put it back",
 			logFieldTable, logsan.SanitizeForLog(reg.QualifiedName()),
@@ -573,6 +596,9 @@ func (r *Registrar) followFailed(
 	ctx context.Context, reg Registration, outcome FollowOutcome, cause error,
 ) FollowOutcome {
 	outcome.Reason = cause.Error()
+	if outcome.Changed = regrecord.Changed(cause); outcome.Changed {
+		return outcome // what it says now is not about this move
+	}
 	slog.WarnContext(ctx, "table registration: a following registration could not be moved",
 		logFieldTable, logsan.SanitizeForLog(reg.QualifiedName()),
 		logFieldError, logsan.SanitizeForLog(cause.Error()))
@@ -583,61 +609,9 @@ func (r *Registrar) followFailed(
 	return outcome
 }
 
-// sameColumns reports whether two column lists declare the same table. What a
-// file stores a column as before it is converted is not part of that.
-func sameColumns(a, b []Column) bool {
-	return slices.EqualFunc(a, b, func(x, y Column) bool { return x.Name == y.Name && x.Type == y.Type })
-}
-
-// followRecord is one audited follow: the registration as it was, as it is
-// after the move, the statements that ran, the version it followed to, and how
-// it ended.
-type followRecord struct {
-	from, to Registration
-	ddl      []string
-	version  int
-	err      error
-}
-
-// auditFollow records a follow the way a registration is recorded, under the
-// registrant rather than the caller of the write: the follow is the
-// registration's own behavior, and the person who asked for it is the one
-// whose table moved. A changed header is recorded with the columns before and
-// after, which is the one thing about a follow the DDL alone does not say
-// plainly.
-func (r *Registrar) auditFollow(ctx context.Context, rec followRecord) {
-	if r.deps.Audit == nil {
-		return
-	}
-	ev := audit.NewEvent(followEvent)
-	ev.UserEmail = rec.from.RegisteredBy
-	ev.ToolkitKind = "trino"
-	ev.ToolkitName = rec.from.Connection
-	ev.Connection = rec.from.Connection
-	ev.Parameters = map[string]any{
-		"sql":              strings.Join(rec.ddl, ";\n"),
-		"table":            rec.from.QualifiedName(),
-		"location":         rec.to.Location,
-		"source_kind":      rec.from.SourceKind,
-		"source_id":        rec.from.SourceID,
-		"followed_version": rec.version,
-	}
-	if !sameColumns(rec.from.Columns, rec.to.Columns) {
-		ev.Parameters["columns_before"] = tablecsv.ColumnNames(rec.from.Columns)
-		ev.Parameters["columns_after"] = tablecsv.ColumnNames(rec.to.Columns)
-	}
-	ev.Source = "follow"
-	ev.Transport = "http"
-	ev.EventKind = audit.EventTypeMCPToolCall
-	ev.Authorized = true
-	ev.Success = rec.err == nil
-	if rec.err != nil {
-		ev.ErrorMessage = rec.err.Error()
-	}
-	if err := r.deps.Audit.Log(ctx, *ev); err != nil {
-		slog.WarnContext(ctx, "table follow audit log failed", logFieldError, logsan.SanitizeForLog(err.Error()),
-			logFieldTable, logsan.SanitizeForLog(rec.from.QualifiedName()))
-	}
+// auditFollow records a follow, or the table a person made again.
+func (r *Registrar) auditFollow(ctx context.Context, m regrecord.Move) {
+	r.log(ctx, regrecord.MoveEvent(m), m.From)
 }
 
 // shapeTarget is the head as one registration reads it (#3146, #3147): a CSV
@@ -669,7 +643,7 @@ func shapeTarget(reg Registration, target followHead) (followHead, error) {
 // convertTarget is the head converted for one registration: the conversion is
 // still to run unless the registration already reads that version's.
 func convertTarget(reg Registration, shape fileread.Shape, target followHead) (followHead, error) {
-	key := fileread.KeyFor(target.src.HeadKey, reg.ID)
+	key := fileread.KeyFor(target.src.HeadKey, cmp.Or(target.copyAs, reg.ID))
 	location := LocationURI(target.src.Bucket, DirectoryOf(key))
 	target.format, target.location, target.convertedKey = FormatParquet, location, key
 	if reg.Location == location {

@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablesource"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/resourceshare"
@@ -128,7 +129,7 @@ func CallerOf(reg *persona.Registry) func(roles []string) resourceshare.Caller {
 // nil without one.
 func directory(p *platform.Platform) portal.Deps {
 	var deps portal.Deps
-	if users := p.UserStore(); users != nil {
+	if users := people.Directory(p.UserStore(), p.BoundPrincipals()); users != nil {
 		personashare.Wire(&deps, p.PersonaRegistry(), users)
 	}
 	return deps

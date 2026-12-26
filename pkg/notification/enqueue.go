@@ -30,10 +30,10 @@ const (
 // returned error and continue — a share or comment never fails because its
 // notification could not be queued.
 type Enqueuer struct {
-	prefs         PrefsStore
-	queue         QueueStore
-	digestHourUTC int
-	now           func() time.Time
+	prefs PrefsStore
+	queue QueueStore
+	daily DailyAt
+	now   func() time.Time
 	// limiter caps enqueues per actor so one authenticated account is not
 	// an unbounded outbound-mail primitive. Per-process; multi-replica
 	// deployments multiply the cap by replica count, which still bounds it.
@@ -64,16 +64,16 @@ func SetGuard(g Guard) {
 	guard.Store(&g)
 }
 
-// NewEnqueuer creates an Enqueuer. digestHourUTC is the hour of day (0-23,
-// UTC) daily digests are scheduled for. Close releases the limiter's
+// NewEnqueuer creates an Enqueuer. daily is when daily digests are scheduled
+// for. Close releases the limiter's
 // background goroutine.
-func NewEnqueuer(prefs PrefsStore, queue QueueStore, digestHourUTC int) *Enqueuer {
+func NewEnqueuer(prefs PrefsStore, queue QueueStore, daily DailyAt) *Enqueuer {
 	return &Enqueuer{
-		prefs:         prefs,
-		queue:         queue,
-		digestHourUTC: digestHourUTC,
-		now:           time.Now,
-		limiter:       ratelimit.New(ratelimit.Config{RequestsPerMinute: actorRatePerMinute, BurstSize: actorBurst}),
+		prefs:   prefs,
+		queue:   queue,
+		daily:   daily,
+		now:     time.Now,
+		limiter: ratelimit.New(ratelimit.Config{RequestsPerMinute: actorRatePerMinute, BurstSize: actorBurst}),
 	}
 }
 
@@ -258,7 +258,7 @@ func (e *Enqueuer) schedule(n *Notification, mode string) {
 	case ModeDaily:
 		n.Status = StatusPending
 		n.Digest = true
-		n.ScheduledFor = NextDigestTime(laterOf(e.now().UTC(), n.VisibleAt), e.digestHourUTC)
+		n.ScheduledFor = e.daily.Next(laterOf(e.now().UTC(), n.VisibleAt))
 	}
 }
 
@@ -297,13 +297,23 @@ func (e *Enqueuer) allowActor(actor, recipient string) bool {
 	return false
 }
 
-// NextDigestTime returns the next occurrence of hourUTC:00 strictly after
-// now. The result is in UTC.
-func NextDigestTime(now time.Time, hourUTC int) time.Time {
-	now = now.UTC()
-	next := time.Date(now.Year(), now.Month(), now.Day(), hourUTC, 0, 0, 0, time.UTC)
-	if !next.After(now) {
-		next = next.Add(24 * time.Hour)
+// DailyAt is the hour daily digests are sent at, on the clock of Zone; nil is
+// UTC.
+type DailyAt struct {
+	Hour int
+	Zone *time.Location
+}
+
+// Next returns the next occurrence of the hour strictly after now, in UTC.
+func (d DailyAt) Next(now time.Time) time.Time {
+	zone := d.Zone
+	if zone == nil {
+		zone = time.UTC
 	}
-	return next
+	now = now.In(zone)
+	next := time.Date(now.Year(), now.Month(), now.Day(), d.Hour, 0, 0, 0, zone)
+	if !next.After(now) {
+		next = time.Date(now.Year(), now.Month(), now.Day()+1, d.Hour, 0, 0, 0, zone)
+	}
+	return next.UTC()
 }

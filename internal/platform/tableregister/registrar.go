@@ -212,6 +212,7 @@ func (r *Registrar) registerTable(ctx context.Context, caller Caller, src Source
 		return nil, repairedFailure(p.repair, err)
 	}
 
+	p.keepAddress(src)
 	a := attempt{caller: caller, req: req, p: p}
 	if p.reg.State == StateConverting {
 		return r.startRegistration(ctx, a)
@@ -233,7 +234,7 @@ func (r *Registrar) registerTable(ctx context.Context, caller Caller, src Source
 // createTable runs a planned registration's DDL and records it.
 func (r *Registrar) createTable(ctx context.Context, a attempt) (*Result, error) {
 	caller, req, p := a.caller, a.req, a.p
-	ddl := BuildDDL(p.reg, p.existing != nil)
+	ddl := regrecord.BuildDDL(p.reg, p.existing != nil)
 	ran, execErr := r.runDDL(ctx, req.Connection, ddl)
 	if execErr != nil {
 		ddl, ran, execErr = r.settleCreate(ctx, a, ddl, ran, execErr)
@@ -257,7 +258,7 @@ func (r *Registrar) createTable(ctx context.Context, a attempt) (*Result, error)
 	// on and a second registration repairs. The state it avoids is the one
 	// nothing reports: the table now reads the new file with the new columns,
 	// and a surviving row would go on advertising the old ones from
-	// toolView and SampleJoinSQL. IsStale does not cover it, because a
+	// toolView and regrecord.SampleJoin. IsStale does not cover it, because a
 	// replacement that re-registers the same key to pick up a changed header
 	// leaves the location it compares identical.
 	//
@@ -266,7 +267,11 @@ func (r *Registrar) createTable(ctx context.Context, a attempt) (*Result, error)
 	// does, and an answer about the registration alone would leave its owner
 	// not knowing a new version of their file exists.
 	if p.existing != nil {
-		if err := r.deps.Store.Delete(ctx, p.existing.ID); err != nil {
+		if err := r.deps.Store.DeleteAt(ctx, p.existing.ID, p.existing.Revision); err != nil {
+			if regrecord.Changed(err) {
+				r.putBack(ctx, p.reg)
+				return nil, repairedFailure(p.repair, err)
+			}
 			r.rollBackTable(ctx, a, err)
 			return nil, repairedFailure(p.repair, failedf("replacing the previous registration", err))
 		}
@@ -290,6 +295,14 @@ func (r *Registrar) createTable(ctx context.Context, a attempt) (*Result, error)
 			"the table was removed while "+p.reg.QualifiedName()+" was replaced.")
 	}
 	return res, nil
+}
+
+// keepAddress leaves the page of a table at its address when the table is made
+// again from the same file (#3432).
+func (p *planned) keepAddress(src Source) {
+	if e := p.existing; e != nil && e.SourceKind == src.Kind && e.SourceID == src.ID {
+		p.reg.ID, p.reg.Revision, p.reg.ChangedBy = e.ID, e.Revision+1, p.reg.RegisteredBy
+	}
 }
 
 // planned is one registration under construction: where it lands, the source
@@ -389,6 +402,7 @@ func (r *Registrar) describeConverted(ctx context.Context, p *planned, shape fil
 		if err := r.describeHead(ctx, p, shape); err != nil {
 			return err
 		}
+		p.reg.Asked = shape.Given
 	}
 	id, err := r.newID()
 	if err != nil {
@@ -870,12 +884,15 @@ func (r *Registrar) runDDL(ctx context.Context, connection string, ddl []string)
 // row and rebuilds the table.
 func (r *Registrar) forgetDroppedRegistration(ctx context.Context, a attempt, ran []string, cause error) {
 	replaced := a.p.existing
-	if replaced == nil || !slices.Contains(ran, DropTableStatement(a.p.reg)) {
+	if replaced == nil || !slices.Contains(ran, regrecord.DropDDL(a.p.reg)) {
 		return
 	}
 	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
-	delErr := r.deps.Store.Delete(ctx, replaced.ID)
+	delErr := r.deps.Store.DeleteAt(ctx, replaced.ID, replaced.Revision)
+	if regrecord.Changed(delErr) {
+		r.putBack(ctx, a.p.reg)
+	}
 	r.audit(ctx, auditRecord{
 		caller: a.caller, reg: *replaced, ddl: ran, source: a.req.Source, err: errors.Join(cause, delErr),
 	})
@@ -921,7 +938,8 @@ func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
 // the same registration took its place: the table is that one's. Any other
 // failure rolls the table back.
 func (r *Registrar) unrecorded(ctx context.Context, a attempt, err error) {
-	if a.held && r.superseded(ctx, err, a.p.reg) {
+	if a.held && errors.Is(err, ErrNotFound) {
+		r.putBack(ctx, a.p.reg)
 		return
 	}
 	if !errors.Is(err, ErrNameTaken) {
@@ -936,7 +954,7 @@ func (r *Registrar) unrecorded(ctx context.Context, a attempt, err error) {
 // Without it a failed registration leaves the table in one of two states that
 // no surface reports. Unrecorded, it stands in the scratch schema with nothing
 // naming it: nothing lists it, and registering the same source again fails in
-// Trino, because BuildDDL issues a DROP only when replacing a registration
+// Trino, because regrecord.Build issues a DROP only when replacing a registration
 // that exists and there is no longer one to find. Recorded by the registration
 // it was replacing, it is worse -- the row describes the file and columns of
 // the version before it while the table serves the one after.
@@ -955,7 +973,7 @@ func (r *Registrar) rollBackTable(ctx context.Context, a attempt, cause error) {
 	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
 	reg := a.p.reg
-	stmt := DropTableStatement(reg)
+	stmt := regrecord.DropDDL(reg)
 	execErr := r.deps.Trino.Exec(ctx, a.req.Connection, stmt)
 	r.audit(ctx, auditRecord{
 		caller: a.caller, reg: reg, ddl: []string{stmt}, source: a.req.Source, err: errors.Join(cause, execErr),
@@ -975,15 +993,22 @@ func (r *Registrar) rollBackTable(ctx context.Context, a attempt, cause error) {
 // nobody can remove through the platform, and the DROP is IF EXISTS so a table
 // already gone is not an error in the first place.
 func (r *Registrar) Unregister(ctx context.Context, caller Caller, id, source string) error {
+	_, err := r.Remove(ctx, caller, id, source)
+	return err
+}
+
+// Remove is Unregister for a surface that says when the table itself is left
+// behind: the record went and the DROP failed (#3432).
+func (r *Registrar) Remove(ctx context.Context, caller Caller, id, source string) (left bool, err error) {
 	if !r.Available() {
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
-	reg, err := r.mayUnregister(ctx, caller, id)
+	reg, err := r.mayChange(ctx, caller, id, "remove")
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	stmt := DropTableStatement(*reg)
+	stmt := regrecord.DropDDL(*reg)
 	execErr := r.deps.Trino.Exec(ctx, reg.Connection, stmt)
 	r.audit(ctx, auditRecord{caller: caller, reg: *reg, ddl: []string{stmt}, source: source, err: execErr})
 	if execErr != nil {
@@ -992,8 +1017,12 @@ func (r *Registrar) Unregister(ctx context.Context, caller Caller, id, source st
 			logFieldTable, logsan.SanitizeForLog(reg.QualifiedName()),
 			logFieldError, logsan.SanitizeForLog(execErr.Error()))
 	}
-	if err := r.deps.Store.Delete(ctx, reg.ID); err != nil {
-		return failedf("removing the registration", err)
+	if err := r.deps.Store.DeleteAt(ctx, reg.ID, reg.Revision); err != nil {
+		if regrecord.Changed(err) {
+			r.putBack(ctx, *reg)
+			return false, err
+		}
+		return false, failedf("removing the registration", err)
 	}
 	r.removeConverted(ctx, reg.SourceKind, reg.Location, reg.ConvertedKey)
 	// The DROP may have taken a name-prefix sibling with it (#1546); the
@@ -1001,14 +1030,15 @@ func (r *Registrar) Unregister(ctx context.Context, caller Caller, id, source st
 	// so. An unregister answers nothing but its own outcome, so the record is
 	// where this is reported.
 	r.reconcileConnection(ctx, reg.Connection, "", "the table was removed while "+reg.QualifiedName()+" was dropped.")
-	return nil
+	return execErr != nil, nil
 }
 
-// mayUnregister reads the registration and decides whether this caller may
-// drop it: the person who made it, or an administrator. An id that does not
+// mayChange reads the registration and decides whether this caller may act on
+// it, which to names for the refusal: the person who made it, or an administrator, over the version
+// they saw when they said which. An id that does not
 // exist is answered before identity, so a probe learns nothing about what is
 // registered.
-func (r *Registrar) mayUnregister(ctx context.Context, caller Caller, id string) (*Registration, error) {
+func (r *Registrar) mayChange(ctx context.Context, caller Caller, id, to string) (*Registration, error) {
 	reg, err := r.deps.Store.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1027,10 +1057,11 @@ func (r *Registrar) mayUnregister(ctx context.Context, caller Caller, id string)
 			reg.QualifiedName(), reg.SourceID)
 	}
 	if !caller.IsAdmin && reg.RegisteredBy != caller.Email {
-		return nil, refusedf("%s was registered by %s and only they or an administrator can remove it",
-			reg.QualifiedName(), reg.RegisteredBy)
+		return nil, refusedf("%s was registered by %s and only they or an administrator can %s it",
+			reg.QualifiedName(), reg.RegisteredBy, to)
 	}
-	return reg, nil
+	err = reg.Based(ctx)
+	return reg, err
 }
 
 // UnregisterAllForSource drops every table registered over a source. It is
@@ -1052,7 +1083,7 @@ func (r *Registrar) UnregisterAllForSource(ctx context.Context, kind, sourceID s
 	}
 	dropped := map[string]string{}
 	for _, reg := range regs {
-		if err := r.deps.Trino.Exec(ctx, reg.Connection, DropTableStatement(reg)); err != nil {
+		if err := r.deps.Trino.Exec(ctx, reg.Connection, regrecord.DropDDL(reg)); err != nil {
 			slog.WarnContext(ctx, "table registration: dropping the table of a deleted source failed",
 				logFieldTable, logsan.SanitizeForLog(reg.QualifiedName()), logFieldError, logsan.SanitizeForLog(err.Error()))
 		}
@@ -1191,58 +1222,28 @@ func (r *Registrar) maySee(caller Caller, connection string) bool {
 	return r.deps.Scope.AllowConnection(caller.Persona, connection)
 }
 
-// audit records the statement the registrar ran, the way the portal's catalog
-// writes are recorded: same event kind, same fields, so a registration shows
-// up in the audit trail beside every other write the platform makes on a
-// caller's behalf. Best-effort -- a logging failure never fails the operation.
+// audit records the statement the registrar ran. Best-effort -- a logging
+// failure never fails the operation.
 func (r *Registrar) audit(ctx context.Context, rec auditRecord) {
+	r.log(ctx, regrecord.RegistrationEvent(regrecord.Record{
+		Actor: actorOf(rec.caller), Registration: rec.reg, DDL: rec.ddl, Source: rec.source, Repair: rec.repair,
+		Err: rec.err, Denied: errors.Is(rec.err, ErrConnectionDenied),
+	}), rec.reg)
+}
+
+// log writes one event, or says in the log that it could not.
+func (r *Registrar) log(ctx context.Context, ev *audit.Event, reg Registration) {
 	if r.deps.Audit == nil {
 		return
 	}
-	source := rec.source
-	if source == "" {
-		source = "portal"
-	}
-
-	ev := audit.NewEvent("table_register")
-	ev.UserID = rec.caller.UserID
-	ev.UserEmail = rec.caller.Email
-	ev.Persona = rec.caller.Persona
-	ev.ToolkitKind = "trino"
-	ev.ToolkitName = rec.reg.Connection
-	ev.Connection = rec.reg.Connection
-	ev.Parameters = map[string]any{
-		"sql":         strings.Join(rec.ddl, ";\n"),
-		"location":    rec.reg.Location,
-		"source_kind": rec.reg.SourceKind,
-		"source_id":   rec.reg.SourceID,
-	}
-	// Only once there is one. An attempt refused before a target was resolved
-	// has no catalog, schema or table, and QualifiedName renders that as "..",
-	// which is a name support would go looking for.
-	if rec.reg.Table != "" {
-		ev.Parameters["table"] = rec.reg.QualifiedName()
-	}
-	// A correction rewrote somebody's file on their behalf, which is a write
-	// in its own right and is recorded beside the statement that followed it.
-	if rec.repair != nil {
-		ev.Parameters["repaired"] = rec.repair.Summary()
-	}
-	ev.Source = source
-	ev.Transport = "http"
-	ev.EventKind = audit.EventTypeMCPToolCall
-	// The one refusal that is not an authorized call. Recording a persona
-	// denied its connection as authorized:true would put a lie in the trail
-	// the access review reads.
-	ev.Authorized = !errors.Is(rec.err, ErrConnectionDenied)
-	ev.Success = rec.err == nil
-	if rec.err != nil {
-		ev.ErrorMessage = rec.err.Error()
-	}
 	if err := r.deps.Audit.Log(ctx, *ev); err != nil {
 		slog.WarnContext(ctx, "table registration audit log failed", logFieldError, logsan.SanitizeForLog(err.Error()),
-			logFieldTable, logsan.SanitizeForLog(rec.reg.QualifiedName()))
+			logFieldTable, logsan.SanitizeForLog(reg.QualifiedName()))
 	}
+}
+
+func actorOf(c Caller) regrecord.Actor {
+	return regrecord.Actor{UserID: c.UserID, Email: c.Email, Persona: c.Persona}
 }
 
 // Statement is a statement run on a registration's table outside a

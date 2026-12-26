@@ -18,8 +18,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/apiknowledge"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
+	"github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
 )
 
 const secretKey = "k3y-SEKRET/value+1"
@@ -35,6 +37,7 @@ type fakeKnowledge struct {
 	items   []apiknowledge.Item
 	autos   []apiknowledge.VendorAutomation
 	pending *apiknowledge.Change
+	stale   error
 	removed bool
 	fail    error
 	// itemsErr and pendingErr fail only the read of the import's contents.
@@ -53,7 +56,7 @@ func (f *fakeKnowledge) Get(context.Context, string) (*apiknowledge.Source, erro
 
 func (f *fakeKnowledge) Put(_ context.Context, _ string, set apiknowledge.Settings, _ string) error {
 	f.put = append(f.put, set)
-	return nil
+	return f.stale
 }
 
 func (f *fakeKnowledge) Delete(context.Context, string) (bool, error) { return f.removed, nil }
@@ -83,21 +86,36 @@ func (*fakeKnowledge) Loaders(context.Context, string, string) (map[int]int, err
 	return map[int]int{1: 3}, nil
 }
 
-type fakeService struct{ err error }
+type fakeService struct {
+	err error
+	// decided are the errors of updates that no longer wait, by id.
+	decided map[string]error
+}
+
+// failure is why a decision about change is not made.
+func (f *fakeService) failure(change string) error {
+	if err := f.decided[change]; err != nil {
+		return err
+	}
+	return f.err
+}
 
 func (f *fakeService) Check(context.Context, string, string, string) (apiknowledge.Result, error) {
 	return apiknowledge.Result{Result: apiknowledge.ResultApplied}, f.err
 }
 
-func (f *fakeService) Accept(context.Context, string, string) (apiknowledge.Result, error) {
-	return apiknowledge.Result{Result: apiknowledge.ResultApplied}, f.err
+func (f *fakeService) Accept(_ context.Context, _, change, _ string) (apiknowledge.Result, error) {
+	return apiknowledge.Result{Result: apiknowledge.ResultApplied}, f.failure(change)
 }
-func (f *fakeService) Discard(context.Context, string, string) error { return f.err }
+
+func (f *fakeService) Discard(_ context.Context, _, change, _ string) error {
+	return f.failure(change)
+}
 
 type fakePages struct{ changed bool }
 
 func (*fakePages) VendorPages(context.Context, string) ([]knowledgepage.VendorPageState, error) {
-	return []knowledgepage.VendorPageState{{Slug: "limits", Title: "Limits", Version: 2, Hidden: true}}, nil
+	return []knowledgepage.VendorPageState{{Slug: "limits", Title: "Limits", Summary: "How many calls are answered.", Version: 2, Hidden: true}}, nil
 }
 
 func (f *fakePages) HideVendorPage(context.Context, string, string) (bool, error) {
@@ -133,7 +151,7 @@ func newEnv(mutable bool) *env {
 	Register(e.mux, func(h http.Handler) http.Handler { return h }, Config{
 		Knowledge: e.know, Service: e.svc, Pages: e.pages, Audit: e.audit, Mutable: mutable,
 		Author:        func(*http.Request) string { return "ana@example.com" },
-		CatalogExists: func(_ context.Context, id string) bool { return id == "vectorline" },
+		CatalogExists: func(_ context.Context, id string) bool { return id == "vectorline" || id == catalog.AdminCatalogID },
 		Connections: func(context.Context) map[string][]Connection {
 			return map[string][]Connection{"vectorline": {{Name: "vl-prod", Trusted: true}, {Name: "vl-test"}}}
 		},
@@ -158,7 +176,7 @@ func TestGet(t *testing.T) {
 	assert.False(t, v.Configured)
 	assert.True(t, v.Trusted)
 	assert.Len(t, v.Connections, 2)
-	assert.Equal(t, []PageView{}, v.Pages)
+	assert.Len(t, v.Pages, 1, "the pages of an address that was removed stay")
 
 	checked := time.Now()
 	e.know.src = &apiknowledge.Source{Catalog: "vectorline", URL: storedURL, Interval: 3600, Vendor: "Vectorline", LastCheckedAt: &checked}
@@ -175,7 +193,7 @@ func TestGet(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &v))
 	assert.Equal(t, "https://kb.example/vl.zip?key=••••••", v.URL)
 	assert.Equal(t, []PageView{
-		{Slug: "limits", Title: "Limits", Version: 2, Hidden: true, Status: apiknowledge.StatusHeld, Reason: "names manage_widgets"},
+		{Slug: "limits", Title: "Limits", Summary: "How many calls are answered.", Version: 2, Hidden: true, Status: apiknowledge.StatusHeld, Reason: "names manage_widgets"},
 		{Slug: "new-page", Status: apiknowledge.StatusHeld, Reason: "holds a token"},
 	}, v.Pages, "a held page never imported is listed with its reason")
 	require.Len(t, v.Automations, 3)
@@ -299,4 +317,55 @@ func TestGet_ContentsThatCannotBeReadFailTheView(t *testing.T) {
 	rec := e.do(http.MethodGet, base, "")
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "SEKRET")
+}
+
+// TestAnswersOfAnotherAdministrator (#3459): a decision or a change made since
+// the page was read is refused, with who made it.
+func TestAnswersOfAnotherAdministrator(t *testing.T) {
+	e := newEnv(true)
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	e.svc.decided = map[string]error{
+		"kc_1": &basedon.StaleError{By: "ben@example.com", At: at, Asked: "kc_1", Current: "kc_2"},
+		"kc_9": apiknowledge.ErrNotFound,
+	}
+	for _, what := range []string{"/accept", "/discard"} {
+		rec := e.do(http.MethodPost, base+what+"?change=kc_1", "")
+		assert.Equal(t, http.StatusConflict, rec.Code, what)
+		assert.Contains(t, rec.Body.String(), "ben@example.com")
+		assert.Contains(t, rec.Body.String(), "changed-since")
+		assert.Contains(t, rec.Body.String(), `"latest_version":"kc_2"`)
+		assert.Equal(t, http.StatusNotFound, e.do(http.MethodPost, base+what+"?change=kc_9", "").Code)
+		assert.Less(t, e.do(http.MethodPost, base+what+"?change=kc_2", "").Code, 300, what)
+	}
+	e.know.src = &apiknowledge.Source{URL: storedURL}
+	e.know.stale = &basedon.StaleError{By: "ben@example.com", At: at}
+	rec := e.do(http.MethodPut, base, `{"hold":true}`)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "ben@example.com")
+}
+
+// TestGet_WhatStaysWithoutAnAddress: the pages and the updates of an address
+// that was removed are still shown, and an update of before #3459 gets the
+// title of its page.
+func TestGet_WhatStaysWithoutAnAddress(t *testing.T) {
+	e := newEnv(true)
+	e.know.pending = &apiknowledge.Change{ID: "kc_2", Status: apiknowledge.ChangePending, Report: apiknowledge.Report{
+		Pages: []apiknowledge.ItemChange{{Name: "limits"}, {Name: "gone"}},
+	}}
+	var v View
+	require.NoError(t, json.Unmarshal(e.do(http.MethodGet, base, "").Body.Bytes(), &v))
+	assert.False(t, v.Configured)
+	require.Len(t, v.Pages, 1)
+	assert.Equal(t, "How many calls are answered.", v.Pages[0].Summary)
+	assert.Len(t, v.History, 1)
+	require.NotNil(t, v.Pending)
+	assert.Equal(t, "Limits", v.Pending.Report.Pages[0].Title)
+	assert.Empty(t, v.Pending.Report.Pages[1].Title)
+}
+
+func TestPut_BuiltInCatalog(t *testing.T) {
+	e := newEnv(true)
+	rec := e.do(http.MethodPut, strings.Replace(base, "vectorline", catalog.AdminCatalogID, 1), `{"url":"https://kb.example/x"}`)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Empty(t, e.know.put)
 }

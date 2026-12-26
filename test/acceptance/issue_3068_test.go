@@ -231,7 +231,15 @@ func TestIssue3068_WhoMayDraftInItDoesNotChange(t *testing.T) {
 			t.Errorf("a draft in %s: %s %v", label, text, err)
 		}
 	}
-	draft := asJSON(a.admin.call("manage_script", map[string]any{"command": "run_draft", "name": "acc-3068-later-" + unique1579(), "source": source3068, "application": a.name}))
+	out := a.admin.call("manage_script", map[string]any{"command": "run_draft", "name": "acc-3068-later-" + unique1579(), "source": source3068, "application": a.name})
+	if asJSON(out["result"]) != first3068 {
+		t.Errorf("a draft reads dev's values: %v", out)
+	}
+	// Its name and its ids are made of chance digits, which can hold "9000".
+	for _, id := range []string{"name", "run_id", "recording", "recording_note"} {
+		delete(out, id)
+	}
+	draft := asJSON(out)
 	for _, later := range []string{"9000", "prod's own"} {
 		if strings.Contains(draft, later) {
 			t.Errorf("a draft read prod's %q: %s", later, draft)

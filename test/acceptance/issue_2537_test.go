@@ -66,14 +66,16 @@ func TestIssue2537_APersonWithTwoSharesIsListedOnce(t *testing.T) {
 			t.Fatalf("sharing the asset %v: %d %v", share, status, out)
 		}
 	}
-	if held := issue2537ActiveSharesOf(t, owner, asset, person.email); held != 1 {
-		t.Fatalf("the person holds %d active shares; sharing with them changes the one the link gave them (#2947)", held)
+	// What the link gave ends with the link, so it stays beside the one share
+	// the owner gives, which does not.
+	if held, ofLink := issue2537ActiveSharesOf(t, owner, asset, person.email); held != 2 || ofLink != 1 {
+		t.Fatalf("the person holds %d active shares, %d of them from the link; want the link's and the owner's", held, ofLink)
 	}
-	// An asset shared before #2947 may hold a second.
+	// An asset shared before #2947 may hold another.
 	duplicate2947(t, asset, person.email, "viewer")
-	held := issue2537ActiveSharesOf(t, owner, asset, person.email)
-	if held != 2 {
-		t.Fatalf("the person holds %d active shares, want 2", held)
+	held, _ := issue2537ActiveSharesOf(t, owner, asset, person.email)
+	if held != 3 {
+		t.Fatalf("the person holds %d active shares, want 3", held)
 	}
 
 	status, summary := reader.do(t, http.MethodGet, assets2531+asset+"/share-summary", nil)
@@ -117,7 +119,7 @@ func issue2537Token(t *testing.T, share map[string]any) string {
 
 // issue2537ActiveSharesOf counts the asset's unrevoked shares naming email, as
 // its owner reads them.
-func issue2537ActiveSharesOf(t *testing.T, owner *client, asset, email string) int {
+func issue2537ActiveSharesOf(t *testing.T, owner *client, asset, email string) (held, ofLink int) {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(owner.ctx, http.MethodGet, owner.base+assets2531+asset+"/shares", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+owner.apiKey)
@@ -130,11 +132,14 @@ func issue2537ActiveSharesOf(t *testing.T, owner *client, asset, email string) i
 	if err := json.NewDecoder(res.Body).Decode(&shares); err != nil {
 		t.Fatalf("reading the shares: %v", err)
 	}
-	n := 0
 	for _, s := range shares {
-		if strings.EqualFold(fmt.Sprint(s["shared_with_email"]), email) && s["revoked"] != true {
-			n++
+		if !strings.EqualFold(fmt.Sprint(s["shared_with_email"]), email) || s["revoked"] == true {
+			continue
+		}
+		held++
+		if s["origin"] == "public_link_login" {
+			ofLink++
 		}
 	}
-	return n
+	return held, ofLink
 }

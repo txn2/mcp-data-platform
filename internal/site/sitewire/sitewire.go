@@ -4,6 +4,7 @@
 package sitewire
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -49,19 +50,30 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild/tailwind"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecontract"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
+	"github.com/txn2/mcp-data-platform/internal/site/sitedomain"
+	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
+	"github.com/txn2/mcp-data-platform/internal/site/sitefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
+	"github.com/txn2/mcp-data-platform/internal/site/sitehistory"
+	"github.com/txn2/mcp-data-platform/internal/site/sitemounts"
+	"github.com/txn2/mcp-data-platform/internal/site/sitenames"
 	"github.com/txn2/mcp-data-platform/internal/site/sitepaths"
 	"github.com/txn2/mcp-data-platform/internal/site/siteprune"
+	"github.com/txn2/mcp-data-platform/internal/site/siterequests"
+	"github.com/txn2/mcp-data-platform/internal/site/siteshots"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/siteteam"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetile"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetraffic"
+	"github.com/txn2/mcp-data-platform/internal/site/siteundo"
+	"github.com/txn2/mcp-data-platform/internal/site/siteupload"
 	"github.com/txn2/mcp-data-platform/internal/unarchive"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/portal/s3adapter"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // Deps is what sites are assembled from.
@@ -135,6 +147,18 @@ type Runtime struct {
 	// Typechecks runs the type checks releases ask for (#2793); nil where the
 	// deployment has no bucket to keep the compiler in, or turned checks off.
 	Typechecks *sitetypecheck.Queue
+	// Undo takes back releases moved, statuses set and access changed (#3584).
+	Undo *siteundo.Service
+	// Files and Uploads are what the pages about files do (#3383, #3388).
+	Files   *sitefiles.Service
+	Uploads *siteupload.Service
+	// Folders are the folders of Resources a site shows (#3390); nil where
+	// there is no library to hold them.
+	Folders *sitemounts.Service
+	// Buckets are what a site can be published from (#3383).
+	Buckets *bucketsource.Access
+	// Shots takes and keeps pictures of pages (#3385).
+	Shots *siteshots.Service
 	// Captures draws pages of sites (#2949); the HTTP server binds its renderer.
 	Captures *sitecapture.Service
 	// Routing is the Site routing integration's statuses (#2659); its Service
@@ -142,6 +166,16 @@ type Runtime struct {
 	Routing *siterouting.Lookup
 	// Certificates reads the certificate each domain serves (#3114).
 	Certificates *sitecert.Service
+	// History is everything that happened to a site (#3398).
+	History *sitehistory.Store
+	// Domains adds, changes, moves and removes domains for the portal, each
+	// change with a way back (#3397).
+	Domains *sitedomain.Service
+	// Requests is a site's requests for approval, carried out from the
+	// request (#3380).
+	Requests *siterequests.Service
+	// People gives the names lists search and order by.
+	People sitenames.Reader
 }
 
 // Refresh reads the saved settings into the configuration in force. A
@@ -166,6 +200,11 @@ func (rt *Runtime) Refresh(ctx context.Context) error {
 // the others read them within their refresh interval. A save that leaves the
 // DNS instructions or the Domain addresses out keeps the ones saved.
 func (rt *Runtime) Save(ctx context.Context, s siteconfig.Settings, by string) error {
+	if u, err := url.Parse(rt.PortalURL); err == nil {
+		if msg := s.Refused(site.NormalizeHost(u.Hostname())); msg != "" {
+			return &sitesvc.RefusedError{Msg: msg}
+		}
+	}
 	next := rt.Config.With(s)
 	if err := next.Check(rt.PortalURL, rt.CookieDomain); err != nil {
 		if errors.Is(err, siteconfig.ErrDNSInstructionsTooLong) {
@@ -193,7 +232,7 @@ func (rt *Runtime) keepSaved(ctx context.Context, s *siteconfig.Settings) error 
 	if s.DomainAddresses != nil {
 		s.DomainAddresses = sitecert.CanonicalAddresses(s.DomainAddresses)
 	}
-	if s.DNSInstructions != nil && s.DomainAddresses != nil {
+	if s.DNSInstructions != nil && s.DomainAddresses != nil && s.DomainTarget != nil {
 		return nil
 	}
 	stored, err := rt.Settings.Get(ctx)
@@ -203,9 +242,8 @@ func (rt *Runtime) keepSaved(ctx context.Context, s *siteconfig.Settings) error 
 	if err != nil {
 		return fmt.Errorf("reading the sites settings: %w", err)
 	}
-	if s.DNSInstructions == nil {
-		s.DNSInstructions = stored.Value.DNSInstructions
-	}
+	s.DNSInstructions = cmp.Or(s.DNSInstructions, stored.Value.DNSInstructions)
+	s.DomainTarget = cmp.Or(s.DomainTarget, stored.Value.DomainTarget)
 	if s.DomainAddresses == nil {
 		s.DomainAddresses = stored.Value.DomainAddresses
 	}
@@ -260,7 +298,9 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 	routing := &siterouting.Lookup{Addressing: svc.Addressing}
 	captures := sitecapture.New(svc, store)
 	capturegate.Shared().SetPerMinute(d.Config.CapturesPerMinute)
-	teams := &siteteam.Service{Sites: svc, Store: store}
+	history := &sitehistory.Store{DB: d.DB}
+	svc.Changes = history.Record
+	teams := &siteteam.Service{Sites: svc, Store: store, Changes: history.Record}
 	branches := &sitebranch.Service{Sites: svc, Store: store, TeamNames: teams.Names}
 	certs := &sitecert.Service{
 		Store: store, Checker: &sitecert.Checker{}, DB: d.DB, BaseURL: d.PortalURL,
@@ -300,16 +340,40 @@ func Register(server *mcp.Server, d Deps) (*Runtime, error) {
 		Traffic: sitetraffic.NewTally(), TrafficStore: &sitetraffic.Store{DB: d.DB}, Tiles: sitetile.NewStore(d.DB),
 		Routing: routing, Typechecks: typechecks, Captures: captures, Teams: teams, Branches: branches, Exports: tool.Exports,
 		Certificates: certs, Paths: paths, Compare: compare,
+		History: history, People: user.NewPostgresStore(d.DB),
+		Domains: &sitedomain.Service{
+			Ops: siteenv.New(svc), Rows: store,
+			Target: func() string { return live.Get().DomainTarget }, Addresses: func() []string { return live.Get().DomainAddresses },
+		},
+		Undo:     &siteundo.Service{Ops: siteenv.New(svc), Store: store, Teams: teams},
+		Requests: &siterequests.Service{Approvals: approval.NewPostgresStore(d.DB), Domains: store, DB: d.DB, Ops: siteenv.New(svc)},
 	}
 	tool.Traffic = rt.TrafficStore
 	if d.Sources != nil {
 		rt.Media = mediaSource{store: store, reader: d.Sources}
 		rt.ContentPages = contentPages(d, store, svc)
+		pages, _ := svc.Content.(sitemounts.Pages) // none where no page is made
+		rt.Folders = &sitemounts.Service{Ops: siteenv.New(svc), Library: mediaFolders{reader: d.Sources}, Pages: pages, Changed: history.LastFolders}
 	}
+	rt.pages(d, captures)
 	ctx := context.Background()
 	err = rt.Refresh(ctx)
 	warnReservedLabels(ctx, store, live.Get().PagesDomain)
 	return rt, err
+}
+
+// pages adds what the pages of the portal alone use.
+func (rt *Runtime) pages(d Deps, captures *sitecapture.Service) {
+	svc, store := rt.Service, rt.Store
+	rt.Buckets = d.Buckets
+	rt.Files = &sitefiles.Service{Sites: svc, DB: d.DB}
+	rt.Uploads = &siteupload.Service{Sites: svc, DB: d.DB}
+	rt.Shots = &siteshots.Service{Sites: svc, Capture: captures, DB: d.DB}
+	if svc.Objects != nil {
+		rt.Prune.Expire = func(ctx context.Context) error {
+			return errors.Join(rt.Uploads.Expire(ctx), rt.Shots.Expire(ctx), store.ExpireOwnJobs(ctx))
+		}
+	}
 }
 
 // contentPages renders pages from content folders, read from the library's
@@ -558,13 +622,15 @@ func (s sources) Folder(ctx context.Context, scope, scopeID, folder string) ([]s
 	var total int64
 	files := make([]sitesvc.InputFile, 0, len(listed))
 	for _, f := range listed {
-		total += f.Resource.SizeBytes
-		if total > limits.MaxReleaseBytes {
-			return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("the folder holds more than the %d bytes sites.max_release_bytes allows", limits.MaxReleaseBytes)}
+		var body []byte
+		if total+f.Resource.SizeBytes <= limits.MaxReleaseBytes {
+			if body, err = s.reader.Bytes(ctx, f.Resource, limits.MaxFileBytes); err != nil {
+				return nil, &sitesvc.RefusedError{Msg: err.Error()}
+			}
 		}
-		body, err := s.reader.Bytes(ctx, f.Resource, limits.MaxFileBytes)
-		if err != nil {
-			return nil, &sitesvc.RefusedError{Msg: err.Error()}
+		// Its record says how large it was; what was read says how large it is.
+		if total += max(f.Resource.SizeBytes, int64(len(body))); total > limits.MaxReleaseBytes {
+			return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("the folder holds more than the %d bytes sites.max_release_bytes allows", limits.MaxReleaseBytes)}
 		}
 		files = append(files, sitesvc.InputFile{Path: f.Path, Body: body})
 	}

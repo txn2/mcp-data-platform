@@ -17,6 +17,7 @@ package viewsapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -50,6 +51,7 @@ const maxBody = 16 << 10
 // Store is what the routes read and write views through (*views.Store).
 type Store interface {
 	List(ctx context.Context, r *portaldomain.Reach) ([]views.View, error)
+	OwnerNames(ctx context.Context, of []views.View) (map[string]string, error)
 	Get(ctx context.Context, r *portaldomain.Reach, id string) (*views.View, error)
 	GetAny(ctx context.Context, id string) (*views.View, error)
 	Create(ctx context.Context, v *views.View) error
@@ -76,6 +78,39 @@ type Config struct {
 	// Versions reads a published version's record for a row the person only
 	// reads (#2510).
 	Versions portaldomain.VersionReader
+	// Lists reads and checks views as requests for the asset list (#3358).
+	Lists Lists
+	// Stars says which views a person starred, by id.
+	Stars func(ctx context.Context, user *access.User) (map[string]bool, error)
+}
+
+// Lists is a view as a request for the asset list (*assetlist.Store).
+type Lists interface {
+	// Requests are the views as the reach's person may read them.
+	Requests(ctx context.Context, reach *portaldomain.Reach, all []*views.View) ([]views.ListRequest, error)
+	// Prepare readies a view to be saved, or refuses it.
+	Prepare(ctx context.Context, reach *portaldomain.Reach, v *views.View) error
+}
+
+// asList adds to each view the request for the asset list it stands for.
+func (a *API) asList(ctx context.Context, reach *portaldomain.Reach, all ...*views.View) error {
+	reqs, err := a.cfg.Lists.Requests(ctx, reach, all)
+	if err != nil {
+		return fmt.Errorf("reading views as lists: %w", err)
+	}
+	for i, v := range all {
+		v.List = &reqs[i]
+	}
+	return nil
+}
+
+// answer writes one view.
+func (a *API) answer(w http.ResponseWriter, r *http.Request, status int, reach *portaldomain.Reach, v *views.View) {
+	if err := a.asList(r.Context(), reach, v); err != nil {
+		fail(w, r, errRead, err)
+		return
+	}
+	httpjson.WriteJSON(w, status, v)
 }
 
 // API serves the view routes.
@@ -91,6 +126,7 @@ func Mount(cfg Config) func(*http.ServeMux, *access.Checker) {
 	return func(mux *http.ServeMux, checker *access.Checker) {
 		api := New(cfg, checker)
 		mux.HandleFunc("GET /api/v1/portal/views", api.list)
+		mux.HandleFunc("GET /api/v1/portal/views/list", api.page)
 		mux.HandleFunc("POST /api/v1/portal/views", api.create)
 		mux.HandleFunc("GET /api/v1/portal/views/{id}", api.get)
 		mux.HandleFunc("PATCH /api/v1/portal/views/{id}", api.update)

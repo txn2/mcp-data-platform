@@ -12,6 +12,7 @@ package portalperm
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -56,12 +57,36 @@ const (
 // and history, and their own recents and favorites, which list only what they
 // can open (#2724), and the views shared with their persona or address,
 // which run over what they can open (#2505), and what is waiting on them,
-// whose every source applies their areas (#2907). Every other portal route, one
+// whose every source applies their areas (#2907), and taking back what they
+// did themselves (#3307). Every other portal route, one
 // added later included, is refused them.
 var externalAllowed = map[string]bool{
 	"me": true, "assets": true, "collections": true, "shared-with-me": true, "shared-collections": true,
 	"shared-sites": true, "threads": true, "worklist": true, "feedback": true, "notification-prefs": true,
 	"notifications": true, "recents": true, "favorites": true, "views": true, "waiting": true,
+	"undo": true,
+}
+
+// externalFiles are the routes of Resources a person of an external persona
+// reaches (#3349, #3351): their own files and those shared with them, held to
+// what the resources API lets them open, and asking for one again.
+func externalFiles(segments []string) bool {
+	rest, ok := strings.CutPrefix(strings.Join(segments, "/"), "resources/")
+	if !ok {
+		return false
+	}
+	_, ofOne, one := strings.Cut(rest, "/")
+	if !one {
+		return slices.Contains([]string{"list", "libraries", "folders", "bulk"}, rest)
+	}
+	return slices.Contains([]string{"place", "who-can-open", "ended-share", "opened", "uses", "access-request", "access-requests"}, ofOne)
+}
+
+// takesBack reports a person taking back their own request for access
+// (#3306), which the route holds to who made it. Answering one, and the list
+// of those that wait, stay refused.
+func takesBack(method string, segments []string) bool {
+	return method == http.MethodDelete && len(segments) == 2 && segments[0] == "access-requests"
 }
 
 // segmentAreas maps the first path segment after /api/v1/portal/ to the
@@ -78,20 +103,31 @@ var segmentAreas = map[string]struct {
 	"prompts":            {AreaPrompts, func(a persona.PortalAccess) *bool { return a.Prompts }},
 	"prompt-collections": {AreaPrompts, func(a persona.PortalAccess) *bool { return a.Prompts }},
 	"shared-prompts":     {AreaPrompts, func(a persona.PortalAccess) *bool { return a.Prompts }},
-	"scripts":            {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
-	"applications":       {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
+	"scripts":            {AreaAutomations, automations},
+	// What starts an automation, its schedules and the address it answers at.
+	"handlers":         {AreaAutomations, automations},
+	"handler-scripts":  {AreaAutomations, automations},
+	"schedules":        {AreaAutomations, automations},
+	"endpoints":        {AreaAutomations, automations},
+	"applications":     {AreaAutomations, automations},
+	"application-list": {AreaAutomations, automations},
+	"application-jobs": {AreaAutomations, automations},
+	// Whether a new application can have a name.
+	"application-name-available": {AreaAutomations, automations},
 	// The databases a new application chooses from (#2491) and the queue a
 	// form's public use is approved through (#2494) are Automations'.
-	"application-databases": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
-	"approvals":             {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
-	"application-addresses": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
+	"application-databases": {AreaAutomations, automations},
+	"approvals":             {AreaAutomations, automations},
+	"application-addresses": {AreaAutomations, automations},
 	// The templates an API catalog's vendor publishes (#2880).
-	"vendor-templates": {AreaAutomations, func(a persona.PortalAccess) *bool { return a.Automations }},
+	"vendor-templates": {AreaAutomations, automations},
 	"sites":            {AreaSites, func(a persona.PortalAccess) *bool { return a.Sites }},
 	"search":           {AreaSearch, func(a persona.PortalAccess) *bool { return a.Search }},
 	"memory":           {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
 	"knowledge":        {AreaMemory, func(a persona.PortalAccess) *bool { return a.Memory }},
 }
+
+func automations(a persona.PortalAccess) *bool { return a.Automations }
 
 // Refused returns the area a request belongs to when the permissions do not
 // admit it, and "" when they do or the request belongs to no area.
@@ -108,7 +144,7 @@ func Refused(a persona.PortalAccess, method, path string) string {
 	}
 	segments := strings.Split(rest, "/")
 	write := isWrite(method)
-	if a.External && !externalAllowed[segments[0]] {
+	if a.External && !externalAllowed[segments[0]] && !externalFiles(segments) && !takesBack(method, segments) {
 		return AreaExternal
 	}
 	switch segments[0] {
@@ -129,8 +165,9 @@ func Refused(a persona.PortalAccess, method, path string) string {
 	return ""
 }
 
-// oneRequest reports a route over one approval request: reading it, reading
-// its requester's recent calls, and deciding it. A request that names a
+// oneRequest reports a route over one approval request: reading it, its page,
+// the calls of its plan and its requester's recent calls, and deciding it or
+// taking it back. A request that names a
 // person is theirs to open and decide whatever their portal areas (#2907);
 // the approval service still refuses everyone it does not let read or
 // decide the request, and the queue stays the Automations area's.
@@ -138,14 +175,17 @@ func oneRequest(method string, segments []string) bool {
 	if len(segments) < 2 || segments[1] == "" {
 		return false
 	}
-	if len(segments) == 2 {
+	below := segments[2:]
+	if len(below) == 0 {
 		return method == http.MethodGet
 	}
-	switch strings.Join(segments[2:], "/") {
-	case "calls":
-		return method == http.MethodGet
-	case "decide":
-		return method == http.MethodPost
+	switch below[0] {
+	case "calls", "page":
+		return len(below) == 1 && method == http.MethodGet
+	case "plan":
+		return len(below) == 2 && method == http.MethodGet
+	case "decide", "approve", "decline", "withdraw":
+		return len(below) == 1 && method == http.MethodPost
 	}
 	return false
 }

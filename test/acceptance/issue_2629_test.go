@@ -102,7 +102,7 @@ func TestIssue2629_TheContentRouteServesSiteFiles(t *testing.T) {
 	}
 
 	statusFile, _ := s.rest(t, keyPeer2604, http.MethodGet, "/file?path=img/logo.png", nil)
-	if status, _, _ := content2629(t, s, keyPeer2604, "path=img/logo.png", nil); status != statusFile || status != http.StatusForbidden {
+	if status, _, _ := content2629(t, s, keyPeer2604, "path=img/logo.png", nil); status != statusFile || status != http.StatusNotFound {
 		t.Errorf("someone it is not shared with: content %d, /file %d", status, statusFile)
 	}
 	if status, _, _ := content2629(t, s, s.key, "path=../x", nil); status != http.StatusUnprocessableEntity {

@@ -17,6 +17,7 @@ python3	runner-image
 sudo	runner-image
 go	step:Set up Go
 node	step:Set up Node.js
+npm	step:Set up Node.js
 npx	step:Set up Node.js
 semgrep	step:Install semgrep
 diskutil	darwin-only

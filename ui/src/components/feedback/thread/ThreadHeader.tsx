@@ -19,7 +19,7 @@ interface HeaderProps extends PanelFrame {
   mayModerate: boolean;
   /** Left out where the reader may not delete it. */
   onDelete?: (() => void) | false;
-  onBack: () => void;
+  onBack?: () => void;
   /** Takes the place of the status for whoever may change it (#2532). */
   statusControl?: React.ReactNode;
   onLearn?: (() => void) | false;

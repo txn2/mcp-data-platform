@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,6 +33,8 @@ type Escalator struct {
 	alerter  *Alerter
 	interval time.Duration
 	now      func() time.Time
+	// looked is when the sign-ins were last looked at for one that ends soon.
+	looked   time.Time
 	stopCh   chan struct{}
 	stopOnce sync.Once
 	wg       sync.WaitGroup
@@ -98,12 +102,13 @@ func (e *Escalator) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ending := e.tellEnding(ctx, settings)
 	recipients := e.alerter.cfg.Channels.People(ctx, settings.Recipients)
 	if !settings.Enabled || (len(recipients) == 0 && len(settings.Recipients.Channels) == 0) {
 		// Nowhere to escalate. The rows stay unstamped, so naming a recipient
 		// later picks up the revocations that are still open rather than
 		// starting from the next one.
-		return nil
+		return ending
 	}
 	window := settings.EscalateAfter()
 	due, err := e.alerter.cfg.Alerts.ClaimEscalations(ctx, window, e.now())
@@ -113,6 +118,34 @@ func (e *Escalator) Sweep(ctx context.Context) error {
 	esc := &escalation{afterHours: int(window / time.Hour)}
 	for _, alert := range due {
 		e.alerter.deliver(ctx, recipients, settings.Recipients.Channels, alert, esc)
+	}
+	return ending
+}
+
+// lookEvery is how often the sign-ins are looked at: they end in days.
+const lookEvery = time.Hour
+
+// tellEnding tells the person who signed in, and the operator's recipients,
+// that a sign-in ends in some days (#3462).
+func (e *Escalator) tellEnding(ctx context.Context, settings Settings) error {
+	if e.alerter.cfg.Ending == nil || !settings.Enabled || e.now().Sub(e.looked) < lookEvery {
+		return nil
+	}
+	e.looked = e.now()
+	ending, err := e.alerter.cfg.Ending(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the sign-ins that end soon: %w", err)
+	}
+	if len(ending) == 0 {
+		return nil
+	}
+	operators := e.alerter.cfg.Channels.People(ctx, settings.Recipients)
+	for _, alert := range ending {
+		people := operators
+		if by := alert.AuthorizedBy; by != "" && !slices.ContainsFunc(operators, func(o string) bool { return strings.EqualFold(o, by) }) {
+			people = append(slices.Clone(operators), by)
+		}
+		e.alerter.deliver(ctx, people, settings.Recipients.Channels, alert, nil)
 	}
 	return nil
 }

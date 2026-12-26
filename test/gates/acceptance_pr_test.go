@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -133,17 +134,44 @@ func TestEveryPullRequestRunsTheNightlyBeforeMerge(t *testing.T) {
 }
 
 // TestARepeatingRunIsGivenTimeForTheRepeat holds the nightly's limit on a
-// pull request above the plain run's: the repeat runs every time-sensitive
-// and changed criterion five more times after the suite, and the embeddings
-// job, at 92 to 96 of its 100 minutes, was cut off once a branch changed one
-// of its tickets.
+// pull request above the time its two test runs may take one after the other,
+// with half an hour for the stack: the suite's group, then the repeat of every
+// time-sensitive and changed criterion five more times. The embeddings job, at
+// 92 to 96 of its 100 minutes, was cut off once a branch changed one of its
+// tickets, and a branch that changed 324 of them would have repeated for longer
+// than the suite's own limit (#3584).
 func TestARepeatingRunIsGivenTimeForTheRepeat(t *testing.T) {
 	repo, err := filepath.Abs(filepath.Join("..", ".."))
 	require(t, err)
-	data, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "e2e-nightly.yml")) // #nosec G304 -- the repository's own workflow
-	require(t, err)
-	want := "timeout-minutes: ${{ github.event_name == 'pull_request' && 160 || 100 }}"
-	if !strings.Contains(string(data), want) {
-		t.Errorf("the nightly's acceptance call must give a pull request's repeating run more time: want %q", want)
+	minutes := func(pattern string, path ...string) int {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(append([]string{repo}, path...)...)) // #nosec G304 -- the repository's own files
+		require(t, err)
+		found := regexp.MustCompile(pattern).FindSubmatch(data)
+		if found == nil {
+			t.Fatalf("%s has no %s", filepath.Join(path...), pattern)
+		}
+		n, err := strconv.Atoi(string(found[1]))
+		require(t, err)
+		return n
+	}
+	run := []string{".github", "workflows", "acceptance-run.yml"}
+	suite := minutes(`(?m)^\s+ACCEPTANCE_TIMEOUT: (\d+)m$`, run...)
+	repeat := minutes(`(?m)^\s+ACCEPTANCE_REPEAT_TIMEOUT: (\d+)m$`, run...)
+	nightly := []string{".github", "workflows", "e2e-nightly.yml"}
+	job := minutes(`timeout-minutes: \$\{\{ github\.event_name == 'pull_request' && (\d+) \|\| \d+ \}\}`, nightly...)
+	if want := suite + repeat + 30; job < want {
+		t.Errorf("a pull request's repeating run ends after %d minutes; the suite may take %d and the repeat %d, so it needs %d", job, suite, repeat, want)
+	}
+	for name, limit := range map[string]int{
+		"the scheduled nightly":    minutes(`timeout-minutes: \$\{\{ github\.event_name == 'pull_request' && \d+ \|\| (\d+) \}\}`, nightly...),
+		"acceptance-run's default": minutes(`(?s)timeout-minutes:\n.*?default: (\d+)`, run...),
+	} {
+		if want := suite + 30; limit < want {
+			t.Errorf("%s ends a job after %d minutes; the suite may take %d, so it needs %d", name, limit, suite, want)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "Makefile"), "-count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_REPEAT_TIMEOUT)") {
+		t.Error("make acceptance-repeat must run with ACCEPTANCE_REPEAT_TIMEOUT, its own limit")
 	}
 }

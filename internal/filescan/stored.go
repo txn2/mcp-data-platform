@@ -82,7 +82,7 @@ func (s *Scanner) ScanFile(ctx context.Context, source string, f File) Result {
 	if err != nil {
 		return s.settingsFailed(ctx, err)
 	}
-	if cfg.Address == "" {
+	if cfg.scanner() == "" {
 		return Result{Verdict: VerdictError, Message: msgNotSet}
 	}
 	if f.Size > cfg.MaxBytes {

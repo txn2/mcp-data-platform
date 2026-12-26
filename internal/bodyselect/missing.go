@@ -38,7 +38,7 @@ func (s *Selector) MissingNote() string {
 	parts := make([]string, 0, mostNamed+1)
 	for _, m := range missing[:min(len(missing), mostNamed)] {
 		one := m.Name + " is not in the response"
-		if key := closest(m.Name, m.Keys); key != "" {
+		if key := Closest(m.Name, m.Keys); key != "" {
 			one += "; did you mean " + key + "?"
 		} else {
 			one += "."
@@ -51,9 +51,9 @@ func (s *Selector) MissingNote() string {
 	return strings.Join(parts, " ")
 }
 
-// closest is the key of keys a caller most likely meant by name, or empty
+// Closest is the key of keys a caller most likely meant by name, or empty
 // when none is close.
-func closest(name string, keys []string) string {
+func Closest(name string, keys []string) string {
 	keys = keys[:min(len(keys), mostKeys)]
 	for _, k := range keys {
 		if strings.EqualFold(k, name) {

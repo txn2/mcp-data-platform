@@ -205,7 +205,7 @@ func (s *Store) upsertFolderVector(ctx context.Context, key string, rows []index
 // summary emptied by a description written since, and one with an entry that
 // no longer holds any.
 const owedFoldersQuery = `
-	SELECT scope, COALESCE(scope_id, ''), path FROM resources WHERE index_policy = 'none'
+	SELECT scope, COALESCE(scope_id, ''), path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL
 	GROUP BY scope, COALESCE(scope_id, ''), path
 	EXCEPT
 	SELECT scope, COALESCE(scope_id, ''), path FROM resource_folders
@@ -241,7 +241,7 @@ func (s *Store) findFolderGaps(ctx context.Context, currentModel string) ([]stri
 // folderCoverageQuery counts the folders owed an entry and those that have one.
 const folderCoverageQuery = `
 	SELECT COUNT(*) FILTER (WHERE f.embedding IS NOT NULL), COUNT(*)
-	FROM (SELECT DISTINCT scope, COALESCE(scope_id, '') AS sid, path FROM resources WHERE index_policy = 'none') o
+	FROM (SELECT DISTINCT scope, COALESCE(scope_id, '') AS sid, path FROM resources WHERE index_policy = 'none' AND deleted_at IS NULL) o
 	LEFT JOIN resource_folders f
 	  ON f.scope = o.scope AND COALESCE(f.scope_id, '') = o.sid AND f.path = o.path`
 

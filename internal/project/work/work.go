@@ -9,7 +9,9 @@ package work
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -21,6 +23,9 @@ import (
 type Finder struct {
 	Projects   *project.Service
 	Attributes *attribute.Service
+	// DB is where the epics and work items of projects are read, which the list
+	// of everything with one value holds (#3330).
+	DB *sql.DB
 }
 
 // Reason is how an item matched: a value it holds, or one a project it is
@@ -149,15 +154,20 @@ func (f *Finder) reach(ctx context.Context, t tree, holding []attribute.Match, s
 	if err != nil {
 		return nil, err
 	}
+	out.linked(links, through)
+	return out, nil
+}
+
+// linked adds the items linked to the projects of through.
+func (m *matched) linked(links []project.Link, through map[string][]Reason) {
 	for _, l := range links {
 		if l.Kind == project.KindSecret {
 			continue // a secret's name is told only where a project's secrets are (#3158)
 		}
 		for _, r := range through[l.ProjectID] {
-			out.add(key{l.Kind, l.ItemID}, r)
+			m.add(key{l.Kind, l.ItemID}, r)
 		}
 	}
-	return out, nil
 }
 
 // holders adds the items holding a value to out, and the projects below one
@@ -245,23 +255,51 @@ func (f *Finder) items(ctx context.Context, actor project.Actor, kind string, id
 	if err != nil {
 		return nil, err
 	}
+	members, err := f.Projects.Repo.Members(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]project.Item{}
 	for _, id := range ids {
 		if p, ok := t.projects[id]; ok {
 			out[id] = project.Item{
 				Kind: kind, ID: id, Name: p.Name, Path: "/portal/projects/" + id,
-				Facts: map[string]any{"status": p.Status, "description": p.Description},
+				Facts: map[string]any{"status": p.Status, "description": p.Description, factOwner: firstLead(members[id]), factUpdatedAt: p.UpdatedAt},
 			}
 		}
 	}
 	return out, nil
 }
 
+// firstLead is the address of the first Lead a project names, "" for none.
+func firstLead(team []project.Member) string {
+	for _, m := range team {
+		if m.Role == project.RoleLead && m.Email != "" {
+			return m.Email
+		}
+	}
+	return ""
+}
+
+// The facts a list is sorted by.
+const (
+	factOwner     = "owner"
+	factUpdatedAt = "updated_at"
+)
+
 // IDs is the ids of the items of kind a caller's attribute filter keeps: the
 // ones holding the values themselves and the ones reached through a project,
 // its sub-projects' included. The list that reads them applies its own rule.
+// A list of strings is the filters of a portal address (attribute.Address).
 func (f *Finder) IDs(ctx context.Context, actor project.Actor, kind string, filter json.RawMessage) ([]string, error) {
-	terms, err := f.Attributes.Filter(ctx, attribute.Who(actor), filter)
+	var address []string
+	var terms []attribute.Term
+	var err error
+	if json.Unmarshal(filter, &address) == nil && len(address) > 0 {
+		terms, err = f.Attributes.Address(ctx, attribute.Who(actor), address)
+	} else {
+		terms, err = f.Attributes.Filter(ctx, attribute.Who(actor), filter)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +328,25 @@ func (f *Finder) Reasons(ctx context.Context, actor project.Actor, kind string, 
 		}
 	}
 	return out, nil
+}
+
+// Matches is Reasons for the items actor may open, and how many more there are:
+// an item's id can be its name, which only those who open it learn.
+func (f *Finder) Matches(ctx context.Context, actor project.Actor, kind string, terms []attribute.Term) (open map[string][]Reason, hidden int, err error) {
+	ctx = project.WithReadMemo(ctx)
+	found, err := f.Reasons(ctx, actor, kind, terms)
+	if err != nil || len(found) == 0 {
+		return found, 0, err
+	}
+	items, err := f.items(ctx, actor, kind, slices.Sorted(maps.Keys(found)))
+	if err != nil {
+		return nil, 0, err
+	}
+	open = map[string][]Reason{}
+	for id := range items {
+		open[id] = found[id]
+	}
+	return open, len(found) - len(open), nil
 }
 
 // KindOrder is the order a page shows kinds in: projects, then a project's

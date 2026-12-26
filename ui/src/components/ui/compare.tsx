@@ -7,7 +7,7 @@ import { plural, sayCount } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "./button";
 import { CodeBox, Painted, useWrap, WrapButton } from "./code";
-import { DocumentCard, ShowAs, useInView } from "./document-parts";
+import { DocumentCard, ShowAs, TextBox, useInView } from "./document-parts";
 import { Gap } from "./values";
 
 const SIGN: Record<Mark, string> = { same: "", added: "+", removed: "−" };
@@ -52,6 +52,18 @@ export function ChangedWords({ words, plain }: { words: Piece[]; plain?: boolean
         const look = w.mark === "added" ? "bg-ok/20 decoration-ok" : "bg-destructive/20 decoration-destructive";
         return <Tag key={i} className={cn("rounded-xs wrap-anywhere [del+&]:ml-1", look, plain && "no-underline")}>{!plain && <span className="sr-only">{NAME[w.mark]}: </span>}{w.text}</Tag>;
       })}
+    </>
+  );
+}
+
+/** What changed in one written text, word by word, whole. */
+export function CompareText({ label, before, after }: { /** "What changed in the text" */ label: string; before: string; after: string }) {
+  const words = React.useMemo(() => compareWords(before, after), [before, after]);
+  if (before === after) return <><p>The text is the same.</p><TextBox label={label}>{after}</TextBox></>;
+  return (
+    <>
+      <p className="text-xs text-muted-foreground"><ins>Underlined</ins> was added, <del>struck out</del> was removed.</p>
+      <TextBox label={label}><ChangedWords words={words} /></TextBox>
     </>
   );
 }

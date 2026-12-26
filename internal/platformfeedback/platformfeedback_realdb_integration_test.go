@@ -5,13 +5,13 @@ package platformfeedback
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifychannel"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
@@ -31,9 +31,9 @@ type oneChannel struct{ notification.ChannelStore }
 
 func (oneChannel) Get(_ context.Context, name string) (*notification.Channel, error) {
 	if name != "ops-webhook" {
-		return nil, errors.New("channel not found")
+		return nil, notifychannel.ErrChannelNotFound
 	}
-	return &notification.Channel{Name: name, Kind: notification.ChannelKindWebhook}, nil
+	return &notification.Channel{Name: name, Kind: notification.ChannelKindWebhook, Enabled: true}, nil
 }
 
 // TestService_RealDB_PostFoldListAndRefuse is #2820 against the real schema:

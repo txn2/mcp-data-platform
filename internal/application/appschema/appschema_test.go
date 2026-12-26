@@ -3,6 +3,7 @@ package appschema
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/application"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
@@ -95,7 +97,7 @@ func (s *store) Record(_ context.Context, e postgreskit.MigrationEvent) error {
 func migs(withDown bool, versions ...int) []postgreskit.Migration {
 	out := make([]postgreskit.Migration, 0, len(versions))
 	for _, v := range versions {
-		m := postgreskit.Migration{Version: v, Up: "CREATE TABLE t" + strconv.Itoa(v) + " ()"}
+		m := postgreskit.Migration{Version: v, Up: "CREATE TABLE t" + strconv.Itoa(v) + " ()", Transactional: true}
 		if withDown {
 			m.Down = "DROP TABLE x"
 		}
@@ -110,7 +112,7 @@ func TestNoKit(t *testing.T) {
 		require.ErrorIs(t, err, ErrNoKit)
 		_, err = s.Release(context.Background(), "c", "s", "a")
 		require.ErrorIs(t, err, ErrNoKit)
-		_, err = s.Rollback(context.Background(), "c", "s", "a", 0)
+		_, err = s.Rollback(context.Background(), "c", "s", "a", Back{To: 0, From: 3})
 		require.ErrorIs(t, err, ErrNoKit)
 	}
 }
@@ -191,28 +193,28 @@ func TestRollback(t *testing.T) {
 	ctx := context.Background()
 	k, st := &kit{applied: []int{1, 2, 3}}, &store{ms: migs(true, 1, 2, 3)}
 	s := &Schema{Kit: func() Kit { return k }, Store: st}
-	r, err := s.Rollback(ctx, "c", "s", "admin", 3)
+	r, err := s.Rollback(ctx, "c", "s", "admin", Back{To: 3, From: 3})
 	require.NoError(t, err)
 	assert.Empty(t, r.Versions, "nothing above the target")
 
-	r, err = s.Rollback(ctx, "c", "s", "admin", 1)
+	r, err = s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 3})
 	require.NoError(t, err)
 	assert.Equal(t, []int{3, 2}, r.Versions)
 	assert.Equal(t, 1, r.Head)
 
 	k.applied = []int{1, 2, 3}
 	st.ms = migs(false, 1, 2, 3)
-	r, err = s.Rollback(ctx, "c", "s", "admin", 1)
+	r, err = s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 3})
 	require.NoError(t, err)
 	assert.Empty(t, r.Versions)
 	assert.Equal(t, "migrations 2, 3 have no down migration, so no migration was reverted", r.Kept)
 
 	st.ms = migs(true, 1, 2, 3)
 	k.revertErr = errors.New("locked")
-	_, err = s.Rollback(ctx, "c", "s", "admin", 1)
+	_, err = s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 3})
 	require.ErrorContains(t, err, "locked")
 	k.revertErr, k.drift = nil, true
-	_, err = s.Rollback(ctx, "c", "s", "admin", 1)
+	_, err = s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 3})
 	require.Error(t, err)
 }
 
@@ -243,7 +245,7 @@ func TestEnvironmentSchemas(t *testing.T) {
 	require.NoError(t, s2.Baseline(ctx, at, "admin", 2))
 	assert.Equal(t, []int{1, 2}, k2.applied)
 
-	back, err := s.RollbackIn(ctx, at, "admin", 1)
+	back, err := s.RollbackIn(ctx, at, "admin", Back{To: 1, From: 3})
 	require.NoError(t, err)
 	assert.Equal(t, []int{2}, back.Versions)
 
@@ -252,6 +254,118 @@ func TestEnvironmentSchemas(t *testing.T) {
 	require.ErrorIs(t, (&Schema{}).Baseline(ctx, at, "a", 1), ErrNoKit)
 	_, err = (&Schema{}).ApplyIn(ctx, at, "a", 1)
 	require.ErrorIs(t, err, ErrNoKit)
-	_, err = (&Schema{}).RollbackIn(ctx, at, "a", 1)
+	_, err = (&Schema{}).RollbackIn(ctx, at, "a", Back{To: 1})
 	require.ErrorIs(t, err, ErrNoKit)
+}
+
+// A release whose migrations fail while they are tried together is in the
+// schema's history (#3468), a release tells its steps, and what a move would
+// apply or take back is what it does.
+func TestPlannedMoves(t *testing.T) {
+	ctx := context.Background()
+	k, st := &kit{applied: []int{1}}, &store{ms: migs(true, 1, 2, 3)}
+	s := &Schema{Kit: func() Kit { return k }, Store: st}
+	at := Target{Connection: "orders", Source: "shop", Schema: "shop_dev"}
+
+	would, err := s.WouldApply(ctx, at, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []Named{{Version: 2, Name: st.ms[1].Name, Reversible: true}}, would)
+
+	k.planErr = errors.New("relation missing")
+	_, err = s.ApplyIn(ctx, at, "admin@example.com", AllVersions)
+	require.Error(t, err)
+	require.Len(t, st.events, 1)
+	assert.Equal(t, postgreskit.EventFailed, st.events[0].Event)
+	assert.Equal(t, 2, st.events[0].Version)
+	assert.Equal(t, "shop_dev", st.events[0].Schema)
+
+	k.planErr = nil
+	var steps []application.Step
+	_, err = s.ApplyIn(application.WithSteps(ctx, func(x application.Step) { steps = append(steps, x) }), at, "admin@example.com", AllVersions)
+	require.NoError(t, err)
+	assert.Equal(t, []application.Step{
+		{Name: application.StepMigrations, Of: 2}, {Name: application.StepMigrations, Done: 1, Of: 2}, {Name: application.StepMigrations, Done: 2, Of: 2},
+	}, steps)
+
+	back, err := s.WouldRevert(ctx, at, Back{To: 1, From: 2})
+	require.NoError(t, err)
+	assert.Empty(t, back.Kept)
+	assert.Len(t, back.Revert, 2)
+	assert.Equal(t, 3, back.Others[0].Version, "what the release that runs did not apply")
+	st.ms[2].Down = ""
+	back, err = s.WouldRevert(ctx, at, Back{To: 1, From: 2})
+	require.NoError(t, err)
+	assert.Empty(t, back.Others)
+	assert.Contains(t, back.Kept, "migration 3 has no down migration")
+
+	none := &Schema{}
+	_, err = none.WouldApply(ctx, at, 2)
+	require.ErrorIs(t, err, ErrNoKit)
+	_, err = none.WouldRevert(ctx, at, Back{To: 2})
+	require.ErrorIs(t, err, ErrNoKit)
+}
+
+// trialKit records what was tried, and has its caller go during the first way
+// back.
+type trialKit struct {
+	*kit
+	tried []int
+	leave func()
+}
+
+func (k *trialKit) PlanMigrations(_ context.Context, _, _ string, ms []postgreskit.Migration) (*postgreskit.Plan, error) {
+	k.tried = append(k.tried, versions(ms)...)
+	return &postgreskit.Plan{}, k.planErr
+}
+
+func (k *trialKit) Revert(ctx context.Context, o postgreskit.ApplyOptions, ms []postgreskit.Migration, to int) ([]postgreskit.Migration, error) {
+	k.leave()
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("reverting: %w", err)
+	}
+	return k.kit.Revert(ctx, o, ms, to)
+}
+
+// A way back is tried up to the first migration that cannot be tried, since
+// those after it may need what it did, and once it has begun it goes on when
+// its caller goes (#3584).
+func TestRollback_TrialAndCaller(t *testing.T) {
+	ms := migs(true, 1, 2, 3, 4)
+	ms[2].Transactional = false
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	k := &trialKit{kit: &kit{applied: []int{1, 2, 3, 4}}, leave: leave}
+	s := &Schema{Kit: func() Kit { return k }, Store: &store{ms: ms}}
+	back, err := s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 4})
+	require.NoError(t, err)
+	assert.Equal(t, []int{4}, k.tried)
+	assert.Equal(t, []int{4, 3, 2}, back.Versions)
+
+	k.applied = []int{1, 2, 3, 4}
+	_, err = s.Rollback(ctx, "c", "s", "admin", Back{To: 1, From: 4})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Len(t, k.applied, 4, "a caller that is gone before it begins changes nothing")
+
+	k.revertErr = errors.New("relation missing")
+	_, err = s.Rollback(context.Background(), "c", "s", "admin", Back{To: 1, From: 4})
+	var stopped *BackError
+	require.ErrorAs(t, err, &stopped)
+	assert.Equal(t, []int{3, 2}, stopped.Untried)
+	stopped.Reverted = []int{4}
+	assert.ErrorContains(t, stopped, "migrations [3 2] could not be tried first")
+}
+
+// A rollback to a release that needs a migration the schema does not have is
+// refused: it applies none (#3584).
+func TestRollback_ToWhatTheSchemaDoesNotHave(t *testing.T) {
+	k := &kit{applied: []int{1, 2}}
+	s := &Schema{Kit: func() Kit { return k }, Store: &store{ms: migs(true, 1, 2, 3)}}
+	back := Back{To: 3, Needs: 3, From: 2}
+	_, err := s.Rollback(context.Background(), "c", "orders", "admin", back)
+	var refused *application.RefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.ErrorContains(t, err, "needs migration 3 (), which schema orders does not have")
+	would, err := s.WouldRevert(context.Background(), Target{Connection: "c", Source: "orders", Schema: "orders"}, back)
+	require.NoError(t, err)
+	assert.Equal(t, []Named{{Version: 3, Reversible: true}}, would.Missing)
 }

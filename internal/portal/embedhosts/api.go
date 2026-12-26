@@ -53,14 +53,14 @@ type handler struct {
 // @Router       /admin/settings/embed-hosts [get]
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, Response{
-		Hosts: h.resolver.Hosts(r.Context()), Configured: h.resolver.Configured(),
+		Hosts: h.resolver.Current(r.Context()), Configured: h.resolver.Configured(),
 	})
 }
 
 // put handles PUT /api/v1/admin/settings/embed-hosts.
 //
 // @Summary      Set the embed hosts
-// @Description  Replaces the list. Each entry is an https host, optionally with a port or a leading *. label; a bare host gains https. An empty list turns embeds off. Anything else is refused naming the entry.
+// @Description  Replaces the list. Each entry is an https host, optionally with a port or a leading *. label; a bare host gains https. An empty list turns embeds off. Anything else is refused naming its place in the list.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -80,8 +80,8 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 		in.Hosts = []string{}
 	}
 	hosts, err := h.resolver.Write(r.Context(), in.Hosts, h.author(r))
-	if errors.Is(err, ErrInvalid) {
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+	if invalid, ok := errors.AsType[*InvalidError](err); ok {
+		httpjson.WriteError(w, http.StatusBadRequest, invalid.said())
 		return
 	}
 	if err != nil {

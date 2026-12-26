@@ -124,16 +124,16 @@ func TestOpen(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestStoreGetAndOwner(t *testing.T) {
+func TestStoreGet(t *testing.T) {
 	s, mock := mockStore(t)
 	ctx := context.Background()
 	mock.ExpectQuery(regexp.QuoteMeta("WHERE id = $1 AND expires_at >= $2")).WithArgs("fp1", clock).WillReturnRows(recordRow(2, ""))
-	owner, err := s.Owner(ctx, "fp1")
+	rec, err := s.Get(ctx, "fp1")
 	require.NoError(t, err)
-	assert.Equal(t, "jane@example.com", owner)
+	assert.Equal(t, "jane@example.com", rec.CreatedBy)
 
 	mock.ExpectQuery("SELECT").WillReturnError(sql.ErrNoRows)
-	_, err = s.Owner(ctx, "gone")
+	_, err = s.Get(ctx, "gone")
 	require.ErrorIs(t, err, ErrNotFound, "an expired preview reads as none")
 	mock.ExpectQuery("SELECT").WillReturnError(errors.New("down"))
 	_, err = s.Get(ctx, "fp1")

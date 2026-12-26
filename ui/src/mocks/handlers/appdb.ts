@@ -1,92 +1,23 @@
 import { http, HttpResponse } from "msw";
-import type {
-  AppDBConsoleResult,
-  AppDBHealthReport,
-  AppDBHealthSettings,
-} from "@/api/admin/hooks";
 
-// Operating an application database (#2406, #2409, #2410, #2427): the routes
-// the connection page's Drift, Health, Maintenance and Console cards read.
-//   GET  /connection-instances/appdb/:name/health
-//   GET  /connection-instances/appdb/:name/health/history
-//   GET  /connection-instances/appdb/:name/drift
-//   POST /connection-instances/appdb/:name/adopt
-//   POST /connection-instances/appdb/:name/maintenance
-//   POST /connection-instances/appdb/:name/backends/:pid/:signal
-//   POST /connection-instances/appdb/:name/console
-//   GET  /appdb-health/settings, PUT /appdb-health/settings
+import type { AppDBHealthSettings } from "@/api/admin/hooks";
+import type { TableStats } from "@/api/appdb/health";
+import type { UpkeepCommand } from "@/api/appdb/upkeep";
+import { splitSql } from "@/pages/app-database/console/sql";
+import { ago, ME } from "../data/appMake";
+import { mockDatabase, runMockSql, type MockDatabase } from "../data/databases";
+import { mockList, type MockList } from "../serverList";
+import { problem } from "./answers";
+import { mockPace } from "./appJobs";
 
-const ADMIN_BASE = "/api/v1/admin";
-const APPDB = `${ADMIN_BASE}/connection-instances/appdb/:name`;
+// Application databases as the server answers for them: health, migrations,
+// the console and upkeep (#3467 to #3469), and the settings of the alerts.
 
-// The acme-shop database: one table carrying deleted rows, an index never
-// scanned, and a session left idle in a transaction.
-export const mockAppDBHealth: AppDBHealthReport = {
-  connection: "acme-shop",
-  generated_at: "2025-01-23T10:00:00Z",
-  status: "warning",
-  findings: [
-    {
-      kind: "idle_in_transaction", level: "warning", pid: 4242, value: 612, threshold: 300,
-      title: "A session has been idle in a transaction for 10 minutes",
-      detail: "Its open transaction holds the locks it took and keeps vacuum from reclaiming rows. The warning alert is set at 5 minutes.",
-    },
-    {
-      kind: "dead_tuples", level: "warning", table: "public.orders", value: 23, threshold: 20,
-      title: "23% of orders's rows are dead",
-      detail: "Rows are updated or deleted faster than autovacuum reclaims them, so the table and its indexes grow. The warning alert is set at 20%.",
-    },
-    {
-      kind: "unused_index", level: "info", table: "public.orders", index: "orders_note_idx", value: 0,
-      title: "orders_note_idx has not been used",
-      detail: "16 KiB on public.orders, 0 scans since the statistics were reset. Every write to orders still updates it.",
-    },
-  ],
-  server: {
-    version: "17.8", version_num: 170008, database: "orders", size_bytes: 9_437_184,
-    transaction_id_age: 1840, cache_hit_ratio: 0.993, in_recovery: false,
-  },
-  extensions: [{ name: "plpgsql", version: "1.0" }, { name: "vector", version: "0.8.1" }],
-  connections: { max: 100, total: 7, by_state: { active: 1, idle: 5, "idle in transaction": 1 } },
-  tables: [
-    {
-      schema: "public", name: "orders", size_bytes: 425_984, row_estimate: 4000, live_tuples: 4000, dead_tuples: 1200,
-      dead_ratio: 0.23, seq_scans: 12, index_scans: 980, last_autovacuum: "2025-01-23T09:40:00Z",
-      last_autoanalyze: "2025-01-23T09:40:01Z", transaction_id_age: 1800,
-    },
-  ],
-  indexes: {
-    unused: [{ schema: "public", table: "orders", name: "orders_note_idx", size_bytes: 16_384, scans: 0 }],
-    duplicate: [],
-    invalid: [],
-  },
-  sessions: [
-    {
-      pid: 4242, user: "orders_app", application: "psql", state: "idle in transaction",
-      seconds: 640, state_seconds: 612, query: "UPDATE orders SET total = total WHERE id = 7",
-    },
-  ],
-  blocking: [],
-  replication: [],
-  statements: {
-    installed: true,
-    hidden_other_roles: 4,
-    top: [
-      {
-        query_id: "101", calls: 18402, total_ms: 44200, mean_ms: 2.4, max_ms: 31, rows: 18402,
-        query: "SELECT o.id, o.total, c.email FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = $1 AND o.created_at >= $2 ORDER BY o.created_at DESC LIMIT $3",
-      },
-      {
-        query_id: "102", calls: 1, total_ms: 4100, mean_ms: 4100, max_ms: 4100, rows: 3870,
-        query: "DELETE FROM carts WHERE updated_at < now() - $1::interval",
-      },
-    ],
-  },
-  errors: [],
-};
+const ADMIN = "/api/v1/admin";
+const AT = `${ADMIN}/connection-instances/appdb/:name`;
 
-export let mockAppDBHealthSettings: AppDBHealthSettings = {
-  recipients: { people: [], personas: [], channels: [] }, interval_seconds: 300, history_days: 30, long_running_seconds: 60,
+export const mockAppDBHealthSettings: AppDBHealthSettings = {
+  recipients: { people: ["david.park@example.com", "lisa.chang@example.com"], personas: [], channels: ["store-operations"] }, interval_seconds: 300, history_days: 30, long_running_seconds: 60,
   transaction_id_age: { warning: 500_000_000, critical: 1_000_000_000 },
   idle_in_transaction_seconds: { warning: 300, critical: 1800 },
   connections_percent: { warning: 80, critical: 95 },
@@ -95,128 +26,110 @@ export let mockAppDBHealthSettings: AppDBHealthSettings = {
   drift_objects: { warning: 1, critical: 0 },
 };
 
-const known = (name: unknown) => decodeURIComponent(String(name)) === "acme-shop";
+type Params = Record<string, string | readonly string[] | undefined>;
+const of = (answer: (database: MockDatabase, request: Request, params: Params) => Response | Promise<Response>) =>
+  ({ request, params }: { request: Request; params: Params }) => answer(mockDatabase(decodeURIComponent(String(params["name"]))), request, params);
 
-export const mockTestLeftovers = {
-  connection: "acme-shop", databases: [] as { name: string; created_at: string; size_bytes: number; half_removed: boolean }[],
-  limit: 20, stopped: false, tried_at: "2025-01-23T09:56:00Z", every_seconds: 600,
-  error: "the server did not finish removing a test database in time: query_canceled",
+const cleaned = (t: TableStats) => t.last_vacuum ?? t.last_autovacuum ?? "";
+const counted = (t: TableStats) => t.last_analyze ?? t.last_autoanalyze ?? "";
+const TABLES: MockList<TableStats> = {
+  text: (t) => [t.schema, t.name],
+  filters: { schema: (t) => [t.schema] },
+  sorts: {
+    name: (a, b) => a.name.localeCompare(b.name), size: (a, b) => a.size_bytes - b.size_bytes, rows: (a, b) => a.row_estimate - b.row_estimate, dead: (a, b) => a.dead_ratio - b.dead_ratio,
+    vacuumed: (a, b) => cleaned(a).localeCompare(cleaned(b)), analyzed: (a, b) => counted(a).localeCompare(counted(b)),
+  },
+  id: (t) => `${t.schema}.${t.name}`,
 };
 
-export const mockTestDatabases = [0, 1, 2, 3, 4, 5, 6].map((i) => ({
-  name: `mcpc_17375${i}0000_9f3ac10${i}`, created_at: "2025-01-22T11:00:00Z", size_bytes: 432_013_312, half_removed: i === 1,
-}));
-let testDatabases = mockTestDatabases;
+const schemaIn = (database: MockDatabase, request: Request) => database.schemas.find((s) => s.name === (new URL(request.url).searchParams.get("schema") ?? "public"));
+
+const STATEMENTS: Record<UpkeepCommand, string> = { analyze: "ANALYZE", vacuum: "VACUUM (ANALYZE)", vacuum_full: "VACUUM (FULL, ANALYZE)", reindex: "REINDEX TABLE CONCURRENTLY" };
+let pid = 9000;
+
+/** A run goes on for some looks at it, and then it is in the list of what was done. */
+function settle(database: MockDatabase) {
+  const over = database.running.filter((r) => r.since >= mockPace.looks);
+  database.running = database.running.filter((r) => !over.includes(r));
+  database.upkeep.unshift(...over.map((r) => r.item));
+  database.running.forEach((r) => { r.since += 1; });
+}
 
 export const appdbHandlers = [
-  http.get(`${APPDB}/health`, ({ params }) =>
-    known(params["name"]) ? HttpResponse.json(mockAppDBHealth) : new HttpResponse(null, { status: 404 }),
-  ),
-
-  // Leftover test databases (#2937).
-  http.get(`${APPDB}/test-databases`, ({ params }) =>
-    HttpResponse.json({ ...mockTestLeftovers, connection: params["name"], databases: known(params["name"]) ? testDatabases : [] }),
-  ),
-  http.post(`${APPDB}/test-databases/remove`, ({ params }) => {
-    testDatabases = [];
-    return HttpResponse.json({ ...mockTestLeftovers, connection: params["name"], databases: [] });
-  }),
-
-  http.get(`${APPDB}/health/history`, ({ params }) =>
-    HttpResponse.json({
-      connection: params["name"],
-      days: 7,
-      points: [
-        {
-          connection: "acme-shop", sampled_at: "2025-01-23T09:55:00Z",
-          sample: {
-            size_bytes: 9_437_184, transaction_id_age: 1838, connections: 7, max_connections: 100,
-            idle_in_transaction: 1, longest_idle_seconds: 312, long_running: 0, blocked: 0,
-            max_dead_ratio: 0.23, reachable: true, drift_objects: 1, drift_unchecked: 0,
-          },
-        },
-      ],
-    }),
-  ),
-
-  // A column added by hand, outside migrations.
-  http.get(`${APPDB}/drift`, ({ params }) =>
-    known(params["name"])
-      ? HttpResponse.json({
-          connection: "acme-shop",
-          schemas: [
-            {
-              connection: "acme-shop", schema: "public", checked_at: "2025-01-23T10:00:00Z", checked: true,
-              applied_version: 2, differences: [{ kind: "column", object: "orders.coupon", change: "added" }],
-            },
-          ],
-        })
-      : new HttpResponse(null, { status: 404 }),
-  ),
-
-  // The acme-shop public schema is managed, so adopting it is refused; any
-  // other schema is adopted.
-  http.post(`${APPDB}/adopt`, ({ request }) => {
-    const schema = new URL(request.url).searchParams.get("schema") ?? "public";
-    if (schema === "public") {
-      return HttpResponse.json(
-        { title: "Conflict", status: 409, detail: "the schema is already managed by migrations" },
-        { status: 409 },
-      );
+  http.get(`${AT}/health`, of((d) => HttpResponse.json({ ...d.health, generated_at: ago(0) }))),
+  http.get(`${AT}/health/days`, of((d) => HttpResponse.json({ days: d.days }))),
+  http.get(`${AT}/tables/list`, of((d, request) => mockList(request, d.tables, TABLES, { capped: false }))),
+  http.post(`${AT}/backends/:pid/:signal`, of((d, _request, params) => {
+    const its = Number(params["pid"]);
+    const there = d.health.sessions?.some((s) => s.pid === its) || d.running.some((r) => r.pid === its);
+    const stopped = d.running.find((r) => r.pid === its);
+    if (stopped) {
+      d.running = d.running.filter((r) => r !== stopped);
+      d.upkeep.unshift({ ...stopped.item, done: false, reason: "stopped" });
     }
-    return HttpResponse.json({
-      connection: "acme-shop", schema, adopted: true, version: 1, checksum: "d4",
-      up: "CREATE TABLE ...", unsupported: [], differences: [],
-    });
-  }),
+    d.health = {
+      ...d.health, sessions: (d.health.sessions ?? []).filter((s) => s.pid !== its), blocking: (d.health.blocking ?? []).filter((b) => !b.blocked_by?.includes(its)),
+      findings: (d.health.findings ?? []).filter((f) => f.pid !== its && !f.blocked_by?.includes(its)),
+    };
+    return HttpResponse.json({ signal: params["signal"], pid: its, sent: there });
+  })),
 
-  http.post(`${APPDB}/maintenance`, async ({ request }) => {
-    const body = (await request.json()) as { command: string; table?: string };
-    if (!["analyze", "vacuum", "vacuum_full", "reindex"].includes(body.command)) {
-      return HttpResponse.json(
-        { title: "Bad Request", status: 400, detail: "creating or dropping an index is a schema change: add it as a migration with manage_schema" },
-        { status: 400 },
-      );
-    }
-    const stmt = { analyze: "ANALYZE", vacuum: "VACUUM (ANALYZE)", vacuum_full: "VACUUM (FULL, ANALYZE)", reindex: "REINDEX TABLE CONCURRENTLY" }[
-      body.command as "analyze"
-    ];
-    return HttpResponse.json({
-      connection: "acme-shop", command: body.command, table: body.table,
-      statement: body.table ? `${stmt} "${body.table}"` : stmt, duration_ms: 42,
-    });
-  }),
-
-  http.post(`${APPDB}/backends/:pid/:signal`, ({ params }) =>
-    HttpResponse.json({ connection: "acme-shop", signal: params["signal"], pid: Number(params["pid"]), sent: true }),
-  ),
-
-  // A read in the READ ONLY transaction answers rows; a write in it is
-  // refused by the database; with read_only false it commits.
-  http.post(`${APPDB}/console`, async ({ request }) => {
-    const body = (await request.json()) as { sql: string; read_only?: boolean };
-    const readOnly = body.read_only !== false;
-    const write = /^\s*(update|insert|delete)/i.test(body.sql);
-    const res: AppDBConsoleResult = { connection: "acme-shop", read_only: readOnly, committed: false, results: [] };
-    if (write && readOnly) {
-      res.error = {
-        index: 0, code: "statement_failed",
-        summary: "appdb: SQLSTATE 25006 (read_only_sql_transaction)",
-        detail: "cannot execute UPDATE in a read-only transaction",
+  http.get(`${AT}/schemas`, of((d) => HttpResponse.json({ items: d.schemas.map(({ name, exists, tables, migrations, application }) => ({ name, exists, tables, migrations, application })) }))),
+  http.get(`${AT}/migrations`, of((d, request) => {
+    const schema = schemaIn(d, request);
+    return schema ? HttpResponse.json(schema.report) : problem(400, "the database has no such schema");
+  })),
+  http.post(`${AT}/migrations/plan`, of((d, request) => {
+    const tried = schemaIn(d, request)?.tried;
+    if (!tried) return problem(400, "no migration waits");
+    return "failure" in tried ? problem(400, "migration 9 failed: statement 1 of 2 (42701, duplicate_column)", tried) : HttpResponse.json(tried);
+  })),
+  http.get(`${AT}/drift`, of((d, request) => {
+    const schema = schemaIn(d, request);
+    return HttpResponse.json({ schemas: schema ? [{ schema: schema.name, checked: true, checked_at: ago(0), differences: [], ...schema.compared }] : [] });
+  })),
+  http.post(`${AT}/adopt`, of((d, request) => {
+    const schema = schemaIn(d, request);
+    if (!schema || schema.migrations > 0) return problem(409, "the schema is already managed by migrations");
+    if (schema.takeOver?.adopted) {
+      const at = ago(0);
+      schema.migrations = 1;
+      schema.compared = {};
+      schema.report = {
+        current_version: 1, drift: [], events: [{ event: "adopted", version: 1, actor: ME, at }],
+        migrations: [{ version: 1, name: "baseline", state: "applied", up: "CREATE TABLE members (\n  id bigint PRIMARY KEY,\n  points integer NOT NULL\n);", transactional: true, applied_at: at, applied_by: ME, author: ME, created_at: at }],
       };
-      return HttpResponse.json(res);
     }
-    res.results = write
-      ? [{ index: 0, command: "UPDATE", rows_affected: 1, columns: [], rows: [], truncated: false }]
-      : [{ index: 0, command: "SELECT", rows_affected: 1, columns: [{ name: "id", type: "int8" }, { name: "total", type: "numeric" }], rows: [[7, "12.50"]], truncated: false }];
-    res.committed = !readOnly;
-    return HttpResponse.json(res);
-  }),
+    return HttpResponse.json({ schema: schema.name, version: 0, unsupported: [], differences: [], ...schema.takeOver });
+  })),
 
-  http.get(`${ADMIN_BASE}/appdb-health/settings`, () => HttpResponse.json(mockAppDBHealthSettings)),
+  http.post(`${AT}/console`, of(async (_d, request) => {
+    const { sql, read_only } = (await request.json()) as { sql: string; read_only?: boolean };
+    return HttpResponse.json(runMockSql(splitSql(sql), read_only !== false));
+  })),
+  http.get(`${AT}/names`, of((d, request) => {
+    const words = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase();
+    return HttpResponse.json({ items: d.names.filter((n) => `${n.table}.${n.column ?? ""}`.includes(words)), more: false });
+  })),
 
-  http.put(`${ADMIN_BASE}/appdb-health/settings`, async ({ request }) => {
-    mockAppDBHealthSettings = { ...((await request.json()) as AppDBHealthSettings), updated_by: "admin@acme.example.com" };
-    return HttpResponse.json(mockAppDBHealthSettings);
-  }),
+  http.get(`${AT}/maintenance`, of((d) => {
+    settle(d);
+    return HttpResponse.json({ running: d.running.map((r) => ({ pid: r.pid, user: "store_app", statement: r.statement, seconds: 4 + r.since * 3, may_stop: true })), running_known: true, items: d.upkeep });
+  })),
+  http.post(`${AT}/maintenance`, of(async (d, request) => {
+    const { command, table } = (await request.json()) as { command: UpkeepCommand; table?: string };
+    pid += 1;
+    const statement = `${STATEMENTS[command]}${table ? ` ${table.split(".").map((part) => `"${part}"`).join(".")}` : ""}`;
+    const inUse = table === "public.sessions";
+    const item = { id: `up-${pid}`, at: ago(0), by: ME, command, table, done: !inUse, duration_ms: 9000, reason: inUse ? ("table_in_use" as const) : undefined };
+    d.running.push({ pid, statement, since: 0, item });
+    return HttpResponse.json({ id: item.id, status: "running", statement, started_at: ago(0), stops_after_seconds: 600 }, { status: 202 });
+  })),
+  http.get(`${AT}/test-databases`, of((d) => HttpResponse.json(d.left))),
+  http.post(`${AT}/test-databases/remove`, of((d) => {
+    d.left = { ...d.left, databases: [], error: undefined, tried_at: ago(0) };
+    return HttpResponse.json(d.left);
+  })),
+
+  http.get(`${ADMIN}/appdb-health/settings`, () => HttpResponse.json(mockAppDBHealthSettings)),
 ];

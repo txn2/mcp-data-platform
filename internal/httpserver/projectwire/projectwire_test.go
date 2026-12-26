@@ -89,6 +89,13 @@ func TestResourceFolder(t *testing.T) {
 	assert.Equal(t, "/portal/resources/lib/analyst/reports", it.Path)
 	_, ok = resourceFolder(analyst, "persona/finance/reports")
 	assert.False(t, ok, "a library the caller does not see")
+	// Their own library goes by their account too, as the search for folders
+	// counts it.
+	analyst.Subject = "u-1"
+	_, ok = resourceFolder(analyst, "user/u-1/drawings")
+	assert.True(t, ok)
+	_, ok = resourceFolder(analyst, "user/u-2/drawings")
+	assert.False(t, ok)
 	_, ok = resourceFolder(analyst, "nonsense")
 	assert.False(t, ok)
 	it, ok = resourceFolder(analyst, "global/")
@@ -189,10 +196,10 @@ func TestPageStore(t *testing.T) {
 // from another replica, so the next read asks the service again.
 func TestReachForget(t *testing.T) {
 	r := newReach(nil)
-	r.held["a"] = reachEntry{read: []string{"prj_1"}, at: time.Now()}
+	r.held["a"] = reachEntry{Read: []string{"prj_1"}, at: time.Now()}
 	r.forget()
 	assert.Empty(t, r.held)
-	r.held["b"] = reachEntry{read: []string{"prj_1"}, at: time.Now()}
+	r.held["b"] = reachEntry{Read: []string{"prj_1"}, at: time.Now()}
 	r.Notify()
 	assert.Empty(t, r.held)
 	listen("", r) // no DSN: nothing to listen on, and nothing started
@@ -218,9 +225,9 @@ type countingReacher struct {
 	calls int
 }
 
-func (c *countingReacher) Reach(context.Context, string, []string) (read, write []string, err error) {
+func (c *countingReacher) Reach(context.Context, string, []string) (project.Folders, error) {
 	c.calls++
-	return c.read, c.read, c.err
+	return project.Folders{Read: c.read, Write: c.read, Lead: c.read}, c.err
 }
 
 func signedIn(email string, roles ...string) context.Context {

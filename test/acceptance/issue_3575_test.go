@@ -662,6 +662,8 @@ func TestIssue3575_TheArchiveDoesNotSlowTheBoard(t *testing.T) {
 		titled3575(t, w, "", "todo", fmt.Sprintf("Open %d", i))
 	}
 	seed3575(t, w, 5000, "2026-10-31", true)
+	reader := connectLatency(t, w.admin, devOwnerEmail)
+	empty.lead, w.lead = reader, reader
 	board := timed3575(t, empty, "/work")
 	compare := func(what, path string, rounds, block int, step time.Duration) {
 		t.Helper()

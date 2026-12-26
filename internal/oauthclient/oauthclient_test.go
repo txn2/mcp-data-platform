@@ -80,7 +80,7 @@ func TestInputRefused(t *testing.T) {
 		_, err := s.Register(context.Background(), in, "jane")
 		require.ErrorAs(t, err, &bad)
 		require.ErrorContains(t, err, want)
-		_, err = s.Update(context.Background(), "mcp_1", in)
+		_, _, err = s.Update(context.Background(), "mcp_1", in)
 		require.ErrorAs(t, err, &bad)
 	}
 }
@@ -115,15 +115,10 @@ func TestChange(t *testing.T) {
 	ctx := context.Background()
 	s, mock := mocked(t)
 
-	_, err := s.Update(ctx, "claude-desktop", gemini())
+	_, _, err := s.Update(ctx, "claude-desktop", gemini())
 	require.ErrorIs(t, err, ErrReadOnly)
 	_, err = s.NewSecret(ctx, "claude-desktop")
 	require.ErrorIs(t, err, ErrReadOnly)
-
-	mock.ExpectQuery("UPDATE oauth_clients SET name").WithArgs("mcp_1", "Gemini", sqlmock.AnyArg()).WillReturnRows(row())
-	c, err := s.Update(ctx, "mcp_1", gemini())
-	require.NoError(t, err)
-	assert.Equal(t, "mcp_1", c.ClientID)
 
 	var stored string
 	mock.ExpectQuery("UPDATE oauth_clients SET client_secret").WithArgs("mcp_1", hashOnly{&stored}).WillReturnRows(row())
@@ -149,8 +144,10 @@ func TestChange(t *testing.T) {
 	mock.ExpectQuery("SELECT active").WillReturnError(errors.New("down"))
 	_, err = s.NewSecret(ctx, "x")
 	require.ErrorContains(t, err, "down")
-	mock.ExpectQuery("UPDATE oauth_clients SET name").WillReturnError(errors.New("down"))
-	_, err = s.Update(ctx, "x", gemini())
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT client_id").WillReturnError(errors.New("down"))
+	mock.ExpectRollback()
+	_, _, err = s.Update(ctx, "x", gemini())
 	require.ErrorContains(t, err, "down")
 	mock.ExpectQuery("INSERT").WillReturnError(errors.New("down"))
 	_, err = s.Register(ctx, gemini(), "jane")

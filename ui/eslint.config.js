@@ -133,14 +133,15 @@ export default tseslint.config(
   },
   {
     // Controls, overlays, browser dialogs and date and number formats come
-    // from the shared parts (#3267). What was made in place before is in
-    // eslint-suppressions.json; a page that is rebuilt leaves that list:
-    //   npx eslint --prune-suppressions
+    // from the shared parts (#3267).
     files: ["src/**/*.{ts,tsx}"],
     // The bar, its panel and the search screen are parts of the one frame,
-    // drawn nowhere else, so they are shared parts too (#3290).
+    // drawn nowhere else, so they are shared parts too (#3290). A thumbnail's
+    // body is drawn once for a picture and has no control in it: its rows are
+    // data under a stylesheet of its own, which the picture carries with it.
     ignores: [
       "src/components/ui/**", "src/components/layout/nav/**", "src/components/layout/TopBar.tsx", "src/components/layout/find/PhoneFind.tsx",
+      "src/components/thumbnail/*ThumbnailBody.tsx",
       "src/lib/**", "src/gallery/**", "src/mocks/**", "src/test/**", "**/*.test.{ts,tsx}",
     ],
     plugins: { local },

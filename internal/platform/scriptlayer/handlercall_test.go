@@ -47,7 +47,7 @@ func TestHandlerCall(t *testing.T) {
 	assert.Contains(t, resultText(res), epcall.ErrOff.Error())
 
 	calls.Serve(server, func(p epcall.Person) (*eprun.Caller, error) {
-		return &eprun.Caller{UserID: p.UserID, Email: p.Email, AuthType: p.AuthType, APIKey: p.APIKey, Persona: p.Roles[0]}, nil
+		return &eprun.Caller{UserID: p.UserID, Email: p.Email, AuthType: p.AuthType, KeyName: p.APIKey, Persona: p.Roles[0]}, nil
 	})
 	res = call(t, h, ctx, input)
 	require.False(t, res.IsError, resultText(res))
@@ -55,7 +55,7 @@ func TestHandlerCall(t *testing.T) {
 	assert.Contains(t, resultText(res), "does not admit this caller")
 	assert.Equal(t, "POST", server.method)
 	assert.Equal(t, "/environments/dev/endpoints/shop-api/recount", server.path)
-	assert.Equal(t, &eprun.Caller{UserID: "u1", Email: "ann@example.com", AuthType: "apikey", APIKey: "etl", Persona: "analyst"}, server.route.Caller)
+	assert.Equal(t, &eprun.Caller{UserID: "u1", Email: "ann@example.com", AuthType: "apikey", KeyName: "etl", Persona: "analyst"}, server.route.Caller)
 
 	res = call(t, New(Config{Store: newMemStore()}), ctx, input)
 	assert.True(t, res.IsError)

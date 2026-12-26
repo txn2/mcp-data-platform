@@ -16,8 +16,8 @@ type RegistrationList struct {
 
 // RepairRequest is the body of a repair.
 type RepairRequest struct {
-	Connection string                      `json:"connection"`
-	Repair     []tablereconcile.RepairItem `json:"repair"`
+	Connection string                      `json:"connection" validate:"required"`
+	Repair     []tablereconcile.RepairItem `json:"repair" validate:"required"`
 }
 
 // RepairResponse is what each repair did.

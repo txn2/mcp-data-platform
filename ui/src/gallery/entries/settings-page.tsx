@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { CheckField, RadioField } from "@/components/ui/choice-field";
+import { RadioField, SwitchField } from "@/components/ui/choice-field";
+import { Button } from "@/components/ui/button";
+import { SideCard } from "@/components/ui/detail-parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberField } from "@/components/ui/quantity-field";
@@ -43,15 +45,17 @@ const risksOf = (was: Mail, now: Mail): Risk[] => [
 function MailFields({ v, set, fromFile, refused }: { v: Mail; set: (part: Partial<Mail>) => void; fromFile?: boolean; refused?: string }) {
   return (
     <>
-      <Setting id="on" label="Send email" says={v.on ? "On" : "Off"}>
-        <CheckField label="Send email" help="When this is off, nobody gets invitations, alerts or reports by email." value={v.on} onChange={(on) => set({ on })} />
-      </Setting>
+      <SettingsGroup>
+        <Setting id="on" label="Send email" says={v.on ? "On" : "Off"} wide>
+          <SwitchField label="Send email" help="When this is off, nobody gets invitations, alerts or reports by email." value={v.on} onChange={(on) => set({ on })} />
+        </Setting>
+      </SettingsGroup>
       <SettingsGroup title="Mail server">
         <Setting id="host" label="Server" says={v.host} fromFile={fromFile}>
           <TextField label="Server" required help="Ask your email administrator." error={refused} max={253} value={v.host} onChange={(host) => set({ host })} />
         </Setting>
-        <Setting id="how" label="Connection" says={sayHow(v.how)} fromFile={fromFile}>
-          <RadioField label="Connection" required value={v.how} onChange={(how) => set({ how })} options={HOW} />
+        <Setting id="how" label="Connection" says={sayHow(v.how)} fromFile={fromFile} wide>
+          <RadioField label="Connection" required beside value={v.how} onChange={(how) => set({ how })} options={HOW} />
         </Setting>
         <Setting id="port" label="Port" says={String(v.port ?? "Not set")} now="Your email provider may ask for another." usual={v.port === 587 ? undefined : { says: "587", onUse: () => set({ port: 587 }) }}>
           <NumberField label="Port" required min={1} max={65535} value={v.port} onChange={(port) => set({ port })} />
@@ -64,7 +68,7 @@ function MailFields({ v, set, fromFile, refused }: { v: Mail; set: (part: Partia
         </Setting>
       </SettingsGroup>
       <SettingsGroup title="What people see">
-        <Setting id="name" label="Sender name" says={v.name || "Not set"}>
+        <Setting id="name" label="Sender name" says={v.name || "Not set"} inFile={fromFile}>
           <TextField label="Sender name" max={80} value={v.name} onChange={(name) => set({ name })} />
         </Setting>
       </SettingsGroup>
@@ -112,19 +116,19 @@ function Email({ start, fails, fromFile, refused, ...rest }: EmailProps) {
 function Clashing() {
   const [open, setOpen] = useState(true);
   const done = () => setOpen(false);
-  return <Email start={{ port: 2525 }} clash={open ? { by: "Jordan Lee", changes: [{ label: "Port", theirs: "465", mine: "2525" }, { label: "Connection", theirs: "Protected from the start" }], onMine: done, onTheirs: done } : undefined} />;
+  return <Email start={{ port: 2525 }} clash={open ? { by: "Jordan Lee", at: new Date(Date.now() - 60_000).toISOString(), changes: [{ label: "Port", theirs: "465", mine: "2525" }, { label: "Connection", theirs: "Protected from the start" }], onMine: done, onTheirs: done } : undefined} />;
 }
 
 const plainItem = (label: string) => ({ id: label, label });
 const GROUPS: SettingsGroupOf[] = [
   { title: "Delivery", items: [
     { id: "Email", label: "Email", settings: FIELDS.map((f) => ({ id: f.id, label: f.label, words: f.id === "host" ? "smtp mail" : undefined })) },
-    { ...plainItem("Channels"), trouble: "One channel does not answer" },
+    { ...plainItem("Channels"), trouble: "One channel does not deliver" },
     { ...plainItem("Delivery history"), elsewhere: true },
-    plainItem("General feedback"),
+    { ...plainItem("General feedback"), trouble: "A new post reaches nobody" },
   ] },
   { title: "Alerts", items: ["Approvals", "Knowledge review", "Webhooks"].map(plainItem) },
-  { title: "Content", items: [{ ...plainItem("Sites"), settings: [{ id: "big", label: "Largest file" }] }, plainItem("Embed hosts")] },
+  { title: "Content", items: [{ ...plainItem("Sites"), settings: [{ id: "big", label: "Largest file" }, { id: "domain", label: "Domain", words: "address", way: "Press “Add a domain” to see it." }] }, plainItem("Embed hosts")] },
 ];
 
 function Whole() {
@@ -141,9 +145,11 @@ function Other({ title }: { title: string }) {
   const [now, setNow] = useState(was);
   return (
     <SettingsSection title={title} within changes={changesOf([{ id: "big", label: "Largest file" }], was, now)} onDiscard={() => setNow(was)} onSave={async () => { await wait(); setWas(now); }}>
-      <Setting id="big" label="Largest file" says={`${now.big} MB`} now="The largest today is 41 MB.">
-        <NumberField label="Largest file" unit="MB" required min={1} value={now.big} onChange={(big) => setNow({ big })} />
-      </Setting>
+      <SettingsGroup>
+        <Setting id="big" label="Largest file" says={`${now.big} MB`} now="The largest today is 41 MB.">
+          <NumberField label="Largest file" unit="MB" required min={1} value={now.big} onChange={(big) => setNow({ big })} />
+        </Setting>
+      </SettingsGroup>
     </SettingsSection>
   );
 }
@@ -164,8 +170,10 @@ export const settingsPage: GalleryEntry = {
     { name: "Changes that affect many people", show: box(() => <Email start={{ on: false, how: "none" }} />) },
     { name: "Somebody else saved meanwhile", show: box(() => <Clashing />) },
     { name: "Something is wrong, and some values come from the configuration file", show: box(() => <Email trouble={<b>The last email could not be sent</b>} fromFile />) },
-    { name: "Only to look at", show: box(() => <Email still="look" />) },
-    { name: "Nowhere to save", show: box(() => <Email still="nowhere" />) },
+    { name: "Cards beside the settings", show: () => <div className="w-full"><Email saved={null} actions={<Button variant="outline">Open Delivery history</Button>} side={<SideCard><h2 className="font-semibold">The last 7 days</h2><p>38 sent</p></SideCard>} note={<><b>Jordan Lee made the same change a minute ago.</b> There is nothing left to save.</>} /></div> },
+    { name: "A list whose entries are saved one by one", show: box(() => <SettingsSection title="Channels" about="Places where alerts are posted." within actions={<Button>Add a channel</Button>}><SettingsGroup title="1 channel"><p>store-ops</p></SettingsGroup></SettingsSection>) },
+    { name: "Only to look at", show: box(() => <Email still="Only an administrator can change these." />) },
+    { name: "Nowhere to save", show: box(() => <Email still="Nothing here can be changed. This platform has no database to save settings in. Whoever installed the platform can add one." />) },
     { name: "The name of a box that is not one of the shared fields", show: () => <div className="grid w-full max-w-80 gap-1.5"><Label htmlFor="to">Send a test email to</Label><Input id="to" type="email" /></div> },
     { name: "Loading", show: box(() => <Email load="loading" />) },
     { name: "Did not load", show: box(() => <Email load="failed" onAgain={() => {}} />) },

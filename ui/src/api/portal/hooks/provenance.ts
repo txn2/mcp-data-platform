@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { apiFetch as adminFetch } from "@/api/admin/client";
 import { apiFetch } from "../client";
 import type { ProvenanceCapture } from "../types";
 
@@ -39,13 +40,15 @@ export function useAssetProvenance(
   assetId: string | undefined,
   startOffset: number,
   enabled: boolean,
+  /** An administrator reads everybody's through the administrators' route. */
+  admin = false,
 ) {
   return useInfiniteQuery({
-    queryKey: [...provenanceKey(assetId ?? ""), startOffset],
+    queryKey: [...provenanceKey(assetId ?? ""), startOffset, admin],
     enabled: Boolean(assetId) && enabled,
     initialPageParam: startOffset,
     queryFn: ({ pageParam }) =>
-      apiFetch<ProvenancePage>(
+      (admin ? adminFetch : apiFetch)<ProvenancePage>(
         `/assets/${assetId ?? ""}/provenance?offset=${pageParam}&limit=${PROVENANCE_PAGE_SIZE}`,
       ),
     getNextPageParam: (last: ProvenancePage) => {

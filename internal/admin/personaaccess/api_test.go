@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -84,7 +86,12 @@ func TestServiceReferences(t *testing.T) {
 	require.NoError(t, err)
 	reg := persona.NewRegistry()
 	require.NoError(t, reg.Register(&persona.Persona{Name: "analyst", Roles: []string{"analyst"}}))
-	s := New(Config{Personas: reg, DB: db})
+	store := people.NewStore(db)
+	s := New(Config{
+		Personas: reg, DB: db, People: &people.Service{Store: store, Resolver: people.NewResolver(store), Registry: reg},
+		Keys: func() []auth.APIKeySummary { return []auth.APIKeySummary{{Roles: []string{"analyst"}}} },
+	})
+	person := []string{"email", "roles", "no_access", "unverified", "not_yet"}
 
 	refs, err := s.References(t.Context(), "nobody")
 	require.NoError(t, err)
@@ -94,9 +101,8 @@ func TestServiceReferences(t *testing.T) {
 		sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}).
 			AddRow("{crm-token}", 2, 1, 0, 3, "{}", "{orders}", 1, 2))
 	mock.ExpectQuery("FROM script_versions").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow("{analyst}").AddRow("{x}"))
-	mock.ExpectQuery("FROM api_keys").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow([]byte(`["analyst"]`)))
-	mock.ExpectQuery("FROM users").WillReturnRows(sqlmock.NewRows([]string{"e", "r"}).
-		AddRow("ann@example.com", []byte(`["analyst"]`)).AddRow("fin@example.com", []byte(`["finance"]`)))
+	mock.ExpectQuery("FROM users").WillReturnRows(sqlmock.NewRows(person).
+		AddRow("ann@example.com", []byte(`["analyst"]`), false, false, false).AddRow("fin@example.com", []byte(`["finance"]`), false, false, false))
 	refs, err = s.References(t.Context(), "analyst")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ann@example.com"}, refs.People, "the people whose roles resolve to it")
@@ -119,32 +125,7 @@ func TestServiceReferences(t *testing.T) {
 	mock.ExpectQuery("FROM gateway_secrets").WillReturnRows(
 		sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}).AddRow("{}", 0, 0, 0, 0, "{}", "{}", 0, 0))
 	mock.ExpectQuery("FROM script_versions").WillReturnRows(sqlmock.NewRows([]string{"r"}))
-	mock.ExpectQuery("FROM api_keys").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow([]byte(`not json`)))
-	_, err = s.References(t.Context(), "analyst")
-	require.Error(t, err)
-
-	people := func(rows *sqlmock.Rows, err error) {
-		mock.ExpectQuery("FROM gateway_secrets").WillReturnRows(
-			sqlmock.NewRows([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}).AddRow("{}", 0, 0, 0, 0, "{}", "{}", 0, 0))
-		mock.ExpectQuery("FROM script_versions").WillReturnRows(sqlmock.NewRows([]string{"r"}))
-		mock.ExpectQuery("FROM api_keys").WillReturnRows(sqlmock.NewRows([]string{"r"}))
-		q := mock.ExpectQuery("FROM users")
-		if err != nil {
-			q.WillReturnError(err)
-			return
-		}
-		q.WillReturnRows(rows)
-	}
-	people(nil, assert.AnError)
-	_, err = s.References(t.Context(), "analyst")
-	require.Error(t, err)
-	people(sqlmock.NewRows([]string{"e", "r"}).AddRow("a@example.com", []byte(`{`)), nil)
-	_, err = s.References(t.Context(), "analyst")
-	require.Error(t, err)
-	people(sqlmock.NewRows([]string{"e"}).AddRow("a@example.com"), nil)
-	_, err = s.References(t.Context(), "analyst")
-	require.Error(t, err)
-	people(sqlmock.NewRows([]string{"e", "r"}).AddRow("a@example.com", []byte(`[]`)).RowError(0, assert.AnError), nil)
+	mock.ExpectQuery("FROM users").WillReturnError(assert.AnError)
 	_, err = s.References(t.Context(), "analyst")
 	require.Error(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())

@@ -48,19 +48,19 @@ func TestResolveEmbedJobsTuning(t *testing.T) {
 func TestEmbedJobsBatchBytes(t *testing.T) {
 	t.Parallel()
 	p := &Platform{config: &Config{}}
-	if got := p.embedJobsBatchBytes(); got != embedding.DefaultMaxInputBytes {
+	if got := embedJobsBatchBytes(p.config); got != embedding.DefaultMaxInputBytes {
 		t.Errorf("default = %d, want the input cap %d", got, embedding.DefaultMaxInputBytes)
 	}
 	p.config.Memory.Embedding.Ollama.MaxInputBytes = 12000
-	if got := p.embedJobsBatchBytes(); got != 12000 {
+	if got := embedJobsBatchBytes(p.config); got != 12000 {
 		t.Errorf("with max_input_bytes 12000 = %d, want 12000", got)
 	}
 	p.config.APIGateway.EmbedJobs.BatchBytes = 2000
-	if got := p.embedJobsBatchBytes(); got != 2000 {
+	if got := embedJobsBatchBytes(p.config); got != 2000 {
 		t.Errorf("explicit = %d, want 2000", got)
 	}
 	p.config.APIGateway.EmbedJobs.BatchBytes = -1
-	if got := p.embedJobsBatchBytes(); got != -1 {
+	if got := embedJobsBatchBytes(p.config); got != -1 {
 		t.Errorf("negative = %d, want it passed through to turn the budget off", got)
 	}
 }

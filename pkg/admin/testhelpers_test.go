@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/txn2/mcp-data-platform/internal/configlog/changemade"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
 	"github.com/txn2/mcp-data-platform/pkg/configstore"
@@ -356,7 +357,7 @@ func (m *mockConfigStore) Get(_ context.Context, key string) (*configstore.Entry
 	return nil, configstore.ErrNotFound
 }
 
-func (m *mockConfigStore) Set(_ context.Context, key, value, _ string) error {
+func (m *mockConfigStore) Set(ctx context.Context, key, value, _ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.setCalls++
@@ -367,10 +368,11 @@ func (m *mockConfigStore) Set(_ context.Context, key, value, _ string) error {
 		m.entries = make(map[string]*configstore.Entry)
 	}
 	m.entries[key] = &configstore.Entry{Key: key, Value: value}
+	changemade.Tell(ctx, 412)
 	return nil
 }
 
-func (m *mockConfigStore) Delete(_ context.Context, key, _ string) error {
+func (m *mockConfigStore) Delete(ctx context.Context, key, _ string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.deleteErr != nil {
@@ -379,6 +381,7 @@ func (m *mockConfigStore) Delete(_ context.Context, key, _ string) error {
 	if m.entries != nil {
 		if _, ok := m.entries[key]; ok {
 			delete(m.entries, key)
+			changemade.Tell(ctx, 413)
 			return nil
 		}
 	}

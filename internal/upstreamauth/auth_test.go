@@ -479,6 +479,10 @@ func (s failingStore) List(context.Context) ([]connoauth.PersistedToken, error) 
 	return nil, s.err
 }
 
+func (s failingStore) Replace(context.Context, connoauth.PersistedToken, *connoauth.PersistedToken) (bool, error) {
+	return false, s.err
+}
+
 func (failingStore) Lock(context.Context, connoauth.Key) (func(), error) {
 	return func() {}, nil
 }

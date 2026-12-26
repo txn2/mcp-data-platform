@@ -9,6 +9,8 @@ import (
 	"time"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/subjects"
@@ -33,7 +35,7 @@ func TestNew(t *testing.T) {
 			t.Error("nil handle Directory() should be nil")
 		}
 		h.ObserveAuthenticated(&middleware.UserInfo{AuthType: "oidc", Email: "a@b.io"}) // no panic
-		h.ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)                 // no panic
+		h.ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, nil)                  // no panic
 	})
 
 	t.Run("database builds store and directory", func(t *testing.T) {
@@ -159,7 +161,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 		fake := newFakeUserStore()
 		h := handleWith(fake)
 
-		h.ObserveBrowserLogin()("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, true)
+		h.ObserveBrowserLogin()("Dana@Example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, new(true))
 
 		select {
 		case <-fake.signal:
@@ -174,7 +176,7 @@ func TestObserveBrowserLogin(t *testing.T) {
 	})
 
 	t.Run("nil directory is safe", func(_ *testing.T) {
-		(&Handle{}).ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, true)
+		(&Handle{}).ObserveBrowserLogin()("a@b.io", "A", "B", "sub-a", nil, nil)
 	})
 }
 
@@ -203,6 +205,12 @@ func (f *fakeSubjectStore) Record(_ context.Context, address, subject string, fr
 	f.signal <- struct{}{}
 	return nil
 }
+
+func (*fakeSubjectStore) Withdraw(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func (*fakeSubjectStore) Regain(context.Context, string, string) (bool, error) { return false, nil }
 
 func (f *fakeSubjectStore) Lookup(_ context.Context, address string) (string, error) {
 	f.mu.Lock()
@@ -288,6 +296,12 @@ func (g *getUserStore) Get(_ context.Context, email string) (*user.User, error) 
 type lookupErrStore struct{}
 
 func (lookupErrStore) Record(context.Context, string, string, bool) error { return nil }
+
+func (lookupErrStore) Withdraw(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
+func (lookupErrStore) Regain(context.Context, string, string) (bool, error) { return false, nil }
 
 func (lookupErrStore) Lookup(context.Context, string) (string, error) {
 	return "", errors.New("database unavailable")
@@ -443,7 +457,7 @@ func TestSignIn_RecordsTheProvidersWord(t *testing.T) {
 	fake := newFakeUserStore()
 	h := handleWith(fake)
 	for _, verified := range []bool{true, false} {
-		h.ObserveBrowserLogin()("dana@example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, verified)
+		h.ObserveBrowserLogin()("dana@example.com", "Dana", "Lee", "sub-dana", []string{"analyst"}, new(verified))
 		select {
 		case <-fake.signal:
 		case <-time.After(2 * time.Second):
@@ -481,4 +495,30 @@ func TestSignIn_RecordsTheProvidersWord(t *testing.T) {
 	if err := h.Record(context.Background(), caller); err != nil || fake.last != ([3]string{}) {
 		t.Errorf("a recorded sign-in was written over: %v, err %v", fake.last, err)
 	}
+}
+
+// Trusting the provider's addresses corrects the recorded ones before anybody
+// signs in, and a start that cannot do so fails.
+func TestTrustAddresses(t *testing.T) {
+	var none *Handle
+	none.TrustAddresses()
+	require.NoError(t, none.Start(context.Background()))
+
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	h := New(db, "")
+	h.TrustAddresses()
+	mock.ExpectExec("UPDATE users SET email_verified = NULL").WillReturnError(errors.New("down"))
+	require.ErrorContains(t, h.Start(context.Background()), "down")
+
+	mock.ExpectExec("UPDATE users SET email_verified = NULL").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT 'alias'").WillReturnRows(sqlmock.NewRows([]string{"kind", "key", "value"}))
+	require.NoError(t, h.Start(context.Background()))
+	defer func() { _ = h.Stop(context.Background()) }()
+	info := h.People().Resolve(&middleware.UserInfo{
+		UserID: "s", Email: "pat@example.com", AuthType: middleware.AuthTypeOAuth, Claims: map[string]any{"email_verified": false},
+	})
+	assert.Equal(t, "pat@example.com", info.Email)
+	require.NoError(t, mock.ExpectationsWereMet())
 }

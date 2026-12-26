@@ -62,30 +62,31 @@ func mac(key []byte, body string) []byte {
 
 // Open is the spec a token carries and when it was issued, or ErrRefused
 // with why: no token, one signed with another key or altered, one issued for
-// another endpoint, or one past TokenTTL.
+// another endpoint, or one past TokenTTL, whose spec is answered with the
+// refusal.
 func Open(key []byte, endpoint, token string, now time.Time) (Spec, time.Time, error) {
 	if token == "" {
-		return Spec{}, time.Time{}, refused("it carries no " + TokenField)
+		return Spec{}, time.Time{}, refused(ReasonToken, "it carries no "+TokenField)
 	}
 	body, sig, ok := strings.Cut(token, ".")
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	if !ok || len(token) > maxTokenLen || err != nil || !hmac.Equal(got, mac(key, body)) {
-		return Spec{}, time.Time{}, refused("its " + TokenField + " is not one this form issued, or was changed")
+		return Spec{}, time.Time{}, refused(ReasonToken, "its "+TokenField+" is not one this form issued, or was changed")
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
-		return Spec{}, time.Time{}, refused("its " + TokenField + " cannot be read")
+		return Spec{}, time.Time{}, refused(ReasonToken, "its "+TokenField+" cannot be read")
 	}
 	var t tokenBody
 	if err := json.Unmarshal(payload, &t); err != nil {
-		return Spec{}, time.Time{}, refused("its " + TokenField + " cannot be read")
+		return Spec{}, time.Time{}, refused(ReasonToken, "its "+TokenField+" cannot be read")
 	}
 	issued := time.Unix(t.Issued, 0)
 	switch {
 	case t.Endpoint != endpoint:
-		return Spec{}, time.Time{}, refused("its " + TokenField + " was issued by another form")
+		return Spec{}, time.Time{}, refused(ReasonToken, "its "+TokenField+" was issued by another form")
 	case now.Sub(issued) > TokenTTL:
-		return Spec{}, time.Time{}, refused("the form was shown more than " + TokenTTL.String() + " ago; load it again")
+		return t.Spec, issued, refused(ReasonOld, "the form was shown more than "+TokenTTL.String()+" ago; load it again")
 	}
 	return t.Spec, issued, nil
 }

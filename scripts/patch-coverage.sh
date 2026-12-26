@@ -6,6 +6,7 @@ set -euo pipefail
 
 THRESHOLD="${PATCH_COVERAGE_THRESHOLD:-80}"
 COVERAGE_FILE="${COVERAGE_FILE:-coverage.out}"
+REALDB_COVERAGE="${REALDB_COVERAGE-coverage-realdb.out}"
 BASE_BRANCH="${BASE_BRANCH:-main}"
 
 TMPDIR_PC=$(mktemp -d)
@@ -21,7 +22,7 @@ fi
 
 # DELTA_BASE (#2535) is the last tree proved green, a commit scripts/ci-delta.py
 # names: the changed lines are then the change since it, which is all a
-# narrowed run's coverage.out was written for.
+# narrowed run's profiles were written for.
 if [ -n "${DELTA_BASE:-}" ] && git rev-parse --verify --quiet "${DELTA_BASE}^{commit}" >/dev/null; then
     MERGE_BASE="$DELTA_BASE"
     BASE_BRANCH="the last green tree"
@@ -89,13 +90,6 @@ git diff --unified=0 "$MERGE_BASE" | awk '
         # a diff CI accepts. TestCoverageExclusionsAgree holds the two lists
         # together (#1748).
         if (f ~ /(^|\/)testdata\//) f = ""
-        # internal/httpserver/dbmounts.go holds the two composition-root mount
-        # functions whose bodies only run against a live Postgres (portal/
-        # resource store assembly). Real-DB tests are confined to the
-        # //go:build integration suite, which produces no coverage profile, so
-        # these lines can never be covered here. They are exercised by the
-        # RealDB integration tests; excluded like cmd/dev-mcp-mock above.
-        if (f == "internal/httpserver/dbmounts.go") f = ""
         next
     }
     /^@@ / {
@@ -126,9 +120,11 @@ if [ ! -s "$TMPDIR_PC/changed.txt" ]; then
     exit 0
 fi
 
-# Step 2: Parse coverage.out into "file line status" triples.
+# Step 2: Parse both profiles, merged, into "file line status" triples. A line
+# that only a RealDB test runs is tested.
 # status: 1 = covered (count>0), 0 = uncovered (count==0).
 # A line that appears in multiple ranges is covered if ANY range has count>0.
+python3 "$(dirname "$0")/coverage-merge.py" "$COVERAGE_FILE" "$REALDB_COVERAGE" > "$TMPDIR_PC/merged.out"
 awk -v module="$MODULE" '
     /^mode:/ { next }
     {
@@ -166,10 +162,10 @@ awk -v module="$MODULE" '
             print kp[1], kp[2], seen[key]
         }
     }
-' "$COVERAGE_FILE" | sort > "$TMPDIR_PC/coverage.txt"
+' "$TMPDIR_PC/merged.out" | sort > "$TMPDIR_PC/coverage.txt"
 
 # Step 3: Join changed lines with coverage data and compute results.
-# For each changed line, look up whether it's executable (in coverage.out)
+# For each changed line, look up whether it's executable (in a profile)
 # and whether it's covered.
 awk '
     # First file: coverage.txt (file line status)

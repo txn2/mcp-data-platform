@@ -564,7 +564,7 @@ func TestStoreDown(t *testing.T) {
 			return err
 		},
 		"attribute": func() error {
-			_, err := s.SaveAttribute(ctx, attributetest.Admin, "client-project", attribute.Attribute{Label: "X", Type: "text"}, true)
+			_, err := s.SaveConfirmed(ctx, attributetest.Admin, "client-project", attribute.Attribute{Label: "X", Type: "text"}, nil)
 			return err
 		},
 		"merge": func() error {
@@ -576,4 +576,28 @@ func TestStoreDown(t *testing.T) {
 	} {
 		require.ErrorIs(t, call(), m.Err, what)
 	}
+}
+
+// TestAPersonWhoLeftIsSaidToHaveLeft (#3328): on a person, and not on an
+// address that is kept as text for an email.
+func TestAPersonWhoLeftIsSaidToHaveLeft(t *testing.T) {
+	s := filled(t)
+	require.NoError(t, s.Set(ctx, member, project, "a", raw(`{"client-project": {"sponsor": "gone@example.com", "email": "gone@example.com"}}`)))
+	left := func() (out []string) {
+		card, err := s.Of(ctx, member, project, "a")
+		require.NoError(t, err)
+		for _, a := range card.Groups[0].Attributes {
+			for _, v := range a.Values {
+				if v.Left {
+					out = append(out, a.Key)
+				}
+			}
+		}
+		return out
+	}
+	assert.Empty(t, left(), "without a directory nobody has left")
+	s.Left = func(email string) bool { return email == "gone@example.com" }
+	assert.Equal(t, []string{"sponsor"}, left())
+	s.Left = func(string) bool { return false }
+	assert.Empty(t, left())
 }

@@ -2,7 +2,8 @@
 // audit row (#2555): an endpoint request's application cookies, which its
 // handler may pass to the platform calls it makes. The request's context holds
 // them, and the audit middleware replaces them wherever they appear in a
-// call's parameters and error before anything reads the event.
+// call's parameters and error before anything reads the event. It carries the
+// other way, too, the names of the stored secrets a call sent.
 package auditredact
 
 import "context"

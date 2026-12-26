@@ -1,5 +1,5 @@
 // Package appcandidates is the search for parts to add to an application
-// (#2527, #2613): the scripts, assets, webhook sources and site environments
+// (#2527, #2613): the scripts, webhook sources and site environments
 // a caller may add whose name holds a query, each marked with the
 // application it already belongs to.
 package appcandidates
@@ -13,7 +13,6 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/scriptparts"
-	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -23,7 +22,7 @@ type SiteLister interface {
 	SiteEnvironments(ctx context.Context) ([]application.SiteEnvironment, error)
 }
 
-// Finder searches for parts: Lister reads scripts, assets and webhook
+// Finder searches for parts: Lister reads scripts and webhook
 // sources, Sites the site environments (nil where the deployment has no
 // sites), and Apps every application, to mark a part already held.
 type Finder struct {
@@ -35,15 +34,14 @@ type Finder struct {
 // MaxCandidates bounds the candidates listed of each kind.
 const MaxCandidates = 50
 
-// Candidate is one script, asset, webhook source or site environment the
+// Candidate is one script, webhook source or site environment the
 // actor may add.
 type Candidate struct {
-	Kind        string     `json:"kind" example:"script"`
-	ID          string     `json:"id" example:"5b0c..."`
-	Name        string     `json:"name" example:"Monthly revenue close"`
-	OwnerEmail  string     `json:"owner_email,omitempty"`
-	ContentType string     `json:"content_type,omitempty"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	Kind       string     `json:"kind" example:"script"`
+	ID         string     `json:"id" example:"5b0c..."`
+	Name       string     `json:"name" example:"Monthly revenue close"`
+	OwnerEmail string     `json:"owner_email,omitempty"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 	// Application is the application the part already belongs to, which
 	// refuses it here; nil for none.
 	Application *AppRef `json:"application,omitempty"`
@@ -62,16 +60,15 @@ type Candidates struct {
 	Counts     map[string]int `json:"counts"`
 }
 
-// CandidateLister lists the scripts and assets a search reads.
+// CandidateLister lists the scripts and webhook sources a search reads.
 type CandidateLister interface {
 	ListScripts(ctx context.Context, filter script.ListFilter) ([]script.Script, error)
-	ListAssets(ctx context.Context, filter portaldomain.AssetFilter) ([]portaldomain.Asset, int, error)
 	// ListSources lists webhook source names matching query.
 	ListSources(ctx context.Context, query string, limit int) ([]string, error)
 }
 
 // Find lists the parts the actor may add to an application whose
-// name matches query, by the rules AddPart applies: their own scripts, assets
+// name matches query, by the rules AddPart applies: their own scripts
 // and site environments (every one for an administrator) and, for an
 // administrator, webhook sources. A part already in this application is left out; one in another
 // application is listed with that application, which refuses it. kind
@@ -87,7 +84,7 @@ func (f Finder) Find(ctx context.Context, actor application.Actor, appID, query,
 	query = strings.TrimSpace(query)
 	all := []Candidate{}
 	for _, read := range []func(context.Context, application.Actor, string) ([]Candidate, error){
-		f.scriptCandidates, f.assetCandidates, f.sourceCandidates, f.siteCandidates,
+		f.scriptCandidates, f.sourceCandidates, f.siteCandidates,
 	} {
 		found, err := read(ctx, actor, query)
 		if err != nil {
@@ -147,30 +144,6 @@ func (f Finder) scriptCandidates(ctx context.Context, actor application.Actor, q
 		sc := &scripts[i]
 		updated := sc.UpdatedAt
 		out = append(out, Candidate{Kind: application.KindScript, ID: sc.ID, Name: scriptparts.Name(sc), OwnerEmail: sc.OwnerEmail, UpdatedAt: &updated})
-	}
-	return out, nil
-}
-
-func (f Finder) assetCandidates(ctx context.Context, actor application.Actor, query string) ([]Candidate, error) {
-	filter := portaldomain.AssetFilter{Search: query, Limit: MaxCandidates}
-	if !actor.Admin {
-		filter.Owners = []string{actor.Email}
-	}
-	assets, _, err := f.Lister.ListAssets(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Candidate, 0, len(assets))
-	for i := range assets {
-		as := &assets[i]
-		if as.DeletedAt != nil {
-			continue
-		}
-		updated := as.UpdatedAt
-		out = append(out, Candidate{
-			Kind: application.KindAsset, ID: as.ID, Name: as.Name, OwnerEmail: as.OwnerEmail,
-			ContentType: as.ContentType, UpdatedAt: &updated,
-		})
 	}
 	return out, nil
 }

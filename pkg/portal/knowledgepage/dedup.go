@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
 )
@@ -56,9 +57,30 @@ type DedupCandidate struct {
 	// consolidated onto, so a caller shown this candidate either hides it and
 	// writes their own page or knowingly creates a separate one (force_new).
 	Builtin bool `json:"builtin,omitempty"`
+	// UpdatedBy last changed it, at UpdatedAt; nobody did when it is builtin.
+	UpdatedBy string    `json:"updated_by,omitempty" example:"dana@example.com"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// CanOpen and CanChange are what the caller may do with it. A page the
+	// caller may not open is never a candidate.
+	CanOpen   bool `json:"can_open"`
+	CanChange bool `json:"can_change"`
 	// Page is the row the search read, under the caller's read scope. It is
 	// never part of an answer by itself.
 	Page Page `json:"-"`
+}
+
+// CandidateOf is what somebody who writes a new page is told of p, which was
+// read under their scope.
+func CandidateOf(ctx context.Context, p Page, score float64) DedupCandidate {
+	c := DedupCandidate{
+		ID: p.ID, Slug: p.Slug, Title: p.Title, Score: score, Builtin: p.Builtin,
+		UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt,
+		CanOpen: true, CanChange: !p.Builtin && MayChange(ctx, p.ProjectID), Page: p,
+	}
+	if p.Builtin {
+		c.UpdatedBy = ""
+	}
+	return c
 }
 
 // NearDuplicatePages returns the existing pages whose cosine similarity to the
@@ -93,7 +115,7 @@ func NearDuplicatePages(ctx context.Context, p DuplicateProber, embeddings [][]f
 		if err != nil {
 			return nil, fmt.Errorf("dedup semantic search: %w", err)
 		}
-		mergeCandidates(best, scored, threshold)
+		mergeCandidates(ctx, best, scored, threshold)
 	}
 	return rankCandidates(best), nil
 }
@@ -101,7 +123,7 @@ func NearDuplicatePages(ctx context.Context, p DuplicateProber, embeddings [][]f
 // mergeCandidates folds one probe's results into the per-page best scores,
 // keeping a page's highest score across probes and dropping anything below the
 // threshold.
-func mergeCandidates(best map[string]DedupCandidate, scored []ScoredPage, threshold float64) {
+func mergeCandidates(ctx context.Context, best map[string]DedupCandidate, scored []ScoredPage, threshold float64) {
 	for i := range scored {
 		if scored[i].Score < threshold {
 			continue
@@ -109,14 +131,7 @@ func mergeCandidates(best map[string]DedupCandidate, scored []ScoredPage, thresh
 		if prev, ok := best[scored[i].Page.ID]; ok && prev.Score >= scored[i].Score {
 			continue
 		}
-		best[scored[i].Page.ID] = DedupCandidate{
-			ID:      scored[i].Page.ID,
-			Slug:    scored[i].Page.Slug,
-			Title:   scored[i].Page.Title,
-			Score:   scored[i].Score,
-			Builtin: scored[i].Page.Builtin,
-			Page:    scored[i].Page,
-		}
+		best[scored[i].Page.ID] = CandidateOf(ctx, scored[i].Page, scored[i].Score)
 	}
 }
 

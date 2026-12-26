@@ -4,6 +4,8 @@ package resource
 
 import (
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/thumbdue/filetiles"
 )
 
 // SQLSamples renders each statement this package assembles at run time, for the
@@ -71,7 +73,7 @@ func SQLSamples() map[string]string {
 	lexicalOnly := q
 	lexicalOnly.Embedding = nil
 	folderLexical, _ := buildFolderSearch(lexicalOnly)
-	updateSQL, _ := buildUpdate("r-1", update)
+	updateSQL, _ := buildUpdate("r-1", "", update)
 	count, page, _ := buildList(filter)
 	_, lastReadPage, _ := buildList(lastRead)
 	everyCount, everyPage, _ := buildList(everyLibrary)
@@ -83,9 +85,9 @@ func SQLSamples() map[string]string {
 	// The renderer's claim (#1554, #1787): a locking subquery over the owed
 	// predicate, an ILIKE ANY over a bound array, and the whole projection
 	// RETURNED. The tile writes are the statements the store runs, not copies.
-	claim, _ := buildThumbnailClaim(1, time.Minute, 25)
-	backlog, _ := buildThumbnailBacklog(1)
-	clear, _ := buildThumbnailClear(1, 1000)
+	claim, _ := filetiles.Claim(selectColumns, 1, time.Minute, 25)
+	backlog, _ := filetiles.Backlog(1)
+	clear, _ := filetiles.Clear(1, 1000)
 	foldersAll, _ := buildFolders(Filter{AllScopes: true})
 	// One level of a library's folders (#2837), at its root and inside a folder.
 	levelRoot, _ := buildFolderLevel(Filter{Scopes: scopes}, "")

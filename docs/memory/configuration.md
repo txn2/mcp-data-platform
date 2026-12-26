@@ -44,7 +44,10 @@ memory:
 The watcher asks the catalog whether the entities a memory record names still
 say what the record says. Each cycle it takes the `batch_size` records that
 were verified longest ago, looks up every dataset URN they carry, and flags a
-record whose entity is deprecated as stale.
+record whose entity the catalog marks as deprecated as stale, with the reason in
+words: "The table sales_2024_old is marked as Outdated." When a table cannot be
+read, the record is neither flagged nor noted as checked. A person who says in the
+portal that a memory is still right is not asked about the same table again.
 
 Two columns record what it did, and they mean different things:
 
@@ -95,7 +98,7 @@ In this state:
 
 - Startup logs one `WARN` line naming `memory.embedding.provider` as the key to set.
 - `GET /api/v1/admin/embedding/status` returns `{ "kind": "noop", "status": "unconfigured", ... }`.
-- The portal renders an amber banner on the API Catalogs and Memory pages.
+- The portal says so on the API catalogs and Memory pages.
 - Memory writes persist `Embedding: nil` (symmetric with the recall-side guard that refuses to vector-search zero vectors).
 - The apigateway embed-job queue does not start, so spec saves do not produce zero-vector rows in `api_catalog_operation_embeddings`. Per-spec badges render "not indexed" honestly; `api_discover` falls back to lexical scoring.
 

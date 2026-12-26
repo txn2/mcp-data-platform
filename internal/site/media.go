@@ -128,9 +128,9 @@ func (s *Site) HasContent(env string) bool {
 // EnvironmentRef names one environment of a site.
 type EnvironmentRef struct{ SiteID, Name string }
 
-// ErrFoldersMoved is a change of an environment's folders decided against
+// ErrFoldersMoved is a change of folders decided against
 // folders that changed since.
-var ErrFoldersMoved = errors.New("the environment's folders changed while this was being decided; read it and try again")
+var ErrFoldersMoved = errors.New("the folders changed while this was being decided; read them and try again")
 
 // MaxMounts bounds a site's mounts, and maxPathLen a prefix or folder.
 const (

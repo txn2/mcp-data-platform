@@ -1,50 +1,62 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { TagPage } from "@/api/portal/hooks/bulk";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { toastWithUndo, undoChange, type UndoTicket } from "@/api/changes";
+import { useServerList, type ServerList } from "@/api/list";
+import type { ListState } from "@/lib/list";
 import { apiFetch } from "../client";
 
-// The tags on every asset, with rename and merge (#2508). Tags compare without
-// case: one row covers every spelling, each with its own count.
+// The tags on every asset (#3452). Upper and lower case make one tag, which
+// each asset may write in its own way.
 
-const KEY = ["admin-tags"] as const;
-
-/** What a rename or merge did. */
-export interface RetagResult {
+export interface Tag {
+  /** As most assets write it. */
   tag: string;
-  moved: number;
+  /** How many assets carry it. */
+  count: number;
+  spellings: { tag: string; count: number }[];
+  /** A tag on more assets with nearly the same letters. */
+  looks_like?: string;
 }
 
-/** useAdminTags lists every tag beginning with q, most carried first. */
-export function useAdminTags(q: string) {
-  const query = q.trim();
+const TAGS = ["admin-tags"] as const;
+
+export const useTags = (state: ListState) => useServerList<Tag>({ queryKey: TAGS, path: "/tags/list", state, admin: true });
+
+/** The tags with these letters, for a picker. */
+export const findTags = (text: string, signal?: AbortSignal) =>
+  apiFetch<ServerList<Tag>>(`/tags/list?${new URLSearchParams({ ...(text && { q: text }), per_page: "50" })}`, { signal });
+
+/** The tag of this name, in any way of writing it. */
+export function useTagNamed(name: string) {
+  const wanted = name.trim().toLowerCase();
   return useQuery({
-    queryKey: [...KEY, query.toLowerCase()],
-    queryFn: () => {
-      const sp = new URLSearchParams({ limit: "500" });
-      if (query) sp.set("q", query);
-      return apiFetch<TagPage>(`/tags?${sp.toString()}`);
-    },
-    placeholderData: keepPreviousData,
+    queryKey: [...TAGS, "named", wanted],
+    queryFn: async ({ signal }) => (await findTags(wanted, signal)).items.find((t) => t.tag.toLowerCase() === wanted) ?? null,
+    enabled: wanted !== "",
   });
 }
 
-function useRetag<T>(path: string) {
+/** How many assets carry any of these. One that carries several counts once. */
+export function useTagged(tags: string[]) {
+  return useQuery({
+    queryKey: [...TAGS, "count", ...tags],
+    queryFn: () => apiFetch<{ assets: number }>("/tags/count", { method: "POST", body: JSON.stringify({ tags }) }).then((r) => r.assets),
+    enabled: tags.length > 0,
+  });
+}
+
+export type TagChange = { does: "rename"; from: string; to: string } | { does: "merge"; from: string[]; into: string } | { does: "remove"; tags: string[] };
+
+/** Changes a tag on every asset that carries it, says so, and can take it back. */
+export function useChangeTags() {
   const qc = useQueryClient();
+  const again = () => { for (const key of [TAGS[0], "portal-tags", "assets", "asset"]) void qc.invalidateQueries({ queryKey: [key] }); };
   return useMutation({
-    mutationFn: (body: T) => apiFetch<RetagResult>(path, { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: KEY });
-      void qc.invalidateQueries({ queryKey: ["portal-tags"] });
-      void qc.invalidateQueries({ queryKey: ["assets"] });
+    mutationFn: ({ change: { does, ...body } }: { change: TagChange; said: (moved: number) => string }) =>
+      apiFetch<{ moved: number; undo?: UndoTicket }>(`/tags/${does}`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: ({ moved, undo }, { said }) => {
+      toastWithUndo(said(moved), undo && (() => undoChange(undo)), again);
+      again();
     },
   });
-}
-
-/** useRenameTag rewrites one tag, in every spelling, to a new name. */
-export function useRenameTag() {
-  return useRetag<{ from: string; to: string }>("/tags/rename");
-}
-
-/** useMergeTags rewrites the tags named in from, in every spelling, to into. */
-export function useMergeTags() {
-  return useRetag<{ from: string[]; into: string }>("/tags/merge");
 }

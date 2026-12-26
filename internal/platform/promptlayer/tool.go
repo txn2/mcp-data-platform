@@ -1,6 +1,7 @@
 package promptlayer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -205,35 +206,67 @@ func (h *Handle) handleManagePrompt(ctx context.Context, input managePromptInput
 
 // handlePromptCreate creates a new prompt.
 func (h *Handle) handlePromptCreate(ctx context.Context, input managePromptInput) (*mcp.CallToolResult, any, error) {
-	if err := prompt.ValidateName(input.Name); err != nil {
+	admin, email := h.isAdminPersona(ctx), resolveEmail(ctx)
+	pr, errMsg := newPrompt(input, email, admin)
+	if errMsg != "" {
+		return promptErrorResult(errMsg), nil, nil
+	}
+	// An admin creating a shared prompt is its approver: the prompt lands
+	// approved (and therefore searchable) instead of stuck in draft with no
+	// approve affordance in sight (#1124).
+	if admin {
+		pr.ApproveOnAdminCreate(email, time.Now().UTC())
+	}
+	if input.CollectionID != nil && *input.CollectionID != "" {
+		// Validate placement before the row exists so a bad collection id does
+		// not leave a half-placed prompt behind.
+		if errMsg := h.checkCollectionExists(ctx, *input.CollectionID); errMsg != "" {
+			return promptErrorResult(errMsg), nil, nil
+		}
+		pr.CollectionID = *input.CollectionID
+	}
+
+	err := h.store.Create(ctx, pr)
+	if authorsToFix(err) {
 		return promptErrorResult(err.Error()), nil, nil
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to create prompt", promptLogKey, input.Name, promptLogKeyErr, err)
+		return h.promptErrorDetail(ctx, "failed to create prompt", err), nil, nil
+	}
+
+	h.RegisterRuntimePrompt(pr)
+
+	return promptJSONResult(map[string]any{
+		fieldStatus: "created",
+		"id":        pr.ID,
+		fieldName:   pr.Name,
+	})
+}
+
+// newPrompt is the prompt input describes, or what is wrong with it.
+func newPrompt(input managePromptInput, email string, admin bool) (pr *prompt.Prompt, errMsg string) {
+	if err := prompt.ValidateName(input.Name); err != nil {
+		return nil, err.Error()
 	}
 	if input.Content == "" {
-		return promptErrorResult("content is required"), nil, nil
+		return nil, "content is required"
 	}
-
-	scope := input.Scope
-	if scope == "" {
-		scope = prompt.ScopePersonal
-	}
+	scope := cmp.Or(input.Scope, prompt.ScopePersonal)
 	if err := prompt.ValidateScope(scope); err != nil {
-		return promptErrorResult(err.Error()), nil, nil
+		return nil, err.Error()
 	}
 	if err := prompt.ValidateTags(input.Tags); err != nil {
-		return promptErrorResult(err.Error()), nil, nil
+		return nil, err.Error()
 	}
-
-	email := resolveEmail(ctx)
-	if !h.isAdminPersona(ctx) && scope != prompt.ScopePersonal {
-		return promptErrorResult("only admins can create global or persona-scoped prompts"), nil, nil
+	if !admin && scope != prompt.ScopePersonal {
+		return nil, "only admins can create global or persona-scoped prompts"
 	}
-
 	personas := input.Personas
 	if personas == nil {
 		personas = []string{}
 	}
-
-	pr := &prompt.Prompt{
+	return &prompt.Prompt{
 		Name:        input.Name,
 		DisplayName: input.DisplayName,
 		Description: input.Description,
@@ -246,34 +279,7 @@ func (h *Handle) handlePromptCreate(ctx context.Context, input managePromptInput
 		OwnerEmail:  email,
 		Source:      prompt.SourceOperator,
 		Enabled:     true,
-	}
-	// An admin creating a shared prompt is its approver: the prompt lands
-	// approved (and therefore searchable) instead of stuck in draft with no
-	// approve affordance in sight (#1124).
-	if h.isAdminPersona(ctx) {
-		pr.ApproveOnAdminCreate(email, time.Now().UTC())
-	}
-	if input.CollectionID != nil && *input.CollectionID != "" {
-		// Validate placement before the row exists so a bad collection id does
-		// not leave a half-placed prompt behind.
-		if errMsg := h.checkCollectionExists(ctx, *input.CollectionID); errMsg != "" {
-			return promptErrorResult(errMsg), nil, nil
-		}
-		pr.CollectionID = *input.CollectionID
-	}
-
-	if err := h.store.Create(ctx, pr); err != nil {
-		slog.ErrorContext(ctx, "failed to create prompt", promptLogKey, input.Name, promptLogKeyErr, err)
-		return h.promptErrorDetail(ctx, "failed to create prompt", err), nil, nil
-	}
-
-	h.RegisterRuntimePrompt(pr)
-
-	return promptJSONResult(map[string]any{
-		fieldStatus: "created",
-		"id":        pr.ID,
-		fieldName:   pr.Name,
-	})
+	}, ""
 }
 
 // handlePromptUpdate updates an existing prompt.
@@ -299,10 +305,7 @@ func (h *Handle) handlePromptUpdate(ctx context.Context, input managePromptInput
 	before := *existing
 
 	oldScope := existing.Scope
-	if errMsg := applyPromptUpdates(existing, input, h.isAdminPersona(ctx)); errMsg != "" {
-		return promptErrorResult(errMsg), nil, nil
-	}
-	if errMsg := applyStatusTransition(existing, input.Status, input.SupersededBy, email, h.isAdminPersona(ctx)); errMsg != "" {
+	if errMsg := h.applyChanges(ctx, &before, existing, input, email); errMsg != "" {
 		return promptErrorResult(errMsg), nil, nil
 	}
 	if errMsg := h.checkPromotionNameFree(ctx, existing, oldScope); errMsg != "" {
@@ -330,6 +333,22 @@ func (h *Handle) handlePromptUpdate(ctx context.Context, input managePromptInput
 		before: &before, after: existing, oldScope: oldScope, email: email,
 		collectionID: input.CollectionID, attributes: attributes,
 	})
+}
+
+// applyChanges puts the fields, the status and the successor input names into
+// existing, or answers what is wrong with them.
+func (h *Handle) applyChanges(ctx context.Context, before, existing *prompt.Prompt, input managePromptInput, email string) string {
+	admin := h.isAdminPersona(ctx)
+	if errMsg := applyPromptUpdates(existing, input, admin); errMsg != "" {
+		return errMsg
+	}
+	if errMsg := applyStatusTransition(existing, input.Status, input.SupersededBy, email, admin); errMsg != "" {
+		return errMsg
+	}
+	if err := prompt.LinkSuccessor(ctx, h.store, before, existing); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // checkCollectionExists verifies a collection id refers to an existing shared
@@ -369,6 +388,25 @@ func (h *Handle) assignPromptCollection(ctx context.Context, promptID, collectio
 	return ""
 }
 
+// refusedForNow is what an assistant is told when the prompt is not as it was
+// read, or waits for an answer that only a person who read it gives; "" for any
+// other error.
+func refusedForNow(err error) string {
+	if msg := prompt.NotAsRead(err); msg != "" {
+		return msg
+	}
+	if authorsToFix(err) {
+		return err.Error()
+	}
+	return ""
+}
+
+// authorsToFix reports an error whose message is written for the author, so it
+// surfaces verbatim instead of as a generic failure.
+func authorsToFix(err error) bool {
+	return errors.Is(err, prompt.ErrLimit) || errors.Is(err, prompt.ErrNameTaken) || errors.Is(err, prompt.ErrAttachmentScope)
+}
+
 // promptEdit is one edit on its way through the review gate: the persisted
 // pre-edit state, the fully mutated copy, the scope the prompt held before, the
 // acting author, and any extra response fields the caller wants merged into the
@@ -392,10 +430,8 @@ type promptEdit struct {
 func (h *Handle) persistPromptEdit(ctx context.Context, e promptEdit) (*mcp.CallToolResult, any, error) {
 	before, existing, oldScope, email, extra := e.before, e.after, e.oldScope, e.email, e.extra
 	outcome, err := prompt.ApplyEdit(ctx, h.store, before, existing, email)
-	// Both sentinels carry a message written for the author and are the author's
-	// to fix, so they surface verbatim instead of as a generic failure.
-	if errors.Is(err, prompt.ErrReviewRequiredMixedEdit) || errors.Is(err, prompt.ErrAttachmentScope) {
-		return promptErrorResult(err.Error()), nil, nil
+	if msg := refusedForNow(err); msg != "" {
+		return promptErrorResult(msg), nil, nil
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to update prompt", promptLogKey, existing.Name, promptLogKeyErr, err)
@@ -418,6 +454,9 @@ func (h *Handle) persistPromptEdit(ctx context.Context, e promptEdit) (*mcp.Call
 		}
 		extra = map[string]any{"attributes": linkfilter.HeldBy(ctx, linkfilter.KindPrompt, existing.ID)}
 	}
+	if outcome.Applied || outcome.RestApplied {
+		h.reregisterAfterUpdate(existing, oldScope)
+	}
 	if !outcome.Applied {
 		return promptJSONResult(withExtra(map[string]any{
 			fieldStatus:       "pending_approval",
@@ -425,11 +464,9 @@ func (h *Handle) persistPromptEdit(ctx context.Context, e promptEdit) (*mcp.Call
 			"pending_version": outcome.PendingVersion,
 			"message": fmt.Sprintf("this prompt is approved and shared, so the content change was saved as "+
 				"draft version %d; the approved version continues to be served until an admin approves the "+
-				"draft in the admin portal or via the admin prompts API", outcome.PendingVersion),
+				"draft in the admin portal or via the admin prompts API; other changes of this update apply now", outcome.PendingVersion),
 		}, extra))
 	}
-
-	h.reregisterAfterUpdate(existing, oldScope)
 
 	return promptJSONResult(withExtra(map[string]any{
 		fieldStatus: "updated",

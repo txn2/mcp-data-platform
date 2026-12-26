@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +17,7 @@ import (
 )
 
 const (
-	migrateTestFileCount    = 690
+	migrateTestFileCount    = 798
 	migrateTestSuccess      = "success"
 	migrateTestFactoryError = "factory error"
 )
@@ -856,7 +858,24 @@ func resolveColumnConstants(source, columnList string) string {
 	return columnList
 }
 
-// The real-Postgres gate's end state is the highest embedded migration.
+// skippedVersions are the numbers no migration has, up to the highest. A
+// database that is past one of them never applies a file added there later, so
+// a new migration takes the next number after the highest instead.
+var skippedVersions = []uint{348, 349, 354, 357, 358, 359, 364, 365, 366, 367, 368, 369, 378, 379, 394, 409}
+
+// The real-Postgres gate's end state is the highest embedded migration, and
+// every number up to it is a migration or a known gap.
 func TestFinalEmbeddedVersionIsTheHighestMigration(t *testing.T) {
-	assert.Equal(t, uint(migrateTestFileCount/2), finalEmbeddedVersion(t))
+	assert.Equal(t, uint(migrateTestFileCount/2+len(skippedVersions)), finalEmbeddedVersion(t))
+	for v := uint(1); v <= finalEmbeddedVersion(t); v++ {
+		for _, way := range []string{"up", "down"} {
+			found, err := fs.Glob(migrations, fmt.Sprintf("migrations/%06d_*.%s.sql", v, way))
+			require.NoError(t, err)
+			want := 1
+			if slices.Contains(skippedVersions, v) {
+				want = 0
+			}
+			assert.Len(t, found, want, "migration %d, %s", v, way)
+		}
+	}
 }

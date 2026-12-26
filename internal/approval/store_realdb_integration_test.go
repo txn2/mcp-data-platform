@@ -96,3 +96,59 @@ func TestRealDB_TheQueueOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, all, "a request goes with its script")
 }
+
+// TestRealDB_UnapprovedCode reads whose code nobody approved from the versions
+// and the requests themselves (#3584).
+func TestRealDB_UnapprovedCode(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	scripts := scriptstore.New(db)
+	const jane, boss = "jane@example.com", "admin@example.com"
+	code := func(n string) string { return "def main():\n    \"\"\"Doc.\"\"\"\n    return " + n + "\n" }
+	sc := &script.Script{Name: "guard", Source: code("1"), OwnerEmail: jane, Enabled: true}
+	require.NoError(t, scripts.Create(ctx, sc, script.Author{Email: jane}))
+	save := func(source, words, by string) int {
+		t.Helper()
+		sc.Source, sc.Description = source, words
+		require.NoError(t, scripts.UpdateWithVersion(ctx, sc, script.Author{Email: by}))
+		return sc.Version
+	}
+	st := NewPostgresStore(db)
+	svc := &Service{Store: st, Scripts: scripts}
+	admin := Actor{Email: boss, Admin: true, Roles: []string{"admin"}}
+	unapproved := func(version int) []Lines {
+		t.Helper()
+		out, err := st.Unapproved(ctx, sc.ID, version, "Admin@Example.com")
+		require.NoError(t, err)
+		return out
+	}
+	assert.Equal(t, []Lines{{1, jane}}, unapproved(1), "nothing is approved: it is all somebody else's")
+	require.NoError(t, svc.ApproveForHandlers(ctx, admin, sc, 1))
+	assert.Empty(t, unapproved(1))
+
+	v2 := save(code("1"), "Only the words changed.", jane)
+	v3 := save(code("3"), "", boss)
+	assert.Empty(t, unapproved(v2))
+	assert.Empty(t, unapproved(v3), "their own code, on top of words alone")
+	require.NoError(t, svc.ApproveForHandlers(ctx, admin, sc, v3))
+
+	v4 := save(code("4"), "", jane)
+	v5 := save(code("5"), "", boss)
+	assert.Equal(t, []Lines{{v4, jane}}, unapproved(v5))
+	v6 := save(code("6"), "", boss)
+	assert.Equal(t, []Lines{{v4, jane}}, unapproved(v6), "the version between was the administrator's and waits too")
+	assert.Empty(t, unapproved(save(code("3"), "", boss)), "the approved code again")
+
+	require.NoError(t, svc.ApproveForHandlers(ctx, admin, sc, v6))
+	v8 := save(code("4"), "", boss)
+	assert.Equal(t, []Lines{{v4, jane}}, unapproved(v8), "code brought back stays its author's")
+	v9 := save(code("9"), "", boss)
+	assert.Equal(t, []Lines{{v4, jane}}, unapproved(v9), "and so do the lines on top of it")
+	require.NoError(t, svc.ApproveForHandlers(ctx, admin, sc, v8))
+	assert.Empty(t, unapproved(v9), "until somebody approves it")
+
+	out, err := svc.HandlerVersionSaved(ctx, Actor{Email: jane}, sc, v9, 0)
+	require.NoError(t, err)
+	assert.False(t, out.Approved)
+	assert.Equal(t, v8, out.RunningVersion)
+}

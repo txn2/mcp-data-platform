@@ -73,6 +73,7 @@ type issue2068Region struct {
 	Origin        string `json:"origin"`
 	State         string `json:"state"`
 	Error         string `json:"error"`
+	ErrorKind     string `json:"error_kind"`
 	TotalBytes    int64  `json:"total_bytes"`
 	ProgressBytes int64  `json:"progress_bytes"`
 	Archive       *struct {
@@ -366,8 +367,10 @@ func TestIssue2068_AnUnreachableSourceFailsAndTheArchiveKeepsServing(t *testing.
 		t.Fatalf("refresh: %d %s", status, raw)
 	}
 	failed := issue2068Await(t, id, "failed", 3*time.Minute)
-	if !strings.Contains(failed.Error, "127.0.0.1:1") {
-		t.Errorf("the failure does not say what failed: %q", failed.Error)
+	// Since #3516 the reason is a kind and its sentence; what the network said
+	// is in the log.
+	if failed.ErrorKind != "source_silent" || failed.Error != "The map source did not answer. Try again later." {
+		t.Errorf("the failure does not say what failed: %q %q", failed.ErrorKind, failed.Error)
 	}
 	if failed.Archive == nil || failed.Archive.Size != ready.Archive.Size {
 		t.Errorf("the failed refresh changed the archive being served: %+v", failed.Archive)

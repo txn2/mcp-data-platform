@@ -16,10 +16,12 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/connalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifywiring"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/reviewalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/storagecap"
@@ -175,6 +177,7 @@ func buildConnAlertConfig(p *platform.Platform, notify *notifydelivery.Handle) c
 // every toolkit that wires OAuth.
 func WireConnRevocationAlert(p *platform.Platform, notify *notifydelivery.Handle) *connalert.Escalator {
 	cfg := buildConnAlertConfig(p, notify)
+	cfg.Ending = func(ctx context.Context) ([]connalert.Alert, error) { return connectionwire.EndingSignIns(ctx, p) }
 	alerter := connalert.NewAlerter(cfg)
 	if alerter == nil {
 		return nil
@@ -225,7 +228,7 @@ func AdminDeps(deps *admin.Deps, p *platform.Platform, notify *notifydelivery.Ha
 	// same lookups the alerts send through (#2909).
 	if alerts := notify.AlertChannels(); alerts != nil {
 		deps.AlertRecipients = alerts
-		deps.AlertDirectory = newRecipientDirectory(p.PersonaRegistry(), p.UserStore())
+		deps.AlertDirectory = newRecipientDirectory(p.PersonaRegistry(), people.Directory(p.UserStore(), p.BoundPrincipals()))
 	}
 	deps.SendChannelTest = notify.SendChannelTest
 	deps.ChannelActivity = notify.ChannelActivity

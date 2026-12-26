@@ -63,12 +63,17 @@ func TestIMAP_Refusals(t *testing.T) {
 	}
 	for want, mutate := range cases {
 		s := imapSource().WithDefaults()
+		s.Enabled = true
 		mutate(&s)
 		err := Validate(s)
 		require.Error(t, err, want)
 		assert.True(t, strings.Contains(err.Error(), want), "%s: %v", want, err)
 	}
-	s := imapSource()
+	s := imapSource().WithDefaults()
+	s.Config.IMAP.TrustedAuthServID = ""
+	require.NoError(t, Validate(s), "a source that is off may not know its server's name yet (#3492)")
+	s = imapSource()
+	s.Enabled = true
 	s.Config.IMAP.RequireAuthPass = &off
 	s.Config.IMAP.TrustedAuthServID = ""
 	assert.NoError(t, Validate(s.WithDefaults()), "without required authentication no authserv-id is needed")

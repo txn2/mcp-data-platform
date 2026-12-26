@@ -1,10 +1,13 @@
 package whspool
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -411,5 +414,181 @@ func TestRemoveReportsWhatItCannotRemove(t *testing.T) {
 	}
 	if err := s.Remove(Segment{Source: "a", path: filepath.Join(dir, "gone", "x.wal")}); err == nil {
 		t.Error("removing from a directory that does not exist reported its sync as done")
+	}
+}
+
+// A record damaged after its file was sealed takes the ones after it with it.
+// What can be read is stored, and the loss is in the log.
+func TestReadSaysWhenAFileIsDamaged(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	s := openSpool(t, t.TempDir())
+	defer s.Close() //nolint:errcheck // test
+	for i := range 3 {
+		if _, err := s.Append("orders", rec(fmt.Sprint(i), t0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Seal("orders"); err != nil {
+		t.Fatal(err)
+	}
+	seg := s.Sealed("orders")[0]
+	if recs, err := s.Read(seg); err != nil || len(recs) != 3 || log.Len() != 0 {
+		t.Fatalf("a whole file: %d %v %s", len(recs), err, log.String())
+	}
+	data, err := os.ReadFile(seg.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[len(data)/2] ^= 0xff
+	overwrite(t, seg.path, data)
+	recs, err := s.Read(seg)
+	if err != nil || len(recs) != 1 || !strings.Contains(log.String(), "events in it are lost") || !strings.Contains(log.String(), "readable=1") {
+		t.Fatalf("a damaged file: %d %v %s", len(recs), err, log.String())
+	}
+}
+
+// What a start cuts off a file is reported and kept beside it: a damaged file
+// loses no event without a word, and neither does one with nothing readable.
+func TestAStartSaysWhatItCuts(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	for name, tc := range map[string]struct {
+		damage func(data []byte) []byte
+		events int
+		said   string
+	}{
+		"nothing":            {func(d []byte) []byte { return d }, 3, ""},
+		"the middle":         {func(d []byte) []byte { d[len(d)/2] ^= 0xff; return d }, 1, "events_lost_at_least=1"},
+		"the first":          {func(d []byte) []byte { d[headerBytes+4] ^= 0xff; return d }, 0, "events_lost_at_least=2"},
+		"an unfinished last": {func(d []byte) []byte { return d[:len(d)-3] }, 2, "does not end in a whole record"},
+	} {
+		log.Reset()
+		dir := t.TempDir()
+		s := openSpool(t, dir)
+		for i := range 3 {
+			if _, err := s.Append("orders", rec(fmt.Sprint(i), t0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		files, _ := filepath.Glob(filepath.Join(dir, "orders", "*"+fileExt))
+		data, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		whole := len(data)
+		data = tc.damage(data)
+		if err := os.WriteFile(files[0], data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		s = openSpool(t, dir)
+		events, bytesKept := 0, 0
+		for _, seg := range s.Sealed("orders") {
+			recs, err := s.Read(seg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, bytesKept = events+len(recs), bytesKept+int(seg.Bytes)
+		}
+		if events != tc.events || !strings.Contains(log.String(), tc.said) || (tc.said == "") != (log.Len() == 0) {
+			t.Errorf("%s: %d events, log %q", name, events, log.String())
+		}
+		rest, _ := os.ReadFile(strings.TrimSuffix(files[0], fileExt) + restExt)
+		if bytesKept+len(rest) != len(data) || (len(data) == whole && tc.said == "" && len(rest) != 0) {
+			t.Errorf("%s: %d bytes of %d are kept in the file and %d beside it", name, bytesKept, len(data), len(rest))
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if tc.said == "" {
+			continue
+		}
+		later, err := Open(Options{Dir: dir, Replica: "r", Now: func() time.Time { return time.Now().Add(restKept + time.Hour) }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "orders", "*"+restExt)); len(left) != 0 {
+			t.Errorf("%s: %v is kept for ever", name, left)
+		}
+		_ = later.Close()
+	}
+}
+
+// A damaged part that cannot be kept beside its file stays in it, also when
+// nothing before it can be read; a later start that can keep it does.
+func TestADamagedPartThatCannotBeKeptStays(t *testing.T) {
+	for name, at := range map[string]func(size int) int{
+		"the first": func(int) int { return headerBytes + 4 }, "the middle": func(size int) int { return size / 2 },
+	} {
+		dir := t.TempDir()
+		s := openSpool(t, dir)
+		for i := range 3 {
+			if _, err := s.Append("orders", rec(fmt.Sprint(i), t0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		files, _ := filepath.Glob(filepath.Join(dir, "orders", "*"+fileExt))
+		data, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		data[at(len(data))] ^= 0xff
+		beside := strings.TrimSuffix(files[0], fileExt) + restExt
+		overwrite(t, files[0], data)
+		if err := os.Mkdir(beside, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		s = openSpool(t, dir)
+		if left, _ := os.ReadFile(files[0]); !bytes.Equal(left, data) {
+			t.Errorf("%s: %d bytes of %d are left", name, len(left), len(data))
+		}
+		if _, err := s.Append("orders", rec("next", t0)); err != nil {
+			t.Errorf("%s: the source takes no more events: %v", name, err)
+		}
+		if err := errors.Join(s.Close(), os.Remove(beside)); err != nil {
+			t.Fatal(err)
+		}
+		_ = openSpool(t, dir).Close()
+		whole, _ := os.ReadFile(files[0])
+		rest := contentOf(t, beside)
+		if len(rest) == 0 || !bytes.Equal(append(whole, rest...), data) {
+			t.Errorf("%s: %d bytes are in the file and %d beside it, of %d", name, len(whole), len(rest), len(data))
+		}
+	}
+}
+
+// A file that fails while it is written and cannot be read again holds events
+// that were acknowledged: it stays for the next start.
+func TestAFailedFileThatCannotBeReadStays(t *testing.T) {
+	dir := t.TempDir()
+	s := openSpool(t, dir)
+	if _, err := s.Append("orders", rec("1", t0)); err != nil {
+		t.Fatal(err)
+	}
+	a := s.active["orders"]
+	if err := os.Chmod(a.seg.path, 0); err != nil {
+		t.Fatal(err)
+	}
+	s.retire(a, errors.New("disk"))
+	if err := os.Chmod(a.seg.path, 0o600); err != nil {
+		t.Fatalf("the file is gone: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if again := openSpool(t, dir).Sealed("orders"); len(again) != 1 || again[0].Events != 1 {
+		t.Errorf("the next start found %+v", again)
 	}
 }

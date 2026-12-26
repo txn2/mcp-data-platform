@@ -27,6 +27,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
 	"github.com/txn2/mcp-data-platform/internal/site/siterouting"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetest"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
@@ -1110,12 +1111,12 @@ func TestHandle_AdministratorCommandsAreRefusedToAnOwner(t *testing.T) {
 	for _, in := range []Input{
 		{Command: CmdDelete, Site: siteName},
 		{Command: CmdAddDomain, Hostname: "other.client.example", Application: "shop"},
-		{Command: CmdRemoveDomain, Hostname: testHost},
 	} {
 		t.Run(in.Command, func(t *testing.T) {
 			assert.Contains(t, refusal(t, f, owner, in), "not allowed")
 		})
 	}
+	assert.Contains(t, refusal(t, f, owner, Input{Command: CmdRemoveDomain, Hostname: testHost}), site.ErrNoDomain.Error(), "to them it is no domain")
 	assert.Len(t, f.store.sites, 1)
 }
 
@@ -1214,7 +1215,7 @@ func (*failingLists) Deployments(context.Context, string, string, int) ([]site.D
 func TestMessage(t *testing.T) {
 	assert.Equal(t, "plain", message(&sitesvc.RefusedError{Msg: "plain"}))
 	assert.Equal(t, "other", message(errors.New("other")))
-	assert.True(t, strings.HasPrefix(message(site.ErrNotFound), "no such site: "))
+	assert.True(t, strings.HasPrefix(message(site.ErrNotFound), "no such site"))
 }
 
 func TestActorOf(t *testing.T) {
@@ -1393,7 +1394,7 @@ func TestGrant_ThroughTheTool(t *testing.T) {
 	owner := ctxAs("owner@example.com", false, "")
 	call(t, f, owner, Input{Command: CmdCreate, Name: siteName})
 
-	assert.Contains(t, refusal(t, f, ctxAs("joe@example.com", false, ""), Input{Command: CmdGrant, Site: siteName, Email: "x@example.com", Level: site.LevelView}), "not allowed")
+	assert.Contains(t, refusal(t, f, ctxAs("joe@example.com", false, ""), Input{Command: CmdGrant, Site: siteName, Email: "x@example.com", Level: site.LevelView}), "no such site")
 	assert.Contains(t, refusal(t, f, owner, Input{Command: CmdGrant, Site: siteName, Email: "x@example.com", Level: "owner"}), "level:")
 	assert.Contains(t, refusal(t, f, owner, Input{Command: CmdRevoke, Site: siteName, Email: "x@example.com"}), site.ErrNoGrant.Error())
 }
@@ -1472,7 +1473,7 @@ func TestCrawl_RefusedFetchesNothing(t *testing.T) {
 	created, err := f.tool.Service.Create(context.Background(), sitesvc.Actor{Email: "owner@example.com"}, "guarded", "")
 	require.NoError(t, err)
 	_, err = f.tool.crawl(context.Background(), sitesvc.Actor{Email: "stranger@example.com"}, Input{Site: created.Name, URL: "https://old.example.org/"})
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	assert.Empty(t, f.crawler.asked.Start, "nothing was fetched")
 }
 
@@ -1495,6 +1496,10 @@ func (a *memApprovals) EnvironmentApproved(context.Context, string, string, stri
 // SiteAccess reads the grants map the way the store's statement reads
 // site_grants: a manage grant or a view grant naming the environment (or
 // none) opens it by email, a view grant to the persona opens it by persona.
+func (m *memStore) Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error) {
+	return sitetest.ReachesOf(ctx, m, email, persona)
+}
+
 func (m *memStore) SiteAccess(_ context.Context, siteID, env, email, persona string) (*site.Access, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1597,7 +1602,7 @@ func TestRouting_2659(t *testing.T) {
 
 // TestDomainRole pins #2687 through manage_site: primary and mode on
 // add_domain and set_domain, get showing each domain's mode, and
-// remove_domain refusing a primary a redirect depends on.
+// remove_domain of a primary having its redirects serve.
 func TestDomainRole(t *testing.T) {
 	f := newFixture()
 	createSite(t, f)
@@ -1607,7 +1612,6 @@ func TestDomainRole(t *testing.T) {
 	assert.Equal(t, true, added["primary"])
 	added = call(t, f, admin(), Input{Command: CmdAddDomain, Site: siteName, Environment: "prod", Hostname: "www.example.org", Mode: "redirect"})
 	assert.Equal(t, "redirect", added["mode"])
-	assert.Contains(t, refusal(t, f, admin(), Input{Command: CmdRemoveDomain, Hostname: "example.org"}), "before removing it")
 
 	got := call(t, f, admin(), Input{Command: CmdSetDomain, Hostname: "www.example.org", Primary: &yes})
 	assert.Equal(t, true, got["primary"])

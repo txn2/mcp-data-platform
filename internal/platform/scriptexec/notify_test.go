@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -273,5 +274,18 @@ func TestNotifyFailure_CarriesHowOftenItRepeated(t *testing.T) {
 			require.Len(t, n.payloads, 1)
 			assert.Equal(t, tc.want, n.payloads[0].Repeats)
 		})
+	}
+}
+
+// The alert says when the schedule runs next (#3538), and nothing of one that
+// is paused or cannot be read.
+func TestNotifyFailure_SaysWhenItRunsNext(t *testing.T) {
+	next := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
+	for enabled, want := range map[bool]time.Time{true: next, false: {}} {
+		f, n := failedScheduledRun(), &fakeNotifier{}
+		w := newWorker(workerConfig{runs: &fakeRuns{}, notifier: n, schedules: newFakeSchedules(script.Schedule{ID: "sched_1", Enabled: enabled, NextRunAt: next})})
+		w.notifyOutcome(context.Background(), f.run, f.script, f.result)
+		require.Len(t, n.payloads, 1)
+		assert.Equal(t, want, n.payloads[0].Run.NextAt)
 	}
 }

@@ -63,6 +63,10 @@ func (f *fakeStore) Get(_ context.Context, scope callrecord.Scope) (*callrecord.
 
 func (*fakeStore) Promote(context.Context, string, callrecord.Promotion) error { return nil }
 
+func (*fakeStore) Reopen(context.Context, string) error { return nil }
+
+func (*fakeStore) Locked(_ context.Context, _ string, fn func() error) error { return fn() }
+
 func (*fakeStore) Reject(context.Context, string, callrecord.Rejection) error { return nil }
 
 // queryWriter is a catalog write path that always succeeds.
@@ -79,14 +83,22 @@ func (q *queryWriter) CreateCuratedQuery(_ context.Context, datasetURNs []string
 // caller sends the request unauthenticated.
 func serve(t *testing.T, cfg Config, method, target, userID string) *httptest.ResponseRecorder {
 	t.Helper()
+	return send(t, cfg, asked{method: method, target: target, userID: userID})
+}
+
+// asked is one request, without a userID an unauthenticated one.
+type asked struct{ method, target, userID, body string }
+
+func send(t *testing.T, cfg Config, ask asked) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	Register(mux, cfg)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), method, target, http.NoBody)
-	if userID != "" {
+	req := httptest.NewRequestWithContext(t.Context(), ask.method, ask.target, strings.NewReader(ask.body))
+	if ask.userID != "" {
 		req = req.WithContext(access.ContextWithUser(req.Context(), &access.User{
-			UserID: userID,
-			Email:  userID + "@example.com",
+			UserID: ask.userID,
+			Email:  ask.userID + "@example.com",
 		}))
 	}
 	mux.ServeHTTP(rec, req)
@@ -175,6 +187,43 @@ func TestPromoteScopesToTheCallerAndReturnsTheRecord(t *testing.T) {
 	assert.Len(t, writer.targets, 1, "the record's targets reach the catalog write")
 }
 
+func TestPromoteReadsWhetherTheValuesGoWithIt(t *testing.T) {
+	for body, want := range map[string]struct {
+		status int
+		path   string
+	}{
+		`{"with_values":true}`: {200, "/orders/10482"}, `{"with_values":false}`: {200, ""}, ``: {200, ""},
+		`{"with_values":"yes"}`: {400, ""}, `[`: {400, ""},
+	} {
+		store, saved := &requestStore{}, &exampleWriter{}
+		promoter := callrecord.NewPromoter(store, nil, saved)
+		promoter.Sent = func(_ context.Context, rec callrecord.Record) (string, json.RawMessage, error) {
+			return rec.Path, nil, nil
+		}
+		cfg := Config{Calls: store, Promoter: promoter}
+		assert.Equal(t, want.status, send(t, cfg, asked{http.MethodPost, "/api/v1/portal/calls/call-1/promote", callerID, body}).Code, body)
+		assert.Equal(t, want.path, saved.example.Path, body)
+	}
+}
+
+// requestStore holds a request to an API.
+type requestStore struct{ fakeStore }
+
+func (*requestStore) Get(_ context.Context, scope callrecord.Scope) (*callrecord.Record, error) {
+	return &callrecord.Record{
+		ID: scope.ID, Kind: callrecord.KindAPI, Outcome: callrecord.OutcomeSatisfied, OperationID: "getOrder", Method: "GET", Path: "/orders/10482",
+	}, nil
+}
+
+type exampleWriter struct{ example callrecord.Example }
+
+func (e *exampleWriter) SaveExample(_ context.Context, ex callrecord.Example) (string, error) {
+	e.example = ex
+	return "example-1", nil
+}
+
+func (*exampleWriter) DeleteExample(context.Context, string) error { return nil }
+
 func TestPromoteARecordThatAnsweredNothingIsAConflict(t *testing.T) {
 	store := &notPromotableStore{}
 	cfg := Config{Calls: store, Promoter: callrecord.NewPromoter(store, &queryWriter{}, nil)}
@@ -248,3 +297,9 @@ func (n *notPromotableStore) Get(_ context.Context, scope callrecord.Scope) (*ca
 type assertError struct{}
 
 func (assertError) Error() string { return "catalog unavailable" }
+
+func (*queryWriter) RemoveCuratedQuery(context.Context, []string, string, string) error { return nil }
+
+func (*queryWriter) HeldDatasets(_ context.Context, urns []string) ([]string, error) {
+	return urns, nil
+}

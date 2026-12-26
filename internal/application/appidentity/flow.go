@@ -18,6 +18,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
 )
 
 // The paths a sign-in answers on every address of an application.
@@ -64,6 +67,9 @@ type Service struct {
 	// Port is the port the application addresses answer on, "" for the
 	// scheme's own; the callback address the provider is sent carries it.
 	Port string
+	// From is who the deployment is: the help address, the time zone and the
+	// portal its pages name (#3536).
+	From pageframe.Deployment
 	Now  func() time.Time
 	keys *keyCache
 }
@@ -88,6 +94,8 @@ type Target struct {
 	Application   string
 	Environment   string
 	Host          string
+	// SiteID is the site whose address this is, "" for the application's own.
+	SiteID string
 }
 
 // Handles reports whether path is one of the sign-in's own paths.
@@ -107,7 +115,7 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, t Target) {
 	case PathSignOut:
 		s.signOut(w, r, t)
 	default:
-		http.NotFound(w, r)
+		s.notFound(w, r, t)
 	}
 }
 
@@ -129,9 +137,9 @@ func (s *Service) cookieName(base string) string {
 
 func (s *Service) scheme() string {
 	if s.Secure {
-		return "https"
+		return schemeHTTPS
 	}
-	return "http"
+	return schemeHTTP
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request, t Target) {
@@ -139,35 +147,37 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request, t Target) {
 		http.Error(w, "sign-in starts with GET", http.StatusMethodNotAllowed)
 		return
 	}
+	returnTo := local(r.URL.Query().Get("return_to"))
 	p, err := s.Store.Provider(r.Context(), t.ApplicationID, t.Environment)
 	if err != nil {
-		page(w, http.StatusNotFound, viewNoProvider(t))
+		s.notSignedIn(w, r, t, noProvider(err).at("", returnTo))
 		return
 	}
 	doc, err := s.keys.document(r.Context(), p.Issuer)
 	if err != nil {
-		page(w, http.StatusServiceUnavailable, viewUnreachable(p.Issuer))
+		s.notSignedIn(w, r, t, (&trouble{kind: unreachable}).at(p.Issuer, returnTo))
 		return
 	}
 	state, nonce, verifier, binder := token(), token(), token(), token()
-	returnTo := r.URL.Query().Get("return_to")
-	if !LocalPath(returnTo) {
-		returnTo = "/"
-	}
 	err = s.Store.beginSignIn(r.Context(), pending{
 		StateHash: digest(state), BinderHash: digest(binder), ApplicationID: t.ApplicationID, Environment: t.Environment,
 		Host: t.Host, Nonce: nonce, Verifier: verifier, ReturnTo: returnTo, ExpiresAt: s.now().Add(signInTTL),
 	})
 	if err != nil {
-		http.Error(w, "the sign-in could not be started", http.StatusServiceUnavailable)
+		s.oursOr(w, r, t, (&trouble{kind: ours, said: "the sign-in could not be started"}).at(p.Issuer, returnTo), err)
 		return
 	}
 	s.setCookie(w, cookieBinder, binder, int(signInTTL.Seconds()))
 	challenge := sha256.Sum256([]byte(verifier))
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {p.ClientID}, "redirect_uri": {s.callbackURL(t.Host)},
+		"response_type": {"code"}, paramClientID: {p.ClientID}, "redirect_uri": {s.callbackURL(t.Host)},
 		"scope": {strings.Join(p.Scopes, " ")}, "state": {state}, "nonce": {nonce},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
+	}
+	if r.URL.Query().Get(queryAccount) == accountOther {
+		// The session at the provider is not enough: it asks who signs in.
+		q.Set("prompt", "select_account")
+		q.Set("max_age", "0")
 	}
 	sep := "?"
 	if strings.Contains(doc.AuthorizationEndpoint, "?") {
@@ -188,21 +198,19 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request, t Target) {
 	if !ok {
 		return
 	}
-	id, maxAge, refusal := s.signedIn(r.Context(), t, pend, r.URL.Query().Get("code"))
-	switch {
-	case refusal != "":
-		page(w, http.StatusForbidden, viewRefused(refusal, t))
-		return
-	case id == "":
-		page(w, http.StatusServiceUnavailable, viewUnreachable(""))
+	returnTo := local(pend.ReturnTo)
+	p, err := s.Store.Provider(r.Context(), t.ApplicationID, t.Environment)
+	if err != nil {
+		s.notSignedIn(w, r, t, noProvider(err).at("", returnTo))
 		return
 	}
-	s.setCookie(w, cookieSession, id, maxAge)
-	returnTo := pend.ReturnTo
-	if !LocalPath(returnTo) {
-		returnTo = "/"
+	id, why := s.signedIn(r.Context(), t, p, pend, r.URL.Query().Get("code"))
+	if why != nil {
+		s.notSignedIn(w, r, t, why.at(p.Issuer, returnTo))
+		return
 	}
-	http.Redirect(w, r, returnTo, http.StatusFound) // #nosec G710 -- LocalPath admits only a path on this address
+	s.setCookie(w, cookieSession, id, p.SessionSeconds)
+	http.Redirect(w, r, returnTo, http.StatusFound) // #nosec G710 -- local admits only a path on this address
 }
 
 // takeChecked takes the sign-in a callback finishes, used once, and checks it
@@ -210,77 +218,111 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request, t Target) {
 func (s *Service) takeChecked(w http.ResponseWriter, r *http.Request, t Target) (*pending, bool) {
 	q := r.URL.Query()
 	if q.Get("error") != "" {
-		page(w, http.StatusForbidden, viewRefused("The identity provider did not sign you in.", t))
+		s.notSignedIn(w, r, t, (&trouble{kind: refusedThere}).at(s.issuerOf(r.Context(), t), rootPath))
 		return nil, false
 	}
 	pend, err := s.Store.takeSignIn(r.Context(), digest(q.Get("state")), s.now())
 	switch {
 	case err != nil:
-		http.Error(w, "the sign-in could not be read", http.StatusServiceUnavailable)
+		s.oursOr(w, r, t, &trouble{kind: ours, said: "the sign-in could not be read", returnTo: rootPath}, err)
 		return nil, false
 	case pend == nil || q.Get("state") == "":
-		page(w, http.StatusBadRequest, viewInvalidLink(t))
+		s.notSignedIn(w, r, t, &trouble{kind: tooOld, returnTo: rootPath})
 		return nil, false
 	}
 	binder, _ := r.Cookie(s.cookieName(cookieBinder))
 	s.clearCookie(w, cookieBinder)
 	if binder == nil || subtle.ConstantTimeCompare([]byte(digest(binder.Value)), []byte(pend.BinderHash)) != 1 {
-		page(w, http.StatusBadRequest, viewRefused("This sign-in was started in another browser. Start again from the site.", t))
+		s.notSignedIn(w, r, t, &trouble{kind: elsewhere, returnTo: rootPath})
 		return nil, false
 	}
 	if pend.Host != t.Host || pend.ApplicationID != t.ApplicationID || pend.Environment != t.Environment {
-		page(w, http.StatusBadRequest, viewRefused("This sign-in was started for another address.", t))
+		s.notSignedIn(w, r, t, &trouble{kind: elsewhere, returnTo: rootPath})
 		return nil, false
 	}
 	return pend, true
 }
 
-// signedIn exchanges the code, checks the ID token and stores the session,
-// returning its cookie's value and lifetime. refusal is a sentence for the
-// person; an empty id with no refusal is a provider that could not be reached.
-func (s *Service) signedIn(ctx context.Context, t Target, pend *pending, code string) (id string, maxAge int, refusal string) {
+// local is a path on this address, the first page for anything else.
+func local(p string) string {
+	if !LocalPath(p) {
+		return rootPath
+	}
+	return p
+}
+
+// noProvider is an environment whose provider could not be had: it names
+// none, or the record could not be read.
+func noProvider(err error) *trouble {
+	if errors.Is(err, ErrNotFound) {
+		return &trouble{kind: noSignIn, said: "the application environment names no identity provider"}
+	}
+	return &trouble{kind: ours, said: err.Error()}
+}
+
+// issuerOf is the provider's address for a page that names it, "" when it
+// cannot be read.
+func (s *Service) issuerOf(ctx context.Context, t Target) string {
 	p, err := s.Store.Provider(ctx, t.ApplicationID, t.Environment)
 	if err != nil {
-		return "", 0, "This application environment no longer names an identity provider."
+		return ""
 	}
+	return p.Issuer
+}
+
+// oursOr answers a fault of the platform's, err: what why says to a program, a
+// page to a browser's window.
+func (s *Service) oursOr(w http.ResponseWriter, r *http.Request, t Target, why *trouble, err error) {
+	if !pageframe.WantsPage(r) {
+		reqlog.Failed(r, "application sign-in: "+why.said, err)
+		http.Error(w, why.said, http.StatusServiceUnavailable)
+		return
+	}
+	why.said += ": " + err.Error()
+	s.notSignedIn(w, r, t, why)
+}
+
+// signedIn exchanges the code, checks the ID token and stores the session,
+// returning its cookie's value, or why there is none.
+func (s *Service) signedIn(ctx context.Context, t Target, p *Provider, pend *pending, code string) (string, *trouble) {
 	doc, err := s.keys.document(ctx, p.Issuer)
 	if err != nil {
-		return "", 0, ""
+		return "", &trouble{kind: unreachable}
 	}
 	secret, err := s.Secrets.UseValue(ctx, p.ClientSecret, SecretUse, "", true)
 	if err != nil {
-		return "", 0, "This application's sign-in is not set up correctly: its client secret cannot be read."
+		return "", &trouble{kind: setUpWrong, said: "the client secret cannot be read"}
 	}
-	idToken, refusal := s.exchange(ctx, grant{
+	idToken, why := s.exchange(ctx, grant{
 		endpoint: doc.TokenEndpoint, clientID: p.ClientID, secret: secret, code: code,
 		verifier: pend.Verifier, redirect: s.callbackURL(t.Host),
 	})
-	if refusal != "" {
-		return "", 0, refusal
+	if why != nil {
+		return "", why
 	}
-	person, refusal := s.personIn(ctx, p, idToken, pend.Nonce)
-	if refusal != "" {
-		return "", 0, refusal
+	person, why := s.personIn(ctx, p, idToken, pend.Nonce)
+	if why != nil {
+		return "", why
 	}
-	id = token()
-	if !s.newSession(ctx, t, p, person, id) {
-		return "", 0, ""
+	id := token()
+	if err := s.newSession(ctx, t, p, person, id); err != nil {
+		return "", &trouble{kind: ours, said: "the new session could not be stored: " + err.Error()}
 	}
-	return id, p.SessionSeconds, ""
+	return id, nil
 }
 
 // personIn checks an ID token for p (signature, issuer, audience, authorized
 // party, nonce) and maps who it names.
-func (s *Service) personIn(ctx context.Context, p *Provider, idToken, nonce string) (person Person, refusal string) {
+func (s *Service) personIn(ctx context.Context, p *Provider, idToken, nonce string) (Person, *trouble) {
 	claims, err := s.keys.verify(ctx, p.Issuer, idToken, []string{p.ClientID})
 	if err != nil {
-		return Person{}, "The identity provider's answer was refused: " + err.Error() + "."
+		return Person{}, &trouble{kind: unusable, said: "the ID token was refused: " + err.Error()}
 	}
 	if azp, ok := claims["azp"].(string); ok && azp != "" && azp != p.ClientID {
-		return Person{}, "The identity provider's answer was refused: it was issued to another client."
+		return Person{}, &trouble{kind: unusable, said: "the ID token was issued to another client"}
 	}
 	if n, _ := claims["nonce"].(string); subtle.ConstantTimeCompare([]byte(n), []byte(nonce)) != 1 {
-		return Person{}, "The identity provider's answer was refused: it does not belong to this sign-in."
+		return Person{}, &trouble{kind: unusable, said: "the ID token does not belong to this sign-in"}
 	}
 	return personOf(p, claims)
 }
@@ -292,37 +334,62 @@ type grant struct {
 
 // exchange trades the code for an ID token at the token endpoint. The
 // provider's answer is never repeated to the person.
-func (s *Service) exchange(ctx context.Context, g grant) (idToken, refusal string) {
+func (s *Service) exchange(ctx context.Context, g grant) (string, *trouble) {
+	req, err := tokenRequest(ctx, g)
+	if err != nil {
+		return "", &trouble{kind: setUpWrong, said: "the provider's token address is not valid"}
+	}
+	got, err := s.tokenAnswer(req)
+	switch {
+	case err != nil:
+		return "", &trouble{kind: unreachable}
+	case got.status != http.StatusOK && got.Error == errGrant:
+		return "", &trouble{kind: tooOld}
+	case got.status != http.StatusOK:
+		return "", &trouble{kind: unusable, said: fmt.Sprintf("the token endpoint answered %d", got.status)}
+	case got.IDToken == "":
+		return "", &trouble{kind: unusable, said: "the token endpoint's answer carried no ID token"}
+	}
+	return got.IDToken, nil
+}
+
+// errGrant is how a token endpoint names a code it does not take.
+const errGrant = "invalid_grant"
+
+// tokenRequest is one code exchange.
+func tokenRequest(ctx context.Context, g grant) (*http.Request, error) {
 	form := url.Values{
 		"grant_type": {"authorization_code"}, "code": {g.code}, "redirect_uri": {g.redirect},
-		"client_id": {g.clientID}, "code_verifier": {g.verifier},
+		paramClientID: {g.clientID}, "code_verifier": {g.verifier},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", "The identity provider's token address is not valid."
+		return nil, fmt.Errorf("the token address: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	req.SetBasicAuth(url.QueryEscape(g.clientID), url.QueryEscape(g.secret))
+	return req, nil
+}
+
+// tokenAnswer is what a token endpoint answered: its status, and of its body
+// only the ID token and the code of an error.
+type tokenAnswer struct {
+	status  int
+	IDToken string `json:"id_token"`
+	Error   string `json:"error"`
+}
+
+func (s *Service) tokenAnswer(req *http.Request) (tokenAnswer, error) {
+	var got tokenAnswer
 	resp, err := s.Client.Do(req) // #nosec G704 -- the token address the provider's own description names, through the egress guard
 	if err != nil {
-		return "", "The identity provider could not be reached."
+		return got, fmt.Errorf("asking the token endpoint: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var body struct {
-		IDToken string `json:"id_token"`
-		Error   string `json:"error"`
-	}
-	_ = json.NewDecoder(io.LimitReader(resp.Body, maxTokenBytes)).Decode(&body)
-	switch {
-	case resp.StatusCode != http.StatusOK && body.Error == "invalid_grant":
-		return "", "This sign-in link is no longer valid. Start again from the site."
-	case resp.StatusCode != http.StatusOK:
-		return "", "The identity provider refused the sign-in."
-	case body.IDToken == "":
-		return "", "The identity provider's answer carried no ID token."
-	}
-	return body.IDToken, ""
+	_ = json.NewDecoder(io.LimitReader(resp.Body, maxTokenBytes)).Decode(&got)
+	got.status = resp.StatusCode
+	return got, nil
 }
 
 // Person is who a session or a bearer token names, as the environment maps
@@ -338,7 +405,7 @@ type Person struct {
 
 // personOf maps claims, refusing a token with no subject or, where the
 // environment requires it, an unverified email.
-func personOf(p *Provider, claims jwt.MapClaims) (person Person, refusal string) {
+func personOf(p *Provider, claims jwt.MapClaims) (Person, *trouble) {
 	out := Person{Issuer: p.Issuer, Claims: map[string]any{}}
 	out.Subject, _ = claims[p.ClaimSubject].(string)
 	out.Email, _ = claims[p.ClaimEmail].(string)
@@ -351,15 +418,17 @@ func personOf(p *Provider, claims jwt.MapClaims) (person Person, refusal string)
 	}
 	switch {
 	case out.Subject == "":
-		return Person{}, "The identity provider's answer names no person (claim " + p.ClaimSubject + ")."
+		return Person{}, &trouble{kind: unusable, said: "The identity provider's answer names no person (claim " + p.ClaimSubject + ")."}
 	case p.RequireVerifiedEmail && (out.Email == "" || !out.EmailVerified):
+		why := &trouble{kind: unconfirmed, email: out.Email}
 		who := out.Email
 		if who == "" {
-			who = "your account"
+			why.kind, who = noEmail, "your account"
 		}
-		return Person{}, fmt.Sprintf("The identity provider says %s is not verified, and this site requires a verified email. Verify it with your organization, then try again.", who)
+		why.said = fmt.Sprintf("The identity provider says %s is not verified, and this site requires a verified email. Verify it with your organization, then try again.", who)
+		return Person{}, why
 	}
-	return out, ""
+	return out, nil
 }
 
 // claimPath reads a dotted path through nested claims.
@@ -376,7 +445,7 @@ func claimPath(claims map[string]any, path string) any {
 }
 
 // newSession stores a session whose cookie's value is id.
-func (s *Service) newSession(ctx context.Context, t Target, p *Provider, person Person, id string) bool {
+func (s *Service) newSession(ctx context.Context, t Target, p *Provider, person Person, id string) error {
 	now := s.now()
 	se := &Session{
 		ID: "as_" + hexToken(publicIDBytes), ApplicationID: t.ApplicationID, Environment: t.Environment,
@@ -384,7 +453,7 @@ func (s *Service) newSession(ctx context.Context, t Target, p *Provider, person 
 		Name: person.Name, Claims: person.Claims, CreatedAt: now, LastSeenAt: now,
 		ExpiresAt: now.Add(time.Duration(p.SessionSeconds) * time.Second), IdleSeconds: p.IdleSeconds,
 	}
-	return s.Store.createSession(ctx, digest(id), se) == nil
+	return s.Store.createSession(ctx, digest(id), se)
 }
 
 // Session is who is signed in on r for the application environment,
@@ -434,9 +503,9 @@ func (s *Service) Bearer(r *http.Request, appID, env string, audiences []string)
 	if err != nil {
 		return nil, err
 	}
-	person, refusal := personOf(p, claims)
-	if refusal != "" {
-		return nil, errors.New(refusal)
+	person, why := personOf(p, claims)
+	if why != nil {
+		return nil, errors.New(why.said)
 	}
 	return &person, nil
 }
@@ -446,11 +515,15 @@ func (s *Service) signOut(w http.ResponseWriter, r *http.Request, t Target) {
 		_ = s.Store.endByHash(r.Context(), digest(c.Value), s.now())
 	}
 	s.clearCookie(w, cookieSession)
-	if p, err := s.Store.Provider(r.Context(), t.ApplicationID, t.Environment); err == nil && p.SignedOutRedirect != "" {
+	p, err := s.Store.Provider(r.Context(), t.ApplicationID, t.Environment)
+	if err != nil {
+		p = nil
+	}
+	if p != nil && p.SignedOutRedirect != "" {
 		http.Redirect(w, r, p.SignedOutRedirect, http.StatusFound)
 		return
 	}
-	page(w, http.StatusOK, viewSignedOut(t))
+	s.signedOut(w, r, t, p)
 }
 
 func (s *Service) setCookie(w http.ResponseWriter, base, value string, maxAge int) {

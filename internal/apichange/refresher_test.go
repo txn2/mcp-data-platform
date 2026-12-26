@@ -108,6 +108,23 @@ func (f *fakeChanges) Decide(_ context.Context, _ SpecKey, id, status, by string
 	return ErrNotPending
 }
 
+func (f *fakeChanges) Use(ctx context.Context, k SpecKey, id, by string, put func() error) error {
+	if c, err := f.GetChange(ctx, k, id); err != nil || c.Status != StatusPending {
+		return ErrNotPending
+	}
+	if err := put(); err != nil {
+		return err
+	}
+	return f.Decide(ctx, k, id, StatusApplied, by)
+}
+
+func (*fakeChanges) Alone(_ context.Context, _ SpecKey, fn func() error) error { return fn() }
+
+func (f *fakeChanges) TurnedDown(_ context.Context, _ SpecKey, content string) (bool, error) {
+	n := len(f.changes)
+	return n > 0 && f.changes[n-1].Status == StatusDiscarded && f.changes[n-1].PendingContent == content, nil
+}
+
 // upstream serves one document with an ETag and answers If-None-Match.
 type upstream struct {
 	body, etag string
@@ -239,6 +256,43 @@ func TestCheck_ANewerHeldChangeSupersedesTheWaitingOne(t *testing.T) {
 	assert.Equal(t, StatusDiscarded, g.store.changes[1].Status)
 	assert.Empty(t, g.written, "a discarded change leaves the spec in use as it was")
 	require.ErrorIs(t, g.r.Discard(t.Context(), key, "nope", "a"), ErrNoChange)
+
+	again, err := g.r.Check(t.Context(), key, TriggerSchedule, "")
+	require.NoError(t, err)
+	assert.Nil(t, again.Change, "a text that was turned down is not asked about again (#3458)")
+	assert.Len(t, g.store.changes, 2)
+	g.up.body, g.up.etag = strings.Replace(specV2, `version: "2.0"`, `version: "2.2"`, 1), `"v4"`
+	_, err = g.r.Check(t.Context(), key, TriggerSchedule, "")
+	require.NoError(t, err)
+	assert.Len(t, g.store.changes, 3, "another change of the vendor is")
+}
+
+// A look can take seconds; what a person saved meanwhile is kept.
+func TestCheck_KeepsWhatWasSavedDuringTheFetch(t *testing.T) {
+	g := newRig(t)
+	g.r.fetcher = func(ctx context.Context, url string, o apicatalog.FetchOptions) (*apicatalog.FetchResult, error) {
+		g.cats.specs["pets"].Title = "Our pets"
+		return g.up.fetch(ctx, url, o)
+	}
+	res, err := g.r.Check(t.Context(), key, TriggerSchedule, "")
+	require.NoError(t, err)
+	assert.Equal(t, "Our pets", res.Spec.Title)
+	assert.Equal(t, "Our pets", g.cats.specs["pets"].Title)
+	assert.Equal(t, specV2, g.cats.specs["pets"].Content)
+
+	g = newRig(t)
+	other := strings.Replace(specV1, "1.0", "9.0", 1)
+	g.r.fetcher = func(ctx context.Context, url string, o apicatalog.FetchOptions) (*apicatalog.FetchResult, error) {
+		g.cats.specs["pets"].Content = other
+		return g.up.fetch(ctx, url, o)
+	}
+	res, err = g.r.Check(t.Context(), key, TriggerSchedule, "")
+	require.NoError(t, err)
+	assert.Equal(t, other, res.Spec.Content)
+	assert.Nil(t, res.Change)
+	assert.Empty(t, g.written)
+	assert.Empty(t, g.store.changes)
+	assert.Empty(t, g.store.checks[0].Err)
 }
 
 func TestCheck_AFormattingChangeIsAppliedWithoutAReport(t *testing.T) {

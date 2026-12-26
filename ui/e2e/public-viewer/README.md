@@ -51,7 +51,7 @@ SVG — renders, and no console message reports a resource the policy refused.
 The families served from a content URL instead (image, audio, video, PDF) are
 not covered here: the dev seed has no public share for one. They are what
 `media-src` and `object-src` exist for, so those two directives are pinned by
-`pkg/portal/publicviewer`'s Go tests alone. The policy cases assert the served header denies plaintext script and
+`internal/portal/publicviewer`'s Go tests alone. The policy cases assert the served header denies plaintext script and
 runtime eval, then prove it by rendering an artifact that tries both — in a
 `blob:` frame created inside the live page, so it runs under the same inherited
 policy a stored asset does.

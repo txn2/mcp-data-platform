@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetree"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -177,10 +178,10 @@ func TestPublish_AnOlderFileIsNeverReusedUnderAnotherName(t *testing.T) {
 	require.Len(t, files, 2)
 	assert.Equal(t, "srel_old", files[1].StoredIn, "the carried file still reads from where it is")
 
-	base := newBasis(&site.Release{}, []site.File{legacy})
-	_, ok := base.reusable(InputFile{Path: "other.html", sum: "digest"}, legacy.ContentType)
+	base := releasefiles.NewBasis(&site.Release{}, []site.File{legacy})
+	_, ok := base.Reusable(InputFile{Path: "other.html", Sum: "digest"}, legacy.ContentType)
 	assert.False(t, ok, "its key holds the old path")
-	_, ok = base.reusable(InputFile{Path: "old.html", sum: "digest"}, legacy.ContentType)
+	_, ok = base.Reusable(InputFile{Path: "old.html", Sum: "digest"}, legacy.ContentType)
 	assert.True(t, ok, "at its own path it is the same file")
 }
 
@@ -346,12 +347,16 @@ func TestContentAccess(t *testing.T) {
 
 			check := func(what string, err error, allowed bool) {
 				if allowed {
-					if errors.Is(err, site.ErrNotAllowed) {
+					if errors.Is(err, site.ErrNotAllowed) || errors.Is(err, site.ErrNotFound) {
 						t.Errorf("%s was refused: %v", what, err)
 					}
 					return
 				}
-				require.ErrorIs(t, err, site.ErrNotAllowed, what)
+				want := site.ErrNotFound
+				if tt.reads {
+					want = site.ErrNotAllowed
+				}
+				require.ErrorIs(t, err, want, what)
 			}
 			check("read", readErr, tt.reads)
 			check("list", treeErr, tt.reads)

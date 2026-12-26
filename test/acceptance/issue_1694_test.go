@@ -250,7 +250,7 @@ func TestIssue1694_TheOperatorWhoAuthorizedItIsTold(t *testing.T) {
 	if !strings.Contains(row.Subject, name) {
 		t.Errorf("the subject does not name the connection: %q", row.Subject)
 	}
-	if !strings.Contains(strings.ToLower(row.Subject), "reauthorized") {
+	if !strings.Contains(strings.ToLower(row.Subject), "sign in again") {
 		t.Errorf("the subject does not say what the connection needs: %q", row.Subject)
 	}
 	if !strings.Contains(row.Link, "/admin/connections") {

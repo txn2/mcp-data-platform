@@ -5,19 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.Title}}</title>
-{{block "head" .Body}}{{end}}<style>{{template "css"}}</style>
+{{template "head" .Body}}<style>{{template "css"}}</style>
 </head>
 <body>
 {{with .Brand}}{{if or .Name .Logo}}<header>
-{{if .URL}}<a class="brand" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{else}}<span class="brand">{{end}}
+{{$link := and .URL (not .ShortName)}}{{if $link}}<a class="brand" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{else}}<span class="brand">{{end}}
 {{if .Logo}}<span class="brand-logo">{{.Logo}}</span>{{else if .LogoLight}}<span class="brand-logo"><img class="logo-light" src="{{.LogoLight}}" alt=""><img class="logo-dark" src="{{.LogoDark}}" alt=""></span>{{end}}
-{{if .Name}}<span class="brand-name">{{.Name}}</span>{{end}}
-{{if .URL}}</a>{{else}}</span>{{end}}
-</header>{{end}}{{end}}
+{{if .ShortName}}<details class="brand-name"><summary><b>{{.ShortName}}</b> <span class="show">Show all</span><span class="less">Show less</span></summary><p>{{.Name}}</p></details>{{else if .Name}}<span class="brand-name">{{.Name}}</span>{{end}}
+{{if $link}}</a>{{else}}</span>{{end}}
+{{template "bar" $.Body}}</header>{{end}}{{end}}
 <main>
-<section class="card">
-{{template "card" .Body}}
-</section>
+{{template "main" .Body}}
 </main>
 {{with .Brand}}{{if .HasFoot}}<footer>
 {{if .Help}}<p>Need help? Write to {{if .HelpHref}}<a href="{{.HelpHref}}">{{.Help}}</a>{{else}}{{.Help}}{{end}}</p>{{end}}

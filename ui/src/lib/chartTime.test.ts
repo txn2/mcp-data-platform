@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkFrom, checkTo, momentsFrom, sayBefore, sayRange, stepName, stillOpen } from "./chartTime";
+import { checkFrom, checkTo, momentsFrom, sayBefore, sayRange, forEach, stepName, stillOpen } from "./chartTime";
 
 const today = "2026-12-22";
 const limits = { today, longest: 90 };
@@ -37,6 +37,7 @@ describe("the moments of a chart", () => {
     const starts = hours(3);
     const during = momentsFrom(starts, Date.parse(starts[2]!) + 60_000);
     expect(during.step).toBe("hour");
+    expect([forEach("day"), forEach("five minutes"), forEach("6 hours")]).toEqual(["For each day", "For every five minutes", "For every 6 hours"]);
     expect(during.moments.map((m) => m.open)).toEqual([false, false, true]);
     expect(momentsFrom(starts, Date.parse(starts[2]!) + 4_000_000).moments[2]!.open).toBe(false);
   });

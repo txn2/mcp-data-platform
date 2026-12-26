@@ -30,7 +30,7 @@ func TestSetEnvironment_PublicIsADomainSetting(t *testing.T) {
 		{"making it private", admin, "stage", EnvironmentChange{Public: new(false)}, "public is a setting of a domain"},
 		{"dev by its old name", admin, site.EnvAlias, EnvironmentChange{Public: new(true)}, "every address of dev on the pages domain asks for a sign-in"},
 		{"approval on dev", admin, site.EnvDev, EnvironmentChange{RequiresApproval: new(true)}, "never requires approval"},
-		{"a stranger", stranger, "stage", EnvironmentChange{InternalView: new(true)}, "changed by its owner"},
+		{"a stranger", stranger, "stage", EnvironmentChange{InternalView: new(true)}, site.ErrNotFound.Error()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -260,7 +260,7 @@ func TestGrant_PersonasAndEnvironments(t *testing.T) {
 	}
 
 	_, err = svc.Grant(ctx, stranger, "marketing", GrantRequest{Persona: "finance-team"})
-	require.ErrorIs(t, err, site.ErrNotAllowed, "a stranger shares nothing")
+	require.ErrorIs(t, err, site.ErrNotFound, "a stranger shares nothing")
 
 	require.NoError(t, svc.Revoke(ctx, manager, "marketing", "", "finance-team"))
 	assert.NotContains(t, store.grants[siteID], "persona:finance-team")
@@ -422,7 +422,7 @@ func TestSetDomainAccess(t *testing.T) {
 	_, err = svc.SetDomainAccess(ctx, admin, "none.example.org", true, "")
 	require.ErrorIs(t, err, site.ErrNoDomain)
 	_, err = svc.SetDomainAccess(ctx, stranger, "stage.example.org", false, "")
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNoDomain)
 
 	again, err := svc.SetDomainAccess(ctx, owner, "www.example.org", true, "")
 	require.NoError(t, err)

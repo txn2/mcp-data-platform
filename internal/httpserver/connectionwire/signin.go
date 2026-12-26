@@ -1,0 +1,174 @@
+package connectionwire
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/connsecretref"
+	"github.com/txn2/mcp-data-platform/internal/connserved/connread"
+	"github.com/txn2/mcp-data-platform/pkg/admin"
+	"github.com/txn2/mcp-data-platform/pkg/connoauth"
+	"github.com/txn2/mcp-data-platform/pkg/platform"
+	apigatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway"
+	gatewaykit "github.com/txn2/mcp-data-platform/pkg/toolkits/gateway"
+	graphqlkit "github.com/txn2/mcp-data-platform/pkg/toolkits/graphql"
+)
+
+// configResolver bridges the connoauth refresher's
+// ConfigResolver interface to the platform's ConnectionStore +
+// OAuthKindHandlers wiring. The refresher cannot import the platform
+// package directly (import cycle), so this adapter lives here
+// where both packages are already imported.
+type configResolver struct {
+	store     connread.Reader
+	kinds     admin.OAuthKindHandlers
+	maxLifeFn func(kind, name string, cfg map[string]any) time.Duration
+}
+
+// ResolveConfig fetches the connection_instances row for (kind, name)
+// (the configuration file's settings for a connection it declares, #3461)
+// and parses out the connoauth.Config via the per-kind handler. The
+// ErrConfigNotResolvable sentinel is returned when the connection no
+// longer exists OR is configured for a non-OAuth auth mode — the
+// refresher treats either as "skip" rather than "fail" so a stale
+// token row doesn't stall keepalive for other connections.
+func (r *configResolver) ResolveConfig(ctx context.Context, key connoauth.Key) (connoauth.Config, error) {
+	handler, ok := r.kinds[key.Kind]
+	if !ok {
+		return connoauth.Config{}, connoauth.ErrConfigNotResolvable
+	}
+	inst, err := r.store.Get(ctx, key.Kind, key.Name)
+	if err != nil {
+		return connoauth.Config{}, connoauth.ErrConfigNotResolvable
+	}
+	cfg, err := handler.ParseOAuthConfig(inst.Config)
+	if err != nil {
+		return connoauth.Config{}, connoauth.ErrConfigNotResolvable
+	}
+	// A client id or secret naming a stored secret is filled at each
+	// refresh for the connection the save check read (#3016).
+	cfg.SecretsFor = connsecretref.FilledFor(key.Kind, key.Name, inst.Config)
+	return cfg, nil
+}
+
+// MaxLifetime reads the per-connection oauth2_refresh_max_lifetime
+// config field. Zero when unset; the refresher then relies on
+// IdP-disclosed deadlines only (which is correct for Keycloak / Auth0
+// / Okta but inadequate for Microsoft / Salesforce / Google APIs
+// that don't disclose refresh-token deadlines but enforce wall-clock
+// max lifetimes anyway).
+func (r *configResolver) MaxLifetime(ctx context.Context, key connoauth.Key) time.Duration {
+	if r.maxLifeFn == nil {
+		return 0
+	}
+	inst, err := r.store.Get(ctx, key.Kind, key.Name)
+	if err != nil {
+		return 0
+	}
+	return r.maxLifeFn(key.Kind, key.Name, inst.Config)
+}
+
+// readMaxLifetime extracts the operator-configured wall-clock max
+// lifetime for the refresh token, parsing the standard Go duration
+// string format ("60d" via the d-suffix helper). Returns zero when
+// the field is absent, empty, or unparseable — the refresher
+// gracefully degrades to IdP-disclosed-deadline-only mode in that
+// case.
+func readMaxLifetime(_, _ string, cfg map[string]any) time.Duration {
+	raw, _ := cfg[configKeyOAuthRefreshMaxLifetime].(string)
+	if raw == "" {
+		return 0
+	}
+	d, err := parseDurationWithDays(raw)
+	if err != nil {
+		return 0
+	}
+	return d
+}
+
+// configKeyOAuthRefreshMaxLifetime is the connection_instances
+// config key that holds the operator's wall-clock refresh-token max
+// lifetime hint. Stored as a duration string ("60d", "90d", "30d").
+const configKeyOAuthRefreshMaxLifetime = "oauth2_refresh_max_lifetime"
+
+// hoursPerDay names the magic number 24 so the lint rule on
+// numeric literals doesn't fire and so the math reads as intent.
+const hoursPerDay = 24
+
+// parseDurationWithDays is time.ParseDuration with a "d" suffix
+// shorthand added. The stdlib's time.ParseDuration tops out at "h",
+// so "60d" is unparseable. Refresh-token deadlines are routinely
+// expressed in days by operators (Microsoft 90d, Salesforce 30d), so
+// asking them to write "1440h" instead would be a thousand-cuts UX
+// failure.
+func parseDurationWithDays(s string) (time.Duration, error) {
+	if head, ok := strings.CutSuffix(s, "d"); ok {
+		days, err := strconv.Atoi(head)
+		if err != nil {
+			return 0, fmt.Errorf("parse duration %q: %w", s, err)
+		}
+		if days < 0 {
+			return 0, fmt.Errorf("parse duration %q: negative days", s)
+		}
+		return time.Duration(days) * hoursPerDay * time.Hour, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0, fmt.Errorf("parse duration %q: %w", s, err)
+	}
+	return d, nil
+}
+
+// StartRefresher kicks off the keepalive loop. Called after
+// the toolkit registry + connection store are wired so the resolver
+// can read connection_instances rows. multi-replica is taken from
+// the platform's session-store mode — database-backed sessions
+// implies multi-replica intent.
+func StartRefresher(p *platform.Platform) {
+	if p.ConnOAuthStore() == nil {
+		return
+	}
+	store := p.ConnectionStore()
+	if store == nil {
+		return
+	}
+	kinds := OAuthKinds(p)
+	if len(kinds) == 0 {
+		return
+	}
+	resolver := &configResolver{
+		store:     connread.NewStore(store, p.Config().ServedConfig),
+		kinds:     kinds,
+		maxLifeFn: readMaxLifetime,
+	}
+	multiReplica := p.Config() != nil && p.Config().Sessions.Store == platform.SessionStoreDatabase
+	p.StartConnOAuthRefresher(resolver, multiReplica)
+}
+
+// OAuthKinds assembles the per-kind OAuth adapter registry
+// the admin handler dispatches on. Each registered toolkit kind
+// contributes one handler; missing toolkits produce no entry, and the
+// unified handler returns 400 "unsupported connection kind" for
+// requests targeting an unregistered kind.
+func OAuthKinds(p *platform.Platform) admin.OAuthKindHandlers {
+	out := admin.OAuthKindHandlers{}
+	if p.ToolkitRegistry() == nil {
+		return out
+	}
+	for _, tk := range p.ToolkitRegistry().All() {
+		switch v := tk.(type) {
+		case *gatewaykit.Toolkit:
+			if h := gatewaykit.NewOAuthKindHandler(v); h != nil {
+				out[connoauth.KindMCP] = h
+			}
+		case *apigatewaykit.Toolkit:
+			out[connoauth.KindAPI] = apigatewaykit.NewOAuthKindHandler(v)
+		case *graphqlkit.Toolkit:
+			out[connoauth.KindGraphQL] = graphqlkit.NewOAuthKindHandler(v)
+		}
+	}
+	return out
+}

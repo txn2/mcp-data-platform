@@ -3,10 +3,10 @@ package peopleapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"slices"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/personaaccess"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
@@ -151,13 +151,13 @@ func portalRows(reg *persona.Registry, held []*persona.Persona, tools []string) 
 	if len(held) == 0 {
 		return []PortalRow{}
 	}
-	own := make([]map[string]any, len(held))
+	own := make([]map[string]string, len(held))
 	for i, p := range held {
-		own[i] = areas(p.PortalPermissions(persona.NewToolFilter(nil).FilterTools(p, tools)))
+		own[i] = personaaccess.Areas(p.PortalPermissions(persona.NewToolFilter(nil).FilterTools(p, tools)))
 	}
 	combined := own[0]
 	if len(held) > 1 {
-		combined = areas(combinedOf(reg, held).PortalPermissions(tools))
+		combined = personaaccess.Areas(combinedOf(reg, held).PortalPermissions(tools))
 	}
 	keys := make([]string, 0, len(combined))
 	for k := range combined {
@@ -166,13 +166,13 @@ func portalRows(reg *persona.Registry, held []*persona.Persona, tools []string) 
 	slices.Sort(keys)
 	out := []PortalRow{}
 	for _, area := range keys {
-		level := levelOf(combined[area])
+		level := combined[area]
 		if level == "" {
 			continue
 		}
 		pr := PortalRow{Area: area, Level: level, GrantedBy: []string{}}
 		for i, p := range held {
-			if levelOf(own[i][area]) == level {
+			if own[i][area] == level {
 				pr.GrantedBy = append(pr.GrantedBy, p.Name)
 			}
 		}
@@ -190,30 +190,6 @@ func combinedOf(reg *persona.Registry, held []*persona.Persona) *persona.Persona
 	}
 	got, _ := reg.GetForRoles(roles)
 	return got
-}
-
-func areas(p persona.PortalAccess) map[string]any {
-	raw, _ := json.Marshal(p)
-	out := map[string]any{}
-	_ = json.Unmarshal(raw, &out)
-	return out
-}
-
-// levelOf is an area's value as a level: the level itself, "on" for a switch
-// turned on, and empty for none or off.
-func levelOf(v any) string {
-	switch x := v.(type) {
-	case string:
-		if x == persona.PortalNone {
-			return ""
-		}
-		return x
-	case bool:
-		if x {
-			return "on"
-		}
-	}
-	return ""
 }
 
 // split finds one tool held through one persona alone and one connection

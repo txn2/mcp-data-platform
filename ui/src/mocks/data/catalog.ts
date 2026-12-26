@@ -1,439 +1,251 @@
-// Platform catalog fixtures (#1921): the datasets, definitions and curation
-// history the portal catalog routes read and write. Mutable, so a write in a
-// story or an e2e run is visible to the next read, as it is on a server.
-import type {
-  AspectName,
-  Aspects,
-  BrowseEntry,
-  CatalogConnection,
-  Change,
-  Column,
-  Dataset,
-  DatasetSummary,
-  DefinitionKind,
-  DefinitionSummary,
-  DefinitionView,
-  Hop,
-  SchemaDocument,
-  Use,
-} from "@/api/portal/catalog";
+import type { AspectName, Aspects, BrowseEntry, Change, DatasetSummary, DefinitionKind, Use } from "@/api/portal/catalog";
+import type { CatalogRow, CatalogTable, PartVersions } from "@/api/portal/hooks/catalogTables";
+import { canonRef } from "@/lib/refScheme";
+import { seedDefinitions, seedLineage, seedProducts, seedSchema, seedTables, type SeedDefinition, type SeedTable } from "./catalogSeed";
+import { ago, ME } from "./insights";
+import { isAnalyst } from "./projectStore";
 
-export const mockCatalogConnections: CatalogConnection[] = [
-  { kind: "trino", name: "acme-warehouse" },
-  { kind: "api", name: "billing" },
-  // S3 connections a site can publish from (#2593); locked-s3 is refused.
-  { kind: "s3", name: "web-source" },
-  { kind: "s3", name: "locked-s3" },
-];
+// The data catalog of the mock portal: what is written on tables, columns and
+// definitions, with its history. A change is seen by the next read, as it is
+// on a server, and one step back brings the state before it.
 
-interface StoredDataset {
-  reference: string;
-  connection_kind: string;
-  connection: string;
-  path: string;
-  name: string;
-  type: string;
-  schema_document?: string;
-  columns: Column[];
-  aspects: Aspects;
-}
-
-interface StoredDefinition {
+export interface OwnChange {
   id: string;
   reference: string;
-  kind: DefinitionKind;
-  slug: string;
-  name: string;
-  parent?: string;
-  aspects: Aspects;
+  what: "name" | "parent" | "description" | "uses" | "merged";
+  previous?: string;
+  value?: string;
+  added?: string[];
+  removed?: string[];
+  merged?: { name: string; back: boolean; changed: number; same: number };
+  reverts?: string;
+  written_by: string;
+  written_at: string;
 }
 
-const T0 = "2026-10-01T09:00:00Z";
+interface Store {
+  tables: SeedTable[];
+  definitions: SeedDefinition[];
+  products: Record<string, string[]>;
+  history: Change[];
+  own: OwnChange[];
+}
 
-const ds = (connection: string, path: string): string => `mcp:dataset:(trino,${connection},${path})`;
+let made = 0;
+const newId = () => `change-${++made}`;
+const PEOPLE = ["lisa.chang", "david.park", "marcus.johnson", "emily.watson"].map((n) => `${n}@example.com`);
+const someone = (i: number) => PEOPLE[i % PEOPLE.length]!;
 
-const col = (name: string, data_type: string, ordinal: number, aspects: Aspects = {}): Column => ({
-  name,
-  data_type,
-  ordinal,
-  nullable: ordinal > 1,
-  aspects,
-});
+function firstHistory(): Change[] {
+  const out: Change[] = [];
+  const add = (reference: string, aspects: Aspects, i: number) => {
+    for (const [aspect, value] of Object.entries(aspects)) out.push({ id: newId(), reference, aspect: aspect as AspectName, version: 1, value, written_by: someone(i), written_at: ago(200 - i) });
+  };
+  seedTables.forEach((t, i) => {
+    add(t.reference, t.aspects, i);
+    t.columns.forEach((c) => add(columnOf(t.reference, c.name), c.aspects, i));
+  });
+  const [receipts] = seedTables;
+  const now = receipts!.aspects.description!;
+  out.push(
+    { id: newId(), reference: receipts!.reference, aspect: "description", version: 2, previous: now, value: "Every receipt from the tills, one row each. Loaded each night.", written_by: someone(1), written_at: ago(90) },
+    { id: newId(), reference: receipts!.reference, aspect: "description", version: 3, previous: "Every receipt from the tills, one row each. Loaded each night.", value: now, written_by: someone(0), written_at: ago(3) },
+    { id: newId(), reference: receipts!.reference, aspect: "tags", version: 2, previous: ["daily"], value: receipts!.aspects.tags, written_by: ME, written_at: ago(0.1) },
+  );
+  return out;
+}
 
-const definitions: StoredDefinition[] = [
-  { id: "n1", reference: "mcp:glossary_node:n1", kind: "glossary_node", slug: "finance", name: "Finance", aspects: { description: "Revenue, billing and reporting vocabulary." } },
-  { id: "n2", reference: "mcp:glossary_node:n2", kind: "glossary_node", slug: "billing", name: "Billing", parent: "mcp:glossary_node:n1", aspects: {} },
-  { id: "t1", reference: "mcp:glossary_term:t1", kind: "glossary_term", slug: "revenue", name: "Revenue", parent: "mcp:glossary_node:n1", aspects: { description: "Gross sales before returns and discounts, in USD." } },
-  { id: "t2", reference: "mcp:glossary_term:t2", kind: "glossary_term", slug: "net-sales", name: "Net Sales", aspects: { description: "Revenue less returns and discounts." } },
-  { id: "pii", reference: "mcp:tag:pii", kind: "tag", slug: "pii", name: "pii", aspects: { description: "Contains personally identifiable information." } },
-  { id: "certified", reference: "mcp:tag:certified", kind: "tag", slug: "certified", name: "certified", aspects: { description: "Reviewed and approved by the data team." } },
-  { id: "finance", reference: "mcp:tag:finance", kind: "tag", slug: "finance", name: "finance", aspects: {} },
-  { id: "d1", reference: "mcp:domain:d1", kind: "domain", slug: "sales", name: "Sales", aspects: { description: "Orders, stores and the revenue they bring in." } },
-  { id: "d2", reference: "mcp:domain:d2", kind: "domain", slug: "marketing", name: "Marketing", aspects: {} },
-  { id: "p1", reference: "mcp:data_product:p1", kind: "data_product", slug: "daily-revenue", name: "Daily revenue", aspects: { description: "The daily sales roll-up finance reports from." } },
-];
+const firstOwn = (): OwnChange[] => seedDefinitions.flatMap((d, i): OwnChange[] => [
+  { id: newId(), reference: d.reference, what: "name", value: d.name, written_by: someone(i), written_at: ago(150 - i) },
+  ...(d.aspects.description ? [{ id: newId(), reference: d.reference, what: "description" as const, value: d.aspects.description, written_by: someone(i + 1), written_at: ago(149 - i) }] : []),
+  ...(d.id === "t4" ? [
+    { id: newId(), reference: d.reference, what: "description" as const, previous: "Everything that comes back.", value: d.aspects.description, written_by: someone(0), written_at: ago(1.2) },
+    { id: newId(), reference: d.reference, what: "uses" as const, added: [columnOf(seedTables[1]!.reference, "amount")], removed: [], written_by: someone(2), written_at: ago(0.9) },
+  ] : []),
+]);
 
-const datasets: StoredDataset[] = [
-  {
-    reference: ds("acme-warehouse", "analytics.public.daily_sales"),
-    connection_kind: "trino",
-    connection: "acme-warehouse",
-    path: "analytics.public.daily_sales",
-    name: "daily_sales",
-    type: "table",
-    columns: [
-      col("sale_date", "date", 1, { description: "Calendar date of the sale." }),
-      col("store_id", "varchar", 2, { description: "Store identifier." }),
-      col("revenue", "decimal(12,2)", 3, { description: "Gross revenue in USD.", glossary_terms: ["mcp:glossary_term:t1"] }),
-      col("customer_email", "varchar", 4, { description: "Customer email.", tags: ["pii"] }),
-    ],
-    aspects: {
-      description: "Daily aggregated sales by store and product category.",
-      tags: ["certified", "finance"],
-      glossary_terms: ["mcp:glossary_term:t1"],
-      owners: [{ owner: "sarah.chen@example.com", type: "technical_owner" }],
-      domain: "mcp:domain:d1",
-      custom_properties: { refresh: "daily 02:00 UTC" },
-      context_documents: [
-        {
-          id: "doc-1",
-          title: "How revenue is counted",
-          content: "Revenue is recognized on the **sale date**, not the ship date.",
-          category: "definition",
-        },
-      ],
-    },
-  },
-  {
-    reference: ds("acme-warehouse", "analytics.public.customers"),
-    connection_kind: "trino",
-    connection: "acme-warehouse",
-    path: "analytics.public.customers",
-    name: "customers",
-    type: "table",
-    columns: [
-      col("customer_id", "bigint", 1, { description: "Primary key." }),
-      col("email", "varchar", 2, { description: "Email address.", tags: ["pii"] }),
-    ],
-    aspects: { description: "Customer master with contact and lifecycle fields.", tags: ["pii"] },
-  },
-  {
-    reference: ds("acme-warehouse", "raw.events.clickstream"),
-    connection_kind: "trino",
-    connection: "acme-warehouse",
-    path: "raw.events.clickstream",
-    name: "clickstream",
-    type: "table",
-    columns: [col("event_id", "varchar", 1), col("occurred_at", "timestamp(3)", 2)],
-    aspects: { description: "Raw clickstream events ingested from the web tier." },
-  },
-  {
-    reference: "mcp:dataset:(api,billing,listInvoices)",
-    connection_kind: "api",
-    connection: "billing",
-    path: "listInvoices",
-    name: "listInvoices",
-    type: "api_operation",
-    schema_document: 'mcp:schema_document:(api,billing,"openapi.json")',
-    columns: [col("id", "string", 1), col("amount_due", "integer", 2)],
-    aspects: {},
-  },
-];
+export const columnOf = (table: string, column: string) => `${table.replace("mcp:dataset:(", "mcp:column:(").slice(0, -1)},${column})`;
 
-const lineage: Hop[] = [
-  {
-    source: ds("acme-warehouse", "raw.events.clickstream"),
-    target: ds("acme-warehouse", "analytics.public.daily_sales"),
-    writer_kind: "query",
-    written_by: "etl@example.com",
-    written_at: T0,
-    depth: 1,
-  },
-];
+let store: Store = { tables: structuredClone(seedTables), definitions: structuredClone(seedDefinitions), products: structuredClone(seedProducts), history: firstHistory(), own: firstOwn() };
 
-const history: Change[] = [
-  {
-    id: "c1",
-    reference: ds("acme-warehouse", "analytics.public.daily_sales"),
-    aspect: "description",
-    version: 1,
-    value: "Daily aggregated sales by store and product category.",
-    written_by: "sarah.chen@example.com",
-    written_at: T0,
-  },
-];
+/** What brings back the catalog as it is now. */
+export function catalogNow(): () => void {
+  const kept = structuredClone(store);
+  return () => { store = kept; };
+}
 
-const schemaDocument: SchemaDocument = {
-  id: "sd1",
-  reference: 'mcp:schema_document:(api,billing,"openapi.json")',
-  connection_kind: "api",
-  connection: "billing",
-  filename: "openapi.json",
-  mime_type: "application/json",
-  size_bytes: 184_322,
-  version: 3,
-  updated_at: "2026-10-13T12:00:04Z",
-  content: '{"openapi":"3.0.3","info":{"title":"Billing","version":"1"}}',
-};
+export const writes = () => !isAnalyst();
+const reached = () => store.tables.filter((t) => !t.closed || writes());
+export const seesTable = (reference: string) => reached().some((t) => t.reference === reference);
+export const findTable = (reference: string) => reached().find((t) => t.reference === canonRef(reference));
+const rowName = (reference: string) => store.definitions.find((d) => d.reference === reference)?.name;
 
-function summary(d: StoredDataset): DatasetSummary {
+/** The table and the column that a reference names. */
+function placeIn(reference: string): { table?: SeedTable; column?: string; aspects?: Aspects } {
+  const [, inside, column] = /^mcp:column:\((.*),([^,]+)\)$/.exec(reference) ?? [];
+  const table = findTable(inside ? `mcp:dataset:(${inside})` : reference);
+  return { table, column, aspects: column ? table?.columns.find((c) => c.name === column)?.aspects : table?.aspects };
+}
+
+export const aspectsOf = (reference: string): Aspects | undefined => placeIn(reference).aspects;
+
+export const historyOf = (reference: string): Change[] => store.history.filter((c) => c.reference === reference).sort((a, b) => b.written_at.localeCompare(a.written_at) || b.version - a.version);
+
+export function versionsOf(reference: string): PartVersions {
+  const out: PartVersions = {};
+  for (const c of historyOf(reference)) out[c.aspect] ??= { version: String(c.version), changed_by: c.written_by, changed_at: c.written_at };
+  return out;
+}
+
+/** Writes one part. Nothing in it clears it. */
+export function writeAspect(reference: string, aspect: AspectName, value: unknown, reverts?: string): Change | undefined {
+  const aspects = aspectsOf(reference) as Record<string, unknown> | undefined;
+  if (!aspects) return undefined;
+  const previous = aspects[aspect];
+  const empty = value === null || value === undefined || value === "" || (typeof value === "object" && Object.keys(value).length === 0);
+  if (empty) delete aspects[aspect];
+  else aspects[aspect] = value;
+  const version = Number(versionsOf(reference)[aspect]?.version ?? 0) + 1;
+  const change: Change = { id: newId(), reference, aspect, version, previous, value: empty ? undefined : value, written_by: ME, written_at: new Date().toISOString(), reverts };
+  store.history.push(change);
+  return change;
+}
+
+/** Everything that is under a name of the catalog's table list. */
+function rowOf(t: SeedTable): CatalogRow {
+  const { description, tags = [], owners = [], domain } = t.aspects;
   return {
-    reference: d.reference,
-    connection_kind: d.connection_kind,
-    connection: d.connection,
-    path: d.path,
-    name: d.name,
-    type: d.type,
-    description: d.aspects.description,
-    tags: d.aspects.tags,
-    domain: d.aspects.domain,
+    reference: t.reference, connection_kind: t.connection_kind, connection: t.connection, path: t.path, name: t.name, type: t.type, description, tags, owners, domain, domain_name: domain && rowName(domain),
+    columns: t.columns.length, columns_described: t.columns.filter((c) => c.aspects.description).length, same_name: reached().filter((x) => x.name === t.name).length > 1 || undefined, removed_at: t.removed_at,
   };
 }
 
-export interface DatasetFilter {
-  q?: string;
-  connection_kind?: string;
-  connection?: string;
-  tags?: string[];
+export const tableRows = (): CatalogRow[] => reached().map(rowOf).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+export function readCatalogTable(reference: string): CatalogTable | undefined {
+  const t = findTable(reference);
+  if (!t) return undefined;
+  const named = [...(t.aspects.glossary_terms ?? []), t.aspects.domain ?? "", ...t.columns.flatMap((c) => c.aspects.glossary_terms ?? [])];
+  return {
+    id: t.reference, reference: t.reference, name: t.name, type: t.type, schema_document: t.schema_document, columns: t.columns, aspects: t.aspects, removed_at: t.removed_at,
+    live_reference: t.removed_at ? reached().find((x) => x.path === t.path && !x.removed_at)?.reference : undefined, created_at: ago(200), updated_at: ago(1), scanned_at: ago(0.2),
+    upstream: seedLineage.filter((h) => h.target === t.reference), downstream: seedLineage.filter((h) => h.source === t.reference),
+    names: Object.fromEntries(named.flatMap((r) => { const name = rowName(r); return name ? [[r, name]] : []; })), writable: writes(),
+    versions: versionsOf(t.reference), column_versions: Object.fromEntries(t.columns.map((c) => [c.name, versionsOf(columnOf(t.reference, c.name))])),
+  };
 }
 
-export function searchDatasets(f: DatasetFilter): DatasetSummary[] {
-  const q = (f.q ?? "").trim().toLowerCase();
-  return datasets
-    .filter((d) => !f.connection_kind || d.connection_kind === f.connection_kind)
-    .filter((d) => !f.connection || d.connection === f.connection)
-    .filter((d) => (f.tags ?? []).every((t) => d.aspects.tags?.includes(t)))
-    .filter(
-      (d) =>
-        q === "" ||
-        q === "*" ||
-        [d.name, d.path, d.aspects.description ?? ""].some((s) => s.toLowerCase().includes(q)),
-    )
+export const schemaOf = (reference: string) => (canonRef(reference) === seedSchema.reference ? seedSchema : undefined);
+
+/** Names of facts, or headings of notes, with how many tables have each. */
+export function suggestions(what: string) {
+  const values = reached().flatMap((t) => (what === "facts" ? Object.keys(t.aspects.custom_properties ?? {}) : (t.aspects.context_documents ?? []).flatMap((d) => d.category ?? [])));
+  return [...new Set(values)].map((value) => ({ value, count: values.filter((v) => v === value).length }));
+}
+
+// ---------- what the pickers of other sections read ----------
+
+export const mockCatalogConnections = [
+  { kind: "trino", name: "acme-warehouse" }, { kind: "api", name: "billing" },
+  // S3 connections a site can publish from (#2593); locked-s3 is refused.
+  { kind: "s3", name: "web-source" }, { kind: "s3", name: "locked-s3" },
+];
+
+const summary = ({ reference, connection_kind, connection, path, name, type, aspects }: SeedTable): DatasetSummary => ({ reference, connection_kind, connection, path, name, type, description: aspects.description, tags: aspects.tags, domain: aspects.domain });
+
+export function searchDatasets({ q, kind, connection, tags }: { q: string; kind: string; connection: string; tags: string[] }): DatasetSummary[] {
+  const text = q.trim().toLowerCase();
+  return reached()
+    .filter((t) => !t.removed_at && (!kind || t.connection_kind === kind) && (!connection || t.connection === connection) && tags.every((tag) => t.aspects.tags?.includes(tag)))
+    .filter((t) => text === "" || text === "*" || [t.name, t.path, t.aspects.description ?? ""].some((s) => s.toLowerCase().includes(text)))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(summary);
 }
 
 export function browse(kind: string, connection: string, path: string): BrowseEntry[] {
-  const prefix = path ? path.split(".") : [];
-  const groups = new Map<string, number>();
-  const out: BrowseEntry[] = [];
-  for (const d of datasets) {
-    if (d.connection_kind !== kind || d.connection !== connection) continue;
-    const parts = d.path.split(".");
-    if (prefix.some((p, i) => parts[i] !== p) || parts.length <= prefix.length) continue;
-    if (parts.length === prefix.length + 1) {
-      out.push({ name: d.name, reference: d.reference, datasets: 0, type: d.type });
-    } else {
-      const g = parts[prefix.length] ?? "";
-      groups.set(g, (groups.get(g) ?? 0) + 1);
-    }
+  const at = path ? path.split(".") : [];
+  const under = reached().filter((t) => t.connection_kind === kind && t.connection === connection && !t.removed_at && at.every((p, i) => t.path.split(".")[i] === p));
+  const groups = new Map<string, BrowseEntry>();
+  for (const t of under) {
+    const parts = t.path.split(".");
+    if (parts.length <= at.length) continue;
+    const name = parts[at.length]!;
+    if (parts.length === at.length + 1) groups.set(t.reference, { name: t.name, reference: t.reference, datasets: 0, type: t.type });
+    else groups.set(name, { name, reference: `mcp:dataset:(${kind},${connection},${[...at, name].join(".")})`, datasets: (groups.get(name)?.datasets ?? 0) + 1 });
   }
-  for (const [name, count] of groups) {
-    out.push({ name, reference: `mcp:dataset:(${kind},${connection},${[...prefix, name].join(".")})`, datasets: count });
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ---------- definitions ----------
+
+export const allDefinitions = () => store.definitions;
+export const products = () => store.products;
+export const ownChanges = () => store.own;
+
+export function record(reference: string, change: Pick<OwnChange, "what"> & Partial<OwnChange>): OwnChange {
+  const one: OwnChange = { id: newId(), reference, written_by: ME, written_at: new Date().toISOString(), ...change };
+  store.own.push(one);
+  return one;
+}
+
+const carries = (d: SeedDefinition, a: Aspects, table: string) => {
+  if (d.kind === "tag") return (a.tags ?? []).includes(d.name);
+  if (d.kind === "glossary_term") return (a.glossary_terms ?? []).includes(d.reference);
+  if (d.kind === "domain") return a.domain === d.reference;
+  return (store.products[d.reference] ?? []).includes(table);
+};
+
+/** Every table and column that has it, with whether this reader reaches it. */
+export function usesOf(d: SeedDefinition): (Use & { path: string; description?: string; closed: boolean })[] {
+  return store.tables.flatMap((t) => {
+    const one = { dataset: t.reference, name: t.name, connection: t.connection, path: t.path, closed: !reached().includes(t) };
+    const whole = carries(d, t.aspects, t.reference) ? [{ ...one, reference: t.reference, description: t.aspects.description }] : [];
+    const parts = d.kind === "data_product" ? [] : t.columns.filter((c) => carries(d, c.aspects, "")).map((c) => ({ ...one, reference: columnOf(t.reference, c.name), column: c.name, description: c.aspects.description }));
+    return [...whole, ...parts];
+  });
+}
+
+/** A definition by its reference, or by a key or name it goes by. A tag may be on tables without an entry. */
+export function findDefinition(reference: string): SeedDefinition | undefined {
+  const ref = canonRef(reference);
+  const [, kind, key] = /^mcp:([a-z_]+):(.+)$/.exec(ref) ?? [];
+  const known = store.definitions.find((d) => d.reference === ref || (d.kind === kind && (d.id === key || d.slug === key)));
+  if (known || kind !== "tag" || !key) return known;
+  const loose: SeedDefinition = { id: `loose-${key}`, reference: ref, kind: "tag", slug: key, name: key, aspects: {} };
+  return usesOf(loose).some((u) => !u.closed) ? loose : undefined;
+}
+
+/** Tags that are on tables, and that nobody has described. */
+export function looseTags(): SeedDefinition[] {
+  const known = new Set(store.definitions.filter((d) => d.kind === "tag").map((d) => d.name));
+  const used = new Set(reached().flatMap((t) => [...(t.aspects.tags ?? []), ...t.columns.flatMap((c) => c.aspects.tags ?? [])]));
+  return [...used].filter((name) => !known.has(name)).map((name) => findDefinition(`mcp:tag:${name}`)!);
+}
+
+/** Puts one on a table or column, or takes it off. false where nothing changed. */
+export function setUse(d: SeedDefinition, reference: string, on: boolean): boolean {
+  const { aspects, column } = placeIn(reference);
+  if (!aspects || carries(d, aspects, reference) === on) return false;
+  if (d.kind === "data_product") {
+    const list = store.products[d.reference] ?? [];
+    store.products[d.reference] = on ? [...list, reference] : list.filter((r) => r !== reference);
+    return !column;
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  if (d.kind === "domain") return Boolean(writeAspect(reference, "domain", on ? d.reference : null));
+  const [aspect, value] = d.kind === "tag" ? (["tags", d.name] as const) : (["glossary_terms", d.reference] as const);
+  const list = aspects[aspect] ?? [];
+  return Boolean(writeAspect(reference, aspect, on ? [...list, value] : list.filter((v) => v !== value)));
 }
 
-function names(d: StoredDataset): Record<string, string> {
-  const out: Record<string, string> = {};
-  const refs = [...(d.aspects.glossary_terms ?? []), d.aspects.domain ?? ""];
-  for (const c of d.columns) refs.push(...(c.aspects.glossary_terms ?? []));
-  for (const r of refs) {
-    const def = definitions.find((x) => x.reference === r);
-    if (def) out[r] = def.name;
-  }
-  return out;
+export function addDefinition(kind: DefinitionKind, name: string, parent?: string, description?: string): SeedDefinition {
+  const id = `${kind}-${store.definitions.length + 1}`;
+  const d: SeedDefinition = { id, kind, name, parent, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), reference: kind === "tag" ? `mcp:tag:${name}` : `mcp:${kind}:${id}`, aspects: description ? { description } : {} };
+  store.definitions.push(d);
+  record(d.reference, { what: "name", value: name });
+  if (description) record(d.reference, { what: "description", value: description });
+  return d;
 }
 
-// RETIRED is a copy of the daily sales table its connection no longer sees
-// (#3039). A search leaves it out; a link to it still opens it.
-const RETIRED = ds("acme-legacy", "analytics.public.daily_sales");
-
-export function getDataset(ref: string): Dataset | undefined {
-  if (ref === RETIRED) {
-    const live = getDataset(ds("acme-warehouse", "analytics.public.daily_sales"));
-    return live && { ...live, id: ref, reference: ref, removed_at: T0, live_reference: live.reference, upstream: [], downstream: [], writable: false };
-  }
-  const d = datasets.find((x) => x.reference === ref);
-  if (!d) return undefined;
-  return {
-    id: d.reference,
-    reference: d.reference,
-    name: d.name,
-    type: d.type,
-    schema_document: d.schema_document,
-    columns: d.columns,
-    aspects: d.aspects,
-    created_at: T0,
-    updated_at: T0,
-    upstream: lineage.filter((h) => h.target === d.reference),
-    downstream: lineage.filter((h) => h.source === d.reference),
-    names: names(d),
-    writable: true,
-  };
-}
-
-export function getSchemaDocument(ref: string): SchemaDocument | undefined {
-  return ref === schemaDocument.reference ? schemaDocument : undefined;
-}
-
-// aspectsOf finds the curation a reference names: a dataset's, a column's or a
-// definition's.
-function aspectsOf(ref: string): Aspects | undefined {
-  const column = ref.match(/^mcp:column:\((.*),([^,]+)\)$/);
-  if (column) {
-    const d = datasets.find((x) => x.reference === `mcp:dataset:(${column[1]})`);
-    return d?.columns.find((c) => c.name === column[2])?.aspects;
-  }
-  return (datasets.find((x) => x.reference === ref) ?? definitions.find((x) => x.reference === ref))?.aspects;
-}
-
-export function historyOf(ref: string): Change[] {
-  return history.filter((c) => c.reference === ref).sort((a, b) => b.written_at.localeCompare(a.written_at));
-}
-
-export function writeAspect(ref: string, aspect: AspectName, value: unknown, by: string, reverts?: string): Change | undefined {
-  const a = aspectsOf(ref);
-  if (!a) return undefined;
-  const record = a as Record<string, unknown>;
-  const previous = record[aspect];
-  if (value === null || value === undefined) delete record[aspect];
-  else record[aspect] = value;
-  const change: Change = {
-    id: `c${history.length + 1}`,
-    reference: ref,
-    aspect,
-    version: history.filter((c) => c.reference === ref && c.aspect === aspect).length + 1,
-    previous,
-    value: value ?? undefined,
-    written_by: by,
-    written_at: new Date().toISOString(),
-    reverts,
-  };
-  history.push(change);
-  return change;
-}
-
-export function rollback(changeID: string, by: string): Change | undefined {
-  const c = history.find((x) => x.id === changeID);
-  if (!c) return undefined;
-  return writeAspect(c.reference, c.aspect, c.previous ?? null, by, c.id);
-}
-
-function definitionSummary(d: StoredDefinition): DefinitionSummary {
-  return {
-    reference: d.reference,
-    kind: d.kind,
-    slug: d.slug,
-    name: d.name,
-    description: d.aspects.description,
-    parent: d.parent,
-    children: definitions.filter((x) => x.parent === d.reference).length,
-  };
-}
-
-export interface DefinitionFilter {
-  kinds: string[];
-  parent?: string;
-  roots?: boolean;
-  q?: string;
-}
-
-export function listDefinitions(f: DefinitionFilter): DefinitionSummary[] {
-  const q = (f.q ?? "").trim().toLowerCase();
-  return definitions
-    .filter((d) => f.kinds.length === 0 || f.kinds.includes(d.kind))
-    .filter((d) => !f.parent || d.parent === f.parent)
-    .filter((d) => !f.roots || !d.parent)
-    .filter((d) => q === "" || [d.name, d.slug, d.aspects.description ?? ""].some((s) => s.toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(definitionSummary);
-}
-
-function usesOf(d: StoredDefinition): Use[] {
-  const carries = (a: Aspects): boolean =>
-    d.kind === "tag"
-      ? (a.tags ?? []).includes(d.name)
-      : d.kind === "glossary_term"
-        ? (a.glossary_terms ?? []).includes(d.reference)
-        : d.kind === "domain" && a.domain === d.reference;
-  const out: Use[] = [];
-  for (const ds of datasets) {
-    if (carries(ds.aspects)) {
-      out.push({ reference: ds.reference, dataset: ds.reference, name: ds.name, connection: ds.connection });
-    }
-    for (const c of ds.columns) {
-      if (carries(c.aspects)) {
-        out.push({
-          reference: ds.reference.replace("mcp:dataset:(", "mcp:column:(").replace(/\)$/, `,${c.name})`),
-          dataset: ds.reference,
-          name: ds.name,
-          column: c.name,
-          connection: ds.connection,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-// findDefinition resolves a reference whose key may be the id or the slug.
-function findDefinition(ref: string): StoredDefinition | undefined {
-  const m = ref.match(/^mcp:([a-z_]+):(.+)$/);
-  if (!m) return undefined;
-  return definitions.find((d) => d.kind === m[1] && (d.id === m[2] || d.slug === m[2] || d.reference === ref));
-}
-
-export function getDefinition(ref: string): DefinitionView | undefined {
-  const d = findDefinition(ref);
-  if (!d) return undefined;
-  return {
-    id: d.id,
-    reference: d.reference,
-    kind: d.kind,
-    slug: d.slug,
-    name: d.name,
-    parent: d.parent,
-    aspects: d.aspects,
-    created_at: T0,
-    updated_at: T0,
-    children: definitions.filter((x) => x.parent === d.reference).map(definitionSummary),
-    uses: usesOf(d),
-    uses_withheld: 0,
-    more_uses: false,
-    writable: true,
-  };
-}
-
-/** existingDefinition is the definition a create of this kind and name would
- * land on, which the route refuses rather than overwrite. */
-export function existingDefinition(kind: DefinitionKind, name: string): DefinitionView | undefined {
-  const slug = kind === "tag" ? name : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const d = definitions.find((x) => x.kind === kind && x.slug === slug);
-  return d ? getDefinition(d.reference) : undefined;
-}
-
-export function createDefinition(kind: DefinitionKind, name: string, parent?: string, description?: string): DefinitionView {
-  const slug = kind === "tag" ? name : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  let d = definitions.find((x) => x.kind === kind && x.slug === slug);
-  if (!d) {
-    const id = `${kind}-${definitions.length + 1}`;
-    d = { id, reference: kind === "tag" ? `mcp:tag:${name}` : `mcp:${kind}:${id}`, kind, slug, name, parent, aspects: {} };
-    definitions.push(d);
-  }
-  if (description) d.aspects.description = description;
-  return getDefinition(d.reference) as DefinitionView;
-}
-
-/** deleteDefinition removes a definition, or names why it may not: what is
- * filed under it, or what carries it. */
-export function deleteDefinition(ref: string): "deleted" | "missing" | string {
-  const d = findDefinition(ref);
-  if (!d) return "missing";
-  const children = definitions.filter((x) => x.parent === d.reference).length;
-  if (children > 0) return `${d.reference} has ${children} entries under it`;
-  const uses = usesOf(d).length;
-  if (uses > 0) return `${d.reference} is carried by ${uses} datasets or columns`;
-  definitions.splice(definitions.indexOf(d), 1);
-  return "deleted";
+export function dropDefinition(d: SeedDefinition): void {
+  store.definitions = store.definitions.filter((x) => x.reference !== d.reference);
 }

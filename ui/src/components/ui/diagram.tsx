@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Search, TriangleAlert } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { failed, type DiagramFacts } from "@/lib/diagram";
 import { useDiagram, type DiagramState } from "@/lib/diagramState";
+import { useLatest } from "@/lib/useLatest";
 import { cn } from "@/lib/utils";
 import { Button, IconButton } from "./button";
 import { DiagramDrawing, tooManyLines, type DiagramWords } from "./diagram-drawing";
@@ -33,6 +34,8 @@ export interface DiagramProps extends DiagramLinks {
   onRetry?: () => void;
   /** The one that is chosen when it opens. */
   start?: string;
+  /** Told whenever another one is chosen, and with null when none is any more. */
+  onChoose?: (id: string | null) => void;
 }
 
 const WORDS: DiagramWords = { from: "Comes from", to: "Goes to", start: "Nothing comes before it.", end: "Nothing comes after it.", unit: "calls" };
@@ -131,8 +134,21 @@ function Title({ children }: { children: React.ReactNode }) {
 
 const frame = "@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5 rounded-lg border bg-card p-3.5";
 
+/** Tells the page which one is chosen, after it changed. */
+function useTold(state: DiagramState, onChoose: DiagramProps["onChoose"]) {
+  const chosen = state.chosen?.id ?? null;
+  const told = React.useRef(chosen);
+  const latest = useLatest(onChoose);
+  React.useEffect(() => {
+    if (told.current === chosen) return;
+    told.current = chosen;
+    latest.current?.(chosen);
+  }, [chosen, latest]);
+}
+
 function Shown(props: DiagramProps & { state: DiagramState }) {
-  const { state, title, data, heads, noun = ["item", "items"], compared, start: _start, ...links } = props;
+  const { state, title, data, heads, noun = ["item", "items"], compared, start: _start, onChoose, ...links } = props;
+  useTold(state, onChoose);
   const words = { ...WORDS, ...props.words };
   const phone = useIsMobile();
   // A drawing needs room, so a phone begins with the table.

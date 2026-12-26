@@ -282,7 +282,7 @@ func TestIssue1615_TheGatewayViewReadsTheSplit(t *testing.T) {
 		})
 	}
 
-	// The two queries ui/src/pages/audit/promql.ts builds for the panels.
+	// The two queries the panels sent in v1.195.
 	root := `topk(10, sum by (persona) (increase(apigateway_outbound_total[1h])))`
 	scoped := `topk(10, sum by (persona) (increase(apigateway_outbound_total{connection="` + apiTestConnection + `"}[1h])))`
 

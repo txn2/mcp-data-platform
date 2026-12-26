@@ -66,6 +66,12 @@ type Filters struct {
 	// Verified keeps assets carrying an unexpired verification.
 	Verified bool `json:"verified,omitempty"`
 	portaldomain.AssetNarrow
+	// More are the other filters of GET /portal/assets/list by name, such as
+	// kind, tag, project or several statuses (#3358). A filter one of the
+	// fields above can hold is kept there.
+	More map[string][]string `json:"more,omitempty"`
+	// Attributes are filters by attribute, as the list's attr takes them.
+	Attributes []string `json:"attributes,omitempty"`
 }
 
 // View is one saved view.
@@ -85,6 +91,9 @@ type View struct {
 	// Shares is who the view is shared with, on the owner's and an
 	// administrator's reads only.
 	Shares []Share `json:"shares,omitempty"`
+	// List is the view as a request for GET /portal/assets/list, as its reader
+	// may read it (#3359). The portal's routes answer it.
+	List *ListRequest `json:"list,omitempty"`
 }
 
 // Share is one audience a view is shared with: a person (by id or address),
@@ -142,6 +151,7 @@ func (v *View) Validate() error {
 
 // validate checks and normalizes the filters.
 func (f *Filters) validate() error {
+	f.fold()
 	f.Scope = portaldomain.ParseScope(string(f.Scope), portaldomain.ScopeAll)
 	f.Query = strings.TrimSpace(f.Query)
 	if utf8.RuneCountInString(f.Query) > MaxQueryLen {
@@ -177,7 +187,7 @@ func (f *Filters) validateLists() error {
 	for _, l := range []struct {
 		name string
 		list []string
-	}{{"tags", f.Tags}, {"authors", f.Authors}, {"content types", f.ContentTypes}} {
+	}{{"tags", f.Tags}, {"authors", f.Authors}, {"content types", f.ContentTypes}, {"attributes", f.Attributes}, {"kinds of filter", sortedNames(f.More)}, {"values of one filter", longest(f.More)}} {
 		if len(l.list) > MaxListLen {
 			return invalidf("a view names at most %d %s", MaxListLen, l.name)
 		}
@@ -210,15 +220,19 @@ func trimList(in []string) []string {
 }
 
 // NormalizeSort reads a sort as column[:dir], defaulting to updated_at:desc.
-// The column is one the asset listing sorts by.
+// The column is one the asset listing sorts by, or another of the orders of
+// GET /portal/assets/list (#3359).
 func NormalizeSort(raw string) (string, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	if raw == "" {
 		return portaldomain.SortUpdatedAt + sortSep + sortDesc, nil
 	}
 	col, dir, _ := strings.Cut(raw, sortSep)
-	if _, ok := portaldomain.AssetSortColumns[col]; !ok {
-		return "", invalidf("sort must be one of updated_at, created_at, name or size_bytes, not %q", col)
+	if old, ok := oldSort[col]; ok {
+		col = old
+	}
+	if _, ok := portaldomain.AssetSortColumns[col]; !ok && !moreSorts[col] {
+		return "", invalidf("sort must be one of updated_at, created_at, name, size_bytes, kind, owner, status, opens or last_opened, not %q", col)
 	}
 	switch dir {
 	case "":

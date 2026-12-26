@@ -42,6 +42,17 @@ def route(a, b):
     return a + b
 `
 
+// offered2683 is the scripts that can be chosen. Those that cannot are listed
+// apart, under not_fitting, with the reason (#3522).
+func offered2683(t *testing.T, got map[string]any) string {
+	t.Helper()
+	scripts, ok := got["scripts"].([]any)
+	if !ok {
+		t.Fatalf("the picker's answer has no scripts: %v", got["_raw"])
+	}
+	return fmt.Sprint(scripts)
+}
+
 func TestIssue2683_ARouteHelperIsNotARoutingScript(t *testing.T) {
 	clear2659(t)
 	admin := connect(t)
@@ -63,15 +74,15 @@ func TestIssue2683_ARouteHelperIsNotARoutingScript(t *testing.T) {
 
 	status, got := rest2559(t, keyAdmin2604, http.MethodGet, adminIntegrations2659+"/"+op2659+"/scripts?search=acc-2683-", nil)
 	want2559(t, "listing the picker's scripts", status, http.StatusOK, got)
-	raw, _ := got["_raw"].(string)
+	offered := offered2683(t, got)
 	for _, id := range []string{helperID, twoID} {
-		if strings.Contains(raw, id) {
-			t.Errorf("the picker offers %s, whose route is a helper: %s", id, raw)
+		if strings.Contains(offered, id) {
+			t.Errorf("the picker offers %s, whose route is a helper: %s", id, offered)
 		}
 	}
 
 	status, got = rest2559(t, keyAdmin2604, http.MethodPut, adminIntegrations2659+"/"+op2659,
-		map[string]any{"script_id": helperID, "interval_seconds": 900, "approve": true})
+		map[string]any{"script_id": helperID, "interval_seconds": 900, "approve": true, "version": 1})
 	if status != http.StatusBadRequest || !strings.Contains(fmt.Sprint(got["_raw"]), `INTEGRATION = \"site_routing\"`) &&
 		!strings.Contains(fmt.Sprint(got["_raw"]), `INTEGRATION = "site_routing"`) {
 		t.Fatalf("choosing a script with a route helper answered %d, not a refusal naming the declaration: %v", status, got["_raw"])
@@ -97,11 +108,11 @@ func TestIssue2683_ADeclaredScriptIsOfferedAndChosen(t *testing.T) {
 
 	status, got := rest2559(t, keyAdmin2604, http.MethodGet, adminIntegrations2659+"/"+op2659+"/scripts?search=acc-2683-declared-", nil)
 	want2559(t, "listing the picker's scripts", status, http.StatusOK, got)
-	if raw, _ := got["_raw"].(string); !strings.Contains(raw, id) {
-		t.Errorf("the picker does not offer %s, which declares Site routing: %s", name, raw)
+	if offered := offered2683(t, got); !strings.Contains(offered, id) {
+		t.Errorf("the picker does not offer %s, which declares Site routing: %s", name, offered)
 	}
 	status, got = rest2559(t, keyAdmin2604, http.MethodPut, adminIntegrations2659+"/"+op2659,
-		map[string]any{"script_id": id, "interval_seconds": 900, "approve": true})
+		map[string]any{"script_id": id, "interval_seconds": 900, "approve": true, "version": 1})
 	want2559(t, "choosing the declared script", status, http.StatusOK, got)
 	t.Cleanup(func() { clear2659(t) })
 }

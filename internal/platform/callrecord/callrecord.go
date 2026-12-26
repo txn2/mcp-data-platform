@@ -178,10 +178,9 @@ type Artifact struct {
 }
 
 // Promotable reports whether this record may be promoted: it must have
-// answered something, and it must not already have been promoted or rejected.
-func (r Record) Promotable() bool {
-	return r.Outcome == OutcomeSatisfied && r.PromotedURN == "" && r.RejectedAt == nil
-}
+// answered something, it must not already have been promoted or rejected, and
+// it must be of a kind the catalog can list.
+func (r Record) Promotable() bool { return r.Review() == ReviewWaiting }
 
 // Filter selects records for a list. UserID is deliberately not read from any
 // query string (see FilterFromQuery); each surface assigns it itself.
@@ -277,6 +276,10 @@ type Store interface {
 	Promote(ctx context.Context, id string, p Promotion) error
 	// Reject records that the record was declined.
 	Reject(ctx context.Context, id string, r Rejection) error
+	// Reopen forgets the decision on a record.
+	Reopen(ctx context.Context, id string) error
+	// Locked runs fn while nobody else decides on the same record.
+	Locked(ctx context.Context, id string, fn func() error) error
 }
 
 // NormalizeStatement collapses a statement to the form reuse matching compares:

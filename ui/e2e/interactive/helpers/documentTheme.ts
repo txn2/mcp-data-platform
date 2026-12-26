@@ -32,7 +32,7 @@ export async function storeTheme(page: Page, theme: "light" | "dark" | "system")
 export async function openDocument(page: Page): Promise<Frame> {
   await authenticate(page);
   await page.goto("/portal/assets/ast-deck");
-  const frameEl = page.getByTestId("viewer-content").locator("iframe").first();
+  const frameEl = page.getByRole("region", { name: "Content" }).locator("iframe").first();
   await expect(frameEl).toBeVisible();
   const frame = await (await frameEl.elementHandle())!.contentFrame();
   expect(frame, "the viewer's frame has no document").not.toBeNull();

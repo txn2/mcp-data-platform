@@ -83,10 +83,7 @@ func ambiguous(query string, people []user.User, cut bool) error {
 // Name is how a person is written: their name, or their address when the
 // directory holds no name.
 func Name(p user.User) string {
-	if name := strings.TrimSpace(p.FirstName + " " + p.LastName); name != "" {
-		return name
-	}
-	return p.Email
+	return user.Shown(strings.TrimSpace(p.FirstName+" "+p.LastName), p.Email)
 }
 
 // longestWord returns the most selective word to query the directory with. The

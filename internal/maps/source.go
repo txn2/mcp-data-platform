@@ -98,7 +98,7 @@ func readIndex(ctx context.Context, client *http.Client, indexURL string) (keys 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError,
-			fmt.Errorf("reading the Protomaps build index: HTTP %d", resp.StatusCode)
+			&answerError{"reading the Protomaps build index", resp.StatusCode}
 	}
 	var builds []struct {
 		Key string `json:"key"`
@@ -231,7 +231,7 @@ func readAnswer(resp *http.Response, offset, length uint64) (body []byte, retry 
 		return []byte{}, false, nil
 	default:
 		return nil, resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError,
-			fmt.Errorf("reading the source archive: HTTP %d", resp.StatusCode)
+			&answerError{"reading the source archive", resp.StatusCode}
 	}
 	if err != nil {
 		return nil, true, fmt.Errorf("reading the source archive: %w", err)

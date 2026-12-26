@@ -141,8 +141,9 @@ thing; what does apply is the viewport declaration, which is still yours.
 ## How the portal presents it
 
 The asset page and the share viewer frame the deck as they frame any HTML
-document, with the frame filling the page under its header, and each carries
-three controls on that header row. **Present** fullscreens the frame and moves
+document, with the frame filling the page under its header, **Present** and
+**Export PDF** on that header row, and **All slides** above the deck, beside
+the arrows to the slide before and after. **Present** fullscreens the frame and moves
 the keyboard into it: arrow keys and space advance, Esc leaves fullscreen.
 Without Present, a click on the deck gives it the keyboard and the same keys
 work at the page's own size. **All slides** shows every slide at once, as the

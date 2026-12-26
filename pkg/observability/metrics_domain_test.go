@@ -266,3 +266,19 @@ func grepLines(body, sub string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// TestRecordConfigInfo_Limits: the limits of a copy are gauges of their own,
+// and a copy without a memory limit has none.
+func TestRecordConfigInfo_Limits(t *testing.T) {
+	m := newEnabledMetrics(t)
+	m.RecordConfigInfo(context.Background(), ConfigInfo{CPUs: 1.5})
+	body := scrapeMetrics(t, m.Handler())
+	if got := grepLines(body, "mcp_process_memory_limit_bytes "); got != "" {
+		t.Errorf("a memory limit without one: %s", got)
+	}
+	if got := seriesLine(t, body, "mcp_process_cpu_limit_cores "); got != "mcp_process_cpu_limit_cores 1.5" {
+		t.Errorf("processors = %q", got)
+	}
+	m.RecordConfigInfo(context.Background(), ConfigInfo{MemoryLimit: 2 << 30})
+	seriesLine(t, scrapeMetrics(t, m.Handler()), "mcp_process_memory_limit_bytes ")
+}

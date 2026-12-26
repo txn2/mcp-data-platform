@@ -24,14 +24,16 @@ const (
 func expectTelemetry(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(`AS at, source, http_status, SUM\(count\)`).
 		WillReturnRows(sqlmock.NewRows([]string{"at", "source", "status", "count"}))
-	mock.ExpectQuery(`FROM webhook_replica_minutes`).
+	mock.ExpectQuery(`AS at, replica, SUM`).
 		WillReturnRows(sqlmock.NewRows([]string{"at", "replica", "r", "d", "b", "sb", "se", "a"}))
+	mock.ExpectQuery(`AS waiting FROM webhook_replica_minutes`).
+		WillReturnRows(sqlmock.NewRows([]string{"minute", "waiting"}))
 	mock.ExpectQuery(`WITH binned AS`).
 		WillReturnRows(sqlmock.NewRows([]string{"at", "source", "max", "bs", "ms", "ps", "buckets"}))
 	mock.ExpectQuery(`FROM webhook_compactions`).
 		WillReturnRows(sqlmock.NewRows([]string{"s", "w", "c", "d", "l", "sg", "e", "i", "dc", "o"}))
 	mock.ExpectQuery(`COALESCE\(SUM\(raw_bytes\)`).
-		WillReturnRows(sqlmock.NewRows([]string{"s", "rb", "rs", "cb", "cw"}))
+		WillReturnRows(sqlmock.NewRows([]string{"s", "rb", "rs", "cb", "cw", "ev"}))
 }
 
 func newUnorderedMock(t *testing.T) (*Store, sqlmock.Sqlmock) {

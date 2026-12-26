@@ -162,6 +162,9 @@ type OAuthConfig struct {
 	// CABundlePEM is the connection's own (Config.CABundlePEM), for the token
 	// requests.
 	CABundlePEM string
+	// SentTo is the connection's endpoint, which the access token is sent to
+	// (connoauth.Config.SentTo).
+	SentTo string
 }
 
 // OAuthAuthStyle values for OAuthConfig.EndpointAuthStyle.
@@ -355,6 +358,7 @@ func parseOAuthConfig(cfg map[string]any) (OAuthConfig, error) {
 		return OAuthConfig{}, fmt.Errorf("gateway: %w", err)
 	}
 	parsed.CABundlePEM = getString(cfg, ConfigKeyCABundle)
+	parsed.SentTo = []string{getString(cfg, cfgKeyEndpoint)}
 	return projectConnoauthOAuth(forEndpoint(parsed, getString(cfg, cfgKeyEndpoint))), nil
 }
 
@@ -429,6 +433,7 @@ func projectConnoauthOAuth(c connoauth.Config) OAuthConfig {
 		EndpointAuthStyle: style,
 		Registration:      c.Registration,
 		CABundlePEM:       c.CABundlePEM,
+		SentTo:            strings.Join(c.SentTo, " "),
 	}
 }
 

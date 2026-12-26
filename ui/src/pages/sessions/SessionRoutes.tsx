@@ -1,30 +1,11 @@
-import { SessionsPage } from "./SessionsPage";
-import { goBack } from "@/lib/goBack";
-import { SessionDetailPage } from "./SessionDetailPage";
+import { SessionPage } from "./page/SessionPage";
+import { SessionsList } from "./SessionsList";
 
-// SessionRoutes is the admin's session section: the sessions the audit log has
-// recorded, and one of them. It owns its own route matching so the shell
-// composes the section rather than each of its pages, the same shape the admin
-// collection and portal script sections take.
+type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
-export function SessionRoutes({
-  route,
-  onNavigate,
-}: {
-  route: string;
-  onNavigate: (path: string) => void;
-}) {
-  if (route === "/admin/sessions") return <SessionsPage onNavigate={onNavigate} />;
-
-  // The detail is addressable so an operator can hand a session to a
-  // colleague as a link (#1318).
-  const detail = route.match(/^\/admin\/sessions\/(.+)$/);
-  if (!detail) return null;
-  return (
-    <SessionDetailPage
-      sessionId={decodeURIComponent(detail[1]!)}
-      onNavigate={onNavigate}
-      onBack={() => goBack(onNavigate, "/admin/sessions")}
-    />
-  );
+/** Everyone's sessions, and one of them, for an administrator. */
+export function SessionRoutes({ route, currentPath, onNavigate }: { route: string; currentPath: string; onNavigate: Navigate }) {
+  const [, id] = /^\/admin\/sessions\/(.+)$/.exec(route) ?? [];
+  if (id) return <SessionPage key={id} all id={decodeURIComponent(id)} currentPath={currentPath} onNavigate={onNavigate} />;
+  return route === "/admin/sessions" ? <SessionsList all currentPath={currentPath} onNavigate={onNavigate} /> : null;
 }

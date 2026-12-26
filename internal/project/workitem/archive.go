@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
+	"github.com/txn2/mcp-data-platform/internal/project/worksql"
 )
 
 // Archived says which work items a list holds.
@@ -84,25 +85,25 @@ func (f ArchiveFilter) checked() (ArchiveFilter, error) {
 }
 
 // archive adds which archived items the list holds to s, and narrows them.
-func (f *ItemFilter) archive(s *stmt) {
+func (f *ItemFilter) archive(s *worksql.Statement) {
 	switch f.Archived {
 	case ArchivedToo:
 	case ArchivedOnly:
-		s.cond = append(s.cond, "w.archived_at IS NOT NULL")
+		s.Keep("w.archived_at IS NOT NULL")
 		f.Archive.conditions(s)
 	default:
-		s.cond = append(s.cond, "w.archived_at IS NULL")
+		s.Keep("w.archived_at IS NULL")
 	}
 }
 
-func (f *ArchiveFilter) conditions(s *stmt) {
+func (f *ArchiveFilter) conditions(s *worksql.Statement) {
 	const closedAt = "st.text_value = 'ato_work_closed' AND st.set_at"
 	switch f.Outcome {
 	case "":
 	case StateBacklog:
-		s.cond = append(s.cond, "NOT w.archived_closed")
+		s.Keep("NOT w.archived_closed")
 	default:
-		s.where("oc.text_value = ", optionPrefixWork+f.Outcome, "")
+		s.Where("oc.text_value = ", optionPrefixWork+f.Outcome, "")
 	}
 	for _, r := range []struct{ at, op, day string }{
 		{closedAt, " >= ", f.ClosedFrom},
@@ -111,7 +112,7 @@ func (f *ArchiveFilter) conditions(s *stmt) {
 		{archivedAt, " < ", dayAfter(f.ArchivedTo)},
 	} {
 		if r.day != "" {
-			s.where(r.at+r.op, r.day+"T00:00:00Z", "::timestamptz")
+			s.Where(r.at+r.op, r.day+"T00:00:00Z", "::timestamptz")
 		}
 	}
 }

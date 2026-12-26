@@ -103,7 +103,7 @@ func TestSetStatus_Refusals(t *testing.T) {
 	require.ErrorIs(t, err, site.ErrNoEnvironment)
 	for _, a := range []sitesvc.Actor{stranger, viewer} {
 		_, err = svc.SetStatus(ctx, a, "marketing", envProd, StatusChange{Status: site.StatusOffline})
-		require.ErrorIs(t, err, site.ErrNotAllowed, a.Email)
+		require.ErrorIs(t, err, refusedAs(a), a.Email)
 	}
 	_, err = svc.SetStatus(ctx, owner, "marketing", "stage", StatusChange{Status: site.StatusRedirect, RedirectTo: "http://x.example"})
 	require.ErrorAs(t, err, &r)
@@ -187,7 +187,7 @@ func TestRenameEnvironment(t *testing.T) {
 		assert.Contains(t, r.Msg, tc.want, tc.to)
 	}
 	_, err = svc.RenameEnvironment(ctx, stranger, "marketing", "qa", "review")
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 }
 
 // TestRemoveEnvironment pins #2630's removal rules: refused with a domain or
@@ -320,7 +320,7 @@ func TestWhoMayRelease(t *testing.T) {
 	_, err = svc.SetEnvironment(ctx, admin, "marketing", envProd, sitesvc.EnvironmentChange{RequiresApproval: new(false)})
 	require.NoError(t, err)
 	_, err = svc.SetEnvironment(ctx, stranger2938, "marketing", "stage", open)
-	require.ErrorIs(t, err, site.ErrNotAllowed, "the service refuses someone who does not manage the site")
+	require.ErrorIs(t, err, site.ErrNotFound, "the service refuses someone who does not manage the site")
 }
 
 var stranger2938 = sitesvc.Actor{Email: "stranger@example.com"}

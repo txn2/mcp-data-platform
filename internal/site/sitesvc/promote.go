@@ -14,11 +14,10 @@ import (
 // PromoteRequest is one promotion: the release an environment serves, or one
 // named by number, moved to another environment.
 type PromoteRequest struct {
-	Site    string
-	From    string
-	To      string
-	Release int
-	Reason  string
+	Site     string
+	From, To string
+	Release  int
+	Reason   string
 }
 
 // Promoted is what a promotion answers: the move, or the request it waits on.
@@ -47,11 +46,8 @@ const (
 func (s *Service) Promote(ctx context.Context, actor Actor, req PromoteRequest) (*Promoted, error) {
 	req.From, _ = site.CanonicalEnvironment(req.From)
 	req.To, _ = site.CanonicalEnvironment(req.To)
-	st, err := s.Find(ctx, req.Site)
+	st, err := s.Managed(ctx, actor, req.Site)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	target := st.Environment(req.To)
@@ -80,7 +76,7 @@ func (s *Service) Promote(ctx context.Context, actor Actor, req PromoteRequest) 
 			return out, nil
 		}
 	}
-	if err := s.move(ctx, actor, repoint{st: st, env: target, to: rel.Number, action: site.ActionPromote}); err != nil {
+	if err := s.move(ctx, actor, repoint{st: st, env: target, to: rel.Number, looked: req.Release, action: site.ActionPromote}); err != nil {
 		return nil, err
 	}
 	if s.Approvals != nil {
@@ -109,11 +105,11 @@ func (s *Service) promotable(ctx context.Context, st *site.Site, req PromoteRequ
 	if prev.Release == 0 {
 		return nil, noReleaseBefore(st, prev, req.To)
 	}
-	if req.Release != 0 && req.Release != prev.Release {
-		return nil, refused("%s takes only the release %s serves, and %s serves release %d, not %d. Promote %s from %s to serve %d.",
-			req.To, prev.Name, prev.Name, prev.Release, req.Release, req.To, prev.Name, prev.Release)
+	rel, err := s.liveRelease(ctx, st, prev.Release)
+	if err != nil {
+		return nil, err
 	}
-	return s.liveRelease(ctx, st, prev.Release)
+	return rel, site.NotServed(req.To, prev.Name, req.Release, *rel)
 }
 
 // noReleaseBefore is the refusal of a promotion whose source serves nothing
@@ -158,7 +154,7 @@ func (s *Service) approvedOrRequest(ctx context.Context, actor Actor, in approva
 	if s.Approvals.ReleaseApproved(ctx, in.ReleaseID, in.Target, in.Digest) {
 		return nil, nil //nolint:nilnil // nil request is "go ahead"
 	}
-	who := approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin}
+	who := approval.Actor{Email: actor.Email, Persona: actor.Persona, Admin: actor.Admin, Agent: actor.Agent}
 	if actor.Admin {
 		if err := s.Approvals.RecordReleaseSelfApproval(ctx, who, in); err != nil {
 			return nil, fmt.Errorf("recording the approval: %w", err)
@@ -178,11 +174,8 @@ func (s *Service) approvedOrRequest(ctx context.Context, actor Actor, in approva
 // release it never served is reached by promote.
 func (s *Service) Rollback(ctx context.Context, actor Actor, ref, environment string, to int) (*Promoted, error) {
 	environment, _ = site.CanonicalEnvironment(environment)
-	st, err := s.Find(ctx, ref)
+	st, err := s.Managed(ctx, actor, ref)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	env := st.Environment(environment)
@@ -203,7 +196,7 @@ func (s *Service) Rollback(ctx context.Context, actor Actor, ref, environment st
 // it is refused. The question put to a person about an agent's rollback names
 // this same release (siteenv).
 func (s *Service) RollbackRelease(ctx context.Context, st *site.Site, env *site.Environment, to int) (int, error) {
-	history, err := s.Store.Deployments(ctx, st.ID, env.Name, 0)
+	history, err := s.Store.Deployments(ctx, st.ID, env.Name, site.EveryMove)
 	if err != nil {
 		return 0, err
 	}

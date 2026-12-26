@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
@@ -20,32 +21,43 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	_ "github.com/txn2/mcp-data-platform/internal/apidocs" // Swagger API docs
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/blobsheets"
 	"github.com/txn2/mcp-data-platform/internal/buildinfo"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/accessreqwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/accesswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/alertwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/apicatalogwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apichangewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/appdbwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/assetwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/consentwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/corshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/endpointwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/exportwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/formwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/guestwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/health"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/httpauth"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/instanceheader"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mapwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifywire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/operationswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/settingswire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tablewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/thumbwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/listenbridge"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/internal/shutdown"
+	"github.com/txn2/mcp-data-platform/internal/site/portalproof"
 	"github.com/txn2/mcp-data-platform/internal/ui"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -157,7 +169,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 		// platform constructor) so the resolver can read the live
 		// ConnectionStore + OAuthKindHandlers from the fully-set-up
 		// platform — these are not available at platform.New time.
-		startConnOAuthRefresher(p)
+		connectionwire.StartRefresher(p)
 	}
 
 	// Email notification substrate (queue + send worker + LISTEN adapter).
@@ -165,7 +177,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// enqueue into it mount, stopped after the HTTP server drains.
 	notify := notifywire.BuildNotifications(p, notifywire.Brand{
 		Name:           portalBrandName(p),
-		UnsubscribeURL: unsubscribeURLFn(p),
+		UnsubscribeURL: guestwire.UnsubscribeURL(p),
 	})
 	notify.Start(ctx)
 	defer notify.Stop()
@@ -210,6 +222,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 
 	// Mount OAuth server if enabled
 	if p != nil && p.OAuthServer() != nil {
+		consentwire.Wire(p)
 		registerOAuthRoutes(mux, p.OAuthServer())
 		slog.InfoContext(ctx, "OAuth server enabled")
 	}
@@ -234,7 +247,11 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	mountBrowserAuth(mux, p)
 
 	// Mount the no-login notification opt-out linked from email footers (#1001)
-	mountNotificationUnsubscribe(mux, p, notify)
+	guestwire.MountUnsubscribe(mux, p, notify, portalBrandName(p))
+
+	// What a change replaced, for the few minutes it can be taken back (#3584).
+	// A mount that offers undo registers how its kind is restored.
+	steps := undoSteps(p)
 
 	// Mount admin API if enabled
 	mountAdminAPI(mux, p, notify)
@@ -252,9 +269,17 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// substrate; they start and stop with the receiver.
 	enableWebhookAlerts(hooks, p, notify)
 	hooks.MountAdmin(mux, p, buildAdminAuth, adminEmail)
-	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth, adminEmail)
+	adminwire.MountDatabaseAPIs(mux, p, buildAdminAuth)
+	stopStates := connectionwire.Mount(ctx, mux, p, buildAdminAuth, adminEmail) // connections and whether each works (#3461)
+	defer stopStates()
 	peoplewire.Mount(mux, p, func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, adminEmail, notify) // people, personas, addresses (#2269, #2882, #2883)
-	mountTableAdmin(mux, p)                                                                                           // table registrations and the scratch reconcile (#2136)
+	accesswire.Mount(mux, p, buildAdminAuth, adminEmail, steps)                                                       // personas, users, API keys, OAuth clients and secrets (#3479 to #3489)
+	assetwire.MountAdmin(mux, p, buildAdminAuth, adminEmail, steps)                                                   // tags, and who owns an asset or a collection (#3449, #3450, #3452)
+	// Dashboard, Tools, Change log and what else an administrator runs the platform with (#3435)
+	operationswire.Mount(mux, p, operationswire.Deps{
+		Auth: func() func(http.Handler) http.Handler { return buildAdminAuth(p) }, Admin: adminEmail, Notify: notify, Steps: steps,
+	})
+	tablewire.MountAdmin(mux, p, buildAdminAuth) // table registrations and the scratch reconcile (#2136)
 
 	// Street maps (#2068): the basemap archives and their listing, served
 	// with no session ahead of the portal UI's catch-all, the settings routes,
@@ -265,7 +290,8 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// Storage capacity (#2148): the admin routes, and the sampling and alert loop, which starts once the mux is complete.
 	apiChanges := apichangewire.Build(p, notify) // API catalog specs kept current (#2469)
 	apiChanges.Mount(mux, p, buildAdminAuth, adminEmail)
-	vendorKnowledge := apiknowledgewire.For(p, notify) // vendor knowledge pages and automations (#2880)
+	apicatalogwire.Mount(mux, p, buildAdminAuth, adminEmail, steps) // the pages of API catalogs (#3457, #3458)
+	vendorKnowledge := apiknowledgewire.For(p, notify)              // vendor knowledge pages and automations (#2880)
 	vendorKnowledge.Mount(mux, buildAdminAuth, adminEmail)
 	storage := storagewire.Build(p, notify)
 	storagewire.Mount(mux, p, storage, func() func(http.Handler) http.Handler { return buildAdminAuth(p) })
@@ -276,6 +302,11 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	if err != nil {
 		return err
 	}
+	sites.AskThrough(accessreqwire.Asking(p, notify))
+	proof := portalproof.New(guestwire.SigningKey(p)) // by which this portal recognizes itself under a pages domain (#3517)
+	settingswire.Mount(mux, p, settingswire.Parts{    // every section of Settings in one shape (#3502 to #3528)
+		Auth: buildAdminAuth, Actor: adminEmail, Steps: steps, Notify: notify, Storage: storage, Webhooks: hooks.AlertState, Proof: proof, Addresses: sites.DomainAddresses,
+	})
 	catalogScan := catalogwire.Build(p) // the catalog scan (#1918)
 	catalogScan.MountAdmin(mux, buildAdminAuth, adminEmail)
 	// The built-in platform-admin self-connection (issue #543) that lets an
@@ -284,9 +315,10 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	// on. The admin API mounted just above is the loopback surface it targets.
 
 	// Mount portal API if enabled
-	if err := mountPortalAPI(mux, p, notify, ui.Available(), hooks); err != nil {
+	if err := mountPortalAPI(mux, p, portalParts{notify: notify, webhooks: hooks, steps: steps, uiAvailable: ui.Available()}); err != nil {
 		return err
 	}
+	slog.DebugContext(ctx, "changes that can be taken back", "kinds", steps.Kinds())
 
 	// Mount managed resources API if enabled
 	mountResourcesAPI(mux, p, notify)
@@ -325,6 +357,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 	blobsheets.Install() // a content route answers ?sheets= with a workbook's sheets (#2952)
 	thumbs.Start(ctx)
 	defer thumbs.Stop()
+	go automationwire.EndGoneKeys(ctx, p)
 
 	hooks.Start(ctx)
 	defer hooks.Stop()
@@ -344,7 +377,7 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, p *platform.Platform, add
 
 	hcfg.mcpServer, hcfg.observe.Mux = mcpServer, mux
 	// The observer is outermost (#1889): every request, a CORS preflight and a webhook included, is measured under its route template.
-	return listenAndServe(ctx, address, instanceheader.Middleware(instanceheader.HostName(address), httpobs.Middleware(hcfg.observe)(sites.Wrap(corshttp.WithoutHooks(refscheme.HTTP(endpointwire.Raw(p, mux)), corshttp.Gated(streetMaps.SiteCheck(), portalBaseURL(p))(refscheme.HTTP(mux)))))), hcfg, hc)
+	return listenAndServe(ctx, address, instanceheader.Middleware(instanceheader.HostName(address), httpobs.Middleware(hcfg.observe)(proof.Middleware(sites.Wrap(corshttp.WithoutHooks(refscheme.HTTP(endpointwire.Raw(p, mux)), corshttp.Gated(streetMaps.SiteCheck(), portalBaseURL(p))(refscheme.HTTP(basedon.Guard("/api/v1/", mux)))))))), hcfg, hc)
 }
 
 // buildRootHandler constructs the MCP streamable HTTP handler with optional

@@ -35,15 +35,15 @@ func Assess(r *appdbhealth.Report, s Settings) {
 	}
 	out = append(out, invalidProblems(r, s.InvalidIndexes)...)
 	out = append(out, deadProblems(r, s.DeadTuplePercent)...)
+	out = append(out, driftProblems(r, s.DriftObjects)...)
 	out = append(out, advice(r)...)
 	slices.SortStableFunc(out, func(a, b appdbhealth.Problem) int { return rank(a.Level) - rank(b.Level) })
 	r.Findings = out
-	r.Status = appdbhealth.StatusHealthy
-	if len(out) > 0 && out[0].Level == string(levelalert.Critical) {
-		r.Status = appdbhealth.StatusCritical
-	} else if len(out) > 0 && out[0].Level == string(levelalert.Warning) {
-		r.Status = appdbhealth.StatusWarning
+	drift := 0
+	if r.Drift != nil {
+		drift = r.Drift.Differences
 	}
+	r.Status = statusOf(appdbhealth.Summarize(r), drift, s)
 }
 
 // judged is a value at the level t gives it, with the threshold it crossed;
@@ -119,6 +119,27 @@ func deadProblems(r *appdbhealth.Report, t levelalert.Thresholds) []appdbhealth.
 	return out
 }
 
+// driftProblems is the structure that differs from the migrations, as the
+// last comparison found it (#3467): the alert is posted for it, so the report
+// names it too.
+func driftProblems(r *appdbhealth.Report, t levelalert.Thresholds) []appdbhealth.Problem {
+	if r.Drift == nil {
+		return nil
+	}
+	p, ok := judged(t, float64(r.Drift.Differences))
+	if !ok {
+		return nil
+	}
+	p.Kind = appdbhealth.ProblemDrift
+	p.Title = fmt.Sprintf("%d things differ from the migrations", r.Drift.Differences)
+	if r.Drift.Differences == 1 {
+		p.Title = "1 thing differs from the migrations"
+	}
+	p.Detail = "The structure of " + strings.Join(r.Drift.Schemas, ", ") + " was changed without a migration, so the next release can fail. " +
+		alertAt(p, trim(p.Threshold))
+	return []appdbhealth.Problem{p}
+}
+
 // advice is what an operator may act on that no alert is posted for: unused
 // and duplicate indexes, blocked sessions and long-running statements.
 func advice(r *appdbhealth.Report) []appdbhealth.Problem {
@@ -126,14 +147,17 @@ func advice(r *appdbhealth.Report) []appdbhealth.Problem {
 	info := func(kind, title, detail string) appdbhealth.Problem {
 		return appdbhealth.Problem{Kind: kind, Level: appdbhealth.LevelInfo, Title: title, Detail: detail}
 	}
+	waits := map[int64]bool{}
 	for _, x := range r.Blocking {
+		waits[x.PID] = true
 		p := info(appdbhealth.ProblemBlocking, fmt.Sprintf("Process %d has waited on a lock for %s", x.PID, Duration(x.Seconds)),
 			fmt.Sprintf("It is blocked by process %s.", joinPIDs(x.BlockedBy)))
-		p.PID, p.Value = x.PID, x.Seconds
+		p.PID, p.Value, p.BlockedBy = x.PID, x.Seconds, x.BlockedBy
 		out = append(out, p)
 	}
 	for _, x := range r.Sessions {
-		if strings.HasPrefix(x.State, "idle in transaction") {
+		// A statement that waits for a lock is named above, once.
+		if waits[x.PID] || strings.HasPrefix(x.State, "idle in transaction") {
 			continue
 		}
 		p := info(appdbhealth.ProblemLongRunning, "A statement has been running for "+Duration(x.Seconds),
@@ -145,13 +169,13 @@ func advice(r *appdbhealth.Report) []appdbhealth.Problem {
 		p := info(appdbhealth.ProblemUnusedIndex, i.Name+" has not been used",
 			fmt.Sprintf("%s on %s, 0 scans since the statistics were reset. Every write to %s still updates it.",
 				Bytes(i.SizeBytes), qualified(i.Schema, i.Table), i.Table))
-		p.Table, p.Index = qualified(i.Schema, i.Table), i.Name
+		p.Table, p.Index, p.SizeBytes = qualified(i.Schema, i.Table), i.Name, i.SizeBytes
 		out = append(out, p)
 	}
 	for _, d := range r.Indexes.Duplicate {
 		p := info(appdbhealth.ProblemDuplicateIndex, fmt.Sprintf("%d indexes on %s index the same columns", len(d.Names), d.Table),
 			strings.Join(d.Names, ", ")+" index the same columns the same way; keep one and drop the rest in a migration.")
-		p.Table, p.Index = qualified(d.Schema, d.Table), strings.Join(d.Names, ", ")
+		p.Table, p.Index, p.Indexes = qualified(d.Schema, d.Table), strings.Join(d.Names, ", "), d.Names
 		out = append(out, p)
 	}
 	return out

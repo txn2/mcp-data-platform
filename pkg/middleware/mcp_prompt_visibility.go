@@ -43,10 +43,10 @@ func MCPPromptVisibilityMiddleware(cfg PromptVisibilityConfig) mcp.Middleware {
 				if err != nil {
 					return result, err
 				}
-				return injectDatabasePrompts(ctx, cfg, req, result), nil
+				return injectDatabasePrompts(ctx, cfg, req, result)
 			case methodPromptsGet:
-				if res, ok := serveDatabaseGet(ctx, cfg, req); ok {
-					return res, nil
+				if res, ok, err := serveDatabaseGet(ctx, cfg, req); ok || err != nil {
+					return res, err
 				}
 				return next(ctx, method, req)
 			default:
@@ -56,11 +56,18 @@ func MCPPromptVisibilityMiddleware(cfg PromptVisibilityConfig) mcp.Middleware {
 	}
 }
 
+// promptCaller is who asks for prompts, empty for nobody in particular.
+type promptCaller struct {
+	email    string
+	personas []string
+}
+
 // resolvePromptCaller resolves the caller's email and persona memberships, and
 // returns a context carrying the resolved PlatformContext. A nil
 // PlatformContext (auth failed or absent) yields an empty identity and the
 // original context, so only global database prompts (and the always-visible
-// built-ins) are served.
+// built-ins) are served. The error is unchecked's: the caller could not be
+// checked, so nothing is served.
 //
 // The returned context matters beyond the returned identity: prompts/get is not
 // a tools/call, so MCPToolCallMiddleware never ran and nothing downstream has a
@@ -70,30 +77,34 @@ func MCPPromptVisibilityMiddleware(cfg PromptVisibilityConfig) mcp.Middleware {
 // the caller's subject and persona memberships. The PlatformContext synthesized
 // on this path carries identity only; request and session ids belong to the
 // tools/call path and stay empty here.
-func resolvePromptCaller(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request) (callerCtx context.Context, email string, personas []string) {
-	pc := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, nil)
+func resolvePromptCaller(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request) (context.Context, promptCaller, error) {
+	pc, why := getOrAuthenticatePC(ctx, req, cfg.Authenticator, cfg.PersonasForRoles, nil)
 	if pc == nil {
-		return ctx, "", nil
+		return ctx, promptCaller{}, unchecked(why)
 	}
+	caller := promptCaller{email: pc.UserEmail}
 	if cfg.PersonasForRoles != nil {
-		personas = cfg.PersonasForRoles(pc.Roles)
+		caller.personas = cfg.PersonasForRoles(pc.Roles)
 	} else if pc.PersonaName != "" {
-		personas = personaname.Names(pc.PersonaName)
+		caller.personas = personaname.Names(pc.PersonaName)
 	}
-	return WithPlatformContext(ctx, pc), pc.UserEmail, personas
+	return WithPlatformContext(ctx, pc), caller, nil
 }
 
 // injectDatabasePrompts appends the caller's visible database prompts (under
 // their per-viewer scope prefix) to a prompts/list result. The static result
 // holds only built-in prompts, which are global/system and pass through.
-func injectDatabasePrompts(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request, result mcp.Result) mcp.Result {
+func injectDatabasePrompts(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request, result mcp.Result) (mcp.Result, error) {
 	listResult, ok := result.(*mcp.ListPromptsResult)
 	if !ok || listResult == nil || cfg.ListVisible == nil {
-		return result
+		return result, nil
 	}
-	ctx, email, personas := resolvePromptCaller(ctx, cfg, req)
-	listResult.Prompts = append(listResult.Prompts, cfg.ListVisible(ctx, email, personas)...)
-	return listResult
+	ctx, caller, err := resolvePromptCaller(ctx, cfg, req)
+	if err != nil {
+		return nil, err
+	}
+	listResult.Prompts = append(listResult.Prompts, cfg.ListVisible(ctx, caller.email, caller.personas)...)
+	return listResult, nil
 }
 
 // getPromptParams returns the typed params of a prompts/get request, or nil.
@@ -110,18 +121,21 @@ func getPromptParams(req mcp.Request) *mcp.GetPromptParams {
 
 // serveDatabaseGet resolves a prefixed prompt name to the caller's visible
 // database prompt and serves it, returning (result, true) when it exists.
-func serveDatabaseGet(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request) (mcp.Result, bool) {
+func serveDatabaseGet(ctx context.Context, cfg PromptVisibilityConfig, req mcp.Request) (mcp.Result, bool, error) {
 	if cfg.GetByName == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	params := getPromptParams(req)
 	if params == nil || params.Name == "" {
-		return nil, false
+		return nil, false, nil
 	}
-	ctx, email, personas := resolvePromptCaller(ctx, cfg, req)
-	res, ok := cfg.GetByName(ctx, email, personas, params.Name, params.Arguments)
+	ctx, caller, err := resolvePromptCaller(ctx, cfg, req)
+	if err != nil {
+		return nil, false, err
+	}
+	res, ok := cfg.GetByName(ctx, caller.email, caller.personas, params.Name, params.Arguments)
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
-	return res, true
+	return res, true, nil
 }

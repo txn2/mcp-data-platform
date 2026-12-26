@@ -12,8 +12,11 @@
 package project
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -137,6 +140,17 @@ type Project struct {
 	// portal (#3143): manage_project answers it; the portal's own routes
 	// leave it out.
 	PortalURL string `json:"portal_url,omitempty"`
+	// Version names the project's name, purpose, status and place. A change
+	// that sends it in If-Match is refused when somebody else changed one of
+	// them since (#3328).
+	Version string `json:"version,omitempty" example:"9f86d081884c7d65"`
+}
+
+// VersionOf names what a person changes of p on its Details.
+func VersionOf(p *Project) string {
+	const digest = 8
+	sum := sha256.Sum256([]byte(strings.Join([]string{p.Name, p.Description, p.Status, p.ParentID}, "\x00")))
+	return hex.EncodeToString(sum[:digest])
 }
 
 // Member is one entry of a project's team: a person or a persona.
@@ -164,9 +178,11 @@ type Link struct {
 
 // Relation is two related projects.
 type Relation struct {
-	A, B      string
-	Label     string
-	CreatedBy string
+	A, B string
+	// Label is what A reads, and LabelOther what B reads; empty is the same
+	// words on both sides (#3328).
+	Label, LabelOther string
+	CreatedBy         string
 }
 
 // rank orders roles; 0 is none.
@@ -186,11 +202,11 @@ func validRole(r string) bool { return rank(r) > 0 }
 // ValidKind reports whether k is a kind a project links.
 func ValidKind(k string) bool { return slices.Contains(Kinds, k) }
 
-// effectiveRole is actor's role on the project whose chain (the project
+// RoleIn is actor's role on the project whose chain (the project
 // first, then its parent, ...) has these members: the nearest project naming
 // the actor (by email or a persona they hold) decides, and where it names
 // them twice the stronger role does. "" for none.
-func effectiveRole(actor Actor, chain []string, members map[string][]Member) string {
+func RoleIn(actor Actor, chain []string, members map[string][]Member) string {
 	for _, id := range chain {
 		best := ""
 		for _, m := range members[id] {

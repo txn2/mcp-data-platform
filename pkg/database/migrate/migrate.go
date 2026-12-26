@@ -10,10 +10,11 @@ import (
 	"log/slog"
 
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database/postgres"
+	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/migrateyield"
 )
 
 //go:embed migrations/*.sql
@@ -37,37 +38,44 @@ var migratorFactory = newMigrator
 // newMigrator creates a real migrate.Migrate instance over one connection
 // checked out of db, which its Close returns to the pool.
 //
-// The driver is built with WithConnection rather than WithInstance. The
+// The driver is built over one connection, not with the library's WithInstance. The
 // driver WithInstance builds holds a connection of the pool for its life and
 // closes the whole *sql.DB on Close, so its migrator could never be closed and
 // every Run, Version and Steps kept one of the caller's connections: the
 // platform's own pool lost one to its startup migration, and a test stepping
 // down 130 revisions held 130 (#2249).
 func newMigrator(db *sql.DB) (migrator, error) {
-	ctx := context.Background()
-	conn, err := db.Conn(ctx)
+	driver, files, err := newDriver(db)
 	if err != nil {
-		return nil, fmt.Errorf("creating postgres driver: %w", err)
+		return nil, err
 	}
-	driver, err := postgres.WithConnection(ctx, conn, &postgres.Config{})
-	if err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("creating postgres driver: %w", err)
-	}
-
-	source, err := iofs.New(migrations, "migrations")
-	if err != nil {
-		_ = driver.Close()
-		return nil, fmt.Errorf("creating migration source: %w", err)
-	}
-
-	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
+	m, err := migrate.NewWithInstance("iofs", files, "postgres", driver)
 	if err != nil {
 		_ = driver.Close()
 		return nil, fmt.Errorf("creating migrator: %w", err)
 	}
-
+	m.LockTimeout = migrateyield.TurnWait
 	return m, nil
+}
+
+// newDriver is the driver of one connection of db, with the files it applies.
+func newDriver(db *sql.DB) (driver *migrateyield.Driver, files source.Driver, err error) {
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("creating postgres driver: %w", err)
+	}
+	files, err = iofs.New(migrations, "migrations")
+	if err != nil {
+		_ = conn.Close()
+		return nil, nil, fmt.Errorf("creating migration source: %w", err)
+	}
+	driver, err = migrateyield.Open(ctx, conn, migrateyield.Files{Driver: files, DataOnly: dataOnly, LastWithoutNote: lastWithoutNote}, migrateyield.Patience)
+	if err != nil {
+		_ = conn.Close()
+		return nil, nil, fmt.Errorf("creating postgres driver: %w", err)
+	}
+	return driver, files, nil
 }
 
 // release closes a migrator, giving its connection back to the pool. A close
@@ -83,6 +91,7 @@ func release(m migrator) {
 
 // Run executes all pending database migrations.
 // It applies migrations in order and is idempotent - already applied migrations are skipped.
+// An upgrade that ended in the middle of one goes on (internal/migrateyield).
 func Run(db *sql.DB) error {
 	m, err := migratorFactory(db)
 	if err != nil {

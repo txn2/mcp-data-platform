@@ -64,6 +64,7 @@ type Sites interface {
 	PermissionsOf(ctx context.Context, actor sitesvc.Actor, st *site.Site) (sitesvc.Permissions, error)
 	Sees(ctx context.Context, actor sitesvc.Actor, st *site.Site, env string) (string, error)
 	OpenableEnvironments(ctx context.Context, actor sitesvc.Actor, st *site.Site) ([]site.Environment, error)
+	Denied(ctx context.Context, actor sitesvc.Actor, st *site.Site, denied error) error
 	ReadStored(ctx context.Context, siteID string, f site.File) ([]byte, error)
 }
 
@@ -362,7 +363,7 @@ func (s *Service) mayRead(ctx context.Context, actor sitesvc.Actor, st *site.Sit
 		open = slices.ContainsFunc(envs, func(e site.Environment) bool { return e.Release == sd.Release })
 	}
 	if !open {
-		return fmt.Errorf("site %q is compared by the people who manage it, and by others only between the environments they can open: %w", st.Name, site.ErrNotAllowed)
+		return s.Sites.Denied(ctx, actor, st, fmt.Errorf("site %q is compared by the people who manage it, and by others only between the environments they can open: %w", st.Name, site.ErrNotAllowed))
 	}
 	return nil
 }

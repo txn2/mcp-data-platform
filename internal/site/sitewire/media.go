@@ -2,6 +2,7 @@ package sitewire
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptsrc"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitegw"
+	"github.com/txn2/mcp-data-platform/internal/site/sitemounts"
 	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -27,6 +29,39 @@ func (f mediaFolders) CheckFolder(ctx context.Context, m site.Mount) error {
 		return fmt.Errorf("mounting %s: %w", m.Prefix, err)
 	}
 	return nil
+}
+
+// examples is how many names a folder is shown with.
+const examples = 3
+
+// Look is what the caller finds in a folder the site shows (#3390).
+func (f mediaFolders) Look(ctx context.Context, m site.Mount) (sitemounts.Seen, error) {
+	names, total, err := f.reader.Look(ctx, libraryOf(m), m.Folder, resourcewrite.CallerClaims(ctx), examples)
+	switch {
+	case errors.Is(err, scriptsrc.ErrClosed):
+		return sitemounts.Seen{State: sitemounts.StateClosed}, nil
+	case errors.Is(err, scriptsrc.ErrNotFound):
+		return sitemounts.Seen{State: sitemounts.StateGone}, nil
+	case err != nil:
+		return sitemounts.Seen{}, err
+	}
+	return sitemounts.Seen{State: sitemounts.StateOpen, Files: total, Examples: names}, nil
+}
+
+// Files are the files of a folder the caller can open, none for another.
+func (f mediaFolders) Files(ctx context.Context, m site.Mount) (map[string]string, error) {
+	files, err := f.reader.Folder(ctx, libraryOf(m), m.Folder, resourcewrite.CallerClaims(ctx))
+	if errors.Is(err, scriptsrc.ErrNotFound) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(files))
+	for _, one := range files {
+		out[one.Path] = one.Resource.ID
+	}
+	return out, nil
 }
 
 // mediaSource is what the gateway serves a mounted path from.

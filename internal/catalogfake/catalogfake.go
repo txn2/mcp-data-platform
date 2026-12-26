@@ -422,6 +422,20 @@ func (*Store) SearchDatasets(context.Context, catalog.DatasetQuery) ([]catalog.D
 	return []catalog.DatasetSummary{}, nil
 }
 
+// ChangedEntities implements catalog.Store.
+func (f *Store) ChangedEntities(_ context.Context, ids []string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []string{}
+	for _, h := range f.history {
+		if slices.Contains(ids, h.ID) && !slices.Contains(out, h.Reference) {
+			out = append(out, h.Reference)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // TaggedEntities implements catalog.Store.
 func (f *Store) TaggedEntities(_ context.Context, tag string, limit int) ([]string, error) {
 	f.mu.Lock()

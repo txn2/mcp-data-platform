@@ -196,3 +196,11 @@ func TestAPIKeyLoginAllowed(t *testing.T) {
 		t.Error("APIKeyLoginAllowed: want nil and true on, false off")
 	}
 }
+
+func TestTimezoneError(t *testing.T) {
+	for name, wrong := range map[string]bool{"": false, "Europe/Berlin": false, "Berlin": true, "Local": true} {
+		if err := TimezoneError(name); (err != nil) != wrong {
+			t.Errorf("TimezoneError(%q) = %v", name, err)
+		}
+	}
+}

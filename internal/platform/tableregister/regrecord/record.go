@@ -1,6 +1,7 @@
 // Package regrecord is the record of one table registration (#1536): what a
 // registered table is called, the file it reads and how, and where a
-// conversion of that file to Parquet stands (#3147).
+// conversion of that file to Parquet stands (#3147). With it are the statements
+// that make and drop the table, and the audit events of both.
 package regrecord
 
 import (
@@ -93,6 +94,14 @@ type Registration struct {
 	// Rows is how many rows the last conversion wrote; zero for a table over
 	// the file itself.
 	Rows int64 `json:"rows,omitempty"`
+	// Asked is the columns the caller named, kept while the first conversion
+	// has not finished: until then the table has none of its own (#3432).
+	Asked []tablecsv.Column `json:"-"`
+	// Revision counts the changes of the record. ChangedBy made the last one,
+	// empty when the table followed its file.
+	Revision  int       `json:"-"`
+	ChangedBy string    `json:"-"`
+	ChangedAt time.Time `json:"-"`
 	Conversion
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	pkgsession "github.com/txn2/mcp-data-platform/pkg/session"
 )
@@ -24,7 +25,11 @@ import (
 // producerProbe is the store a tool handler writes through, standing in for the
 // portal asset store and the managed-resource writer alike: both reach the
 // record through producedby.Note with the handler's own context.
-type producerProbe struct{ writes []producedby.Write }
+type producerProbe struct {
+	writes []producedby.Write
+	// actor is who a row changed by the call says changed it.
+	actor string
+}
 
 func (p *producerProbe) Record(_ context.Context, w producedby.Write) error {
 	p.writes = append(p.writes, w)
@@ -48,6 +53,7 @@ func producerChainServer(t *testing.T, probe *producerProbe, user *middleware.Us
 
 	mcp.AddTool(server, &mcp.Tool{Name: "save_asset", Description: "save"},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ shSQLInput) (*mcp.CallToolResult, any, error) {
+			probe.actor = savedat.Actor(ctx)
 			producedby.Note(ctx, probe, producedby.Write{
 				TargetKind: producedby.TargetAsset, TargetID: "asset-1", Created: true,
 			})
@@ -114,6 +120,24 @@ func TestIntegration_CallWithNoSessionRecordsTheCaller(t *testing.T) {
 	require.Len(t, probe.writes, 1)
 	assert.Equal(t, producedby.KindPerson, probe.writes[0].Producer.Kind)
 	assert.Equal(t, "user-1", probe.writes[0].Producer.ID)
+	assert.Equal(t, "analyst@example.com", probe.actor)
+}
+
+// TestIntegration_ACallNobodySignedInForIsAnonymous: the row such a call
+// changes says so, and does not read as changed by who added it (#3365).
+func TestIntegration_ACallNobodySignedInForIsAnonymous(t *testing.T) {
+	for _, user := range []*middleware.UserInfo{
+		{UserID: "anonymous", AuthType: middleware.AuthTypeAnonymous, Roles: []string{"anonymous"}},
+		{UserID: "anonymous", Email: "anonymous@localhost", AuthType: middleware.AuthTypeNoop},
+	} {
+		probe := &producerProbe{}
+		sess := mustConnect(context.Background(), t, producerChainServer(t, probe, user))
+		res, err := sess.CallTool(context.Background(), &mcp.CallToolParams{Name: "save_asset", Arguments: map[string]any{"sql": "unused"}})
+		require.NoError(t, err)
+		require.False(t, res.IsError, "the save must execute: %v", res)
+		assert.Equal(t, savedat.Anonymous, probe.actor, user.AuthType)
+		require.NoError(t, sess.Close())
+	}
 }
 
 // TestIntegration_ScriptRunKeepsItsScriptProducer proves the precedence through

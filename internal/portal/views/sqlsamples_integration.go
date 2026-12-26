@@ -20,5 +20,6 @@ func SQLSamples() map[string]string {
 		"List":      list,
 		"Get":       get,
 		"GuestList": guestList,
+		"Names":     ownerNamesSQL(),
 	}
 }

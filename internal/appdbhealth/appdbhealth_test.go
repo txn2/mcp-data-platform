@@ -96,7 +96,7 @@ func TestRead_ReportsEverySection(t *testing.T) {
 	assert.True(t, r.Statements.Installed)
 	assert.Equal(t, "SELECT $1", r.Statements.Top[0].Query)
 	for _, s := range f.sent {
-		if strings.Contains(s.SQL, "pg_backend_pid()") {
+		if strings.Contains(s.SQL, "state = 'active'") {
 			assert.Contains(t, s.SQL, "secs => 30", "the long-running bound reaches the statement")
 		}
 	}

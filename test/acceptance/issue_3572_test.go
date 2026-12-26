@@ -16,7 +16,8 @@ import (
 
 // Acceptance for #3572: an administrator sets the upload and extract limits
 // in Admin > Settings > Resources. The portal upload, an upload link and a
-// form refuse a file past the limit in force and name the setting; a saved
+// form refuse a file past the limit in force, and the first two name the
+// setting; a saved
 // limit applies on both replicas without a restart; an archive over the
 // extract limits is refused until they are raised; clearing a value returns
 // to the configuration file's; a value out of range is refused with the
@@ -215,7 +216,11 @@ func TestIssue3572_ASavedUploadLimitAppliesEverywhereAtOnce(t *testing.T) {
 		if status != http.StatusUnprocessableEntity {
 			t.Errorf("%s: a form's 12 MB file under a 10 MB limit answered %d %s", c.base, status, body)
 		}
-		named3572(t, "the form", body, "10 MB")
+		// Whoever fills in a form is told the limit, not where an
+		// administrator changes it (#3534).
+		if !strings.Contains(body, "10 MB") || strings.Contains(body, where3572) {
+			t.Errorf("%s: the form's refusal is %s", c.base, body)
+		}
 		if _, me := c.rest(http.MethodGet, "/api/v1/portal/me", nil); asInt(me["max_upload_bytes"]) != 10*mib3572 {
 			t.Errorf("%s: the upload dialog is told %v", c.base, me["max_upload_bytes"])
 		}

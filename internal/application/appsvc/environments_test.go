@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
 
@@ -34,6 +36,7 @@ func (m *memStore) recordIn(id string, r application.Recorded) (*application.Rel
 
 func (m *memStore) runIn(a *application.Application, i, number int) {
 	a.Environments[i].Release = number
+	a.Environments[i].UpdatedAt = a.Environments[i].UpdatedAt.Add(time.Second)
 	if i == len(a.Environments)-1 {
 		a.CurrentRelease = number
 		for _, r := range m.releases[a.ID] {
@@ -87,7 +90,15 @@ func (m *memStore) SetEnvironmentRelease(_ context.Context, id string, mv applic
 		return application.ErrStale
 	}
 	m.runIn(a, i, mv.Number)
+	delete(m.back, id+"/"+e.Name)
+	if mv.Action == application.MoveRollback {
+		m.back[id+"/"+e.Name] = mv.Number
+	}
 	return nil
+}
+
+func (m *memStore) LastRollback(_ context.Context, id, name string) (int, error) {
+	return m.back[id+"/"+name], nil
 }
 
 func (m *memStore) SetEnvironmentRules(_ context.Context, id, name string, r application.EnvironmentRules, _ string) error {
@@ -120,15 +131,14 @@ func (m *memStore) Variables(_ context.Context, id string) ([]application.Variab
 	return slices.Clone(m.vars[id]), nil
 }
 
-func (m *memStore) SetVariable(_ context.Context, id string, v application.Variable) error {
-	m.vars[id] = append(slices.DeleteFunc(m.vars[id], func(x application.Variable) bool {
-		return x.Name == v.Name && x.Environment == v.Environment
-	}), v)
-	return nil
-}
-
-func (m *memStore) DeleteVariable(_ context.Context, id, env, name string) error {
-	m.vars[id] = slices.DeleteFunc(m.vars[id], func(x application.Variable) bool { return x.Name == name && x.Environment == env })
+func (m *memStore) SaveVariable(_ context.Context, id string, c application.VariableChange) error {
+	m.vars[id] = slices.DeleteFunc(m.vars[id], func(v application.Variable) bool {
+		_, set := c.Set[v.Environment]
+		return v.Name == c.Name && (set || slices.Contains(c.Remove, v.Environment))
+	})
+	for env, value := range c.Set {
+		m.vars[id] = append(m.vars[id], application.Variable{Environment: env, Name: c.Name, Value: value, UpdatedBy: c.By})
+	}
 	return nil
 }
 
@@ -160,17 +170,22 @@ func TestReleasePromoteRollbackPerEnvironment(t *testing.T) {
 	assert.Equal(t, 0, a.CurrentRelease, "dev's release is not live")
 	assert.Zero(t, store.held["script/"+scriptA])
 
-	_, err = svc.Promote(ctx, jane, "shop", "dev")
+	_, err = svc.Promote(ctx, jane, "shop", "dev", 0)
 	require.ErrorIs(t, err, application.ErrNotAllowed)
-	_, err = svc.Promote(ctx, admin, "shop", "prod")
+	_, err = svc.Promote(ctx, admin, "shop", "prod", 0)
 	require.ErrorContains(t, err, "last environment")
-	_, err = svc.Promote(ctx, admin, "shop", "qa")
+	_, err = svc.Promote(ctx, admin, "shop", "qa", 0)
 	require.ErrorContains(t, err, `no environment "qa"`)
-	p, err := svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", rel.Number+1)
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "what was looked at is not what dev runs (#3584): %v", err)
+	assert.Equal(t, []int{rel.Number + 1, rel.Number}, []int{newer.Asked, newer.Current})
+	p, err := svc.Promote(ctx, admin, "shop", "dev", rel.Number)
 	require.NoError(t, err)
 	assert.Equal(t, Promoted{From: "dev", To: "prod", Release: rel.Number, Applied: []int{}}, *p)
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
-	require.ErrorContains(t, err, "already runs")
+	p, err = svc.Promote(ctx, admin, "shop", "dev", 0)
+	require.NoError(t, err, "promoting it again moves nothing (#3584)")
+	assert.Equal(t, rel.Number, p.Replaced)
 	a, _ = svc.Find(ctx, "shop")
 	assert.Equal(t, rel.Number, a.CurrentRelease)
 	assert.Equal(t, 1, store.held["script/"+scriptA])
@@ -181,7 +196,7 @@ func TestReleasePromoteRollbackPerEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	a, _ = svc.Find(ctx, "shop")
 	assert.Equal(t, rel.Number, a.Environments[0].Release, "dev back to the release before %d", second.Number)
-	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 0)
+	_, err = svc.RollbackShown(ctx, admin, "shop", "dev", application.Back{Running: rel.Number})
 	require.ErrorContains(t, err, "no earlier release")
 	_, err = svc.RollbackIn(ctx, jane, "shop", "dev", 0)
 	require.ErrorIs(t, err, application.ErrNotAllowed)
@@ -220,7 +235,7 @@ func TestEnvironmentsAreAdministrators(t *testing.T) {
 	assert.Len(t, a.Environments, 2)
 
 	_, err = svc.Create(ctx, jane, application.Application{Name: "twice", Environments: []application.Environment{{Name: "dev"}, {Name: "dev"}}})
-	require.ErrorContains(t, err, "named twice")
+	require.ErrorContains(t, err, "environment 2 is the same as environment 1")
 	_, err = svc.Create(ctx, jane, application.Application{Name: "bad", Environments: []application.Environment{{Name: "Dev"}}})
 	require.ErrorContains(t, err, "lowercase")
 }
@@ -251,7 +266,7 @@ func TestEnvironmentsNeedAStore(t *testing.T) {
 	svc, _, _, _, _ := fixture()
 	_, err := svc.Create(ctx, jane, application.Application{Name: "shop"})
 	require.NoError(t, err)
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.ErrorIs(t, err, errNoEnvironments)
 	_, err = svc.Variables(ctx, jane, "shop")
 	require.ErrorIs(t, err, errNoEnvironments)
@@ -308,7 +323,7 @@ func TestEnvironmentMovesToAnUnreadableRelease(t *testing.T) {
 	require.NoError(t, err)
 
 	store.apps["app_shop"].Environments[0].Release = 99
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.Error(t, err, "release 99 is not recorded")
 
 	store.apps["app_shop"].Environments[0].Release = 2
@@ -365,7 +380,7 @@ func TestSitePartsMoveWithTheirEnvironment(t *testing.T) {
 	assert.Equal(t, []pinCall{{admin.Email, "shop-web", "dev", 5}}, sites.pins, "the release moves dev's site part only")
 
 	sites.pins = nil
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.NoError(t, err)
 	assert.Equal(t, []pinCall{{admin.Email, "shop-web", "prod", 5}}, sites.pins, "prod's part moves to the site release dev ran with release %d", first.Number)
 
@@ -377,7 +392,7 @@ func TestSitePartsMoveWithTheirEnvironment(t *testing.T) {
 	assert.Equal(t, []pinCall{{admin.Email, "shop-web", "dev", 6}}, sites.pins)
 
 	sites.pins = nil
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.NoError(t, err)
 	assert.Equal(t, []pinCall{{admin.Email, "shop-web", "prod", 6}}, sites.pins)
 
@@ -478,8 +493,7 @@ func TestAddEnvironmentPinsWhatTheOnlyEnvironmentRuns(t *testing.T) {
 	require.NoError(t, err)
 	_, err = svc.AddPart(ctx, jane, a.ID, application.KindScript, scriptA)
 	require.NoError(t, err)
-	_, err = svc.AddPart(ctx, jane, a.ID, application.KindAsset, "as1")
-	require.NoError(t, err)
+	holdAsset(t, store)
 	scripts.scripts[scriptA].Version = 8
 	assets.assets["as1"].CurrentVersion = 5
 	assets.assets["as1"].PublishedVersion = 4

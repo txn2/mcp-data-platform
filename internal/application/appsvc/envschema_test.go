@@ -147,17 +147,57 @@ func TestMigrationsApplyPerEnvironment(t *testing.T) {
 	assert.Contains(t, roles.granted, "orders/orders_dev")
 
 	schema.failRelease = errors.New("migration 3 failed in orders")
-	_, err = svc.Promote(ctx, admin, "shop", "dev")
+	_, err = svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.ErrorContains(t, err, "nothing was promoted: migration 3 failed")
 	a, _ := svc.Find(ctx, "shop")
 	assert.Equal(t, 1, a.Last().Release, "prod is unmoved: it runs the pin adding dev made (#3244)")
 	schema.failRelease = nil
 
 	schema.calls = nil
-	p, err := svc.Promote(ctx, admin, "shop", "dev")
+	p, err := svc.Promote(ctx, admin, "shop", "dev", 0)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"apply orders " + "3"}, schema.calls, "the target's schema applies what the release recorded")
 	assert.Equal(t, []int{3}, p.Applied)
+}
+
+// lateStore refuses to record a move, as the store does when the source runs
+// another release than the one that is promoted.
+type lateStore struct {
+	*memStore
+	err error
+}
+
+func (s lateStore) SetEnvironmentRelease(context.Context, string, application.Move) error {
+	return s.err
+}
+
+// A promotion of a release that is not the one looked at is refused before a
+// migration runs. One that is refused only when it is recorded says that the
+// migrations stay, and not that nothing was changed (#3584).
+func TestPromote_ARefusalSaysWhatStays(t *testing.T) {
+	ctx := context.Background()
+	fx := schemaEnvFixture(t)
+	_, err := fx.svc.AddEnvironment(ctx, admin, "shop", application.Environment{Name: "dev"}, "")
+	require.NoError(t, err)
+	fx.schema.pending = []int{3}
+	rel, err := fx.svc.Release(ctx, admin, "shop", "with migration 3")
+	require.NoError(t, err)
+
+	fx.schema.calls = nil
+	_, err = fx.svc.Promote(ctx, admin, "shop", "dev", rel.Number+1)
+	require.ErrorContains(t, err, "Nothing was changed.")
+	assert.Empty(t, fx.schema.calls, "no migration ran")
+
+	fx.svc.Environments = lateStore{fx.store, application.Looked("dev", rel.Number, application.Release{Number: rel.Number + 1})}
+	_, err = fx.svc.Promote(ctx, admin, "shop", "dev", rel.Number)
+	require.ErrorContains(t, err, "The release was not moved, but migrations [3] were applied, and that stays.")
+	assert.NotContains(t, err.Error(), "Nothing was changed")
+
+	fx.schema.pending = []int{3}
+	fx.svc.Environments = lateStore{fx.store, application.ErrStale}
+	_, err = fx.svc.Promote(ctx, admin, "shop", "dev", rel.Number)
+	require.ErrorIs(t, err, application.ErrStale)
+	require.ErrorContains(t, err, "migrations [3] were applied, but the move was not recorded")
 }
 
 // A rollback reverts migrations in a schema only its environment runs in,
@@ -184,13 +224,13 @@ func TestRollbackRevertsOnlyAnOwnSchema(t *testing.T) {
 
 	a := store.apps[mustID(t, svc, "shop")]
 	a.Environments[0].Schema = ""
-	assert.False(t, exclusive(a, 0), "two environments in the application's schema share it")
+	assert.False(t, application.Exclusive(a, 0), "two environments in the application's schema share it")
 	schema.calls = nil
 	// Release 1 is the pin adding dev made of what prod ran (#3244).
-	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 0)
+	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 1)
 	require.NoError(t, err)
 	assert.Empty(t, schema.calls, "a schema environments share is left alone")
-	_, err = svc.RollbackIn(ctx, admin, "shop", "dev", 0)
+	_, err = svc.RollbackShown(ctx, admin, "shop", "dev", application.Back{Running: 1})
 	require.ErrorContains(t, err, "no earlier release")
 }
 

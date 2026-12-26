@@ -56,6 +56,8 @@ type Spec struct {
 	// FailedMessage is what someone other than an administrator reads on an
 	// item when the script itself failed.
 	FailedMessage string `json:"-"`
+	// About is what the operation is for, as the end of a sentence.
+	About string `json:"-"`
 }
 
 // specs is every operation, in the order the settings page lists them.
@@ -64,7 +66,7 @@ type Spec struct {
 var specs = []Spec{
 	{
 		Name: OpSiteRouting, Label: "Site routing", Function: scriptdialect.RouteName, ItemsField: "hosts", KeyField: "hostname",
-		FailedMessage: "The site routing script failed",
+		FailedMessage: "The site routing script failed", About: "site addresses",
 	},
 }
 
@@ -124,11 +126,11 @@ func (s Spec) CheckFor(source string) error {
 
 func (s Spec) check(file *syntax.File) error {
 	if scriptdialect.DeclaredIntegration(file) != s.Name {
-		return fmt.Errorf("the %s integration calls a script that declares it at its top level: add %s = %q, then define %s",
-			strings.ToLower(s.Label), scriptdialect.IntegrationName, s.Name, s.Contract())
+		return &notWrittenError{fmt.Sprintf("the %s integration calls a script that declares it at its top level: add %s = %q, then define %s",
+			strings.ToLower(s.Label), scriptdialect.IntegrationName, s.Name, s.Contract())}
 	}
 	if scriptdialect.DefOf(file, s.Function, 1) == nil {
-		return fmt.Errorf("the %s integration calls %s, and the source defines no top-level %s taking 1 parameter", strings.ToLower(s.Label), s.Contract(), s.Function)
+		return &notWrittenError{fmt.Sprintf("the %s integration calls %s, and the source defines no top-level %s taking 1 parameter", strings.ToLower(s.Label), s.Contract(), s.Function)}
 	}
 	return nil
 }

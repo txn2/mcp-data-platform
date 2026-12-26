@@ -122,18 +122,24 @@ func (l Lookup) byReference(ctx context.Context, claims resource.Claims, referen
 // "Copied" or "Moved".
 func Done(verb string, requested, applied, skipped int) string {
 	msg := fmt.Sprintf("%s %d of %d files, each as its own call would be.", verb, applied, requested)
-	if skipped > 0 {
-		msg += fmt.Sprintf(" %d skipped; each skipped file says why.", skipped)
-	}
+	msg += skippedNote(skipped)
 	return msg
 }
 
-// Message says what a delete naming several files did.
-func Message(requested, deleted, skipped, forced int) string {
-	msg := fmt.Sprintf("Deleted %d of %d files, each with its version history.", deleted, requested)
-	if skipped > 0 {
-		msg += fmt.Sprintf(" %d skipped; each skipped file says why.", skipped)
+func skippedNote(n int) string {
+	if n == 0 {
+		return ""
 	}
+	return fmt.Sprintf(" %d skipped; each skipped file says why.", n)
+}
+
+// Message says what a delete naming several files did.
+func Message(fate Fate, requested, deleted, skipped, forced int) string {
+	msg := fmt.Sprintf("Deleted %d of %d files.", deleted, requested)
+	if deleted > 0 {
+		msg += " " + fate.Says(RestoreFile, "their references")
+	}
+	msg += skippedNote(skipped)
 	if forced > 0 {
 		msg += fmt.Sprintf(" %d were forced past what still pointed at them; each lists what now points at a file that is not there.", forced)
 	}

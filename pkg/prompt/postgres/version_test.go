@@ -19,6 +19,7 @@ import (
 var versionSelectColumns = []string{
 	"id", "prompt_id", "version", "display_name", "description", "content",
 	"arguments", "tags", "author", "status", "approved_by", "approved_at", "created_at",
+	"note", "refusal", "refused_by", "refused_at", "text_only",
 }
 
 // versionRow returns a full prompt_versions row in versionColumns order.
@@ -27,6 +28,7 @@ func versionRow(id string, version int, content, status string) []any {
 	return []any{
 		id, promptID, version, "Test Prompt", "A test prompt", content,
 		[]byte(`[]`), pq.Array([]string{}), "author@example.com", status, "", nil, testRowTime,
+		"", "", "", nil, false,
 	}
 }
 
@@ -38,7 +40,7 @@ func expectLockPrompt(mock sqlmock.Sqlmock, p *prompt.Prompt, argsJSON []byte) {
 			p.Category, p.Scope, pq.Array(p.Personas), p.OwnerEmail, p.Source, p.Enabled,
 			pq.Array(p.Tags), p.Status, p.ApprovedBy, p.ApprovedAt, p.DeprecatedAt, p.SupersededBy,
 			p.ReviewRequested, p.RequestedScope, pq.Array(p.RequestedPersonas), p.Version,
-			p.CollectionID, testRowTime, testRowTime,
+			p.CollectionID, testRowTime, testRowTime, "", "", nil, p.RequestedVersion, "", "", nil, "",
 		))
 }
 
@@ -67,9 +69,9 @@ func TestUpdateWithVersion_SnapshotChangedInsertsAppliedVersion(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"next"}).AddRow(2))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		p.ID, 2, p.DisplayName, p.Description, p.Content, argsJSON,
-		pq.Array(p.Tags), "editor@example.com", prompt.VersionStatusApplied, "", nil, false,
+		pq.Array(p.Tags), "editor@example.com", prompt.VersionStatusApplied, "", nil, false, "", false,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	err = store.UpdateWithVersion(context.Background(), p, "editor@example.com")
@@ -95,7 +97,7 @@ func TestUpdateWithVersion_NoSnapshotChangeSkipsVersionRow(t *testing.T) {
 	// The stored row matches p on every snapshot field: no INSERT expected.
 	mock.ExpectBegin()
 	expectLockPrompt(mock, p, argsJSON)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	err = store.UpdateWithVersion(context.Background(), p, "editor@example.com")
@@ -123,7 +125,7 @@ func TestUpdateWithVersion_SystemRowSkipsVersioning(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectLockPrompt(mock, &stored, argsJSON)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectCommit()
 
 	err = store.UpdateWithVersion(context.Background(), p, "ingest")
@@ -171,7 +173,7 @@ func TestCreateDraftVersion_Success(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"next"}).AddRow(4))
 	mock.ExpectExec("INSERT INTO prompt_versions").WithArgs(
 		"uuid-123", 4, proposed.DisplayName, proposed.Description, proposed.Content,
-		argsJSON, pq.Array(proposed.Tags), "author@example.com", prompt.VersionStatusDraft, "", nil, false,
+		argsJSON, pq.Array(proposed.Tags), "author@example.com", prompt.VersionStatusDraft, "", nil, false, "", true,
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
@@ -325,7 +327,7 @@ func TestApproveVersion_AppliesSnapshotAndStamps(t *testing.T) {
 	draftRows.AddRow(toDriverValues(versionRow("v2", 2, "draft content", prompt.VersionStatusDraft))...)
 	mock.ExpectQuery("SELECT .+ FROM prompt_versions WHERE prompt_id = .+ AND version = .+ FOR UPDATE").
 		WithArgs("uuid-123", 2).WillReturnRows(draftRows)
-	mock.ExpectExec("UPDATE prompts").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("UPDATE prompts").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(testRowTime))
 	mock.ExpectExec("UPDATE prompt_versions SET status").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE prompt_versions SET status").
@@ -425,11 +427,11 @@ func TestRejectVersion_Success(t *testing.T) {
 	mock.ExpectQuery("SELECT status FROM prompts WHERE id").WithArgs("uuid-123").
 		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(prompt.StatusApproved))
 	mock.ExpectExec("UPDATE prompt_versions SET status").WithArgs(
-		"uuid-123", 2, prompt.VersionStatusRejected, prompt.VersionStatusDraft,
+		"uuid-123", 2, prompt.VersionStatusRejected, prompt.VersionStatusDraft, "admin@example.com", "Name the table.",
 	).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	err = store.RejectVersion(context.Background(), "uuid-123", 2)
+	err = store.RejectVersion(context.Background(), "uuid-123", 2, "admin@example.com", "Name the table.")
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
@@ -448,7 +450,7 @@ func TestRejectVersion_NoPendingDraft(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectRollback()
 
-	err = store.RejectVersion(context.Background(), "uuid-123", 2)
+	err = store.RejectVersion(context.Background(), "uuid-123", 2, "admin@example.com", "Name the table.")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "no pending draft")
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -521,7 +523,7 @@ func TestRejectVersion_PromptNotFound(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"status"}))
 	mock.ExpectRollback()
 
-	err = store.RejectVersion(context.Background(), "missing", 2)
+	err = store.RejectVersion(context.Background(), "missing", 2, "admin@example.com", "Name the table.")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 	assert.NoError(t, mock.ExpectationsWereMet())
@@ -540,7 +542,7 @@ func TestRejectVersion_ExecError(t *testing.T) {
 	mock.ExpectExec("UPDATE prompt_versions SET status").WillReturnError(errors.New("db down"))
 	mock.ExpectRollback()
 
-	err = store.RejectVersion(context.Background(), "uuid-123", 2)
+	err = store.RejectVersion(context.Background(), "uuid-123", 2, "admin@example.com", "Name the table.")
 	assert.Error(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

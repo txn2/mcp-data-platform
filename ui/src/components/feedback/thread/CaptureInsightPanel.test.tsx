@@ -62,9 +62,9 @@ describe("CaptureInsightPanel", () => {
   });
 
   it("shows the server's message for a refusal and keeps the text", () => {
-    state = { isPending: false, isError: true, error: new Error("content must be at most 4000 bytes (got 4357)") };
+    state = { isPending: false, isError: true, error: new Error("content must be at most 4000 characters (got 4357)") };
     show("a correction worth keeping");
-    expect(screen.getByRole("alert")).toHaveTextContent("content must be at most 4000 bytes (got 4357)");
+    expect(screen.getByRole("alert")).toHaveTextContent("content must be at most 4000 characters (got 4357)");
     expect(field()).toHaveValue("a correction worth keeping");
   });
 

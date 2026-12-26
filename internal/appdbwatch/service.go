@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -203,6 +204,7 @@ func (s *Service) Pass(ctx context.Context) error {
 	}
 	pass := levelalert.Pass{
 		Findings: findings, Unknown: unjudged, Stopped: Stopped(conns, samples), SettingsSavedAt: savedAt(view.UpdatedAt),
+		Link: s.endedURL(conns),
 	}
 	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Recipients, pass); err != nil {
 		return fmt.Errorf("evaluating application database alerts: %w", err)
@@ -320,8 +322,14 @@ func (s *Service) History(ctx context.Context, connection string, days int) ([]P
 
 // Latest is each connection's newest sample taken within the window.
 func (s *Service) Latest(ctx context.Context, window time.Duration) ([]Point, error) {
-	rows, err := s.d.DB.QueryContext(ctx, `SELECT DISTINCT ON (connection) connection, sampled_at, summary
-		FROM appdb_health_samples WHERE sampled_at > $1 ORDER BY connection, sampled_at DESC`, s.d.Now().UTC().Add(-window))
+	return Newest(ctx, s.d.DB, s.d.Now().UTC().Add(-window))
+}
+
+// Newest is each connection's newest sample since a time. It reads what the
+// watch wrote, also in a process that watches nothing.
+func Newest(ctx context.Context, db *sql.DB, since time.Time) ([]Point, error) {
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT ON (connection) connection, sampled_at, summary
+		FROM appdb_health_samples WHERE sampled_at > $1 ORDER BY connection, sampled_at DESC`, since)
 	if err != nil {
 		return nil, fmt.Errorf(errReadHistory, err)
 	}
@@ -371,6 +379,22 @@ func (s *Service) Gauges(ctx context.Context) []observability.AppDBHealthSample 
 		})
 	}
 	return out
+}
+
+// endedURL is the page of the connection an ended condition was about, and
+// nowhere for one that was removed.
+func (s *Service) endedURL(conns []toolkit.ConnectionDetail) func(key string) string {
+	present := map[string]bool{}
+	for _, c := range conns {
+		present[c.Name] = true
+	}
+	return func(key string) string {
+		name := connectionOf(strings.TrimPrefix(key, AlertFamily+":"), present)
+		if name == "" {
+			return ""
+		}
+		return s.pageURL(name)
+	}
 }
 
 func (s *Service) pageURL(connection string) string {

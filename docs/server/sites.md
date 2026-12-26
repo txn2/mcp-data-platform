@@ -110,7 +110,7 @@ takes the second.
 2. The owner invites internal people to work on it (**Can manage**). They and
    their agents publish and edit `dev`.
 3. They add the environments a release passes through on its way to `prod`
-   (`stage`, `test`) with **New environment** or `set_environment`, placed
+   (`stage`, `test`) with **Add environment** or `set_environment`, placed
    between `dev` and `prod`, and promote releases one step at a time.
 4. They share each environment with people and personas, and give the main
    address to the environment people should reach there, or to none.
@@ -132,7 +132,7 @@ load balancer, CDN or ingress, so an administrator writes it once, as the
 
 ### DNS instructions
 
-**DNS instructions**, under Admin > Settings > Sites, says which DNS record
+The DNS instructions, **Instructions for adding a domain** under Admin > Settings > Sites, say which DNS record
 someone adding a domain creates (#3045). It is Markdown, at most 4,000
 characters. Cover a subdomain (`www.example.com`), a bare domain (`example.com`,
 where many DNS providers do not allow a CNAME), and who to contact. Put no secret
@@ -140,20 +140,17 @@ in it: the people who manage a site, and their assistants, read it.
 
 | Where | Who reads it |
 |---|---|
-| A site's **Domains** tab and its **Add domain** dialog | People who can manage the site, and administrators |
-| **Admin > Domains** and its **Add domain** dialog | Administrators |
+| A site's **Domains** tab, under **Instructions of your organization** at a domain whose DNS record is missing | People who can manage the site, and administrators |
 | `manage_site add_domain`, as `dns_instructions` and `dns_prompt` filled in for the domain it added, for a site or an application | Whoever added the domain |
 | `manage_site get` and `GET /api/v1/portal/sites/{site}`, as `dns_instructions`, and filled in for each domain not yet served in `domain_dns` | People who can manage the site, and administrators |
 | `GET /api/v1/portal/sites/{site}/dns-instructions?hostname=`, filled in for the hostname | People who can manage the site, and administrators |
 | `POST /api/v1/admin/sites/dns-instructions`, the saved text or the text sent, filled in for a hostname (the settings preview) | Administrators |
 
 Someone who can only view a site gets it from none of these, and the Sites list
-never carries it. With none saved the field is left out, and an administrator's
-pages link to the setting.
+never carries it. With none saved the field is left out.
 
-**Placeholders** (#3136). The text is filled in for the domain being added, as the
-person types it into **Add domain**, on a domain's row until its certificate is
-issued, and in `manage_site`:
+**Placeholders** (#3136). The text is filled in for the domain it stands at, and in
+`manage_site`:
 
 | Placeholder | For `shop.example.org` | For `example.org` |
 |---|---|---|
@@ -166,8 +163,8 @@ issued, and in `manage_site`:
 Until the hostname is valid, the placeholders read as plain words ("your domain",
 "the name"), so nothing typed lands in the text before it is a hostname, which
 holds only letters, digits, dots and hyphens. Text with no placeholders is shown
-as it is. **Copy prompt** beside the instructions copies text for the DNS
-provider's assistant: the zone and record name, to delete any other A, AAAA or
+as it is. The answers of `manage_site` and of the routes carry `dns_prompt`, text for
+the DNS provider's assistant: the zone and record name, to delete any other A, AAAA or
 CNAME record of that name the instructions do not list, to leave MX and TXT
 records alone, to check any CAA record, and to report what it changed, followed by
 the filled instructions. It adds nothing else, so it never names a record the
@@ -181,8 +178,8 @@ script in it do not run.
 
 ### Domain addresses
 
-**Domain addresses**, under Admin > Settings > Sites, are the IPv4 and IPv6
-addresses site domains point at (#3137), at most 16. The [certificate
+**Addresses that domains of sites point to**, under Admin > Settings > Sites, are
+the IPv4 and IPv6 addresses site domains point at (#3137), at most 16. The [certificate
 check](#certificates) compares a domain that is not served, or whose certificate
 expired, with them, and the DNS instructions name them as `{{address4}}` and
 `{{address6}}`. With none saved no comparison is made: the platform never takes
@@ -190,6 +187,12 @@ the portal's own hostname for them, since site domains can be served from anothe
 ingress or load balancer than the portal. A value that is not an IP address is
 refused; addresses are stored in canonical form. `sites.domain_addresses` seeds
 them, and a settings save that leaves `domain_addresses` out keeps what is saved.
+
+`sites.domain_target` is a name of yours that the `CNAME` record of a site domain
+points at, such as `edge.example.net` (#3397), so a new address is changed in one
+place. A domain with no name before its zone, such as `example.org`, cannot have a
+`CNAME` record and points at the domain addresses. A settings save that leaves
+`domain_target` out keeps what is saved.
 
 ## Addresses
 
@@ -230,6 +233,7 @@ sites:
   dns_instructions: |            # which DNS record a domain needs, in Markdown, at most 4,000 characters (#3045); placeholders (#3136)
     In the DNS for {{zone}}, create an **A** record named `{{name}}` with the value `{{address4}}`.
   domain_addresses: [203.0.113.10]  # the addresses site domains point at (#3137); none compares with nothing
+  domain_target: edge.example.net   # the name the CNAME record of a site domain points at (#3397)
   max_release_files: 20000
   max_file_bytes: 67108864       # 64 MiB
   max_release_bytes: 2147483648  # 2 GiB
@@ -275,12 +279,13 @@ sites:
 `sites.identity.allow_private_cidrs` lists the private ranges an application's
 own identity provider may be on (#2878). Every provider is reached through the
 egress guard, which refuses private, loopback, link-local and metadata
-addresses unless a range here, or **Private provider addresses** under Admin >
+addresses unless a range here, or **Private address ranges** under Admin >
 Settings > Sites, admits it. The ranges are seeded from the file and then read
 from the saved settings on every replica. A provider at an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`) is reached only at addresses inside a listed range.
 
 The file's values are the seed. Once an administrator saves **Admin > Settings >
-Sites** (`PUT /api/v1/admin/settings/sites`), the pages domain, the DNS instructions and the limits
+Sites** (`PUT /api/v1/admin/settings/sites`), the pages domain, the name and the
+addresses that domains point to, the DNS instructions and the limits
 come from `platform_settings` and apply on every replica within a few seconds,
 with no restart. `sites.verify` no longer exists, and `sites.tls` holds only
 `hsts`: a configuration that sets either's other keys is refused at startup.
@@ -345,7 +350,7 @@ application.
 
 | | Everyone with the Sites area | Shared with | Can manage | Owner | Administrator |
 |---|---|---|---|---|---|
-| See the site in the portal | Yes, and only the environments they can open | Yes | Yes | Yes | Yes |
+| See the site in the portal | Its name and owner, by its name | Yes, and only the environments they can open | Yes | Yes | Yes |
 | Open an environment at its private addresses | Only if shared with them | The environments shared | Every one | Every one | Every one |
 | Publish and edit dev, promote, roll back, add domains, add and place environments | No | No | Yes | Yes | Yes |
 | Share an environment, make a domain private, restrict releases to people | No | No | Yes | Yes | Yes |
@@ -385,10 +390,12 @@ A share names **who** and **which environments**:
 A share naming no environments opens every environment. A share applies at every
 private address of an environment; at a public domain anyone opens it.
 
-Someone who does not manage a site sees, in the portal and in the site's API
-answers, only the environments they can open and the domains on them.
-Of a site they can open no environment of, they see its name and owner and no
-resource folder.
+Someone who does not manage a site sees, in the portal, in the site's API answers
+and through `manage_site`, only the environments they can open and the domains on
+them. They see its releases without their file names, redirects, headers and source.
+Of a site they can open no environment of, reading it by its name answers its name
+and owner, so they know whom to ask, and nothing else. No list, count or search holds
+it, and every other route and command answers as for a site that does not exist.
 
 The Sites area is a persona's `portal.sites` switch. Unset, it is on for a persona
 holding `manage_site`. An external persona never has it: its stored switch is kept
@@ -436,11 +443,11 @@ A site's environments have a stored order, the path a release takes (#2617):
   environment goes there; with more, leaving the place out is refused, naming the
   environments it could follow.
 - An environment between them can be moved later the same way
-  (`set_environment` with `after`, or Move on its card). Moving one
+  (`set_environment` with `after`, or **Move…** in its menu). Moving one
   forward past an environment that requires approval is an administrator's:
   otherwise a release that environment never approved could feed the next one.
 - Every list of a site's environments follows the stored order: the cards, the
-  Sites list, the Promote dialog and `manage_site get`.
+  Sites list, the Promote window and `manage_site get`.
 
 **Promotion goes one step.** An environment takes a release only from the
 environment immediately before it, and only the release that environment serves.
@@ -494,7 +501,7 @@ applies at a time, and an environment moves between any two directly.
 - The expected-back time is only what visitors are told: the environment stays
   offline until someone brings it online.
 - History records `offline` with its message, `redirect` with its target, and
-  `online`.
+  `online`. It also has the releases and the changes of access, domains and settings.
 
 ## Renaming and removing an environment
 
@@ -546,13 +553,16 @@ unchanged.
   answers requests by status class and p50, p95 and p99 over time, the range's
   totals and the same by environment; someone who does not manage the site sees
   the environments they can open.
+- `GET /api/v1/portal/sites/{site}/traffic/figures` answers what the Traffic tab shows:
+  the same ranges or own days up to 90 days back, beside the time before, with the steps
+  in which nothing was measured.
 - The Sites list carries each site's `traffic.requests_24h` and `traffic.p95_ms`.
 - `manage_site get` answers `traffic`: the last 24 hours, for the site and per
   environment.
 - `GET /api/v1/admin/sites/traffic/replicas?range=` answers each replica's
   figures across all sites, for administrators. The portal shows them on
   **Admin > Dashboard > Health** as
-  [Site traffic by replica](../portal/admin-dashboard.md#site-traffic-by-replica)
+  [Site traffic by copy](../portal/admin-dashboard.md#site-traffic-by-copy)
   (#3046), and not on the Sites page.
 
 ## Reading a site file
@@ -619,7 +629,7 @@ refused.
 ## Seeing a page
 
 An agent looks at its work with `manage_site capture` (#2949), and a person with
-**Capture** on an environment:
+**Take a picture of a page…** in an environment's menu:
 
 ```
 manage_site command=capture site=city-news environment=dev path=/blog/launch/ size=phone
@@ -635,6 +645,10 @@ application's inner screens are captured. A fragment that names a part of the pa
 (`path=/#pricing`) scrolls to it, and the picture is the screen a person sees there
 (#3034); `full_page` still starts at the top of the page. The fragment never reaches
 what serves the page.
+
+A picture taken in the portal is kept for 7 days, at most 100 for each person and site, and
+only the person who took it sees it. One `manage_site capture` takes is in the answer, and
+kept only where `resource` files it.
 
 ### Several pictures in one capture
 
@@ -734,7 +748,7 @@ own accounts, so a capture of one is drawn as the account the person asking uses
 (#3006). They confirm which account that is once for each application environment:
 
 1. Open `/_auth/app/capture` at the environment's address, from the link in the
-   portal's **Capture** or from a refused capture.
+   portal's **Take a picture of a page** or from a refused capture.
 2. Sign in to the application, then to the platform if the browser is not signed in to
    the portal.
 3. Press **Confirm** on the page naming both accounts.
@@ -747,7 +761,7 @@ never used to match the two accounts: the confirmation is kept for the platform 
 and the account's issuer and subject. A capture does not extend the sign-in, and no
 cookie or session reaches the renderer, the answer, the audit row or a log.
 
-**Capture** in the portal shows which account is used and stops using it. Only the
+**Take a picture of a page** in the portal shows which account is used and stops using it. Only the
 person it belongs to sees it. A capture asked for with an API key is refused, unless
 the key is bound to a person who confirmed an account.
 
@@ -788,10 +802,10 @@ capture of several pictures (`slide=all`, `full_page`) is refused a resource. Fr
 script, a capture with `resource` is a write, so a draft refuses it unless it allows
 writes.
 
-In the portal's **Capture**, **Size** offers **Width**, with a width and an optional
-height; **Also report** asks for the scroll position, the files loaded and the
-accessibility check. The problems are listed beside the picture, a tab for each size,
-their selectors shown as text.
+In the portal, **Take a picture of a page** offers a phone, a tablet, a desktop, all
+three or another width with an optional height, and asks for the files loaded and for
+accessibility problems. The problems are listed beside the picture, their selectors
+shown as text.
 
 ### Several pages in one call
 
@@ -886,13 +900,20 @@ release.
   environment of that site, and refuses any other.
 - The hostname then keeps its own HttpOnly, host-only cookie, bound to that site
   and that hostname, for an hour. It never receives the portal's session.
+- Somebody signed in whom the environment does not open for gets a page of the
+  platform that names neither the site nor its owner, and can ask there for access
+  to that environment, at most three times a day. The site's managers and
+  administrators answer in the Inbox. A person whose address the identity provider
+  states as not verified cannot ask.
+- `/_signout` ends the sign-in on the site and, through the portal
+  (`/sites/signout`), the portal's own, and comes back to the site.
 - Who may open the environment is read on every request, so removing someone, or
   changing a persona, takes effect on their next one. Files are
   `Cache-Control: private, no-cache`, so a browser has to come back and be checked.
 - Administrator, external and persona are read from the live registry, never from
   the cookie.
 - API keys are not honored, and every answer carries `X-Robots-Tag: noindex`.
-- `/_auth`, `/_signin`, `/_signout`, `/_viewer` and, on an environment that is a
+- `/_auth`, `/_signin`, `/_signout`, `/_signedout`, `/_ask`, `/_viewer` and, on an environment that is a
   part of an application, `/endpoints/` are answered before any file, so a release
   holding those paths cannot stand in for them.
 
@@ -1335,8 +1356,10 @@ session and site on each replica.
 The portal's Files tab marks such a site Compiled and opens its TypeScript in the
 editor.
 
-A publish or a copy from the portal runs in the background (`site_jobs`): it goes
-on if the browser goes away, and a copy can be stopped. A job nobody has reported
+A publish, a copy, a check of addresses and a picture of a page from the portal run in
+the background (`site_jobs`): they go on if the browser goes away and can be stopped. The
+result of a publish or a copy, such as why it was refused or which pages could not be
+copied, is offered to the people who manage the site until one of them closes it. A job nobody has reported
 on for fifteen minutes reads as failed, since the replica running it has stopped.
 
 An environment that required approval before v1.177.0 still does
@@ -1372,11 +1395,11 @@ site and release it started from.
 
 | Step | Portal | `manage_site` |
 |---|---|---|
-| Start | **New branch** on the site's page | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
-| Compare | The branch's **Release** tab | `branch_check` |
-| Copy the original's changes | **Copy to branch**, **Remove from branch**, **Replace** or **Copy all** on the **Release** tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
-| Release | **Release into `<original>`** on the branch | `release_branch`, with `release` and `note` |
-| End without releasing | **Close branch** | `close_branch` |
+| Start | **New branch…** in the site's menu | `create` with `branch_of`, and `from`: `prod` (the default), `dev` or `empty` |
+| Compare | The branch's **Release this branch** tab | `branch_check` |
+| Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
+| Release | **Release into `<original>`…** in step 3 of that tab | `release_branch`, with `release` and `note` |
+| End without releasing | **Close the branch…** | `close_branch` |
 
 **Starting** needs manage access to the original, and whoever starts the branch owns
 it. Release 1 holds the files the original's `prod` or `dev` serves, its redirects and
@@ -1408,8 +1431,8 @@ what `prod` serves, or `dev` when nothing was promoted.
   the missing pages, the release into the original and the promote there. Work in the original's `dev` that is not promoted is
   named and not compared.
 - *Missing pages*: the pages the original serves that the branch has no page or
-  redirect for, each with a redirect suggested. **Add redirects** publishes them
-  into the branch's `_redirects`, in its `dev`. **Leave it gone** marks a page that is meant to
+  redirect for, each with a redirect suggested. **Use suggestion** and **Choose…** publish
+  a redirect into the branch's `_redirects`, in its `dev`, or mark a page that is meant to
   go.
 
 Neither stops a release. Someone who manages the branch and cannot open the
@@ -1447,8 +1470,8 @@ manage_site command=create name=harbor-events copy_of=harbor from=prod
   files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
 ```
 
-In the portal it is **New site from this** on the site's page. (**Import a website**
-on the same page copies pages of a website on the internet into this one.)
+In the portal it is **New site from this…** in the site's menu. (**Copy a website into
+dev…** in the same menu copies pages of a website on the internet into this one.)
 
 - **Who.** It needs manage access to the original; the new site is owned by whoever
   copies it and is private. A site the caller cannot open is answered as one that does
@@ -1472,7 +1495,7 @@ Each environment keeps its last `keep_releases` distinct releases, the deploymen
 default (`sites.releases.keep_default`, 50, or **Releases kept per environment** in
 Admin > Settings > Sites) unless it has its own: `manage_site set_environment
 keep_releases=N`, `0` for every release, `"default"` to return to the default, also
-in the environment's Settings dialog in the portal. Only the owner or an
+in the environment's **Settings…** in the portal. Only the owner or an
 administrator changes it, since a lower limit removes rollback history at the next
 cleanup.
 
@@ -1763,12 +1786,13 @@ primary would, before it redirects. Either direction works with no special case
 for `www.`: whichever domain is primary wins.
 
 `add_domain` and `set_domain` take `primary: true` and `mode: serve|redirect`,
-and the site page's Domains tab shows each domain's role, with **Make primary**,
-**Redirect to primary** and **Serve here**. Making a domain primary takes the mark
+and the site's Domains tab shows which domain is the main one, with **Make it the main
+domain…**, **Redirect to the main domain…** and **Open the website here instead**. Making a domain primary takes the mark
 from the previous primary, which keeps serving; a primary always serves. A domain
 cannot redirect on an environment with no primary, and a primary that other
-domains redirect to cannot be removed or given up until another domain is primary
-or those domains serve. A change takes effect at once on every replica, and
+domains redirect to cannot be given up until another domain is primary or those
+domains serve. It can be removed: the domains that redirected to it then serve the site
+themselves. A change takes effect at once on every replica, and
 promote and rollback leave it alone: it belongs to the environment's domains, not
 to a release. The environment's address, and the site's production address, is
 its primary; a redirect domain is never an address. The temporary,
@@ -1805,7 +1829,7 @@ there. An `expired` one names where the name resolves, and the Domain addresses
 in the same way as `not_served`. `manage_site domains` answers `expected` only
 then.
 
-A domain never checked shows Waiting for the first check. Only the state, the
+Only the state, the
 issuer, the expiry, the last error and the addresses are kept, in
 `site_domain_certificates`; a check that cannot reach the name keeps the last issuer
 and expiry beside the new error. The error is one of a fixed set of sentences or the
@@ -1814,7 +1838,7 @@ server's own TLS alert, and never names the platform's own or its resolver's add
 Check again is for whoever can edit the site (an application's domain, an
 administrator). A second one within a minute of the last answers the last result
 with `checked: false` and `next_check_at`, without connecting. Everyone who can see
-the site sees the column on its Domains tab, and Admin > Domains shows it for every
+the site sees its state on the Domains tab, and Admin > Domains shows it for every
 domain. The addresses a name resolves to can be inside the network, so they are
 shown only to whoever can edit the site and to administrators, and `manage_site
 domains` carries a domain's certificate only to them.
@@ -1844,12 +1868,12 @@ it.
 | `promote`, `rollback` | Move an environment's pointer; `promote` takes the release of the environment before `to` |
 | `grant` | `email`, `persona` or `project`, `level` (`view`; `manage` is for a person or a project's named Leads and Members, site-wide), and `environments` the view grant opens (none is every private environment). With `project`, the grant is to the team of a project the site is linked to and follows the team as it stands ([Site access for the team](projects.md#site-access-for-the-team), #2910). A grant to an `email` answers `account_exists`, and when no one has signed in at that address yet a `note` that the grant takes effect at its first sign-in (#3139); it is never refused for that, and the portal's Share dialog shows the same note |
 | `revoke` | `email`, `persona` or `project` |
-| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists every domain with its [certificate](#certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
+| `add_domain`, `set_domain`, `remove_domain`, `domains` | Domains. `domains` lists the domains of applications and of the sites the caller can open, each domain of a site they manage with its [certificate](#certificates); with `hostname` it checks that domain's certificate again and answers it, at most once a minute. `add_domain` with `public` opens the domain to anyone; `set_domain` with `hostname` and `public` changes it later. `primary: true` makes a domain its environment's primary and `mode: redirect` answers it with a permanent redirect to the primary, on either command; `remove_domain` refuses a primary others redirect to. `after` places an environment `add_domain` creates |
 | `crawl` | Copies an existing site into `dev`: one file per path, the files each page loads (with the query string or redirect they need), and a redirect rule for each page that moved; what could not be copied is listed in `skipped` |
 | `capture` | Draws a page and returns the picture: `environment` (default `dev`), `path` or `paths` (at most 10, #3245), `pictures`, `size` or `sizes`, `full_page`, `resource`, `allow_writes` (dev only), and `color_scheme`, `clip_selector` or `clip`, `output_width`, `format`, `quality`, `steps`, `width`, `height`, `keep_scroll`, `loaded`, `accessibility`. See [Seeing a page](#seeing-a-page) |
 | `typecheck` | Queues a release's [type check](#type-checks) again: `environment` (default `dev`) and `release` (default the one it serves); the release's `_build.json` must ask for one. `build_report` carries the newest check under `typecheck` |
 | `export` | Files a zip of a release in the caller's library and answers its `reference` and `download_link`: `environment` or `release`, `rendered` (default `true`; `false` for the source), `path`, `filename`. Needs edit access. See [Exporting a release](#exporting-a-release) |
-| `get`, `list`, `releases`, `deployments` | Read; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
+| `get`, `list`, `releases`, `deployments` | Read, of the environments the caller can open (see [Who may do what](#who-may-do-what)). Of a site they can open nothing of, `get` answers the name and the owner to ask, and the others that there is no such site; `releases` takes `limit` (default 20, at most 200) and `offset`, answering `total` and each release's `served_by`; `get` answers the environments in their order, each environment's `addresses` and `pages_addresses`, the site's `production_address` (the portal list's), the site's `domains` with each one's `public`, `primary`, `mode` and `redirects_to`, and `traffic`, the last 24 hours for the site and per environment. `list` is the sites the caller manages or can open an environment of; it takes `query` (a part of a name, description, owner or domain hostname), `limit` (at most 200) and `offset`, answering `total` and each site's `production_addresses` (#2658) |
 
 `default`, the old name of `dev`, is read as `dev` wherever an environment is named
 for one minor release, and the answer carries a `note` saying so. A reference
@@ -1861,7 +1885,7 @@ part `<site>/default` is added as `<site>/dev`.
 | Route | What it does |
 |---|---|
 | `GET /api/v1/portal/shared-sites` | The environments a share to the caller's verified email or persona opens, each `{site, environment, address, online, message?}`, in site name order; `[]` for none. Every signed-in person, external included; nothing else of those sites is named (#2718) |
-| `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
+| `GET /api/v1/portal/sites?q=&limit=&offset=` | The sites the caller manages or can open an environment of that `q` names (a part of a name, description, owner or domain hostname, any case), `limit` at a time (at most 200, every match without it) from `offset`; `total` counts every match. The query and page are applied before anything is read per site (#2658) |
 | `GET /api/v1/portal/sites/{site}/environments/{name}/tile` | The environment's tile, a PNG of the release it serves, to someone who may open the environment; 404 for none drawn yet for its current release, no release, offline or redirecting, or one the caller may not open (#2658) |
 | `PUT /api/v1/portal/sites/{site}/environments/{name}` | Creates, places or changes an environment. Body `{who_may_release?, requires_approval?, internal_view?, keep_releases?, shared_cache_seconds?, media?, after?, access?, status?, message?, back_at?, redirect_to?, keep_path?, reason?, rename_to?}`, a field left out left alone; `keep_releases` is a number or `"default"`, `who_may_release` `anyone` is an administrator's, `requires_approval` is only turned off, and `public` is refused. Answers `{site, status, note?, approval?}` |
 | `POST /api/v1/portal/sites/{site}/environments/{name}/capture` | `{path?, size?, sizes?, full_page?, allow_writes?, color_scheme?, clip_selector?, clip?, output_width?, format?, quality?, steps?, width?, height?, keep_scroll?, loaded?, accessibility?}`: the page drawn, with `image` as a `data:` URL, `drawn_at`, `settled` and `writes`, and `pictures`, each with its own `image`, when there are several |
@@ -1880,8 +1904,8 @@ part `<site>/default` is added as `<site>/dev`.
 | `DELETE /api/v1/portal/sites/{site}/access?email=` or `?persona=` | Removes the grant; applies on the next request |
 | `GET /api/v1/portal/sites/{site}/team-grants` | `{grants, projects}`: the site's grants to project teams, and the projects it is linked to that the caller can grant (#2910) |
 | `PUT`, `DELETE /api/v1/portal/sites/{site}/team-grants/{project}` | `{level, environments?}` grants the project's team; `DELETE` removes it |
-| `GET /api/v1/portal/sites/{site}/releases?find=&environment=&limit=&offset=` | The site's releases, newest first, `limit` at a time (20 without it, at most 200) from `offset`, with `total` and the page's `limit` and `offset`; out of range is `400` naming it (#3091). `environment` keeps the releases that environment has served. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note, or a path of a file the release itself wrote, holds it, any case (at most 200 characters) (#2895) |
-| `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
+| `GET /api/v1/portal/sites/{site}/releases?find=&environment=&limit=&offset=` | The site's releases, newest first, `limit` at a time (20 without it, at most 200) from `offset`, with `total` and the page's `limit` and `offset`; out of range is `400` naming it (#3091). `environment` keeps the releases that environment has served. Each carries `changes`: the files `added`, `changed` and `removed` since the release numbered before it, and `size_change` in bytes, counted when the release is written; absent when that release's files were removed first. `find` keeps the releases whose note holds it, any case (at most 200 characters), and for someone who manages the site those that wrote a file whose path holds it (#2895) |
+| `GET /api/v1/portal/sites/{site}/releases/{number}` | One release with its files (none once removed, and for someone who does not manage the site) and `deployments`: every move naming it as `from_release` or `to_release`, newest first, in the environments the caller may open (#2895) |
 | `POST /api/v1/portal/sites/{site}/releases/{number}/export` | `{rendered?, path?, filename?}`: what `manage_site export` does, for someone who can edit the site; answers the same fields (#3093) |
 | `POST /api/v1/portal/sites/{site}/publish` | `environment` is `dev`, and may be left out |
 | `GET /api/v1/portal/sites/{site}/branches` | `{branches}`: the site's [branches](#branches), newest first, to someone who manages it |
@@ -1889,7 +1913,7 @@ part `<site>/default` is added as `<site>/dev`.
 | `GET /api/v1/portal/sites/{site}/copies/plan` | What a [new site from this one](#new-site-from-a-site) can start from: `from`, each environment with its release and file count, `prod` first, and `folders`, how many resource folders it would share. To someone who manages the site |
 | `POST /api/v1/portal/sites/{site}/copies` | `{name, description, from}`: makes a separate site. `201` with the new site, its `release`, `address`, `files`, `folders`, `copied_from` and `not_copied`; `403` for someone who does not manage the site or cannot read one of its folders, `422` when the environment has no release |
 | `GET /api/v1/portal/sites/{site}/branch/check` | What `branch_check` answers, for a branch |
-| `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check addresses** in an environment's **More** menu on the Environments tab, with a pasted list or a text resource, and Download CSV of every path |
+| `POST /api/v1/portal/sites/{site}/environments/{name}/check-paths` | `{paths}`: what `check_paths` answers, for whoever can see the environment (#3150). In the portal, **Check a list of addresses…** in an environment's menu on the Environments tab, with a pasted list or a sitemap of up to 5,000 addresses, a page with a similar name beside each one that is not found, and redirects for them added to `dev` in one release |
 | `GET /api/v1/portal/sites/{site}/compare?from=&to=` | The files `changed`, `added` and `removed` between two releases, by path alone, and the redirects added and removed. For whoever can find the site |
 | `GET /api/v1/portal/sites/{site}/compare-pages?from=&to=&change=&path_pattern=&limit=&offset=` | What `manage_site compare` answers (#3571); `change` may be repeated. `403` for someone who cannot read both sides, `422` for a release the release limit removed |
 | `GET /api/v1/portal/sites/{site}/compare-pages/diff?from=&to=&path=` | One path's unified `diff` as each side serves it, with its `change`; `truncated` past 256 KB |
@@ -1899,6 +1923,12 @@ part `<site>/default` is added as `<site>/dev`.
 | `PUT /api/v1/portal/sites/{site}/branch/left-gone` | `{page, left_gone}`: marks a missing page as meant to go, or takes that back |
 | `POST /api/v1/portal/sites/{site}/branch/release` | `{release?, note?}`: releases the branch into its original's `dev` |
 | `POST /api/v1/portal/sites/{site}/branch/close` | Ends the branch without releasing it |
+| `GET /api/v1/portal/sites/list`, `.../sites/{site}/{releases,branches,history,domains,access}/list` | The lists as the portal shows them, a page at a time: `q`, `f.<name>`, `sort`, `page`, `per_page` |
+| `POST /api/v1/portal/sites/{site}/access/share` | Access for up to 50 people and personas, or the team of one project, with `notify` and a message |
+| `POST /api/v1/portal/sites/{site}/files/move`, `.../files/remove`, `.../files/preview` | Renames or moves a file or folder of `dev` with the links to it, deletes one, or makes a page with a change that is not saved. The page has its styles, pictures and fonts in it, each of up to 1 MB and 8 MB together; `left_out` is how many are not |
+| `POST /api/v1/portal/sites/{site}/uploads/compare`, `PUT .../uploads/{sha256}`, `POST .../uploads/publish` | Says what a release of the chosen files would change, receives them one at a time, and publishes them. The publish is a job: a replica reads the files of one publish at a time, and the others wait with the phase `Waiting for another publish`, at most 20 with it |
+| `POST /api/v1/portal/sites/{site}/folders/add`, `.../change`, `.../remove` | One folder of Resources the site shows |
+| `POST /api/v1/portal/sites/{site}/domains/add`, `.../domains/{hostname}/change`, `.../move`, `.../remove` | One domain, with the DNS records it needs |
 | `GET /api/v1/portal/sites/{site}/typechecks` | `{releases}`: the newest [type check](#type-checks) of each release by number, each `{status, errors}`; a release never checked is absent |
 | `GET /api/v1/portal/sites/{site}/releases/{number}/typecheck` | `{release, check}`: the release's newest check in full, `check` null when none has run. The type check routes answer the site's owner, the people they add and an administrator: a check's errors quote the release's source, which only they read |
 | `POST /api/v1/portal/sites/{site}/releases/{number}/typecheck` | `{environment?}`: queues the check again for someone who may publish to the site; `202` with `{release, check}`. Refused when the release's `_build.json` asks for none or the deployment runs no checks |
@@ -1971,107 +2001,79 @@ what drawing one does. See [Thumbnails](configuration.md#thumbnails).
 
 ## In the portal
 
-The Sites section's Environments tab opens with **How this site works**: changes
-land in dev, promote what is ready one step at a time, and every pages address
-asks for a sign-in, with only a domain set public opening to anyone. It can be
-hidden. Each environment is a card, in the site's stored order, `dev` first and
-`prod` last, each marked **Always first** or **Always last**. A card shows a
-**Private** or **Public domain** badge, Requires approval, its release, its
-addresses and **Who can open it**, with Publish (dev only), Promote, Roll back,
-Share, Move (an environment between dev and prod, when there is somewhere to move
-it) and Settings. Each address carries its tag (**Domain**, **Main address** or
-**Pages address**) and its access: every pages address **Private**, each domain
-**Private** or **Public**. The domain people use comes first and every later
-address is muted (#2607). **Who can open it** names anyone at each public domain,
-then who opens the environment everywhere else after a sign-in. An environment
-with no domain says how to open it to anyone. A site with an `address_note`
-(#2611) shows it under **The environments of `<site>` have no pages address**.
+The **Sites** section lists the sites a person can open, each with a picture, what is
+online, its address and what needs attention, and groups them by project on request.
+**New site** shows the address before the site is created and refuses a two-character
+name, saying why. A site's page names what is online, where, and its owner, with
+**Open website** and a menu for a new branch, a copied website, a
+[new site from this one](#new-site-from-a-site), the description and owner, projects
+and deleting. Its parts are Environments, Files, Content, Releases, Branches, Access,
+Domains, Traffic and History; a branch has **Release this branch** in place of Branches.
+Someone the site is shared with sees only the environments open to them.
 
-**Main address**, **Add domain** and **New environment** sit above the cards. The
-**New site** dialog shows both environments and their addresses before the site
-is created, and refuses a two-character name, saying why. **New environment**
-shows the new address and the place it goes: with one place it says so, with
-more it offers each, drawn as the order it makes. **Move** offers the same places,
-marks the current one, and says what each environment takes from after the move.
-**Promote** names its one source, the environment before, and its release; with
-nothing there it says what to promote first. **Add domain** chooses **Private**
-(the default) or **Public**, which is the owner's or an administrator's; making a
-domain public asks for the domain's name to be typed, names that one domain, says
-the pages addresses keep asking for a sign-in, and waits in Approvals where the
-environment requires it. The Domains tab lists every pages address as Private and
-each domain with its access and **Make public** or **Make private**. The Access
-tab lists **Who manages** and **Shared with**. Someone a site is shared with sees
-only the environments open to them.
+**Environments** stand in the site's stored order, `dev` first and `prod` last. Each
+says its release and since when, how far it is behind the one before it, its address,
+who can open it and who can release to it. `dev` offers **Publish files…**, the others
+**Promote release N to `<environment>`…** for what the one before them serves. The menu of each holds
+sharing, settings, going back, a picture of a page, a check of a list of addresses,
+taking it offline, redirecting it, and moving or renaming the ones between. An
+environment with no domain has its pages address, which always asks for a sign-in. A
+site with an `address_note` (#2611) shows it.
 
-A site that an application holds as one of its parts names it (#2735): an
-**Application** fact beside Owner, Production address, Domains and Created gives
-each application's name, linking to its page, and the site's environments it
-uses (`hello (dev, prod)`), and each environment card it uses says **Used by the
-application** with the same link. A site no application uses shows neither. The
-names are shown only to a reader whose persona reaches the Applications pages
-(its Automations area); to anyone else the site reads as if no application used
-it. The site read (`GET /api/v1/portal/sites/{site}`) answers them as
-`applications`, each with its `id`, `name` and `environments` (`[]` when none),
-and each environment's `application` (`id`, `name`), under the same rule; the
-Sites list carries each environment's `application` too.
+Promoting and going back show the start page now and afterwards and list the pages that
+change, before anything happens; what follows offers the way back. Requests that wait
+for approval stand above the environments, and a declined one with its reason until it
+is hidden.
 
-### New site from this
+A site that an application holds as one of its parts names it (#2735), with the
+environments it uses. The names are shown only to a reader whose persona reaches the
+Applications pages; to anyone else the site reads as if no application used it. The
+site read (`GET /api/v1/portal/sites/{site}`) answers them as `applications`, each with
+its `id`, `name` and `environments` (`[]` when none), and each environment's
+`application` (`id`, `name`), under the same rule; the Sites list carries each
+environment's `application` too.
 
-Someone who manages a site makes a [separate site](#new-site-from-a-site) from it with
-**New site from this**: its name, with the address shown as it is typed, a description,
-and **prod** or **dev** to copy, each with its release and number of files. The dialog
-says what comes along and, once the site is made, what the original has that it does
-not.
+### Domains of a site
+
+**Add domain…** takes the domain, also pasted as a whole web address, says at once
+whether it can be used, and which environment it opens. People must sign in there
+unless the owner or an administrator chooses that anyone can open it, now or later with
+**Make public…**, which asks for the domain's name to be typed. Where the environment
+requires it, that waits in Approvals. The pages addresses keep asking for a sign-in.
+
+A new domain shows its steps: the DNS record with its type, name and value to copy and
+what providers call them, then the certificate, then the website. **Check again** says
+what was found and how long to wait. **Admin > Domains** lists the domains of every site
+and application with what does not work first, and each site address the system
+administrator's ingress needs.
 
 ### Branches of a site
 
-Someone who manages a site starts a [branch](#branches) with **New branch** on its
-page and finds its branches in the **Branches** tab: what each started from, its owner,
-and whether it is **Open**, **Released** (with the release it became) or **Closed**. A
-branch's page opens with what it is a branch of, **Close branch** and **Release into
-`<original>`**, and has a **Release** tab with *Changes on `<original>`* (**Compare**
-shows one file's change there) and *Missing pages* (**Add redirects**, **Leave it
-gone**). The release dialog picks the branch's release, says what happens in order and sums
-up both checks. Someone who manages only the branch sees whom to ask in place of the
-release button. A released or closed branch offers no publish, promote or edit. On the
-original, a release that came from a branch says so in Releases, on its page and in
-History, with a link to the branch.
+Someone who manages a site starts a [branch](#branches) with **New branch…** in the
+site's menu and finds its branches in the **Branches** tab. A branch's page opens with what
+it is a branch of, **Close the branch…** and **Open `<original>`**. **Release this
+branch** has three steps: the files changed in the original since the branch started,
+the pages missing in the branch, and the release, which says what is still open and can
+go ahead without it. Someone who manages only the branch sees whom to ask in place of the
+release button. A released or closed branch offers no publish, promote or edit.
 
 ### Releases
 
-The Releases tab lists each release as one row that opens its page from a
-click anywhere on it or from Enter: the number and the environments serving
-it, the note cut to two lines with its source under it, the files added,
-changed and deleted since the release before it (`+1 ~4 −0`, from 4), when and
-by whom it was published, and what keeps it. A removed release is dimmed and
-opens nothing. **Show** narrows the list to the releases one environment has
-served, and the find box matches notes and the paths of files a release wrote.
-At phone width each row is a card. The list shows 20 releases at a time, with the
-count of all of them and **Previous** and **Next**; the find box and **Show** page
-the same way (#3091).
+The Releases tab lists what is **Online now** and then all releases: the number and the
+environments serving it, the note, the number of files changed, what is wrong with it,
+when and by whom it was published. They are searched by note, file and person and
+filtered by environment, person and whether their files are kept, 20 at a time (#3091).
 
-Someone who can edit the site gets a download button on each release that is not
-removed (#3093). It opens **Download release N**: **The pages as served** or **The
-source files**, the content folders left out, and **Save in Resources as**, filled
-with `exports/sites/<site>/<site>-<n>.zip`. **Download** files the zip in their
-Resources and starts the download; the dialog then names the file, its size and what
-was left out, with **Open in Resources**. A name already taken is refused in the
-dialog, and nothing is written.
+Someone who can edit the site gets **Download…** in the menu of each release whose files
+are kept (#3093): **The finished website** or **The files for changing the website**. The
+zip is saved in their Resources and downloaded.
 
-A release's page names who published it and when, its source and what it is
-based on, or that it was published whole. Four figures give its files, its size,
-what it changed from the release before it, and its newest type check. Below
-come the note in full, **Where it has served** (every move that put it into an
-environment or took it out, with who, when, and whose decision moved it when an
-agent asked, then where each environment stands now), its details, the changes
-from the release before it with each file's size before and after (a release
-published whole included), and its files. Someone who manages the site sees there what
-changed in each page ([Comparing what two releases
-serve](#comparing-what-two-releases-serve)). **Open in** opens it where it serves,
-**Compare with** picks another release, an environment's current release or the
-one before it, and **Promote to** moves it one step on for someone who manages
-the site. A removed release's page keeps its figures, note and history and
-offers no files, changes or actions.
+A release's page has its note, its problems, what changed from the release before it or
+from another one ([Comparing what two releases serve](#comparing-what-two-releases-serve)),
+its files, redirects and headers, what it was made from, why it is kept, and its history:
+every move that put it into an environment or took it out, with who and when. It opens
+where it serves, and is promoted from there one step on. A release whose files were
+deleted keeps its note and history and offers nothing else.
 
 ## Worked examples
 

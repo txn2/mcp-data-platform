@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // LOCOMO dimension values.
@@ -116,6 +117,13 @@ const (
 	// candidates. resolveInsightStatus falls back to it after insight_status, and
 	// the enrichment push gate must honor both keys (#745).
 	MetaKeyLegacyStatus = "legacy_status"
+	// MetaKeySentAt is when a declined insight was corrected and sent to review
+	// again (#3338). How long it waits is counted from there.
+	MetaKeySentAt = "sent_at"
+	// MetaKeyStillRight holds the references of the tables a person was asked
+	// about after they changed, when the person said that the memory is still
+	// right (#3341): the staleness check does not mark it for them again.
+	MetaKeyStillRight = "still_right"
 	// MetaKeySources holds the calls a capture confirms, as mcp:call:<event_id>
 	// references (#1321). It is how an agent says "this query answered the
 	// question": the call catalog reads the key to decide that the record it
@@ -134,6 +142,10 @@ const (
 	// pairs, so the owner can decide whether to consolidate them.
 	MetaKeySimilarExisting = "similar_existing"
 	InsightStatusPending   = "pending"
+	// InsightStatusApproved and InsightStatusApplied are the two a reviewer said
+	// yes to.
+	InsightStatusApproved = "approved"
+	InsightStatusApplied  = "applied"
 	// InsightStatusSuperseded mirrors knowledgekit.StatusSuperseded. It is the
 	// review-status counterpart of the StatusSuperseded lifecycle column: when a
 	// record is superseded, its insight review status must follow, or the insights
@@ -369,6 +381,10 @@ type RecordUpdate struct {
 	// of it. updated_at is the record's last edit, and the retention sweep
 	// reads it as an archived record's archive time (#2217, #2218).
 	KeepUpdatedAt bool
+	// Based compares the record with the version that the context carries
+	// (WithVersion), when there is one, and refuses the write when the record
+	// has another one by now.
+	Based bool
 }
 
 // ValidateDimension checks whether a dimension value is valid.
@@ -427,16 +443,17 @@ func ValidateStatus(s string) error {
 }
 
 // ValidateContent checks content length constraints.
-// Length is measured in bytes (matching Go's len() behavior).
+// Length is measured in characters, as every limit on text here is.
 func ValidateContent(text string) error {
 	if text == "" {
-		return fmt.Errorf("content is required (minimum %d bytes)", MinContentLen)
+		return fmt.Errorf("content is required (minimum %d characters)", MinContentLen)
 	}
-	if len(text) < MinContentLen {
-		return fmt.Errorf("content must be at least %d bytes (got %d)", MinContentLen, len(text))
+	n := utf8.RuneCountInString(text)
+	if n < MinContentLen {
+		return fmt.Errorf("content must be at least %d characters (got %d)", MinContentLen, n)
 	}
-	if len(text) > MaxContentLen {
-		return fmt.Errorf("content must be at most %d bytes (got %d)", MaxContentLen, len(text))
+	if n > MaxContentLen {
+		return fmt.Errorf("content must be at most %d characters (got %d)", MaxContentLen, n)
 	}
 	return nil
 }

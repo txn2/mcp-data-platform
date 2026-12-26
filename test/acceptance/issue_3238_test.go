@@ -321,7 +321,7 @@ func TestIssue3238_ACallbackStillNeedsALiveState(t *testing.T) {
 	for what, state := range map[string]string{"missing": "", "never issued": "acc-3238-invented", "used": used, "expired": expired} {
 		for _, route := range []string{"/api/v1/admin/oauth/callback", "/api/v1/admin/api-gateway/oauth/callback"} {
 			code, page := c.callbackAt(t, route, state)
-			if code == http.StatusFound || !strings.Contains(page, "state") {
+			if code != http.StatusBadRequest || !strings.Contains(page, "This sign-in is not open any more") {
 				t.Errorf("%s state on %s answered %d: %s", what, route, code, page)
 			}
 		}

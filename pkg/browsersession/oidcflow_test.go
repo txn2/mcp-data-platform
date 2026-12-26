@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -294,7 +295,7 @@ func TestCallbackHandlerObservesLogin(t *testing.T) {
 
 	var gotEmail, gotFirst, gotLast, gotSubject string
 	var gotRoles []string
-	cfg.OnLogin = func(email, first, last, subject string, roles []string, _ bool) {
+	cfg.OnLogin = func(email, first, last, subject string, roles []string, _ *bool) {
 		gotEmail, gotFirst, gotLast, gotSubject, gotRoles = email, first, last, subject, roles
 	}
 
@@ -1474,5 +1475,44 @@ func TestEmailVerifiedClaim(t *testing.T) {
 				t.Errorf("emailVerified = %v, want %v", *got, *tc.want)
 			}
 		})
+	}
+}
+
+// TestLoginHandler_AnotherAccount is a person who wants to go on as someone
+// else (#3535): the provider is asked for a choice, and only for that.
+func TestLoginHandler_AnotherAccount(t *testing.T) {
+	srv := mockOIDCProvider(t, nil)
+	defer srv.Close()
+	cfg := testFlowConfig(srv.URL)
+	cfg.HTTPClient = srv.Client()
+	flow, err := NewFlow(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("NewFlow: %v", err)
+	}
+	for query, want := range map[string][2]string{"": {"", ""}, "?prompt=select_account": {"select_account", "0"}, "?prompt=none": {"", ""}} {
+		w := httptest.NewRecorder()
+		flow.LoginHandler(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/portal/auth/login"+query, http.NoBody))
+		to, err := url.Parse(w.Header().Get("Location"))
+		if err != nil || to.Query().Get("prompt") != want[0] || to.Query().Get("max_age") != want[1] {
+			t.Errorf("%q leads to %q (%v)", query, w.Header().Get("Location"), err)
+		}
+	}
+}
+
+// TestLoginHandler_AFailureIsAnsweredByTheHook: a sign-in that cannot begin is
+// the text it was, or what OnFailure draws.
+func TestLoginHandler_AFailureIsAnsweredByTheHook(t *testing.T) {
+	flow := &Flow{}
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/portal/auth/login", http.NoBody)
+	w := httptest.NewRecorder()
+	flow.fail(w, r, "failed to generate state", errors.New("x"))
+	if w.Code != http.StatusInternalServerError || w.Body.String() != "failed to generate state\n" {
+		t.Errorf("%d %q", w.Code, w.Body.String())
+	}
+	flow.OnFailure(func(w http.ResponseWriter, _ *http.Request, _ string, _ error) { w.WriteHeader(http.StatusTeapot) })
+	w = httptest.NewRecorder()
+	flow.fail(w, r, "failed to generate state", errors.New("x"))
+	if w.Code != http.StatusTeapot {
+		t.Errorf("the hook was not asked: %d", w.Code)
 	}
 }

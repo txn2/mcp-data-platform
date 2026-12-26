@@ -30,13 +30,21 @@ function Bar() {
   );
 }
 
+const openFilter = async () => fireEvent.click(await screen.findByRole("button", { name: /^Attributes/ }));
+/** Opens one attribute, from the page or from the sheet that is open already. */
 async function choose(label: string) {
-  fireEvent.keyDown(await screen.findByRole("button", { name: /^Attributes/ }), { key: "Enter" });
+  if (!screen.queryByRole("dialog")) await openFilter();
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}`) }));
 }
 
 const apply = () => fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+const close = () => fireEvent.click(screen.getByRole("button", { name: "Done" }));
+const match = (words: string) => {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: /^Match/ }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name: words }));
+};
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const chips = () => screen.queryByRole("group", { name: "Attribute filters" });
 
 function setUp() {
   const sent = serveAttributes();
@@ -52,30 +60,35 @@ describe("AttributeFilter", () => {
     type("Value", "ACME-2041");
     apply();
     expect(address()).toEqual(["client-project.billing-code:is:ACME-2041"]);
-    expect(await screen.findByText("Billing code is ACME-2041")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attributes: 1" })).toBeInTheDocument();
+    // It stays open, for the next one.
+    expect(screen.getByRole("searchbox", { name: "Find an attribute" })).toBeInTheDocument();
+    close();
+    expect(await screen.findByRole("group", { name: "Attribute filters" })).toHaveTextContent("Billing code is ACME-2041");
+    const button = screen.getByRole("button", { name: /^Attributes/ });
+    expect(button).toHaveTextContent("Attributes1 chosen");
     fireEvent.click(screen.getByRole("button", { name: "Remove Billing code is ACME-2041" }));
     expect(address()).toEqual([]);
-    expect(screen.queryByText("Billing code is ACME-2041")).toBeNull();
+    expect(chips()).toBeNull();
+    expect(button).toHaveFocus();
   });
 
   it("narrows the attributes offered as a name is typed", async () => {
     setUp();
-    fireEvent.keyDown(await screen.findByRole("button", { name: "Attributes" }), { key: "Enter" });
+    await openFilter();
     type("Find an attribute", "phase");
     expect(screen.getByRole("button", { name: "Phase" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Billing code" })).toBeNull();
     type("Find an attribute", "nothing like it");
-    expect(screen.getByText("No attribute has that name.")).toBeInTheDocument();
+    expect(screen.getByText("No attribute is called “nothing like it”")).toBeInTheDocument();
   });
 
   it("takes several options, and a range of days", async () => {
     setUp();
     await choose("Service level");
-    fireEvent.click(screen.getByLabelText("Standard"));
-    fireEvent.click(screen.getByLabelText("Retainer"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Standard" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Retainer" }));
     apply();
-    expect(await screen.findByText("Service level is Standard or Retainer")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Remove Service level is Standard or Retainer" })).toBeInTheDocument();
     await choose("Initial engagement date");
     type("From", "2026-11-01");
     type("To", "2026-11-30");
@@ -83,10 +96,17 @@ describe("AttributeFilter", () => {
     expect(address()).toEqual(["client-project.service-level:is:standard|retainer", "client-project.engaged:between:2026-11-01..2026-11-30"]);
   });
 
+  it("takes all of them off at once", async () => {
+    window.history.replaceState(null, "", "/projects?attr=client-project.billing-code:set&attr=client-project.engaged:set");
+    setUp();
+    fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
+    expect(address()).toEqual([]);
+  });
+
   it("asks nothing more when an attribute only has to be set", async () => {
     setUp();
     await choose("Billing code");
-    type("Match", "not_set");
+    match("is not set");
     expect(screen.queryByLabelText("Value")).toBeNull();
     apply();
     expect(address()).toEqual(["client-project.billing-code:not_set"]);
@@ -97,9 +117,9 @@ describe("AttributeFilter", () => {
     setUp();
     await screen.findByText("Initial engagement date is after Nov 1, 2026");
     await choose("Initial engagement date");
-    expect(screen.getByLabelText("Match")).toHaveValue("after");
+    expect(screen.getByRole("combobox", { name: /^Match/ })).toHaveTextContent("is after");
     expect(screen.getByLabelText("Value")).toHaveValue("2026-11-01");
-    type("Match", "before");
+    match("is before");
     apply();
     expect(address()).toEqual(["client-project.engaged:before:2026-11-01"]);
     expect(new URLSearchParams(window.location.search).get("q")).toBe("a");
@@ -113,7 +133,7 @@ describe("AttributeFilter", () => {
     await choose(label);
     type("Value", typed);
     apply();
-    await screen.findByText(`${label} is ${typed}`);
+    await screen.findByRole("button", { name: `Remove ${label} is ${typed}` });
     expect(address()).toEqual([expect.stringMatching(/:id:atv_\d+$/)]);
     expect(lastSent(sent, "POST", "attribute-value-id")?.body).toEqual(body);
     const typedAnywhere = new RegExp(typed.slice(1, 8).replace("+", "\\+"));
@@ -149,7 +169,7 @@ describe("AttributeFilter", () => {
   it("offers a site its own attributes and its project's, and no other kind's", async () => {
     serveAttributes();
     renderWithQuery(<AttributeFilter kind="site" terms={[]} onChange={vi.fn()} />);
-    fireEvent.keyDown(await screen.findByRole("button", { name: "Attributes" }), { key: "Enter" });
+    await openFilter();
     expect(await screen.findByRole("region", { name: "Client deliverable" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Client project" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
@@ -162,10 +182,10 @@ describe("AttributeFilter", () => {
       return <AttributeFilter kind="project" terms={terms} onChange={setTerms} />;
     }
     renderWithQuery(<Full />);
-    fireEvent.keyDown(await screen.findByRole("button", { name: "Attributes: 10" }), { key: "Enter" });
-    expect(await screen.findByText("A list takes 10 filters at once. Remove one to add another.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Phase" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Billing code" })).toBeEnabled();
+    await openFilter();
+    expect(await screen.findByText("10 are on already. Remove one to add another.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Phase" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /^Billing code/ })).not.toHaveAttribute("aria-disabled");
   });
 });
 

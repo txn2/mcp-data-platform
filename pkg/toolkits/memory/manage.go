@@ -71,19 +71,16 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageInput) (*mcp.Cal
 		return toolkit.ErrorResult("id is required for update"), nil, nil
 	}
 
-	if result := verifyOwnership(ctx, t.store, input.ID, cmdUpdate); result != nil {
+	record, result := ownRecord(ctx, t.store, input.ID, cmdUpdate)
+	if result != nil {
 		return result, nil, nil
 	}
+	metadata := memstore.OwnMetadata(input.Metadata)
+	if reviewed(record) && (changesClaim(record, input) || metadata[memstore.MetaKeySuggestedActions] != nil) {
+		return toolkit.ErrorResult("this insight was approved, and what was approved stays as it is. Capture the correction with memory_capture, so that it is reviewed too"), nil, nil
+	}
 
-	if input.Content != "" {
-		if err := memstore.ValidateContent(input.Content); err != nil {
-			return toolkit.ErrorResult(err.Error()), nil, nil
-		}
-	}
-	if err := memstore.ValidateCategory(input.Category); err != nil {
-		return toolkit.ErrorResult(err.Error()), nil, nil
-	}
-	if err := memstore.ValidateConfidence(input.Confidence); err != nil {
+	if err := input.validUpdate(); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
@@ -92,10 +89,13 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageInput) (*mcp.Cal
 		Category:   input.Category,
 		Confidence: input.Confidence,
 		Dimension:  input.Dimension,
-		Metadata:   input.Metadata,
+		Metadata:   metadata,
+		Based:      true,
 	}
 
-	if err := t.store.Update(ctx, input.ID, updates); err != nil {
+	// The checks above are about the record as it was read. One that was
+	// approved or changed since then stays as it is.
+	if err := t.store.Update(memstore.WithVersion(ctx, record.Version()), input.ID, updates); err != nil {
 		return toolkit.ErrorResult("failed to update memory: " + err.Error()), nil, nil
 	}
 	// Changed content is re-embedded off the request (#1987): the index job
@@ -109,6 +109,19 @@ func (t *Toolkit) handleUpdate(ctx context.Context, input manageInput) (*mcp.Cal
 		"id":         input.ID,
 		fieldMessage: "Memory updated successfully.",
 	}), nil, nil
+}
+
+// validUpdate checks what an update sends; what is empty stays as it is.
+func (in *manageInput) validUpdate() error {
+	if in.Content != "" {
+		if err := memstore.ValidateContent(in.Content); err != nil {
+			return err
+		}
+	}
+	if err := memstore.ValidateCategory(in.Category); err != nil {
+		return err
+	}
+	return memstore.ValidateConfidence(in.Confidence)
 }
 
 // handleForget soft-deletes a memory record.
@@ -135,36 +148,63 @@ func (t *Toolkit) handleForget(ctx context.Context, input manageInput) (*mcp.Cal
 // Returns an error result if the record is not found or the caller lacks ownership;
 // returns nil when ownership is verified.
 func verifyOwnership(ctx context.Context, store memstore.Store, id, action string) *mcp.CallToolResult {
+	_, result := ownRecord(ctx, store, id, action)
+	return result
+}
+
+// ownRecord is the caller's own record, or the refusal.
+func ownRecord(ctx context.Context, store memstore.Store, id, action string) (*memstore.Record, *mcp.CallToolResult) {
 	pc := middleware.GetPlatformContext(ctx)
 	record, err := store.Get(ctx, id)
 	if err != nil {
-		return toolkit.ErrorResult("memory not found")
+		return nil, toolkit.ErrorResult("memory not found")
 	}
 	if !ownsMemory(pc, record) {
-		return toolkit.ErrorResult("you can only " + action + " your own memories")
+		return nil, toolkit.ErrorResult("you can only " + action + " your own memories")
 	}
-	return nil
+	return record, nil
 }
 
-// ownsMemory reports whether the caller created record. A caller with no email
-// owns nothing: a record is its creator's by address, and an identity without
-// one cannot be told apart from anyone else's.
+// reviewed reports whether a reviewer said yes to the record as it is.
+func reviewed(r *memstore.Record) bool {
+	switch memstore.InsightStatusOf(*r) {
+	case memstore.InsightStatusApproved, memstore.InsightStatusApplied:
+		return true
+	}
+	return false
+}
+
+// changesClaim reports whether an update changes what a record says.
+func changesClaim(r *memstore.Record, in manageInput) bool {
+	return in.Content != "" && in.Content != r.Content || in.Dimension != "" && in.Dimension != r.Dimension
+}
+
+// ownsMemory reports whether the caller created record.
 func ownsMemory(pc *middleware.PlatformContext, record *memstore.Record) bool {
-	return pc != nil && pc.UserEmail != "" && record.CreatedBy == pc.UserEmail
+	return reader(pc).Wrote(record)
 }
 
-// handleList returns memory records matching filters.
-func (t *Toolkit) handleList(ctx context.Context, input manageInput) (*mcp.CallToolResult, any, error) {
-	pc := middleware.GetPlatformContext(ctx)
+// reader is who asks. Whoever reviews insights reads them with apply_knowledge.
+func reader(pc *middleware.PlatformContext) memstore.Reader {
+	if pc == nil {
+		return memstore.Reader{}
+	}
+	return memstore.Reader{Email: pc.UserEmail, All: pc.IsAdmin}
+}
 
-	filter := memstore.Filter{
-		Persona:   pc.PersonaName,
+// handleList returns the caller's memory records matching filters, and
+// everybody's to an administrator.
+func (t *Toolkit) handleList(ctx context.Context, input manageInput) (*mcp.CallToolResult, any, error) {
+	filter, err := reader(middleware.GetPlatformContext(ctx)).Listing(memstore.Filter{
 		Dimension: input.FilterDimension,
 		Category:  input.FilterCategory,
 		Status:    input.FilterStatus,
 		EntityURN: input.FilterEntityURN,
 		Limit:     input.Limit,
 		Offset:    input.Offset,
+	})
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	// Default to active status.
@@ -186,21 +226,16 @@ func (t *Toolkit) handleList(ctx context.Context, input manageInput) (*mcp.CallT
 }
 
 // handleReviewStale returns stale memory records for review: an
-// administrator's review covers every record; anyone else reviews the stale
-// records they created, in the persona they are in. A caller with no email
-// has no records to review.
+// administrator's review covers every record, and anyone else reviews their
+// own.
 func (t *Toolkit) handleReviewStale(ctx context.Context, input manageInput) (*mcp.CallToolResult, any, error) {
-	filter := memstore.Filter{
+	filter, err := reader(middleware.GetPlatformContext(ctx)).Listing(memstore.Filter{
 		Status: memstore.StatusStale,
 		Limit:  input.Limit,
 		Offset: input.Offset,
-	}
-	pc := middleware.GetPlatformContext(ctx)
-	if pc == nil || !pc.IsAdmin {
-		if pc == nil || pc.UserEmail == "" {
-			return toolkit.ErrorResult("reviewing stale memories needs an identity with an email address"), nil, nil
-		}
-		filter.CreatedBy, filter.Persona = pc.UserEmail, pc.PersonaName
+	})
+	if err != nil {
+		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 
 	records, total, err := t.store.List(ctx, filter)
@@ -365,8 +400,8 @@ func helpResult() *mcp.CallToolResult {
 		"commands": map[string]string{
 			cmdUpdate:           "Update an existing memory (requires id)",
 			cmdForget:           "Archive a memory (requires id)",
-			cmdList:             "List memories with optional filters",
-			cmdReviewStale:      "List memories flagged as stale",
+			cmdList:             "List your own memories with optional filters (an administrator lists everybody's)",
+			cmdReviewStale:      "List your own memories flagged as stale (an administrator lists everybody's)",
 			cmdReviewDuplicates: "List high-similarity active memory pairs for consolidation",
 			cmdConsolidate:      "Supersede a duplicate record by the one kept (requires id and duplicate_id)",
 		},

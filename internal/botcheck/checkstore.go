@@ -98,9 +98,13 @@ var deleteCheck = configlog.Change{
 
 // Put upserts the check by name and records it in the Change Log.
 func (p *PostgresChecks) Put(ctx context.Context, c Check, author string) (Check, error) {
-	out, err := scanCheck(p.db.QueryRowContext(ctx, putCheck,
-		c.Name, c.Provider, c.SiteKey, c.SecretName, c.Difficulty, c.MaxDifficulty, c.RateThreshold,
-		c.ChallengeTTLSeconds, author))
+	var out Check
+	err := configlog.Based(ctx, p.db, configlog.KindSetting, "bot_check/"+c.Name, func(on configlog.DB) (err error) {
+		out, err = scanCheck(on.QueryRowContext(ctx, putCheck,
+			c.Name, c.Provider, c.SiteKey, c.SecretName, c.Difficulty, c.MaxDifficulty, c.RateThreshold,
+			c.ChallengeTTLSeconds, author))
+		return err
+	})
 	if err != nil {
 		return Check{}, fmt.Errorf("writing bot check %q: %w", c.Name, err)
 	}

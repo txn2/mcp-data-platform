@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { byName, compareNames, compareOrdinal, comparePaths, sortNames, sortOptions } from "./sortByName";
+import { byName, compareNames, compareOrdinal, sortNames } from "./sortByName";
 
 describe("compareNames", () => {
   it("ignores case", () => {
@@ -52,34 +52,5 @@ describe("byName", () => {
   it("orders items by the name the key reads", () => {
     const items = [{ n: "conn-10" }, { n: "Conn-2" }, { n: "alpha" }];
     expect([...items].sort(byName((i) => i.n)).map((i) => i.n)).toEqual(["alpha", "Conn-2", "conn-10"]);
-  });
-});
-
-describe("sortOptions", () => {
-  it("keeps pinned first and last entries where they were put", () => {
-    const options = [
-      { value: "", label: "All connections" },
-      { value: "z", label: "zeta" },
-      { value: "c10", label: "conn-10" },
-      { value: "new", label: "New folder" },
-      { value: "c2", label: "Conn-2" },
-    ];
-    const out = sortOptions(options, {
-      pinFirst: (o) => o.value === "",
-      pinLast: (o) => o.value === "new",
-    });
-    expect(out.map((o) => o.label)).toEqual(["All connections", "Conn-2", "conn-10", "zeta", "New folder"]);
-    expect(options[1]?.label).toBe("zeta");
-  });
-
-  it("returns [] for no options", () => {
-    expect(sortOptions([])).toEqual([]);
-  });
-});
-
-describe("comparePaths", () => {
-  it("keeps each folder's children directly after it, each level in name order", () => {
-    const paths = ["a-c", "a/b", "A", "a/B10", "a/b2", "b"];
-    expect([...paths].sort(comparePaths)).toEqual(["A", "a/b", "a/b2", "a/B10", "a-c", "b"]);
   });
 });

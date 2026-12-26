@@ -74,7 +74,7 @@ func TestIssue2302_AD2SourceDrawsWhereItIsReadAndReadsBackUnchanged(t *testing.T
 	runDrawnSuite(t, []drawnCase{{
 		Name: "D2 nested containers with a resource icon", Kind: "d2", Asset: id,
 		AuthShare: issue2373Share(t, c, id, "authenticated"), PublicShare: issue2373Share(t, c, id, "public"),
-		SourceLabel: "View D2", SourceText: "api -> data.db", NoLinks: true,
+		SourceText: "api -> data.db", NoLinks: true,
 		Marks: &drawnMarks{Selector: "foreignObject", Count: 1},
 	}})
 }

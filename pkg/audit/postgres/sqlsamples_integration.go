@@ -30,6 +30,7 @@ func SQLSamples() map[string]string {
 		UserID: "u-1", SessionID: "s-1", ToolName: "trino_query",
 		ToolkitKind: "trino", Connection: "warehouse", Source: "mcp", EventKind: "mcp_tool_call",
 		Search: "orders", Success: &success,
+		APIKey: "nightly", Secret: "crm-token", SecretConnections: []string{"crm"},
 		SortBy: "tool_name", SortOrder: audit.SortAsc,
 		Limit: 50, Offset: 100,
 	}
@@ -86,6 +87,9 @@ func SQLSamples() map[string]string {
 			UserID: "u-1", EventKind: "mcp_tool_call",
 		}
 		add("buildBreakdownQuery/"+string(dim), func() (string, []any, error) { return buildBreakdownQuery(f) })
+	}
+	for _, x := range laterIndexes {
+		out["without/"+x.name] = x.without()
 	}
 	return out
 }

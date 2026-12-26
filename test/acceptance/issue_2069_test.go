@@ -306,6 +306,11 @@ resources:
     s3_bucket: managed-resources
 thumbnails:
   enabled: false
+# The database is the dev stack's: a worker here would take other runs and
+# execute them with this file's personas.
+scripts:
+  worker:
+    enabled: false
 `
 
 // TestIssue2069_A900MBUploadSucceedsWithNoCeilingSet: on a deployment that
@@ -360,7 +365,7 @@ func issue2069UploadTo(t *testing.T, c *client, base string, data []byte) (strin
 	saved := os.Getenv("MCP_BASE_URL")
 	t.Setenv("MCP_BASE_URL", base)
 	defer func() { t.Setenv("MCP_BASE_URL", saved) }()
-	return issue2395Upload(t, c, "large-video.bin", "application/octet-stream", data)
+	return issue2395Upload(t, c, "large-video-"+unique1579()+".bin", "application/octet-stream", data)
 }
 
 // issue2069PutResource replaces a managed resource's object in place, in the

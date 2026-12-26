@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -187,6 +188,36 @@ func (f *Finder) ProjectsOf(ctx context.Context, actor project.Actor, names []st
 	})
 	return out, err
 }
+
+// In is a project a secret relates to, and why it does.
+type In struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name" example:"Spring sale"`
+	Reasons []Reason `json:"reasons"`
+}
+
+// Everywhere is, for each secret by name, the active projects it relates to,
+// one that is only named and stored nowhere among them. Only an administrator
+// is answered.
+func (f *Finder) Everywhere(ctx context.Context, actor project.Actor) (map[string][]In, error) {
+	out := map[string][]In{}
+	err := f.every(ctx, actor, false, func(p project.Ref, named []Secret) {
+		for _, s := range named {
+			out[s.Name] = append(out[s.Name], In{ID: p.ID, Name: p.Name, Reasons: s.Reasons})
+		}
+	})
+	return out, err
+}
+
+// installed is the deployment's finder, for the pages of secrets, which are
+// mounted apart from the projects.
+var installed atomic.Pointer[Finder]
+
+// Install names the finder Installed answers; nil takes it away.
+func Install(f *Finder) { installed.Store(f) }
+
+// Installed is the deployment's finder, nil when it has no projects.
+func Installed() *Finder { return installed.Load() }
 
 // every tells each active project's secrets to an administrator, in project
 // order, reading what they are worked out from once for all of them.

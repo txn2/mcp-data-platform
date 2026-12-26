@@ -73,6 +73,10 @@ type Deps struct {
 	Buckets []string
 	// Engine routes the alerts; nil records nothing and sends nothing.
 	Engine *levelalert.Engine
+	// DeletesUnused is whether files that nothing uses are deleted, and
+	// UnusedAge how old they are then.
+	DeletesUnused bool
+	UnusedAge     time.Duration
 	// PageURL is the admin storage page an alert links to; empty omits it.
 	PageURL  string
 	Interval time.Duration
@@ -156,6 +160,7 @@ func (s *Service) Pass(ctx context.Context) error {
 	pass := levelalert.Pass{
 		Findings: Findings(report, settings.Settings, s.d.PageURL), Unknown: Unjudged(report),
 		Stopped: Stopped(report), SettingsSavedAt: savedAt(settings.UpdatedAt),
+		Link: func(string) string { return s.d.PageURL },
 	}
 	if _, err := s.d.Engine.ApplyPass(ctx, AlertFamily, settings.Recipients, pass); err != nil {
 		return fmt.Errorf("evaluating storage alerts: %w", err)
@@ -261,7 +266,12 @@ func (s *Service) Report(ctx context.Context) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return s.buildReport(ctx, settings.Settings)
+	r, err := s.buildReport(ctx, settings.Settings)
+	if err != nil {
+		return r, err
+	}
+	err = s.addFound(ctx, &r)
+	return r, err
 }
 
 // History is a store's samples over the last days, oldest first.
@@ -298,6 +308,7 @@ func (s *Service) buildReport(ctx context.Context, settings Settings) (Report, e
 	now := s.d.Now().UTC()
 	r := Report{
 		GeneratedAt: now, HistoryDays: settings.HistoryDays,
+		DeletesUnused: s.d.DeletesUnused, UnusedAfterHours: s.d.UnusedAge.Hours(),
 		Stores: []StoreView{}, Buckets: []BucketView{}, Reconciles: []ReconcileView{}, Spools: []SpoolView{},
 	}
 	var err error
@@ -322,6 +333,8 @@ func (s *Service) buildReport(ctx context.Context, settings Settings) (Report, e
 				Store: KindSeaweedFS, Kind: KindSeaweedFS, Name: "SeaweedFS cluster", UsedBytes: c.Total - c.Free, TotalBytes: positive(c.Total),
 			})
 			onCluster(buckets, r.SeaweedFSBuckets, c.Free)
+		} else {
+			onCluster(buckets, r.SeaweedFSBuckets, 0)
 		}
 	}
 	r.Stores = append(r.Stores, buckets...)
@@ -334,10 +347,26 @@ func (s *Service) buildReport(ctx context.Context, settings Settings) (Report, e
 	if err := s.project(ctx, &r); err != nil {
 		return r, err
 	}
-	// The findings are discarded here; computing them marks each store's
-	// level under the stored thresholds, which the page shows.
-	_ = Findings(r, settings, s.d.PageURL)
+	mark(&r, settings)
 	return r, nil
+}
+
+// mark gives each store its level under the settings. A bucket that grows into
+// the free disks of the cluster is judged by how full it is only: the cluster
+// has a day of its own.
+func mark(r *Report, settings Settings) {
+	settings = settings.normalized()
+	for i := range r.Stores {
+		st := &r.Stores[i]
+		var worst levelalert.Level
+		if st.PercentUsed != nil {
+			worst = settings.UsedPercent.Of(*st.PercentUsed)
+		}
+		if left := st.daysToEarliest(r.GeneratedAt); left != nil && st.CapacityFrom != KindSeaweedFS {
+			worst = levelalert.Worse(worst, settings.DaysLeft.Of(*left))
+		}
+		st.Level = string(worst)
+	}
 }
 
 // budgets is each bucket's budget: the environment's, overridden by the
@@ -377,8 +406,10 @@ func onCluster(buckets []StoreView, onSeaweedFS []string, free int64) {
 		if b.TotalBytes != nil || !slices.Contains(onSeaweedFS, strings.TrimPrefix(b.Store, KindBucket+":")) {
 			continue
 		}
-		b.TotalBytes = positive(b.UsedBytes + free)
 		b.CapacityFrom = KindSeaweedFS
+		if free > 0 {
+			b.TotalBytes = positive(b.UsedBytes + free)
+		}
 	}
 }
 
@@ -431,6 +462,7 @@ func (s *Service) project(ctx context.Context, r *Report) error {
 	if err != nil {
 		return err
 	}
+	unread(r, history)
 	for i := range r.Stores {
 		st := &r.Stores[i]
 		if st.TotalBytes != nil {
@@ -502,26 +534,42 @@ func (s *Service) historySince(ctx context.Context, since time.Time) (map[string
 	return out, nil
 }
 
-// readDatabase is the database's size, its largest tables and indexes.
+// tablesQuery is every table and index with what it holds itself: a table
+// without its indexes, and one that is kept in parts with all of them.
+const tablesQuery = `SELECT c.relname, c.relkind IN ('i', 'I'), COALESCE(o.relname, c.relname), size.bytes, size.rows
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  LEFT JOIN pg_index x ON x.indexrelid = c.oid LEFT JOIN pg_class o ON o.oid = x.indrelid
+  JOIN LATERAL (
+       SELECT COALESCE(SUM(CASE WHEN p.relkind = 'i' THEN pg_relation_size(p.oid) ELSE pg_table_size(p.oid) END), 0)::bigint AS bytes,
+              COALESCE(SUM(GREATEST(p.reltuples, 0)), 0)::bigint AS rows
+         FROM pg_class p WHERE p.oid IN (
+              SELECT c.oid WHERE c.relkind IN ('r', 'i')
+              UNION ALL
+              SELECT t.relid FROM pg_partition_tree(c.oid) t WHERE c.relkind IN ('p', 'I') AND t.isleaf)
+  ) size ON TRUE
+ WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'i', 'I') AND NOT c.relispartition
+ ORDER BY size.bytes DESC, c.relname`
+
+// readDatabase is the database's size and its tables and indexes, the largest
+// first.
 func readDatabase(ctx context.Context, db *sql.DB, limit int64) (DatabaseView, error) {
 	v := DatabaseView{LimitBytes: positive(limit), Tables: []TableView{}}
 	if err := db.QueryRowContext(ctx, `SELECT pg_database_size(current_database())`).Scan(&v.Bytes); err != nil {
 		return v, fmt.Errorf("reading the database size: %w", err)
 	}
 	rows, err := db.QueryContext(ctx,
-		`SELECT c.relname, c.relkind = 'i', pg_total_relation_size(c.oid), GREATEST(c.reltuples, 0)::bigint
-		   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		  WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'i') AND NOT c.relispartition
-		  ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 25`)
+		tablesQuery)
 	if err != nil {
 		return v, fmt.Errorf("reading table sizes: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var t TableView
-		if err := rows.Scan(&t.Name, &t.Index, &t.Bytes, &t.Rows); err != nil {
+		var table string
+		if err := rows.Scan(&t.Name, &t.Index, &table, &t.Bytes, &t.Rows); err != nil {
 			return v, fmt.Errorf("scanning a table size: %w", err)
 		}
+		t.Holds = Holds(table)
 		v.Tables = append(v.Tables, t)
 	}
 	if err := rows.Err(); err != nil {

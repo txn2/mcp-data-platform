@@ -113,6 +113,10 @@ func readLogs(t *testing.T) []exportedLog {
 			} `json:"resourceLogs"`
 		}
 		if err := json.Unmarshal(sc.Bytes(), &line); err != nil {
+			// The collector writes while this reads: its last line may be half there.
+			if !sc.Scan() {
+				break
+			}
 			t.Fatalf("collector line is not OTLP JSON: %v", err)
 		}
 		for _, rl := range line.ResourceLogs {

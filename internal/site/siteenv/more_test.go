@@ -54,7 +54,7 @@ func TestContentOf(t *testing.T) {
 	_, err = ops.ContentOf(ctx, owner, "marketing", "missing.png", 1)
 	require.ErrorAs(t, err, &r)
 	_, err = ops.ContentOf(ctx, stranger, "marketing", "img/logo.png", 1)
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	_, err = ops.ContentOf(ctx, owner, "nope", "img/logo.png", 1)
 	require.ErrorIs(t, err, site.ErrNotFound)
 
@@ -153,7 +153,7 @@ func TestAgentRollback(t *testing.T) {
 	assert.Contains(t, wait.Move.Question(), "roll stage of site marketing back to release 1")
 
 	_, err = ops.Rollback(ctx, sitesvc.Actor{Email: stranger.Email, Agent: true}, "marketing", "stage", 0)
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	_, ok = IsPersonDecision(err)
 	assert.False(t, ok, "nothing about the site reaches someone who cannot change it")
 

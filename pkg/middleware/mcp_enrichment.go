@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/observability"
 	"github.com/txn2/mcp-data-platform/pkg/query"
 	"github.com/txn2/mcp-data-platform/pkg/semantic"
+	"github.com/txn2/mcp-data-platform/pkg/toolkit"
 )
 
 // MCPSemanticEnrichmentMiddleware creates MCP protocol-level middleware that
@@ -275,15 +276,9 @@ func structuredObject(sc any) (map[string]any, bool) {
 		// same case as an unset structured result.
 		return m, m != nil
 	}
-	data, err := json.Marshal(sc)
-	if err != nil {
-		return nil, false
-	}
 	var m map[string]any
-	if err := json.Unmarshal(data, &m); err != nil || m == nil {
-		return nil, false
-	}
-	return m, true
+	ok := toolkit.DecodeStructured(sc, &m)
+	return m, ok && m != nil
 }
 
 // appendDiscoveryNoteIfNeeded appends a soft discovery note to enriched results

@@ -6,6 +6,7 @@ import { routes } from "./route-manifest";
 import AxeBuilder from "@axe-core/playwright";
 import { notAllowed } from "./helpers/exceptions";
 import { measurePhoneFit, type PhoneFit } from "./helpers/phonefit";
+import { loadingEnded } from "./helpers/wait";
 
 /**
  * The portal at a phone's width (#2463). Every route of the screenshot route
@@ -89,12 +90,7 @@ async function signIn(page: Page): Promise<void> {
 async function settle(page: Page, waitFor?: string): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
   if (waitFor) await page.waitForSelector(waitFor, { timeout: 10_000 }).catch(() => {});
-  const spinners = page
-    .waitForFunction(() => document.querySelectorAll(".animate-spin, .animate-pulse").length === 0, {
-      timeout: 5_000,
-    })
-    .catch(() => {});
-  await Promise.race([spinners, page.waitForTimeout(5_000)]);
+  await loadingEnded(page);
   await page.waitForTimeout(200);
 }
 
@@ -148,18 +144,35 @@ interface RouteCheck {
 }
 
 /** What axe finds, in both themes. The page is not opened again for the dark one. */
+type NodeResult = Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"][number]["nodes"][number];
+
+/** What a bar that stays in view covers now is uncovered by scrolling, so it is not too small to press. */
+async function covered(page: Page, node: NodeResult): Promise<boolean> {
+  const by = node.any.flatMap((a) => a.relatedNodes ?? []).map((r) => r.target.join(" "));
+  return page.evaluate(([target, others]) => {
+    const bar = (el: Element | null): Element | null => (!el || getComputedStyle(el).position === "sticky" ? el : bar(el.parentElement));
+    const own = document.querySelector(target);
+    return others.some((o) => { const over = bar(document.querySelector(o)); return over !== null && !over.contains(own); });
+  }, [node.target.join(" "), by] as const);
+}
+
 async function axe(page: Page): Promise<Record<string, string[]>> {
   const found: Record<string, string[]> = {};
   // Colors fade from one theme to the other, and are read once they are there.
   await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+  // An open menu keeps the cursor inside and hides the page behind it from
+  // screen readers: nothing there can be reached.
+  const menu = (await page.locator("[role=menu]:visible").count()) > 0;
   for (const dark of [false, true]) {
     await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
     // Documents people made are framed, and have looks of their own.
     const read = new AxeBuilder({ page }).exclude("iframe");
     // Only contrast can differ in the dark theme: names and roles were read.
     const { violations } = await (dark ? read.withRules("color-contrast") : read.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])).analyze();
-    for (const v of violations) {
-      found[`axe:${v.id}`] ??= v.nodes.slice(0, 4).map((n) => `${n.target.join(" ")}${dark ? " (dark)" : ""}`);
+    for (const v of violations.filter((v) => !(menu && v.id === "aria-hidden-focus"))) {
+      const nodes: NodeResult[] = [];
+      for (const n of v.nodes) if (v.id !== "target-size" || !(await covered(page, n))) nodes.push(n);
+      if (nodes.length > 0) found[`axe:${v.id}`] ??= nodes.slice(0, 4).map((n) => `${n.target.join(" ")}${dark ? " (dark)" : ""}`);
     }
   }
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
@@ -209,7 +222,9 @@ async function ownStep(page: Page, route: RouteCheck["route"]): Promise<string |
   // intro).
   try {
     await route.beforeCapture?.(page);
-    await page.waitForTimeout(route.beforeCapture ? 300 : 0);
+    if (!route.beforeCapture) return null;
+    await loadingEnded(page);
+    await page.waitForTimeout(300);
     return null;
   } catch (err) {
     return String(err instanceof Error ? err.message : err).split("\n")[0] ?? "error";

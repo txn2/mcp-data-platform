@@ -95,14 +95,16 @@ func (c *Client) Execute(ctx context.Context, query string, variables map[string
 	return decodeAnswer(raw, result)
 }
 
+// ErrToken reports a token DataHub refuses.
+var ErrToken = errors.New("the token is not a DataHub personal access token that can read the catalog")
+
 // statusError reads a status other than 200 as an error naming the remedy.
 func statusError(status int, body []byte) error {
 	switch status {
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("request failed: %d %s: the token is not a DataHub personal access token that can read the catalog",
-			status, http.StatusText(status))
+		return fmt.Errorf("request failed: %d %s: %w", status, http.StatusText(status), ErrToken)
 	default:
 		return fmt.Errorf("request failed: %d %s: %s", status, http.StatusText(status), preview(body))
 	}

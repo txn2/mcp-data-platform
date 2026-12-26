@@ -182,7 +182,7 @@ def main():
 		if row["category"] != "message" || row["automation"] != name || row["actor"] != owner.email || row["item_id"] != assetID {
 			t.Errorf("%s's Inbox row = %v", p.email, row)
 		}
-		if s := fmt.Sprint(row["subject"]); !strings.Contains(s, "sent you "+title) || !strings.Contains(s, "owner") {
+		if s := fmt.Sprint(row["subject"]); !strings.Contains(s, "sent you “"+title) || !strings.Contains(s, "owner") {
 			t.Errorf("the subject %q does not name who sent it", s)
 		}
 		for _, other := range everyone {
@@ -537,7 +537,7 @@ func TestIssue3044_ThePersonaDecides(t *testing.T) {
 		return map[string]any{"action": "send", "title": title, "people": reader.email}
 	}
 	title := message3044("persona")
-	if text := refused3044(t, sender.mcp, send(title)); !strings.Contains(text, "Message people") {
+	if text := refused3044(t, sender.mcp, send(title)); !strings.Contains(text, "Messages to people") {
 		t.Errorf("the refusal does not name the setting: %s", text)
 	}
 	if out := sender.mcp.call("notify", map[string]any{"action": "list"}); out["message_people"] != false {
@@ -688,7 +688,7 @@ def main():
 	cmd := exec.Command("npx", "playwright", "test", "--config", "e2e/message-people/playwright.config.ts")
 	cmd.Dir = filepath.Join(root, "ui")
 	cmd.Env = append(os.Environ(), "MSG_BASE_URL="+public, "MSG_KEY="+devAPIKey(), "MSG_PERSONA="+m.persona.name, "MSG_TITLE="+title,
-		"MSG_SCRIPT="+script, "MSG_RUN_PATH=/portal/automations/"+scriptID+"/runs/"+runID, "MSG_READER="+reader.email, "MSG_ASSET="+assetID)
+		"MSG_SCRIPT="+script, "MSG_RUN_PATH=/portal/automations/"+scriptID+"/runs/"+runID, "MSG_READER=Acceptance reader", "MSG_ASSET="+assetID)
 	out, err := cmd.CombinedOutput()
 	t.Logf("playwright against %s:\n%s", public, out)
 	if err != nil {

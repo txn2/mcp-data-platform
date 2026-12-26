@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -45,6 +46,9 @@ var (
 	// ErrReservedName means the name asked for is one the platform composes
 	// for a key somebody issued for themselves.
 	ErrReservedName = errors.New("that name belongs to the platform")
+	// ErrName means the name has characters that the address a key acts under
+	// cannot have.
+	ErrName = errors.New("the name has characters that the name of a key cannot have")
 )
 
 // SelfIssuedPrefix opens the name every key a person issued for themselves is
@@ -98,6 +102,9 @@ type Request struct {
 	// UnverifiedAddress marks a request made from a sign-in whose address was
 	// not verified: the key gains nothing assigned to its person (#3561).
 	UnverifiedAddress bool
+	// Self marks a key its holder makes for themselves, the only kind that is
+	// named with SelfIssuedPrefix and their address (SelfIssuedName).
+	Self bool
 	// Roles is the key's own role set. A service key must carry one. A bound
 	// key with none follows the person it is bound to, on every request; a
 	// bound key with one carries that set and nothing else, which is not
@@ -131,12 +138,11 @@ func (i *Issuer) Issue(ctx context.Context, req Request) (*Issued, error) {
 	if i == nil || i.Manager == nil {
 		return nil, ErrNoStore
 	}
-	// A key issued against nobody may not wear the name of a key somebody
-	// issued for themselves: that name would sit in the reserved namespace
-	// without the ownership that makes it theirs, and it would take a name its
-	// apparent owner cannot see, revoke, or use.
-	if req.UserEmail == "" && strings.HasPrefix(req.Name, SelfIssuedPrefix) {
+	if !nameAllowed(req) {
 		return nil, ErrReservedName
+	}
+	if !req.Self && !NameFits(req.Name) {
+		return nil, ErrName
 	}
 
 	person, err := i.principal(ctx, req.UserEmail)
@@ -157,6 +163,38 @@ func (i *Issuer) Issue(ctx context.Context, req Request) (*Issued, error) {
 	return &Issued{Key: value, Email: def.Email, Roles: def.Roles, Person: person}, nil
 }
 
+// SelfIssuedName is the name a key somebody makes for themselves is stored
+// under. Key names are unique across the deployment, so two people naming a
+// key "laptop" do not collide, and neither learns that the other's exists.
+func SelfIssuedName(name, email string) string {
+	return SelfIssuedPrefix + email + ":" + name
+}
+
+// IsSelfIssuedName reports whether name is written as such a name, in any
+// case.
+func IsSelfIssuedName(name string) bool {
+	name = strings.TrimSpace(name)
+	return len(name) >= len(SelfIssuedPrefix) && strings.EqualFold(name[:len(SelfIssuedPrefix)], SelfIssuedPrefix)
+}
+
+// NameRule is what a name of a key can have, for the person who types it.
+const NameRule = "A name can have the letters a to z and A to Z, numbers, and . _ -"
+
+var nameShape = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// NameFits reports whether name can be the name of a key. The key acts under an
+// address made of it, so two names must never make one address.
+func NameFits(name string) bool { return nameShape.MatchString(name) }
+
+// nameAllowed keeps the names of people's own keys for them: whoever asks for
+// a key by any other route may not use one, for a person or for a program.
+func nameAllowed(req Request) bool {
+	if req.Self {
+		return req.UserEmail != "" && strings.HasPrefix(req.Name, SelfIssuedName("", req.UserEmail))
+	}
+	return !IsSelfIssuedName(req.Name)
+}
+
 // principal is the person a request names, or nil when it names nobody.
 func (i *Issuer) principal(ctx context.Context, email string) (*auth.BoundPrincipal, error) {
 	if email == "" {
@@ -168,7 +206,12 @@ func (i *Issuer) principal(ctx context.Context, email string) (*auth.BoundPrinci
 // keyDefinition is the key a request asks for, as the authenticator will hold
 // it.
 func keyDefinition(req Request, person *auth.BoundPrincipal) auth.APIKey {
+	subject := ""
+	if person != nil {
+		subject = person.Subject
+	}
 	return auth.APIKey{
+		UserSubject: subject,
 		Name:        req.Name,
 		Email:       keyEmail(req, person),
 		Description: req.Description,
@@ -217,6 +260,7 @@ func (i *Issuer) store(ctx context.Context, def auth.APIKey, value, createdBy st
 		Roles:       def.Roles,
 		ExpiresAt:   def.ExpiresAt,
 		UserEmail:   def.UserEmail,
+		UserSubject: def.UserSubject,
 		CreatedBy:   createdBy,
 		Attributes:  def.Attributes,
 		KeyDigest:   auth.DigestKey(value),

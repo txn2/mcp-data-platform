@@ -58,7 +58,7 @@ func TestPutStoresAnAuthenticatorSeed(t *testing.T) {
 
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").WillReturnError(sql.ErrNoRows)
 	mock.ExpectExec(`INSERT INTO gateway_secrets`).
-		WithArgs("mfa", "", "enc:"+rfcSeed, `{"grid"}`, "{}", "", "totp", "SHA256", 8, 60, false).
+		WithArgs("mfa", "", "enc:"+rfcSeed, `{"grid"}`, "{}", "", "totp", "SHA256", 8, 60, false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
 		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
@@ -72,7 +72,7 @@ func TestPutStoresAnAuthenticatorSeed(t *testing.T) {
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
 		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))
 	mock.ExpectExec(`UPDATE gateway_secrets SET`).
-		WithArgs("mfa", "", sql.NullString{}, `{"grid"}`, "{}", "", "totp", "", 0, 0).
+		WithArgs("mfa", "", sql.NullString{}, `{"grid"}`, "{}", "", "totp", "", 0, 0, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`FROM gateway_secrets WHERE name`).WithArgs("mfa").
 		WillReturnRows(sqlmock.NewRows(metaCols).AddRow("mfa", "", "{grid}", "{}", "", "", now, now, "totp", "SHA256", 8, 60, false, false))

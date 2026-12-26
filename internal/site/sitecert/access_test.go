@@ -30,6 +30,11 @@ func (s svcStore) Grants(ctx context.Context, id string) ([]site.Grant, error) {
 	return s.memStore.Grants(ctx, id)
 }
 
+// SiteAccess opens every environment to the viewer.
+func (svcStore) SiteAccess(_ context.Context, _, _, email, _ string) (*site.Access, error) {
+	return &site.Access{OwnerEmail: "jane@example.com", ByEmail: email == "viewer@example.com"}, nil
+}
+
 // A site's domain is checked by whoever may edit the site, an application's
 // by an administrator only.
 func TestManaged(t *testing.T) {
@@ -41,8 +46,10 @@ func TestManaged(t *testing.T) {
 	assert.Equal(t, "www.example.org", d.Hostname)
 	_, err = Managed(ctx, svc, sitesvc.Actor{Email: "viewer@example.com"}, "www.example.org")
 	require.ErrorIs(t, err, site.ErrNotAllowed)
+	_, err = Managed(ctx, svc, sitesvc.Actor{Email: "joe@example.com"}, "www.example.org")
+	require.ErrorIs(t, err, site.ErrNoDomain, "to someone who can open nothing of its site it is no domain")
 	_, err = Managed(ctx, svc, sitesvc.Actor{Email: "jane@example.com"}, "app.example.com")
-	require.ErrorContains(t, err, "only an administrator")
+	require.ErrorIs(t, err, site.ErrNoDomain)
 	_, err = Managed(ctx, svc, sitesvc.Actor{Email: "admin@example.com", Admin: true}, "app.example.com")
 	require.NoError(t, err)
 	_, err = Managed(ctx, svc, sitesvc.Actor{Admin: true}, "none.example.com")

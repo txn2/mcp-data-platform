@@ -112,17 +112,18 @@ func (s *Service) Grant(ctx context.Context, role Role, share *portaldomain.Shar
 	return Result{}, errors.New(ErrNotSharer)
 }
 
-// add gives an editor's share to a recipient who holds none. One who does
+// add gives an editor's share to a recipient who was given none. One who was
 // keeps what they hold: nothing is written, and neither that share's token nor
 // its id is given to the editor.
 func (s *Service) add(ctx context.Context, share *portaldomain.Share) (Result, error) {
 	if sameAddress(share.SharedWithEmail, share.CreatedBy) {
 		return Result{}, ErrEditorGrant
 	}
-	held, err := heldBy(ctx, s.cfg.Shares, *share)
+	all, err := heldBy(ctx, s.cfg.Shares, *share)
 	if err != nil {
 		return Result{}, err
 	}
+	held, _ := given(all)
 	if len(held) == 0 {
 		return Result{Outcome: Created}, insert(ctx, s.cfg.Shares, share)
 	}
@@ -161,7 +162,7 @@ type State struct {
 
 // Change is the owner's setting as it is changed.
 type Change struct {
-	EditorsShare *bool `json:"editors_share" example:"false"`
+	EditorsShare *bool `json:"editors_share" example:"false" validate:"required"`
 }
 
 // SharedWith is one share as the Share dialog lists it.

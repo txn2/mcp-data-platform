@@ -38,7 +38,7 @@ func (s *Service) readableTree(ctx context.Context, actor Actor, st *site.Site, 
 	if err != nil || tree != "" {
 		return tree, err
 	}
-	return "", fmt.Errorf("site %q is read by the people who can open it: %w", st.Name, site.ErrNotAllowed)
+	return "", s.Denied(ctx, actor, st, fmt.Errorf("site %q is read by the people who can open it: %w", st.Name, site.ErrNotAllowed))
 }
 
 // Sees is what actor sees of one environment: site.TreeSource for someone who

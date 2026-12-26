@@ -73,8 +73,8 @@ call one.
 removed, and a call to one is refused naming its replacement (see
 [Handlers](handlers.md#the-commands-they-replaced)).
 
-On the portal, the script's page under Automations shows its endpoints in the
-**Handlers** section, and an administrator, or a form's owner, adds, changes,
+On the portal, the automation's page shows its endpoints on the **Handlers**
+tab, and an administrator, or a form's owner, adds, changes,
 turns on and off and deletes them there. The routes are
 `GET|POST /api/v1/portal/scripts/{id}/handlers`,
 `GET|PUT|DELETE /api/v1/portal/handlers/{id}` and
@@ -96,7 +96,7 @@ A binding holds:
 | `max_body_bytes` | 1 MiB (at most 64 MiB, #3572) | The largest request body |
 | `allowed_origins` | none | Browser origins a cross-origin request may come from |
 | `rate_limit` | 600 | The endpoint's requests a minute on each replica |
-| `caller_rate_limit` | 120 | One authenticated caller's requests a minute on each replica |
+| `caller_rate_limit` | 120 | One authenticated caller's requests a minute on each replica. Left out, it is no higher than `rate_limit` |
 | `ip_rate_limit` | 0 (none) | One client address's requests a minute on each replica, at most `rate_limit`; an IPv6 client is counted by its /64 (see [The client's address](#the-clients-address)) |
 | `response_mode` | `api` | `page` serves a working browser page on the application's own origin ([Sites and pages](../server/sites.md)) |
 | `page_cdns`, `page_frame_origins`, `page_connect_origins`, `page_form_origins` | none | On a page: the https origins it may load from, frame, call from its script and post its forms to besides its own; at most 20 each, one leading `*.` label with two labels after it |
@@ -175,7 +175,7 @@ def handle(req):
 | `body` | The body, as bytes |
 | `json` | The body parsed when its content type is JSON, else None. A body that says it is JSON and is not is answered 400 before the script runs |
 | `form` | Each field's first value when the body is `application/x-www-form-urlencoded`, else None |
-| `caller` | On an `authenticated` endpoint, `{"user_id", "email", "auth_type"}` of the session or API key; None on a `public` or `bot_check` one. It never comes from the request body |
+| `caller` | On an `authenticated` endpoint, `{"user_id", "email", "auth_type"}` of the session or API key; for a key that is not a person's, `email` is its [contact](../auth/api-keys.md#the-contact-of-a-key), or the key's own address when it has none or the contact is a person; None on a `public` or `bot_check` one. It never comes from the request body |
 | `cookies` | The application's cookies by name on its own address ([Application cookies](#application-cookies)); empty on the platform's address and on a cross-site write |
 | `client_ip` | The address the request came from, read through `server.trusted_proxies` ([The client's address](#the-clients-address)) |
 
@@ -345,6 +345,8 @@ sequenceDiagram
 
 | Key | Meaning |
 |---|---|
+| `title` | The form's heading, on one line of at most 200 characters, and the name it goes by on its sign-in page and in the picture of an asset that embeds it. Without one people see the end of its address |
+| `introduction` | What stands under the title, at most 2,000 characters |
 | `fields` | The fields, in order (at most 100). Each has `name` (lowercase letters, digits and underscores), `type`, and optionally `label`, `required`, `max_length`, `min` and `max` (a number), `help` and `choices` (`{"value", "label"}`, at most 500) |
 | `prefill` | Each field's starting value. A `hidden` field's prefill is the value a submission must carry back unchanged |
 | `confirmation` | Shown once the form is accepted |
@@ -372,11 +374,12 @@ platform keeps no copy: a submission brings its spec back, on any replica.
 number, boolean or list reads as the strings a form would send. Before the
 script runs, the platform refuses:
 
-- with 400: no `form_token`, one that was altered, one another form issued, or
+- with 400 `{"error", "reason", "wait_seconds"}`: no `form_token`, one that was altered, one another form issued, or
   one more than a day old; a value in the `website` field, which the page
   renders hidden from people, so only a program filling every field it finds
   fills it; and a submission sooner than `min_fill_seconds` after the GET;
-- with 422 `{"errors": {"<field>": "<message>"}}`: a field the spec does not
+- with 422 `{"errors": {"<field>": "<message>"}}`, and `"files"` naming the
+  files of a field that cannot be sent and why: a field the spec does not
   declare, a required field left empty, a value that is not its type (an email
   address, a number within `min` and `max`, a date, one of the choices, a ticked
   or unticked box), a value past `max_length`, and a hidden field whose value is
@@ -386,9 +389,20 @@ Only then `form_submit(req, values)` runs, `values` holding every declared
 field: a number as an int or a float, a checkbox as a bool, a multiple choice
 as a list of the values chosen, an empty field as `""`. It returns None to
 accept with the spec's `confirmation` and `redirect` (`200 {"ok": true,
-"confirmation", "redirect"}`), `{"errors": {"<field>": "<message>"}}` to refuse
+"confirmation", "redirect", "number"}`), `{"errors": {"<field>": "<message>"}}` to refuse
 field by field (422), or `{"confirmation": ..., "redirect": ...}` to accept with
 its own.
+
+`number` is what the person is told to name when they ask about what they sent,
+such as `7F3A-21C9`: the start of the stored submission's event id. A client
+that may send the same answers twice, because it does not know whether they
+arrived, names each set of answers with a random text of 16 to 100 characters
+in `X-Form-Send`. The same answers under the same name are stored once
+and answered with the same number, for two days; while the first is still being
+received the second gets 409 with `"reason": "arriving"`. Other answers under the
+same name are another submission. When `form_submit` accepted the answers and
+they could not be stored, sending them again stores them and does not run
+`form_submit` a second time. The hosted page does this by itself.
 
 ```python
 def form_spec(req):
@@ -473,8 +487,8 @@ declaring a sensitive field on a deployment without `ENCRYPTION_KEY` is not
 shown: its GET is answered 500 and kept for the owner. The plaintext is read
 in two places, each audited as `form_decrypt` with the fields read:
 
-- the form owner's Submissions section on the automation's page (and its CSV
-  and Excel exports);
+- **Submissions** on the automation's page, when its owner or an administrator
+  asks for an answer or exports with them;
 - `platform.decrypt(form, payload)` in a script, whose run's persona must be
   among the form's `decrypt_personas` (set with `handler_set`); the
   administrator always may. It opens only a value that form sealed: each
@@ -500,9 +514,8 @@ the value it choked on, such as `int()` on a dashed SSN, never stores it
 (#2360).
 
 Upgrading: a sensitive value stored before #2355 was sealed without its form
-and field, and is no longer decrypted anywhere. The owner's Submissions
-section and its exports show it as `[sealed before this release; not
-readable]`, and `platform.decrypt` refuses it. A value sealed without its form
+and field, and is no longer decrypted anywhere. Submissions and its exports say
+that it was encrypted by an earlier release and cannot be read, and `platform.decrypt` refuses it. A value sealed without its form
 cannot be told apart from any other ciphertext the platform holds, so opening
 it from the form's table would let anyone who can write a row there read a
 stored secret. Only forms with sensitive fields created since #2179 hold such
@@ -545,13 +558,22 @@ approves or denies it; the requester is notified. Administrators decide every
 request, their own included (recorded as self-approved); nobody else decides
 one. Once a version is approved, the owner switches the form to `public`
 whenever they choose; until then `handler_set` with `public` or `bot_check`
-is refused, naming the request to file. An administrator binding a form
-public approves the version it serves, recorded as self-approved.
+is refused, naming the request to file. An administrator who binds a form
+with `public`, `bot_check` or `application` approves a version with it, recorded
+as self-approved: the `version` named in the request, the one whose code they
+read. While no version is approved, a request that names none is refused (400),
+and the refusal names the version the form serves. If a newer version was saved
+since the one named, the request is refused and nothing is bound or approved.
+The answer names the version it approved as `approved_version`. In an
+application the version served can be older than the latest one, and is approved
+in the same way.
 
 A public or `bot_check` form serves a caller with no session its approved
 version. A version saved after the approval is served to signed-in people at
 once (the page signs a viewer for a person with a session, and the endpoint
-reads it) and to everyone else once it is approved too. A public form with no
+reads it) and to everyone else once it is approved too. In an application, a
+form serves them the newest approved version that the release holds: approving
+the next version ahead of its release closes nothing. A public form with no
 approved version answers a caller with no session 404. A form served publicly
 before this release keeps being served: the upgrade records its current version
 as approved.
@@ -577,7 +599,7 @@ says the form cannot be filled in.
 
 ### Embedding a form on a site
 
-A form's endpoint handler, opened in the Handlers section of the automation's
+A form's endpoint handler, opened on the **Handlers** tab of the automation's
 page, offers its page's address and an embed snippet to copy: a frame of the page and the few lines that size the
 frame to the height the page posts to it.
 
@@ -701,11 +723,18 @@ that cannot save them (no webhook receiver), and a file field cannot be
 
 ### Submissions
 
-The automation's page shows a form's newest submissions under **Submissions**,
-read from `webhook_form_<endpoint>`, with sensitive fields decrypted and the
-read audited, each file linked to its managed resource, and exports them as CSV
-or Excel (a file as its name and its `mcp://` address)
-(`GET /api/v1/portal/scripts/{id}/submissions` and `.../submissions/export?format=csv|xlsx`).
+**Submissions** on the automation's page lists what people sent, newest first,
+read from `webhook_form_<endpoint>`, a page at a time with a search, a time and
+an order (`GET /api/v1/portal/scripts/{id}/submissions/list`). One opens with
+its questions as people read them, also the ones the form no longer asks, and
+each file linked to its managed resource. An encrypted answer is named and not
+shown, and is not searched, until somebody asks for it
+(`POST .../submissions/one/{submission}/show`); each time is in the audit log.
+**Export…** writes the submissions the search gives, at most 10,000, as CSV or
+Excel (`GET .../submissions/file?format=csv|xlsx`), without the encrypted
+answers unless they are asked for (`encrypted=include`), which is in the audit
+log too. The older `GET .../submissions` and `.../submissions/export` answer the
+newest submissions with every answer decrypted, and are audited the same way.
 It is the script's owner's and an administrator's. A CSV cell a spreadsheet
 would read as a formula is written with a leading apostrophe.
 
@@ -854,7 +883,7 @@ Turnstile and hCaptcha take the provider's `site_key`, which the widget is
 rendered with, and `secret_name`, a stored secret (Admin > Secrets) holding the
 provider's secret key, whose `allow_connections` names `bot_check` and which
 lists no personas. Settings > Bot checks stores that secret itself: choose
-**New secret** under Secret and enter a name and the provider's secret key, and
+**Store it now** and enter a name and the provider's secret key, and
 the key is stored encrypted, limited to bot checks and to no persona, before the
 check is saved naming it. Admin > Secrets lists `bot_check` (and `script_token`)
 under **Platform uses**, beside the connections. The key is read
@@ -990,24 +1019,25 @@ never the path a caller sent.
 
 ## Every endpoint on one page
 
-An administrator sees every binding on the deployment under **Admin >
+An administrator sees every endpoint of the deployment under **Admin >
 Automations > Endpoints** (`/portal/admin/automations/endpoints`, #2208),
-without opening automations one at a time: each endpoint's automation and
-owner, its methods and path, its access mode (for `bot_check`, the check's name
-and provider; a `public` endpoint is marked as answering anyone with no check),
-whether it is on, and over the last 24 hours or 7 days its
-requests, failures, refusals, p95 duration and last request. The list filters
-by access and by on or off, shows 50 endpoints a page with the total that match
-and pages through the rest (#2251), and a row opens the endpoint.
+without opening automations one at a time: its address, its automation and
+owner, who can call it, whether it is on, and its requests, failures and
+refusals of the last 24 hours or 7 days, with the slowest one. The list is
+searched, sorted and filtered, shows the endpoints that are open to everyone,
+that failed or that are off, and turns several on or off at once.
 
-An endpoint's page charts its requests by status class (an hour a bar over a
-day, six hours over a week) beside the requests it refused before its handler
-ran, names the reasons it refused them, who an authenticated one admits and its
-busiest callers, a bot_check one's check and the methods it checks, and its
-failed requests, and turns it on and off. It is edited on its automation's
-page, in the Handlers section, which is also where **Bind an automation** on
-the list leads: the automation is picked there, its page opens, and adding an
-endpoint refuses a script that defines no `handle(req)`.
+**Failed** counts the requests on which the automation broke: an error in its
+code, an answer that is none, or its time running out. A status of 500 that the
+handler sends on purpose is an answer. **Refused** requests never reached the
+automation and are not among its requests.
+
+An endpoint's page charts its requests over the time chosen and compares them
+with the time before, groups its failed requests by message or lists them one by
+one, names the reasons it refused requests, the callers that call it most, and
+its access and limits with **Change…**, and turns it on and off. **New
+endpoint…** on the list asks for the automation, and refuses a script that
+defines no `handle(req)`.
 
 The answered requests are read from each request's audit row. A request
 refused before its handler ran writes no audit row, so the refusals are
@@ -1020,20 +1050,19 @@ adds its counts every ten seconds, and once more as it stops, one row per
 endpoint, hour and reason, so a flood refused at the bot check moves a counter
 rather than writing a row per request. The counts are kept 30 days.
 
-The page reads `GET /api/v1/admin/endpoints?range=day|week` and
-`GET /api/v1/admin/endpoints/{name}?range=day|week`, admin only. The list
-takes `access` (`authenticated`, `public`, `bot_check`), `status` (`on`, `off`), `page` and
-`per_page` (default 50, at most 200), and answers `total`, `page` and
-`per_page` beside the page's `endpoints`.
+The list reads `GET /api/v1/admin/script-endpoints/list` (`q`, `f.show`,
+`f.access`, `f.state`, `f.requests`, `f.method`, `f.owner`, `sort`, `page`,
+`per_page`), administrators only. The older `GET
+/api/v1/admin/endpoints?range=day|week` and `GET
+/api/v1/admin/endpoints/{name}?range=day|week` answer as before, with `access`,
+`status`, `page` and `per_page` (default 50, at most 200) on the list.
 
 ## Which automations are endpoints
 
-The Automations list has an Endpoint column: the address a script answers at,
-with Off beside it when that endpoint is turned off and how many more it
-answers, and blank for a script bound to no endpoint. Each row carries an
-**Endpoint** or **Form** type badge beside the name, and **Filter by type**
-narrows the listing on the server to Endpoint, Form or None among the other
-handler types (`GET /api/v1/portal/scripts?type=endpoint`, repeatable; see
+The Automations list says beneath a name what starts the automation, and its
+filter **What starts it** finds the ones with an endpoint or a form. `GET
+/api/v1/portal/scripts` narrows by it too
+(`GET /api/v1/portal/scripts?type=endpoint`, repeatable; see
 [Handlers](handlers.md#routes)). Each listed row carries its endpoints
 (`endpoints`: name, address, access mode, whether it is on), `[]` for none.
 `endpoint=bound|unbound` was removed and is answered 400.

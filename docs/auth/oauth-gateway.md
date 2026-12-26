@@ -52,26 +52,26 @@ An `mcp` connection can leave all of these out: with
 the endpoint and registers itself. See
 [Automatic registration](../server/gateway.md#automatic-registration).
 
-After saving the connection, the operator clicks **Connect** in the
-admin portal:
+After saving the connection, the operator chooses **Sign in** on its
+page in the admin portal:
 
 ![A gateway connection's OAuth settings in the admin portal](../images/screenshots/light/admin-admin-connection-edit-light.webp#only-light)![A gateway connection's OAuth settings in the admin portal](../images/screenshots/dark/admin-admin-connection-edit-dark.webp#only-dark)
 
 ```
 1. Portal POST /api/v1/admin/gateway/connections/{name}/oauth-start
    → returns authorization URL with code_challenge, state, redirect_uri
-2. Portal opens that URL in a new tab
+2. Portal opens that URL in the same tab
 3. Operator authenticates with the upstream
 4. Upstream redirects browser to /api/v1/admin/oauth/callback?code=…&state=…
 5. Platform exchanges the code for tokens at oauth_token_url
 6. Tokens persisted to gateway_oauth_tokens (encrypted with ENCRYPTION_KEY)
-7. Browser redirects back to /portal/admin/connections
+7. Browser redirects back to the page of the connection
 ```
 
 Once connected, the access token is refreshed automatically using the
 stored refresh token. Cron jobs and scheduled prompts run untouched
 until the upstream invalidates the refresh token (operator clicks
-**Reconnect** to re-authorize).
+**Sign in again**).
 
 ### Refresh token longevity (operator-controlled `oauth_scope`)
 
@@ -126,14 +126,18 @@ deadline. Examples:
 - Vendor IdPs that enforce a wall-clock max without disclosing it: set
   the value to whatever the vendor documents (e.g. `30d`, `60d`)
 
+The same value gives the day somebody has to sign in again, which the
+connection's page shows and the
+[connection alert](../server/notifications.md#connection-revocation-alerts) tells before it comes.
+
 Every connect, refresh, rotation, revocation, and admin deletion is
 recorded in the `connection_auth_events` table (90-day retention). The
-portal renders the most recent events under each connection's OAuth
-status card via a collapsible **History** section so operators can
+portal shows them on the connection's **Sign-in** part under
+**What happened**, renewals in a row as one line, so operators can
 answer "when was this token last refreshed, and what triggered the
 deletion?" without reading pod logs.
 
-When the IdP revokes a refresh token, the OAuth status card now
+When the IdP revokes a refresh token, the **Sign-in** part
 distinguishes three states:
 
 - **Never connected**: no token row has ever existed.
@@ -241,16 +245,16 @@ Salesforce's Hosted MCP requires an OAuth client registration with the
     - Sandbox orgs: `https://test.salesforce.com/services/oauth2/...`
     - Orgs using My Domain: `https://<mydomain>.my.salesforce.com/services/oauth2/...`
 3. **In the platform admin portal** (`/portal/admin/connections`),
-   click **+ Add Connection** and select kind **mcp**:
-    - Endpoint: the Salesforce Hosted MCP URL
-    - Auth mode: **OAuth 2.1**
-    - Grant type: **authorization_code + PKCE**
-    - Authorization URL: `<base>/services/oauth2/authorize` (from step 2)
-    - Token URL: `<base>/services/oauth2/token`
-    - Client ID / Secret: the consumer key / secret from step 1
-    - Scope: the scopes you registered above (typically `api refresh_token` + the MCP-access scope)
-4. Save, click **Connect**, sign in to Salesforce, approve the scopes.
-5. The connection card shows "Authorized by `<email>` `<time ago>`",
+   choose **Add a connection**, then **MCP**:
+    - Address: the Salesforce Hosted MCP URL
+    - Signs in with: **OAuth, a person signs in**
+    - The app at the other system: **I registered it myself**
+    - Page to sign in on: `<base>/services/oauth2/authorize` (from step 2)
+    - Token address: `<base>/services/oauth2/token`
+    - Client ID / Client secret: the consumer key / secret from step 1
+    - Rights to ask for: the scopes you registered above (typically `api refresh_token` + the MCP-access scope)
+4. Save, choose **Sign in**, sign in to Salesforce, approve the scopes.
+5. The **Sign-in** part says who signed in and when,
    and Salesforce-MCP tools surface as `<connection_name>__<remote_tool>`
    in `tools/list`. Personas with allow-globs matching that prefix can
    call them.

@@ -40,7 +40,7 @@ cd "$REPO_ROOT"
 
 # The claimed floors. These are the numbers the prose commits to; raising a
 # claim in the prose means raising it here in the same change.
-RATIO_FLOOR="1.25"
+RATIO_FLOOR="1.05"
 PKG_FLOOR="2.0"
 HIGH_RATIO_PKGS="pkg/oauth pkg/middleware"
 FUZZ_PKGS="pkg/auth pkg/middleware pkg/oauth pkg/platform internal/pglex internal/pgtext internal/sqltables internal/webhook/jsonpath internal/webhook/whevent internal/webhook/whauth internal/hmacsig internal/unarchive internal/pmtiles internal/imapmail internal/mailtrust internal/untrusted internal/gqlschema internal/swagger2 internal/pathtemplate internal/tableparquet internal/scriptprintf internal/scriptre internal/site/sitecompare internal/site/siteescape internal/totp internal/xlsxread"

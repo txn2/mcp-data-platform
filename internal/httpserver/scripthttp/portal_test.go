@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scripthandler"
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/internal/runwait"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -1006,4 +1007,34 @@ func TestPortalGetRun_SaysWhatItsRecordingLeavesOut(t *testing.T) {
 	assert.NotContains(t, read(stranger).Body.String(), "arguments_not_kept_on")
 	err = errors.New("down")
 	assert.Equal(t, http.StatusInternalServerError, read(owner).Code)
+}
+
+// The error of a run that a watch or an integration started is for an
+// administrator, on every address that answers a run. Its owner and another
+// member learn that it failed, when and what kind of failure it was.
+func TestTheErrorOfAWatchIsAnAdministrators(t *testing.T) {
+	ended := time.Date(2026, 12, 20, 7, 0, 0, 0, time.UTC)
+	for _, trigger := range []string{runstate.TriggerWatch, runstate.TriggerIntegration} {
+		run := script.Run{
+			ID: "run_1", ScriptID: "script_1", ScriptOwner: owner.Email, RequestedBy: stranger.Email, Status: script.RunStatusFailed, Trigger: trigger,
+			Error: "Error: guest 4711", Cause: runstate.CauseUpstream, FinishedAt: &ended,
+			Metrics: script.RunMetrics{Files: []runwait.File{{Name: "guest-4711.pdf"}}},
+		}
+		runs := &stubRuns{runs: []script.Run{run}, latest: map[string]script.Run{"script_1": run}}
+		for _, path := range []string{"/scripts", "/scripts/runs", "/scripts/script_1/runs", "/scripts/script_1/runs/run_1"} {
+			for _, who := range []*PortalIdentity{owner, stranger} {
+				rec := servePortal(t, portalDeps(portalStore(), runs, nil, who), "/api/v1/portal"+path)
+				require.Equal(t, http.StatusOK, rec.Code, path)
+				body := rec.Body.String()
+				assert.NotContains(t, body, "4711", path)
+				assert.Contains(t, body, `"cause":"upstream"`, path)
+				assert.Contains(t, body, `"error_withheld":true`, path)
+				assert.Contains(t, body, `"status":"failed"`, path)
+				assert.Contains(t, body, "2026-12-20T07:00:00Z", path)
+			}
+			body := servePortal(t, portalDeps(portalStore(), runs, nil, admin), "/api/v1/portal"+path).Body.String()
+			assert.Contains(t, body, "guest 4711", path)
+			assert.NotContains(t, body, "error_withheld", path)
+		}
+	}
 }

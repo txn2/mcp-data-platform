@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 )
 
 // testKey is a 32-byte master (browser-session) signing key.
@@ -20,25 +23,34 @@ var testKey = []byte("0123456789abcdef0123456789abcdef")
 
 // memLinkStore is an in-memory LinkStore for tests.
 type memLinkStore struct {
-	mu        sync.Mutex
-	links     map[string]*Link // by token hash
-	insertErr error
-	claimErr  error
-	countErr  error
+	mu       sync.Mutex
+	links    map[string]*Link // by token hash
+	issueErr error
+	claimErr error
+	askedErr error
 }
 
 func newMemLinkStore() *memLinkStore {
 	return &memLinkStore{links: map[string]*Link{}}
 }
 
-func (m *memLinkStore) Insert(_ context.Context, l Link) error {
-	if m.insertErr != nil {
-		return m.insertErr
+func (m *memLinkStore) Issue(_ context.Context, l Link, since time.Time, most int) (asked int, issued bool, err error) {
+	if m.issueErr != nil {
+		return 0, false, m.issueErr
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := 0
+	for _, o := range m.links {
+		if o.ShareID == l.ShareID && o.CreatedAt.After(since) {
+			before++
+		}
+	}
+	if before >= most {
+		return before, false, nil
+	}
 	m.links[l.TokenHash] = &l
-	return nil
+	return before, true, nil
 }
 
 func (m *memLinkStore) Claim(_ context.Context, tokenHash, shareID string, now time.Time) (bool, error) {
@@ -55,19 +67,20 @@ func (m *memLinkStore) Claim(_ context.Context, tokenHash, shareID string, now t
 	return true, nil
 }
 
-func (m *memLinkStore) CountSince(_ context.Context, shareID string, since time.Time) (int, error) {
-	if m.countErr != nil {
-		return 0, m.countErr
+func (m *memLinkStore) AskedSince(_ context.Context, shareID string, since time.Time) ([]time.Time, error) {
+	if m.askedErr != nil {
+		return nil, m.askedErr
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := 0
+	var at []time.Time
 	for _, l := range m.links {
 		if l.ShareID == shareID && l.CreatedAt.After(since) {
-			n++
+			at = append(at, l.CreatedAt)
 		}
 	}
-	return n, nil
+	slices.SortFunc(at, time.Time.Compare)
+	return at, nil
 }
 
 // mailRecorder captures sent one-time-link emails.
@@ -78,14 +91,14 @@ type mailRecorder struct {
 	err   error
 }
 
-func (m *mailRecorder) send(_ context.Context, to, link string) error {
+func (m *mailRecorder) send(_ context.Context, l GuestLink) error {
 	if m.err != nil {
 		return m.err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.to = append(m.to, to)
-	m.links = append(m.links, link)
+	m.to = append(m.to, l.Share.RecipientEmail)
+	m.links = append(m.links, l.URL)
 	return nil
 }
 
@@ -97,7 +110,7 @@ func (m *mailRecorder) sent() int {
 
 // fixtureShare is the qualifying email share most tests resolve to.
 func fixtureShare() ShareInfo {
-	return ShareInfo{ID: "sh1", Token: "tok1", RecipientEmail: "bob@example.com"}
+	return ShareInfo{ID: "sh1", Token: "tok1", AssetID: "a1", SharedBy: "lena@example.com", RecipientEmail: "bob@example.com"}
 }
 
 // newTestService builds a fully enabled service over the given share fixture.
@@ -115,7 +128,10 @@ func newTestService(t *testing.T, share ShareInfo, store LinkStore, mail *mailRe
 		SessionKey:   testKey,
 		BaseURL:      "https://platform.example.com",
 		SecureCookie: true,
-		Brand:        Brand{Name: "ACME Data"},
+		Site:         pageframe.Deployment{Brand: pageframe.Brand{Name: "ACME Data", Help: "help@example.com"}},
+		NameOf: func(_ context.Context, email string) string {
+			return map[string]string{"lena@example.com": "Lena Fischer"}[email]
+		},
 	})
 }
 
@@ -315,8 +331,7 @@ func TestHandleRequestLinkPerShareCap(t *testing.T) {
 
 func TestHandleRequestLinkStoreFailuresStaySilent(t *testing.T) {
 	for name, store := range map[string]*memLinkStore{
-		"count fails":  {links: map[string]*Link{}, countErr: errors.New("db down")},
-		"insert fails": {links: map[string]*Link{}, insertErr: errors.New("db down")},
+		"recording fails": {links: map[string]*Link{}, issueErr: errors.New("db down")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mail := &mailRecorder{}
@@ -433,107 +448,6 @@ func TestHandleClaimRejectsDeadShare(t *testing.T) {
 	assert.Equal(t, "/portal/view/tok1?link=invalid", w.Header().Get("Location"))
 }
 
-// denyReq builds a browser navigation (Accept: text/html) for the landing page.
-func denyReq(query string) *http.Request {
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/portal/view/tok1"+query, http.NoBody)
-	r.Header.Set("Accept", "text/html,application/xhtml+xml")
-	return r
-}
-
-func TestDenyRendersLandingPageForAnonymous(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{
-		Status:         http.StatusForbidden,
-		Message:        "sign in required",
-		Token:          "tok1",
-		RecipientEmail: "bob@example.com",
-	})
-
-	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Header().Get("Content-Type"), "text/html")
-	body := w.Body.String()
-	assert.Contains(t, body, "This item was shared privately")
-	assert.Contains(t, body, "/portal/auth/login?return_to=%2Fportal%2Fview%2Ftok1")
-	assert.Contains(t, body, "/portal/view/tok1/request-link")
-	assert.Contains(t, body, "ACME Data")
-	assert.NotContains(t, body, "bob@example.com", "the page must never display the recipient address")
-}
-
-func TestDenyOmitsLinkOfferWhenShareNamesNobody(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "sign in required", Token: "tok1"})
-
-	body := w.Body.String()
-	assert.Contains(t, body, "/portal/auth/login")
-	assert.NotContains(t, body, "request-link")
-}
-
-func TestDenyOmitsLinkOfferWhenLinksUnavailable(t *testing.T) {
-	svc := New(Config{
-		Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true },
-		Brand:   Brand{Name: "ACME Data"},
-	})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{
-		Status:         http.StatusForbidden,
-		Message:        "sign in required",
-		Token:          "tok1",
-		RecipientEmail: "bob@example.com",
-	})
-	assert.NotContains(t, w.Body.String(), "request-link",
-		"without store/mailer/key the page must not offer a link it cannot send")
-}
-
-func TestDenyWrongAccountNamesSignedInIdentity(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{
-		Status:         http.StatusForbidden,
-		Message:        "not the recipient",
-		Token:          "tok1",
-		RecipientEmail: "bob@example.com",
-		SignedInEmail:  "carol@example.com",
-	})
-
-	body := w.Body.String()
-	assert.Contains(t, body, "carol@example.com", "naming the signed-in identity makes the wrong-account case self-diagnosing")
-	assert.NotContains(t, body, "bob@example.com")
-	assert.Contains(t, body, "/portal/auth/logout")
-	assert.NotContains(t, body, "request-link", "a signed-in caller is not the guest-link audience")
-}
-
-func TestDenyGoneRendersNoActions(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{
-		Status:         http.StatusGone,
-		Message:        "This share link has been revoked.",
-		Token:          "tok1",
-		RecipientEmail: "bob@example.com",
-	})
-
-	assert.Equal(t, http.StatusGone, w.Code)
-	body := w.Body.String()
-	assert.Contains(t, body, "no longer available")
-	assert.Contains(t, body, "This share link has been revoked.")
-	assert.NotContains(t, body, "request-link")
-	assert.NotContains(t, body, "/portal/auth/login")
-}
-
-func TestDenyShowsInvalidLinkNotice(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq("?link=invalid"), Denial{
-		Status:         http.StatusForbidden,
-		Message:        "sign in required",
-		Token:          "tok1",
-		RecipientEmail: "bob@example.com",
-	})
-	assert.Contains(t, w.Body.String(), "already used or has expired")
-}
-
 func TestHandleClaimWithLinksDisabled(t *testing.T) {
 	// A service without the link flow (no key/store/mailer) refuses every
 	// claim instead of panicking or admitting.
@@ -568,126 +482,4 @@ func TestVerifyGuestSessionRejectsMalformedClaims(t *testing.T) {
 	// A completely different token format fails to parse.
 	_, _, err = svc.verifyGuestSession("aaa.bbb.ccc")
 	assert.Error(t, err)
-}
-
-func TestDenyDefaultBrandName(t *testing.T) {
-	svc := New(Config{Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true }})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
-	assert.Contains(t, w.Body.String(), "MCP Data Platform",
-		"an unset brand falls back to the platform default, matching the public viewer")
-}
-
-// A logo arrives as an <img> sourced at the operator's URL; the landing page
-// must insert it as markup, and its policy must admit that origin (#1500).
-func TestDenyRendersLinkedLogos(t *testing.T) {
-	const brandImg = `<img src="https://cdn.example.com/logo.png" alt="ACME Data">`
-	const implImg = `<img src="https://img.example.net/badge.png" alt="ACME Corp">`
-
-	svc := New(Config{
-		Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true },
-		Brand: Brand{
-			Name:                "ACME Data",
-			LogoHTML:            brandImg,
-			ImplementorName:     "ACME Corp",
-			ImplementorLogoHTML: implImg,
-			ImageSources:        []string{"https://cdn.example.com", "https://img.example.net"},
-		},
-	})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
-
-	body := w.Body.String()
-	assert.Contains(t, body, brandImg, "brand logo must render as markup")
-	assert.Contains(t, body, implImg, "implementor logo must render as markup")
-	csp := w.Header().Get("Content-Security-Policy")
-	assert.Contains(t, csp, "img-src data: https://cdn.example.com https://img.example.net;",
-		"the policy must admit both logo origins under img-src")
-	assert.Contains(t, csp, "connect-src 'self'",
-		"the directives after img-src must survive the addition")
-}
-
-// A deployment with no logo configured must not have its policy widened.
-func TestDenyPolicyUnchangedWithoutLogos(t *testing.T) {
-	svc := New(Config{
-		Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true },
-		Brand:   Brand{Name: "ACME Data"},
-	})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
-
-	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "img-src data:; connect-src 'self'",
-		"a deployment with no logo must load no remote image")
-}
-
-func TestDenyNonHTMLKeepsPlainText(t *testing.T) {
-	svc := newTestService(t, fixtureShare(), newMemLinkStore(), &mailRecorder{})
-	w := httptest.NewRecorder()
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/portal/view/tok1/content", http.NoBody)
-	svc.Deny(w, r, Denial{Status: http.StatusForbidden, Message: "sign in required", Token: "tok1"})
-
-	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.NotContains(t, w.Header().Get("Content-Type"), "text/html")
-	assert.Equal(t, "sign in required\n", w.Body.String())
-}
-
-// A deployment that sets an implementor logo and no implementor name gets the
-// logo on the landing page, matching the public viewer (#1507). The previous
-// gate keyed on the name alone, so the page rendered nothing while its policy
-// still admitted the logo's origin.
-func TestDenyRendersLogoOnlyImplementor(t *testing.T) {
-	const implImg = `<img src="https://img.example.net/badge.png" alt="">`
-
-	svc := New(Config{
-		Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true },
-		Brand: Brand{
-			Name:                "ACME Data",
-			ImplementorLogoHTML: implImg,
-			ImageSources:        []string{"https://img.example.net"},
-			// ImplementorName intentionally empty.
-		},
-	})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
-
-	body := w.Body.String()
-	_, foot, _ := strings.Cut(body, "<footer>")
-	assert.Contains(t, foot, implImg, "the implementor logo must render with no name configured")
-	assert.NotContains(t, foot, "Run by", "an empty implementor name must not be written")
-	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "https://img.example.net",
-		"a page whose policy admits the logo's origin is a page that renders it")
-}
-
-// The name-only case predates #1507 and must survive the widened gate: a
-// rewrite to AND would hide the block for every deployment that sets a name
-// and no logo.
-func TestDenyRendersNameOnlyImplementor(t *testing.T) {
-	svc := New(Config{
-		Resolve: func(context.Context, string) (ShareInfo, bool) { return fixtureShare(), true },
-		Brand: Brand{
-			Name:            "ACME Data",
-			ImplementorName: "ACME Corp",
-			// ImplementorLogoHTML intentionally empty.
-		},
-	})
-	w := httptest.NewRecorder()
-	svc.Deny(w, denyReq(""), Denial{Status: http.StatusForbidden, Message: "m", Token: "tok1"})
-
-	body := w.Body.String()
-	_, foot, _ := strings.Cut(body, "<footer>")
-	assert.Contains(t, foot, "Run by ACME Corp", "the implementor name must render with no logo configured")
-	assert.NotContains(t, foot, "<img", "an empty implementor logo must not produce a logo")
-}
-
-// TestDenyEscapesWhatThePageIsGiven: the landing page has one script, its
-// own, whatever the address, the token and the configured texts hold.
-func TestDenyEscapesWhatThePageIsGiven(t *testing.T) {
-	const bad = `"><script>alert(1)</script>`
-	svc := New(Config{BaseURL: "https://portal.example.com", Brand: Brand{Name: bad, URL: bad, ImplementorName: bad, ImplementorURL: bad}})
-	rec := httptest.NewRecorder()
-	svc.Deny(rec, denyReq("?link=invalid"), Denial{Status: http.StatusForbidden, Message: bad, Token: bad, SignedInEmail: bad})
-	body := rec.Body.String()
-	assert.LessOrEqual(t, strings.Count(body, "<script"), 1)
-	assert.NotContains(t, body, "<script>alert(1)")
-	assert.Contains(t, body, "&lt;script&gt;")
 }

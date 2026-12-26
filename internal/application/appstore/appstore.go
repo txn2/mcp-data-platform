@@ -70,6 +70,7 @@ func scan(r rowScanner) (scanned, error) {
 		return scanned{}, err
 	}
 	a.SecretConnections = append(make([]string, 0, len(conns)), conns...)
+	a.Version = application.RecordVersion(a)
 	out := scanned{app: a}
 	if a.Schema != "" {
 		p := application.Part{Kind: application.KindSchema, ID: application.SchemaPartID(a.Connection, a.Schema), AddedBy: addedBy}
@@ -145,6 +146,17 @@ func (s *Store) Create(ctx context.Context, a *application.Application) error {
 		a.Parts = []application.Part{}
 	}
 	return nil
+}
+
+// NameHeld reports whether Create would refuse name because an application or
+// a site has it, and which of them does.
+func (s *Store) NameHeld(ctx context.Context, name string) (app, site bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM applications WHERE name = $1), EXISTS (SELECT 1 FROM sites WHERE name = $1)`,
+		name).Scan(&app, &site)
+	if err != nil {
+		return false, false, fmt.Errorf("check the name: %w", err)
+	}
+	return app, site, nil
 }
 
 // Get reads an application by id, with its parts.
@@ -286,24 +298,55 @@ func (s *Store) listParts(ctx context.Context, apps []application.Application) e
 
 // Update writes the description and owner.
 func (s *Store) Update(ctx context.Context, a *application.Application) error {
-	res, err := s.db.ExecContext(ctx, `
-		UPDATE applications SET description = $2, owner_email = $3, contract_version = $4, updated_at = NOW() WHERE id = $1`,
-		a.ID, a.Description, a.OwnerEmail, a.ContractVersion)
+	err := s.revise(ctx, revision{
+		applicationID: a.ID, subject: subjectRecord, by: a.ChangedBy, current: recordVersion(a.ID),
+		write: func(ctx context.Context, tx *sql.Tx) error {
+			res, err := tx.ExecContext(ctx, `
+				UPDATE applications SET description = $2, owner_email = $3, updated_at = NOW() WHERE id = $1`,
+				a.ID, a.Description, a.OwnerEmail)
+			if err != nil {
+				return fmt.Errorf("update application: %w", err)
+			}
+			return affected(res)
+		},
+	})
 	if err != nil {
-		return fmt.Errorf("update application: %w", err)
+		return err
 	}
-	return affected(res)
+	a.Version = application.RecordVersion(a)
+	return nil
+}
+
+// SetContract writes the contract version alone: a release holds what it read
+// of the application for as long as its migrations run, and must not put an
+// owner or a description back that was changed meanwhile (#3584).
+func (s *Store) SetContract(ctx context.Context, id string, version int, by string) error {
+	return s.revise(ctx, revision{
+		applicationID: id, subject: subjectRecord, by: by, current: recordVersion(id),
+		write: func(ctx context.Context, tx *sql.Tx) error {
+			res, err := tx.ExecContext(ctx, `UPDATE applications SET contract_version = $2, updated_at = NOW() WHERE id = $1`, id, version)
+			if err != nil {
+				return fmt.Errorf("update application contract: %w", err)
+			}
+			return affected(res)
+		},
+	})
 }
 
 // SetSecretConnections records the connections an application's secrets
 // may be sent through (#3116).
-func (s *Store) SetSecretConnections(ctx context.Context, id string, conns []string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE applications SET secret_connections = $2, updated_at = NOW() WHERE id = $1`,
-		id, pq.Array(append(make([]string, 0, len(conns)), conns...)))
-	if err != nil {
-		return fmt.Errorf("update application secret connections: %w", err)
-	}
-	return affected(res)
+func (s *Store) SetSecretConnections(ctx context.Context, id string, conns []string, by string) error {
+	return s.revise(ctx, revision{
+		applicationID: id, subject: subjectSecretConnections, by: by, current: secretConnectionsVersion(id),
+		write: func(ctx context.Context, tx *sql.Tx) error {
+			res, err := tx.ExecContext(ctx, `UPDATE applications SET secret_connections = $2, updated_at = NOW() WHERE id = $1`,
+				id, pq.Array(append(make([]string, 0, len(conns)), conns...)))
+			if err != nil {
+				return fmt.Errorf("update application secret connections: %w", err)
+			}
+			return affected(res)
+		},
+	})
 }
 
 func affected(res sql.Result) error {
@@ -476,20 +519,8 @@ func scanRelease(r rowScanner) (*application.Release, error) {
 	if err := json.Unmarshal(changes, &rel.Changes); err != nil {
 		return nil, fmt.Errorf("read release changes: %w", err)
 	}
-	normalizeChanges(&rel.Changes)
+	rel.Changes.Normalize()
 	return rel, nil
-}
-
-func normalizeChanges(c *application.Changes) {
-	if c.Parts == nil {
-		c.Parts = []application.PinChange{}
-	}
-	if c.Applied == nil {
-		c.Applied = []int{}
-	}
-	if c.Reverted == nil {
-		c.Reverted = []int{}
-	}
 }
 
 // maxReleases bounds a listing of releases.
@@ -591,7 +622,7 @@ func (s *Store) Record(ctx context.Context, applicationID string, r application.
 // environment.
 func recordIn(ctx context.Context, tx *sql.Tx, applicationID string, r application.Recorded) (*application.Release, error) {
 	rel := r.Release
-	normalizeChanges(&rel.Changes)
+	rel.Changes.Normalize()
 	if rel.Pins == nil {
 		rel.Pins = []application.Pin{}
 	}

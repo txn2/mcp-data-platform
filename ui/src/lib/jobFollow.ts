@@ -20,9 +20,16 @@ export interface Followed {
 
 const following = new Map<string, () => void>();
 const onScreen = new Map<string, number>();
+/** Work whose end a page has shown. */
+const seen = new Set<string>();
 
-/** Says that a page shows this work, so its end needs no message there. */
-export function jobOnScreen(id: string): () => void {
+/**
+ * Says that a page shows this work, so its end needs no message there. An end
+ * that was shown is not said later either: it would take the place of the
+ * message about what the person did next, and of its Undo.
+ */
+export function jobOnScreen(id: string, ended = false): () => void {
+  if (ended) seen.add(id);
   onScreen.set(id, (onScreen.get(id) ?? 0) + 1);
   return () => {
     const left = (onScreen.get(id) ?? 1) - 1;
@@ -32,7 +39,7 @@ export function jobOnScreen(id: string): () => void {
 }
 
 function say(id: string, { text, openLabel, open }: JobEnd) {
-  if (onScreen.has(id)) return;
+  if (onScreen.has(id) || seen.has(id)) return;
   toast({ text, open: open && { label: openLabel, run: open } });
 }
 

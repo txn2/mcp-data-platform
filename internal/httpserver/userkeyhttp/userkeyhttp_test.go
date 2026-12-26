@@ -604,3 +604,90 @@ func TestCreateRefusesABearerToken(t *testing.T) {
 		t.Fatalf("with no session check, create = %d", rec.Code)
 	}
 }
+
+// TestList_SaysWhenAKeyWasMadeAndUsed (#3433), and which one an administrator
+// made with roles of its own.
+func TestList_SaysWhenAKeyWasMadeAndUsed(t *testing.T) {
+	api, mux, manager := newTestAPI(alice)
+	manager.keys = []auth.APIKeySummary{
+		{Name: storedName("laptop", alice), UserEmail: alice},
+		{Name: "archive", UserEmail: alice, Roles: []string{"portal-archive"}},
+		{Name: "of-the-file", UserEmail: alice},
+		{Name: "his", UserEmail: bob},
+	}
+	made, used := time.Date(2026, 6, 14, 9, 0, 0, 0, time.UTC), time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	api.Records = func(context.Context) ([]apikeystore.Record, error) {
+		record := func(name string, usedAt *time.Time, since time.Time) apikeystore.Record {
+			return apikeystore.Record{Name: name, CreatedAt: made, CreatedBy: "admin@example.com", LastUsedAt: usedAt, UseKnownSince: since}
+		}
+		return []apikeystore.Record{record(storedName("laptop", alice), &used, made), record("archive", nil, used), record("his", &used, made)}, nil
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/api-keys", http.NoBody))
+	var got listResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Keys) != 3 {
+		t.Fatalf("err %v, body %s", err, w.Body.String())
+	}
+	laptop, archive, file := got.Keys[0], got.Keys[1], got.Keys[2]
+	if laptop.ByAdmin || laptop.OwnRoles || laptop.LastUsedAt == nil || !laptop.LastUsedAt.Equal(used) || laptop.UseKnownSince != nil {
+		t.Errorf("laptop = %+v", laptop)
+	}
+	if !archive.ByAdmin || !archive.OwnRoles || archive.LastUsedAt != nil || archive.UseKnownSince == nil {
+		t.Errorf("archive = %+v", archive)
+	}
+	if file.SetIn != "file" || file.MadeAt != nil {
+		t.Errorf("file = %+v", file)
+	}
+	if strings.Contains(w.Body.String(), "admin@example.com") {
+		t.Error("the administrator is not named")
+	}
+	api.Records = func(context.Context) ([]apikeystore.Record, error) { return nil, errors.New("dial tcp") }
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/portal/api-keys", http.NoBody))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "dial") {
+		t.Errorf("status %d, body %s", w.Code, w.Body.String())
+	}
+}
+
+// A key made while the address was not verified is marked, and its owner says
+// in the portal that it is theirs. No other caller can, and nobody for another.
+func TestConfirmOneOfMyKeys(t *testing.T) {
+	api, mux, manager := newTestAPI(alice)
+	manager.keys = []auth.APIKeySummary{{Name: storedName("laptop", alice), UserEmail: alice}, {Name: "his", UserEmail: bob}}
+	api.Records = func(context.Context) ([]apikeystore.Record, error) {
+		return []apikeystore.Record{{Name: storedName("laptop", alice), Unconfirmed: true}}, nil
+	}
+	if w := serve(mux, http.MethodGet, "/api/v1/portal/api-keys", ""); !strings.Contains(w.Body.String(), `"unconfirmed":true`) {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	var confirmed []string
+	var fails error
+	refreshed := 0
+	api.Refresh = func(*http.Request) { refreshed++ }
+	api.Confirm = func(_ *http.Request, name string) error { confirmed = append(confirmed, name); return fails }
+	for _, c := range []struct {
+		name   string
+		cookie bool
+		fails  error
+		want   int
+	}{
+		{"laptop", true, nil, http.StatusOK},
+		{"laptop", false, nil, http.StatusForbidden},
+		{"his", true, nil, http.StatusNotFound},
+		{"laptop", true, ErrNoSuchKey, http.StatusNotFound},
+		{"laptop", true, errors.New("dial tcp"), http.StatusInternalServerError},
+	} {
+		api.FromSession = func(*http.Request) bool { return c.cookie }
+		fails = c.fails
+		w := serve(mux, http.MethodPost, "/api/v1/portal/api-keys/"+c.name+"/confirm", "")
+		if w.Code != c.want || strings.Contains(w.Body.String(), "dial") {
+			t.Errorf("%+v: %d %s", c, w.Code, w.Body.String())
+		}
+	}
+	if len(confirmed) != 3 || confirmed[0] != storedName("laptop", alice) {
+		t.Errorf("confirmed %v", confirmed)
+	}
+	if refreshed != 1 {
+		t.Errorf("the replicas were told %d times; want once, for the one that was confirmed", refreshed)
+	}
+}

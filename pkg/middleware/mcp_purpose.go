@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"path/filepath"
@@ -245,7 +246,7 @@ func (r *PurposeResolver) resolve(req mcp.Request, pc *PlatformContext, toolName
 	// can observe the platform-injected arg, and record it whether or not the
 	// tool is gated.
 	purpose, _ := readStringArg(req, purposeArg, nil, gated || !r.proxied(toolName))
-	pc.Purpose = boundPurpose(purpose)
+	pc.Purpose = cmp.Or(boundPurpose(purpose), pc.Purpose)
 
 	if !gated || pc.Purpose != "" || !r.require || !pc.SessionHandleThreaded {
 		return nil

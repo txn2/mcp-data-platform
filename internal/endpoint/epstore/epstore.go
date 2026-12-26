@@ -6,6 +6,7 @@ package epstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -37,7 +38,7 @@ const checkConstraint = "script_endpoints_bot_check_fkey"
 const columns = `id, script_id, name, methods, path, auth_mode, callers, COALESCE(bot_check, ''), checked_methods,
 	timeout_seconds, max_memory_bytes, max_body_bytes, allowed_origins, rate_limit, caller_rate_limit, enabled,
 	created_by, updated_by, created_at, updated_at, response_mode, page_cdns,
-	page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit, token_audiences`
+	page_frame_origins, page_connect_origins, page_form_origins, ip_rate_limit, token_audiences, caller_key_ids`
 
 const selectBinding = "SELECT " + columns + " FROM script_endpoints"
 
@@ -55,12 +56,16 @@ type rowScanner interface {
 
 func scan(r rowScanner) (*epbinding.Binding, error) {
 	b := &epbinding.Binding{}
+	var keys []byte
 	err := r.Scan(&b.ID, &b.ScriptID, &b.Name, pq.Array(&b.Methods), &b.Path, &b.AuthMode, pq.Array(&b.Callers),
 		&b.BotCheck, pq.Array(&b.CheckedMethods), &b.TimeoutSeconds, &b.MaxMemoryBytes, &b.MaxBodyBytes, pq.Array(&b.AllowedOrigins), &b.RateLimit,
 		&b.CallerRateLimit, &b.Enabled, &b.CreatedBy, &b.UpdatedBy, &b.CreatedAt, &b.UpdatedAt, &b.ResponseMode, pq.Array(&b.PageCDNs),
-		pq.Array(&b.PageFrameOrigins), pq.Array(&b.PageConnectOrigins), pq.Array(&b.PageFormOrigins), &b.IPRateLimit, pq.Array(&b.TokenAudiences))
+		pq.Array(&b.PageFrameOrigins), pq.Array(&b.PageConnectOrigins), pq.Array(&b.PageFormOrigins), &b.IPRateLimit, pq.Array(&b.TokenAudiences), &keys)
 	if err != nil {
 		return nil, err
+	}
+	if err := json.Unmarshal(keys, &b.CallerKeyIDs); err != nil {
+		return nil, fmt.Errorf("reading the ids of the callers' keys: %w", err)
 	}
 	for _, list := range []*[]string{&b.AllowedOrigins, &b.Callers, &b.CheckedMethods, &b.PageCDNs, &b.PageFrameOrigins, &b.PageConnectOrigins, &b.PageFormOrigins, &b.TokenAudiences} {
 		if *list == nil {
@@ -231,6 +236,29 @@ func (s *Store) List(ctx context.Context, filter epbinding.Filter) ([]epbinding.
 	return out, total, nil
 }
 
+// Forms is the name of every endpoint whose script is a form, by name. It is
+// not a page of a listing: a form that is left out reads as one that is not
+// there (#3379).
+func (s *Store) Forms(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT e.name FROM script_endpoints e JOIN scripts s ON s.id = e.script_id WHERE s.is_form ORDER BY e.name`)
+	if err != nil {
+		return nil, fmt.Errorf("list form endpoints: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan form endpoint: %w", err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate form endpoints: %w", err)
+	}
+	return out, nil
+}
+
 // filterArgs is the filter's script ids and enabled as the listing binds them:
 // NULL for a filter that does not narrow by them.
 func filterArgs(filter epbinding.Filter) (ids any, enabled sql.NullBool) {
@@ -333,11 +361,14 @@ func (s *Store) Stamp(ctx context.Context, name string) (epbinding.Stamp, error)
 		SELECT e.updated_at, s.updated_at,
 		       COALESCE((SELECT MAX(a.version) FROM approval_requests a
 		                  WHERE a.script_id = e.script_id AND a.purpose = 'form_public' AND a.status = 'approved'), 0),
+		       COALESCE((SELECT string_agg(v.version::text, ',' ORDER BY v.version DESC)
+		                   FROM (SELECT DISTINCT a.version FROM approval_requests a
+		                          WHERE a.script_id = e.script_id AND a.purpose = 'form_public' AND a.status = 'approved') v), ''),
 		       COALESCE(app.id, ''), COALESCE(app.connection, '')
 		  FROM script_endpoints e JOIN scripts s ON s.id = e.script_id
 		  LEFT JOIN application_parts p ON p.kind = 'script' AND p.part_id = e.script_id::text
 		  LEFT JOIN applications app ON app.id = p.application_id
-		 WHERE e.name = $1`, name).Scan(&st.Binding, &st.Script, &st.ApprovedVersion, &st.Application, &st.AppConnection)
+		 WHERE e.name = $1`, name).Scan(&st.Binding, &st.Script, &st.ApprovedVersion, &st.ApprovedVersions, &st.Application, &st.AppConnection)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, epbinding.ErrNotFound
 	}

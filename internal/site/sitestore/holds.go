@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
 )
 
 // Holds on a site's stored objects (#2602). A publish stores its files before
@@ -158,7 +159,7 @@ func insertHold(ctx context.Context, tx *sql.Tx, h *Hold, siteID, kind string) (
 	var blocked bool
 	if err := tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM site_object_holds WHERE site_id = $1 AND kind <> $2 AND expires_at > clock_timestamp())
-		    OR ($2 = 'sweep' AND EXISTS (SELECT 1 FROM site_jobs WHERE site_id = $1 AND status = 'running'
+		    OR ($2 = 'sweep' AND EXISTS (SELECT 1 FROM site_jobs WHERE site_id = $1 AND status = 'running' AND `+jobstore.OfSite+`
 		                                   AND updated_at > NOW() - make_interval(secs => $3)))`,
 		siteID, kind, jobFresh.Seconds()).Scan(&blocked); err != nil {
 		return false, fmt.Errorf("read the site's holds: %w", err)

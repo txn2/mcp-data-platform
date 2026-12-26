@@ -19,7 +19,7 @@ export function RuleChoice<V extends string>({ label, value, options, onChange, 
   return (
     <div role="radiogroup" aria-label={label} className={cn("flex w-fit max-w-full shrink-0 overflow-hidden rounded-md border border-input", className)}>
       {options.map((o) => (
-        <label key={o.value} className="flex min-h-[calc(var(--control-height)-2px)] min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-2.5 text-soft-foreground first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring max-md:min-h-control">
+        <label key={o.value} className="relative flex min-h-[calc(var(--control-height)-2px)] min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-2.5 py-1.5 leading-tight text-balance text-soft-foreground first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring max-md:min-h-control">
           <input type="radio" name={name} className="sr-only" checked={o.value === value} onChange={() => onChange(o.value)} />
           {o.label}
         </label>

@@ -403,7 +403,9 @@ text), `order` and `group` (how the form is laid out), `min` and `max` (for a
 number or a date, and for each end of a range or each element of a list),
 `pattern` (a regular expression a string must match in full; on a deployment
 with its own [reference scheme](../server/configuration.md#reference-scheme) a
-reference matches when either of its forms does), and `ui`, an opaque object
+reference matches when either of its forms does), `pattern_help` (what the
+pattern asks for in words, at most 200 characters, shown at the field and in the
+refusal), and `ui`, an opaque object
 the platform stores and returns and never interprets, for an embedding
 application's own widgets (`{"widget": "location-picker"}`). The portal's run
 form renders a list as comma-separated values (checkboxes for a
@@ -419,11 +421,15 @@ version, puts a run on the queue, and answers with its id. A worker executes it
 under the script principal, so a run asked for here and a run asked for by an
 agent are the same run in every respect except the label recording who asked.
 
-The run appears in the history below the form and updates as it progresses: the
-history re-reads itself while anything is pending or running and stops once
-nothing is, and an open run shows its latest progress and the log it has
-printed so far. The page does not wait for the run; the history is where it is
-followed.
+The run appears on the page at once, and **Follow the run** opens it, with its
+latest progress and the log it has printed so far. The page does not wait for
+the run; the automation's **Runs** tab is where it is followed.
+
+**Run again…** on an earlier run opens the form with that run's values
+(`GET` and `POST /api/v1/portal/scripts/{id}/runs/{runID}/again`). It starts the
+version that runs now, and with `with_event` the event that started the earlier
+run is given again. A value that holds a secret is named, never shown, and is
+never taken from the earlier run: without a new one the request is refused.
 
 ![A script's own page: contract, run form, and run history](../images/screenshots/light/user-script-detail-light.webp#only-light)![A script's own page: contract, run form, and run history](../images/screenshots/dark/user-script-detail-dark.webp#only-dark)
 
@@ -443,7 +449,7 @@ the page. They execute identically.
 ### Letting others run it
 
 A script's owner, or an administrator, can grant its runs to a persona, a role,
-or an API key by name, from the **Access** card on the script's page or over
+or an API key by name, from the **Access** tab of the script's page or over
 the API:
 
 ```
@@ -458,6 +464,15 @@ source and the version history), as everyone signed in does, but not its state,
 and it cannot change the script; on a script it was not granted it gets 404. The run still executes as the script with its author's
 roles, so a grant decides who may ask for a run, never what the run may reach.
 Every grant and withdrawal is audited (`script_grant`, `script_revoke`).
+
+A name that no persona, role or API key has is refused, and so is a key that
+acts as a person. The access of a key belongs to that key and not to its name:
+it ends when the key is deleted, and a new key with the same name starts without
+any. The entry stays in the list, as `deleted_key`, until somebody removes it. A
+key declared in the configuration file has its access for as long as a running
+replica has the key in its file. When a key of the file and a key made in the
+portal have the same name, access given to that name goes to the one made in the
+portal.
 
 `GET /api/v1/portal/scripts?scope=granted` lists the scripts granted to the
 caller, each with its parameter contract and `granted: true`, which is the
@@ -615,8 +630,8 @@ version. A schedule is one kind of a script's [handlers](handlers.md) (#2434).
 ![A script's schedule, paused](../images/screenshots/light/user-script-schedule-paused-light.webp#only-light)![A script's schedule, paused](../images/screenshots/dark/user-script-schedule-paused-dark.webp#only-dark)
 
 The portal shows the cadence, the timezone, the next fire, and whether the
-schedule is running or paused, along with how many fires a pause has missed
-and the note that a gap is never caught up on.
+schedule is running or paused. When a fire was due during a pause, it asks before
+the schedule goes on, because the automation then runs once at once.
 
 ```json
 {
@@ -633,7 +648,10 @@ That reads "07:00 on weekdays, Los Angeles time, reporting on the day it fires".
 The cadence is a standard five-field cron expression or a descriptor (`@daily`,
 `@hourly`, `@every 30m`), read in the timezone named beside it — so a report
 stays on its wall clock across a daylight-saving change instead of drifting by
-an hour. The floor is one fire a minute.
+an hour. The floor is one fire a minute. `L` as the day of the month is its last
+day: `0 7 L * *` is 07:00 on the last day of every month. `ends_on`
+(`2026-12-31`, in the schedule's timezone) is the last day it fires; after it
+nothing starts.
 
 A script may hold several schedules, at most 20, and each fires on its own
 cadence; its runs record which schedule fired them. A schedule that would fire
@@ -645,13 +663,13 @@ place, keeping the run history that points at it.
 
 | Command | Does |
 |---|---|
-| `manage_script command=handler_set kind=schedule name=… cron=… timezone=… args=…` | Add a schedule, or replace the one `handler` names |
+| `manage_script command=handler_set kind=schedule name=… cron=… timezone=… args=… ends_on=…` | Add a schedule, or replace the one `handler` names |
 | `manage_script command=handler_list kind=schedule` | The schedules of your scripts (every script's for an administrator); with `name`, one script's |
 | `manage_script command=handler_disable handler=…` | Stop it firing |
 | `manage_script command=handler_enable handler=…` | Start it again |
 | `manage_script command=handler_delete handler=…` | Delete a schedule that never fired a run |
 
-The portal carries the same actions on the script's **Handlers** section,
+The portal carries the same actions on the script's **Handlers** tab,
 through `POST /api/v1/portal/scripts/{id}/handlers`, `PUT
 /api/v1/portal/handlers/{id}` and `POST /api/v1/portal/handlers/{id}/enable`
 and `.../disable` (see [Handlers](handlers.md#routes)). Pausing is its own
@@ -677,7 +695,13 @@ contract are structured decisions the tool owns, and the owner is the
 administrator's transfer.
 
 The source is parsed before anything is stored, so code that cannot run is
-refused at the keyboard rather than at the next fire.
+refused at the keyboard rather than at the next fire. If somebody saved another
+version while the editor was open, nothing is overwritten: the page names whose
+version it is, and the author chooses which text becomes the next one.
+
+Editing here, and creating a script, renaming it and changing its owner or
+handlers, needs `manage_script` in the person's persona, as it does through an
+assistant. Reading, running and describing do not.
 
 ![Editing a script's source in the portal](../images/screenshots/light/user-script-source-light.webp#only-light)![Editing a script's source in the portal](../images/screenshots/dark/user-script-source-dark.webp#only-dark)
 
@@ -727,9 +751,9 @@ description links to. It is advice, never a refusal.
 **Filing.** A category is one value written one way, which is what makes it a
 filter: reuse an existing category rather than coining a near-duplicate, and let
 tags carry everything a single axis cannot. `manage_script command=list` accepts
-both (`category`, `tags`) and the portal listing offers a chip per value beside a
-search box over the name, display name and description, all three of which
-narrow the listing on the server rather than in the page.
+both (`category`, `tags`), and the portal listing has a filter for each beside a
+search over the name, display name and description. All three narrow the listing
+on the server.
 
 ### What a save checks
 
@@ -1059,7 +1083,8 @@ compared.
 No difference and no new reach: the save goes through, which is how a refactor
 is shown to be safe. Otherwise the save is refused, naming each difference,
 until it carries `change_summary`, what the automation will now do
-differently in plain words for the person it runs for, and `user_agreed=true`,
+differently in plain words for the person it runs for, in at most 500
+characters, and `user_agreed=true`,
 once that person has agreed. Both are kept on the version with who saved it
 and when. A person approves behavior, never code; there is no second approver.
 `validate` reports the same differences without saving, so the change can be
@@ -1149,12 +1174,10 @@ def main():
 `validate` reports `library: true` for a library and `libraries` for the
 library versions a script loads. The script's contract, the document a
 `mcp:script:` reference resolves to, says the same, and for a library lists the
-scripts using it. In the portal, **Automations** marks a library with a
-**Library** badge and filters **All**, **Scripts** or **Libraries**, the words
-of its **Kind** column (`GET /api/v1/portal/scripts?kind=script` or
-`?kind=library`; any other kind is refused with 400). A library's tile in the
-grid view is a book with its name and latest version, and a library's page
-shows how it is loaded and the automations that use it, under **Used by**, in
+scripts using it. In the portal, **Automations** says **Library** in a library's row, and its
+filter by what starts an automation has **Not started: library**
+(`GET /api/v1/portal/scripts` takes `kind=script` or `kind=library`; any other
+kind is refused with 400). A library's page shows how it is loaded and the automations that use it, under **Used by**, in
 place of running and scheduling it. Its **Flow** tab has no diagram, since a
 library makes no platform calls: it lists each function a script can load, with
 its parameters as written and the first sentence of its docstring, and the
@@ -1171,14 +1194,16 @@ version after the pinned one up to the newest, oldest first, with its
 `used_by` with the library's `latest` and whether it is `behind`, and
 `manage_script list behind_on=<library>` lists only the scripts loading it at
 an older version (`GET /api/v1/portal/scripts?behind_on=<library>`, the total
-counted the same way). In the portal a script's page has a **Libraries**
-section: each library's pinned and latest version, a **Behind** or **Up to
-date** badge, and the newer versions with their summaries. A vendor library
+counted the same way). In the portal a script's page lists its **Libraries**:
+each library's pinned and latest version, and the newer versions with their
+summaries. **Use a newer version…** shows which functions are new, changed or
+gone and which of them the script uses, and saves the change as a new version;
+the tests run first. A vendor library
 (`lib:<catalog>/<name>`) reads its latest version from its API catalog, and
 when the reader cannot see that catalog its row shows the pinned version only
 and says the change summaries are not shown. A library's **Used by** marks each
-automation that is behind and links to **Automations** filtered to them, where
-a **Behind on library** chip shows the filter and clears it.
+automation that is behind and links to **Automations** showing only them, which
+says so above the list and leads back to all.
 
 ### Loading a file's text
 
@@ -1309,7 +1334,7 @@ would be saved.
 
 Each version the call wrote carries the summary, and its `saved_together` in
 `command=versions` lists the scripts of the change with the version each was
-saved as. **Version history** on a script's page shows the same line and links
+saved as. **Versions** on a script's page shows the same line and links
 the others. A script deleted since is counted, not named.
 
 ### Checking an edit before saving it
@@ -1318,10 +1343,11 @@ The editor offers the same two checks `manage_script` offers an agent, on the
 page the author is already looking at — worth doing before every save, since
 the save is the version that runs.
 
-**Validate** (`POST /api/v1/portal/scripts/{id}/validate`) parses the edited
+**Check** in the portal, `validate` for an agent (`POST
+/api/v1/portal/scripts/{id}/validate`), parses the edited
 source and reports the capabilities, connections and destinations it would
 reach, with a correction for every finding. It executes nothing and stores
-nothing. Where a list is known to be incomplete — a `platform.query` call that
+nothing; **Check** then runs the tests too. Where a list is known to be incomplete — a `platform.query` call that
 computes its connection rather than naming one — the report says so, because a
 list that silently omitted a computed name would be a false statement.
 
@@ -1336,7 +1362,8 @@ one. A destination the source computes is not readable from the source and is
 reported by `dynamic_destinations` instead. A save is deliberately not checked
 this way: refusing it would take away the edit that fixes the script.
 
-**Dry run** (`POST /api/v1/portal/scripts/{id}/dry-run`) executes the edit
+**Try…** in the portal, `run_draft` for an agent (`POST
+/api/v1/portal/scripts/{id}/dry-run`), executes the edit
 under the author's own identity and persona, with the draft limits, persisting
 nothing: `platform.export` reports the shape and size of each output instead of
 writing it, no asset is versioned, and no object is delivered. A write reached
@@ -1362,7 +1389,7 @@ script receives do not carry it.
 **Writing for real.** A pipeline whose next step reads what the last one
 created cannot be rehearsed without the create, so both surfaces take
 `allow_writes`: `manage_script command=run_draft allow_writes=true`, and the
-editor's "Write for real" control beside the Dry run button. The run then
+editor's **Really write** in **Try…**. The run then
 writes as the caller — the authority it already had — and the response lists
 what persisted under `writes`: one entry for each distinct tool and call, in
 the order first made, with `count`, and `writes_total` for all of them (#3198).
@@ -1443,9 +1470,10 @@ answer says so (#2942); `help` reports the cap as
 `draft_max_seconds`.
 
 **Draft limits by persona.** An administrator can let other people run longer
-drafts under **Admin > Settings > Access > Draft limits** (#3246): each persona
+drafts under **Admin > Settings > Draft limits** (#3246): each persona
 listed there may run a draft for up to its own number of seconds, more than 60
-and at most `scripts.draft.max_seconds`. A member's draft past 60 seconds runs
+and at most `scripts.draft.max_seconds`. Somebody who holds several personas has
+the longest limit among them. A member's draft past 60 seconds runs
 in the background exactly as an administrator's does, and an ask past their
 limit is lowered to it, the `timeout_note` naming the persona. Without the
 setting, nothing changes. The limits are kept in the `draft_limits` platform
@@ -1523,14 +1551,15 @@ same rule reading and editing answer to. A cadence carries no authority of its
 own — the run gate and the persona filter are re-read at every fire — so
 re-timing a script reaches nothing the script could not already reach.
 
-The portal asks for a cadence in the terms a person has it in — hourly, daily,
-weekdays, chosen days, a day of the month, a time, a zone — and derives the cron
-expression from that, showing it rather than asking for it. An expression the
-builder cannot express is still settable, through its Custom field, and an
-expression an agent wrote through `manage_script` opens there as itself rather
-than being rewritten into something near it.
+The portal asks for a cadence in the terms a person has it in: hourly, daily,
+weekdays, chosen days, a day of the month or its last one, a time, a zone. It
+says the schedule in words, shows the next five runs before it is saved, and
+names the other automations that start at the same minute
+(`GET /api/v1/portal/schedules/preview`). An expression it cannot express is
+still settable, through **Cron**, and an expression an agent wrote through
+`manage_script` opens there as itself.
 
-The same actions are on the portal, in the **Handlers** section of the page the
+The same actions are on the portal, in the **Handlers** tab of the page the
 owner already reads their script on: `POST /api/v1/portal/scripts/{id}/handlers`
 adds a schedule, `PUT /api/v1/portal/handlers/{id}` changes one, and `POST
 /api/v1/portal/handlers/{id}/enable` and `.../disable` resume and pause it, all
@@ -1543,23 +1572,36 @@ automation that was never going to run.
 
 Every run the platform executes is also measured: `script_runs_total`,
 `script_run_duration_seconds`, `script_runs_running`, and
-`script_missed_fires_total`, labeled by script and trigger. They are what the
-admin portal's Runs tab draws, and they answer what the run table cannot — a
-missed fire is a run that does not exist. See
-[Observability](../server/observability.md).
+`script_missed_fires_total`, labeled by script and trigger. See
+[Observability](../server/observability.md). A missed fire is a run that does
+not exist, so the platform also counts them by the hour for 400 days, and
+**Runs** shows an administrator the planned runs that did not start.
 
-### `${fire_date}`, and why the date is not computed in the script
+### Days that follow the run
 
-A schedule's bound values may contain one token, `${fire_date}`, which expands
-at the moment the fire is materialized to the date of that fire in the
-schedule's own timezone. The expanded value is what the run row stores.
+A schedule's bound values may contain these tokens. Each expands, at the moment
+the fire is materialized, to a day (`2026-03-31`) in the schedule's own timezone,
+and the expanded value is what the run row stores:
 
-That is the whole reason the token exists. A script that computed today's date
-itself would produce a different answer every time it ran, and a run nobody can
-reproduce is not a governed run. With the date pinned onto the run, re-running
-it later with the same parameters asks the same question. Anything else a date
-needs — the previous day, a month boundary — is arithmetic the script does on
-this value through the date module, where a reader can see it.
+| Token | Is |
+|---|---|
+| `${fire_date}` | The day of the fire |
+| `${fire_date-7}` | A number of days before it, 1 to 999 |
+| `${last_month_first}`, `${last_month_last}` | The first and the last day of the month before |
+
+They stand in a text, or as the ends of a `date_range`:
+
+```json
+{"period": {"from": "${last_month_first}", "to": "${last_month_last}"}}
+```
+
+Any other token is refused, naming these.
+
+A script that computed today's date itself would produce a different answer every
+time it ran, and a run nobody can reproduce is not a governed run. With the date
+pinned onto the run, re-running it later with the same parameters asks the same
+question. Anything else a date needs is arithmetic the script does on these
+values through the date module, where a reader can see it.
 
 `date.of(run.fire_time)` is the fire's date in UTC, which for part of every day is
 not the schedule's. Name the schedule's timezone to get the same date as the
@@ -1572,54 +1614,31 @@ refused while somebody is still looking at it.
 
 ### Seeing every schedule at once
 
-The scripts page has a **Schedules** tab, between Scripts and Runs, that draws
-when every scheduled script fires. It answers questions that otherwise mean
-opening each script: whether ten hourly jobs all land on the same minute, or
-what runs overnight.
+**Automations > Schedules** draws when every scheduled script runs. It answers
+questions that otherwise mean opening each script: whether ten hourly jobs all
+land on the same minute, or what runs overnight.
 
 ![When every schedule fires](../images/screenshots/light/user-scripts-schedules-light.webp#only-light)![When every schedule fires](../images/screenshots/dark/user-scripts-schedules-dark.webp#only-dark)
 
-Each schedule is one row, labeled with its script's name, its schedule in words
-and how many times it fires in the window; a script with several schedules has a
-row for each, and each row carries its `schedule_id`. A mark stands at each fire. Schedules
-fire at rates too different for one time axis, so each is drawn on one of three:
-
-| Section | Axis | Holds the schedules that fire |
-|---|---|---|
-| Intraday | today, 12 AM to 12 AM | more than once a day (`*/5 * * * *`, `35 * * * *`, `0 */6 * * *`) |
-| Multi-day | this week, Monday to Sunday | at most once a day and at least once a week (daily, weekdays, weekly) |
-| Long-term | three months from the first of this month | less than once a week (monthly, quarterly) |
-
-A schedule's section is chosen by how many times it fires over four weeks: more
-than 28 is Intraday, at least four is Multi-day, and fewer is Long-term. The
-rate is measured over four weeks rather than over the week drawn, so a monthly
-job whose fire lands this week is still filed as monthly. A section with no
-schedule is not drawn, and with nothing scheduled the tab says so and points to
-the Automations tab.
-
-A row's color says what kind of schedule it is, read from the typical gap
-between its fires: every few minutes, hourly, daily, weekly, or monthly or
-rarer. A paused schedule is drawn muted and labeled paused, and keeps its
-marks, which are the fires it makes once resumed. A row with a hundred fires or
-more is drawn with thinner ticks, so a five-minute job reads as a band, and a
-row with a few fires at irregular times is drawn with dots.
+The timeline covers a day, a week from Monday to Sunday, or 13 weeks. Each
+schedule is one row, labeled with its script's name and its cadence in words; a
+script with several schedules has a row for each. Runs that started are drawn
+with their result and planned ones without, and the minute at which the most
+automations start is named, from three on. The same schedules are also a list,
+with the last and the next run of each, searched and filtered by owner, project,
+state, how often they run, category and tag. Everyone signed in sees every
+schedule.
 
 Every fire is expanded by the server with the same parser the scheduler fires
-from, and in the schedule's own timezone. The axes are the viewer's, so a 7 AM
-New York job and a 7 AM Los Angeles job are drawn three hours apart. Hovering or
-focusing a row states the exact time of a fire in both zones. The arrow keys
-step through a row's fires, and a click or Enter opens the script. An owner
-sees their own schedules and an administrator sees every schedule, on the same
-tab of the administrator's scripts page.
+from, and in the schedule's own timezone. The axis is the viewer's, so a 7 AM
+New York job and a 7 AM Los Angeles job are drawn three hours apart.
 
-The tab reads `GET /api/v1/portal/scripts/fires?tz=<IANA zone>`. It returns
-the three windows cut in that zone, each with its rows, and each row's fires
-capped at 500. `fire_count` is every fire in the window, and `truncated` says
-when `fires` holds fewer; a truncated row also carries `last_fire`, the window's
-last fire, and the tab draws it as one band from its first fire to that one, so
-an every-minute schedule reads as running all day rather than stopping where
-the list does. A schedule the server cannot parse is listed under
-`unreadable` with the reason, rather than left off.
+The timeline reads `GET /api/v1/portal/schedules/timeline` (`by` is `day`, `week`
+or `quarter`, `from` a day, `tz` an IANA zone) and the list `GET
+/api/v1/portal/schedules/list`. `GET /api/v1/portal/scripts/fires?tz=<IANA zone>`
+still answers the fires of today, of this week and of three months, each row's
+capped at 500 with `fire_count` and `truncated`, and lists a schedule the server
+cannot parse under `unreadable` with the reason.
 
 ### Overlap, misfires, and what a schedule guarantees
 
@@ -1647,8 +1666,8 @@ the later run's side effects stand, it fails with `state_conflict`, its cursor
 is not saved, and the next run repeats its work.
 
 A script whose runs must not overlap sets `exclusive` (`manage_script update`
-with `exclusive="refuse"`, shown by `get`; in the portal, **Overlapping runs:
-Refused** above the run history). `exclusive` is `off` (the default), `refuse`
+with `exclusive="refuse"`, shown by `get`; in the portal, **The new run is
+skipped** under the script's **Runs**). `exclusive` is `off` (the default), `refuse`
 or `queue`; `true` and `false` are read as `refuse` and `off`, which is what the
 setting was before it had a third value. Under `refuse`, while any run of it is
 pending or running:
@@ -1664,7 +1683,7 @@ inserting at the same instant cannot both succeed. A run reclaimed after its
 worker died is the same row, so it never counts twice. Turning the setting on
 while more than one run is open is refused until at most one is.
 
-Under `queue` (**Overlapping runs: Queued**) a second run is accepted rather
+Under `queue` (**The new run waits**) a second run is accepted rather
 than refused, and stays pending until no other run of the script is running,
 then runs; runs are taken in the order they were started (#2209). It is for an
 author starting several runs by hand against an upstream that takes one
@@ -2180,7 +2199,7 @@ portal's run detail and `manage_script get` report its `liveness`
 `attempt`, `reclaims`, and `attempts`: how each ended attempt ended
 (`finished`, `retried`, `released` at shutdown, `shed`, `lease_expired`,
 `unresponsive`). `manage_script get` and the script's page list the runs that
-have not ended (`live_runs`, and a **Running now** panel), so a run whose
+have not ended (`live_runs`, and **Runs** on its page), so a run whose
 worker died is visible without knowing its id, and stopping it ends it at once.
 
 Four series show whether capacity or load is what holds work back:
@@ -3282,7 +3301,8 @@ a draft, and by the run's memory budget.
 ### Marking a failed run as looked at
 
 Once you know why a run failed, record it on the run (#3170): **Mark as looked
-at** on the failed run in the portal, or
+at…** on the failed run in the portal (or on several at once in the list of
+runs, with one note), or
 
 ```json
 {"command": "mark_looked_at", "run_id": "dpx_…", "note": "The statement timed out on the full table. Split it by warehouse."}
@@ -3406,20 +3426,17 @@ rest is in [planning a whole run](call-handlers.md#planning-a-whole-run).
 
 ## Seeing what happened
 
-The portal's **Automations** page is the human view of all of this: every script you
-can see, its owner where that is not you, its cadence and next fire, and how its
-last run went.
+The portal's **Automations** page is the human view of all of this: every script,
+its owner, what starts it, and how its last run went.
 
 ![Scripts: every script you can see](../images/screenshots/light/user-scripts-light.webp#only-light)![Scripts: every script you can see](../images/screenshots/dark/user-scripts-dark.webp#only-dark) Opening one shows its contract, and — for a script you own — its version
 history with each version's author and the roles a run of it presents, and its
 run history with each run's trigger, duration, outputs, the result it handed
 back, and the log it printed, and, for a run still in flight, how far it has got
 and a control to stop it. A failed run says whether it is expected to succeed
-when run again; a running run whose worker stopped reporting reads **worker not
-responding** or **worker gone** rather than running, and opening it shows the
-holder, the lease, the last report and how each earlier attempt ended. Runs
-that have not ended are listed under **Running now** at the top.
-See the [portal guide](../portal/scripts.md).
+when run again; a running run whose worker stopped reporting reads **Not
+responding** rather than running, and opening it shows the last report and how
+each earlier attempt ended. See the [portal guide](../portal/scripts.md).
 
 A run is the owner's and the administrator's to read, plus whoever requested
 that particular run. An agent reads the same scripts and runs as data through
@@ -3489,15 +3506,16 @@ the person who ran it. One run's recording holds at most
 8 MiB compressed; a run past that keeps its history and no recording, and says
 why.
 
-**What is kept is not what a page shows.** The store caps any run listing at 50
-rows (`defaultRunListLimit`), and each surface asks for what it can display and
+**What is kept is not what a page shows.** The store caps a run listing that has
+no pages at 50 rows (`defaultRunListLimit`), and each surface asks for what it can display and
 states the cap when the answer fills it:
 
 | Surface | Shows |
 |---|---|
-| A script's run history in the portal | The 25 most recent runs of that script |
-| The portal Runs tab | The 50 most recent runs across every script (`GET /api/v1/portal/scripts/runs`); `scope=mine` narrows it to the scripts the caller owns and `script_id` to one script |
-| The admin Runs tab | The same listing, opened under the administrator's section; an agent or an integration reads it at `GET /api/v1/admin/scripts/runs`, with `status` and `per_page` |
+| A script's runs in the portal | Every run kept, a page at a time (`GET /api/v1/portal/scripts/{id}/runs/list`) |
+| **Automations > Runs** in the portal | Every run kept across every script, a page at a time, with search and filters (`GET /api/v1/portal/scripts/runs/list`) |
+| `GET /api/v1/portal/scripts/runs` | The 50 most recent runs across every script; `scope=mine` narrows it to the scripts the caller owns and `script_id` to one script |
+| `GET /api/v1/admin/scripts/runs` | The same listing for an administrator, with `status` and `per_page` |
 | `manage_script runs` | The limit the call names, 20 when it names none, clamped to 50 |
 | A script's contract (`fetch`, a prompt reference, the detail page) | One run: the last SUCCESSFUL one |
 | The script listing | One run per script: the most recent, whatever its state |

@@ -13,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecrawl"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
+	"github.com/txn2/mcp-data-platform/internal/site/sitetest"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -684,6 +685,10 @@ func (f *fakeApprovals) EnvironmentApproved(context.Context, string, string, str
 // SiteAccess reads the grants map the way the store's statement reads
 // site_grants: a manage grant or a view grant naming the environment (or
 // none) opens it by email, a view grant to the persona opens it by persona.
+func (m *memStore) Reaches(ctx context.Context, email, persona string) (map[string]*site.Reach, error) {
+	return sitetest.ReachesOf(ctx, m, email, persona)
+}
+
 func (m *memStore) SiteAccess(_ context.Context, siteID, env, email, persona string) (*site.Access, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -33,7 +33,7 @@ func TestAssemble(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	var tks []registry.Toolkit
-	svc, cfg := assemble(db, nil, "https://p.example.com/", func() []registry.Toolkit { return tks })
+	svc, cfg := assemble(db, nil, "https://p.example.com/", nil, func() []registry.Toolkit { return tks })
 	require.NotNil(t, svc)
 	assert.NotNil(t, cfg.Store)
 	assert.Same(t, svc, cfg.Watch)
@@ -48,7 +48,7 @@ func TestInstall(t *testing.T) {
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	svc, cfg := assemble(db, nil, "", func() []registry.Toolkit { return nil })
+	svc, cfg := assemble(db, nil, "", nil, func() []registry.Toolkit { return nil })
 	pg := pgKit(t)
 	assert.NotPanics(t, func() { Install([]registry.Toolkit{other{}, pg}, cfg.Store, svc) })
 }
@@ -67,7 +67,7 @@ func TestHooks(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	mock.MatchExpectationsInOrder(false)
-	svc, cfg := assemble(db, nil, "", func() []registry.Toolkit { return nil })
+	svc, cfg := assemble(db, nil, "", nil, func() []registry.Toolkit { return nil })
 	pg := pgKit(t)
 
 	mock.ExpectQuery(`FROM appdb_migrations`).WillReturnRows(sqlmock.NewRows([]string{"x"}))

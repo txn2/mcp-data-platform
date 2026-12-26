@@ -1,5 +1,5 @@
 import { test, expect, type Frame, type Page } from "@playwright/test";
-import { embedSnippet } from "../../src/pages/scripts/endpoints/embedSnippet";
+import { embedCode } from "../../src/pages/automations/ofHandlers/embed";
 
 // #2177 and #2180: forms an asset embeds, as an anonymous browser meets them
 // on a public share, and the form page itself. Each case names the criterion
@@ -69,6 +69,8 @@ test("criterion screens: the form page in light and dark at desktop and phone wi
       await page.waitForTimeout(2500);
       await page.getByRole("button", { name: "Submit" }).click();
       await expect(page.locator("#f-email-error")).toBeVisible();
+      // The desktop pictures are the ones of docs/scripts/endpoints.md, where a test's name says nothing.
+      await page.getByRole("heading", { level: 1 }).evaluate((h) => { h.textContent = "Contact us"; });
       await page.screenshot({ path: `${env("FORMS_SCREENSHOT_DIR")}/form-${scheme}-${size}.png`, fullPage: true });
       await context.close();
     }
@@ -95,7 +97,7 @@ test("criterion hosted: an anonymous browser submits a form's hosted page", asyn
 test("criterion snippet: the snippet works on a listed site and is refused on another", async ({ browser, baseURL }) => {
   const formURL = new URL(env("FORMS_FORM_PATH"), baseURL).toString();
   const site = (_origin: string) =>
-    `<!doctype html><html><head><title>A site</title></head><body><h1>Contact us</h1>${embedSnippet(formURL, "contact")}</body></html>`;
+    `<!doctype html><html><head><title>A site</title></head><body><h1>Contact us</h1>${embedCode(formURL, "contact")}</body></html>`;
 
   const listed = await browser.newContext();
   const page = await listed.newPage();
@@ -153,15 +155,15 @@ test("criterion preview: the owner sees an unbound form's preview at phone width
     await expect(page.getByText("Where we reach you")).toBeVisible();
     await expect(page.getByText("Channels")).toBeVisible();
     await expect(page.getByText("I agree to be contacted")).toBeVisible();
-    await expect(page.locator("#f-plan option", { hasText: "Team" })).toHaveCount(1);
+    await expect(page.getByRole("radio", { name: "Team" })).toHaveCount(1);
     await expect(page.locator("input[name=customer]")).toHaveValue("c-2494");
-    await expect(page.getByText("A published form that requires a bot check shows it here.")).toBeVisible();
+    await expect(page.getByText("If you turn on the check for a person, it stands here in the real form.")).toBeVisible();
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(scroll).toBeLessThanOrEqual(0);
 
     await page.locator("#f-email").fill("taken@example.com");
     await page.locator("#f-account").fill("acct-preview-secret");
-    await page.locator("#f-plan").selectOption("team");
+    await page.getByRole("radio", { name: "Team" }).check();
     await page.waitForTimeout(2500); // the platform's minimum fill time is 2 seconds
     await page.getByRole("button", { name: "Submit" }).click();
     await expect(page.locator("#f-email-error")).toContainText("already used");

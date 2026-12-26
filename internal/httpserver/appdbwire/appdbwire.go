@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/appdbapi"
 	"github.com/txn2/mcp-data-platform/internal/appdbdrift"
 	"github.com/txn2/mcp-data-platform/internal/appdbhealth"
 	"github.com/txn2/mcp-data-platform/internal/appdbwatch"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/storagewire"
 	"github.com/txn2/mcp-data-platform/internal/platform/callcatchup"
 	"github.com/txn2/mcp-data-platform/internal/platform/levelalert"
@@ -53,7 +55,7 @@ func Mount(ctx context.Context, mux *http.ServeMux, p *platform.Platform, notify
 	// admin connection test takes it on (#1888).
 	catchUp := callcatchup.New(p.ToolkitRegistry(), callcatchup.Reader(p.ConnectionStore(), platform.ErrConnectionNotFound, p.Config().ServedConfig))
 	start(ctx, mux, deps{
-		db: p.DB(), sender: storagewire.AlertSender(notify), base: p.Config().Portal.PublicBaseURL,
+		db: p.DB(), sender: storagewire.AlertSender(notify), zone: outsidebrand.Zone(p), base: p.Config().Portal.PublicBaseURL,
 		all: p.ToolkitRegistry().All, audit: p.Audit().Logger(), gauges: p.Metrics().RegisterAppDBHealth, wrap: wrap,
 		actor: admin.Actor, takeOn: catchUp.TakeOn,
 	})
@@ -64,8 +66,10 @@ type deps struct {
 	db     *sql.DB
 	sender levelalert.Sender
 	base   string
-	all    func() []registry.Toolkit
-	audit  middleware.AuditLogger
+	// zone is the one alerts say their times in.
+	zone  *time.Location
+	all   func() []registry.Toolkit
+	audit middleware.AuditLogger
 	// gauges installs what the health gauges read.
 	gauges func(func(ctx context.Context) []observability.AppDBHealthSample)
 	// wrap is the admin API's authentication, nil when the admin API is off.
@@ -79,7 +83,7 @@ type deps struct {
 // start assembles the service, installs the gauges and the schema checks,
 // mounts the routes when there is an admin API, and starts the loop.
 func start(ctx context.Context, mux *http.ServeMux, d deps) func() {
-	svc, cfg := assemble(d.db, d.sender, d.base, d.all)
+	svc, cfg := assemble(d.db, d.sender, d.base, d.zone, d.all)
 	cfg.Audit, cfg.Actor, cfg.TakeOn = d.audit, d.actor, d.takeOn
 	d.gauges(svc.Gauges)
 	Install(d.all(), cfg.Store, svc)
@@ -91,14 +95,14 @@ func start(ctx context.Context, mux *http.ServeMux, d deps) func() {
 }
 
 // assemble builds the service and the routes' configuration over db.
-func assemble(db *sql.DB, sender levelalert.Sender, base string, all func() []registry.Toolkit) (*appdbwatch.Service, appdbapi.Config) {
+func assemble(db *sql.DB, sender levelalert.Sender, base string, zone *time.Location, all func() []registry.Toolkit) (*appdbwatch.Service, appdbapi.Config) {
 	store := migrationstore.New(db)
 	svc := appdbwatch.New(appdbwatch.Deps{
 		DB: db, Settings: appdbwatch.NewSettingsStore(db), Migrations: store,
-		Engine: levelalert.New(levelalert.NewPostgresStore(db), sender),
+		Engine: levelalert.New(levelalert.NewPostgresStore(db), sender).In(zone),
 		Kit:    watchKit(all), PageURL: pageURL(base),
 	})
-	return svc, appdbapi.Config{Store: store, Watch: svc, Kit: apiKit(all)}
+	return svc, appdbapi.Config{DB: db, Store: store, Watch: svc, Kit: apiKit(all)}
 }
 
 // watchKit is the live postgres toolkit as the loop reads it: nil, never a

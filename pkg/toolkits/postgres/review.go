@@ -94,9 +94,9 @@ func (t *Toolkit) lintTarget(ctx context.Context, connection, schema string) (pg
 	if !ok {
 		return pglint.Target{}, nil
 	}
-	var target pglint.Target
+	var major int
 	var rls, virtual []string
-	if err := c.reader().QueryRow(ctx, lintTargetSQL, schema).Scan(&target.Major, &rls, &virtual); err != nil {
+	if err := c.reader().QueryRow(ctx, lintTargetSQL, schema).Scan(&major, &rls, &virtual); err != nil {
 		return pglint.Target{}, &pglint.Finding{
 			Rule: pglint.RuleTargetUnread, Severity: pglint.SeverityWarning, Object: connection,
 			Effect: "the server's version and the schema's row-level security could not be read, so the rules that need them " +
@@ -104,19 +104,7 @@ func (t *Toolkit) lintTarget(ctx context.Context, connection, schema string) (pg
 			Safe: "add the migration again once the connection answers",
 		}
 	}
-	target.RowSecurity = map[string]bool{}
-	for _, table := range rls {
-		target.RowSecurity[table] = true
-	}
-	target.Virtual = map[string]map[string]bool{}
-	for _, tc := range virtual {
-		table, col, _ := strings.Cut(tc, ".")
-		if target.Virtual[table] == nil {
-			target.Virtual[table] = map[string]bool{}
-		}
-		target.Virtual[table][col] = true
-	}
-	return target, nil
+	return pglint.TargetOf(major, rls, virtual), nil
 }
 
 // statementRefusal names each refused statement and why.
@@ -139,16 +127,11 @@ func withServerFindings(err error, findings []pglint.Finding) error {
 	if !errors.As(err, &refused) {
 		return err
 	}
-	var parts []string
-	for _, f := range findings {
-		if f.Rule == pglint.RuleNeedsNewerServer || f.Rule == pglint.RuleIndexVirtualColumn {
-			parts = append(parts, fmt.Sprintf("statement %d %s (instead: %s)", f.Statement, f.Effect, f.Safe))
-		}
-	}
-	if len(parts) == 0 {
+	newer := pglint.Newer(findings)
+	if newer == "" {
 		return err
 	}
-	return &RefusedError{Code: refused.Code, failure: refused.failure, msg: refused.msg + ". The review found: " + strings.Join(parts, "; ")}
+	return &RefusedError{Code: refused.Code, failure: refused.failure, msg: refused.msg + ". The review found: " + newer}
 }
 
 // agreed reports whether an add carries a summary the person agreed to.
@@ -185,22 +168,7 @@ func (t *Toolkit) renameFindings(ctx context.Context, connection string, renames
 			"error", logsan.SanitizeForLog(err.Error()))
 		return nil
 	}
-	var out []pglint.Finding
-	for _, r := range renames {
-		scripts := refs[r.Name()]
-		if len(scripts) == 0 {
-			continue
-		}
-		out = append(out, pglint.Finding{
-			Rule: pglint.RuleRenameReferenced, Severity: pglint.SeverityWarning, Statement: r.Statement,
-			Object: r.Object(), Scripts: scripts,
-			Effect: fmt.Sprintf("renames %s, which %s name in the statements they run; they fail once the migration applies",
-				r.Object(), strings.Join(scripts, ", ")),
-			Safe: "add the new name beside the old one (a new column kept in step, or a view), move the scripts to it, " +
-				"and remove the old name in a later migration",
-		})
-	}
-	return out
+	return pglint.BreaksScripts(renames, refs)
 }
 
 // withMigration is the connection's migrations with m added, or in place of
@@ -223,15 +191,5 @@ func reviewDetail(in schemaInput, actor string, findings []pglint.Finding) strin
 	if agreed(in) {
 		parts = append(parts, fmt.Sprintf("change summary agreed by %s: %s", cmp.Or(actor, "the caller"), strings.TrimSpace(in.ChangeSummary)))
 	}
-	for _, f := range findings {
-		p := f.Rule
-		if f.Object != "" {
-			p += " on " + f.Object
-		}
-		if f.Statement > 0 {
-			p += fmt.Sprintf(" (statement %d)", f.Statement)
-		}
-		parts = append(parts, p)
-	}
-	return strings.Join(parts, "; ")
+	return strings.Join(append(parts, pglint.Rules(findings)...), "; ")
 }

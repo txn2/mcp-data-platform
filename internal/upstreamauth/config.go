@@ -789,6 +789,7 @@ func (c Config) ConnOAuthConfig() connoauth.Config {
 		PKCEOff:           c.OAuth2.PKCEOff,
 		CABundlePEM:       c.TLSCABundlePEM,
 		SecretsFor:        c.ConnectionName,
+		SentTo:            append([]string{c.Hosts.BaseURL}, c.Hosts.Hosts...),
 	}
 }
 

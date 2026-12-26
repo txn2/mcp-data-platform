@@ -31,6 +31,9 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="card-header"
       className={cn(
         "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-4 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-3.5",
+        // On a phone the actions stay beside the title where both fit, and go to
+        // a line of their own where they do not, so they never squeeze it (#2463).
+        "max-md:has-data-[slot=card-action]:flex max-md:flex-wrap max-md:items-center max-md:justify-between max-md:*:data-[slot=card-description]:order-last max-md:*:data-[slot=card-description]:basis-full",
         className
       )}
       {...props}
@@ -64,9 +67,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="card-action"
       className={cn(
         "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        // On a phone the header's actions sit on a row of their own under the
-        // title, as wide as the card, rather than squeezing it (#2463).
-        "max-md:col-span-2 max-md:col-start-1 max-md:row-span-1 max-md:row-start-auto max-md:max-w-full max-md:justify-self-start",
+        "max-md:max-w-full",
         className
       )}
       {...props}

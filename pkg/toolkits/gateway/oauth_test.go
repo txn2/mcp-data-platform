@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 )
 
@@ -220,6 +222,26 @@ func TestRoundTripper_OAuthProviderErrorSurfaces(t *testing.T) {
 	err := rt.applyAuth(httptestRequest(t))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "idp unreachable")
+}
+
+// A connection nobody is signed in to is not one that does not answer: the
+// request was never sent. A sign-in service that is down keeps it from working.
+func TestNobodySignedInIsNoStateOfTheServer(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"signed-out":  {fmt.Errorf("reading the token: %w", connoauth.ErrNeedsReauth), ""},
+		"idp-is-down": {errors.New("dial tcp: connection refused"), connstate.Unreachable},
+	} {
+		connstate.Forget(Kind, name)
+		t.Cleanup(func() { connstate.Forget(Kind, name) })
+		client := buildHTTPClient(Config{ConnectionName: name, AuthMode: AuthModeOAuth}, tokenProviderFn(func(context.Context) (string, error) { return "", c.err }), nil)
+		_, err := client.Do(httptestRequest(t)) //nolint:bodyclose // it is not sent
+		require.ErrorIs(t, err, c.err)
+		seen, _ := connstate.Observed(Kind, name)
+		assert.Equal(t, c.want, seen.State, name)
+	}
 }
 
 // TestToolkit_TokenProviderFor_ClientCredentials proves the dispatch

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/callargs"
 	"github.com/txn2/mcp-data-platform/internal/calltransform"
 	"github.com/txn2/mcp-data-platform/internal/cfgmap"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 	"github.com/txn2/mcp-data-platform/internal/platform/callhandler"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
@@ -23,6 +25,12 @@ import (
 
 // apiKind is the toolkit kind whose calls name a catalog operation.
 const apiKind = "api"
+
+// The fields several answers about a handler's run share.
+const (
+	fieldID     = "id"
+	fieldScript = "script"
+)
 
 // BuildCall is what a handler is matched against and given for a tool call:
 // its tool, connection and operation, its arguments as the caller sent them
@@ -79,102 +87,6 @@ func bodyOf(v any) any {
 	return s
 }
 
-// Test is the test panel's answer for a call (#2436): every handler on the
-// connection that would apply, in the order they run, what each would do,
-// and the outcome the real call would get. The upstream is never called and
-// no count or allowance is spent; a handler's own reads run.
-func (e *Evaluator) Test(ctx context.Context, req callhandler.TestRequest) (map[string]any, error) {
-	if req.Connection == "" {
-		return nil, errors.New("name the connection the call would be made on")
-	}
-	if req.Tool == "" {
-		return nil, errors.New("name the tool the call would be made with")
-	}
-	at := e.clock().UTC()
-	if req.At != "" {
-		t, err := time.Parse(time.RFC3339, req.At)
-		if err != nil {
-			return nil, fmt.Errorf("at %q is not an RFC 3339 time", req.At)
-		}
-		at = t.UTC()
-	}
-	args := maps.Clone(req.Arguments)
-	if args == nil {
-		args = map[string]any{}
-	}
-	args["connection"] = req.Connection
-	pc := &middleware.PlatformContext{Connection: req.Connection, UserEmail: strings.ToLower(req.User), PersonaName: req.Persona, ToolkitKind: kindOf(req.Tool)}
-	c := e.BuildCall(ctx, pc, req.Tool, args)
-	c.Time = at
-	v := e.Decide(ctx, c, "", true)
-	runs := runsOf(v.Runs)
-	for _, r := range runs {
-		r["says"] = saying(v, r)
-	}
-	out := map[string]any{"outcome": v.Outcome, "handlers": runs, "not_applying": e.notApplying(ctx, c)}
-	switch v.Outcome {
-	case VerdictDenied:
-		out["reason"], out["denied_by"] = v.Reason, v.Handler
-	case VerdictHeld:
-		out["approvers"], out["message"] = v.Approvers, heldMessage(c, v)
-	}
-	if v.Outcome == VerdictRuns {
-		e.testAfter(ctx, c, req.Result, out)
-	}
-	return out, nil
-}
-
-// saying is what one policy said of a tested call: its reason for a refusal,
-// its summary for a hold.
-func saying(v Verdict, run map[string]any) string {
-	if v.Outcome == VerdictDenied && run["script"] == v.Handler {
-		return v.Reason
-	}
-	for _, ask := range v.Asks {
-		if ask.ID == run["id"] {
-			return ask.Summary
-		}
-	}
-	return ""
-}
-
-// notApplying are the handlers on the call's connection that do not match
-// it, each by its script, kind and operations, so the test panel says why a
-// handler the administrator expected did not run.
-func (e *Evaluator) notApplying(ctx context.Context, c *callhandler.Call) []map[string]any {
-	out := []map[string]any{}
-	for _, h := range e.Index.On(c.Connection) {
-		if h.Matches(c) {
-			continue
-		}
-		name := e.scriptName(ctx, h)
-		out = append(out, map[string]any{"id": h.ID, "kind": h.Kind, "script": name, "operations": h.Operations})
-	}
-	return out
-}
-
-// testAfter adds what the transforms and watches would do to a call that
-// runs.
-func (e *Evaluator) testAfter(ctx context.Context, c *callhandler.Call, result any, out map[string]any) {
-	transforms := e.Index.Match(c, callhandler.KindTransform)
-	if len(transforms) > 0 {
-		out["transforms"] = len(transforms)
-		if m, ok := result.(map[string]any); ok {
-			got, runs, err := e.Transform(ctx, c, transforms, m, true)
-			prior, _ := out["handlers"].([]map[string]any)
-			out["handlers"] = append(prior, runsOf(runs)...)
-			if err != nil {
-				out["transform_error"] = err.Error()
-			} else {
-				out["result"] = got
-			}
-		}
-	}
-	if watches := e.Index.Match(c, callhandler.KindWatch); len(watches) > 0 {
-		out["watches"] = len(watches)
-	}
-}
-
 // kindOf is the toolkit kind a tool belongs to, as far as the test panel
 // needs it: the api tools name an operation.
 func kindOf(tool string) string {
@@ -182,14 +94,6 @@ func kindOf(tool string) string {
 		return apiKind
 	}
 	return ""
-}
-
-func runsOf(runs []audit.HandlerRun) []map[string]any {
-	out := make([]map[string]any, 0, len(runs))
-	for _, r := range runs {
-		out = append(out, map[string]any{"id": r.ID, "kind": r.Kind, "script": r.Script, "outcome": r.Outcome, "ms": r.MS})
-	}
-	return out
 }
 
 // HeldRequest is the request manage_approval submit files for a call the
@@ -333,4 +237,204 @@ func (s APIShapes) CallShape(ctx context.Context, connection string, args map[st
 		params = pathtemplate.Params(tpl, path)
 	}
 	return Shape{Operation: s.API.OperationKey(ctx, connection, method, path, ""), Method: method, Path: path, Params: params}
+}
+
+// Persons says who would make a tested call (#3464).
+type Persons interface {
+	// PersonaOf is the persona a person's calls are made under now, and false
+	// for an address nobody has.
+	PersonaOf(ctx context.Context, email string) (persona string, known bool, err error)
+	// HasPersona reports whether there is a persona of this name.
+	HasPersona(ctx context.Context, name string) bool
+}
+
+// SetPersons has a tested call made under the persona its person holds. It is
+// set once, before the first test.
+func (e *Evaluator) SetPersons(p Persons) {
+	if e != nil {
+		e.persons.Store(&p)
+	}
+}
+
+// Test is the test panel's answer for a call (#2436): every handler on the
+// connection that would apply, in the order they run, what each would do,
+// and the outcome the real call would get. The upstream is never called and
+// no count or allowance is spent; a handler's own reads run.
+func (e *Evaluator) Test(ctx context.Context, req callhandler.TestRequest) (map[string]any, error) {
+	at, err := e.timeOf(req)
+	if err != nil {
+		return nil, err
+	}
+	persona, known, err := e.caller(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	args := maps.Clone(req.Arguments)
+	if args == nil {
+		args = map[string]any{}
+	}
+	args["connection"] = req.Connection
+	pc := &middleware.PlatformContext{Connection: req.Connection, UserEmail: strings.ToLower(req.User), PersonaName: persona, ToolkitKind: kindOf(req.Tool)}
+	c := e.BuildCall(ctx, pc, req.Tool, args)
+	c.Time = at
+	v := e.Decide(ctx, c, "", true)
+	runs := runsOf(v.Runs)
+	for _, r := range runs {
+		r["says"] = saying(v, r)
+		if id, _ := r[fieldID].(string); v.Errors[id] != "" {
+			r["error"] = v.Errors[id]
+		}
+	}
+	out := map[string]any{
+		"outcome": v.Outcome, "handlers": runs, "not_applying": e.notApplying(ctx, c),
+		"operation": c.Operation, "persona": persona, "person_known": known,
+	}
+	switch v.Outcome {
+	case VerdictDenied:
+		out["reason"], out["denied_by"] = v.Reason, v.Handler
+	case VerdictHeld:
+		out["approvers"], out["message"] = v.Approvers, heldMessage(c, v)
+	case VerdictRuns:
+		e.testAfter(ctx, c, req.Result, out)
+	}
+	return out, nil
+}
+
+// timeOf is when a tested call is made: now, unless it names a time. A call
+// without a connection or a tool is refused.
+func (e *Evaluator) timeOf(req callhandler.TestRequest) (time.Time, error) {
+	if req.Connection == "" {
+		return time.Time{}, errors.New("name the connection the call would be made on")
+	}
+	if req.Tool == "" {
+		return time.Time{}, errors.New("name the tool the call would be made with")
+	}
+	if req.At == "" {
+		return e.clock().UTC(), nil
+	}
+	at, err := time.Parse(time.RFC3339, req.At)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("at %q is not an RFC 3339 time", req.At)
+	}
+	return at.UTC(), nil
+}
+
+// caller is the persona a tested call is made under: the one asked for, or the
+// one its person holds. known is false for an address nobody has.
+func (e *Evaluator) caller(ctx context.Context, req callhandler.TestRequest) (persona string, known bool, err error) {
+	p := e.persons.Load()
+	if p == nil {
+		return req.Persona, true, nil
+	}
+	known = true
+	if req.User != "" {
+		if persona, known, err = (*p).PersonaOf(ctx, req.User); err != nil {
+			return "", false, fmt.Errorf("reading the persona of the person: %w", err)
+		}
+	}
+	if req.Persona == "" {
+		return persona, known, nil
+	}
+	if !(*p).HasPersona(ctx, req.Persona) {
+		return "", false, fmt.Errorf("there is no persona %q", req.Persona)
+	}
+	return req.Persona, known, nil
+}
+
+// saying is what one policy said of a tested call: its reason for a refusal,
+// its summary for a hold.
+func saying(v Verdict, run map[string]any) string {
+	if v.Outcome == VerdictDenied && run[fieldScript] == v.Handler {
+		return v.Reason
+	}
+	for _, ask := range v.Asks {
+		if ask.ID == run[fieldID] {
+			return ask.Summary
+		}
+	}
+	return ""
+}
+
+// notApplying are the handlers on the call's connection that do not match
+// it, each by its script, kind and operations and with why, so the test panel
+// says why a handler the administrator expected did not run. One that is
+// turned off is among them.
+func (e *Evaluator) notApplying(ctx context.Context, c *callhandler.Call) []map[string]any {
+	out := []map[string]any{}
+	for _, h := range e.onConnection(ctx, c.Connection) {
+		why := h.Misses(c)
+		if why.Reason == "" {
+			continue
+		}
+		row := map[string]any{
+			fieldID: h.ID, "kind": h.Kind, fieldScript: e.scriptName(ctx, h), "operations": h.Operations,
+			"why": why.Reason, "personas": h.Personas, "users": h.Users,
+		}
+		if why.Condition != nil {
+			row["condition"] = why.Condition
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// onConnection is every handler on a connection, the ones turned off too when
+// the store can list them.
+func (e *Evaluator) onConnection(ctx context.Context, connection string) []callhandler.Handler {
+	store, ok := e.Store.(interface {
+		All(ctx context.Context) ([]callhandler.Handler, error)
+	})
+	if !ok {
+		return e.Index.On(connection)
+	}
+	all, err := store.All(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "call handlers: reading all handlers for a test failed", "error", logsan.SanitizeForLog(err.Error()))
+		return e.Index.On(connection)
+	}
+	out := []callhandler.Handler{}
+	for _, h := range all {
+		if callhandler.ConnectionMatches(h.Connection, connection) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// testAfter adds what the transforms and watches would do to a call that
+// runs, and refuses one that uses a column a transform protects.
+func (e *Evaluator) testAfter(ctx context.Context, c *callhandler.Call, result any, out map[string]any) {
+	transforms := e.Index.Match(c, callhandler.KindTransform)
+	if err := e.protected(ctx, c, transforms); err != nil {
+		out["outcome"], out["reason"], out["protected_column"] = VerdictDenied, err.Error(), true
+		return
+	}
+	if len(transforms) > 0 {
+		out["transforms"] = len(transforms)
+		if m, ok := result.(map[string]any); ok {
+			got, runs, err := e.Transform(ctx, c, transforms, m, true)
+			prior, _ := out["handlers"].([]map[string]any)
+			out["handlers"] = append(prior, runsOf(runs)...)
+			if err != nil {
+				out["transform_error"] = err.Error()
+			} else {
+				out["result"] = got
+			}
+		}
+	}
+	if watches := e.Index.Match(c, callhandler.KindWatch); len(watches) > 0 {
+		names := make([]map[string]any, len(watches))
+		for i, h := range watches {
+			names[i] = map[string]any{fieldID: h.ID, fieldScript: e.scriptName(ctx, h)}
+		}
+		out["watches"], out["watched_by"] = len(watches), names
+	}
+}
+
+func runsOf(runs []audit.HandlerRun) []map[string]any {
+	out := make([]map[string]any, 0, len(runs))
+	for _, r := range runs {
+		out = append(out, map[string]any{fieldID: r.ID, "kind": r.Kind, fieldScript: r.Script, "outcome": r.Outcome, "ms": r.MS})
+	}
+	return out
 }

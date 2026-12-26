@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/runexclusive"
 
@@ -100,7 +101,7 @@ func ValidateTags(tags []string) error {
 		return fmt.Errorf("too many tags: %d (max %d)", len(tags), maxTags)
 	}
 	for _, t := range tags {
-		if len(t) > maxTagLength {
+		if utf8.RuneCountInString(t) > maxTagLength {
 			return fmt.Errorf("tag exceeds %d characters", maxTagLength)
 		}
 	}

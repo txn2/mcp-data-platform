@@ -31,6 +31,16 @@ const (
 	KindResourceFolder = project.KindResourceFolder
 )
 
+// install puts s at the place a process-wide source is read from, or with none
+// leaves the place empty.
+func install[T any](at *atomic.Pointer[T], s T, none bool) {
+	if none {
+		at.Store(nil)
+		return
+	}
+	at.Store(&s)
+}
+
 // Source is the ids of the items of kind linked to project, and with sub to
 // its sub-projects the caller can open; an error, worded for the caller, when
 // the caller cannot open the project.
@@ -41,11 +51,7 @@ var source atomic.Pointer[Source]
 
 // Install sets where linked items are read from; nil removes it.
 func Install(s Source) {
-	if s == nil {
-		source.Store(nil)
-		return
-	}
-	source.Store(&s)
+	install(&source, s, s == nil)
 }
 
 // ByAttributes is the ids of the items of kind holding every value an attribute
@@ -59,11 +65,7 @@ var byAttributes atomic.Pointer[ByAttributes]
 // InstallAttributes sets where items are found by their attributes; nil
 // removes it.
 func InstallAttributes(s ByAttributes) {
-	if s == nil {
-		byAttributes.Store(nil)
-		return
-	}
-	byAttributes.Store(&s)
+	install(&byAttributes, s, s == nil)
 }
 
 // ErrUnavailable is a project filter on a deployment with no projects.

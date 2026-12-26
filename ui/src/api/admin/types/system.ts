@@ -117,24 +117,6 @@ export interface EffectiveConnection {
 // Gateway (third-party MCP proxy)
 // ---------------------------------------------------------------------------
 
-export interface GatewayProbeTool {
-  name: string;
-  local_name: string;
-  description?: string;
-}
-
-export interface GatewayTestResponse {
-  healthy: boolean;
-  tools?: GatewayProbeTool[];
-  error?: string;
-}
-
-export interface GatewayRefreshResponse {
-  healthy: boolean;
-  tools?: string[];
-  error?: string;
-}
-
 export interface GatewayOAuthStatus {
   configured: boolean;
   token_acquired: boolean;
@@ -150,13 +132,6 @@ export interface GatewayOAuthStatus {
   authenticated_at?: string;
   needs_reauth?: boolean;
   refresh_token_revoked?: boolean;
-}
-
-export interface GatewayOAuthStartResponse {
-  authorization_url: string;
-  state: string;
-  redirect_uri: string;
-  expires_at: string;
 }
 
 // ConnectionOAuthStatus mirrors connoauth.OAuthStatus from the backend.
@@ -183,10 +158,6 @@ export interface ConnectionOAuthHealthSummary {
   needs_reauth: boolean;
   token_acquired: boolean;
   idp_error_code?: string;
-}
-
-export interface ConnectionsOAuthHealthResponse {
-  connections: ConnectionOAuthHealthSummary[];
 }
 
 export interface ConnectionOAuthStatus {
@@ -261,14 +232,6 @@ export interface ConnectionAuthEvent {
   detail?: Record<string, unknown>;
 }
 
-export interface GatewayConnectionStatus {
-  name: string;
-  healthy: boolean;
-  auth_mode: string;
-  tools?: string[];
-  oauth?: GatewayOAuthStatus;
-}
-
 export interface EnrichmentPredicate {
   kind?: "" | "always" | "response_contains";
   paths?: string[];
@@ -299,32 +262,3 @@ export interface EnrichmentRule {
   updated_at: string;
 }
 
-export interface EnrichmentRuleBody {
-  tool_name: string;
-  when_predicate: EnrichmentPredicate;
-  enrich_action: EnrichmentAction;
-  merge_strategy: EnrichmentMerge;
-  description?: string;
-  enabled: boolean;
-}
-
-export interface FiredRule {
-  rule_id: string;
-  source: string;
-  op: string;
-  skipped?: boolean;
-  error?: string;
-  duration_ms: number;
-}
-
-export interface DryRunRequest {
-  args?: Record<string, unknown>;
-  response?: unknown;
-  user?: { id?: string; email?: string };
-}
-
-export interface DryRunResponse {
-  response: unknown;
-  warnings?: string[];
-  fired?: FiredRule[];
-}

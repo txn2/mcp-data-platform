@@ -80,7 +80,10 @@ func (h *Handle) handleLocate(ctx context.Context, input manageScriptInput) (*mc
 // (#3200): each step as the caller's call of one script takes it.
 func (h *Handle) several(ctx context.Context, input manageScriptInput) several.Layer {
 	return several.Layer{
-		Store: h.store, Author: callerAuthor(ctx), Parts: h.partsOf, Landed: h.landed,
+		Store: h.store, Author: callerAuthor(ctx), Parts: h.partsOf,
+		Landed: func(ctx context.Context, before, after *script.Script, out map[string]any) {
+			h.landed(ctx, before, after, 0, out)
+		},
 		Find: func(ctx context.Context, name, owner string, change bool) (*script.Script, string) {
 			one := manageScriptInput{Name: name, OwnerEmail: owner}
 			find := h.viewable
@@ -188,7 +191,7 @@ func (h *Handle) handlePatch(ctx context.Context, input manageScriptInput) (*mcp
 	if err := existing.Validate(); err != nil {
 		return errorResult(err.Error()), nil, nil
 	}
-	return h.persist(ctx, &before, existing, report, nil)
+	return h.persist(ctx, edited{before: &before, after: existing, extra: report})
 }
 
 // dryRunPatch answers a dry run of a patch that would leave after: the edits'

@@ -65,6 +65,7 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"high-similarity active pairs), consolidate (supersede a duplicate by the record kept). " +
 			"To CREATE memory or knowledge, use memory_capture (call it proactively to record corrections, " +
 			"preferences, business context, and data-quality observations). " +
+			"list and review_stale return your own memories; an administrator gets everybody's. " +
 			"To find memory back, use search. " +
 			"When a memory you relied on turns out wrong or outdated, correct it with update or retire it with forget, " +
 			"so the next session is not misled by it.",

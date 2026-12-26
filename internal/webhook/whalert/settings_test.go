@@ -2,6 +2,7 @@ package whalert
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -120,4 +121,60 @@ func TestSettingsSection(t *testing.T) {
 	assert.Equal(t, []string{"ops"}, v.Recipients.Channels)
 	assert.Equal(t, []string{}, v.Recipients.People, "a list the stored value leaves out reads as []")
 	assert.Equal(t, levelalert.Critical, v.SpoolVolumeFreePercent.Of(5), "free space is lower-is-worse as stored")
+}
+
+// TestTheHighestValueOfEachLevel: each level has one (#3515), and a value saved
+// before it had one may stay while another is changed.
+func TestTheHighestValueOfEachLevel(t *testing.T) {
+	for name, body := range map[string]string{
+		"attempts in a row":      `{"drain_failures":{"warning":3,"critical":10001}}`,
+		"a time moving fails":    `{"drain_failing_minutes":1441}`,
+		"a server that is quiet": `{"not_reporting_seconds":86401}`,
+		"slow answers":           `{"defaults":{"ack_p99_ms":{"warning":1,"critical":600001}}}`,
+		"files packed late":      `{"defaults":{"compaction_overdue_minutes":{"warning":10081,"critical":10082}}}`,
+		"a quiet source":         `{"sources":{"new-orders":{"silent_after_minutes":129601}}}`,
+	} {
+		var in Input
+		require.NoError(t, json.Unmarshal([]byte(body), &in))
+		_, err := in.Apply(Defaults())
+		require.Error(t, err, name)
+
+		stored := Defaults()
+		require.NoError(t, json.Unmarshal([]byte(body), &stored))
+		out, err := in.Apply(stored)
+		require.NoError(t, err, "%s, saved before", name)
+		assert.Equal(t, stored.DrainFailures, out.DrainFailures)
+	}
+}
+
+// ChangeSource changes one source's levels, from the defaults when none were
+// written, and leaves the others' alone.
+func TestChangeSource(t *testing.T) {
+	store, minutes := &fakeSettings{}, 30
+	set := func(source string, to *int) SourceRules {
+		t.Helper()
+		before, err := ChangeSource(context.Background(), store, source, "ana", func(r *SourceRules) { r.SilentAfterMinutes = to })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return before
+	}
+	if before := set("orders", &minutes); before != (SourceRules{}) {
+		t.Fatalf("before = %+v", before)
+	}
+	set("stock", &minutes)
+	got := store.stored.Value
+	if len(got.Sources) != 2 || got.SpoolFillPercent != Defaults().SpoolFillPercent {
+		t.Fatalf("stored = %+v", got)
+	}
+	if before := set("orders", nil); *before.SilentAfterMinutes != 30 {
+		t.Fatalf("before = %+v", before)
+	}
+	if got := store.stored.Value.Sources; len(got) != 1 || *got["stock"].SilentAfterMinutes != 30 {
+		t.Fatalf("a source without levels of its own is left out: %+v", got)
+	}
+	store.err = errors.New("down")
+	if _, err := ChangeSource(context.Background(), store, "orders", "ana", func(*SourceRules) {}); !errors.Is(err, store.err) {
+		t.Fatalf("err = %v", err)
+	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // ErrCollectionNotFound is the refusal of an append to a collection that does
@@ -33,15 +34,8 @@ func AppendItem(ctx context.Context, db *sql.DB, collectionID, sectionID, assetI
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
 
-	var locked string
-	err = tx.QueryRowContext(ctx,
-		`SELECT id FROM portal_collections WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
-		collectionID).Scan(&locked)
-	if errors.Is(err, sql.ErrNoRows) {
-		return portaldomain.AppendedItem{}, ErrCollectionNotFound
-	}
-	if err != nil {
-		return portaldomain.AppendedItem{}, fmt.Errorf("locking collection: %w", err)
+	if err := hold(ctx, tx, collectionID); err != nil {
+		return portaldomain.AppendedItem{}, err
 	}
 
 	sec, err := appendTargetSection(ctx, tx, collectionID, sectionID)
@@ -52,14 +46,69 @@ func AppendItem(ctx context.Context, db *sql.DB, collectionID, sectionID, assetI
 	if err != nil {
 		return portaldomain.AppendedItem{}, err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE portal_collections SET updated_at = $1 WHERE id = $2`, time.Now(), collectionID); err != nil {
-		return portaldomain.AppendedItem{}, fmt.Errorf("touching collection: %w", err)
+	if err := touch(ctx, tx, collectionID); err != nil {
+		return portaldomain.AppendedItem{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return portaldomain.AppendedItem{}, fmt.Errorf("committing transaction: %w", err)
 	}
 	return portaldomain.AppendedItem{Item: item, SectionID: sec.ID, SectionTitle: sec.Title}, nil
+}
+
+// hold keeps other writers of a live collection out until tx ends.
+func hold(ctx context.Context, tx *sql.Tx, collectionID string) error {
+	var locked string
+	err := tx.QueryRowContext(ctx,
+		`SELECT id FROM portal_collections WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+		collectionID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrCollectionNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("locking collection: %w", err)
+	}
+	return nil
+}
+
+// touch records that whoever ctx acts as changed the collection now.
+func touch(ctx context.Context, tx *sql.Tx, collectionID string) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE portal_collections SET updated_at = $1, updated_by = $3 WHERE id = $2`, time.Now(), collectionID, savedat.Actor(ctx)); err != nil {
+		return fmt.Errorf("touching collection: %w", err)
+	}
+	return nil
+}
+
+// ErrItemNotFound is the refusal to take out an item the collection does not
+// hold.
+var ErrItemNotFound = errors.New("the asset is not in the collection")
+
+// RemoveItem takes one item out of a collection (#3360).
+func RemoveItem(ctx context.Context, db *sql.DB, collectionID, itemID string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := hold(ctx, tx, collectionID); err != nil {
+		return err
+	}
+	var gone string
+	err = tx.QueryRowContext(ctx, `DELETE FROM portal_collection_items ci USING portal_collection_sections cs
+		WHERE ci.id = $1 AND cs.id = ci.section_id AND cs.collection_id = $2 RETURNING ci.id`, itemID, collectionID).Scan(&gone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrItemNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("removing an item: %w", err)
+	}
+	if err := touch(ctx, tx, collectionID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing transaction: %w", err)
+	}
+	return nil
 }
 
 // appendTargetSection resolves the section an append lands in: the one named,

@@ -24,6 +24,10 @@ const DefaultScanInterval = 6 * time.Hour
 // mistyped value cannot keep every connection's engine busy.
 const MinScanInterval = 5 * time.Minute
 
+// MaxScanInterval is the longest one: after a month without a scan the catalog
+// says little about what the connections have (#3454).
+const MaxScanInterval = 30 * 24 * time.Hour
+
 // Exclusion is the part of one connection an operator keeps out of the
 // catalog: dotted path prefixes, such as a Trino catalog or catalog.schema.
 type Exclusion struct {
@@ -40,6 +44,17 @@ type Settings struct {
 	Exclusions   []Exclusion `json:"exclusions"`
 	UpdatedBy    string      `json:"updated_by,omitempty"`
 	UpdatedAt    *time.Time  `json:"updated_at,omitempty"`
+	// Version goes with a save in If-Match. A body's own is ignored.
+	Version string `json:"version,omitempty"`
+}
+
+// InvalidError reports settings that cannot be saved.
+type InvalidError struct{ msg string }
+
+func (e *InvalidError) Error() string { return e.msg }
+
+func invalid(format string, args ...any) error {
+	return &InvalidError{msg: fmt.Sprintf(format, args...)}
 }
 
 // Defaults are the settings of a deployment that never set any.
@@ -57,19 +72,22 @@ func (s Settings) Interval() time.Duration {
 	return d
 }
 
-// Validate refuses an interval that does not parse or is too short, and an
-// exclusion that names no connection.
+// Validate refuses an interval that does not parse, is too short or too long,
+// and an exclusion that names no connection.
 func (s Settings) Validate() error {
 	d, err := time.ParseDuration(s.ScanInterval)
 	if err != nil {
-		return fmt.Errorf("scan_interval %q is not a duration such as 6h or 90m", s.ScanInterval)
+		return invalid("scan_interval %q is not a duration such as 6h or 90m", s.ScanInterval)
 	}
 	if d < MinScanInterval {
-		return fmt.Errorf("scan_interval must be at least %s", MinScanInterval)
+		return invalid("scan_interval must be at least %s", MinScanInterval)
+	}
+	if d > MaxScanInterval {
+		return invalid("scan_interval must be at most %s, which is 30 days", MaxScanInterval)
 	}
 	for _, x := range s.Exclusions {
 		if strings.TrimSpace(x.ConnectionKind) == "" || strings.TrimSpace(x.Connection) == "" {
-			return errors.New("an exclusion needs a connection kind and a connection")
+			return invalid("an exclusion needs a connection kind and a connection")
 		}
 	}
 	return nil
@@ -101,16 +119,21 @@ func NewStore(db *sql.DB) *Store {
 	return &Store{db: db}
 }
 
-const selectSettings = `SELECT value, updated_by, updated_at FROM platform_settings WHERE section = $1`
+const selectSettings = `
+SELECT value, updated_by, updated_at,
+    (SELECT COALESCE(MAX(id), 0)::text FROM config_changelog WHERE kind = 'setting' AND key = $1)
+FROM platform_settings WHERE section = $1`
 
 // Get returns the stored settings, or the defaults when none were saved.
 func (s *Store) Get(ctx context.Context) (Settings, error) {
 	var raw []byte
-	var by string
+	var by, version string
 	var at time.Time
-	err := s.db.QueryRowContext(ctx, selectSettings, SettingsSection).Scan(&raw, &by, &at)
+	err := s.db.QueryRowContext(ctx, selectSettings, SettingsSection).Scan(&raw, &by, &at, &version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Defaults(), nil
+		set := Defaults()
+		set.Version = configlog.NeverChanged
+		return set, nil
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("reading catalog settings: %w", err)
@@ -122,23 +145,33 @@ func (s *Store) Get(ctx context.Context) (Settings, error) {
 	if set.Exclusions == nil {
 		set.Exclusions = make([]Exclusion, 0)
 	}
-	set.UpdatedBy, set.UpdatedAt = by, &at
+	set.UpdatedBy, set.UpdatedAt, set.Version = by, &at, version
 	return set, nil
 }
 
-// Set saves the settings after validating them.
+// Set saves the settings after validating them. An interval from before there
+// was a longest one stays as it is until somebody changes it.
 func (s *Store) Set(ctx context.Context, in Settings, author string) error {
 	if err := in.Validate(); err != nil {
-		return err
+		held, gerr := s.Get(ctx)
+		unchanged := in
+		unchanged.ScanInterval = DefaultScanInterval.String()
+		if gerr != nil || held.ScanInterval != in.ScanInterval || unchanged.Validate() != nil {
+			return err
+		}
 	}
-	in.UpdatedBy, in.UpdatedAt = "", nil
+	in.UpdatedBy, in.UpdatedAt, in.Version = "", nil, ""
 	if err := configlog.SaveSection(ctx, s.db, SettingsSection, in, author); err != nil {
 		return fmt.Errorf("saving catalog settings: %w", err)
 	}
 	return nil
 }
 
+// upsertOutcome also ends the connection's work, unless it was asked for again
+// while it was being read.
 const upsertOutcome = `
+WITH done AS (
+    DELETE FROM catalog_scan_work WHERE connection_kind = $1 AND connection_name = $2 AND started_at IS NOT NULL)
 INSERT INTO catalog_scans (connection_kind, connection_name, started_at, finished_at, datasets, removed, error, unread)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (connection_kind, connection_name) DO UPDATE SET

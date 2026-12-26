@@ -135,15 +135,16 @@ const gateWatch = `def main():
 // process, spends at most 2.5ms on at least half of the watched calls, and end
 // to end the update's median with the watch enabled is within 5% and 1ms of
 // the same calls with it disabled, on top of the noise the runner shows between two
-// blocks of the same state (compareLatency, #2857: five rounds of 80 calls
-// disabled, enabled and disabled again). What is measured is the call's own
+// blocks of the same state (compareLatency, #2857: nine rounds of 80 calls
+// disabled, enabled and disabled again; a runner is slower for one or two
+// rounds at a time, so five were too few). What is measured is the call's own
 // path, matching it and queuing its run: the watch's script runs one at a
 // time behind a run that waits, so the runs are written and none executes on
 // the replicas while the calls are timed (the work a run does is the
 // worker's, wherever it runs).
 func TestIssue2635_AWatchDoesNotDelayTheCall(t *testing.T) {
 	admin := connectFor(t, latencySession)
-	owner := connectAtFor(t, baseURL(), devOwnerAPIKey, latencySession)
+	owner := connectLatency(t, admin, devOwnerEmail)
 	i := 0
 	call := func() time.Duration {
 		i++
@@ -188,7 +189,7 @@ func TestIssue2635_AWatchDoesNotDelayTheCall(t *testing.T) {
 	}
 	var n, within float64
 	compareLatency(t, latencyCase{
-		What: "an update with a watch bound", Rounds: 5, Block: 80, Allowed: 0.05,
+		What: "an update with a watch bound", Rounds: 9, Block: 80, Allowed: 0.05,
 		// The watch writes its run's row in the call's path: a fixed step,
 		// a larger share of the call on a loaded runner (median ratios of
 		// 1.04 to 1.17 under stress-ng, #2857). #2653 allowed 5ms; 1ms keeps

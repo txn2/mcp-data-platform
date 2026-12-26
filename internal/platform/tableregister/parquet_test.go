@@ -12,6 +12,7 @@ import (
 
 	"github.com/parquet-go/parquet-go"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/internal/tableparquet"
 	"github.com/txn2/mcp-data-platform/internal/tabletype"
 )
@@ -225,12 +226,12 @@ func TestSampleJoinSQL_FollowsTheFormat(t *testing.T) {
 	reg := Registration{Catalog: "c", Schema: "s", Table: "t", Columns: []Column{{Name: "id", Type: "BIGINT"}}}
 	for format, wantCast := range map[string]bool{FormatCSV: true, "": true, FormatJSONLines: false, FormatParquet: false} {
 		reg.Format = format
-		sample := SampleJoinSQL(reg)
+		sample := regrecord.SampleJoin(reg)
 		assert.Equal(t, wantCast, strings.Contains(sample, "CAST("), "%q: %s", format, sample)
 	}
 	reg.Format, reg.AllVarchar = FormatJSONLines, true
-	assert.Contains(t, SampleJoinSQL(reg), "CAST(", "a JSON-lines table declared VARCHAR still casts")
-	assert.Empty(t, SampleJoinSQL(Registration{}))
+	assert.Contains(t, regrecord.SampleJoin(reg), "CAST(", "a JSON-lines table declared VARCHAR still casts")
+	assert.Empty(t, regrecord.SampleJoin(Registration{}))
 }
 
 // downloadsFile is a Parquet file whose count is an unsigned 32-bit integer

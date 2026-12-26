@@ -411,6 +411,8 @@ func TestSafeReturnURL(t *testing.T) {
 		"javascript:alert(1)":            "/portal/admin/connections",
 		"portal/admin":                   "/portal/admin/connections",
 		"/path?next=javascript:alert(1)": "/portal/admin/connections", // colon anywhere → reject
+		"/portal\n/x":                    "/portal/admin/connections",
+		"/\t/evil.example.com/x":         "/portal/admin/connections",
 		// accepted forms
 		"/portal/admin/connections/foo":          "/portal/admin/connections/foo",
 		"/portal/admin/gateway/connections?ok=1": "/portal/admin/gateway/connections?ok=1",

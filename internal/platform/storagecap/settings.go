@@ -32,6 +32,11 @@ const (
 	maxHistoryDays     = 3650
 	// maxPercent is the highest a used_percent threshold may be.
 	maxPercent = 100
+	// maxBytes is the most room a store can be said to have, 1,000 TB.
+	maxBytes = 1000 << 40
+	// maxVolumeServers and maxAddress bound the cluster (#3514).
+	maxVolumeServers = 32
+	maxAddress       = 255
 )
 
 // DefaultUsedPercent and DefaultDaysLeft are the alert thresholds before an
@@ -134,6 +139,9 @@ func (in Input) applyStores(out *Settings) error {
 		if *in.DatabaseLimitBytes < 0 {
 			return errors.New("database_limit_bytes cannot be negative")
 		}
+		if *in.DatabaseLimitBytes > maxBytes {
+			return errors.New("database_limit_bytes can be at most 1,000 TB")
+		}
 		out.DatabaseLimitBytes = *in.DatabaseLimitBytes
 	}
 	if in.Budgets != nil {
@@ -187,6 +195,9 @@ func validBudgets(in map[string]int64) (map[string]int64, error) {
 		if size <= 0 {
 			return nil, fmt.Errorf("the budget for bucket %q must be a positive number of bytes", name)
 		}
+		if size > maxBytes {
+			return nil, fmt.Errorf("the budget for bucket %q can be at most 1,000 TB", name)
+		}
 		out[name] = size
 	}
 	return out, nil
@@ -209,6 +220,9 @@ func validSeaweedFS(in SeaweedFS) (SeaweedFS, error) {
 		}
 		out.VolumeURLs = append(out.VolumeURLs, v)
 	}
+	if len(out.VolumeURLs) > maxVolumeServers {
+		return out, fmt.Errorf("seaweedfs.volume_urls: at most %d volume servers", maxVolumeServers)
+	}
 	if out.MasterURL == "" && len(out.VolumeURLs) > 0 {
 		return out, errors.New("seaweedfs.volume_urls needs seaweedfs.master_url")
 	}
@@ -218,6 +232,9 @@ func validSeaweedFS(in SeaweedFS) (SeaweedFS, error) {
 
 // httpURL refuses anything but an absolute http or https address.
 func httpURL(raw string) error {
+	if len(raw) > maxAddress {
+		return fmt.Errorf("an address can have up to %d characters, not %d", maxAddress, len(raw))
+	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("not an http or https address: %q", raw)

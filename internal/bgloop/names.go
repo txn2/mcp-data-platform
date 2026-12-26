@@ -68,6 +68,9 @@ const (
 	NameWebhookRetention    = "webhook_retention"
 	NameWebhookViews        = "webhook_views"
 	NameWebhookRefresh      = "webhook_source_refresh"
+	// NameFormSending notes how a form's sending ended once the database
+	// answers again (internal/endpoint/eprun).
+	NameFormSending = "form_sending"
 	// NameAPISpecRefresh checks the API catalog specs whose scheduled check
 	// has come (#2483).
 	NameAPISpecRefresh = "api_spec_refresh"
@@ -95,6 +98,8 @@ const (
 
 	// Alerts, keepalives and watchers.
 	NameConnOAuthRefresh   = "connection_oauth_refresh"
+	NameConnectionStates   = "connection_states_flush"
+	NameServerList         = "portal_server_list"
 	NameRevocationEscalate = "connection_revocation_escalator"
 	NameReviewQueueAlert   = "review_queue_alert"
 	NameWebhookAlert       = "webhook_alert"
@@ -130,6 +135,9 @@ const (
 	// NameVerificationReminders tells the person who verified an asset and
 	// its owner that the verification expires within a week (#2503).
 	NameVerificationReminders = "verification_reminders"
+	// NameAssetsGone tells the owners of assets that use an asset which was
+	// moved to Trash (#3364).
+	NameAssetsGone = "assets_gone"
 	// NameStartupHeap writes a heap profile each time the live heap doubles
 	// in a starting process's first minutes, when an operator asks (#2721).
 	NameStartupHeap = "startup_heap"
@@ -143,6 +151,19 @@ const (
 	// progress every few seconds, and stops it once nothing waits on it
 	// (#3147).
 	NameTableConversions = "table_conversions"
+	// NameKeysOfFile says which API keys this replica's configuration file
+	// has, and ends the access of those no replica's file has any more (#3421).
+	NameKeysOfFile = "file_api_keys"
+	// NameAuditSessionsFill adds the calls from before the sessions were kept,
+	// day by day, and ends when none are left.
+	NameAuditSessionsFill = "audit_sessions_fill"
+
+	// Loops within one piece of work, which end with it: they record how far
+	// it is, and see that somebody stopped it.
+	NameMigrationWait    = "migration_wait"
+	NameApplicationJob   = "application_job"
+	NameCatalogImportRun = "catalog_import_run"
+	NameSiteJob          = "site_job"
 
 	// LISTEN connections (Listen). The two pglisten channels report under
 	// "listen_" + their channel name.

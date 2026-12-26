@@ -3,6 +3,8 @@ package httpserver
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,31 +14,39 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/alertwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/catalogwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/connectionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/mentionhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/portalsearch"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/connchoicehttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tablewire"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/accessgate"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/adminwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/enrichwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/gatewayhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/httpauth"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/branding"
 	"github.com/txn2/mcp-data-platform/internal/platform/callcatchup"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrecord"
+	"github.com/txn2/mcp-data-platform/internal/platform/callrecord/callsent"
 	"github.com/txn2/mcp-data-platform/internal/platform/catalogstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/connscope"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/promread"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/sessionview"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portal/producerapi"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/producedview"
 	"github.com/txn2/mcp-data-platform/internal/ui"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/observability/proxy"
@@ -219,11 +229,6 @@ func mountGatewayAPI(mux *http.ServeMux, mcpServer *mcp.Server, p *platform.Plat
 	slog.Info("REST gateway enabled on /api/v1/gateway/{connection}/invoke")
 }
 
-// defaultPrometheusURL is the auto-discovered in-cluster Prometheus endpoint
-// used when observability.prometheus.url is not configured. Set that config
-// value only to point at a Prometheus deployed under a different name.
-const defaultPrometheusURL = "http://mcp-data-platform-prometheus:9090"
-
 // mountObservabilityProxy mounts the authenticated PromQL query proxy at
 // /api/v1/observability/. It is always mounted (gated behind auth +
 // the observability:read persona capability); when Prometheus is not
@@ -237,7 +242,7 @@ func mountObservabilityProxy(mux *http.ServeMux, p *platform.Platform, requireAu
 	if pc.URL == "" {
 		// Auto-discover the default in-cluster Prometheus; the config only
 		// needs to override this to point at a non-default deployment.
-		pc.URL = defaultPrometheusURL
+		pc.URL = promread.DefaultURL
 	}
 	handler, err := proxy.New(proxy.Config{
 		URL:                pc.URL,
@@ -337,9 +342,13 @@ func mcpappsBrandName(p *platform.Platform) string {
 }
 
 // wirePortalOptionalDeps populates optional portal dependencies (audit, knowledge, persona).
-func wirePortalOptionalDeps(deps *portal.Deps, p *platform.Platform) {
-	if p.Audit().Store() != nil {
-		deps.AuditMetrics = p.Audit().Store()
+func wirePortalOptionalDeps(deps *portal.Deps, p *platform.Platform, steps *undo.Steps) {
+	if store := p.Audit().Store(); store != nil {
+		deps.AuditMetrics = store
+		// One row of the session timeline, opened: the audit store rather than
+		// the read model, because what the drill-down adds is the event's own
+		// parameters and error text and those are columns of the audit row (#1797).
+		deps.AuditEvents = store
 	}
 	// A session is rolled up out of the audit log and joined to what it
 	// produced, so the read model needs the database rather than the audit
@@ -348,26 +357,11 @@ func wirePortalOptionalDeps(deps *portal.Deps, p *platform.Platform) {
 	if db := p.DB(); db != nil {
 		deps.SessionViewer = sessionview.NewPostgresStore(db)
 	}
-	// One row of that timeline, opened: the audit store rather than the read
-	// model, because what the drill-down adds is the event's own parameters
-	// and error text and those are columns of the audit row (#1797).
-	if p.Audit().Store() != nil {
-		deps.AuditEvents = p.Audit().Store()
-	}
 	// The call catalog and the promotion path are the same two objects the
 	// operator surface takes; what differs is the scope each read carries and
 	// who the action is attributed to.
 	deps.CallCatalog, deps.CallPromoter = callCatalog(p)
-	if p.KnowledgeInsightStore() != nil {
-		deps.InsightStore = p.KnowledgeInsightStore()
-	}
-	if p.KnowledgeChangesetStore() != nil {
-		deps.ChangesetReader = p.KnowledgeChangesetStore()
-	}
-	if p.MemoryStore() != nil {
-		deps.MemoryStore = p.MemoryStore()
-		deps.MemoryWriter = p.MemoryStore()
-	}
+	wirePortalKnowledge(deps, p)
 	if ep := p.EmbeddingProvider(); ep != nil {
 		deps.EmbeddingProvider = ep
 	}
@@ -378,14 +372,28 @@ func wirePortalOptionalDeps(deps *portal.Deps, p *platform.Platform) {
 		tr := p.ToolkitRegistry()
 		deps.PersonaResolver = buildPersonaResolver(pr, tr)
 	}
-	if router := p.KnowledgeRouter(); router != nil {
-		deps.SearchRouter = portalsearch.Adapter{Router: router}
-	}
 	if store := catalogstore.StoreFor(p.DB()); store != nil {
-		deps.CatalogRegistrar = catalogwire.PortalRegistrar(p, store, deps.PersonaResolver, p.PersonaRegistry().AdminRule(p.Config().Admin.Persona))
+		deps.CatalogRegistrar = catalogwire.PortalRegistrar(p, store, deps.PersonaResolver, p.PersonaRegistry().AdminRule(p.Config().Admin.Persona), steps)
 		// A knowledge page citing a glossary term, a tag or a domain renders
 		// its name, read from the same catalog the routes serve (#1159).
 		deps.CatalogLabeler = catalogwire.Labeler{Store: store}
+	}
+}
+
+// wirePortalKnowledge populates what the platform keeps of what was learned:
+// insights, change sets, memories, and the search over all of it.
+func wirePortalKnowledge(deps *portal.Deps, p *platform.Platform) {
+	if store := p.KnowledgeInsightStore(); store != nil {
+		deps.InsightStore = store
+	}
+	if store := p.KnowledgeChangesetStore(); store != nil {
+		deps.ChangesetReader = store
+	}
+	if store := p.MemoryStore(); store != nil {
+		deps.MemoryStore, deps.MemoryWriter = store, store
+	}
+	if router := p.KnowledgeRouter(); router != nil {
+		deps.SearchRouter = portalsearch.Adapter{Router: router}
 	}
 }
 
@@ -399,7 +407,7 @@ func buildPersonaResolver(pr *persona.Registry, tr *registry.Registry) portal.Pe
 		info := &portal.PersonaInfo{Name: per.Name, SharingDenied: !per.SharingAllowed()}
 		if tr != nil {
 			filter := persona.NewToolFilter(pr)
-			info.Tools = filter.FilterTools(per, append(tr.AllTools(), persona.ToolManageSite))
+			info.Tools = filter.FilterTools(per, append(tr.AllTools(), persona.ToolManageSite, portalperm.ToolManageScript))
 			info.ReachesCatalogRef = func(reference string) bool {
 				names := connscope.RefConnections(tr.All(), reference)
 				if len(names) == 0 {
@@ -622,6 +630,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 		DatabaseAvailable: p.Config().Database.DSN != "",
 		PlatformTools:     p.PlatformTools(),
 		AssetStore:        p.PortalAssetStore(),
+		OnAssetDeleted:    tablewire.HooksOf(p).AssetDeleted,
 		ShareStore:        p.PortalShareStore(),
 		VersionStore:      p.PortalVersionStore(),
 		CollectionStore:   p.PortalCollectionStore(),
@@ -636,7 +645,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 		ClientIPs:     serverClientIPs(p),
 		// An administrator's content write moves the tables that follow the
 		// asset, exactly as the owner's does (#1536).
-		OnAssetRevised:     tableSourceHooks(p).AssetRevised,
+		OnAssetRevised:     tablewire.HooksOf(p).AssetRevised,
 		ConnectionStore:    p.ConnectionStore(),
 		EnrichmentStore:    p.EnrichmentStore(),
 		ToolkitsConfig:     p.Config().Toolkits,
@@ -667,7 +676,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 
 	// Note: WireGatewayTokenStore and WireGatewayBroadcaster run earlier
 	// in the caller so they apply even when admin is disabled.
-	if engine := wireEnrichmentEngine(p); engine != nil {
+	if engine := enrichwire.Engine(p); engine != nil {
 		deps.EnrichmentEngine = engine
 	}
 
@@ -686,7 +695,7 @@ func AdminHandler(p *platform.Platform, notify *notifydelivery.Handle) http.Hand
 	// routes; otherwise it falls back to the legacy per-kind routes
 	// for backward compatibility during rollout.
 	deps.ConnOAuthStore = p.ConnOAuthStore()
-	deps.OAuthKinds = buildOAuthKindHandlers(p)
+	deps.OAuthKinds = connectionwire.OAuthKinds(p)
 	deps.AuthEvents = p.AuthEventWriter()
 	deps.AuthEventStore = p.AuthEventStore()
 	deps.Embedder = p.EmbeddingProvider()
@@ -720,7 +729,8 @@ func callCatalog(p *platform.Platform) (callrecord.Store, *callrecord.Promoter) 
 	}
 	var queries callrecord.CuratedQueryWriter
 	if w := knowledgekit.NewCatalogQueryWriter(p.KnowledgeCatalog()); w != nil {
-		queries = w
+		w.SetReach(connscope.CatalogReach(p.PersonaRegistry, connscope.LiveToolkits(p.ToolkitRegistry), p.Config().Admin.Persona))
+		queries = reachedQueries{w}
 	}
 	var examples callrecord.ExampleWriter
 	// The API catalog store answers endpoint examples when it is
@@ -733,7 +743,31 @@ func callCatalog(p *platform.Platform) (callrecord.Store, *callrecord.Promoter) 
 		// worth reading whether or not this deployment can publish it.
 		return calls, nil
 	}
-	return calls, callrecord.NewPromoter(calls, queries, examples)
+	promoter := callrecord.NewPromoter(calls, queries, examples)
+	sent, template := callsent.Reader{DB: p.DB()}, connectionwire.Template(p)
+	promoter.Sent = func(ctx context.Context, rec callrecord.Record) (string, json.RawMessage, error) {
+		path, _, _ := strings.Cut(rec.Path, "?")
+		return sent.Keep(ctx, rec.ID, path, template(ctx, rec.Connection, rec.Method, path))
+	}
+	return calls, promoter
+}
+
+// reachedQueries says in the promoter's terms that a query is also on a table
+// its caller does not reach.
+type reachedQueries struct {
+	*knowledgekit.CatalogQueryWriter
+}
+
+// RemoveCuratedQuery implements callrecord.CuratedQueryWriter.
+func (w reachedQueries) RemoveCuratedQuery(ctx context.Context, datasets []string, name, statement string) error {
+	err := w.CatalogQueryWriter.RemoveCuratedQuery(ctx, datasets, name, statement)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, knowledgekit.ErrBeyondReach):
+		return callrecord.ErrBeyondReach
+	}
+	return fmt.Errorf("writing the catalog: %w", err)
 }
 
 // exampleWriter adapts the API catalog's example store to the promotion path's
@@ -754,11 +788,20 @@ func (e exampleWriter) SaveExample(ctx context.Context, ex callrecord.Example) (
 		Description:  ex.Description,
 		CallRecordID: ex.CallRecordID,
 		CreatedBy:    ex.CreatedBy,
+		Sent:         ex.Sent,
 	})
 	if err != nil {
 		return "", fmt.Errorf("saving endpoint example: %w", err)
 	}
 	return id, nil
+}
+
+// DeleteExample removes the example an API call was promoted to.
+func (e exampleWriter) DeleteExample(ctx context.Context, callRecordID string) error {
+	if err := e.store.DeleteExample(ctx, callRecordID); err != nil {
+		return fmt.Errorf("deleting endpoint example: %w", err)
+	}
+	return nil
 }
 
 // mountBrowserAuth registers the OIDC login/callback/logout routes.
@@ -767,6 +810,7 @@ func mountBrowserAuth(mux *http.ServeMux, p *platform.Platform) {
 		return
 	}
 	flow := p.BrowserSessionFlow()
+	flow.OnFailure(outsidebrand.SignInFailed(p))
 	mux.HandleFunc("/portal/auth/login", flow.LoginHandler)
 	mux.HandleFunc("/portal/auth/callback", flow.CallbackHandler)
 	mux.HandleFunc("/portal/auth/logout", flow.LogoutHandler)

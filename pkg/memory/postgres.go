@@ -12,6 +12,7 @@ import (
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/pgvector/pgvector-go"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
 	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 )
@@ -157,6 +158,32 @@ func (s *postgresStore) Get(ctx context.Context, id string) (*Record, error) {
 
 // Update modifies fields on an existing memory record.
 func (s *postgresStore) Update(ctx context.Context, id string, updates RecordUpdate) error {
+	if _, asked := basedon.Version(ctx); !asked || !updates.Based {
+		return update(ctx, s.db, id, updates)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning the update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := refuseMoved(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := update(ctx, tx, id, updates); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing the update: %w", err)
+	}
+	return nil
+}
+
+// execer runs a statement, in a transaction or outside of one.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func update(ctx context.Context, db execer, id string, updates RecordUpdate) error {
 	qb, hasUpdates, err := buildUpdateColumns(updates)
 	if err != nil {
 		return err
@@ -176,7 +203,7 @@ func (s *postgresStore) Update(ctx context.Context, id string, updates RecordUpd
 		return fmt.Errorf("building update query: %w", err)
 	}
 
-	result, err := s.db.ExecContext(ctx, query, args...)
+	result, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("updating memory record: %w", err)
 	}
@@ -230,6 +257,10 @@ func buildUpdateColumns(updates RecordUpdate) (sq.UpdateBuilder, bool, error) {
 			Set(colEmbedModel, updates.EmbeddingModel).
 			Set(colEmbedTextHash, updates.EmbeddingTextHash)
 		hasUpdates = true
+	} else if updates.Content != "" {
+		// What the search by meaning kept of the old text is not true of the
+		// new one. The index writes it again for a record that has none.
+		qb = qb.Set(colEmbedding, nil).Set(colEmbedModel, "").Set(colEmbedTextHash, nil)
 	}
 
 	return qb, hasUpdates, nil
@@ -685,48 +716,16 @@ func (s *postgresStore) EntityLookup(ctx context.Context, urn, persona, createdB
 		OrderBy("created_at DESC").
 		Limit(uint64(DefaultLimit))
 
-	if persona != "" {
-		qb = qb.Where(sq.Eq{colPersona: persona})
-	}
-	// createdBy is the per-user scope: a search entity lookup passes
-	// the caller's email so it cannot surface another user's entity-linked
-	// memories. Empty leaves the lookup persona-scoped (the enrichment path).
-	if createdBy != "" {
-		qb = qb.Where(sq.Eq{colCreatedBy: createdBy})
+	// With createdBy it is a person who asks for their own, which may still
+	// wait for a review. Without it the records are pushed into the results of
+	// whoever has the persona, so only those that are for the persona.
+	if createdBy == "" {
+		qb = qb.Where(pushedTo(persona))
 	} else {
-		// Persona-scoped lookup (createdBy == "") is the enrichment push path:
-		// it injects entity-linked knowledge into any same-persona agent's tool
-		// results. A pending insight candidate has not been evaluated by anyone
-		// yet, so it must not be pushed before it is grounded (#745). Any
-		// transition off pending lifts this gate.
-		//
-		// Every live path that creates a pending candidate stamps an explicit
-		// marker: memory_capture and the portal capture set metadata.insight_status
-		// = pending; insights migrated from knowledge_insights carry no
-		// insight_status and record their state under metadata.legacy_status
-		// (migration 000031). The gate keys off those explicit markers, applying
-		// resolveInsightStatus's precedence between them: insight_status is
-		// authoritative and legacy_status is only the fallback. That precedence
-		// matters when a migrated candidate is later approved: UpdateStatus merges
-		// the new insight_status without clearing the stale legacy_status='pending',
-		// and a naive "either key is pending" gate would keep excluding the
-		// now-grounded insight forever. COALESCE(insight_status, legacy_status)
-		// resolves to the authoritative value, so the record is gated only while it
-		// is truly pending.
-		//
-		// The gate deliberately stops at the explicit markers and does NOT apply
-		// resolveInsightStatus's third-level status-column fallback (an active
-		// knowledge record with no marker maps to pending). That fallback is an
-		// insight-lens default; applying it here would exclude markerless active
-		// memories that are not pending candidates: non-insight memories and
-		// established knowledge captured before the marker convention. A record with
-		// neither marker therefore resolves to NULL, which IS DISTINCT FROM keeps.
-		//
-		// A user-scoped lookup (createdBy set) is the caller reading their own
-		// memories and may include their own candidates.
-		qb = qb.Where(sq.Expr(
-			"COALESCE(NULLIF(metadata ->> ?, ''), NULLIF(metadata ->> ?, '')) IS DISTINCT FROM ?",
-			MetaKeyInsightStatus, MetaKeyLegacyStatus, InsightStatusPending))
+		qb = qb.Where(sq.Eq{colCreatedBy: createdBy})
+		if persona != "" {
+			qb = qb.Where(sq.Eq{colPersona: persona})
+		}
 	}
 
 	query, args, err := qb.ToSql()

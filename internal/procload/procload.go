@@ -177,6 +177,10 @@ func memoryLimit(read readFile) int64 {
 // leaves GOMEMLIMIT out: it is what every process in the container shares.
 func ContainerLimit() int64 { return containerLimit(os.ReadFile) }
 
+// CPUs is how many processors this process may use: the container's quota, else
+// those of the machine.
+func CPUs() float64 { return cpuCapacity(os.ReadFile) }
+
 // containerLimit is the smaller of the cgroup v2 and v1 memory limits, zero
 // when neither is set.
 func containerLimit(read readFile) int64 {

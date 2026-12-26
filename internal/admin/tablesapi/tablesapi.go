@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/tablereconcile"
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 )
@@ -50,6 +52,9 @@ type Config struct {
 	Registrations Registrations
 	// Reconciler reconciles. Nil mounts the listing alone.
 	Reconciler Reconciler
+	// Connections are the names of those with a place for tables, sorted. It
+	// comes with the Reconciler.
+	Connections func() []string
 	// Caller is the acting administrator, as a repair's audit event records
 	// them.
 	Caller func(*http.Request) tableregister.Caller
@@ -66,6 +71,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	h := &handler{cfg: cfg}
 	mux.Handle("GET "+registrationsPath, wrap(http.HandlerFunc(h.list)))
 	if cfg.Reconciler != nil {
+		mux.Handle("GET "+connectionsPath, wrap(http.HandlerFunc(h.connections)))
 		mux.Handle("GET "+reconcilePath, wrap(http.HandlerFunc(h.reconcile)))
 		mux.Handle("POST "+reconcilePath, wrap(http.HandlerFunc(h.repair)))
 	}
@@ -178,13 +184,14 @@ func (h *handler) repair(w http.ResponseWriter, r *http.Request) {
 
 // writeError maps a reconcile failure to its status: a connection with no
 // scratch target is the caller's to change; anything else is the engine's
-// or the store's, and its text says which.
+// or the store's, and its text goes to the log (#3431).
 func writeError(w http.ResponseWriter, err error) {
 	if errors.Is(err, tableregister.ErrNoScratchTarget) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpjson.WriteError(w, http.StatusServiceUnavailable, err.Error())
+	slog.Warn("scratch tables: comparing a connection failed", "error", logsan.SanitizeForLog(err.Error()))
+	httpjson.WriteError(w, http.StatusServiceUnavailable, "The connection did not answer. Try again.")
 }
 
 // decode reads a JSON body, refusing unknown fields and trailing data.

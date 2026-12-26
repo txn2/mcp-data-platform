@@ -126,6 +126,16 @@ func (f field) inForce(s Settings, c Config) (value int64, source string) {
 	return f.unset(c)
 }
 
+// Settings is every limit with none saved: the configuration file's, else the
+// default.
+func (c Config) Settings() Settings {
+	out := Settings{}
+	for _, f := range fields {
+		*f.saved(&out), _ = f.unset(c)
+	}
+	return out
+}
+
 // store reads and writes the saved settings.
 type store interface {
 	Get(ctx context.Context) (settingsjson.Stored[Settings], error)

@@ -1,10 +1,9 @@
 import type { ApprovalRequest, PlanCall } from "@/api/portal/hooks/approvals";
-import type { ScriptRun, ScriptRunDetail } from "@/api/portal/hooks/scripts";
 
-// Runs whose writes a policy planned (#2438), and the requests they wait on:
+// What a run wants to send, held by a policy until somebody approves it (#2438):
 // one that sends exactly what it recorded, one that runs again under a limit,
 // one whose connection keeps nothing of what callers send, and one of each way
-// a request ends. The runs are script-005's.
+// a request ends.
 
 const SCRIPT = "script-008";
 const NAME = "audience-export";
@@ -111,49 +110,3 @@ export function mockPlanCall(r: ApprovalRequest, n: number): PlanCall | undefine
     truncated: false,
   };
 }
-
-function run(id: string, status: string, at: string, over: Partial<ScriptRun>): ScriptRun {
-  return { id, status, trigger: "schedule", version: 5, fire_time: at, started_at: at, finished_at: at, duration_ms: 9_000, output_count: 0, ...over };
-}
-
-const planned = { calls: 5, items: 2500, sent: 0, sent_items: 0 };
-const sent = { approved: 5, sent: 5, sent_items: 2500 };
-
-export const mockPlannedRuns: ScriptRun[] = [
-  run("sr_7d02c1", "waiting", "2026-12-20T01:00:00Z", { request_id: "apr_plan_exact", plan: { ...planned, calls: 6, items: 2501 } }),
-  run("sr_90ab3e", "succeeded", "2026-12-19T09:15:00Z", { trigger: "approval", continues_run_id: "sr_81ff20", duration_ms: 14_000, plan: sent }),
-  run("sr_81ff20", "approved", "2026-12-19T01:00:00Z", { request_id: "apr_plan_sent", plan: planned }),
-  run("sr_77aa01", "declined", "2026-12-18T01:00:00Z", { request_id: "apr_plan_declined", plan: planned }),
-  run("sr_77aa03", "expired", "2026-12-11T01:00:00Z", { request_id: "apr_plan_expired", plan: planned }),
-  run("sr_90ab3f", "failed", "2026-12-10T09:40:00Z", {
-    trigger: "approval",
-    continues_run_id: "sr_5c90aa",
-    duration_ms: 6_000,
-    error: "Call 4 of 5, addMembers on acme-mailing, failed: the upstream answered 422. 3 of 5 calls were sent. The rest were not, and nothing is sent again on its own.",
-    plan: { ...sent, sent: 3, sent_items: 1500 },
-  }),
-  run("sr_90ab40", "waiting", "2026-12-09T09:02:00Z", {
-    trigger: "approval",
-    continues_run_id: "sr_44d1b0",
-    request_id: "apr_plan_rerun",
-    duration_ms: 12_000,
-    plan: { ...sent, calls: 2, items: 1000 },
-  }),
-  run("sr_33ff10", "succeeded", "2026-12-08T01:00:00Z", { duration_ms: 11_000, plan: { calls: 1, items: 400, sent: 1, sent_items: 400 } }),
-];
-
-export const mockPlannedRunDetails: Record<string, ScriptRunDetail> = Object.fromEntries(
-  mockPlannedRuns.map((r) => [
-    r.id,
-    {
-      ...r,
-      script_id: SCRIPT,
-      scheduled_for: r.fire_time,
-      attempt: 1,
-      created_at: r.fire_time,
-      metrics: { steps: 240, duration_ms: r.duration_ms, queries: 1, exports: 0 },
-      outputs: [],
-      log: "read 2,500 addresses\n",
-    } as ScriptRunDetail,
-  ]),
-);

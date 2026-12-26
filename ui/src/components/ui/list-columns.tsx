@@ -23,6 +23,8 @@ export interface ListColumn<R> {
   number?: boolean;
   /** It waits in "Columns and sort" until it is asked for. */
   hidden?: boolean;
+  /** Set by `dayColumn`: when the row happened. */
+  at?: (row: R) => string;
 }
 
 const isOn = <R,>(column: ListColumn<R>, flipped: string[]) => Boolean(column.hidden) === flipped.includes(column.id);
@@ -63,11 +65,11 @@ export function useColumns<R>(box: React.RefObject<HTMLElement | null>, { column
 
 type Sort = { key: string; dir: SortDir };
 
-/** The columns a list can be put in order by, with its name first. */
-export function SortFields<R>({ columns, nameLabel, sort, onSort, className }: { columns: ListColumn<R>[]; nameLabel: string; sort: Sort; onSort: (sort: Sort) => void; className?: string }) {
+/** What a list can be put in order by, its name first. */
+export function SortFields<R>({ columns, nameLabel, nameSorts = true, sort, onSort, className }: { columns: ListColumn<R>[]; nameLabel: string; nameSorts?: boolean; sort: Sort; onSort: (sort: Sort) => void; className?: string }) {
   const ordered = columns.filter((c) => c.order);
   const orders: Record<string, ListOrder> = { name: "text", ...Object.fromEntries(ordered.map((c) => [c.id, c.order])) };
-  return <SortControl value={sort} onChange={onSort} orders={orders} options={[{ value: "name", label: nameLabel }, ...ordered.map((c) => ({ value: c.id, label: c.label }))]} className={className} />;
+  return <SortControl value={sort} onChange={onSort} orders={orders} options={[...(nameSorts ? [{ value: "name", label: nameLabel }] : []), ...ordered.map((c) => ({ value: c.id, label: c.label }))]} className={className} />;
 }
 
 function noteOf<R>(column: ListColumn<R>, { same, left }: FittedColumns<R>) {
@@ -75,10 +77,11 @@ function noteOf<R>(column: ListColumn<R>, { same, left }: FittedColumns<R>) {
   return left.includes(column) ? "Does not fit" : "";
 }
 
-export function ColumnsButton<R>({ columns, fitted, nameLabel, sort, onSort, onTurn, onReset }: {
+export function ColumnsButton<R>({ columns, fitted, nameLabel, nameSorts, sort, onSort, onTurn, onReset }: {
   columns: ListColumn<R>[];
   fitted: FittedColumns<R>;
   nameLabel: string;
+  nameSorts?: boolean;
   sort: Sort;
   onSort: (sort: Sort) => void;
   /** One of them is turned on or off. */
@@ -98,7 +101,7 @@ export function ColumnsButton<R>({ columns, fitted, nameLabel, sort, onSort, onT
     <ListPanel label="Columns and sort" title="Columns and sort" footer={() => <Button type="button" variant="link" className="px-2" onClick={onReset}>Reset columns</Button>}>
       <div className="mb-1 border-b px-2 pb-2.5">
         <div className="mb-1 font-semibold">Sort by</div>
-        <SortFields columns={columns} nameLabel={nameLabel} sort={sort} onSort={onSort} />
+        <SortFields columns={columns} nameLabel={nameLabel} nameSorts={nameSorts} sort={sort} onSort={onSort} />
       </div>
       <Line label={nameLabel} note="Always" checked disabled />
       {columns.map((c) => <Line key={c.id} label={c.label} note={noteOf(c, fitted)} checked={fitted.shown.includes(c) || fitted.same.includes(c)} onTurn={(on) => turn(c, on)} />)}

@@ -49,12 +49,11 @@ test("the owner asks the author to validate from the thread", async ({ page }) =
   await expect(page.getByTestId("validation-waiting")).toContainText(/^Waiting for .+ to say if it is fixed/);
 });
 
-test("the author validates from Waiting on you", async ({ page }) => {
+test("the author says from the Inbox that it is fixed", async ({ page }) => {
   await page.goto("/portal/feedback#waiting");
-  const row = page.getByTestId(`waiting-validation-${env("THREAD_ID")}`);
-  await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Validate", exact: true }).click();
-  await expect(page.getByText("Validated. Thank you for confirming.")).toBeVisible();
+  const row = page.locator(`[id="validation-${env("THREAD_ID")}"]`);
+  await row.getByRole("button", { name: "Yes, it is fixed" }).click();
+  await expect(row.getByRole("status")).toBeVisible();
 });
 
 test("the sign-off shows where the asset's threads are listed", async ({ page }) => {
@@ -72,8 +71,8 @@ test("the sign-off shows where the asset's threads are listed", async ({ page })
 test("a knowledge page's thread is in Recent", async ({ page }) => {
   await page.goto("/portal/feedback#recent");
   const row = page.getByRole("listitem").filter({ hasText: env("THREAD_BODY") });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText(/knowledge page/i);
+  await row.getByRole("link").click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Open the knowledge page" })).toBeVisible();
 });
 
 test("a person on the General feedback list resolves a General thread", async ({ page }) => {

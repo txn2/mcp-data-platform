@@ -40,6 +40,10 @@ const ConfigSchemaPropertiesJSON = `{
     "type": "string",
     "description": "How the client credentials are presented at the token endpoint."
   },
+  "oauth2_refresh_max_lifetime": {
+    "type": "string",
+    "description": "The longest a sign-in lasts at the provider, as a duration (\"90d\", \"720h\"), for a provider that ends it after a fixed time without saying when. The platform renews before it."
+  },
   "oauth_pkce": {
     "type": "boolean",
     "description": "Whether an authorization_code sign-in uses PKCE. Defaults to true. Set false only for a provider that refuses PKCE from a web app. An mcp connection refuses the key: MCP authorization requires PKCE."

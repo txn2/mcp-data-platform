@@ -21,7 +21,8 @@ export const openHere = (onOpen?: () => void) => (e: React.MouseEvent) => {
  */
 export function ListName({ name, href, onOpen, find = "", className }: {
   name: string;
-  href: string;
+  /** Left out where there is no page to open. */
+  href?: string;
   onOpen?: () => void;
   /** Typed words, marked in it. The name is then cut at its end. */
   find?: string;
@@ -31,6 +32,13 @@ export function ListName({ name, href, onOpen, find = "", className }: {
   const [first, last] = find ? [name, ""] : splitName(name);
   const isCut = () => start.current !== null && start.current.scrollWidth > start.current.clientWidth;
   const tip = useTip(isCut);
+  const words = (
+    <>
+      <bdi ref={start} className="overflow-hidden text-ellipsis">{find ? <Marked text={first} find={find} /> : first}</bdi>
+      {last && <bdi className="shrink-0">{last}</bdi>}
+    </>
+  );
+  if (!href) return <span title={name} className={cn("flex min-w-0 max-w-full py-1 font-medium whitespace-pre", className)}>{words}</span>;
   return (
     <TooltipPrimitive.Provider delayDuration={300}>
       <TooltipPrimitive.Root open={tip.open} onOpenChange={tip.onOpenChange}>
@@ -41,8 +49,7 @@ export function ListName({ name, href, onOpen, find = "", className }: {
             aria-label={name}
             className={cn("flex min-w-0 max-w-full rounded-sm py-1 font-medium whitespace-pre text-foreground outline-none hover:text-link hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring", className)}
           >
-            <bdi ref={start} className="overflow-hidden text-ellipsis">{find ? <Marked text={first} find={find} /> : first}</bdi>
-            {last && <bdi className="shrink-0">{last}</bdi>}
+            {words}
           </a>
         </TooltipPrimitive.Trigger>
         <TooltipContent className="max-w-130 wrap-anywhere">{name}</TooltipContent>

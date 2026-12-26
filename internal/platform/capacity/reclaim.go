@@ -128,6 +128,10 @@ func (s *Scanner) deleteCandidate(ctx context.Context, r *ScanResult, c candidat
 	}
 	r.Reclaimed[c.purpose]++
 	k := usageKey{c.bucket, c.purpose}
+	if r.reclaimedKeys[k] == nil {
+		r.reclaimedKeys[k] = map[string]bool{}
+	}
+	r.reclaimedKeys[k][c.key] = true
 	if u, ok := r.Usage[k]; ok {
 		u.bytes = max(u.bytes-c.size, 0)
 		r.Usage[k] = u

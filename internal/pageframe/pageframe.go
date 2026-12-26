@@ -16,7 +16,11 @@
 //	h1, p              the message; class "quiet" for what matters less,
 //	                   "mono" for an address, "lines" to keep line breaks
 //	.note, .note.info  a warning, or news, about what just happened
+//	.at                the address the person is at, under the heading
 //	dl.facts           names and values, each pair in a div
+//	details.fold       something to open in place, under its summary
+//	.way               one of several ways on, with an h2
+//	.field             a label, its input and a hint
 //	.actions           the buttons, which may each be in a form of their own
 //	.btn, .btn.primary a button or a link that acts; at most one is primary
 package pageframe
@@ -34,6 +38,9 @@ var frameHTML string
 
 //go:embed frame.css
 var frameCSS string
+
+//go:embed card.css
+var cardCSS string
 
 // Brand is who a page is from. Every field is optional; a page with no name
 // and no logo has no header.
@@ -62,6 +69,21 @@ func (b Brand) HasFoot() bool {
 	return b.RunBy != "" || b.RunByLogo != "" || b.Help != "" || b.TermsURL != "" || b.PrivacyURL != ""
 }
 
+// longName is the most characters of a name the header shows at once; a longer
+// one is folded.
+const longName = 70
+
+// ShortName is the start of a name too long for the header, "" for one that
+// is not.
+func (b Brand) ShortName() string {
+	const shown = 60
+	r := []rune(b.Name)
+	if len(r) <= longName {
+		return ""
+	}
+	return strings.TrimRight(string(r[:shown]), " ,") + "…"
+}
+
 // HelpHref is where Help leads.
 func (b Brand) HelpHref() string { return ContactHref(b.Help) }
 
@@ -84,6 +106,10 @@ func Markup(operatorLogo string) template.HTML {
 	return template.HTML(operatorLogo) // #nosec G203 -- operator-provided logo markup from config, not user input
 }
 
+// CardCSS is the look of a card and what stands in it, for a page that has a
+// card beside parts of its own.
+func CardCSS() string { return cardCSS }
+
 // WithTheme defines the template "theme", ThemeCSS, for a page that draws its
 // own document: a viewer or a form. It is included in a style element.
 func WithTheme(t *template.Template) *template.Template {
@@ -101,17 +127,34 @@ type Page struct {
 }
 
 // Frame is a page's parsed template.
-type Frame struct{ tmpl *template.Template }
+type Frame struct {
+	tmpl *template.Template
+	// style is the policy source of its style element.
+	style string
+}
 
 // New parses a page whose card is the html/template source card. The source
 // may define a template named "head" for elements of its own in the document's
 // head. It panics when the source does not parse, as template.Must does: it is
 // meant for a package variable.
 func New(card string) *Frame {
+	return parse(`<section class="card">{{template "card" .}}</section>`, card, ThemeCSS()+frameCSS+cardCSS)
+}
+
+// NewWide parses a page that fills the frame with its own content, main, and
+// brings its own style for it: a shared asset, a collection. main may define
+// "head" as a card may, and "bar" for what stands at the end of the header.
+func NewWide(main string) *Frame { return parse(main, "", ThemeCSS()+frameCSS) }
+
+func parse(main, card, css string) *Frame {
 	t := template.Must(template.New("frame").Parse(frameHTML))
-	template.Must(t.New("css").Parse(ThemeCSS() + frameCSS))
+	for _, slot := range []string{"head", "bar"} {
+		template.Must(t.New(slot).Parse(""))
+	}
+	template.Must(t.New("css").Parse(css))
 	template.Must(t.New("card").Parse(card))
-	return &Frame{tmpl: t}
+	template.Must(t.New("main").Parse(main))
+	return &Frame{tmpl: t, style: styleSource(css)}
 }
 
 // Execute writes the page.

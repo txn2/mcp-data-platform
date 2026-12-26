@@ -66,8 +66,8 @@ func TestCanonical_UnverifiedAliasIsNobody(t *testing.T) {
 		got, record := r.Canonical(oidc("dana.reyes@example.com", "sub-x", v, "dp_admin"))
 		assert.False(t, record, "%v", v)
 		assert.Nil(t, got.Roles, "%v", v)
-		assert.Equal(t, "dana.reyes@example.com", got.Email, "never becomes the person")
-		assert.Empty(t, got.SignedInEmail)
+		assert.NotEqual(t, "dana@example.com", got.Email, "never becomes the person")
+		assert.Equal(t, "sub-x", got.UserID)
 	}
 }
 
@@ -221,9 +221,9 @@ func TestObserveLogin(t *testing.T) {
 	login := r.ObserveLogin(func(info *middleware.UserInfo, _, _ string) {
 		calls = append(calls, call{info.Email, info.UserID, Verified(info)})
 	})
-	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, true)
-	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, false)
-	login("pat@example.com", "Pat", "", "sub-pat", nil, false)
+	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, new(true))
+	login("dana.reyes@example.com", "Dana", "Reyes", "sub-alias", nil, new(false))
+	login("pat@example.com", "Pat", "", "sub-pat", nil, nil)
 	assert.Equal(t, []call{{"dana@example.com", "sub-dana", true}, {"pat@example.com", "sub-pat", false}}, calls)
 }
 
@@ -264,4 +264,39 @@ func TestAssign_AddsTheRolesAssignedInThePlatform(t *testing.T) {
 	var none *Resolver
 	assert.Equal(t, []string{}, none.Roles("dana@example.com"))
 	assert.Equal(t, snap.Roles, r.Snapshot().Roles)
+}
+
+// Before the first load a draft of a change is judged on nothing, and a page
+// that asks for one is answered.
+func TestADraftBeforeTheFirstLoad(t *testing.T) {
+	svc := &Service{Resolver: NewResolver(nil), Registry: persona.NewRegistry(), AdminPersona: "admin"}
+	draft := svc.Draft(context.Background(), Change{People: func(s *Snapshot) { s.NoAccess["a@example.com"] = true }})
+	assert.Empty(t, draft.Without("a@example.com", "admin").GivenBy(Person{Email: "a@example.com"}, "admin"))
+}
+
+// An endpoint knows a program's key by the contact it was given, as before
+// v1.200.0, unless the contact is a person's or one the platform makes. The key
+// itself acts under its own address either way (#3421).
+func TestCanonical_AnEndpointIsToldTheContactOfAProgram(t *testing.T) {
+	key := func(contact string) *middleware.UserInfo {
+		return &middleware.UserInfo{UserID: "apikey:till", Email: "till@apikey.local", AuthType: middleware.AuthTypeAPIKey, KeyContact: contact}
+	}
+	r := NewResolver(&fakeLoader{snap: Snapshot{People: map[string]bool{"dana@example.com": true}}})
+	before, _ := r.Canonical(key("till@keys.example.com"))
+	assert.Empty(t, before.EndpointEmail, "nothing is told before the people are known")
+	require.NoError(t, r.Reload(context.Background()))
+	r.Set(r.Snapshot()) // a change of one setting puts back what it read
+	for _, contact := range []string{"till@keys.example.com", "Till@Keys.example.com"} {
+		got := r.Resolve(key(contact))
+		assert.Equal(t, contact, got.EndpointEmail)
+		assert.Equal(t, "till@apikey.local", got.Email)
+	}
+	for _, contact := range []string{"", "dana@example.com", " Dana@Example.com", "other@apikey.local", "x@unverified.local"} {
+		got := r.Resolve(key(contact))
+		assert.Empty(t, got.EndpointEmail, "%q", contact)
+		assert.Equal(t, "till@apikey.local", got.Email, "%q", contact)
+	}
+	person := key("till@keys.example.com")
+	person.UserID = "sub-dana"
+	assert.Empty(t, r.Resolve(person).EndpointEmail, "a person's key has no contact to tell")
 }

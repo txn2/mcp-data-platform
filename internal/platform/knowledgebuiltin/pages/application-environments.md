@@ -26,7 +26,7 @@ flowchart LR
 An environment is four things the application holds:
 
 - **A release.** A release lands in the first environment; `promote` moves it
-  one environment on. Each environment runs the script and asset versions its
+  one environment on. Each environment runs the script versions its
   own release pins, so saving a part's script runs nothing new until a
   release holds it; the save's answer names the version each environment
   runs. The last environment is no exception once there are two or more: it
@@ -34,10 +34,10 @@ An environment is four things the application holds:
   environment runs each save there at once, until it is released.
 - **A first release made for you.** Adding a second environment to an
   application whose only environment was never released first pins that
-  environment at what it runs now: a release made by the platform (Releases
-  list: **Pinned**, "Made by the platform when environment dev was added...").
+  environment at what it runs now: a release made by the platform (its note in
+  the Releases list: "Made by the platform when environment dev was added...").
   It pins only versions already running, never a newer one, so it moves
-  nothing past **Who may release**. Upgrading to v1.195.0 does the same for an
+  nothing past **Who can release here**. Upgrading to v1.195.0 does the same for an
   application that already has several environments and an unreleased last one.
 - **Its variables.** `NAME=value` per environment, with an application-wide
   default for the ones that do not differ. A script reads them with
@@ -238,15 +238,22 @@ promote and rollback.
 ## 6. Promote and roll back
 
 `manage_application promote environment=dev` copies dev's release to the next
-environment. What moves: the release (each script and asset at the version it
+environment. What moves: the release (each script at the version it
 pins), the migrations it recorded, applied to the target's schema, and the
 coupled site parts calling the target. What never moves: rows and variables.
 Prod keeps its schema's rows and its own variables; dev keeps its own.
 
+One move of an application runs at a time: while a release, promotion,
+rollback or `manage_schema apply` of it runs, another is refused at once and
+changes nothing. Call it again when the first has finished.
+
 `rollback environment=<name>` moves one environment back to an earlier release
 (the last environment when `environment` is left out), returns the site parts
 calling it, and reverts the migrations applied since in a schema only that
-environment runs in, when each has a down migration.
+environment runs in, when each has a down migration. Send `release` with it,
+the release that runs there and that you take back: if the call has to be sent
+again, it then goes back once. A rollback right after a rollback is refused
+unless it says so, or names the release to go back to in `to_release`.
 
 In an environment whose `who_may_release` is `people`, an agent's release,
 promote or rollback into it waits on a person, however the agent calls
@@ -295,9 +302,9 @@ environment with a schema of its own takes one reviewed change first:
 3. **Release to prod** as any change is released.
 4. **Add dev.** `add_environment environment=dev`. Its schema is built from
    prod's structure at prod's migration version, with no rows. When the
-   application already has a `dev` sharing prod's schema (the page shows
-   `shared with prod`), move it instead: `set_environment environment=dev
-   own_schema=true`, or **Move to its own schema** on the environment. The
+   application already has a `dev` sharing prod's schema (the page says it
+   shares its tables with prod), move it instead: `set_environment environment=dev
+   own_schema=true`, or **Give it its own tables** on the environment. The
    rows stay in the shared schema with prod, dev starts with empty tables,
    and a move waits while a job of dev is running. The last environment never
    moves. Adding a schema part to an application that already has
@@ -342,13 +349,13 @@ Each refusal below is the platform's text, with what fixes it.
   rename the site environment to one the application has.
 - *APPROVAL_REQUIRED: only people release into environment prod of application
   shop, so an agent does not change what it runs or who may release there: a
-  person does, on the application's page in the portal (Applications > shop >
-  Environments)*: ask the person.
+  person does, on the application's page in the portal (Applications > shop,
+  Overview)*: ask the person.
 - *application "shop" is not ready for an environment of its own: 41 scripts, 2
   libraries and 3 pending migrations name schema orders or its roles, which
   from a new environment would reach this one's data. Prepare the application
-  first (manage_application command prepare, or Prepare on the application's
-  page)...*: run prepare, save it, release, then add the environment.
+  first (manage_application command prepare, or Add environment on the
+  application's page, which offers it)...*: run prepare, save it, release, then add the environment.
 - *line 2 names the schema orders. Inside an application write invoices: each
   environment's runs read their own schema*: write the table without the
   schema. What a script already said is left alone; only an edit that adds a

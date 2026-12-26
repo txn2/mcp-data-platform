@@ -87,20 +87,6 @@ func TestPrefsUpdate_Validate(t *testing.T) {
 	}
 }
 
-func TestCategoryLabel(t *testing.T) {
-	for _, c := range append(append([]string{}, EmailCategories...), CategoryAccount) {
-		if CategoryLabel(c) == c {
-			t.Errorf("%s has no label", c)
-		}
-	}
-	if CategoryLabel(CategoryComment) != "Feedback" || CategoryLabel(CategoryScriptRun) != "Automations" {
-		t.Error("the settings page's names changed")
-	}
-	if CategoryLabel("other") != "other" {
-		t.Error("an unknown category is not returned as itself")
-	}
-}
-
 func TestValidMode(t *testing.T) {
 	for _, m := range []string{ModeOff, ModeImmediate, ModeDaily} {
 		if !ValidMode(m) {

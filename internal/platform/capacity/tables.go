@@ -19,6 +19,7 @@ import (
 // A read-only list.
 var Tables = []string{
 	"audit_logs",
+	"audit_sessions",
 	"call_records",
 	"script_runs",
 	"script_versions",

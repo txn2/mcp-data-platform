@@ -32,7 +32,10 @@ type store struct {
 
 func newStore() *store { return &store{byID: map[string]epbinding.Binding{}} }
 
-func (s *store) Set(_ context.Context, b *epbinding.Binding) error {
+func (s *store) Set(ctx context.Context, b *epbinding.Binding) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if s.setErr != nil {
 		return s.setErr
 	}
@@ -109,7 +112,10 @@ func (s *store) List(_ context.Context, f epbinding.Filter) ([]epbinding.Binding
 	return out, total, nil
 }
 
-func (s *store) Enable(_ context.Context, id string, enabled bool, _ string) error {
+func (s *store) Enable(ctx context.Context, id string, enabled bool, _ string) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if s.enableErr != "" {
 		return errors.New(s.enableErr)
 	}
@@ -122,7 +128,10 @@ func (s *store) Enable(_ context.Context, id string, enabled bool, _ string) err
 	return nil
 }
 
-func (s *store) Delete(_ context.Context, id string) error {
+func (s *store) Delete(ctx context.Context, id string) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	if s.deleteErr != nil {
 		return s.deleteErr
 	}
@@ -318,6 +327,32 @@ func TestSet_ANameTakenNamesItsHolder(t *testing.T) {
 	s.byNameErr = errors.New("boom")
 	_, err = h.Set(ctx, setReq(in))
 	require.EqualError(t, err, `endpoint name "orders" is taken by another endpoint handler; choose another`)
+}
+
+// A caller is an API key that exists: a key made later under the name starts
+// with no access, so the entry would let nobody in (#3421).
+func TestSet_AnAPIKeyHasToExist(t *testing.T) {
+	s := newStore()
+	h := handler(s)
+	h.KeyExists = func(_ context.Context, name string) (bool, error) {
+		if name == "broken" {
+			return false, errors.New("down")
+		}
+		return name == "supplier-sync", nil
+	}
+	ctx := context.Background()
+	_, err := h.Set(ctx, setReq(Input{Endpoint: "prices", AuthMode: "authenticated", Callers: []string{"api_key:suplier-sync"}}))
+	require.ErrorContains(t, err, `there is no API key named "suplier-sync"`)
+	_, err = h.Set(ctx, setReq(Input{Endpoint: "prices", AuthMode: "authenticated", Callers: []string{"api_key:broken"}}))
+	require.ErrorIs(t, err, ErrStore)
+	_, err = h.Set(ctx, setReq(Input{Endpoint: "prices", AuthMode: "authenticated", Callers: []string{"api_key:supplier-sync"}}))
+	require.NoError(t, err)
+
+	b := s.only(t, "s1")
+	b.Callers = []string{"deleted_key:old", "api_key:supplier-sync"}
+	s.byID[b.ID] = b
+	_, err = h.Set(ctx, setReq(Input{Endpoint: "prices", AuthMode: "authenticated", Callers: []string{"deleted_key:old", "persona:analyst"}}))
+	require.NoError(t, err, "what is there already can be saved again")
 }
 
 func TestMayWrite_RefusesANonAdministratorsWrite(t *testing.T) {

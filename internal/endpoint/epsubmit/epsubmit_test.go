@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,10 @@ func (t tables) TargetFor(c string) (whtable.Target, error) {
 
 type audits struct{ events []middleware.AuditEvent }
 
-func (a *audits) Log(_ context.Context, e middleware.AuditEvent) error {
+func (a *audits) Log(ctx context.Context, e middleware.AuditEvent) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	a.events = append(a.events, e)
 	return nil
 }

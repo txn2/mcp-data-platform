@@ -14,6 +14,14 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
+// setMounts makes a site's folders exactly these, whatever they were.
+func setMounts(ctx context.Context, t *testing.T, s *Store, siteID string, mounts []site.Mount) {
+	t.Helper()
+	had, err := s.Media(ctx, siteID)
+	require.NoError(t, err)
+	require.NoError(t, s.SetMedia(ctx, siteID, had, mounts, realOwner))
+}
+
 // An environment's own folders stand in for the site's, follow a rename, and go
 // with the environment or the prefix (#2956).
 func TestRealDB_EnvironmentFolders(t *testing.T) {
@@ -21,7 +29,7 @@ func TestRealDB_EnvironmentFolders(t *testing.T) {
 	s := New(testdb.New(t))
 	st := realSite(ctx, t, s, "folders")
 	shared := site.Mount{Prefix: "/content/", Scope: "global", Folder: "news/dev", Content: true}
-	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{shared, {Prefix: "/media/", Scope: "global", Folder: "media"}}, realOwner))
+	setMounts(ctx, t, s, st.ID, []site.Mount{shared, {Prefix: "/media/", Scope: "global", Folder: "media"}})
 	live := site.Mount{Prefix: "/content/", Scope: "persona", ScopeID: "web", Folder: "news/live"}
 	ref := site.EnvironmentRef{SiteID: st.ID, Name: realProd}
 	require.NoError(t, s.SetEnvironmentMedia(ctx, ref, []site.Mount{live}, nil, realOwner))
@@ -45,7 +53,7 @@ func TestRealDB_EnvironmentFolders(t *testing.T) {
 	live.Content = true
 	require.NoError(t, s.SetEnvironmentMedia(ctx, ref, []site.Mount{live}, got.Environment(realProd).FoldersChangedAt, realOwner))
 	shared.Content = false
-	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{shared, {Prefix: "/media/", Scope: "global", Folder: "media"}}, realOwner))
+	setMounts(ctx, t, s, st.ID, []site.Mount{shared, {Prefix: "/media/", Scope: "global", Folder: "media"}})
 	assert.True(t, served(realProd).Content)
 	assert.False(t, served(site.EnvDev).Content)
 	require.ErrorIs(t, s.SetEnvironmentMedia(ctx, ref, nil, nil, realOwner), site.ErrFoldersMoved)
@@ -56,7 +64,7 @@ func TestRealDB_EnvironmentFolders(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.Environment("live").Media, 1)
 
-	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{{Prefix: "/media/", Scope: "global", Folder: "media"}}, realOwner))
+	setMounts(ctx, t, s, st.ID, []site.Mount{{Prefix: "/media/", Scope: "global", Folder: "media"}})
 	got, err = s.Get(ctx, st.ID)
 	require.NoError(t, err)
 	assert.Empty(t, got.Environment("live").Media, "a prefix the site no longer serves takes the environment's folder with it")
@@ -71,7 +79,7 @@ func TestRealDB_Renders(t *testing.T) {
 	st := realSite(ctx, t, s, "content")
 	rel := realRelease(ctx, t, s, st.ID, 1)
 	require.NoError(t, s.Point(ctx, site.Pointer{SiteID: st.ID, Environment: site.EnvDev, To: 1, Action: site.ActionPublish, Actor: realOwner}))
-	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}}, realOwner))
+	setMounts(ctx, t, s, st.ID, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}})
 
 	envs, err := s.ContentEnvironments(ctx)
 	require.NoError(t, err)
@@ -227,9 +235,9 @@ func TestRealDB_ARenderKeepsTheNextTimeAndForgetsTheTile(t *testing.T) {
 	s := New(db)
 	st := realSite(ctx, t, s, "timed")
 	realRelease(ctx, t, s, st.ID, 1)
-	require.NoError(t, s.SetMedia(ctx, st.ID, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}}, realOwner))
+	setMounts(ctx, t, s, st.ID, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "news", Content: true}})
 	require.NoError(t, s.SetEnvironmentMedia(ctx, site.EnvironmentRef{SiteID: st.ID, Name: site.EnvProd}, []site.Mount{{Prefix: "/content/", Scope: "global", Folder: "live", Content: true}}, nil, realOwner))
-	for folder, want := range map[string][]string{"news": {st.ID}, "live": {st.ID}, "news/posts": nil} {
+	for folder, want := range map[string][]string{"news": {st.ID}, "live": {st.ID}, "news/posts": {}} {
 		got, err := s.ContentSites(ctx, site.Mount{Scope: "global", Folder: folder})
 		require.NoError(t, err)
 		assert.Equal(t, want, got, folder)

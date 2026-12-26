@@ -35,6 +35,16 @@ describe("work that ends after the person left", () => {
     expect(shown()).toBe("Version 15 is on staging");
   });
 
+  it("does not say an end again that the page has shown, though the person went on since", async () => {
+    toast({ text: "stage has release 43", undo: () => {} });
+    followJob({ id: "d", check: async () => END, every: 100 });
+    const running = jobOnScreen("d");
+    running();
+    jobOnScreen("d", true)();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(shown()).toBe("stage has release 43");
+  });
+
   it("is given up when asked", async () => {
     const check = vi.fn(async () => END);
     followJob({ id: "c", check, every: 100 })();

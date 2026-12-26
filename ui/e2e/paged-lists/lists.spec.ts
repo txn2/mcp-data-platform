@@ -31,44 +31,42 @@ const day = (page: Page, back: number) =>
   }, back);
 
 test("approvals says how many there are and reaches the last one", async ({ page }) => {
-  await open(page, "/portal/approvals");
-  await page.getByLabel("Status").selectOption("denied");
-  await expect(page.getByTestId("approvals-total")).toHaveText("135 requests");
-  await expect(page.getByText("1–25 of 135", { exact: true })).toBeVisible();
-  for (let n = 2; n <= 6; n++) {
-    await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.getByText(`${(n - 1) * 25 + 1}–${Math.min(n * 25, 135)} of 135`, { exact: true })).toBeVisible();
-  }
-  await expect(page.getByTestId(`approval-${env("LISTS_OLDEST")}`)).toBeVisible();
+  await open(page, "/portal/approvals?f.status=denied#asked");
+  await expect(page.getByText("1–50 of 135", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByText("51–100 of 135", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByText("101–135 of 135", { exact: true })).toBeVisible();
+  await expect(page.locator(`main table a[href$="/approvals/${env("LISTS_OLDEST")}"]`)).toBeVisible();
 
-  await page.getByLabel("Type").selectOption({ label: "Applications" });
-  await expect(page.getByTestId("approvals-total")).toHaveText("130 requests");
-  await expect(page.getByText("1–25 of 130", { exact: true })).toBeVisible();
-  await page.getByLabel("Type").selectOption({ label: "Calls" });
-  await expect(page.getByTestId("approvals-total")).toHaveText("5 requests");
-  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
+  await page.goto("/portal/approvals?f.status=denied&f.type=rename#asked");
+  await expect(page.getByText("1–50 of 130", { exact: true })).toBeVisible();
+  await page.goto("/portal/approvals?f.status=denied&f.type=call#asked");
+  await expect(page.locator("main table tbody tr")).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Next page", exact: true })).toHaveCount(0);
 });
 
 test("events are filtered by date and exported whole", async ({ page }) => {
-  await open(page, "/portal/admin#events");
   const n = env("LISTS_MATCHING");
-  await page.getByLabel("Search events").fill(env("LISTS_SEARCH"));
-  await expect(page.getByText(`Export saves all ${n} matching events.`)).toBeVisible();
+  const list = "/portal/admin/audit/events";
+  await open(page, list);
+  await page.getByRole("searchbox", { name: "Search by person, tool, purpose or error" }).fill(env("LISTS_SEARCH"));
+  await expect(page.getByText(new RegExp(`^${n} of (more than )?[\\d,]+ events$`))).toBeVisible();
 
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export CSV" }).click(),
-  ]);
-  expect(download.suggestedFilename()).toBe("audit-events.csv");
+  await page.getByRole("button", { name: "Export…" }).click();
+  const sheet = page.getByRole("dialog", { name: `Export ${n} events` });
+  const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Export", exact: true }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^events-[\d-]+\.csv$/);
   const lines = readFileSync((await download.path())!, "utf8").trimEnd().split("\n");
   expect(lines).toHaveLength(Number(n) + 1);
-  await expect(page.getByRole("status")).toContainText(`It holds all ${n} matching events.`);
+  await expect(page.getByText(`It holds ${n} events.`, { exact: false })).toBeVisible();
 
-  // Up to yesterday there are none of them; from today, all.
-  await page.getByLabel("To", { exact: true }).fill(await day(page, 1));
-  await expect(page.getByText(/^Export saves/)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Export CSV" })).toBeDisabled();
-  await page.getByLabel("To", { exact: true }).fill("");
-  await page.getByLabel("From", { exact: true }).fill(await day(page, 1));
-  await expect(page.getByText(`Export saves all ${n} matching events.`)).toBeVisible();
+  // Up to yesterday there are none of them; from yesterday, all.
+  const search = `q=${encodeURIComponent(env("LISTS_SEARCH"))}`;
+  const yesterday = await day(page, 1);
+  await page.goto(`${list}?${search}&f.at=..${yesterday}`);
+  await expect(page.getByText("No event matches")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export…" })).toHaveCount(0);
+  await page.goto(`${list}?${search}&f.at=${yesterday}..`);
+  await expect(page.getByText(new RegExp(`^${n} of (more than )?[\\d,]+ events$`))).toBeVisible();
 });

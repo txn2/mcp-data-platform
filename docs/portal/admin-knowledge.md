@@ -1,35 +1,41 @@
 ---
-description: Reviewing and promoting captured knowledge, with the warehouse observation beside each claim.
+description: Reviewing captured insights, with the current state of the tables beside each claim.
 ---
 
 # Knowledge Review
 
-The separate admin Knowledge & Memory page was merged into the unified **Knowledge** page in the user portal (see [Portal User Guide](knowledge.md)). Review and promotion gate on the `apply_knowledge` capability, not an admin role: whoever holds the tool sees the review surfaces inside the Knowledge page, whether or not they are an admin.
+Insights are reviewed under **Knowledge > Insights** at `/portal/knowledge/insights?of=review`. The review goes by the `apply_knowledge` tool, not by the admin role: whoever holds it sees what everyone found and may decide.
 
-Inside the Knowledge page, `apply_knowledge` holders get:
+## One after the other
 
-- **Review queue** (Insights tab) - All captured insights across users, with status/category/confidence filters and an insight detail drawer (full metadata, entity URNs, suggested actions, related columns, review notes, approve/reject actions). A pending-review count is badged on the sidebar Knowledge item and the Insights tab.
-- **Changesets** (Knowledge tab) - The record of insights promoted into knowledge: the target catalog reference or knowledge page, change type, who applied it, and status, with rollback to revert applied changes. An apply of several targets is one changeset. An applied insight's detail lists every place it was written under **Applied To**. They sit with the promoted knowledge rather than with the unpromoted insights in the review pipeline. The tab is shown to everyone whose persona holds `apply_knowledge`, and reads `/api/v1/portal/knowledge/changesets` (#2337).
+The list shows what waits, the longest waiting first. An insight opens on a page of its own, with who found it, in which session, how sure they were, the tables and pages it is about, and what could be changed with it.
 
-Opening an insight from the review queue shows the full review drawer: the captured statement, entity URNs, suggested catalog actions, related columns, the capture/review/apply audit trail, and approve/reject controls.
+| Key | What it does |
+|-----|--------------|
+| `A` | approves the insight and opens the next one |
+| `D` | asks for a reason and declines |
+| `J`, `K` | open the next and the previous one |
+
+Each decision can be undone from the message that confirms it. Several insights can be declined for one reason from the list. An insight whose text was corrected while it was open is not approved until the new text was read.
 
 ![Insight review](../images/screenshots/light/admin-knowledge-insight-detail-light.webp#only-light)![Insight review](../images/screenshots/dark/admin-knowledge-insight-detail-dark.webp#only-dark)
 
+Approving changes nothing in the catalog or on a page yet: an assistant writes approved insights with `apply_knowledge`. What it wrote stands under **Knowledge > Changesets**, where it can be undone, and on the insight itself. The list reads `/api/v1/portal/knowledge/changesets` (#2337).
+
 ## Observed warehouse state
 
-A claim about an entity the platform can query is one the platform can check for itself. When a pending insight's entity URN resolves through the configured query provider to an available table, the drawer puts that observation under the claim: what the entity is queryable as, which connection it lives on, and how many rows it currently holds.
+When a waiting insight names a table that the platform can query, its page shows the table as it is now: its name, its connection and about how many rows it has.
 
-![Insight review with observed warehouse state](../images/screenshots/light/admin-knowledge-insight-observed-light.webp#only-light)![Insight review with observed warehouse state](../images/screenshots/dark/admin-knowledge-insight-observed-dark.webp#only-dark)
+![Insight review with the table as it is now](../images/screenshots/light/admin-knowledge-insight-observed-light.webp#only-light)![Insight review with the table as it is now](../images/screenshots/dark/admin-knowledge-insight-observed-dark.webp#only-dark)
 
-When the claim states a number and the table estimates a different one, the drawer carries an advisory marker naming both. It is advisory only: an estimate is an estimate, the number in the claim may be about something else entirely, and approve and reject stay exactly as available as before. Nothing is ever refused mechanically.
+When the insight states a number and the table has a different one, both are named. That is advice: an estimate is an estimate, the number may be about something else, and both decisions stay open.
 
-![Insight review with a claim conflict](../images/screenshots/light/admin-knowledge-insight-conflict-light.webp#only-light)![Insight review with a claim conflict](../images/screenshots/dark/admin-knowledge-insight-conflict-dark.webp#only-dark)
+![Insight review with two different numbers](../images/screenshots/light/admin-knowledge-insight-conflict-light.webp#only-light)![Insight review with two different numbers](../images/screenshots/dark/admin-knowledge-insight-conflict-dark.webp#only-dark)
 
-Row estimation is off by default, because `COUNT(*)` can scan a whole table (`enrichment.estimate_row_counts`, see [Configuration](../server/configuration.md)). With it off, the block still states that the entity exists and is queryable, and claims no count on the platform's behalf.
+Row counts are off by default, because `COUNT(*)` can scan a whole table (`enrichment.estimate_row_counts`, see [Configuration](../server/configuration.md)). Without them the page still says that the table is there and can be queried.
 
-![Insight review without a row estimate](../images/screenshots/light/admin-knowledge-insight-no-estimate-light.webp#only-light)![Insight review without a row estimate](../images/screenshots/dark/admin-knowledge-insight-no-estimate-dark.webp#only-dark)
+![Insight review without a row count](../images/screenshots/light/admin-knowledge-insight-no-estimate-light.webp#only-light)![Insight review without a row count](../images/screenshots/dark/admin-knowledge-insight-no-estimate-dark.webp#only-dark)
 
-The block is absent, rather than empty, whenever there is nothing to show: a decided insight, an entity URN the provider cannot resolve, a table it reports unavailable, a slow warehouse, and a deployment with no query provider all render the drawer exactly as it was.
+Nothing of this is shown for an insight that was decided, for a table that cannot be found or does not answer in time, or without a query engine.
 
-The Memory tab is personal to each user; there is no all-user memory view, because the only memory that crosses between users is an insight (handled in the review queue above).
-
+The portal has no list of everyone's memories. An administrator reads them through the [Admin API](../knowledge/admin-api.md).

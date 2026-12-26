@@ -1,14 +1,14 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../client";
-import type { StorageHistory, StorageReport, StorageSettings, StorageSettingsInput } from "../types";
+import type { StorageFiles, StorageHistory, StorageReport } from "../types";
 import { REFETCH_INTERVAL } from "./shared";
 
-// Storage capacity (#2148).
+// Where the platform stores data, and how full it is (#2148, #3448).
 
 const KEY = ["storage"] as const;
-const SETTINGS_KEY = ["settings", "storage"] as const;
+const FILES_AT_ONCE = 50;
 
-/** useStorageReport reads every store now, refreshed so a store filling shows without a reload. */
+/** Every store as it is now, read again while the page is open. */
 export function useStorageReport() {
   return useQuery({
     queryKey: [...KEY, "report"],
@@ -17,33 +17,28 @@ export function useStorageReport() {
   });
 }
 
-/** useStorageHistory reads one store's samples over the last `days`. */
+/** The last measurement of each of the last days, by the reader's own midnight. */
 export function useStorageHistory(store: string, days: number) {
-  const params = new URLSearchParams({ store, days: String(days) });
+  const params = new URLSearchParams({ store, days: String(days), step: "day", tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
   return useQuery({
     queryKey: [...KEY, "history", store, days],
-    queryFn: () => apiFetch<StorageHistory>(`/storage/history?${params.toString()}`),
-    enabled: !!store,
+    queryFn: () => apiFetch<StorageHistory>(`/storage/history?${params}`),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useStorageSettings() {
-  return useQuery({
-    queryKey: SETTINGS_KEY,
-    queryFn: () => apiFetch<StorageSettings>("/settings/storage"),
-  });
+export interface FilesOf {
+  of: "unused" | "missing";
+  bucket: string;
+  purpose: string;
 }
 
-export function useSetStorageSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: StorageSettingsInput) =>
-      apiFetch<StorageSettings>("/settings/storage", { method: "PUT", body: JSON.stringify(input) }),
-    onSuccess: (data) => {
-      qc.setQueryData(SETTINGS_KEY, data);
-      // A budget or a limit changes what the stores are judged against.
-      void qc.invalidateQueries({ queryKey: KEY });
-    },
+/** The files that nothing uses, or the entries whose file is gone. */
+export const useStorageFiles = (files: FilesOf, q: string) =>
+  useInfiniteQuery({
+    queryKey: [...KEY, "files", files, q],
+    queryFn: ({ pageParam, signal }) => apiFetch<StorageFiles>(`/storage/files/list?${new URLSearchParams({ ...files, ...(q && { q }), page: String(pageParam), per_page: String(FILES_AT_ONCE) })}`, { signal }),
+    initialPageParam: 1,
+    getNextPageParam: ({ page, per_page, total }) => (page * per_page < total ? page + 1 : undefined),
+    placeholderData: keepPreviousData,
   });
-}

@@ -1,38 +1,30 @@
 package admin
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/conneditapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/connlistapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/connsave"
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/configlog"
-	"github.com/txn2/mcp-data-platform/internal/connkeys"
 
-	"github.com/txn2/mcp-data-platform/internal/callargs"
-	"github.com/txn2/mcp-data-platform/internal/callargs/argchange"
+	"github.com/txn2/mcp-data-platform/internal/connkeys"
 	"github.com/txn2/mcp-data-platform/internal/connredacted"
-	"github.com/txn2/mcp-data-platform/internal/connsecretref"
-	"github.com/txn2/mcp-data-platform/internal/conntrim"
+	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
-	"github.com/txn2/mcp-data-platform/internal/namesort"
-	"github.com/txn2/mcp-data-platform/internal/platform/configenv"
-	"github.com/txn2/mcp-data-platform/internal/upstreamauth/googlekey"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 	"github.com/txn2/mcp-data-platform/pkg/connreconcile"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
-	apicatalog "github.com/txn2/mcp-data-platform/pkg/toolkits/apigateway/catalog"
-	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 // ConnectionStore abstracts platform.ConnectionStore for testability.
@@ -61,100 +53,6 @@ const (
 	connectionKindPG    = "appdb"
 )
 
-// connectionCreatorSystem is the created_by attribution for connections
-// provisioned by the platform itself (YAML config or a built-in
-// registration) rather than authored by a portal user.
-const connectionCreatorSystem = "system"
-
-// validateConnectionCatalog rejects an api-kind connection whose
-// config.catalog_id names a catalog that doesn't exist. Called from
-// setConnectionInstance before the connection is persisted so the
-// operator gets a clean 400 instead of a connection that registers
-// with zero ops and confuses the model. When no catalog store is
-// wired the check is skipped — the toolkit's runtime path already
-// warns and proceeds, which is the right behavior for catalog-less
-// deployments.
-//
-// The catalog routes themselves live in internal/admin/catalogapi; this
-// stayed behind because its only caller is the connection write path.
-func (h *Handler) validateConnectionCatalog(ctx context.Context, kind string, config map[string]any) (string, bool) {
-	if kind != connectionKindAPI {
-		return "", true
-	}
-	if h.deps.APICatalogStore == nil {
-		return "", true
-	}
-	raw, ok := config["catalog_id"]
-	if !ok {
-		return "", true
-	}
-	id, ok := raw.(string)
-	if !ok || id == "" {
-		return "", true
-	}
-	_, err := h.deps.APICatalogStore.GetCatalog(ctx, id)
-	if errors.Is(err, apicatalog.ErrNotFound) {
-		return "catalog_id references a catalog that does not exist: " + id, false
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "validateConnectionCatalog: lookup failed",
-			"catalog_id", logsan.SanitizeForLog(id), logKeyError, err)
-		return "failed to validate catalog_id", false
-	}
-	return "", true
-}
-
-// noCatalogWarning is what a save of an api connection with no catalog answers
-// with (#2271): the connection works by method and path, and nothing about
-// its operations can be found.
-const noCatalogWarning = "No catalog is linked: api_discover returns no operations for this connection and " +
-	"search finds none of them. Create a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, " +
-	"or Admin > Catalogs) and set config.catalog_id, or link an existing one. A connection used only by method " +
-	"and path can stay as it is."
-
-// connectionWarnings are what a save answers with besides the connection,
-// without refusing it.
-func connectionWarnings(kind string, config map[string]any) []string {
-	var warnings []string
-	for _, key := range connkeys.Unknown(kind, config) {
-		meant := ""
-		if near := connkeys.Nearest(kind, key); near != "" {
-			meant = fmt.Sprintf(" Did you mean %q?", near)
-		}
-		warnings = append(warnings, fmt.Sprintf("%q is not a key the %s kind reads: it is stored and ignored.%s %s",
-			key, kind, meant, kindSchemaHint(kind)))
-	}
-	if kind != connectionKindAPI {
-		return warnings
-	}
-	if id, _ := config["catalog_id"].(string); strings.TrimSpace(id) != "" {
-		return warnings
-	}
-	return append(warnings, noCatalogWarning)
-}
-
-// kindSchemaHint names the route that lists a kind's config keys (#3248).
-func kindSchemaHint(kind string) string {
-	return "GET /api/v1/admin/connection-kinds/" + kind + " lists every key this kind's config takes."
-}
-
-// configRefusal is a refused config's answer: what the kind's checks said,
-// with every string value sent in the config taken out but a word the kind's
-// schema lists for its key, so a secret sent under the wrong key is never
-// repeated (#3248), and the route that lists the keys.
-func configRefusal(kind string, config map[string]any, err error) string {
-	msg := err.Error()
-	sent := connkeys.SentValues(kind, config)
-	// The longest first, so a value inside a longer one cannot leave the
-	// longer one's ends behind.
-	slices.SortFunc(sent, func(a, b string) int { return len(b) - len(a) })
-	for _, text := range sent {
-		msg = strings.ReplaceAll(msg, text, "[value]")
-		msg = strings.ReplaceAll(msg, strings.Trim(strconv.Quote(text), `"`), "[value]")
-	}
-	return "invalid connection config: " + msg + ". " + kindSchemaHint(kind)
-}
-
 // connectionSaveResponse is a saved connection and the warnings its save
 // carries.
 type connectionSaveResponse struct {
@@ -163,17 +61,8 @@ type connectionSaveResponse struct {
 	// refusing it: an api connection with no catalog (#2271), a key the kind
 	// does not read (#3248).
 	Warnings []string `json:"warnings,omitempty"`
-}
-
-// knownConnectionKinds lists the toolkit kinds that support multiple configurable
-// connection instances.
-var knownConnectionKinds = map[string]bool{
-	connectionKindTrino: true,
-	connectionKindS3:    true,
-	connectionKindMCP:   true,
-	connectionKindAPI:   true,
-	connectionKindGQL:   true,
-	connectionKindPG:    true,
+	// Version is what the next change sends in If-Match.
+	Version string `json:"version,omitempty" example:"413"`
 }
 
 // registerConnectionRoutes registers connection instance CRUD endpoints.
@@ -187,12 +76,22 @@ func (h *Handler) registerConnectionRoutes() {
 	if h.isMutable() && h.deps.ConnectionStore != nil {
 		h.mux.HandleFunc("PUT /api/v1/admin/connection-instances/{kind}/{name}", h.setConnectionInstance)
 		h.mux.HandleFunc("DELETE /api/v1/admin/connection-instances/{kind}/{name}", h.deleteConnectionInstance)
+		h.mux.HandleFunc("POST /api/v1/admin/connection-instances/{kind}/{name}/remove-unused", h.removeUnusedSettings)
+		h.mux.HandleFunc("PUT /api/v1/admin/connection-instances/{kind}/{name}/catalog", h.setConnectionCatalog)
 	}
 	// Testing a connection reads it and writes nothing, and it answers for
 	// what this PROCESS serves rather than for what the store holds, so it
 	// needs neither database config mode nor a connection store: a
 	// file-declared connection is as testable as a saved one (#1805).
 	h.mux.HandleFunc("POST /api/v1/admin/connection-instances/{kind}/{name}/test", h.testConnectionInstance)
+	h.mux.HandleFunc("POST /api/v1/admin/connection-instances/bulk", h.testConnections())
+	if h.isMutable() && h.deps.ConnectionStore != nil {
+		conneditapi.Register(h.mux, conneditapi.Config{
+			Save: h.saver(), Live: h.collectLiveConnections, DB: h.deps.PlatformDB, Trail: adminchange.Trail{Audit: h.deps.AuditLogger},
+			Decode: decodeStrict, Author: authorEmailOrID,
+			Redirect: func(r *http.Request) string { return connoauthapi.CallbackURL(r, h.deps.PublicBaseURL) },
+		})
+	}
 }
 
 // listConnectionInstances handles GET /api/v1/admin/connection-instances.
@@ -248,9 +147,9 @@ func (h *Handler) getConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "failed to get connection instance")
 		return
 	}
-	waits, err := h.waits(r.Context())
+	waits, err := h.saver().Waits(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, errReadWaits)
+		writeError(w, http.StatusInternalServerError, connsave.ErrReadWaits.Error())
 		return
 	}
 	detail := connectionDetail{ConnectionInstance: *inst, WaitingFor: waits.For(inst.Config)}
@@ -262,12 +161,14 @@ func (h *Handler) getConnectionInstance(w http.ResponseWriter, r *http.Request) 
 type setConnectionInstanceRequest struct {
 	Config      map[string]any `json:"config"`
 	Description string         `json:"description" example:"Production data warehouse"`
+	// AllowSecrets names stored secrets the settings use that this connection may not send yet: saving allows it.
+	AllowSecrets []string `json:"allow_secrets,omitempty" example:"warehouse-password"`
 }
 
 // setConnectionInstance handles PUT /api/v1/admin/connection-instances/{kind}/{name}.
 //
 // @Summary      Add or update a connection: an MCP server, an API, a GraphQL endpoint, a database or a bucket
-// @Description  Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done. An mcp connection saved with auth_mode oauth, oauth_grant authorization_code and oauth_registration automatic needs only its endpoint: the platform finds the server's sign-in service and registers itself there during the save, and an administrator then signs in once. It is refused with 400 when the server registers no clients (enter oauth_client_id and oauth_client_secret instead) or its sign-in details cannot be trusted. Saving again with the same endpoint keeps the client.
+// @Description  Creates or updates a database-managed connection instance. GET /api/v1/admin/connection-kinds/{kind} lists every key config takes for each kind (trino, s3, mcp, api, graphql, postgres), with its type and what it does: read it before writing config. A refused config names every missing or invalid key it can tell at once, and a key the kind does not read is saved with a warning naming it. A connection the platform configuration file declares is refused with 409: the file owns it. An api connection is set up in two steps: a catalog from the vendor's OpenAPI spec (POST /api/v1/admin/api-catalogs, or an existing catalog), then this connection with config.catalog_id naming it. A credential field may name a stored secret that has no value yet (created with waiting): the connection saves, waiting_for names the secret, and its calls are refused until an administrator enters the value, after which it works with no other change. Saved without a catalog, the connection still works by method and path, and the response carries a warning that api_discover and search find none of its operations; if no spec can be found, say so to the person rather than reporting the setup done. An mcp connection saved with auth_mode oauth, oauth_grant authorization_code and oauth_registration automatic needs only its endpoint: the platform finds the server's sign-in service and registers itself there during the save, and an administrator then signs in once. It is refused with 400 when the server registers no clients (enter oauth_client_id and oauth_client_secret instead) or its sign-in details cannot be trusted. Saving again with the same endpoint keeps the client. With the header If-None-Match: * the connection is added only: one that has the name already is refused with 409. If-Match with the version of the list refuses a save over a change made since. The name of a new connection has 1 to 64 small letters, numbers, dashes and underscores and begins with a letter; a description has up to 4,000 characters. allow_secrets names stored secrets that saving allows this connection to send. A secret read as [REDACTED] and sent back is kept, and only while the connection goes to the same address: with another host or port, or less protection on the way, the save is refused with 400, the type ends in enter-secret-again and fields lists the settings to enter again. Another path at the same host, and https in place of http, keep them. A stored secret the settings name is then sent to the new address, which warnings says and the audit log records, as it does for a stored secret that is new to the connection, and a sign-in is ended. A trino connection without a password takes the default connection's only at that one's address; elsewhere it needs its own, or standalone true. The default one is refused with 409 when another without a password would then send its password to a different address.
 // @Tags         Connections
 // @Accept       json
 // @Produce      json
@@ -275,7 +176,7 @@ type setConnectionInstanceRequest struct {
 // @Param        name  path  string                        true  "Instance name"
 // @Param        body  body  setConnectionInstanceRequest  true  "Connection instance data"
 // @Success      200   {object}  connectionSaveResponse
-// @Failure      400   {object}  problemDetail
+// @Failure      400   {object}  connsave.RefusalBody
 // @Failure      409   {object}  problemDetail
 // @Failure      500   {object}  problemDetail
 // @Security     ApiKeyAuth
@@ -285,7 +186,7 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 	kind := r.PathValue("kind")
 	name := r.PathValue("name")
 
-	if !knownConnectionKinds[kind] {
+	if !connserved.Kinds[kind] {
 		writeError(w, http.StatusBadRequest, "unknown connection kind: "+kind)
 		return
 	}
@@ -306,166 +207,225 @@ func (h *Handler) setConnectionInstance(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	h.saveAndAnswer(w, r, platform.ConnectionInstance{
+		Kind: kind, Name: name, Config: req.Config, Description: req.Description, CreatedBy: authorEmailOrID(r.Context()),
+	}, req.AllowSecrets)
+}
 
-	author := ""
-	if user := GetUser(r.Context()); user != nil {
-		author = user.Email
-		if author == "" {
-			author = user.UserID
-		}
-	}
-
-	if req.Config == nil {
-		req.Config = map[string]any{}
-	}
-
-	// Drop server-derived fields from the incoming body so a UI that
-	// loads the GET response into its form (with mtls_cert_not_after
-	// present) and POSTs it back does NOT persist the snapshot. The
-	// expiry is recomputed from the leaf cert on every GET; storing
-	// it would let a stale value survive a cert removal.
-	connredacted.DropDerived(req.Config)
-
-	// A Google key file sent as a JSON object is stored as its text, which
-	// is the form the at-rest encryption encrypts (#2061).
-	normalized, err := googlekey.Normalize(req.Config)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
+// saveAndAnswer saves inst, puts it in use and answers it as saved.
+func (h *Handler) saveAndAnswer(w http.ResponseWriter, r *http.Request, inst platform.ConnectionInstance, allow []string) {
+	inst, ready, ok := h.saveConnection(w, r, inst, allow)
+	if !ok {
 		return
 	}
-	req.Config = normalized
-
-	// Fold any legacy oauth2_* key onto its canonical oauth_* sibling so
-	// one vocabulary, and only one, is ever persisted. Migration 000050
-	// canonicalized what existed when it ran; without this every later
-	// write could put the legacy shape back, and a row holding both
-	// authenticated with the canonical value while the portal displayed
-	// the operator's own entry beside it as an equal (#1682). Pasted whitespace is trimmed first (#2467).
-	canonical, err := connoauth.Canonicalize(conntrim.Values(req.Config))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
-		return
-	}
-	req.Config = canonical
-
-	connsecretref.DropCarriedSessionSecret(req.Config, connredacted.Placeholder)
-	config, registering := h.deps.ClientRegistration.Begin(r.Context(), kind, name, req.Config)
-	req.Config = config
-
-	// If any sensitive field is "[REDACTED]", preserve the existing value from the store.
-	if connredacted.Held(req.Config) {
-		existing, err := h.deps.ConnectionStore.Get(r.Context(), kind, name)
-		if err == nil && existing != nil {
-			// The stored config is canonicalized for the merge too: a row
-			// still holding oauth2_client_secret has no oauth_client_secret
-			// for the submitted placeholder to resolve against, and the
-			// literal "[REDACTED]" would be saved as the secret.
-			stored, storedErr := connoauth.Canonicalize(existing.Config)
-			if storedErr != nil {
-				stored = existing.Config
-			}
-			req.Config = connredacted.Fill(req.Config, stored)
-		}
-	}
-
-	before, err := h.storedAPIConfig(r.Context(), kind, name)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to read the stored connection instance")
-		return
-	}
-	callargs.Carry(before, req.Config)
-
-	if msg, ok := h.validateConnectionCatalog(r.Context(), kind, req.Config); !ok {
-		writeError(w, http.StatusBadRequest, msg)
-		return
-	}
-
-	if err := registry.ValidateConnectionConfig(kind, req.Config); err != nil {
-		writeError(w, http.StatusBadRequest, configRefusal(kind, req.Config, err))
-		return
-	}
-	if msg := postgreskit.NameClash(kind, name, func(other string) bool {
-		held, err := h.deps.ConnectionStore.Get(r.Context(), other, name)
-		return err == nil && held != nil && held.Kind == other
-	}); msg != "" {
-		writeError(w, http.StatusConflict, msg)
-		return
-	}
-
-	// Checked after the redaction merge, so a "[REDACTED]" placeholder that
-	// resolves to a stored value is judged on the value it resolves to.
-	if err := configenv.CheckNoPlaceholders(req.Config); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
-		return
-	}
-	waitingFor, err := h.checkSecretReferences(r.Context(), kind, name, req.Config)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid connection config: "+err.Error())
-		return
-	}
-	// A connection its client refuses to open is refused here, not stored
-	// and then dropped at every start (#2014).
-	if err := connreconcile.New(h.deps.ToolkitRegistry).Validate(kind, name, req.Config); err != nil {
-		writeError(w, http.StatusBadRequest, configRefusal(kind, req.Config, err))
-		return
-	}
-
-	if !registering.Complete(w, r, req.Config, author) {
-		return
-	}
-
-	inst := platform.ConnectionInstance{
-		Kind:        kind,
-		Name:        name,
-		Config:      req.Config,
-		Description: req.Description,
-		CreatedBy:   author,
-		UpdatedAt:   time.Now(),
-	}
-
-	err = h.deps.ConnectionStore.Set(r.Context(), inst)
-	registering.Settle(r.Context(), err == nil, author)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to save connection instance")
-		return
-	}
-
 	h.activateConnection(inst)
-	if kind == connectionKindAPI {
-		h.deps.CallArguments.Saved(r.Context(), name, author, before, inst.Config)
-	}
-
-	warnings := connectionWarnings(kind, inst.Config)
+	kind, name := inst.Kind, inst.Name
+	ready.said = append(ready.said, connsave.Warnings(kind, inst.Config)...)
 	inst.Config = connredacted.Redact(inst.Config)
 	writeJSON(w, http.StatusOK, connectionSaveResponse{
-		ConnectionInstance: inst, WaitingFor: waitingFor, Warnings: warnings,
+		ConnectionInstance: inst, WaitingFor: ready.WaitingFor, Warnings: ready.said, Version: h.versionOf(r.Context(), kind, name),
 	})
 }
 
-// storedAPIConfig is the configuration an API connection is saved with now, empty
-// for another kind and for a connection not saved yet. It is what a save is
-// compared with to tell whether it changed keep_call_arguments (#3183). A
-// connection whose secrets no longer open answers with that setting alone, so a
-// save can still replace them; one whose setting cannot be read stops the save.
-func (h *Handler) storedAPIConfig(ctx context.Context, kind, name string) (map[string]any, error) {
-	none := map[string]any{}
-	if kind != connectionKindAPI {
-		return none, nil
+// removeUnusedSettings handles POST /api/v1/admin/connection-instances/{kind}/{name}/remove-unused.
+//
+// @Summary      Remove the settings a connection does not use
+// @Description  Removes from the connection every setting its kind does not read, and saves it by the rules of any other save (#3462). The other settings stay as they are. Answers the saved connection; with nothing to remove it answers 409.
+// @Tags         Connections
+// @Produce      json
+// @Param        kind      path    string  true   "Kind (trino, s3, mcp, api, graphql, appdb)"
+// @Param        name      path    string  true   "Connection name"
+// @Param        If-Match  header  string  false  "Version of the connection this began from"
+// @Success      200  {object}  connectionSaveResponse
+// @Failure      404  {object}  problemDetail
+// @Failure      409  {object}  problemDetail
+// @Failure      500  {object}  problemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /admin/connection-instances/{kind}/{name}/remove-unused [post]
+func (h *Handler) removeUnusedSettings(w http.ResponseWriter, r *http.Request) {
+	kind, name := r.PathValue("kind"), r.PathValue(pathKeyName)
+	if h.fileDeclaresConnection(kind, name) {
+		writeError(w, http.StatusConflict, fmt.Sprintf("%s/%s is declared in the platform configuration file; edit it there", kind, name))
+		return
 	}
-	stored, err := h.deps.ConnectionStore.Get(ctx, kind, name)
-	if errors.Is(err, platform.ErrConnectionNotFound) || (err == nil && stored == nil) {
-		return none, nil
+	inst, err := h.deps.ConnectionStore.Get(r.Context(), kind, name)
+	if errors.Is(err, platform.ErrConnectionNotFound) {
+		writeError(w, http.StatusNotFound, "There is no such connection.")
+		return
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "connections: the stored connection does not open; a save replaces it",
-			logKeyName, logsan.SanitizeForLog(name), logKeyError, logsan.SanitizeForLog(err.Error()))
-		setting, settingErr := h.deps.CallArguments.Stored(ctx, name)
-		if settingErr != nil {
-			return nil, fmt.Errorf("reading the stored connection: %w", settingErr)
-		}
-		return setting, nil
+		writeError(w, http.StatusInternalServerError, "failed to read the connection")
+		return
 	}
-	return stored.Config, nil
+	unused := connkeys.Unknown(kind, inst.Config)
+	if len(unused) == 0 {
+		writeError(w, http.StatusConflict, "Every setting of this connection is used.")
+		return
+	}
+	config := connredacted.Redact(inst.Config)
+	for _, key := range unused {
+		delete(config, key)
+	}
+	h.saveAndAnswer(w, r, platform.ConnectionInstance{
+		Kind: kind, Name: name, Config: config, Description: inst.Description, CreatedBy: authorEmailOrID(r.Context()),
+	}, nil)
+}
+
+// versionOf is the version a saved connection has now, so the page changes it
+// again without reading it; "" when it cannot be told.
+func (h *Handler) versionOf(ctx context.Context, kind, name string) string {
+	if h.deps.PlatformDB == nil {
+		return ""
+	}
+	latest, err := configlog.Versions(ctx, h.deps.PlatformDB, configlog.KindConnection, kind+"/"+name)
+	if err != nil || len(latest) == 0 {
+		return ""
+	}
+	return latest[0].Version
+}
+
+// saver is what judges a connection for a save and for a try (#3470).
+func (h *Handler) saver() connsave.Service {
+	s := connsave.Service{
+		Catalogs: h.deps.APICatalogStore, Secrets: h.deps.Secrets, CallArguments: h.deps.CallArguments, Toolkits: h.deps.ToolkitRegistry,
+	}
+	if h.deps.ConnectionStore != nil {
+		s.Stored = h.deps.ConnectionStore
+	}
+	return s
+}
+
+func writeSaveError(w http.ResponseWriter, err error) {
+	if no, ok := errors.AsType[*connsave.RefusedError](err); ok {
+		no.Write(w)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "failed to save connection instance")
+}
+
+// logFailedSave logs why a save failed, and the stored secrets that stay
+// allowed for the connection when taking that back failed too.
+func logFailedSave(ctx context.Context, inst platform.ConnectionInstance, err, undo error) {
+	slog.WarnContext(ctx, "connections: a save failed", logKeyName, logsan.SanitizeForLog(inst.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
+	if undo != nil {
+		slog.ErrorContext(ctx, "connections: stored secrets stay allowed for a connection that was not saved",
+			logKeyName, logsan.SanitizeForLog(inst.Name), logKeyError, logsan.SanitizeForLog(undo.Error()))
+	}
+}
+
+// savedConnection is what a save judged, and what it says besides.
+type savedConnection struct {
+	connsave.Prepared
+	said []string
+}
+
+// saveConnection judges inst, stores it and answers a refusal itself.
+func (h *Handler) saveConnection(w http.ResponseWriter, r *http.Request, inst platform.ConnectionInstance, allow []string) (
+	saved platform.ConnectionInstance, ready savedConnection, ok bool,
+) {
+	ctx, save := r.Context(), h.saver()
+	refused := func(err error) (platform.ConnectionInstance, savedConnection, bool) {
+		writeSaveError(w, err)
+		return inst, ready, false
+	}
+	if err := h.mayBeNamed(r, save, inst); err != nil {
+		return refused(err)
+	}
+	config, err := connsave.Normalize(inst.Config)
+	if err != nil {
+		return refused(err)
+	}
+	config, registering := h.deps.ClientRegistration.Begin(ctx, inst.Kind, inst.Name, config)
+	allowing, err := save.Allowing(inst.Kind, inst.Name, config, allow)
+	if err != nil {
+		return refused(err)
+	}
+	if ready.Prepared, err = save.Prepare(ctx, inst.Kind, inst.Name, config); err != nil {
+		return refused(err)
+	}
+	if !registering.Complete(w, r, ready.Config, inst.CreatedBy) {
+		return inst, ready, false
+	}
+	inst.Config, inst.UpdatedAt = ready.Config, time.Now()
+	if err = allowing.Apply(ctx, inst.CreatedBy); err == nil {
+		ready.said, err = h.storeConnection(ctx, inst, ready.Prepared)
+	}
+	registering.Settle(ctx, err == nil, inst.CreatedBy)
+	if err != nil {
+		logFailedSave(ctx, inst, err, allowing.Undo(context.WithoutCancel(ctx), inst.CreatedBy))
+		return refused(err)
+	}
+	if inst.Kind == connectionKindAPI {
+		h.deps.CallArguments.Saved(ctx, inst.Name, inst.CreatedBy, ready.Before, inst.Config)
+	}
+	ready.said = append(ready.said, ready.Told()...)
+	h.recordNewPlace(ctx, inst, ready.Prepared)
+	return inst, ready, true
+}
+
+// storeConnection stores inst. The sign-in of one whose address changes, and
+// one that is still kept under the name of a new connection, ends first: when
+// that fails nothing is saved. It is ended again once the new address is
+// stored, for a sign-in that an older replica kept in between.
+func (h *Handler) storeConnection(ctx context.Context, inst platform.ConnectionInstance, ready connsave.Prepared) ([]string, error) {
+	signOut := func() (bool, error) {
+		if len(ready.Moved) == 0 && !ready.Fresh() {
+			return false, nil
+		}
+		ended, err := h.deps.ClientRegistration.SignOut(ctx, inst.Kind, inst.Name, inst.CreatedBy)
+		if err != nil {
+			return ended, fmt.Errorf("ending the sign-in: %w", err)
+		}
+		return ended, nil
+	}
+	ended, err := signOut()
+	if err != nil {
+		return nil, err
+	}
+	if err := h.deps.ConnectionStore.Set(ctx, inst); err != nil {
+		return nil, fmt.Errorf("storing the connection: %w", err)
+	}
+	late, err := signOut()
+	if err != nil {
+		slog.WarnContext(ctx, "connections: a sign-in may be left from before the save",
+			logKeyName, logsan.SanitizeForLog(inst.Name), logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
+	switch {
+	case !ended && !late:
+		return nil, nil
+	case ready.Fresh():
+		return []string{"An earlier sign-in under this name was ended. Sign in again."}, nil
+	}
+	return []string{"The address changed, so the sign-in was ended. Sign in again."}, nil
+}
+
+// recordNewPlace keeps in the audit log that a stored secret is sent to
+// another address from this save on, and by whom.
+func (h *Handler) recordNewPlace(ctx context.Context, inst platform.ConnectionInstance, ready connsave.Prepared) {
+	secrets := ready.NewPlaceFor()
+	if len(secrets) == 0 {
+		return
+	}
+	adminchange.Trail{Audit: h.deps.AuditLogger}.Record(context.WithoutCancel(ctx), inst.CreatedBy, "connection_secret_new_address", map[string]any{
+		"kind": inst.Kind, "name": inst.Name, "address": connlistapi.Address(inst.Kind, inst.Config), "changed": ready.Moved, "secrets": secrets,
+	}, nil)
+}
+
+// mayBeNamed judges the name of a connection that is not there yet. With
+// If-None-Match: * the request adds one, and a name that is taken is refused
+// instead of replacing the other's connection (#3470).
+func (h *Handler) mayBeNamed(r *http.Request, save connsave.Service, inst platform.ConnectionInstance) error {
+	ctx, adds := r.Context(), r.Header.Get("If-None-Match") == "*"
+	if adds || !save.Exists(ctx, inst.Kind, inst.Name) {
+		if err := save.Name(ctx, inst.Kind, inst.Name, h.collectLiveConnections()); err != nil && (adds || !errors.Is(err, connsave.ErrTaken)) {
+			return fmt.Errorf("naming the connection: %w", err)
+		}
+	}
+	if err := save.Description(ctx, inst.Kind, inst.Name, inst.Description); err != nil {
+		return fmt.Errorf("describing the connection: %w", err)
+	}
+	return nil
 }
 
 // deleteConnectionInstance handles DELETE /api/v1/admin/connection-instances/{kind}/{name}.
@@ -545,35 +505,13 @@ func (h *Handler) deleteConnectionInstance(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// effectiveConnection merges a live toolkit connection with its DB instance (if any).
-type effectiveConnection struct {
-	Kind        string                        `json:"kind" example:"trino"`
-	Name        string                        `json:"name" example:"acme-warehouse"`
-	Connection  string                        `json:"connection" example:"acme-warehouse"`
-	Description string                        `json:"description,omitempty" example:"Production data warehouse"`
-	Source      string                        `json:"source" example:"file"` // "file", "database", or "both"
-	Tools       []string                      `json:"tools" example:"trino_query,trino_describe_table"`
-	Config      map[string]any                `json:"config,omitempty"`
-	CreatedBy   string                        `json:"created_by,omitempty" example:"admin@example.com"`
-	UpdatedAt   *time.Time                    `json:"updated_at,omitempty"`
-	Health      *toolkit.ConnectionHealthWire `json:"health,omitempty"`
-	// StatementLimits are how long one statement may run and how many rows it may return on an application database this replica serves, and whether each is set on the connection ("connection") or the kind's default ("default"). Absent for every other kind.
-	*toolkit.StatementLimits
-	// FileDeclared marks a connection the platform configuration file declares, which cannot be deleted through this API. Source cannot answer it: the connection backfill gives a file-configured connection a stored row too, so it reports "both" as well.
-	FileDeclared bool `json:"file_declared,omitempty" example:"true"`
-	// CallArguments says whether records of calls on an API connection keep what callers send, and when that was changed and by whom. Absent for every other kind.
-	CallArguments *argchange.State `json:"call_arguments,omitempty"`
-	// WaitingFor names the stored secrets this connection sends that have no value yet. Every call through it is refused, before anything is sent, until an administrator enters them. Empty when it waits for none.
-	WaitingFor []string `json:"waiting_for" example:"acme-shipping-key"`
-}
-
 // listEffectiveConnections returns the merged view of file-configured and DB-managed connections.
 //
 // @Summary      List effective connections
 // @Description  Returns the merged view of file-configured (live) and database-managed connection instances, with secrets redacted.
 // @Tags         Connections
 // @Produce      json
-// @Success      200  {array}   effectiveConnection
+// @Success      200  {array}   connserved.Connection
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -591,12 +529,12 @@ func (h *Handler) listEffectiveConnections(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	waits, err := h.waits(r.Context())
+	waits, err := h.saver().Waits(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, errReadWaits)
+		writeError(w, http.StatusInternalServerError, connsave.ErrReadWaits.Error())
 		return
 	}
-	result := mergeConnections(live, dbInstances)
+	result := connserved.Merge(live, dbInstances)
 	for i := range result {
 		result[i].WaitingFor = waits.For(result[i].Config)
 		result[i].Config = connredacted.Redact(result[i].Config)
@@ -612,7 +550,7 @@ func (h *Handler) listEffectiveConnections(w http.ResponseWriter, r *http.Reques
 
 // addCallArguments gives each API connection its keep_call_arguments and the
 // changes of it.
-func (h *Handler) addCallArguments(ctx context.Context, conns []effectiveConnection) error {
+func (h *Handler) addCallArguments(ctx context.Context, conns []connserved.Connection) error {
 	configs := map[string]map[string]any{}
 	for _, c := range conns {
 		if c.Kind == connectionKindAPI {
@@ -631,158 +569,12 @@ func (h *Handler) addCallArguments(ctx context.Context, conns []effectiveConnect
 	return nil
 }
 
-// liveConnectionInfo holds metadata from a running toolkit instance.
-type liveConnectionInfo struct {
-	kind, name, connection string
-	description            string
-	tools                  []string
-	config                 map[string]any
-	health                 *toolkit.ConnectionHealthWire
-	statement              *toolkit.StatementLimits
-}
-
-// collectLiveConnections returns info for running data toolkit instances (trino, s3).
-// Built-in toolkits like knowledge and portal are excluded.
-// Config is populated from the raw toolkits YAML when available.
-// Multi-connection toolkits (those implementing toolkit.ConnectionLister) are
-// expanded into one entry per connection so the admin UI shows all of them.
-func (h *Handler) collectLiveConnections() []liveConnectionInfo {
+// collectLiveConnections is every connection this process serves.
+func (h *Handler) collectLiveConnections() []connserved.Live {
 	if h.deps.ToolkitRegistry == nil {
 		return nil
 	}
-	var live []liveConnectionInfo
-	for _, tk := range h.deps.ToolkitRegistry.All() {
-		if !knownConnectionKinds[tk.Kind()] {
-			continue
-		}
-		if lister, ok := tk.(toolkit.ConnectionLister); ok {
-			live = h.expandMultiConnections(live, tk, lister)
-		} else {
-			info := liveConnectionInfo{
-				kind: tk.Kind(), name: tk.Name(), connection: tk.Connection(), tools: tk.Tools(),
-			}
-			info.config = h.lookupToolkitInstanceConfig(tk.Kind(), tk.Name())
-			live = append(live, info)
-		}
-	}
-	return live
-}
-
-// expandMultiConnections appends one liveConnectionInfo per connection from a
-// multi-connection toolkit. Each entry gets its own config from the YAML map.
-func (h *Handler) expandMultiConnections(live []liveConnectionInfo, tk registry.Toolkit, lister toolkit.ConnectionLister) []liveConnectionInfo {
-	tools := tk.Tools()
-	for _, conn := range lister.ListConnections() {
-		live = append(live, liveConnectionInfo{
-			kind: tk.Kind(), name: conn.Name, connection: conn.Name,
-			description: conn.Description, tools: tools,
-			config: h.lookupToolkitInstanceConfig(tk.Kind(), conn.Name),
-			health: conn.Health.Wire(), statement: conn.Statement,
-		})
-	}
-	return live
-}
-
-// lookupToolkitInstanceConfig extracts an instance's config from the raw toolkits map.
-// Returns a shallow copy to avoid mutating the live platform config.
-func (h *Handler) lookupToolkitInstanceConfig(kind, name string) map[string]any {
-	if h.deps.ToolkitsConfig == nil {
-		return nil
-	}
-	kindVal, ok := h.deps.ToolkitsConfig[kind]
-	if !ok {
-		return nil
-	}
-	kindMap, ok := kindVal.(map[string]any)
-	if !ok {
-		return nil
-	}
-	instancesVal, ok := kindMap["instances"]
-	if !ok {
-		return nil
-	}
-	instances, ok := instancesVal.(map[string]any)
-	if !ok {
-		return nil
-	}
-	instVal, ok := instances[name]
-	if !ok {
-		return nil
-	}
-	instMap, ok := instVal.(map[string]any)
-	if !ok {
-		return nil
-	}
-	result := make(map[string]any, len(instMap))
-	maps.Copy(result, instMap)
-	return result
-}
-
-// mergeConnections combines live connections with DB instances, marking each with its source.
-func mergeConnections(live []liveConnectionInfo, dbInstances []platform.ConnectionInstance) []effectiveConnection {
-	dbMap := make(map[string]platform.ConnectionInstance, len(dbInstances))
-	for _, inst := range dbInstances {
-		dbMap[inst.Kind+"/"+inst.Name] = inst
-	}
-
-	seen := make(map[string]bool)
-	var result []effectiveConnection
-	for _, l := range live {
-		key := l.kind + "/" + l.name
-		seen[key] = true
-		// A live connection with no DB instance is provisioned by the
-		// platform itself (YAML config or a built-in registration such as
-		// the platform-admin self-connection), never authored by a portal
-		// user. Attribute it to "system" rather than leaving created_by
-		// empty, which the UI renders as "unknown". A matching DB instance
-		// below overrides this with the real author.
-		ec := effectiveConnection{
-			Kind: l.kind, Name: l.name, Connection: l.connection, Source: platform.SourceFile, Tools: l.tools,
-			Description: l.description, Config: l.config, CreatedBy: connectionCreatorSystem,
-			// Health reflects the live runtime session; a DB-only instance
-			// (handled in the loop below) has no session, so health stays nil.
-			Health: l.health, StatementLimits: l.statement,
-		}
-		if inst, ok := dbMap[key]; ok {
-			ec.Source = platform.SourceBoth
-			ec.Description = inst.Description
-			ec.Config = inst.Config
-			ec.CreatedBy = inst.CreatedBy
-			ec.UpdatedAt = &inst.UpdatedAt
-		}
-		result = append(result, ec)
-	}
-
-	for _, inst := range dbInstances {
-		if seen[inst.Kind+"/"+inst.Name] {
-			continue
-		}
-		result = append(result, effectiveConnection{
-			Kind: inst.Kind, Name: inst.Name, Connection: inst.Name, Source: platform.SourceDatabase,
-			Description: inst.Description, Config: inst.Config, CreatedBy: inst.CreatedBy,
-			UpdatedAt: &inst.UpdatedAt,
-		})
-	}
-
-	if result == nil {
-		result = []effectiveConnection{}
-	}
-	// By name, then kind: the order a person scans a list of connections in,
-	// whatever order the toolkits were registered and the rows stored (#2389).
-	slices.SortStableFunc(result, func(a, b effectiveConnection) int {
-		return cmp.Or(namesort.Compare(a.Name, b.Name), namesort.Compare(a.Kind, b.Kind))
-	})
-	// Normalize Tools to a non-nil slice so the JSON wire shape is
-	// always [] for "no tools" instead of null. Some toolkits (notably
-	// the mcp gateway kind, which discovers tools per session) return
-	// a nil Tools() slice; without this, clients written against the
-	// documented []string shape break on the null.
-	for i := range result {
-		if result[i].Tools == nil {
-			result[i].Tools = []string{}
-		}
-	}
-	return result
+	return connserved.Serving(h.deps.ToolkitRegistry.All(), h.deps.ToolkitsConfig)
 }
 
 // activateConnection hot-adds the connection to its toolkit. Extracted to

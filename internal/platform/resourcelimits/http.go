@@ -1,9 +1,12 @@
 package resourcelimits
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -22,6 +25,9 @@ const Path = "/api/v1/admin/settings/resources"
 
 // auditTool names a save in the audit log.
 const auditTool = "resource_settings_set"
+
+// errTotalTooSmall refuses an archive limit no file of the largest size fits.
+var errTotalTooSmall = errors.New("all files together have to be at least as large as the largest file")
 
 // maxBody bounds a save.
 const maxBody = 4 << 10
@@ -112,7 +118,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 // put handles PUT /api/v1/admin/settings/resources.
 //
 // @Summary      Set the Resources settings
-// @Description  Saves limits on managed resources (#3153, #3572). A field left out keeps what is saved; 0 clears it, so the configuration file's value or the default applies. max_upload_bytes and extract_max_member_bytes are from 1 MiB to 50 GiB, zip_max_bytes and extract_max_total_bytes from 1 MiB to 1 TiB, and extract_max_members from 1 to 500,000. A save applies to the next request on every replica and is audited with the old and new values; an upload link already issued keeps its size.
+// @Description  Saves limits on managed resources (#3153, #3572). A field left out keeps what is saved; 0 clears it, so the configuration file's value or the default applies. max_upload_bytes and extract_max_member_bytes are from 1 MiB to 50 GiB, zip_max_bytes and extract_max_total_bytes from 1 MiB to 1 TiB, and extract_max_members from 1 to 500,000. A request that names both extract_max_total_bytes and extract_max_member_bytes is refused when the first would be the smaller one in force (#3520); one that names either alone is saved, and the smaller limit decides. A save applies to the next request on every replica and is audited with the old and new values; an upload link already issued keeps its size.
 // @Tags         Settings
 // @Accept       json
 // @Produce      json
@@ -132,13 +138,14 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 	}
 	// Decoding over the saved value keeps each field the body leaves out.
 	next := before.Value
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	var sent bytes.Buffer
+	dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(w, r.Body, maxBody), &sent))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&next); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, "the body is not a JSON object of the Resources limits, each a whole number")
 		return
 	}
-	if err := next.check(); err != nil {
+	if err := next.check(h.Limits.cfg, namesBoth(sent.Bytes())); err != nil {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -152,12 +159,35 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 	h.get(w, r)
 }
 
-// check refuses a limit outside the range an administrator may save.
-func (s Settings) check() error {
+// namesBoth is whether a save names both limits on the size of what an archive
+// holds. A caller that sets one of them alone need not know the other.
+func namesBoth(body []byte) bool {
+	var sent struct {
+		Member *int64 `json:"extract_max_member_bytes"`
+		Total  *int64 `json:"extract_max_total_bytes"`
+	}
+	// What was decoded before decodes here, and what follows it is not read.
+	return json.NewDecoder(bytes.NewReader(body)).Decode(&sent) == nil && sent.Member != nil && sent.Total != nil
+}
+
+// check refuses a limit outside the range an administrator may save, and, when
+// both are being set, an archive whose files together may be less than one of
+// them (#3520).
+func (s Settings) check(c Config, both bool) error {
 	for _, f := range fields {
 		if v := *f.saved(&s); v != 0 && (v < f.min || v > f.max) {
 			return fmt.Errorf("the limit %s is 0 (not set here) or from %s to %s", f.name, f.words(f.min), f.words(f.max))
 		}
+	}
+	if !both {
+		return nil
+	}
+	now := c.Settings()
+	for _, f := range fields {
+		*f.saved(&now), _ = f.inForce(s, c)
+	}
+	if now.ExtractMaxTotalBytes < now.ExtractMaxMemberBytes {
+		return errTotalTooSmall
 	}
 	return nil
 }

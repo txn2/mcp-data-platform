@@ -1,153 +1,163 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
 import { apiFetch } from "../client";
+import { PROJECTS, projectPath } from "./projectHeader";
 
-// A project's timeline (#3159): its own changes, and the releases, versions and
-// runs of the linked work the reader may open. The server decides what each
-// reader is shown, per entry, so nothing here is filtered for access.
+// What happened to a project and its work (#3322): counted by kind and time,
+// and line by line. The server leaves out what the reader cannot open.
 
-export type TimelineKind = "project" | "site" | "application" | "automation" | "asset" | "knowledge_page" | "resource" | "prompt";
-
-export interface TimelineRunDay {
-  automation: string;
-  day: string;
-  from: string;
-  to: string;
+export interface TimelineSum {
+  changes: number;
   runs: number;
   failed: number;
-  succeeded: number;
-}
-
-export interface TimelineEntry {
-  id: string;
-  at: string;
-  kind: TimelineKind;
-  action: string;
-  actor?: string;
-  agent: boolean;
-  who?: string;
-  summary: string;
-  /** The part of summary that is the item's name. */
-  name?: string;
-  /** What was written with the change: text, never markup. */
-  note?: string;
-  path?: string;
-  link?: string;
-  project: string;
-  project_name: string;
-  before_link?: boolean;
-  runs?: TimelineRunDay;
-}
-
-export interface TimelinePage {
-  entries: TimelineEntry[];
-  next_cursor?: string;
-  runs_kept_days: number;
-}
-
-/** Changes of one kind that stand at one place in the drawing. */
-export interface TimelineMark {
-  from: string;
-  to: string;
-  count: number;
   rolled_back: number;
 }
 
-export interface TimelineDay {
+export interface TimelineTable {
   from: string;
   to: string;
-  runs: number;
-  failed: number;
+  step: string;
+  /** Where each column starts, with the end of the last one. */
+  cuts: string[];
+  rows: { kind: string; cells: (TimelineSum & { column: number })[] }[];
+  sum: TimelineSum;
+  /** A search read only the newest so many changes. */
+  searched?: number;
 }
 
-export interface TimelineMarks {
+/** A piece of a sentence. A thing has a name, and a path where the reader can open it. */
+export interface TimelinePart {
+  text?: string;
+  name?: string;
+  path?: string;
+  /** What of it: "release 14". */
+  detail?: string;
+  person?: string;
+  day?: string;
+}
+
+/** What an automation ran on one day. */
+export interface RunDay {
+  automation: string;
+  name: string;
+  path?: string;
+  day: string;
+  runs: number;
+  failed: number;
+  first_at?: string;
+  failed_from?: string;
+  failed_to?: string;
+}
+
+export interface TimelineLine {
+  id: string;
+  at: string;
+  kind: string;
+  what: string;
+  actor?: string;
+  /** An assistant did it for the actor. */
+  agent?: boolean;
+  said: TimelinePart[];
+  note?: string;
+  wrong?: boolean;
+  /** It happened before the thing was added to the project. */
+  before_link?: boolean;
+  project: string;
+  project_name: string;
+  runs?: RunDay;
+}
+
+export interface TimelineLines {
+  lines: TimelineLine[];
+  next_cursor?: string;
+  total: number;
+  sum: TimelineSum;
+  /** Runs on days that went well, which are counted and not listed. */
+  quiet_runs: number;
   from: string;
   to: string;
-  created_at: string;
-  created_by?: string;
-  lanes: { kind: TimelineKind; marks: TimelineMark[] }[];
-  days: TimelineDay[];
-  failures: string[];
-  runs_kept_days: number;
+  runs_kept_days?: number;
+  searched?: number;
+}
+
+export interface TimelineChoice {
+  value: string;
+  label?: string;
+  count: number;
+}
+
+export interface TimelineOffered {
+  kinds: TimelineChoice[];
+  what: TimelineChoice[];
+  people: TimelineChoice[];
+  /** How many went wrong in this time. */
+  wrong: number;
+  /** The newest change before this time. */
+  before_at?: string;
+  first_at?: string;
+  /** How many changes there are in all time. */
+  all: number;
 }
 
 export interface TimelineRun {
   id: string;
   at: string;
   status: string;
-  path: string;
+  started?: string;
+  by?: string;
+  why?: string;
+  path?: string;
 }
 
-export interface TimelineChoices {
-  kinds: TimelineKind[];
-  actions: string[];
-  people: string[];
-}
-
-/** What a reader asks a timeline for; "" and [] ask for everything. */
-export interface TimelineQuery {
+export interface TimelineAsked {
   from?: string;
   to?: string;
-  kinds?: TimelineKind[];
-  actions?: string[];
-  person?: string;
-  sub?: boolean;
-  limit?: number;
+  kinds: string[];
+  what: string[];
+  who: string[];
+  wrong: boolean;
+  q: string;
+  sub: boolean;
 }
 
-/** zone is the reader's time zone, which days are cut in. */
+/** The changes made by no person. */
+export const AUTOMATIONS = "-";
+export const LINES_AT_MOST = 2000;
+
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function address(id: string, part: string, q: TimelineQuery, more: Record<string, string> = {}): string {
-  const qs = new URLSearchParams({ tz: zone(), ...more });
-  const add = (key: string, value: string | undefined) => value && qs.set(key, value);
-  add("from", q.from);
-  add("to", q.to);
-  add("kinds", q.kinds?.join(","));
-  add("actions", q.actions?.join(","));
-  add("actor", q.person);
-  if (q.sub) qs.set("include_sub_projects", "true");
-  if (q.limit) qs.set("limit", String(q.limit));
-  return `/projects/${encodeURIComponent(id)}/timeline${part}?${qs}`;
+function query(asked: Partial<TimelineAsked>, more: Record<string, string | number | boolean | undefined> = {}): string {
+  const q = new URLSearchParams({ tz: zone() });
+  for (const [key, value] of Object.entries({ from: asked.from, to: asked.to, q: asked.q, wrong: asked.wrong, include_sub_projects: asked.sub, ...more })) if (value) q.set(key, String(value));
+  for (const [key, values] of [["kind", asked.kinds], ["what", asked.what], ["who", asked.who]] as const) for (const v of values ?? []) q.append(key, v);
+  return q.toString();
 }
 
-const key = (id: string) => ["projects", id, "timeline"]; // under the project, so a change to it reads its timeline again
+const keyOf = (id: string, part: string, ...rest: unknown[]) => [...PROJECTS, id, "timeline", part, ...rest];
+const at = (id: string, part: string) => `${projectPath(id)}/timeline/${part}`;
 
-/** fetchTimeline is one page of entries, newest first. */
-export const fetchTimeline = (id: string, q: TimelineQuery, cursor?: string) => apiFetch<TimelinePage>(address(id, "", q, cursor ? { cursor } : {}));
+export const useTimelineTable = (id: string, asked: TimelineAsked, columns: number, enabled: boolean) =>
+  useQuery({ queryKey: keyOf(id, "table", asked, columns), queryFn: () => apiFetch<TimelineTable>(`${at(id, "table")}?${query(asked, { columns })}`), placeholderData: keepPreviousData, enabled: enabled && columns > 0 });
 
-/** useTimeline is the entries, a page at a time. */
-export function useTimeline(id: string, q: TimelineQuery) {
-  return useInfiniteQuery({
-    queryKey: [...key(id), "entries", q],
-    queryFn: ({ pageParam }) => fetchTimeline(id, q, pageParam),
+export const readLines = (id: string, asked: TimelineAsked, more: { limit?: number; cursor?: string; all_runs?: boolean }) => apiFetch<TimelineLines>(`${at(id, "lines")}?${query(asked, more)}`);
+
+export const useTimelineLines = (id: string, asked: TimelineAsked, allRuns: boolean) =>
+  useInfiniteQuery({
+    queryKey: keyOf(id, "lines", asked, allRuns),
+    queryFn: ({ pageParam }) => readLines(id, asked, { cursor: pageParam, all_runs: allRuns }),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor || undefined,
-  });
-}
-
-/** useTimelineMarks is what the drawing shows of a range; the last drawing stays up while the next is read. */
-export function useTimelineMarks(id: string, q: TimelineQuery, enabled = true) {
-  return useQuery({
-    queryKey: [...key(id), "marks", q],
-    queryFn: () => apiFetch<TimelineMarks>(address(id, "/marks", q)),
-    placeholderData: keepPreviousData,
-    enabled,
-  });
-}
-
-/** useTimelineRuns is the runs one automation's day stands for. */
-export function useTimelineRuns(id: string, day: TimelineRunDay, sub: boolean) {
-  return useQuery({
-    queryKey: [...key(id), "runs", day.automation, day.from, day.to, sub],
-    queryFn: () => apiFetch<{ runs: TimelineRun[]; total: number }>(address(id, "/runs", { from: day.from, to: day.to, sub }, { automation: day.automation })),
-  });
-}
-
-/** useTimelineChoices is the kinds, actions and people of the entries the reader sees. */
-export function useTimelineChoices(id: string, sub: boolean) {
-  return useQuery({
-    queryKey: [...key(id), "filters", sub],
-    queryFn: () => apiFetch<TimelineChoices>(address(id, "/filters", { sub })),
     placeholderData: keepPreviousData,
   });
-}
+
+/** What there is to choose from in a time, whatever is chosen now. */
+export const useTimelineOffered = (id: string, { from, to, sub }: Pick<TimelineAsked, "from" | "to" | "sub">) =>
+  useQuery({ queryKey: keyOf(id, "offered", from, to, sub), queryFn: () => apiFetch<TimelineOffered>(`${at(id, "offered")}?${query({ from, to, sub })}`), placeholderData: keepPreviousData });
+
+/** How much a choice of filters leaves. */
+export const useTimelineCount = (id: string, asked: TimelineAsked, enabled: boolean) =>
+  useQuery({ queryKey: keyOf(id, "count", asked), queryFn: () => readLines(id, asked, { limit: 1 }).then((r) => r.sum), placeholderData: keepPreviousData, enabled });
+
+/** The runs of one automation on one day, those that failed first. */
+export const useTimelineRuns = (id: string, { automation, day }: RunDay, sub: boolean) =>
+  useQuery({ queryKey: keyOf(id, "runs", automation, day, sub), queryFn: () => apiFetch<{ runs: TimelineRun[]; total: number }>(`${at(id, "runs")}?${query({ from: day, to: day, sub }, { automation, failed_first: true })}`) });

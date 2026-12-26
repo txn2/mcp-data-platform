@@ -257,11 +257,12 @@ func TestIssue2518_APromotionToProdByTheOwnerWaitsForApproval(t *testing.T) {
 	}
 	served2518(t, s.preview("prod"), "one")
 
+	// Its domains are public, so anyone may know of the site.
 	peer := connectAs(t, "acme-peer-key")
-	if _, text, _ := peer.callRaw("manage_site", map[string]any{"command": "publish", "site": s.name, "files": files2518("x")}); !strings.Contains(fmt.Sprint(text), "changed by its owner") {
+	if _, text, _ := peer.callRaw("manage_site", map[string]any{"command": "publish", "site": s.name, "files": files2518("x")}); !strings.Contains(fmt.Sprint(text), "is changed by its owner, the people they add, or an administrator") {
 		t.Errorf("someone else published to the site: %v", text)
 	}
-	if _, text, _ := peer.callRaw("manage_site", map[string]any{"command": "add_domain", "hostname": "x." + s.name + ".test", "site": s.name, "environment": "dev"}); !strings.Contains(fmt.Sprint(text), "changed by its owner") {
+	if _, text, _ := peer.callRaw("manage_site", map[string]any{"command": "add_domain", "hostname": "x." + s.name + ".test", "site": s.name, "environment": "dev"}); !strings.Contains(fmt.Sprint(text), "is changed by its owner, the people they add, or an administrator") {
 		t.Errorf("someone with no access added a domain: %v", text)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/grantsource"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 )
 
 // Grant is one write grant on a Global folder.
@@ -85,7 +86,7 @@ const (
 	duplicateQuery = `SELECT id FROM portal_shares
 		WHERE folder_path = $1 AND ` + active + `
 		  AND COALESCE(LOWER(shared_with_email), '') = LOWER($2) AND shared_with_persona = $3 LIMIT 1`
-	removeQuery = `UPDATE portal_shares SET revoked = TRUE WHERE id = $1 AND folder_path IS NOT NULL AND revoked = FALSE
+	removeQuery = `UPDATE portal_shares SET revoked = TRUE, revoked_at = NOW(), revoked_by = $2 WHERE id = $1 AND folder_path IS NOT NULL AND revoked = FALSE
 		RETURNING ` + grantColumns
 )
 
@@ -222,7 +223,7 @@ func (s *Store) Add(ctx context.Context, g *Grant) error {
 // Remove ends a grant, returning what it was.
 func (s *Store) Remove(ctx context.Context, id string) (*Grant, error) {
 	var g Grant
-	err := s.db.QueryRowContext(ctx, removeQuery, id).Scan(&g.ID, &g.Folder, &g.Email, &g.Persona, &g.CreatedBy, &g.CreatedAt)
+	err := s.db.QueryRowContext(ctx, removeQuery, id, savedat.Actor(ctx)).Scan(&g.ID, &g.Folder, &g.Email, &g.Persona, &g.CreatedBy, &g.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -29,29 +29,78 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/admin/changesapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/deliveryapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/eventsapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/indexapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/platformfeedbackapi"
+	"github.com/txn2/mcp-data-platform/internal/admin/settingfacts"
+	"github.com/txn2/mcp-data-platform/internal/admin/webhooklistapi"
+	"github.com/txn2/mcp-data-platform/internal/apicatalogs"
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
+	"github.com/txn2/mcp-data-platform/internal/application/applists"
+	"github.com/txn2/mcp-data-platform/internal/application/appsignin"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprlist"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore"
+	"github.com/txn2/mcp-data-platform/internal/automation/autolist"
+	"github.com/txn2/mcp-data-platform/internal/automation/autopage"
+	"github.com/txn2/mcp-data-platform/internal/automation/codeversions"
+	"github.com/txn2/mcp-data-platform/internal/automation/runlist"
+	"github.com/txn2/mcp-data-platform/internal/automation/startable"
 	"github.com/txn2/mcp-data-platform/internal/configlog"
+	"github.com/txn2/mcp-data-platform/internal/connuse"
 	"github.com/txn2/mcp-data-platform/internal/feedbackprompt"
 	"github.com/txn2/mcp-data-platform/internal/ftsquery"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration"
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport/skipped"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash"
 	scriptstore "github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/internal/platform/sessionlist"
+	"github.com/txn2/mcp-data-platform/internal/platform/tablefiles"
+	"github.com/txn2/mcp-data-platform/internal/platform/tablelist"
 	"github.com/txn2/mcp-data-platform/internal/platformfeedback"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks"
+	"github.com/txn2/mcp-data-platform/internal/portal/assetlist"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar"
 	"github.com/txn2/mcp-data-platform/internal/portal/assettags"
+	"github.com/txn2/mcp-data-platform/internal/portal/changesets"
+	"github.com/txn2/mcp-data-platform/internal/portal/conversations"
+	"github.com/txn2/mcp-data-platform/internal/portal/embeduse"
+	"github.com/txn2/mcp-data-platform/internal/portal/filelist"
 	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant"
+	"github.com/txn2/mcp-data-platform/internal/portal/graph"
+	"github.com/txn2/mcp-data-platform/internal/portal/insights"
+	"github.com/txn2/mcp-data-platform/internal/portal/knowsearch"
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
+	"github.com/txn2/mcp-data-platform/internal/portal/ownership"
+	"github.com/txn2/mcp-data-platform/internal/portal/pages"
 	portalstore "github.com/txn2/mcp-data-platform/internal/portal/portalstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
+	"github.com/txn2/mcp-data-platform/internal/portal/records"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
+	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
+	"github.com/txn2/mcp-data-platform/internal/project/projectpages"
 	"github.com/txn2/mcp-data-platform/internal/project/timeline"
+	"github.com/txn2/mcp-data-platform/internal/project/work"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/prompts/promptlist"
+	"github.com/txn2/mcp-data-platform/internal/secretstore"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
+	"github.com/txn2/mcp-data-platform/internal/site/sitefiles"
+	"github.com/txn2/mcp-data-platform/internal/site/sitehistory"
+	"github.com/txn2/mcp-data-platform/internal/site/sitestore"
+	"github.com/txn2/mcp-data-platform/internal/site/siteupload"
 	"github.com/txn2/mcp-data-platform/internal/sqlgate"
 	"github.com/txn2/mcp-data-platform/internal/sqlrank"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/internal/thumbdue"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox"
 	auditpg "github.com/txn2/mcp-data-platform/pkg/audit/postgres"
 	promptpg "github.com/txn2/mcp-data-platform/pkg/prompt/postgres"
 	"github.com/txn2/mcp-data-platform/pkg/resource"
@@ -104,6 +153,12 @@ var otherEngines = map[string]bool{
 	// pg_catalog on an application database, an operator's database, never
 	// the platform's. The package holds no statement the platform runs.
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptwiring": true,
+	// The first rows and the number of rows of a scratch table (#3432), read
+	// through Trino; the package holds no PostgreSQL.
+	"github.com/txn2/mcp-data-platform/internal/httpserver/tablepage": true,
+	// The example query of a registered table (#1833), which a person runs
+	// through Trino; the package holds no PostgreSQL.
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord": true,
 }
 
 // source is a package that renders its run-time SQL for this gate.
@@ -122,30 +177,79 @@ type source struct {
 // imported for its SQLSamples, so adding a package here is the whole of
 // "joining" it.
 var sampleSources = map[string]source{
-	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":            {auditpg.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/pkg/resource":                  {resource.SQLSamples, 22},
-	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":   {foldergrant.SQLSamples, 3},
-	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":   {portalstore.SQLSamples, 4},
-	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":    {reachstore.SQLSamples, 4},
-	"github.com/txn2/mcp-data-platform/internal/platformfeedback":     {platformfeedback.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":       {feedbackprompt.SQLSamples, 0},
-	"github.com/txn2/mcp-data-platform/internal/portal/views":         {views.SQLSamples, 0},
-	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks":    {assetlinks.SQLSamples, 0},
-	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar":  {assetsimilar.SQLSamples, 0},
-	"github.com/txn2/mcp-data-platform/internal/portal/library":       {library.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/portal/assettags":     {assettags.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/sqlrank":              {sqlrank.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/ftsquery":             {ftsquery.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":           {promptpg.SQLSamples, 5},
-	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore": {scriptstore.SQLSamples, 4},
-	"github.com/txn2/mcp-data-platform/internal/configlog":            {configlog.SQLSamples, 4},
-	"github.com/txn2/mcp-data-platform/internal/thumbdue":             {thumbdue.SQLSamples, 2},
-	"github.com/txn2/mcp-data-platform/internal/approval":             {approval.SQLSamples, 2},
-	"github.com/txn2/mcp-data-platform/internal/platform/callrun":     {callrun.SQLSamples, 0},
-	"github.com/txn2/mcp-data-platform/internal/platform/capacity":    {capacity.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":  {attrstore.SQLSamples, 1},
-	"github.com/txn2/mcp-data-platform/internal/project/timeline":     {timeline.SQLSamples, 7},
-	"github.com/txn2/mcp-data-platform/internal/project/workitem":     {workitem.SQLSamples, 6},
+	"github.com/txn2/mcp-data-platform/pkg/audit/postgres":                      {auditpg.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/pkg/resource":                            {resource.SQLSamples, 22},
+	"github.com/txn2/mcp-data-platform/internal/portal/foldergrant":             {foldergrant.SQLSamples, 3},
+	"github.com/txn2/mcp-data-platform/internal/portal/portalstore":             {portalstore.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/portal/reachstore":              {reachstore.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/platformfeedback":               {platformfeedback.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/feedbackprompt":                 {feedbackprompt.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/views":                   {views.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/assetlist":               {assetlist.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/filelist":                {filelist.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/ownership":               {ownership.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/portal/assetlinks":              {assetlinks.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/assetsimilar":            {assetsimilar.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/knowsearch":              {knowsearch.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/library":                 {library.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/assettags":               {assettags.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/sqlrank":                        {sqlrank.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/ftsquery":                       {ftsquery.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/pkg/prompt/postgres":                     {promptpg.SQLSamples, 5},
+	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash":         {resourcetrash.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore":           {scriptstore.SQLSamples, 4},
+	"github.com/txn2/mcp-data-platform/internal/configlog":                      {configlog.SQLSamples, 5},
+	"github.com/txn2/mcp-data-platform/internal/thumbdue":                       {thumbdue.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/approval":                       {approval.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/platform/callrun":               {callrun.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/platform/capacity":              {capacity.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/attribute/attrstore":            {attrstore.SQLSamples, 6},
+	"github.com/txn2/mcp-data-platform/internal/project/linkfilter":             {linkfilter.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/projectlist":            {projectlist.SQLSamples, 3},
+	"github.com/txn2/mcp-data-platform/internal/project/projectpages":           {projectpages.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/project/timeline":               {timeline.SQLSamples, 8},
+	"github.com/txn2/mcp-data-platform/internal/project/work":                   {work.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/project/workitem":               {workitem.SQLSamples, 6},
+	"github.com/txn2/mcp-data-platform/internal/admin/changesapi":               {changesapi.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/admin/deliveryapi":              {deliveryapi.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/admin/eventsapi":                {eventsapi.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/admin/indexapi":                 {indexapi.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/admin/platformfeedbackapi":      {platformfeedbackapi.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/admin/settingfacts":             {settingfacts.SQLSamples, 2},
+	"github.com/txn2/mcp-data-platform/internal/admin/webhooklistapi":           {webhooklistapi.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/apicatalogs":                    {apicatalogs.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/application/appidentity":        {appidentity.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/application/applists":           {applists.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/application/appsignin":          {appsignin.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/approval/apprlist":              {apprlist.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/automation/autolist":            {autolist.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/automation/autopage":            {autopage.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/automation/codeversions":        {codeversions.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/automation/runlist":             {runlist.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/automation/startable":           {startable.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/connuse":                        {connuse.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp":          {notifyhttp.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogcuration":       {catalogcuration.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/platform/catalogimport/skipped": {skipped.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/platform/people":                {people.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/platform/sessionlist":           {sessionlist.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/platform/tablefiles":            {tablefiles.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/platform/tablelist":             {tablelist.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/portal/changesets":              {changesets.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/conversations":           {conversations.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/embeduse":                {embeduse.SQLSamples, 3},
+	"github.com/txn2/mcp-data-platform/internal/portal/graph":                   {graph.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/insights":                {insights.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/pages":                   {pages.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/portal/records":                 {records.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/prompts/promptlist":             {promptlist.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/secretstore":                    {secretstore.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore":                  {jobstore.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/site/sitefiles":                 {sitefiles.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/site/sitehistory":               {sitehistory.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/site/sitestore":                 {sitestore.SQLSamples, 1},
+	"github.com/txn2/mcp-data-platform/internal/site/siteupload":                {siteupload.SQLSamples, 0},
+	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox":               {whoutbox.SQLSamples, 1},
 }
 
 func TestStoreStatementsPrepare_RealDB(t *testing.T) {

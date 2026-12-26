@@ -31,7 +31,7 @@ func (s *Scanner) Admit(ctx context.Context, source string, data []byte) error {
 	if err != nil {
 		return &RefusedError{Result: s.settingsFailed(ctx, err)}
 	}
-	if cfg.Address == "" {
+	if cfg.scanner() == "" {
 		slog.WarnContext(ctx, "file scan: a file was taken unscanned, because no file scanner is set", "source", source)
 		return nil
 	}
@@ -57,7 +57,7 @@ func (s *Scanner) AdmitUnread(ctx context.Context, why Unread) error {
 	switch {
 	case err != nil:
 		return &RefusedError{Result: s.settingsFailed(ctx, err)}
-	case cfg.Address == "":
+	case cfg.scanner() == "":
 		return nil
 	}
 	return &RefusedError{Verdict: VerdictError, Message: string(why), TooLarge: why == Oversize}

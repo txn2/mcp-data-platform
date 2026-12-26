@@ -57,8 +57,12 @@ type Handle struct {
 	subjects *subjects.Book
 	// people is who a signed-in caller is: an alias resolved to its person,
 	// assigned personas and No access (#2269, #2883), kept current by reload.
-	people *people.Resolver
-	reload *people.Reloader
+	people  *people.Resolver
+	records *people.Store
+	reload  *people.Reloader
+	// trust corrects the recorded addresses at the start; nil when the
+	// identity provider's word on each one counts.
+	trust func(context.Context) error
 }
 
 // New builds the user store and directory from db. It returns nil when db is nil
@@ -73,12 +77,14 @@ func New(db *sql.DB, dsn string) *Handle {
 	}
 	store := user.NewPostgresStore(db)
 	slog.Info("user directory enabled")
-	resolver := people.NewResolver(people.NewStore(db))
+	records := people.NewStore(db)
+	resolver := people.NewResolver(records)
 	return &Handle{
 		store:     store,
 		directory: user.NewDirectory(store),
 		subjects:  subjects.New(subjectspg.New(db)),
 		people:    resolver,
+		records:   records,
 		reload:    people.NewReloader(resolver, dsn),
 	}
 }
@@ -91,10 +97,25 @@ func (h *Handle) People() *people.Resolver {
 	return h.people
 }
 
+// TrustAddresses makes every address the identity provider states count as
+// verified (auth.oidc.trust_email). Call it before Start.
+func (h *Handle) TrustAddresses() {
+	if h == nil {
+		return
+	}
+	h.people.TrustAddresses()
+	h.trust = h.records.TrustAddresses
+}
+
 // Start loads the people resolver and keeps it current.
 func (h *Handle) Start(ctx context.Context) error {
 	if h == nil {
 		return nil
+	}
+	if h.trust != nil {
+		if err := h.trust(ctx); err != nil {
+			return err
+		}
 	}
 	return h.reload.Start(ctx)
 }
@@ -168,6 +189,14 @@ func (h *Handle) BindResourceFold(deps resource.Deps) {
 	h.subjects.BindResources(deps)
 }
 
+// OnKeysMoved installs what makes every replica read the API keys again after
+// some were bound to another address of their person.
+func (h *Handle) OnKeysMoved(fn func()) {
+	if h != nil {
+		h.subjects.OnKeysMoved(fn)
+	}
+}
+
 // Store returns the known-users directory store, or nil on a nil Handle (no
 // database configured).
 func (h *Handle) Store() user.Store {
@@ -220,9 +249,10 @@ func (h *Handle) ObserveAuthenticated(info *middleware.UserInfo) {
 // issued against their account authenticates as (#1759).
 //
 // A verified alias is recorded as the person it belongs to, and an alias
-// signed in unverified is not recorded at all (#2883).
-func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject string, roles []string, verified bool) {
-	return func(email, firstName, lastName, subject string, roles []string, verified bool) {
+// signed in unverified is not recorded at all (#2883). verified is what the
+// identity provider said of the address, nil when it says nothing.
+func (h *Handle) ObserveBrowserLogin() func(email, firstName, lastName, subject string, roles []string, verified *bool) {
+	return func(email, firstName, lastName, subject string, roles []string, verified *bool) {
 		if h == nil || h.directory == nil {
 			return
 		}

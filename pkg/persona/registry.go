@@ -56,6 +56,15 @@ func NewRegistry() *Registry {
 	}
 }
 
+// Copy is a registry of the same personas, mapping and mode, to ask what a
+// change would do before it is made. The personas themselves are shared, so a
+// change replaces one with Register and never edits it.
+func (r *Registry) Copy() *Registry {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return &Registry{personas: maps.Clone(r.personas), roleMapping: maps.Clone(r.roleMapping), combine: r.combine}
+}
+
 // HoldStore claims the step from the persona store to the registry and returns
 // its release. A write stores a persona and then registers it, and a reload
 // reads the store and then makes the registry match; interleaved, the reload

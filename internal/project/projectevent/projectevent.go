@@ -42,11 +42,22 @@ const (
 	WorkMoved    = "work_moved"
 	WorkArchived = "work_archived"
 	WorkRestored = "work_restored"
-	EpicCreated  = "epic_created"
-	EpicStatus   = "epic_status"
-	EpicOwner    = "epic_owner"
-	EpicDue      = "epic_due"
-	KeyChanged   = "key_changed"
+	// A change of the title or the text, whose From and To are the page's
+	// versions before and after (#3320).
+	WorkRenamed   = "work_renamed"
+	WorkDescribed = "work_described"
+	EpicRenamed   = "epic_renamed"
+	EpicDescribed = "epic_described"
+	EpicCreated   = "epic_created"
+	EpicStatus    = "epic_status"
+	EpicOwner     = "epic_owner"
+	EpicDue       = "epic_due"
+	KeyChanged    = "key_changed"
+	// A page of the project that went under another, whose ids are From and To,
+	// was deleted, or came back (#3323).
+	PageMoved    = "page_moved"
+	PageDeleted  = "page_deleted"
+	PageRestored = "page_restored"
 )
 
 // The subjects an event names besides a linked item, which is named by its own
@@ -59,6 +70,7 @@ const (
 	SubjectGroup     = "attribute_group"
 	SubjectWorkItem  = "work_item"
 	SubjectEpic      = "epic"
+	SubjectPage      = "project_page"
 )
 
 // Event is one change to a project.

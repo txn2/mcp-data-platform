@@ -39,6 +39,8 @@ type PrefsAPI struct {
 	// InboxRetention is how long the Inbox keeps a notification, said on
 	// the settings page.
 	InboxRetention time.Duration
+	// Daily is when the daily email goes out.
+	Daily notification.DailyAt
 }
 
 // PrefsResponse is the user-facing preferences shape.
@@ -54,6 +56,9 @@ type PrefsResponse struct {
 	// InboxRetentionDays is how long the Inbox keeps a notification,
 	// whatever is emailed.
 	InboxRetentionDays int `json:"inbox_retention_days"`
+	// DailyAt is when the next daily email goes out. The hour of the day is
+	// one for the whole portal, so the page shows it in the reader's time.
+	DailyAt time.Time `json:"daily_at"`
 }
 
 // PrefsRequest is the body for updating the caller's preferences. A category
@@ -170,6 +175,7 @@ func (a *PrefsAPI) prefsResponse(ctx context.Context, p notification.Prefs) Pref
 		Categories:         p.Normalized().Categories,
 		DeliveryAvailable:  a.deliveryAvailable(ctx),
 		InboxRetentionDays: int(a.InboxRetention / (24 * time.Hour)),
+		DailyAt:            a.Daily.Next(time.Now()),
 	}
 }
 

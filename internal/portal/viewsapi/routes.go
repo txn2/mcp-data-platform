@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/listquery"
 	"github.com/txn2/mcp-data-platform/internal/portal/views"
 )
 
@@ -66,11 +67,18 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		OwnerID: user.UserID, OwnerEmail: user.Email, Name: body.Name, Description: body.Description,
 		Filters: body.Filters, Sort: body.Sort, Layout: body.Layout,
 	}
+	if body.List != nil {
+		v.Set(*body.List)
+	}
+	if err := a.cfg.Lists.Prepare(r.Context(), reach, v); err != nil {
+		writeSaveError(w, r, err)
+		return
+	}
 	if err := a.cfg.Store.Create(r.Context(), v); err != nil {
 		writeSaveError(w, r, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusCreated, v)
+	a.answer(w, r, http.StatusCreated, reach, v)
 }
 
 // get handles GET /api/v1/portal/views/{id}.
@@ -88,7 +96,7 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 // @Router       /portal/views/{id} [get]
 func (a *API) get(w http.ResponseWriter, r *http.Request) {
 	if o, ok := a.open(w, r); ok {
-		httpjson.WriteJSON(w, http.StatusOK, o.view)
+		a.answer(w, r, http.StatusOK, o.reach, o.view)
 	}
 }
 
@@ -99,13 +107,15 @@ func (a *API) get(w http.ResponseWriter, r *http.Request) {
 // @Tags         Views
 // @Accept       json
 // @Produce      json
-// @Param        id    path  string         true  "View id"
+// @Param        id        path    string  true   "View id"
+// @Param        If-Match  header  string  false  "The updated_at the change began from; a view saved since answers 409"
 // @Param        body  body  UpdateRequest  true  "The fields to change"
 // @Success      200  {object}  views.View
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /portal/views/{id} [patch]
@@ -124,11 +134,15 @@ func (a *API) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.apply(v)
+	if err := a.cfg.Lists.Prepare(r.Context(), o.reach, v); err != nil {
+		writeSaveError(w, r, err)
+		return
+	}
 	if err := a.cfg.Store.Update(r.Context(), v); err != nil {
 		writeSaveError(w, r, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, v)
+	a.answer(w, r, http.StatusOK, o.reach, v)
 }
 
 // apply copies the fields the request carries onto v.
@@ -145,6 +159,9 @@ func (u UpdateRequest) apply(v *views.View) {
 	if u.Sort != nil {
 		v.Sort = *u.Sort
 	}
+	if u.List != nil {
+		v.Set(*u.List)
+	}
 	if u.Layout != nil {
 		v.Layout = *u.Layout
 	}
@@ -153,7 +170,7 @@ func (u UpdateRequest) apply(v *views.View) {
 // remove handles DELETE /api/v1/portal/views/{id}.
 //
 // @Summary      Delete a view
-// @Description  Deletes a view: it stops being listed for everyone it was shared with, and leaves their favorites and recents (#2505). Only the owner or an administrator may; the assets it listed are untouched.
+// @Description  Deletes a view: it goes to Trash for 30 days, and stops being listed for everyone it was shared with (#2505, #3358). Only the owner or an administrator may; the assets it listed are untouched.
 // @Tags         Views
 // @Param        id  path  string  true  "View id"
 // @Success      204
@@ -332,7 +349,10 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 // a vanished view with 404, and anything else with 500.
 func writeSaveError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *views.InvalidError
+	var refused *listquery.RefusedError
 	switch {
+	case errors.As(err, &refused):
+		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
 	case errors.As(err, &invalid):
 		httpjson.WriteError(w, http.StatusBadRequest, invalid.Error())
 	case errors.Is(err, views.ErrNotFound):

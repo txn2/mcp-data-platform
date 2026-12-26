@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/reachstore"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 	"github.com/txn2/mcp-data-platform/internal/thumbtypes"
 	"github.com/txn2/mcp-data-platform/pkg/indexjobs"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
@@ -308,7 +309,7 @@ func assetListColumns() []string {
 // that scans an asset carries both. A verification past its expiry reads as
 // none: that is the badge being removed when the date passes.
 const (
-	assetStatusColumn = `(SELECT json_build_object('value', st.status, 'note', st.note, 'set_by', st.set_by, 'set_at', st.set_at)` +
+	assetStatusColumn = `(SELECT json_build_object('value', st.status, 'note', st.note, 'replaced_by', st.replaced_by, 'set_by', st.set_by, 'set_at', st.set_at)` +
 		` FROM portal_asset_status st WHERE st.asset_id = portal_assets.id)`
 	assetVerificationColumn = `(SELECT json_build_object('verified_by', v.verified_by, 'verified_at', v.verified_at,` +
 		` 'verified_version', v.verified_version, 'note', v.note, 'expires_at', v.expires_at)` +
@@ -567,7 +568,7 @@ func (s *postgresAssetStore) Update(ctx context.Context, id string, updates port
 	// and a pass that re-captures a library's pending thumbnails would
 	// otherwise re-date every asset in it to the day the pass ran.
 	if !updates.IsThumbnailOnly() {
-		qb = qb.Set("updated_at", time.Now())
+		qb = qb.Set("updated_at", time.Now()).Set("updated_by", savedat.Actor(ctx))
 	}
 	qb = qb.Where(sq.Eq{"id": id}).Where("deleted_at IS NULL")
 
@@ -576,7 +577,11 @@ func (s *postgresAssetStore) Update(ctx context.Context, id string, updates port
 		return fmt.Errorf("building update query: %w", err)
 	}
 
-	result, err := s.db.ExecContext(ctx, query, args...)
+	var result sql.Result
+	err = savedat.Save(ctx, s.db, savedat.Assets, id, func(on savedat.DB) (err error) {
+		result, err = on.ExecContext(ctx, query, args...)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("updating asset: %w", err)
 	}
@@ -728,8 +733,8 @@ func applyUpdateFields(qb sq.UpdateBuilder, updates portaldomain.AssetUpdate) (s
 }
 
 func (s *postgresAssetStore) SoftDelete(ctx context.Context, id string) error { //nolint:revive // interface impl
-	query := `UPDATE portal_assets SET deleted_at = $1 WHERE id = $2 AND deleted_at IS NULL`
-	result, err := s.db.ExecContext(ctx, query, time.Now(), id)
+	query := `UPDATE portal_assets SET deleted_at = $1, deleted_by = $3 WHERE id = $2 AND deleted_at IS NULL`
+	result, err := s.db.ExecContext(ctx, query, time.Now(), id, savedat.Actor(ctx))
 	if err != nil {
 		return fmt.Errorf("soft-deleting asset: %w", err)
 	}
@@ -761,8 +766,8 @@ func (s *postgresShareStore) Insert(ctx context.Context, share *portaldomain.Sha
 	// the value the caller renders carry one timestamp from one clock (#1511).
 	query := `
 		INSERT INTO portal_shares
-		(id, asset_id, collection_id, prompt_id, token, created_by, expires_at, shared_with_user_id, shared_with_email, hide_expiration, notice_text, permission, origin, access_mode, posted_to, shared_with_persona)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		(id, asset_id, collection_id, prompt_id, token, created_by, expires_at, shared_with_user_id, shared_with_email, hide_expiration, notice_text, permission, origin, access_mode, posted_to, shared_with_persona, from_link)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING created_at
 	`
 
@@ -797,7 +802,7 @@ func (s *postgresShareStore) Insert(ctx context.Context, share *portaldomain.Sha
 
 	var createdAt time.Time
 	err := s.db.QueryRowContext(ctx, query,
-		share.ID, assetID, collectionID, promptID, share.Token, share.CreatedBy, expiresAt, sharedWith, sharedEmail, share.HideExpiration, share.NoticeText, string(perm), string(origin), string(mode), share.PostedTo, share.SharedWithPersona,
+		share.ID, assetID, collectionID, promptID, share.Token, share.CreatedBy, expiresAt, sharedWith, sharedEmail, share.HideExpiration, share.NoticeText, string(perm), string(origin), string(mode), share.PostedTo, share.SharedWithPersona, share.FromLink,
 	).Scan(&createdAt)
 	if err != nil {
 		return fmt.Errorf("inserting share: %w", err)
@@ -1247,8 +1252,8 @@ func buildShareSummaries(column string) string {
 	// #nosec G201 -- column is one of two package constants, never caller input.
 	return fmt.Sprintf(`
 		SELECT %[1]s,
-		       BOOL_OR(shared_with_user_id IS NOT NULL OR shared_with_email IS NOT NULL),
-		       BOOL_OR(shared_with_user_id IS NULL AND shared_with_email IS NULL)
+		       BOOL_OR(shared_with_user_id IS NOT NULL OR shared_with_email IS NOT NULL OR shared_with_persona <> ''),
+		       BOOL_OR(shared_with_user_id IS NULL AND shared_with_email IS NULL AND shared_with_persona = '')
 		FROM portal_shares
 		WHERE %[1]s = ANY($1)
 		  AND revoked = FALSE
@@ -1351,8 +1356,8 @@ func (s *postgresShareStore) GetUserAssetPermissionViaCollection(ctx context.Con
 }
 
 func (s *postgresShareStore) Revoke(ctx context.Context, id string) error { //nolint:revive // interface impl
-	query := `UPDATE portal_shares SET revoked = TRUE WHERE id = $1`
-	_, err := s.db.ExecContext(ctx, query, id)
+	query := `UPDATE portal_shares SET revoked = TRUE, revoked_at = NOW(), revoked_by = $2 WHERE id = $1 AND NOT revoked`
+	_, err := s.db.ExecContext(ctx, query, id, savedat.Actor(ctx))
 	if err != nil {
 		return fmt.Errorf("revoking share: %w", err)
 	}

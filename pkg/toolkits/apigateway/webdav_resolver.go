@@ -24,7 +24,7 @@ const extWebDAVMethod = "x-webdav-method"
 // WebDAV verbs api_invoke_endpoint accepts that OpenAPI cannot express as
 // a PathItem field (GET/PUT/DELETE WebDAV operations use their own
 // standard method and need no extension), i.e. supportedMethods minus the
-// standard pathItemMethods. TestWebdavVerbs_SubsetOfSupportedMethods fails
+// standard pathtemplate.Methods. TestWebdavVerbs_SubsetOfSupportedMethods fails
 // if this set drifts from that derivation.
 var webdavVerbs = map[string]bool{
 	"PROPFIND": true,
@@ -117,10 +117,10 @@ func webdavMethodOps(item *openapi3.PathItem, rawPath string) map[string]webdavO
 	// a small scratch slice and defers the map + content-type work until the
 	// item is confirmed WebDAV-flavored, so the common non-WebDAV path item
 	// allocates only the scratch slice and never re-parses an extension.
-	carriers := make([]webdavCarrier, 0, len(pathItemMethods))
+	carriers := make([]webdavCarrier, 0, len(pathtemplate.Methods))
 	isWebDAV := false
-	for _, m := range pathItemMethods {
-		op := m.get(item)
+	for _, m := range pathtemplate.Methods {
+		op := m.Get(item)
 		if op == nil {
 			continue
 		}
@@ -128,7 +128,7 @@ func webdavMethodOps(item *openapi3.PathItem, rawPath string) map[string]webdavO
 		if len(verbs) > 0 {
 			isWebDAV = true
 		}
-		carriers = append(carriers, webdavCarrier{method: m.method, op: op, verbs: verbs})
+		carriers = append(carriers, webdavCarrier{method: m.Method, op: op, verbs: verbs})
 	}
 	if !isWebDAV {
 		return nil
@@ -136,12 +136,12 @@ func webdavMethodOps(item *openapi3.PathItem, rawPath string) map[string]webdavO
 	out := make(map[string]webdavOp, len(carriers))
 	for _, c := range carriers {
 		entry := webdavOp{
-			operationID:  operationIDOrSynthesized(c.op, c.method, rawPath),
+			operationID:  pathtemplate.OperationID(c.op, c.method, rawPath),
 			contentTypes: requestBodyContentTypes(c.op),
 		}
 		out[c.method] = entry
 		for _, v := range c.verbs {
-			// First carrier in pathItemMethods order wins so a malformed
+			// First carrier in pathtemplate.Methods order wins so a malformed
 			// spec that names the same WebDAV verb on two carriers resolves
 			// deterministically instead of silently keeping the later one.
 			if _, exists := out[v]; !exists {

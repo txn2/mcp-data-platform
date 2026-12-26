@@ -111,8 +111,8 @@ func TestWantsBulk(t *testing.T) {
 }
 
 func TestSkipReason(t *testing.T) {
-	assert.Equal(t, "refused", skipReason(&mcp.CallToolResult{}))
-	assert.Equal(t, "no", skipReason(&mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: " no "}}}))
+	assert.Equal(t, "refused", assetbulk.Reason(&mcp.CallToolResult{}))
+	assert.Equal(t, "no", assetbulk.Reason(&mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: " no "}}}))
 }
 
 type fakeTagLister struct {

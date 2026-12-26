@@ -152,7 +152,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, errRange)
 		return
 	}
-	ov, err := h.cfg.Service.Overview(r.Context(), r.URL.Query().Get("source"), span)
+	ov, err := h.cfg.Service.Overview(r.Context(), r.URL.Query().Get(fieldSource), span)
 	if errors.Is(err, whadmin.ErrNotFound) {
 		httpjson.WriteError(w, http.StatusNotFound, "no webhook source has that name")
 		return
@@ -168,7 +168,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 // source's health and newest event, read from the window aggregates alone
 // (#3098).
 func (h *handler) sourcesHealth(w http.ResponseWriter, r *http.Request) {
-	list, err := h.cfg.Service.SourcesHealth(r.Context(), r.URL.Query().Get("source"))
+	list, err := h.cfg.Service.SourcesHealth(r.Context(), r.URL.Query().Get(fieldSource))
 	if errors.Is(err, whadmin.ErrNotFound) {
 		httpjson.WriteError(w, http.StatusNotFound, "no webhook source has that name")
 		return

@@ -29,6 +29,8 @@ export const pageTitles: Record<string, string> = {
   "/knowledge": "Knowledge",
   "/prompts": "Prompts",
   "/automations": "Automations",
+  "/automations/schedules": "Automations",
+  "/automations/runs": "Automations",
   "/settings": "Settings",
   "/search": "Search",
   "/profile": "Profile",
@@ -48,8 +50,10 @@ export const pageTitles: Record<string, string> = {
   "/admin/prompts": "Prompts",
   "/admin/resources": "Resources",
   "/admin/automations": "Automations",
-  "/admin/automations/endpoints": "Endpoints",
-  "/admin/automations/handlers": "Handlers",
+  "/admin/automations/schedules": "Automations",
+  "/admin/automations/runs": "Automations",
+  "/admin/automations/endpoints": "Automations",
+  "/admin/automations/handlers": "Automations",
   "/admin/sessions": "Sessions",
   "/admin/calls": "Calls",
   "/admin/keys": "Keys",
@@ -77,8 +81,8 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/applications/", title: "Application" },
   // One project (#2892).
   { prefix: "/projects/", title: "Project" },
-  // All work with one value of an attribute (#3156), which the title leaves out.
-  { prefix: "/attributes/", title: "All work" },
+  // Everything with one value of an attribute (#3156), which the title leaves out.
+  { prefix: "/attributes/", title: "Attribute" },
   // One approval request, from the Inbox or its email (#2907).
   { prefix: "/approvals/", title: "Approval request" },
   { prefix: "/sites/", title: "Site" },
@@ -92,10 +96,14 @@ const detailTitles: readonly { prefix: string; title: string }[] = [
   { prefix: "/activity/calls/", title: "Call" },
   { prefix: "/resources/", title: "Resource" },
   { prefix: "/admin/resources/", title: "Resource" },
-  { prefix: "/scratch-tables/", title: "Registered table" },
+  { prefix: "/scratch-tables/", title: "Scratch table" },
   { prefix: "/admin/platform-feedback/", title: "Platform feedback" },
-  { prefix: "/admin/users/", title: "Person" },
+  { prefix: "/admin/users/", title: "User" },
+  { prefix: "/admin/personas/", title: "Persona" },
+  { prefix: "/admin/audit/", title: "Dashboard" },
+  { prefix: "/admin/tools/", title: "Tool" },
   { prefix: "/admin/secrets/", title: "Secret" },
+  { prefix: "/admin/connections/", title: "Connection" },
   { prefix: "/admin/webhooks/", title: "Webhook source" },
   // A settings section is the settings page, on one section (#2093).
   { prefix: "/admin/settings/", title: "Settings" },
@@ -123,8 +131,8 @@ const VIEWS: readonly { shape: RegExp; title: string }[] = [
   { shape: /^\/(admin\/|shared\/)?assets\/.+$/, title: "Asset" },
   { shape: /^\/collections\/[^/]+\/edit$/, title: "Edit collection" },
   { shape: /^\/collections\/[^/]+$/, title: "Collection" },
-  { shape: /^\/prompts\/.+$/, title: "Prompt" },
-  { shape: /^\/knowledge\/(pages(\/.+)?|catalog)$/, title: "Knowledge" },
+  { shape: /^\/(admin\/)?prompts\/.+$/, title: "Prompt" },
+  { shape: /^\/knowledge\/.+$/, title: "Knowledge" },
 ];
 
 /**

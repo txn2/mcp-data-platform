@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/jsonnum"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/pkg/connoauth"
 )
 
 const (
@@ -227,7 +228,11 @@ func (u *upstreamClient) close() error {
 // request by its context, and the standalone stream would outlive any.
 func buildHTTPClient(cfg Config, tp tokenProvider, filled *secretref.Redactor) *http.Client {
 	base := baseTransport(cfg.CABundlePEM)
+	var redirects outbound.Redirects
 	if cfg.AuthMode != AuthModeNone {
+		// The round-tripper puts the credential on every request, the ones a
+		// redirect leads to among them.
+		redirects = outbound.SameOrigin
 		base = &authRoundTripper{
 			mode:          cfg.AuthMode,
 			credential:    cfg.Credential,
@@ -243,6 +248,7 @@ func buildHTTPClient(cfg Config, tp tokenProvider, filled *secretref.Redactor) *
 		Base:          base,
 		NoPropagation: !cfg.TracePropagation,
 		CheckRedirect: outbound.FollowRedirects,
+		Redirects:     redirects,
 	})
 }
 
@@ -283,6 +289,9 @@ type authRoundTripper struct {
 func (a *authRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	if err := a.applyAuth(req); err != nil {
+		if errors.Is(err, connoauth.ErrNeedsReauth) {
+			return nil, outbound.NotSent(err)
+		}
 		return nil, err
 	}
 	resp, err := a.base.RoundTrip(req)

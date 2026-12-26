@@ -8,13 +8,13 @@ const STOPS = 'a[href], button:not(:disabled), input:not(:disabled), select:not(
  * it itself. Everywhere else it stays out of the way of the Tab key. The label
  * says what it is, for a box that is not a landmark already.
  */
-export function useScrollStop(box: RefObject<HTMLElement | null>, label?: string): void {
+export function useScrollStop(box: RefObject<HTMLElement | null>, label?: string, across = false): void {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const check = () => {
       // Whether something in it takes the cursor is the cheaper question.
-      const needed = !el.querySelector(STOPS) && el.scrollHeight > el.clientHeight;
+      const needed = !el.querySelector(STOPS) && (el.scrollHeight > el.clientHeight || (across && el.scrollWidth > el.clientWidth));
       if (needed === (el.tabIndex === 0)) return;
       if (needed) el.tabIndex = 0;
       else el.removeAttribute("tabindex");
@@ -39,5 +39,5 @@ export function useScrollStop(box: RefObject<HTMLElement | null>, label?: string
       sized.disconnect();
       changed.disconnect();
     };
-  }, [box, label]);
+  }, [box, label, across]);
 }

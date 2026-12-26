@@ -16,10 +16,12 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"path"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
 
@@ -164,15 +166,18 @@ func ValidStatusFilter(s string) bool {
 	return s == "" || s == StatusNone || ValidStatus(s)
 }
 
-// MaxMarkNoteLen bounds a status or verification note.
+// MaxMarkNoteLen bounds a status or verification note, in characters.
 const MaxMarkNoteLen = 500
 
 // AssetStatus is an asset's status and who set it.
 type AssetStatus struct {
-	Value string    `json:"value" example:"deprecated"`
-	Note  string    `json:"note,omitempty" example:"Replaced by the Q4 report"`
-	SetBy string    `json:"set_by" example:"alice@example.com"`
-	SetAt time.Time `json:"set_at"`
+	Value string `json:"value" example:"deprecated"`
+	Note  string `json:"note,omitempty" example:"Replaced by the Q4 report"`
+	// ReplacedBy is the id of the asset to use instead of an outdated one
+	// (#3363). A reader who cannot open that asset gets the id alone.
+	ReplacedBy string    `json:"replaced_by,omitempty" example:"asset_01HK7R8Z8M0Y6A5G1R6FQ2VQNK"`
+	SetBy      string    `json:"set_by" example:"alice@example.com"`
+	SetAt      time.Time `json:"set_at"`
 }
 
 // AssetVerification is an asset's Verified badge.
@@ -501,7 +506,8 @@ const (
 	// OriginExplicit is a share created deliberately by an owner/editor.
 	OriginExplicit ShareOrigin = "explicit"
 	// OriginPublicLinkLogin is a viewer share auto-created when a user signs
-	// in through a public link and had no prior share for the target.
+	// in through a public link and had no prior share for the target. It
+	// ends when that link does.
 	OriginPublicLinkLogin ShareOrigin = "public_link_login"
 	// OriginChannelPost is the link share a post to a notification channel
 	// created, so the channel's readers can open the asset it links to
@@ -562,6 +568,10 @@ type Share struct {
 	// as the person sharing chose it: "#general on slack". Empty for every
 	// other origin.
 	PostedTo string `json:"posted_to,omitempty" example:"#general on slack"`
+	// FromLink is the link a public_link_login share was made from. The
+	// database gives such a share the link's end date and ends it with the
+	// link.
+	FromLink string `json:"-"`
 }
 
 // SharedAsset combines an Asset with share metadata for "shared with me" results.
@@ -778,7 +788,7 @@ func ValidateAssetName(name string) error {
 	if name == "" {
 		return errors.New("name is required")
 	}
-	if len(name) > MaxNameLength {
+	if utf8.RuneCountInString(name) > MaxNameLength {
 		return fmt.Errorf("name exceeds %d characters", MaxNameLength)
 	}
 	return nil
@@ -823,7 +833,7 @@ func ValidateTags(tags []string) error {
 		return fmt.Errorf("too many tags: %d (max %d)", len(tags), MaxTags)
 	}
 	for _, t := range tags {
-		if len(t) > MaxTagLength {
+		if utf8.RuneCountInString(t) > MaxTagLength {
 			return fmt.Errorf("tag exceeds %d characters", MaxTagLength)
 		}
 	}
@@ -832,7 +842,7 @@ func ValidateTags(tags []string) error {
 
 // ValidateDescription checks that a description is within length limits.
 func ValidateDescription(desc string) error {
-	if len(desc) > MaxDescriptionLength {
+	if utf8.RuneCountInString(desc) > MaxDescriptionLength {
 		return fmt.Errorf("description exceeds %d characters", MaxDescriptionLength)
 	}
 	return nil
@@ -1060,7 +1070,7 @@ const MaxNoticeTextLength = 500
 
 // ValidateNoticeText checks that notice text is within length limits.
 func ValidateNoticeText(text string) error {
-	if len(text) > MaxNoticeTextLength {
+	if utf8.RuneCountInString(text) > MaxNoticeTextLength {
 		return fmt.Errorf("notice_text exceeds %d characters", MaxNoticeTextLength)
 	}
 	return nil
@@ -1090,7 +1100,7 @@ var shareMessageLink = regexp.MustCompile(`(?i)(://|\bwww\.|\b(?:https?|mailto|d
 // vector regardless of how it is encoded. Rendering escapes as well, so the
 // two defenses are independent.
 func ValidateShareMessage(message string) error {
-	if len(message) > MaxShareMessageLength {
+	if utf8.RuneCountInString(message) > MaxShareMessageLength {
 		return fmt.Errorf("message exceeds %d characters", MaxShareMessageLength)
 	}
 	if shareMessageTag.MatchString(message) {
@@ -1105,9 +1115,25 @@ func ValidateShareMessage(message string) error {
 // MaxChangeSummaryLength is the maximum length for a version change summary.
 const MaxChangeSummaryLength = 500
 
+// ChangeSummaryOf is the change summary a header holds, fallback for none, cut
+// to MaxChangeSummaryLength characters. A header holds no letters beyond
+// Latin-1, so a page sends UTF-8” and the text percent-encoded (#3365).
+func ChangeSummaryOf(header, fallback string) string {
+	if encoded, ok := strings.CutPrefix(header, "UTF-8''"); ok {
+		if text, err := url.PathUnescape(encoded); err == nil && utf8.ValidString(text) {
+			header = text
+		}
+	}
+	letters := []rune(strings.TrimSpace(header))
+	if len(letters) == 0 {
+		return fallback
+	}
+	return string(letters[:min(len(letters), MaxChangeSummaryLength)])
+}
+
 // ValidateChangeSummary checks that a change summary is within length limits.
 func ValidateChangeSummary(s string) error {
-	if len(s) > MaxChangeSummaryLength {
+	if utf8.RuneCountInString(s) > MaxChangeSummaryLength {
 		return fmt.Errorf("change_summary exceeds %d characters", MaxChangeSummaryLength)
 	}
 	return nil
@@ -1252,7 +1278,7 @@ func ValidateCollectionName(name string) error {
 	if name == "" {
 		return errors.New("name is required")
 	}
-	if len(name) > MaxNameLength {
+	if utf8.RuneCountInString(name) > MaxNameLength {
 		return fmt.Errorf("name exceeds %d characters", MaxNameLength)
 	}
 	return nil
@@ -1260,7 +1286,7 @@ func ValidateCollectionName(name string) error {
 
 // ValidateCollectionDescription checks collection description length.
 func ValidateCollectionDescription(desc string) error {
-	if len(desc) > MaxCollectionDescriptionLength {
+	if utf8.RuneCountInString(desc) > MaxCollectionDescriptionLength {
 		return fmt.Errorf("description exceeds %d characters", MaxCollectionDescriptionLength)
 	}
 	return nil
@@ -1268,7 +1294,7 @@ func ValidateCollectionDescription(desc string) error {
 
 // ValidateSectionTitle checks section title length.
 func ValidateSectionTitle(title string) error {
-	if len(title) > MaxSectionTitleLength {
+	if utf8.RuneCountInString(title) > MaxSectionTitleLength {
 		return fmt.Errorf("title exceeds %d characters", MaxSectionTitleLength)
 	}
 	return nil
@@ -1276,7 +1302,7 @@ func ValidateSectionTitle(title string) error {
 
 // ValidateSectionDescription checks section description length.
 func ValidateSectionDescription(desc string) error {
-	if len(desc) > MaxSectionDescriptionLength {
+	if utf8.RuneCountInString(desc) > MaxSectionDescriptionLength {
 		return fmt.Errorf("description exceeds %d characters", MaxSectionDescriptionLength)
 	}
 	return nil

@@ -25,6 +25,8 @@ type fakeStore struct {
 	byPerson map[string]bool
 	written  chan struct{}
 	fail     error
+	// withdrawn holds what Withdraw was called with.
+	withdrawn []string
 }
 
 func newFakeStore() *fakeStore {
@@ -53,6 +55,20 @@ func (f *fakeStore) Record(_ context.Context, address, subject string, fromPerso
 	f.mu.Unlock()
 	f.written <- struct{}{}
 	return nil
+}
+
+func (f *fakeStore) Withdraw(_ context.Context, address, subject, own string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.withdrawn = append(f.withdrawn, address+" "+subject+" "+own)
+	return true, nil
+}
+
+func (f *fakeStore) Regain(_ context.Context, address, subject string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.withdrawn = append(f.withdrawn, address+" "+subject)
+	return false, nil
 }
 
 func (f *fakeStore) Lookup(_ context.Context, address string) (string, error) {
@@ -488,4 +504,32 @@ func TestRecord_WritesThePairBeforeReturning(t *testing.T) {
 
 	store.fail = errors.New("db down")
 	assert.Error(t, b.Record(context.Background(), person(middleware.AuthTypeOIDC, "jane.doe@example.com", "sub-2")))
+}
+
+// What the identity provider says of an address reaches the store on a
+// sign-in, and a key that moved is announced. A key says nothing of it, nor
+// does a sign-in without the claim.
+func TestObserve_SettlesTheKeysOfAPerson(t *testing.T) {
+	store := newFakeStore()
+	book := New(store)
+	told := make(chan struct{}, 4)
+	book.OnKeysMoved(func() { told <- struct{}{} })
+	for _, info := range []*middleware.UserInfo{
+		{UserID: "sub-1", Email: "own@unverified.local", UnverifiedEmail: "Jane@example.com", AuthType: middleware.AuthTypeOIDC, Claims: map[string]any{"email_verified": false}},
+		{UserID: "sub-2", Email: "lee@example.com", AuthType: middleware.AuthTypeOIDC, Claims: map[string]any{"email_verified": "true"}},
+		{UserID: "sub-3", Email: "cy@example.com", AuthType: middleware.AuthTypeOIDC},
+		{UserID: "apikey:k", Email: "k@apikey.local", AuthType: middleware.AuthTypeAPIKey, Claims: map[string]any{"email_verified": true}},
+	} {
+		book.Observe(info)
+	}
+	require.Eventually(t, func() bool {
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		return len(store.pairs) == 4 && len(store.withdrawn) == 2
+	}, 5*time.Second, 5*time.Millisecond)
+	awaitSignal(t, told, "the moved key to be announced")
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	require.ElementsMatch(t, []string{"jane@example.com sub-1 own@unverified.local", "lee@example.com sub-2"}, store.withdrawn)
+	require.Empty(t, told, "nothing else moved a key")
 }

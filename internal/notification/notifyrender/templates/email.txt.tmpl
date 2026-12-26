@@ -1,37 +1,40 @@
-{{.Brand.Name}}
-
-{{.Heading}}
-{{range .Items}}
-{{- if $.Digest}}
-- {{.Detail}}{{end}}
-{{- if .Body}}
-  {{.Body}}{{end}}
-{{- if .Message}}
-  "{{.Message}}"{{end}}
-{{- range .Links}}
-  Attachment: {{.Name}}{{if .URL}} {{.URL}}{{end}}{{end}}
-{{- if .Link}}
-  {{.Link}}{{end}}
+{{- with .Body}}{{.Heading}}
+{{if .Sub}}
+{{.Sub}}
+{{end}}{{range .Paras}}
+{{.String}}
+{{end}}{{if .Quote}}
+{{.QuotedText}}
+{{end}}{{if .Code}}
+{{.CodeText}}
+{{end}}{{range .More}}
+{{.String}}
+{{end}}{{if .Body}}
+{{.Body}}
+{{end}}{{if .Rest}}
+The report goes on in the portal: {{.Link}}
+{{end}}{{range .Groups}}
+{{.Title}}
+{{range .Rows}}- {{.Text}}
+{{if .Extra}}  {{.Extra}}
+{{end}}{{if .Do}}  {{.Do}}: {{.Link}}
+{{end}}{{end}}{{if .Left}}  and {{.Left}} more in your Inbox: {{.Inbox}}
+{{end}}{{end}}{{if .Files}}
+{{.FilesTitle}}:
+{{range .Files}}- {{.Name}}, {{.Note}}{{if .URL}}: {{.URL}}{{end}}
+{{end}}{{end}}{{if .Button}}
+{{.Button}}:
+{{.Link}}
+{{end}}{{range .After}}
+{{.}}
+{{end}}{{end}}
+--
+{{.Why}}
+{{if .PrefsURL}}Change your notification settings: {{.PrefsURL}}
+{{end}}{{if .UnsubURL}}{{or .StopWords "Stop these emails"}}: {{.UnsubURL}}
+{{end}}{{if .About}}{{.About}}
+{{end}}{{if .Help}}Need help? Write to {{.Help}}
+{{end}}{{.Name}}{{if .RunBy}}, run by {{.RunBy}}{{if .RunByURL}} ({{.RunByURL}}){{end}}{{end}}
+{{if .TermsURL}}Terms: {{.TermsURL}}
+{{end}}{{if .PrivacyURL}}Privacy: {{.PrivacyURL}}
 {{end}}
-{{- if .PrefsURL}}
-Manage notification preferences: {{.PrefsURL}}
-{{- end}}
-{{- if .UnsubURL}}
-Unsubscribe (no sign-in needed): {{.UnsubURL}}
-{{- end}}
-{{- if .Brand.TermsURL}}
-Terms of service: {{.Brand.TermsURL}}
-{{- end}}
-{{- if .Brand.PrivacyURL}}
-Privacy policy: {{.Brand.PrivacyURL}}
-{{- end}}
-{{- if .Brand.ImplementorName}}
-Provided by {{.Brand.ImplementorName}}{{if .Brand.ImplementorURL}} ({{.Brand.ImplementorURL}}){{end}}
-{{- end}}
-{{- if .AboutText}}
-
-{{.AboutText}}
-{{- end}}
-{{- if .SupportContact}}
-Need help? Contact: {{.SupportContact}}
-{{- end}}

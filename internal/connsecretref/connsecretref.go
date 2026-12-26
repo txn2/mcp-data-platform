@@ -303,6 +303,20 @@ func references(cfg map[string]any) []reference {
 	return refs
 }
 
+// Paths are the settings whose text names a stored secret, in order: those of
+// references, and the one that names a Google key file's.
+func Paths(cfg map[string]any) []string {
+	out := []string{}
+	for _, ref := range references(cfg) {
+		out = append(out, ref.path)
+	}
+	if name, _ := cfg[keyGoogleKey].(string); strings.TrimSpace(name) != "" {
+		out = append(out, keyGoogleKey)
+		slices.Sort(out)
+	}
+	return out
+}
+
 // Names is the stored secrets a connection's configuration names, each once,
 // and nothing else of the configuration: what a page listing a connection's
 // secrets reads (#3158). It includes the secret holding a Google key file,

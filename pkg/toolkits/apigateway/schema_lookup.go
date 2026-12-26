@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
@@ -157,7 +158,7 @@ func collectOperationMatches(specs map[string]*specState, operationID, specFilte
 			continue
 		}
 		basePath := st.effectiveBasePath
-		walkOperations(st.doc, func(method, path string, op *openapi3.Operation) {
+		pathtemplate.Walk(st.doc, func(method, path string, op *openapi3.Operation) {
 			fullPath := apibasepath.Join(basePath, path)
 			id := op.OperationID
 			if id == "" {
@@ -173,7 +174,7 @@ func collectOperationMatches(specs map[string]*specState, operationID, specFilte
 				// "GET /admin/personas" while this resolver looked up
 				// "GET /api/v1/admin/personas" and returned not-found.
 				// Use the one shared helper so the two sites cannot drift.
-				id = synthesizedOperationID(method, path)
+				id = pathtemplate.SynthesizedID(method, path)
 			}
 			if id != operationID {
 				return
@@ -203,25 +204,6 @@ func sortCandidates(candidates []schemaCandidate) {
 	})
 }
 
-// walkOperations invokes fn for every method/path/operation in doc.
-// Centralizes the iteration so resolveOperation doesn't duplicate
-// the verb loop that buildOperationIndex uses.
-func walkOperations(doc *openapi3.T, fn func(method, path string, op *openapi3.Operation)) {
-	if doc == nil || doc.Paths == nil {
-		return
-	}
-	for path, item := range doc.Paths.Map() {
-		if item == nil {
-			continue
-		}
-		for _, m := range pathItemMethods {
-			if op := m.get(item); op != nil {
-				fn(m.method, path, op)
-			}
-		}
-	}
-}
-
 // buildEndpointSchemaOutput composes the response payload from the
 // resolved operation, stripping security/server metadata and
 // flattening schemas to a fixed depth.
@@ -243,7 +225,7 @@ func buildEndpointSchemaOutput(m *operationMatch) EndpointSchemaOutput {
 		Description: m.op.Description,
 	}
 	if out.OperationID == "" {
-		out.OperationID = synthesizedOperationID(m.method, m.rawPath)
+		out.OperationID = pathtemplate.SynthesizedID(m.method, m.rawPath)
 	}
 	out.Parameters = flattenParameters(m.op.Parameters)
 	out.RequestBody = flattenRequestBody(m.op.RequestBody)

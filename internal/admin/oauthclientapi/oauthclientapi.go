@@ -8,17 +8,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
-	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/oauthclient"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
-	"github.com/txn2/mcp-data-platform/pkg/audit"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 const (
@@ -40,7 +39,8 @@ const (
 type Clients interface {
 	List(ctx context.Context) ([]oauthclient.Client, error)
 	Register(ctx context.Context, in oauthclient.Input, by string) (*oauthclient.Secret, error)
-	Update(ctx context.Context, id string, in oauthclient.Input) (*oauthclient.Client, error)
+	Uses(ctx context.Context) (map[string]oauthclient.Use, error)
+	Update(ctx context.Context, id string, in oauthclient.Input) (before, after *oauthclient.Client, err error)
 	NewSecret(ctx context.Context, id string) (*oauthclient.Secret, error)
 	Revoke(ctx context.Context, id, by string) (*oauthclient.Client, error)
 }
@@ -51,8 +51,10 @@ type Config struct {
 	// Enabled is whether the deployment runs the OAuth server. Off, the list
 	// says so and nothing is registered.
 	Enabled bool
-	Author  func(*http.Request) string
-	Audit   middleware.AuditLogger
+	// People tells the addresses of one person, and people's names.
+	People *people.Service
+	Author func(*http.Request) string
+	Trail  adminchange.Trail
 }
 
 // Listing is every OAuth client.
@@ -67,7 +69,10 @@ type handler struct{ cfg Config }
 // Register mounts the routes behind wrap, the admin API's authentication.
 func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Config) {
 	h := &handler{cfg: cfg}
+	cfg.Trail.Steps.Register(undoKind, undo.Behind(wrap), undo.TheirOwn, h.restore)
 	mux.Handle("GET "+route, wrap(http.HandlerFunc(h.list)))
+	mux.Handle("GET "+route+"/list", wrap(http.HandlerFunc(h.rows)))
+	mux.Handle("GET "+oneOf, wrap(http.HandlerFunc(h.one)))
 	mux.Handle("POST "+route, wrap(h.on(h.register)))
 	mux.Handle("PUT "+oneOf, wrap(h.on(h.update)))
 	mux.Handle("POST "+oneOf+"/secret", wrap(h.on(h.newSecret)))
@@ -141,16 +146,16 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 // update handles PUT /api/v1/admin/oauth-clients/{id}.
 //
 // @Summary      Change an OAuth client
-// @Description  Replaces the name and redirect URIs of a client registered in the portal.
+// @Description  Replaces the name and redirect URIs of a client registered in the portal. It counts from the next sign-in. Send the client's version in If-Match. The answer says how to take the change back.
 // @Tags         OAuth clients
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string             true  "Client ID"
 // @Param        body  body  oauthclient.Input  true  "The client"
-// @Success      200  {object}  oauthclient.Client
+// @Success      200  {object}  Changed
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/oauth-clients/{id} [put]
@@ -160,13 +165,17 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue(pathID)
-	c, err := h.cfg.Clients.Update(r.Context(), id, in)
+	before, c, err := h.cfg.Clients.Update(r.Context(), id, in)
 	h.record(r, toolUpdate, id, &in, err)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, c)
+	out := Changed{Client: *c}
+	if before.Version != c.Version {
+		out.Undo = h.keep(r, *before, c.Version)
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // newSecret handles POST /api/v1/admin/oauth-clients/{id}/secret.
@@ -252,6 +261,7 @@ func writeSecret(w http.ResponseWriter, status int, made *oauthclient.Secret) {
 func (*handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var bad *oauthclient.InvalidError
 	switch {
+	case basedon.Write(w, err):
 	case errors.As(err, &bad):
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, oauthclient.ErrNotFound):
@@ -273,23 +283,9 @@ func (h *handler) author(r *http.Request) string {
 
 // record writes one admin audit row for a change, refused or made.
 func (h *handler) record(r *http.Request, tool, id string, in *oauthclient.Input, opErr error) {
-	if h.cfg.Audit == nil {
-		return
-	}
-	actor := h.author(r)
 	params := map[string]any{"client_id": id}
 	if in != nil {
 		params["name"], params["redirect_uris"] = in.Name, in.RedirectURIs
 	}
-	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: tool, ToolkitKind: "admin",
-		Source: "admin", Transport: "http", EventKind: string(audit.EventTypeAdmin),
-		Authorized: true, Success: opErr == nil, UserID: actor, UserEmail: actor, Parameters: params,
-	}
-	if opErr != nil {
-		ev.ErrorMessage = opErr.Error()
-	}
-	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.WarnContext(r.Context(), "oauth clients: audit failed", "tool", tool, "error", logsan.SanitizeForLog(err.Error())) // #nosec G706 -- structured slog call; error sanitized
-	}
+	h.cfg.Trail.Record(r.Context(), h.author(r), tool, params, opErr)
 }

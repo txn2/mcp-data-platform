@@ -1,0 +1,1562 @@
+==== share
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared “Weekly sales by store” with you
+
+Weekly sales by store
+
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You can look at it, not change it.
+
+> Here are the numbers for Monday. Old Mill comes tomorrow.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Shares” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== share edit
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared “Weekly sales by store” with you
+
+Weekly sales by store
+
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You can change it.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Shares” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== share collection
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared the collection “Monday reports” with you
+
+Monday reports
+
+Lena Fischer (lena.fischer@example.com) shared this collection with you. It has 9 assets. You can look at them, not change them.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Shares” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== share persona
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared “Price list 2026.csv” with Store managers
+
+Price list 2026.csv
+
+Lena Fischer (lena.fischer@example.com) shared this resource with everyone who has the persona Store managers. You have it.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Shares” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== share site
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared the site “handbook” with you
+
+handbook
+
+Lena Fischer (lena.fischer@example.com) shared this site with you.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Shares” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== share guest
+From: Lena Fischer via Data Platform
+Subject: Lena Fischer shared “Weekly sales by store” with you
+
+Weekly sales by store
+
+Lena Fischer (lena.fischer@example.com) shared this asset with you. You can look at it, not change it.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+You do not need an account. On the page you can ask for a link that lets you in.
+
+--
+You get this because someone shared something with this address.
+Stop these emails: https://portal.example.com/unsubscribe/token-share
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== comment
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb commented on “Weekly sales by store”
+
+Weekly sales by store
+
+Marcus Webb (marcus.webb@example.com) wrote:
+
+> The March numbers look low. Can you check them?
+
+Open the comment:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== feedback
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb left feedback on “Weekly sales by store”
+
+Weekly sales by store
+
+Marcus Webb (marcus.webb@example.com) left feedback on this asset. It is yours.
+
+> The March numbers look low. Can you check them?
+
+Open the feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== feedback on another's
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb left feedback on “Weekly sales by store”
+
+Weekly sales by store
+
+Marcus Webb (marcus.webb@example.com) left feedback on this page.
+
+> The March numbers look low. Can you check them?
+
+Open the feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== mention
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb mentioned you on “Weekly sales by store”
+
+Weekly sales by store
+
+Marcus Webb (marcus.webb@example.com) mentioned you:
+
+> @Sam Ortiz The March numbers look low. Can you check them?
+
+Open the comment:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== received
+From: Data Platform
+Subject: We got your feedback: Weekly sales by store
+
+We got your feedback
+
+Weekly sales by store
+
+It went to the people who look after feedback. You get an email when someone answers.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== resolved
+From: Priya Shah via Data Platform
+Subject: Resolved: your feedback on “Weekly sales by store”
+
+Your feedback was resolved
+
+Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as resolved.
+
+Is it not? Open it and write an answer.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== resolved, others
+From: Priya Shah via Data Platform
+Subject: Resolved: the feedback on “Weekly sales by store”
+
+The feedback was resolved
+
+Priya Shah (priya.shah@example.com) marked the feedback on Weekly sales by store as resolved. You take part in this conversation.
+
+See the feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== will not be done
+From: Priya Shah via Data Platform
+Subject: Won’t fix: your feedback on “Weekly sales by store”
+
+Your feedback will not be done
+
+Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as Won’t fix.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== open again
+From: Priya Shah via Data Platform
+Subject: Open again: your feedback on “Weekly sales by store”
+
+Your feedback is open again
+
+Priya Shah (priya.shah@example.com) opened your feedback on Weekly sales by store again.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== answered
+From: Priya Shah via Data Platform
+Subject: Answered: your feedback on “Weekly sales by store”
+
+Your feedback was answered
+
+Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as answered.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== acknowledged
+From: Priya Shah via Data Platform
+Subject: Acknowledged: your feedback on “Weekly sales by store”
+
+Your feedback was seen
+
+Priya Shah (priya.shah@example.com) marked your feedback on Weekly sales by store as acknowledged. It is still open.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== a status not known here
+From: Priya Shah via Data Platform
+Subject: Changed: your feedback on “Weekly sales by store”
+
+Your feedback was changed
+
+Priya Shah (priya.shah@example.com) changed your feedback on Weekly sales by store.
+
+See your feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== check
+From: Priya Shah via Data Platform
+Subject: Is it solved? Your feedback on “Weekly sales by store”
+
+Is it solved now?
+
+Priya Shah (priya.shah@example.com) worked on your feedback on Weekly sales by store and asks you to check it.
+
+If you say no, it is opened again.
+
+Check it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== checked, solved
+From: Marcus Webb via Data Platform
+Subject: Solved: the feedback on “Weekly sales by store”
+
+It is solved
+
+Marcus Webb (marcus.webb@example.com) checked the feedback on Weekly sales by store and says that it is solved.
+
+See the feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== checked, not solved
+From: Marcus Webb via Data Platform
+Subject: Not solved: the feedback on “Weekly sales by store”
+
+It is not solved yet
+
+Marcus Webb (marcus.webb@example.com) checked the feedback on Weekly sales by store and says that it is not solved. It is open again.
+
+> April is still low.
+
+See the feedback:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Feedback” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== approval asked
+From: Jordan Lee via Data Platform
+Subject: Jordan Lee needs your approval: Update opening hours
+
+Update opening hours
+
+Jordan Lee (jordan.lee@example.com) asks for approval of this. It waits until you or someone else answers, until December 29 at the latest.
+
+> The new hours start on January 2.
+
+Look at it and answer:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== approval asked, no end
+From: Priya Shah via Data Platform
+Subject: Priya Shah needs your approval: Update opening hours
+
+Update opening hours
+
+Priya Shah (priya.shah@example.com) asks for approval of this. It waits until you or someone else answers.
+
+Look at it and answer:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== approved
+From: Priya Shah via Data Platform
+Subject: Approved: Update opening hours
+
+Your request was approved
+
+Priya Shah (priya.shah@example.com) approved Update opening hours.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== not approved
+From: Priya Shah via Data Platform
+Subject: Not approved: Update opening hours
+
+Your request was not approved
+
+Priya Shah (priya.shah@example.com) did not approve Update opening hours, and wrote:
+
+> Two stores are missing. Add them and ask again.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== nobody answered
+From: Data Platform
+Subject: Nobody answered: Update opening hours
+
+Nobody answered your request
+
+Your request “Update opening hours” has ended, because nobody answered it in time. What you asked for was not done.
+
+Do you still need it? Run the automation again, and tell someone who can answer.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== answered before the answer was kept
+From: Priya Shah via Data Platform
+Subject: Answered: Update opening hours
+
+Your request was answered
+
+priya.shah@example.com approved it.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== requests wait
+From: Data Platform
+Subject: 4 requests wait for an answer
+
+4 requests wait for an answer
+
+The oldest has waited for 3 days. 2 have waited for 2 days or more.
+
+Open Approvals:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== access asked
+From: Jordan Lee via Data Platform
+Subject: Jordan Lee wants to open “Weekly sales by store”
+
+Weekly sales by store
+
+Jordan Lee (jordan.lee@example.com) asks for access to this asset. It is yours, so you decide.
+
+> I need it for the store visit on Monday.
+
+Answer the request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== access asked, to change it
+From: Jordan Lee via Data Platform
+Subject: Jordan Lee wants to change “Weekly sales by store”
+
+Weekly sales by store
+
+Jordan Lee (jordan.lee@example.com) asks for access to this asset.
+
+Answer the request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== access given
+From: Jordan Lee via Data Platform
+Subject: Yes: you can open “Weekly sales by store”
+
+You can open “Weekly sales by store”
+
+Jordan Lee (jordan.lee@example.com) said yes to your request. You can look at it, not change it.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== access refused
+From: Jordan Lee via Data Platform
+Subject: No: you cannot open “Weekly sales by store”
+
+You cannot open “Weekly sales by store”
+
+Jordan Lee (jordan.lee@example.com) said no to your request.
+
+Do you still need it? Write to them.
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== access, answer taken back
+From: Jordan Lee via Data Platform
+Subject: Waiting again: your request to open “Weekly sales by store”
+
+Your request waits again
+
+Jordan Lee (jordan.lee@example.com) took back the answer to your request to open Weekly sales by store. It waits again.
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== insight approved
+From: Priya Shah via Data Platform
+Subject: Approved: your insight “Returns count twice.”
+
+Your insight was approved
+
+Priya Shah (priya.shah@example.com) approved your insight “Returns count twice.”.
+
+A reviewer agrees that it is true. After it is added to a page or the catalog, everyone can find it.
+
+Open the insight:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== insight declined
+From: Priya Shah via Data Platform
+Subject: Not approved: your insight “Returns count twice.”
+
+Your insight was not approved
+
+Priya Shah (priya.shah@example.com) did not approve your insight “Returns count twice.”.
+
+> Only in the north.
+
+Your assistant no longer uses it. You can correct it and send it again.
+
+Open the insight:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== alert
+From: Data Platform
+Subject: Warning: the file storage is 92% full
+
+Warning: the file storage is 92% full
+
+The limit is 500 GB, and 460 GB are used. When it is full, new files are refused.
+
+Open Storage:
+https://portal.example.com/portal/admin/storage
+
+3 repeats of this alert were not posted.
+
+--
+You get this because “Alerts” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-alert
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed
+From: Data Platform
+Subject: Failed: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, on its schedule.
+
+Why: its code stopped with an error.
+
+    KeyError: "store_id"
+
+The next run is tomorrow at 2:00 AM.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed 14 times
+From: Data Platform
+Subject: Failed 14 times in a row: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, on its schedule.
+
+Why: its code stopped with an error, now 14 times in a row for the same reason. It does not go away by itself.
+
+      Line 41, in load_receipts
+        store = row["store_id"]
+    KeyError: "store_id"
+
+Correct the code, test it, and save it. Until then every run fails.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed, a file
+From: Data Platform
+Subject: Failed: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, because the file “prices.csv” arrived.
+
+Why: its code stopped with an error.
+
+    KeyError: "store_id"
+
+It runs again when the next file arrives. This file is not read again by itself.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed, a service
+From: Data Platform
+Subject: Failed: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, on its schedule.
+
+Why: a service it uses did not answer, or answered with an error. This usually passes by itself.
+
+    KeyError: "store_id"
+
+The next run is tomorrow at 2:00 AM.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed, a service, often
+From: Data Platform
+Subject: Failed 4 times in a row: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, on its schedule.
+
+Why: a service it uses did not answer, or answered with an error, now 4 times in a row for the same reason. Find out why it does not pass.
+
+      Line 41, in load_receipts
+        store = row["store_id"]
+    KeyError: "store_id"
+
+The next run is tomorrow at 2:00 AM.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed, memory
+From: Data Platform
+Subject: Failed: Nightly store report
+
+“Nightly store report” failed
+
+It started today at 2:00 AM, Chicago time, on its schedule.
+
+Why: it needed more memory than one run may use.
+
+The next run will stop in the same place, unless it reads the data in smaller parts.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== did not run
+From: Data Platform
+Subject: Did not run: Nightly store report
+
+“Nightly store report” did not run
+
+It was planned for today at 2:00 AM, Chicago time.
+
+Why: it was turned off after this run was planned.
+
+It does not run again until someone turns it on.
+
+See the run:
+https://portal.example.com/portal/automations/s1/runs/r1
+
+Until it works again, you get no more emails about it, whatever the reason.
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== failed, stored before this
+From: Data Platform
+Subject: Failed: Nightly store report
+
+“Nightly store report” failed
+
+It started by itself.
+
+Why: its code stopped with an error.
+
+    KeyError: "store_id"
+
+See the run:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== works again
+From: Data Platform
+Subject: Works again: Nightly store report
+
+“Nightly store report” works again
+
+It ran today at 2:00 AM, Chicago time, without a mistake.
+
+Before that, 3 runs had failed, since December 19 at 2:00 AM. The reason was:
+
+    KeyError: "store_id"
+
+The missed work is not done later, unless the automation does that itself. Look at the runs if you need those days.
+
+See the run:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== library
+From: Data Platform
+Subject: 2 of your automations use a library that is no longer trusted
+
+The library “Payments kit” is no longer trusted
+
+These automations of yours use it: Nightly store report, Supplier orders.
+
+They still run, with the versions they have. They cannot take a newer version until an administrator trusts the library again.
+
+Open the automation:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Automations” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-script_run
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== sign in
+From: Data Platform
+Subject: Sign in again: the connection “Supplier orders”
+
+“Supplier orders” needs a new sign-in
+
+The access of this connection ended on December 22 at 1:12 PM, Chicago time, and login.supplier.example.com refused to renew it.
+
+Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+
+Sign in again:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+Answer of login.supplier.example.com: invalid_grant
+
+--
+You get this because “Connections” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== sign in, too late
+From: Data Platform
+Subject: Sign in again: the connection “Supplier orders”
+
+“Supplier orders” needs a new sign-in
+
+The access of this connection ended on December 22 at 1:12 PM, Chicago time. It could no longer be renewed, because the time for that had passed.
+
+Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+
+Sign in again:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Connections” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== sign in, still
+From: Data Platform
+Subject: Still not working: the connection “Supplier orders”
+
+“Supplier orders” still needs a new sign-in
+
+Priya Shah (priya.shah@example.com) signed this connection in and was told 48 hours ago that its access ended. Nobody has signed in again since, so you get this email too.
+
+Until someone signs in again, nothing that uses this connection works, automations included. Nothing else has to be changed.
+
+Sign in again:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Connections” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== sign in, soon
+From: Data Platform
+Subject: Sign in again before December 27: the connection “Supplier orders”
+
+“Supplier orders” needs a new sign-in soon
+
+Priya Shah (priya.shah@example.com) signed this connection in to login.supplier.example.com. That ends on December 27 at 10:10 AM, Chicago time, and it cannot be renewed.
+
+Then nothing that uses this connection works, automations included, until someone signs in again. Signing in before that keeps it working. Nothing else has to be changed.
+
+Sign in again:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Connections” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== no access
+From: Data Platform
+Subject: Not working: the connection “Supplier orders”
+
+“Supplier orders” gets no access
+
+login.ledger.example.com turned this connection down on December 22 at 1:12 PM, Chicago time. It said:
+
+> user has not approved this consumer
+
+Signing in again does not help here. The usual reasons are on the other side: the key or the user is not approved there. Or the clock of one of the two is wrong.
+
+The portal tries again each time the connection is used.
+
+Open the connection:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+Answer of login.ledger.example.com: invalid_grant
+
+--
+You get this because “Connections” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-connection_auth
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== insights wait
+From: Data Platform
+Subject: 1 insight waits for review
+
+1 insight waits for review
+
+The oldest has waited for 9 days.
+
+They become part of the shared knowledge when someone has reviewed them.
+
+Review them:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Knowledge review” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-review_queue
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== verify
+From: Data Platform
+Subject: Verify again before December 29: “Weekly sales by store”
+
+Weekly sales by store
+
+This asset loses its Verified badge on December 29.
+
+Is it still right? Then verify it again.
+
+Open the asset:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Verification” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-verification
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== asset gone
+From: Data Platform
+Subject: Something was deleted that “Weekly sales by store” uses
+
+Weekly sales by store
+
+“Returns by region”, which it uses, was moved to Trash.
+
+Open the asset:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Messages” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-message
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== channel
+From: Data Platform
+Subject: Store report for December 21
+
+Store report for December 21
+
+Sales were **$412,300**, 3% above last Monday. Two stores need a look.
+
+## Stores to look at
+
+| Store | Sales |
+|---|---|
+| Harbor Street | $41,250 |
+| Old Mill | $41,113 |
+
+![Sales of the last 7 days](https://elsewhere.example.net/p.png)
+
+Open the report:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because an administrator put this address on the channel Store operations.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-channel
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== report
+From: Marcus Webb via Data Platform
+Subject: Store report for December 21
+
+Store report for December 21
+
+Sent by Marcus Webb (marcus.webb@example.com), by the automation Nightly store report.
+
+Sales were **$412,300**, 3% above last Monday. Two stores need a look.
+
+## Stores to look at
+
+| Store | Sales |
+|---|---|
+| Harbor Street | $41,250 |
+| Old Mill | $41,113 |
+
+![Sales of the last 7 days](https://elsewhere.example.net/p.png)
+
+Open the report:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Messages” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-message
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== note
+From: Marcus Webb via Data Platform
+Subject: Please look at this before Monday
+
+Please look at this before Monday
+
+Marcus Webb (marcus.webb@example.com) wrote:
+
+The March numbers look low. Can you check them?
+
+Open the report:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Messages” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-message
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== list
+From: Marcus Webb via Data Platform
+Subject: Store report for December 21
+
+Store report for December 21
+
+Sent by Marcus Webb (marcus.webb@example.com), by the automation Nightly store report.
+
+Sales were **$412,300**, 3% above last Monday. Two stores need a look.
+
+## Stores to look at
+
+| Store | Sales |
+|---|---|
+| Harbor Street | $41,250 |
+| Old Mill | $41,113 |
+
+![Sales of the last 7 days](https://elsewhere.example.net/p.png)
+
+Open the report:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because this address is on the list of this report. To be taken off, write to help@example.com.
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== asks for the portal
+From: Jordan Lee via Data Platform
+Subject: Jordan Lee wants to open the portal
+
+The portal
+
+Jordan Lee (jordan.lee@example.com) asks for access.
+
+Answer the request:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== gets the portal
+From: Priya Shah via Data Platform
+Subject: Yes: you can open the portal
+
+You can open the portal
+
+Priya Shah (priya.shah@example.com) said yes to your request.
+
+Open it:
+https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because “Approvals” is on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-approval
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== address added
+From: Data Platform
+Subject: An address was added to your account
+
+An address was added to your account
+
+Priya Shah (priya.shah@example.com), an administrator, added s.ortiz@example.org on December 22 at 10:10 AM, Chicago time.
+
+Whoever signs in with that address now opens your account: everything you own, everything that was shared with you, and your personas.
+
+You do not know this address? Tell an administrator now, or write to help@example.com. They can remove it.
+
+--
+Emails about how you sign in are always sent.
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day
+From: Data Platform
+Subject: 2 things need you, 3 more to read: Tuesday, December 22
+
+Tuesday, December 22
+
+2 things need you, 3 more to read.
+
+Needs you (2)
+- Jordan Lee wants to open “Returns by region”
+  “I need it for the store visit on Monday.”
+  Answer: https://portal.example.com/portal/assets/a1#thread-t1
+- “Nightly store report” failed at 2:00 AM
+  Its code stopped with an error.
+  See the run: https://portal.example.com/portal/automations/s1/runs/r1
+
+Good to know (3)
+- Lena Fischer shared “Old price list.csv” with you
+  It has been deleted since.
+- Lena Fischer commented on “Opening checklist.pdf”
+  “Is this the new version?”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- 3 comments on “Weekly sales by store”, the last from Marcus Webb
+  “The March numbers look low.”
+  Read them: https://portal.example.com/portal/assets/a1#thread-t1
+
+Open your Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, one item
+From: Data Platform
+Subject: 10 updates about “Weekly sales by store”: Tuesday, December 22
+
+Tuesday, December 22
+
+10 updates about one asset. Nothing needs you.
+
+Good to know (1)
+- 10 comments on “Weekly sales by store”, the last from Marcus Webb
+  “The March numbers look low.”
+  Read them: https://portal.example.com/portal/assets/a1#thread-t1
+
+Open your Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, more than ten
+From: Data Platform
+Subject: 12 updates: Tuesday, December 22
+
+Tuesday, December 22
+
+12 updates to read. Nothing needs you.
+
+Good to know (12)
+- Marcus Webb commented on “Report i”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report ii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiiiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiiiiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Report iiiiiiiiii”
+  “Look.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+  and 2 more in your Inbox: https://portal.example.com/portal/feedback#notifications
+
+Open your Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, one update
+From: Data Platform
+Subject: 1 update about “Weekly sales by store”: Tuesday, December 22
+
+Tuesday, December 22
+
+1 update about one asset. Nothing needs you.
+
+Good to know (1)
+- Marcus Webb commented on “Weekly sales by store”
+  “The March numbers look low.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+
+Open your Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You get this once a day, at about 7:00 AM, because you chose one email a day for some kinds of emails.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, no account
+From: Data Platform
+Subject: 2 updates: Tuesday, December 22
+
+Tuesday, December 22
+
+2 updates to read.
+
+From people (2)
+- Lena Fischer shared “Old price list.csv” with you
+  Open it: https://portal.example.com/portal/assets/a1#thread-t1
+- Marcus Webb commented on “Weekly sales by store”
+  “The March numbers look low.”
+  Read it: https://portal.example.com/portal/assets/a1#thread-t1
+
+You do not need an account. If a page asks who you are, ask there for a link that lets you in.
+
+--
+You get this once a day, at about 7:00 AM, because you chose one email a day.
+Stop these emails: https://portal.example.com/unsubscribe/token-
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, a channel
+From: Data Platform
+Subject: 2 updates: Tuesday, December 22
+
+Tuesday, December 22
+
+2 updates to read.
+
+From the channel Store operations (2)
+- Stock count
+  All counted.
+  Open the report: https://portal.example.com/portal/assets/a1#thread-t1
+- Stock count
+  All counted.
+  Open the report: https://portal.example.com/portal/assets/a1#thread-t1
+
+--
+You get this because an administrator put this address on the channel Store operations.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-channel
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+

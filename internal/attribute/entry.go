@@ -66,6 +66,8 @@ type ValueView struct {
 	// Hidden is a connection the reader does not see: it reads as set, without
 	// its name.
 	Hidden bool `json:"hidden,omitempty"`
+	// Left is a person whose access to the platform was taken away (#3328).
+	Left bool `json:"left,omitempty"`
 	// ByID says a portal address names the value by its id.
 	ByID bool `json:"by_id,omitempty"`
 }

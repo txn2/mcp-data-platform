@@ -28,23 +28,37 @@ func TestMedia(t *testing.T) {
 	require.ErrorContains(t, err, "list media")
 
 	mounts := []site.Mount{{Prefix: "/media/", Scope: "global", Folder: "sites/m", Content: true}, {Prefix: "/v/", Scope: "persona", ScopeID: "web", Folder: "v"}}
-	mock.ExpectBegin()
+	change := func(now ...string) {
+		mock.ExpectBegin()
+		mock.ExpectQuery(q("FROM sites WHERE id = $1 FOR UPDATE")).WithArgs("site_1").WillReturnRows(sqlmock.NewRows([]string{"x"}).AddRow(1))
+		rows := sqlmock.NewRows(cols)
+		for _, at := range now {
+			rows.AddRow(at, "global", "", "old", false, "jane@example.com", rowTime)
+		}
+		mock.ExpectQuery(q("FROM site_media WHERE site_id = $1")).WillReturnRows(rows)
+	}
+	had := []site.Mount{{Prefix: "/old/", Scope: "global", Folder: "old"}}
+	change("/old/")
 	mock.ExpectExec(q("DELETE FROM site_media WHERE site_id = $1 AND NOT (prefix = ANY($2))")).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(q("INSERT INTO site_media")).WithArgs("site_1", "/media/", "global", "", "sites/m", "jane@example.com", true).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(q("INSERT INTO site_media")).WithArgs("site_1", "/v/", "persona", "web", "v", "jane@example.com", false).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
-	require.NoError(t, s.SetMedia(ctx, "site_1", mounts, "jane@example.com"))
+	require.NoError(t, s.SetMedia(ctx, "site_1", had, mounts, "jane@example.com"))
 
-	mock.ExpectBegin()
+	change("/new/", "/old/")
+	mock.ExpectRollback()
+	require.ErrorIs(t, s.SetMedia(ctx, "site_1", had, mounts, "x"), site.ErrFoldersMoved, "somebody added one meanwhile")
+
+	change()
 	mock.ExpectExec(q("DELETE FROM site_media")).WillReturnError(errDown)
 	mock.ExpectRollback()
-	require.ErrorContains(t, s.SetMedia(ctx, "site_1", mounts, "x"), "remove media")
+	require.ErrorContains(t, s.SetMedia(ctx, "site_1", nil, mounts, "x"), "remove media")
 
-	mock.ExpectBegin()
+	change()
 	mock.ExpectExec(q("DELETE FROM site_media")).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(q("INSERT INTO site_media")).WillReturnError(errDown)
 	mock.ExpectRollback()
-	require.ErrorContains(t, s.SetMedia(ctx, "site_1", mounts, "x"), "mount /media/")
+	require.ErrorContains(t, s.SetMedia(ctx, "site_1", nil, mounts, "x"), "mount /media/")
 }
 
 func TestContentSites(t *testing.T) {

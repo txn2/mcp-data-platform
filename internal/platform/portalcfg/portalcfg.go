@@ -3,14 +3,15 @@
 // the asset storage location.
 //
 // Every function is pure and takes the operator's configured values as
-// primitives, so the package depends on nothing outside the standard library
-// and the config loader reduces to a sequence of calls.
+// primitives, so the config loader reduces to a sequence of calls.
 package portalcfg
 
 import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/internal/timewords"
 )
 
 // DefaultTitle is the portal title of a deployment that names no brand.
@@ -116,6 +117,14 @@ func MaxVersionsError(configured *int) string {
 		return fmt.Sprintf("portal.max_versions must be 0 (keep every version) or greater, got %d", *configured)
 	}
 	return ""
+}
+
+// TimezoneError reports why portal.timezone is unusable.
+func TimezoneError(name string) error {
+	if _, err := timewords.Load(name); err != nil {
+		return fmt.Errorf("portal.timezone: %w", err)
+	}
+	return nil
 }
 
 // Duration parses a portal duration setting such as portal.export.max_timeout,

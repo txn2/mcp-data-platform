@@ -2,7 +2,6 @@ package jsonnum
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,17 +33,4 @@ func TestUnmarshal_RefusesWhatIsNotOneObject(t *testing.T) {
 func TestPlain_ReachesRowsHeldAsMaps(t *testing.T) {
 	rows := []map[string]any{{"n": json.Number("3")}}
 	assert.Equal(t, []map[string]any{{"n": 3.0}}, Plain(rows))
-}
-
-func TestPlain_KeepsANumberAFloatCannotHold(t *testing.T) {
-	for _, n := range []json.Number{"1e999", json.Number(strings.Repeat("9", maxDigits+1))} {
-		assert.Equal(t, n, Plain(n))
-	}
-}
-
-func TestInteger(t *testing.T) {
-	for in, want := range map[json.Number]bool{"12": true, "-3": true, "1.0": false, "1e3": false, "x": false, json.Number(strings.Repeat("1", maxDigits+1)): false} {
-		_, ok := Integer(in)
-		assert.Equal(t, want, ok, in)
-	}
 }

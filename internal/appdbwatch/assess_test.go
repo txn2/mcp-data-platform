@@ -65,9 +65,31 @@ func TestAssess_IdleSessionIsAWarning(t *testing.T) {
 		kinds = append(kinds, p.Kind)
 	}
 	assert.Equal(t, []string{
-		appdbhealth.ProblemIdleInTransaction, appdbhealth.ProblemBlocking,
-		appdbhealth.ProblemLongRunning, appdbhealth.ProblemUnusedIndex,
-	}, kinds, "the session under its threshold is not a finding; the most severe come first")
+		appdbhealth.ProblemIdleInTransaction, appdbhealth.ProblemBlocking, appdbhealth.ProblemUnusedIndex,
+	}, kinds, "the session under its threshold is not a finding, a statement that waits is one; the most severe come first")
+	assert.Equal(t, []int64{48213}, r.Findings[1].BlockedBy)
+	assert.Equal(t, int64(2202009), r.Findings[2].SizeBytes)
+}
+
+// TestAssess_Drift: the structure that differs is a finding at the level its
+// alert is posted at, and none when nothing was compared or nothing differs.
+func TestAssess_Drift(t *testing.T) {
+	r := report()
+	r.Drift = &appdbhealth.DriftState{Differences: 5, Schemas: []string{"public", "loyalty"}}
+	Assess(r, Defaults())
+	assert.Equal(t, appdbhealth.StatusWarning, r.Status)
+	assert.Equal(t, appdbhealth.ProblemDrift, r.Findings[0].Kind)
+	assert.InDelta(t, 5, r.Findings[0].Value, 0)
+	assert.Contains(t, r.Findings[0].Detail, "The structure of public, loyalty was changed")
+
+	r.Drift.Differences = 0
+	Assess(r, Defaults())
+	assert.Equal(t, appdbhealth.StatusHealthy, r.Status)
+	off := Defaults()
+	off.DriftObjects = levelalert.Thresholds{}
+	r.Drift.Differences = 1
+	Assess(r, off)
+	assert.Equal(t, appdbhealth.StatusHealthy, r.Status, "an alert that is off is no finding")
 }
 
 // TestAssess_AgreesWithTheAlerts holds the card's status to the level the

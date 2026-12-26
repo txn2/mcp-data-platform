@@ -117,7 +117,7 @@ func (t *Toolkit) Apply(ctx context.Context, o ApplyOptions, migrations []Migrat
 	if err != nil {
 		return nil, err
 	}
-	defer s.pc.Release()
+	defer s.end()
 	pending, err := s.agreed(ctx, o, migrations, "applied")
 	if err != nil {
 		return nil, err
@@ -206,8 +206,11 @@ func (t *Toolkit) Revert(ctx context.Context, o ApplyOptions, migrations []Migra
 	if err != nil {
 		return nil, err
 	}
-	defer s.pc.Release()
+	defer s.end()
 	if _, err := s.agreed(ctx, o, migrations, "reverted"); err != nil {
+		return nil, err
+	}
+	if err := onlyThose(revertTargets(s.applied, toVersion), o.Only); err != nil {
 		return nil, err
 	}
 	targets, err := revertMigrations(s.applied, migrations, toVersion)
@@ -222,6 +225,13 @@ type lockedApply struct {
 	c       *conn
 	pc      session
 	applied []Applied
+	move    move
+}
+
+// end gives back the session, with its lock, and then the application.
+func (s *lockedApply) end() {
+	s.pc.Release()
+	s.move.release()
 }
 
 // agreed reads the ledger under the lock and refuses to go on when it and the
@@ -252,6 +262,9 @@ func (s *lockedApply) each(ctx context.Context, o ApplyOptions, ms []Migration,
 		}
 	}()
 	for _, m := range ms {
+		if err := s.move.still(); err != nil {
+			return done, err
+		}
 		start := time.Now()
 		err := step(ctx, s.pc, o, m)
 		if o.OnDone != nil {
@@ -265,7 +278,7 @@ func (s *lockedApply) each(ctx context.Context, o ApplyOptions, ms []Migration,
 	return done, nil
 }
 
-// lockedSession takes a session, holds the apply lock, waiting applyLockWait
+// lockedSession holds the application the schema belongs to (SetMoves), takes a session, holds the apply lock, waiting applyLockWait
 // for another apply to finish, and creates the ledger if it is missing.
 func (t *Toolkit) lockedSession(ctx context.Context, o ApplyOptions) (*lockedApply, error) {
 	c, err := t.schemaConn(o.Connection, o.Schema)
@@ -276,17 +289,23 @@ func (t *Toolkit) lockedSession(ctx context.Context, o ApplyOptions) (*lockedApp
 		return nil, &RefusedError{Code: CodeReadOnly, msg: fmt.Sprintf(
 			"%s: connection %q is read_only and applies no migration", errPrefix, o.Connection)}
 	}
+	mv, err := t.holdMove(ctx, o.Connection, o.Schema)
+	if err != nil {
+		return nil, err
+	}
 	pc, err := c.session(ctx)
 	if err != nil {
+		mv.release()
 		return nil, c.failure(ctx, err)
 	}
 	// The released session's reset unlocks the advisory lock and undoes the
 	// session-level timeout below.
+	s := &lockedApply{c: c, pc: pc, move: mv}
 	if err := c.takeApplyLock(ctx, pc, o); err != nil {
-		pc.Release()
+		s.end()
 		return nil, err
 	}
-	return &lockedApply{c: c, pc: pc}, nil
+	return s, nil
 }
 
 // takeApplyLock waits for the apply lock and creates the ledger.

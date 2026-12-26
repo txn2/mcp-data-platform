@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
@@ -47,7 +48,7 @@ type Verification struct {
 func (v Verification) Normalize(now time.Time) (Verification, error) {
 	v.Note = strings.TrimSpace(v.Note)
 	switch {
-	case len(v.Note) > portaldomain.MaxMarkNoteLen:
+	case utf8.RuneCountInString(v.Note) > portaldomain.MaxMarkNoteLen:
 		return v, fmt.Errorf("note is longer than %d characters: %w", portaldomain.MaxMarkNoteLen, ErrInvalid)
 	case v.ExpiresAt != nil && !v.ExpiresAt.After(now):
 		return v, fmt.Errorf("the expiry must be in the future: %w", ErrInvalid)

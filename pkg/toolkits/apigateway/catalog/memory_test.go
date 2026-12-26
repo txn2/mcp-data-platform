@@ -5,6 +5,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMemoryStore_CatalogCRUD(t *testing.T) {
@@ -657,4 +661,21 @@ func TestMemoryStore_UpsertSpec_AcceptsEveryKnownSpecFormat(t *testing.T) {
 	if saved.Format() != FormatWSDL {
 		t.Errorf("Format() = %q after the last write, want %q", saved.Format(), FormatWSDL)
 	}
+}
+
+func TestMemoryStore_FetchingTheSameDocumentIsNoUpdate(t *testing.T) {
+	s, ctx := NewMemoryStore(), context.Background()
+	require.NoError(t, s.CreateCatalog(ctx, Catalog{ID: "c", Name: "c"}))
+	put := func(e SpecEntry) time.Time {
+		time.Sleep(time.Millisecond)
+		e.SpecName, e.SourceKind = "default", SourceInline
+		require.NoError(t, s.UpsertSpec(ctx, "c", e))
+		got, err := s.GetSpec(ctx, "c", "default")
+		require.NoError(t, err)
+		assert.Equal(t, e.ETag, got.ETag)
+		return got.UpdatedAt
+	}
+	first := put(SpecEntry{Content: "a", ETag: "1"})
+	assert.Equal(t, first, put(SpecEntry{Content: "a", ETag: "2", LastFetchedAt: time.Now()}))
+	assert.True(t, put(SpecEntry{Content: "b", ETag: "2"}).After(first))
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/personaname"
 
+	"github.com/txn2/mcp-data-platform/internal/auditredact"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 )
 
@@ -78,6 +79,7 @@ func (s *Store) fill(ctx context.Context, name, connection, persona string, want
 		// After the scope, so a caller the secret refuses is told only that.
 		return "", &secretref.WaitingError{Secret: name, Connection: connection}
 	}
+	s.used(ctx, name, name)
 	if !wantCode {
 		return value, nil
 	}
@@ -134,7 +136,23 @@ func (s *Store) ConnectionValue(ctx context.Context, name, connection string) (s
 	if sec.Waiting {
 		return "", &secretref.WaitingError{Secret: name, Connection: connection}
 	}
+	s.used(ctx, name, name)
 	return value, nil
+}
+
+// used records that the secret stored as row was sent: when, and on the call
+// it was sent by, under the name a page shows it as.
+func (s *Store) used(ctx context.Context, row, name string) {
+	auditredact.NoteSecret(ctx, name)
+	if s.db == nil || s.uses == nil {
+		return
+	}
+	s.uses.Note(ctx, row, func(ctx context.Context) error {
+		if _, err := s.db.ExecContext(ctx, `UPDATE gateway_secrets SET last_used_at = NOW() WHERE name = $1`, row); err != nil {
+			return fmt.Errorf("recording the use of a secret: %w", err)
+		}
+		return nil
+	})
 }
 
 // ConnectionAllowed refuses sec to the configuration of a connection it may
@@ -185,5 +203,6 @@ func (s *Store) UseValue(ctx context.Context, name, use, persona string, admin b
 	if sec.Waiting {
 		return "", &secretref.WaitingError{Secret: name}
 	}
+	s.used(ctx, name, name)
 	return value, nil
 }

@@ -156,7 +156,7 @@ func personaScope(t *testing.T, allowed ...string) *connscope.Scope {
 func testHandle(t *testing.T, channels []notification.Channel, allowedConns []string, opts ...func(*Config)) (*Handle, *memQueue) {
 	t.Helper()
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(memPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(memPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	cfg := Config{
 		Channels:  &memChannels{channels: channels},
@@ -645,7 +645,7 @@ func TestSend_SaysWhoItDidNotReach(t *testing.T) {
 	send := func(prefs offPrefs, ch notification.Channel) map[string]any {
 		t.Helper()
 		queue := &memQueue{}
-		enq := notification.NewEnqueuer(prefs, queue, 13)
+		enq := notification.NewEnqueuer(prefs, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		h := New(Config{Channels: &memChannels{channels: []notification.Channel{ch}}, Enqueuer: enq, Scope: personaScope(t), PortalURL: "https://portal.example.com"})
 		res, _, err := h.handle(asAnalyst(t), notifyInput{Action: "send", Channel: ch.Name, Title: "Weekly"})

@@ -3,7 +3,18 @@ package admin
 import (
 	"github.com/txn2/mcp-data-platform/internal/admin/connoauthapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/connregister"
+	"github.com/txn2/mcp-data-platform/internal/connserved/connread"
+	"github.com/txn2/mcp-data-platform/internal/connsignin"
 )
+
+// servedConnections reads each connection with the configuration it runs on,
+// so an administrator can sign in to one the file declares (#3461).
+func (h *Handler) servedConnections() connoauthapi.ConnectionReader {
+	if h.deps.ConnectionStore == nil {
+		return nil
+	}
+	return connread.NewStore(h.deps.ConnectionStore, h.deps.Config.ServedConfig)
+}
 
 // OAuthKindHandler adapts a kind-specific connection config to the shared
 // connoauth flow. The platform registers one per kind (MCP gateway, HTTP API
@@ -31,7 +42,7 @@ func (h *Handler) registerConnectionOAuthRoutes() {
 		Mutable: h.isMutable(), FileDeclares: h.fileDeclaresConnection, Activate: h.activateConnection, Author: authorEmailOrID,
 	})
 	connoauthapi.Register(h.mux, h.publicMux, connoauthapi.Config{
-		Connections:    h.deps.ConnectionStore,
+		Connections:    h.servedConnections(),
 		Tokens:         h.deps.ConnOAuthStore,
 		Kinds:          h.deps.OAuthKinds,
 		PKCEStore:      h.deps.PKCEStore,
@@ -44,6 +55,17 @@ func (h *Handler) registerConnectionOAuthRoutes() {
 		DecodeOptional: decodeStrictOptional,
 		Revocations:    h.deps.ConnectionRevocations,
 		PublicBaseURL:  h.deps.PublicBaseURL,
+		SignIns:        h.signIns(),
+		Outside:        h.deps.OutsidePages,
 		ClientIPs:      h.deps.ClientIPs,
 	})
+}
+
+// signIns keeps each sign-in of a connection for the page it ends on, nil
+// without a database.
+func (h *Handler) signIns() *connsignin.Store {
+	if h.deps.PlatformDB == nil {
+		return nil
+	}
+	return &connsignin.Store{DB: h.deps.PlatformDB}
 }

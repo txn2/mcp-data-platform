@@ -181,31 +181,38 @@ func TestCheck(t *testing.T) {
 	res := Check(ctx, &fakeKit{}, &fakeStore{listErr: errors.New("down")}, "shop", "public")
 	assert.False(t, res.Checked)
 	assert.Contains(t, res.Reason, "reading the migrations")
+	assert.Equal(t, WhyFailed, res.Why)
 
 	res = Check(ctx, &fakeKit{}, &fakeStore{}, "shop", "public")
 	assert.Contains(t, res.Reason, "adopt")
+	assert.Equal(t, WhyNoMigrations, res.Why)
 
 	store := &fakeStore{migrations: []postgres.Migration{m1, m2}}
-	res = Check(ctx, &fakeKit{statusErr: errors.New("unreachable")}, store, "shop", "public")
-	assert.Equal(t, "unreachable", res.Reason)
+	res = Check(ctx, &fakeKit{statusErr: &postgres.FailedError{Code: "connect_failed", Summary: "unreachable"}}, store, "shop", "public")
+	assert.Contains(t, res.Reason, "unreachable")
+	assert.Equal(t, WhyNoAnswer, res.Why)
 
 	res = Check(ctx, &fakeKit{status: &postgres.LedgerStatus{Drift: []postgres.Drift{{Version: 1, Reason: "checksum"}}}}, store, "shop", "public")
 	assert.Contains(t, res.Reason, "ledger disagrees")
+	assert.Equal(t, WhyRecordDiffers, res.Why)
 
 	res = Check(ctx, &fakeKit{status: &postgres.LedgerStatus{}}, store, "shop", "public")
 	assert.Contains(t, res.Reason, "no migration is applied")
+	assert.Equal(t, WhyNotApplied, res.Why)
 
 	applied := &postgres.LedgerStatus{Applied: []postgres.Applied{{Version: 1}}}
-	res = Check(ctx, &fakeKit{status: applied, builtErr: errors.New("createdb_required")}, store, "shop", "public")
-	assert.Contains(t, res.Reason, "createdb_required")
+	res = Check(ctx, &fakeKit{status: applied, builtErr: &postgres.RefusedError{Code: postgres.CodeCreateDBRequired}}, store, "shop", "public")
+	assert.Equal(t, WhyMayNotCreate, res.Why)
 
 	res = Check(ctx, &fakeKit{status: applied, built: desc(), liveErr: errors.New("gone")}, store, "shop", "public")
 	assert.Contains(t, res.Reason, "reading the live schema")
+	assert.Equal(t, WhyFailed, res.Why)
 
 	kit := &fakeKit{status: applied, built: desc(table("orders")), live: desc(table("orders"), table("extra"))}
 	res = Check(ctx, kit, store, "shop", "public")
 	require.True(t, res.Checked)
 	assert.Equal(t, 1, res.AppliedVersion)
+	assert.Empty(t, res.Why)
 	assert.Equal(t, []postgres.Migration{m1}, kit.builtFrom, "a pending migration is not built")
 	assert.Equal(t, []Difference{{Kind: "table", Object: "extra", Change: ChangeAdded}}, res.Differences)
 }

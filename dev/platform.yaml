@@ -93,48 +93,18 @@ auth:
   api_keys:
     enabled: true
     keys:
-      - key: "acme-dev-key-2024"
-        name: "admin"
-        email: "admin@example.com"
+      # The keys that act as a person (acme-dev-key-2024, acme-analyst-key and
+      # the rest of dev/README.md) are in the database, from dev/seed.sql: a key
+      # of this file always acts as itself. This one only lets dev/start.sh ask
+      # each replica to read them.
+      - key: "acme-setup-key"
+        name: "dev-setup"
         roles: ["admin"]
-      - key: "acme-analyst-key"
-        name: "analyst"
-        email: "rachel.thompson@example.com"
-        roles: ["inventory_analyst"]
-      - key: "acme-engineer-key"
-        name: "engineer"
-        email: "marcus.johnson@example.com"
-        roles: ["data_engineer"]
-      - key: "acme-director-key"
-        name: "director"
-        email: "david.park@example.com"
-        roles: ["regional_director"]
-      # A person whose persona runs queries but never discovers: platform_info
-      # and trino_query without search. Every trino_query of theirs is a
-      # search-first refusal, whatever an earlier run left in the gate's store,
-      # which is what the refused-call criteria (#1892) are executed with.
-      - key: "acme-reporter-key"
-        name: "reporter"
-        email: "priya.nair@example.com"
-        roles: ["report_viewer"]
-      # Two ordinary people who own their own work. They hold no admin role,
-      # which is what makes them the pair an owner-authority check is exercised
-      # against: one owns a script and what its runs produce, the other is
-      # somebody else.
-      - key: "acme-owner-key"
-        name: "owner"
-        email: "asset.owner@example.com"
-        roles: ["collaborator"]
-      - key: "acme-peer-key"
-        name: "peer"
-        email: "asset.peer@example.com"
-        roles: ["collaborator"]
       # An automated principal: a service account that drives ingestion through
       # the API gateway. It is what calls.exclude_personas names, so its calls
       # are audited and never cataloged.
       - key: "acme-ingest-key"
         name: "ingest"
-        email: "ingest.service@example.com"
         roles: ["ingest_service"]
 
 oauth:
@@ -832,6 +802,17 @@ retention:
 # personas already allow the observability:read capability via "*". With no
 # gateway traffic yet, the tab shows its empty state; invoke an api_* tool
 # against the api-test-fixture connection to populate it.
+# The tile a query's rows are shown in (#3540). dev/start.sh turns it on and
+# names the directory.
+mcpapps:
+  apps:
+    query-results:
+      enabled: ${DEV_QUERY_TILE:-false}
+      assets_path: "${DEV_APPS_DIR:-/none}/query-results"
+      tools: [trino_query, trino_execute]
+      csp:
+        clipboard_write: true
+
 observability:
   prometheus:
     url: "http://localhost:9091"

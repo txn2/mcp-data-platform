@@ -23,24 +23,27 @@ async function signInWithKey(page: Page): Promise<void> {
   await expect(key).toHaveCount(0);
 }
 
-test("the dialog shows what moves before Add, and refuses a signed-in address", async ({ page }) => {
+test("it says what comes with the address before Add, and refuses one that somebody signs in with", async ({ page }) => {
   await signInWithKey(page);
   await page.goto(`/portal/admin/users/${encodeURIComponent(env("PEOPLE_PERSON"))}`);
-  await page.getByRole("button", { name: "Add address" }).click();
-  const dialog = page.getByRole("dialog");
-  const add = dialog.getByRole("button", { name: "Add address" });
+  await page.getByRole("button", { name: "Add an email address" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add an email address" });
+  const field = dialog.getByRole("combobox", { name: /^Email address/ });
+  const choose = async (address: string) => {
+    await field.click();
+    await field.fill(address);
+    await page.getByRole("option", { name: address }).first().click();
+  };
 
-  await dialog.getByLabel("Address").fill(env("PEOPLE_SIGNED_IN"));
-  await expect(dialog.getByTestId("address-refused")).toContainText("Someone signed in with it");
-  await expect(add).toBeDisabled();
+  await choose(env("PEOPLE_SIGNED_IN"));
+  await expect(dialog).toContainText("Someone signs in with it");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeVisible();
 
-  await dialog.getByLabel("Address").fill(env("PEOPLE_ALIAS"));
-  const moves = dialog.getByTestId("address-moves");
-  await expect(moves).toContainText("when added");
-  await expect(moves).toContainText("1 item shared to this address");
-  await expect(moves).toContainText("1 saved view shared to this address");
-  await expect(add).toBeEnabled();
-  await add.click();
+  await dialog.getByRole("button", { name: env("PEOPLE_SIGNED_IN") }).click();
+  await choose(env("PEOPLE_ALIAS"));
+  await expect(dialog).toContainText("Shared with this address until now: 1 shared item and 1 saved view.");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(env("PEOPLE_ALIAS"))).toBeVisible();
+  await expect(page.getByRole("list", { name: "Email addresses" }).getByText(env("PEOPLE_ALIAS"))).toBeVisible();
 });

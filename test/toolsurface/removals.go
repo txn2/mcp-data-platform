@@ -375,13 +375,15 @@ func release(tag string) []int {
 // Unlisted is what is wrong between the removals found since the release prev
 // and the list, for the kinds read: a removal the list does not name, and a
 // line for a later release that names something still there. Lines of prev and
-// before are the history of releases already made.
+// before are the history of releases already made. A candidate has what its
+// final release is to have.
 func Unlisted(found []string, list []Listed, prev string, kinds []string) []string {
 	var out []string
+	since, _, _ := strings.Cut(prev, "-rc")
 	named := map[string]bool{}
 	for _, l := range list {
 		kind, _, _ := strings.Cut(l.Removal, " ")
-		if !slices.Contains(kinds, kind) || slices.Compare(release(l.Release), release(prev)) <= 0 {
+		if !slices.Contains(kinds, kind) || slices.Compare(release(l.Release), release(since)) <= 0 {
 			continue
 		}
 		named[l.Removal] = true

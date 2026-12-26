@@ -3,7 +3,6 @@ package appidentity
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -81,6 +80,10 @@ func (m *Manager) Set(ctx context.Context, actor application.Actor, ref string, 
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
+	c, err := m.changeOf(ctx, a.ID, env.Name, &p)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := m.Service.keys.get(ctx, p.Issuer, true); err != nil {
 		return nil, refused("issuer: %s", reachRefusal(err))
 	}
@@ -91,7 +94,7 @@ func (m *Manager) Set(ctx context.Context, actor application.Actor, ref string, 
 	if _, err := m.Service.Secrets.UseValue(ctx, p.ClientSecret, SecretUse, persona, actor.Admin); err != nil {
 		return nil, refused("client_secret: %s", err.Error())
 	}
-	if m.needsApproval(ctx, actor, a, env, &p) {
+	if m.needsApproval(ctx, actor, a, env, c) {
 		req, err := m.Approvals.SubmitApplicationIdentity(ctx, approval.Actor{Email: actor.Email, Admin: actor.Admin, Persona: persona, Agent: actor.Agent},
 			approval.SubmitApplicationIdentity{
 				ApplicationID: a.ID, Application: a.Name, Environment: env.Name, Stamp: p.Stamp(),
@@ -108,19 +111,36 @@ func (m *Manager) Set(ctx context.Context, actor application.Actor, ref string, 
 	return &SetResult{Provider: &p, Status: StatusSaved}, nil
 }
 
-// needsApproval reports whether p waits on a person: who signs people in
+// change is a provider and the one it replaces, nil for none.
+type change struct{ from, to *Provider }
+
+// changeOf is p in place of env's provider, refused when that one is not the
+// one the change began from.
+func (m *Manager) changeOf(ctx context.Context, appID, env string, p *Provider) (change, error) {
+	c := change{to: p}
+	cur, err := m.Service.Store.Provider(ctx, appID, env)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return c, err
+	}
+	if err == nil {
+		c.from = cur
+	}
+	return c, checkBase(ctx, c.from)
+}
+
+// needsApproval reports whether a change waits on a person: who signs people in
 // changes, and only people release into the environment and the actor is not an
 // administrator acting themselves, or an agent acts outside dev; and no
 // approval for exactly this provider exists.
-func (m *Manager) needsApproval(ctx context.Context, actor application.Actor, a *application.Application, env *application.Environment, p *Provider) bool {
-	if cur, err := m.Service.Store.Provider(ctx, a.ID, env.Name); err == nil && cur.Stamp() == p.Stamp() {
+func (m *Manager) needsApproval(ctx context.Context, actor application.Actor, a *application.Application, env *application.Environment, c change) bool {
+	if c.from != nil && c.from.Stamp() == c.to.Stamp() {
 		return false
 	}
 	held := (env.WhoMayRelease == releasepolicy.People && (!actor.Admin || actor.Agent)) || (actor.Agent && env.Name != "dev")
 	if !held {
 		return false
 	}
-	return m.Approvals == nil || !m.Approvals.ApplicationIdentityApproved(ctx, a.ID, env.Name, p.Stamp())
+	return m.Approvals == nil || !m.Approvals.ApplicationIdentityApproved(ctx, a.ID, env.Name, c.to.Stamp())
 }
 
 // reachRefusal says why a provider could not be read, naming where an
@@ -130,7 +150,7 @@ func reachRefusal(err error) string {
 	msg := err.Error()
 	for _, w := range []string{"private", "loopback", "link-local", "blocked", "internal"} {
 		if strings.Contains(msg, w) {
-			return msg + "; an administrator allows a provider on the internal network under Admin > Settings > Sites, in Private provider addresses"
+			return msg + "; an administrator allows a provider on the internal network under Admin > Settings > Sites, in Private address ranges"
 		}
 	}
 	return msg
@@ -198,13 +218,13 @@ func (m *Manager) SessionCounts(ctx context.Context, actor application.Actor, re
 	if !a.MayEdit(actor) {
 		return nil, ErrNotAllowed
 	}
+	live, err := m.Service.Store.SessionCounts(ctx, a.ID, m.Service.now())
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]int{}
 	for _, e := range a.Environments {
-		list, err := m.Service.Store.Sessions(ctx, a.ID, e.Name, m.Service.now())
-		if err != nil {
-			return nil, fmt.Errorf("counting sessions: %w", err)
-		}
-		out[e.Name] = len(list)
+		out[e.Name] = live[e.Name]
 	}
 	return out, nil
 }

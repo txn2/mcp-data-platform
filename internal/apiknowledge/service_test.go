@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -130,14 +131,25 @@ func (m *memBackend) Pending(_ context.Context, catalog string) (*Change, error)
 	return nil, ErrNotFound
 }
 
-func (m *memBackend) Decide(_ context.Context, id, status, by string) (bool, error) {
-	for i := range m.changes {
-		if m.changes[i].ID == id && m.changes[i].Status == ChangePending {
-			m.changes[i].Status, m.changes[i].DecidedBy = status, by
-			return true, nil
+func (m *memBackend) Decide(ctx context.Context, catalog, change string, d Verdict, apply func(c *Change) error) error {
+	c, err := m.Pending(ctx, catalog)
+	if err != nil {
+		return err
+	}
+	if change != "" && change != c.ID {
+		return &basedon.StaleError{Asked: change, Current: c.ID}
+	}
+	if apply != nil {
+		if err := apply(c); err != nil {
+			return err
 		}
 	}
-	return false, nil
+	for i := range m.changes {
+		if m.changes[i].ID == c.ID {
+			m.changes[i].Status, m.changes[i].DecidedBy = d.Status, d.By
+		}
+	}
+	return nil
 }
 
 func (m *memBackend) CurrentAutomations(_ context.Context, catalogs []string) ([]VendorAutomation, error) {
@@ -367,11 +379,11 @@ func TestCheck_HoldAcceptDiscard(t *testing.T) {
 	assert.Equal(t, "Knowledge update waiting for review: Vectorline", h.notices[0].Title)
 
 	h.trusted = nil
-	_, err := h.svc.Accept(ctx, "vectorline", "ana@example.com")
+	_, err := h.svc.Accept(ctx, "vectorline", "", "ana@example.com")
 	require.ErrorIs(t, err, ErrUntrusted)
 
 	h.trusted = map[string][]string{"vectorline": {"vl-prod"}}
-	res, err = h.svc.Accept(ctx, "vectorline", "ana@example.com")
+	res, err = h.svc.Accept(ctx, "vectorline", "", "ana@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, ResultApplied, res.Result)
 	assert.Len(t, h.pages.pages["vectorline"], 2)
@@ -381,10 +393,10 @@ func TestCheck_HoldAcceptDiscard(t *testing.T) {
 	h.files["pages/limits.md"] = page("Limits", "Up to 128 inputs.")
 	h.etag = `"v2"`
 	require.Equal(t, ResultHeld, h.check(t).Result)
-	require.NoError(t, h.svc.Discard(ctx, "vectorline", "ana@example.com"))
+	require.NoError(t, h.svc.Discard(ctx, "vectorline", "", "ana@example.com"))
 	assert.Equal(t, "Up to 96 inputs.", h.pages.pages["vectorline"]["limits"].Body, "what serves stays")
-	require.ErrorIs(t, h.svc.Discard(ctx, "vectorline", ""), ErrNotFound)
-	_, err = h.svc.Accept(ctx, "vectorline", "")
+	require.ErrorIs(t, h.svc.Discard(ctx, "vectorline", "", ""), ErrNotFound)
+	_, err = h.svc.Accept(ctx, "vectorline", "", "")
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -406,7 +418,7 @@ func TestCheck_RemovedPage(t *testing.T) {
 	delete(h.files, "pages/limits.md")
 	h.etag = `"v2"`
 	res := h.check(t)
-	assert.Contains(t, res.Report.Pages, ItemChange{Name: "limits", Change: Removed, Before: "Up to 96 inputs."})
+	assert.Contains(t, res.Report.Pages, ItemChange{Name: "limits", Title: "Limits", Change: Removed, Before: "Up to 96 inputs."})
 }
 
 const libSource = "def batch(rows):\n    \"\"\"Splits rows.\"\"\"\n    return rows\n"
@@ -430,7 +442,7 @@ func TestCheck_LibraryVersions(t *testing.T) {
 	h.etag = `"v3"`
 	res = h.check(t)
 	require.Len(t, res.Report.Skipped, 1)
-	assert.Contains(t, res.Report.Skipped[0].Reason, "publish the change as version 2", "a published version is immutable")
+	assert.Contains(t, res.Report.Skipped[0].Reason, "has to publish this code as version 2", "a published version is immutable")
 
 	h.files["manifest.yaml"] = testManifest + "automations:\n  batching:\n    version: 2\n"
 	h.etag = `"v4"`
@@ -505,7 +517,7 @@ func TestRevoked(t *testing.T) {
 	require.Len(t, h.notices, 1)
 	n := h.notices[0]
 	assert.Equal(t, "Knowledge no longer imported: Vectorline", n.Title)
-	assert.Contains(t, n.Body, "1 automations load its libraries")
+	assert.Contains(t, n.Body, "1 automation loads its libraries")
 	assert.Equal(t, h.mem.owners, n.Owners)
 	assert.Equal(t, ResultUntrusted, h.mem.sources["vectorline"].LastResult)
 	assert.NotContains(t, n.Body, "sekret-123")
@@ -540,6 +552,15 @@ func TestLoop_RunOnce(t *testing.T) {
 	mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 	require.NoError(t, l.RunOnce(t.Context()))
 	assert.Equal(t, ResultApplied, h.mem.sources["vectorline"].LastResult, "a due catalog is checked")
+
+	h.mem.sources["vectorline"].LastResult = ResultUntrusted
+	again, err := h.svc.TrustedAgain(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"vectorline"}, again, "a catalog that is trusted again is looked at now, not at its next look")
+	h.mem.sources["vectorline"].Interval = 0
+	again, err = h.svc.TrustedAgain(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, again, "a catalog that is never looked at stays so")
 
 	var nilLoop *Loop
 	nilLoop.Start(t.Context())

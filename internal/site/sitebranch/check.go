@@ -55,6 +55,11 @@ type MissingPage struct {
 	Page string `json:"page" example:"/team/"`
 	// RedirectTo is the page suggested for it, "" when none fits.
 	RedirectTo string `json:"redirect_to" example:"/about/team/"`
+	// Similar is a page of the branch with the same name, "" for none (#3394).
+	Similar string `json:"similar,omitempty" example:"/about/team"`
+	// Chosen is where a person chose that it leads once the branch is
+	// released.
+	Chosen string `json:"chosen,omitempty" example:"/about/team"`
 	// LeftGone is true for a page a person chose to leave without one.
 	LeftGone bool `json:"left_gone"`
 }
@@ -75,6 +80,12 @@ type Check struct {
 	// the one compared: work not promoted yet, which releasing the branch
 	// replaces in dev.
 	DevRelease int `json:"dev_release,omitempty" example:"88"`
+	// Waiting is that release, with who made it and what they said.
+	Waiting *Waiting `json:"waiting,omitempty"`
+	// CanRelease is whether the reader manages the original too, and
+	// OriginalOwner who can say so when they do not.
+	CanRelease    bool   `json:"can_release"`
+	OriginalOwner string `json:"original_owner" example:"jordan@example.com"`
 	// Changes are the files the original changed since the branch started.
 	// Releasing replaces them with the branch's.
 	Changes      []Change `json:"changes"`
@@ -104,9 +115,15 @@ func (s *Service) Check(ctx context.Context, actor sitesvc.Actor, ref string) (*
 	out := &Check{
 		Branch: st.Name, BranchRelease: devRelease(st), Original: orig.Name, StartRelease: st.Branch.StartRelease,
 		OriginalRelease: now.Release, OriginalEnvironment: now.Name, StartedAt: st.Branch.CreatedAt, Changes: []Change{}, Missing: []MissingPage{},
+		CanRelease: manage, OriginalOwner: orig.OwnerEmail,
 	}
 	if dev := devRelease(orig); manage && dev > now.Release && dev > out.StartRelease {
 		out.DevRelease = dev
+		rel, err := s.Sites.Store.Release(ctx, orig.ID, dev)
+		if err != nil {
+			return nil, err
+		}
+		out.Waiting = &Waiting{Release: dev, Note: rel.Note, CreatedBy: rel.CreatedBy, CreatedAt: rel.CreatedAt}
 	}
 	if err := s.changes(ctx, st, orig, manage, out); err != nil {
 		return nil, err
@@ -326,11 +343,15 @@ func (s *Service) missing(ctx context.Context, st, orig *site.Site, now site.Env
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := s.Store.ChosenRedirects(ctx, st.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := []MissingPage{}
-	near := here.byName()
+	near, similar := here.byName(), here.similar()
 	for _, page := range there.addresses() {
 		if !here.answers(page) {
-			out = append(out, MissingPage{Page: page, RedirectTo: here.nearest(page, near), LeftGone: slices.Contains(gone, page)})
+			out = append(out, MissingPage{Page: page, RedirectTo: here.nearest(page, near), LeftGone: slices.Contains(gone, page), Similar: similar(page), Chosen: chosen[page]})
 		}
 	}
 	return out, nil
@@ -385,11 +406,33 @@ func (s *Service) AddRedirects(ctx context.Context, actor sitesvc.Actor, ref str
 	if dev == 0 {
 		return nil, refused("%s has no release yet: publish its files first", st.Name)
 	}
+	return s.publishRedirects(ctx, actor, sitesvc.PublishRequest{
+		Site: st.ID, Base: dev, Source: "missing pages", Note: fmt.Sprintf("Redirects for %d pages of %s", len(in), st.Branch.Original),
+	}, in)
+}
+
+// Redirect publishes redirects into the dev of any site (#3386), as
+// AddRedirects does for a branch. base is the release the person saw.
+func (s *Service) Redirect(ctx context.Context, actor sitesvc.Actor, ref string, base int, in []PageRedirect) (*sitesvc.Published, error) {
+	st, _, err := s.Sites.PublishTarget(ctx, actor, ref, site.EnvDev)
+	if err != nil {
+		return nil, err
+	}
+	note := "Added a redirect"
+	if len(in) != 1 {
+		note = fmt.Sprintf("Added %d redirects", len(in))
+	}
+	return s.publishRedirects(ctx, actor, sitesvc.PublishRequest{Site: st.ID, Base: base, Source: "check addresses", Note: note}, in)
+}
+
+// publishRedirects publishes req with the redirects of in before the rules the
+// release it is based on has.
+func (s *Service) publishRedirects(ctx context.Context, actor sitesvc.Actor, req sitesvc.PublishRequest, in []PageRedirect) (*sitesvc.Published, error) {
 	rules, err := rulesFor(in)
 	if err != nil {
 		return nil, err
 	}
-	rel, err := s.Sites.Store.Release(ctx, st.ID, dev)
+	rel, err := s.Sites.Store.Release(ctx, req.Site, req.Base)
 	if err != nil {
 		return nil, err
 	}
@@ -398,10 +441,54 @@ func (s *Service) AddRedirects(ctx context.Context, actor sitesvc.Actor, ref str
 			rules = append(rules, r)
 		}
 	}
-	return s.Sites.Publish(ctx, actor, sitesvc.PublishRequest{
-		Site: st.ID, Base: dev, Source: "missing pages", Note: fmt.Sprintf("Redirects for %d pages of %s", len(in), st.Branch.Original),
-		Files: []sitesvc.InputFile{{Path: site.RedirectsFile, Body: []byte(site.RenderRedirects(rules))}},
-	})
+	req.Files = []sitesvc.InputFile{{Path: site.RedirectsFile, Body: []byte(site.RenderRedirects(rules))}}
+	return s.Sites.Publish(ctx, actor, req)
+}
+
+// Similar finds, for an address of an old website, the page of an environment
+// with the same name, "" for none.
+func (s *Service) Similar(ctx context.Context, st *site.Site, env string) (func(address string) string, error) {
+	e := st.Environment(env)
+	if e == nil {
+		return nil, site.ErrNoEnvironment
+	}
+	p, err := s.pagesOf(ctx, st, *e)
+	if err != nil {
+		return nil, err
+	}
+	return p.similar(), nil
+}
+
+// similar finds the page with the same name as an address.
+func (p pages) similar() func(address string) string {
+	names := map[string]string{}
+	for _, a := range p.addresses() {
+		a = strings.TrimSuffix(a, htmlExt) // as a page is linked to
+		name := similarName(a)
+		if had, ok := names[name]; name != "" && (!ok || len(a) < len(had)) {
+			names[name] = a
+		}
+	}
+	return func(address string) string { return names[similarName(address)] }
+}
+
+// oldEndings are what the pages of other systems end in.
+var oldEndings = []string{htmlExt, ".htm", ".php", ".asp", ".aspx", ".jsp", ".cfm"}
+
+// similarName is the last part of an address without its ending, as websites
+// spell it differently: in small letters, with - between words.
+func similarName(address string) string {
+	name := strings.ToLower(path.Base(path.Clean(address)))
+	for _, end := range oldEndings {
+		if bare, ok := strings.CutSuffix(name, end); ok {
+			name = bare
+			break
+		}
+	}
+	if name == "index" || name == "default" {
+		return similarName(path.Dir(path.Clean(address)))
+	}
+	return strings.Trim(strings.NewReplacer("_", "-", " ", "-", "%20", "-").Replace(name), slash+"-.")
 }
 
 // rulesFor is the rules that send each page to another. A page served from

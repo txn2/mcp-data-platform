@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { basedOn } from "@/api/changes";
 import { apiFetch } from "../client";
 import { compareOrdinal } from "@/lib/sortByName";
 
@@ -96,6 +97,8 @@ export interface AttributeValue {
   label?: string;
   retired?: boolean;
   hidden?: boolean;
+  /** A person whose access to the portal was taken away. */
+  left?: boolean;
   /** An address names the value by its id. */
   by_id?: boolean;
 }
@@ -134,6 +137,8 @@ export interface AttributeCard {
   can_write: boolean;
   can_manage: boolean;
   addable: { key: string; label: string; description: string }[];
+  /** Of all the values together. Goes with a save, so that it does not write over another one. */
+  version?: string;
 }
 
 /** Why an item matches: the value it holds, or the project it is in that holds it. */
@@ -227,13 +232,25 @@ export function useItemAttributes(kind: AttributeKind, id: string) {
 /** useChangeAttributes sets an item's values and adds or removes its groups. */
 export function useChangeAttributes(kind: AttributeKind, id: string) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (change: ItemAttributeChange) => apiFetch<AttributeCard>(itemQuery(kind, id), { method: "PATCH", body: JSON.stringify(change) }),
+  const key = [...attributesKey, "item", kind, id];
+  const change = useMutation({
+    mutationFn: ({ version, ...change }: ItemAttributeChange & { /** What it is based on. Left out to take a change back. */ version?: string }) =>
+      apiFetch<AttributeCard>(itemQuery(kind, id), { method: "PATCH", headers: basedOn(version), body: JSON.stringify(change) }),
     onSuccess: (card) => {
-      qc.setQueryData([...attributesKey, "item", kind, id], card);
+      qc.setQueryData(key, card);
       void qc.invalidateQueries({ queryKey: attributesKey });
       if (kind === "project") void qc.invalidateQueries({ queryKey: ["projects"] });
     },
+  });
+  return { ...change, /** Reads what somebody else saved. */ reread: () => void qc.invalidateQueries({ queryKey: key }) };
+}
+
+/** What people called the entries of an attribute so far, such as Mobile. */
+export function useLabelsInUse(attribute: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...attributesKey, "labels", attribute],
+    queryFn: () => apiFetch<{ labels: string[] }>(`/attribute-labels-in-use?${new URLSearchParams({ attribute })}`).then((r) => r.labels),
+    enabled,
   });
 }
 

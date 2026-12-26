@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/statesql"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -26,7 +27,7 @@ func stateRow(revision int64) []driver.Value {
 }
 
 func TestStateColumnsMatchTheScanOrder(t *testing.T) {
-	assert.Len(t, splitTopLevel(stateColumns), len(stateSelectColumns))
+	assert.Len(t, splitTopLevel(statesql.Columns), len(stateSelectColumns))
 }
 
 func TestGetState(t *testing.T) {
@@ -82,10 +83,12 @@ func TestGetState(t *testing.T) {
 // person and clearing the run that wrote the previous revision.
 func TestSetState_IsAnUnconditionalUpsertByAPerson(t *testing.T) {
 	s, mock := newMock(t)
+	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("ON CONFLICT (script_id) DO UPDATE")).
 		WithArgs("script_1", []byte(`{"synced_through":"2026-08-01"}`), "jane@example.com").
 		WillReturnRows(sqlmock.NewRows(stateSelectColumns).
 			AddRow("script_1", []byte(`{"synced_through":"2026-08-01"}`), int64(4), "", "jane@example.com", rowTime))
+	mock.ExpectCommit()
 
 	st, err := s.SetState(context.Background(), "script_1",
 		map[string]any{"synced_through": "2026-08-01"}, "jane@example.com")
@@ -97,10 +100,12 @@ func TestSetState_IsAnUnconditionalUpsertByAPerson(t *testing.T) {
 
 func TestSetState_ClearsWithAnEmptyObject(t *testing.T) {
 	s, mock := newMock(t)
+	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO script_state")).
 		WithArgs("script_1", []byte(`{}`), "jane@example.com").
 		WillReturnRows(sqlmock.NewRows(stateSelectColumns).
 			AddRow("script_1", []byte(`{}`), int64(5), "", "jane@example.com", rowTime))
+	mock.ExpectCommit()
 
 	st, err := s.SetState(context.Background(), "script_1", nil, "jane@example.com")
 	require.NoError(t, err)
@@ -119,7 +124,9 @@ func TestSetState_RefusesAnOversizedObject(t *testing.T) {
 
 func TestSetState_WriteFailureIsWrapped(t *testing.T) {
 	s, mock := newMock(t)
+	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO script_state")).WillReturnError(errors.New("boom"))
+	mock.ExpectRollback()
 
 	_, err := s.SetState(context.Background(), "script_1", map[string]any{}, "jane@example.com")
 	require.Error(t, err)

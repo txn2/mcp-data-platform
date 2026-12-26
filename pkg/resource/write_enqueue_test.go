@@ -116,7 +116,7 @@ func TestResourceAddRevisionEnqueuesIndexJob(t *testing.T) {
 
 	now := time.Now().UTC()
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+	mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 		WithArgs("res-1").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("res-1"))
 	mock.ExpectQuery("INSERT INTO resource_versions").
 		WillReturnRows(sqlmock.NewRows([]string{
@@ -176,8 +176,8 @@ func TestResourceUpdateOfPolicyFeedsBoth(t *testing.T) {
 	store, mock, enq := indexedResourceStore(t)
 
 	policy := "metadata"
-	mock.ExpectQuery("UPDATE resources SET .*index_policy = \\$1, index_policy_explicit = TRUE, content_text = ''").
-		WithArgs("metadata", "res-1").
+	mock.ExpectQuery("UPDATE resources SET .*index_policy = \\$2, index_policy_explicit = TRUE, content_text = ''").
+		WithArgs("", "metadata", "res-1").
 		WillReturnRows(sqlmock.NewRows([]string{"index_policy", "scope", "scope_id", "path"}).AddRow("metadata", "global", "", "samples"))
 
 	require.NoError(t, store.Update(context.Background(), "res-1", Update{Index: &policy}))

@@ -132,7 +132,7 @@ func harness(t *testing.T, settings Settings) (*Alerter, *fakeAlerts, *recording
 	t.Helper()
 	alerts := newFakeAlerts()
 	queue := &recordingQueue{}
-	enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	a := NewAlerter(Config{
 		Settings: stubSettings{settings: &settings},
@@ -173,7 +173,7 @@ func TestAlerter_TellsTheOperatorWhoAuthorizedIt(t *testing.T) {
 	assert.Equal(t, "invalid_grant", conn.Reason)
 	assert.Equal(t, revocation().At, conn.RevokedAt)
 	assert.False(t, conn.Escalated, "the first alert is not an escalation")
-	assert.Equal(t, "https://platform.example.com/portal/admin/connections", rows[0].payload.Link,
+	assert.Equal(t, "https://platform.example.com/portal/admin/connections/api/billing", rows[0].payload.Link,
 		"the fix is one click from the mail")
 
 	assert.Len(t, alerts.open, 1, "the revocation stays open until it is reauthorized")
@@ -222,7 +222,7 @@ func TestAlerter_QuietPaths(t *testing.T) {
 
 	t.Run("an unreadable configuration announces nothing", func(t *testing.T) {
 		queue := &recordingQueue{}
-		enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+		enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		a := NewAlerter(Config{
 			Settings: stubSettings{err: errors.New("boom")},
@@ -299,7 +299,7 @@ func TestAlerter_RefusedAssertionQuietPaths(t *testing.T) {
 		settings := DefaultSettings()
 		alerts := newFakeAlerts()
 		queue := &recordingQueue{}
-		enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+		enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		store := &mutableSettings{settings: settings}
 		a := NewAlerter(Config{Settings: store, Alerts: alerts, Enqueuer: enq})
@@ -336,7 +336,7 @@ func TestAlerter_RefusedAssertionQuietPaths(t *testing.T) {
 
 	t.Run("a failed clear is logged, not raised", func(t *testing.T) {
 		queue := &recordingQueue{}
-		enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+		enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		a := NewAlerter(Config{
 			Settings: stubSettings{settings: &Settings{Enabled: true}},

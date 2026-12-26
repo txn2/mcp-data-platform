@@ -1,12 +1,14 @@
 package peopleapi
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
 
@@ -42,6 +44,13 @@ type Change struct {
 	LosesConnections []string `json:"loses_connections"`
 	GainsTools       int      `json:"gains_tools"`
 	LosesTools       int      `json:"loses_tools"`
+	// GainsToolNames and LosesToolNames are those tools.
+	GainsToolNames []string `json:"gains_tool_names" example:"search_reviews"`
+	LosesToolNames []string `json:"loses_tool_names"`
+	// Now and Then are the personas they have and would have, the one of the
+	// highest priority first (#3526).
+	Now  []HeldPersona `json:"now"`
+	Then []HeldPersona `json:"then"`
 }
 
 // Preview is who a switch to Combine would change, from the roles recorded
@@ -49,6 +58,10 @@ type Change struct {
 type Preview struct {
 	Combine string   `json:"combine"`
 	Changes []Change `json:"changes"`
+	// More and Less are how many people could do something they cannot do now,
+	// and could no longer do something. One person can be in both.
+	More int `json:"more" example:"4"`
+	Less int `json:"less" example:"1"`
 }
 
 // getSettings handles GET /api/v1/admin/settings/personas.
@@ -98,21 +111,21 @@ func (h *handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusServiceUnavailable, "settings need a database")
 		return
 	}
-	err := h.cfg.Settings.Set(r.Context(), in.Combine, h.author(r))
+	err := h.cfg.Service.KeepAnAdmin(r.Context(), people.Change{
+		Personas: func(reg *persona.Registry) { reg.SetCombine(in.Combine) },
+	}, func(ctx context.Context) error { return h.cfg.Settings.Set(ctx, in.Combine, h.author(r)) })
 	h.record(r, "personas.set_combine", "", map[string]any{"combine": in.Combine}, err)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	// This replica applies it now; the others on the notification.
-	_ = h.cfg.Service.Resolver.Reload(r.Context())
 	h.getSettings(w, r)
 }
 
 // preview handles GET /api/v1/admin/settings/personas/preview.
 //
 // @Summary      Preview a personas settings change
-// @Description  The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas their roles grant, and the connections and tools they would gain or lose. Personas assigned in the platform stay either way, and people set to No access are not changed by it.
+// @Description  The people whose access switching to combine would change, from the identity provider roles recorded at their last sign-in: the personas they have now and then, and the connections and tools they would gain or lose, by name, with how many people could do more and how many less. Personas assigned in the platform stay either way, and people set to No access are not changed by it.
 // @Tags         People
 // @Produce      json
 // @Param        combine  query  string  true  "priority or all"
@@ -148,16 +161,32 @@ func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
 		}
 		roles := h.cfg.Service.RolesOf(e.Person())
 		before, after := reg.HeldForRolesIf(roles, current), reg.HeldForRolesIf(roles, mode)
-		if sameNames(before, after) {
-			continue
+		if !sameNames(before, after) {
+			c := Change{Email: e.Email, Name: fullName(e.FirstName, e.LastName)}
+			c.compare(reg, before, after, tools, conns)
+			out.add(c)
 		}
-		c := Change{Email: e.Email, Name: fullName(e.FirstName, e.LastName), Personas: namesOf(after)}
-		c.GainsConnections, c.LosesConnections = diff(reg, before, after, conns, true)
-		gained, lost := diff(reg, before, after, tools, false)
-		c.GainsTools, c.LosesTools = len(gained), len(lost)
-		out.Changes = append(out.Changes, c)
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
+}
+
+func (p *Preview) add(c Change) {
+	if c.GainsTools+len(c.GainsConnections) > 0 {
+		p.More++
+	}
+	if c.LosesTools+len(c.LosesConnections) > 0 {
+		p.Less++
+	}
+	p.Changes = append(p.Changes, c)
+}
+
+// compare fills in what the person could use more and less with the personas
+// after.
+func (c *Change) compare(reg *persona.Registry, before, after []*persona.Persona, tools, conns []string) {
+	c.Personas, c.Now, c.Then = namesOf(after), heldBy(before), heldBy(after)
+	c.GainsConnections, c.LosesConnections = diff(reg, before, after, conns, true)
+	c.GainsToolNames, c.LosesToolNames = diff(reg, before, after, tools, false)
+	c.GainsTools, c.LosesTools = len(c.GainsToolNames), len(c.LosesToolNames)
 }
 
 // diff returns the items after allows and before does not, and the reverse.
@@ -194,6 +223,14 @@ func namesOf(held []*persona.Persona) []string {
 	out := make([]string, 0, len(held))
 	for _, p := range held {
 		out = append(out, p.Name)
+	}
+	return out
+}
+
+func heldBy(held []*persona.Persona) []HeldPersona {
+	out := make([]HeldPersona, 0, len(held))
+	for _, p := range held {
+		out = append(out, HeldPersona{Name: p.Name, DisplayName: cmp.Or(p.DisplayName, p.Name), Priority: p.Priority, External: p.External})
 	}
 	return out
 }

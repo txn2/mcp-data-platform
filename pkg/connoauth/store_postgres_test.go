@@ -46,13 +46,14 @@ func TestPostgresStore_Set_Get_RoundTrip(t *testing.T) {
 		Scope:            "openid offline_access",
 		AuthenticatedBy:  "user@example.com",
 		AuthenticatedAt:  now,
+		Place:            "at-home",
 	}
 
 	const upsertSQL = `INSERT INTO connection_oauth_tokens
 		   (connection_kind, connection_name, access_token, refresh_token,
 		    expires_at, refresh_expires_at, scope, authenticated_by,
-		    authenticated_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+		    authenticated_at, updated_at, place)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
 		 ON CONFLICT (connection_kind, connection_name) DO UPDATE
 		   SET access_token       = EXCLUDED.access_token,
 		       refresh_token      = EXCLUDED.refresh_token,
@@ -61,14 +62,15 @@ func TestPostgresStore_Set_Get_RoundTrip(t *testing.T) {
 		       scope              = EXCLUDED.scope,
 		       authenticated_by   = EXCLUDED.authenticated_by,
 		       authenticated_at   = EXCLUDED.authenticated_at,
-		       updated_at         = NOW()`
+		       updated_at         = NOW(),
+		       place              = EXCLUDED.place`
 	mock.ExpectExec(upsertSQL).
 		WithArgs(
 			"mcp", "alpha",
 			sqlmock.AnyArg(), // encrypted access token
 			sqlmock.AnyArg(), // encrypted refresh token
 			tok.ExpiresAt, tok.RefreshExpiresAt,
-			tok.Scope, tok.AuthenticatedBy, tok.AuthenticatedAt,
+			tok.Scope, tok.AuthenticatedBy, tok.AuthenticatedAt, tok.Place,
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -78,16 +80,16 @@ func TestPostgresStore_Set_Get_RoundTrip(t *testing.T) {
 
 	const selectSQL = `SELECT access_token, refresh_token, expires_at,
 		        refresh_expires_at, scope, authenticated_by,
-		        authenticated_at, updated_at
+		        authenticated_at, updated_at, place
 		   FROM connection_oauth_tokens
 		  WHERE connection_kind = $1 AND connection_name = $2`
 	rows := sqlmock.NewRows([]string{
 		"access_token", "refresh_token", "expires_at", "refresh_expires_at",
-		"scope", "authenticated_by", "authenticated_at", "updated_at",
+		"scope", "authenticated_by", "authenticated_at", "updated_at", "place",
 	}).AddRow(
 		"enc:access-plaintext", "enc:refresh-plaintext",
 		tok.ExpiresAt, tok.RefreshExpiresAt,
-		tok.Scope, tok.AuthenticatedBy, tok.AuthenticatedAt, now,
+		tok.Scope, tok.AuthenticatedBy, tok.AuthenticatedAt, now, tok.Place,
 	)
 	mock.ExpectQuery(selectSQL).WithArgs("mcp", "alpha").WillReturnRows(rows)
 
@@ -97,6 +99,9 @@ func TestPostgresStore_Set_Get_RoundTrip(t *testing.T) {
 	}
 	if got.AccessToken != "access-plaintext" || got.RefreshToken != "refresh-plaintext" {
 		t.Fatalf("encryption round-trip failed: %+v", got)
+	}
+	if got.Place != "at-home" {
+		t.Fatalf("place = %q", got.Place)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("unmet expectations: %v", err)
@@ -108,14 +113,14 @@ func TestPostgresStore_Get_NotFound(t *testing.T) {
 	store, mock := newMockPostgresStore(t)
 	const selectSQL = `SELECT access_token, refresh_token, expires_at,
 		        refresh_expires_at, scope, authenticated_by,
-		        authenticated_at, updated_at
+		        authenticated_at, updated_at, place
 		   FROM connection_oauth_tokens
 		  WHERE connection_kind = $1 AND connection_name = $2`
 	mock.ExpectQuery(selectSQL).
 		WithArgs("api", "missing").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"access_token", "refresh_token", "expires_at", "refresh_expires_at",
-			"scope", "authenticated_by", "authenticated_at", "updated_at",
+			"scope", "authenticated_by", "authenticated_at", "updated_at", "place",
 		}))
 
 	_, err := store.Get(context.Background(), Key{Kind: KindAPI, Name: "missing"})

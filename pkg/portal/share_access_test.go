@@ -16,13 +16,6 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
 )
 
-// withGate returns r carrying what publicShareGate would have put in the
-// context, for tests that drive a public handler directly instead of through
-// the mux.
-func withGate(r *http.Request, share *Share, viewer *User) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), gateCtxKey{}, gateResult{Share: share, Viewer: viewer}))
-}
-
 // --- End-to-end route matrix ---
 
 // publicRoutes are every path registered on publicMux. Each one serves asset

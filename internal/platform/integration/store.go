@@ -70,7 +70,11 @@ var unbind = configlog.Change{
 // Bind chooses the script for an operation, or changes it or its interval.
 // The next pass calls the script with every item.
 func (s *Store) Bind(ctx context.Context, op, scriptID string, intervalSeconds int, by string) (*Binding, error) {
-	b, err := scanBinding(s.DB.QueryRowContext(ctx, bind, op, scriptID, intervalSeconds, by))
+	var b *Binding
+	err := configlog.Based(ctx, s.DB, configlog.KindSetting, "integration/"+op, func(on configlog.DB) (err error) {
+		b, err = scanBinding(on.QueryRowContext(ctx, bind, op, scriptID, intervalSeconds, by))
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("choosing the %s script: %w", op, err)
 	}

@@ -322,5 +322,10 @@ func seedOrphanAndDangling1899(t *testing.T, c *client) (cleanup func()) {
 		if status, body := connect(t).rest(http.MethodDelete, "/api/v1/resources/"+id, http.NoBody); status != http.StatusNoContent && status != http.StatusNotFound {
 			t.Errorf("removing the seeded resource %s: %d %v", id, status, body)
 		}
+		// A file in Trash keeps its row and object, so it is removed from there
+		// as well (#3349).
+		if status, body := connect(t).rest(http.MethodDelete, "/api/v1/portal/trash/resource/"+id, http.NoBody); status != http.StatusOK && status != http.StatusNotFound {
+			t.Errorf("removing the seeded resource %s from Trash: %d %v", id, status, body)
+		}
 	}
 }

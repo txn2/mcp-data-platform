@@ -39,7 +39,7 @@ func (s *PostgresStore) Get(ctx context.Context, key Key) (*PersistedToken, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT access_token, refresh_token, expires_at,
 		        refresh_expires_at, scope, authenticated_by,
-		        authenticated_at, updated_at
+		        authenticated_at, updated_at, place
 		   FROM connection_oauth_tokens
 		  WHERE connection_kind = $1 AND connection_name = $2`,
 		key.Kind, key.Name)
@@ -63,7 +63,7 @@ func (s *PostgresStore) scanTokenRow(row *sql.Row, key Key) (*PersistedToken, er
 	t.Key = key
 	err := row.Scan(&accessEnc, &refreshEnc, &expiresAt,
 		&refreshExpiresAt, &t.Scope, &t.AuthenticatedBy,
-		&authedAt, &t.UpdatedAt)
+		&authedAt, &t.UpdatedAt, &t.Place)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrTokenNotFound
 	}
@@ -122,20 +122,16 @@ func (s *PostgresStore) Set(ctx context.Context, t PersistedToken) error {
 	if !t.Key.IsValid() {
 		return errInvalidKey
 	}
-	accessEnc, err := encryptOptional(s.enc, t.AccessToken)
+	accessEnc, refreshEnc, err := s.encrypted(t)
 	if err != nil {
-		return fmt.Errorf("connoauth: encrypt access_token: %w", err)
-	}
-	refreshEnc, err := encryptOptional(s.enc, t.RefreshToken)
-	if err != nil {
-		return fmt.Errorf("connoauth: encrypt refresh_token: %w", err)
+		return err
 	}
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO connection_oauth_tokens
 		   (connection_kind, connection_name, access_token, refresh_token,
 		    expires_at, refresh_expires_at, scope, authenticated_by,
-		    authenticated_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+		    authenticated_at, updated_at, place)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
 		 ON CONFLICT (connection_kind, connection_name) DO UPDATE
 		   SET access_token       = EXCLUDED.access_token,
 		       refresh_token      = EXCLUDED.refresh_token,
@@ -144,14 +140,63 @@ func (s *PostgresStore) Set(ctx context.Context, t PersistedToken) error {
 		       scope              = EXCLUDED.scope,
 		       authenticated_by   = EXCLUDED.authenticated_by,
 		       authenticated_at   = EXCLUDED.authenticated_at,
-		       updated_at         = NOW()`,
+		       updated_at         = NOW(),
+		       place              = EXCLUDED.place`,
 		t.Key.Kind, t.Key.Name, accessEnc, refreshEnc,
 		nullableTime(t.ExpiresAt), nullableTime(t.RefreshExpiresAt),
-		t.Scope, t.AuthenticatedBy, nullableTime(t.AuthenticatedAt))
+		t.Scope, t.AuthenticatedBy, nullableTime(t.AuthenticatedAt), t.Place)
 	if err != nil {
 		return fmt.Errorf("connoauth: upsert token row: %w", err)
 	}
 	return nil
+}
+
+// encrypted is t's two tokens as they are stored.
+func (s *PostgresStore) encrypted(t PersistedToken) (access, refresh sql.NullString, err error) {
+	if access, err = encryptOptional(s.enc, t.AccessToken); err != nil {
+		return access, refresh, fmt.Errorf("connoauth: encrypt access_token: %w", err)
+	}
+	if refresh, err = encryptOptional(s.enc, t.RefreshToken); err != nil {
+		return access, refresh, fmt.Errorf("connoauth: encrypt refresh_token: %w", err)
+	}
+	return access, refresh, nil
+}
+
+// The row is found while it is the sign-in it was read as.
+const (
+	sameSignInSQL = ` WHERE connection_kind = $1 AND connection_name = $2
+		   AND place = $3 AND authenticated_at IS NOT DISTINCT FROM $4::timestamptz`
+	endSignInSQL   = `DELETE FROM connection_oauth_tokens` + sameSignInSQL
+	renewSignInSQL = `UPDATE connection_oauth_tokens
+		   SET access_token = $5, refresh_token = $6, expires_at = $7, refresh_expires_at = $8, scope = $9,
+		       authenticated_by = $10, authenticated_at = $11, place = $12, updated_at = NOW()` + sameSignInSQL
+)
+
+// Replace implements Store.
+func (s *PostgresStore) Replace(ctx context.Context, prior PersistedToken, next *PersistedToken) (bool, error) {
+	if !prior.Key.IsValid() {
+		return false, errInvalidKey
+	}
+	statement := endSignInSQL
+	args := []any{prior.Key.Kind, prior.Key.Name, prior.Place, nullableTime(prior.AuthenticatedAt)}
+	if next != nil {
+		access, refresh, err := s.encrypted(*next)
+		if err != nil {
+			return false, err
+		}
+		statement = renewSignInSQL
+		args = append(args, access, refresh, nullableTime(next.ExpiresAt), nullableTime(next.RefreshExpiresAt), next.Scope,
+			next.AuthenticatedBy, nullableTime(next.AuthenticatedAt), next.Place)
+	}
+	res, err := s.db.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return false, fmt.Errorf("connoauth: replace token row: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("connoauth: replace token row: %w", err)
+	}
+	return n > 0, nil
 }
 
 // List returns metadata for every row in connection_oauth_tokens.
@@ -165,7 +210,7 @@ func (s *PostgresStore) List(ctx context.Context) ([]PersistedToken, error) {
 		SELECT connection_kind, connection_name,
 		       expires_at, refresh_expires_at, scope,
 		       authenticated_by, authenticated_at, updated_at,
-		       (refresh_token IS NOT NULL) AS has_refresh
+		       (refresh_token IS NOT NULL) AS has_refresh, place
 		  FROM connection_oauth_tokens`)
 	if err != nil {
 		return nil, fmt.Errorf("connoauth: list rows: %w", err)
@@ -183,7 +228,7 @@ func (s *PostgresStore) List(ctx context.Context) ([]PersistedToken, error) {
 		if err := rows.Scan(&t.Key.Kind, &t.Key.Name,
 			&expAt, &refExpAt, &t.Scope,
 			&t.AuthenticatedBy, &authedAt, &t.UpdatedAt,
-			&hasRefresh); err != nil {
+			&hasRefresh, &t.Place); err != nil {
 			return nil, fmt.Errorf("connoauth: list scan: %w", err)
 		}
 		applyNullTimes(&t, expAt, refExpAt, authedAt)

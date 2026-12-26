@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 )
 
 // fakePrincipals models the resolver contract: an address the platform can
@@ -79,6 +81,52 @@ func TestBoundKeyAuthenticatesAsThePerson(t *testing.T) {
 	}
 	if strings.Join(got.Roles, ",") != "analyst" {
 		t.Errorf("Roles = %v, want [analyst]", got.Roles)
+	}
+}
+
+// A key made while its address was not verified works for the user id it was
+// made for and for nobody else who has the address.
+func TestAKeyMadeWithAnUnverifiedAddressIsForOneUserID(t *testing.T) {
+	a, store, people := boundSetup(t)
+	const own = "analyst-1@" + UnverifiedEmailDomain
+	people.put(BoundPrincipal{Subject: "sub-42", Email: "analyst@example.com", Roles: []string{"analyst"}})
+	people.put(BoundPrincipal{Subject: "sub-1", Email: own, Roles: []string{"analyst"}})
+	for name, c := range map[string]struct {
+		email, subject string
+		unverified, ok bool
+	}{
+		"verified":        {"analyst@example.com", "", false, true},
+		"same-person":     {"analyst@example.com", "sub-42", true, true},
+		"another-person":  {"analyst@example.com", "sub-1", true, false},
+		"not-known-whose": {"analyst@example.com", "", true, false},
+		"own-address":     {own, "", true, true},
+	} {
+		value, row := storedKey(t, a, name)
+		row.UserEmail, row.UserSubject, row.UnverifiedAddress = c.email, c.subject, c.unverified
+		store.put(row)
+		got, err := authenticate(a, value)
+		if c.ok != (err == nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !c.ok && (got != nil || !errors.Is(err, ErrUnconfirmed)) {
+			t.Errorf("%s: got %+v, %v", name, got, err)
+		}
+	}
+}
+
+// A key whose name another key had before is not that key, and says so in its
+// user id and its address.
+func TestAKeyActsAsWhatTheDatabaseSays(t *testing.T) {
+	a, store, _ := boundSetup(t)
+	value, row := storedKey(t, a, "nightly")
+	row.ActsAs = "nightly~0e7c4f0a"
+	store.put(row)
+	got, err := a.Authenticate(WithToken(context.Background(), value))
+	if err != nil || got.UserID != "apikey:nightly~0e7c4f0a" || got.Email != "nightly~0e7c4f0a@apikey.local" || got.APIKeyName != "nightly" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if k := a.ListKeys()[0]; k.UserID != got.UserID || k.Email != got.Email || k.Name != "nightly" {
+		t.Errorf("listed as %+v", k)
 	}
 }
 
@@ -267,5 +315,26 @@ func TestListKeysCarriesTheAccount(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the listing did not hold the key")
+	}
+}
+
+// TestAFileKeyWithoutTheDatabase: a key of the configuration file bound to
+// nobody needs none, and one bound to a person is one to try again with.
+func TestAFileKeyWithoutTheDatabase(t *testing.T) {
+	people := newFakePrincipals()
+	people.err = errors.New("dial db.internal: too many clients")
+	a := NewAPIKeyAuthenticator(APIKeyConfig{Keys: []APIKey{
+		{Key: "program-key", Name: "program", Roles: []string{"admin"}},
+		{Key: "person-key", Name: "person", UserEmail: "a@example.com"},
+	}})
+	a.SetPrincipalSource(people)
+
+	info, err := a.Authenticate(WithToken(context.Background(), "program-key"))
+	if err != nil || info.UserID != "apikey:program" {
+		t.Errorf("the key bound to nobody: %v, %v; want it let in", info, err)
+	}
+	_, err = a.Authenticate(WithToken(context.Background(), "person-key"))
+	if !errors.Is(err, middleware.ErrValidationUnavailable) || strings.Contains(err.Error(), "db.internal") {
+		t.Errorf("the bound key: %v; want it refused for now, without what the database said", err)
 	}
 }

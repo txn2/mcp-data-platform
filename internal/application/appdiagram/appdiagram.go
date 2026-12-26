@@ -42,6 +42,7 @@ const (
 	NodeChannel = "channel"
 	NodeOutput  = "output"
 	NodeEnd     = "endpoint"
+	NodeSite    = "site"
 )
 
 // The kinds of link.
@@ -64,16 +65,6 @@ const (
 	GroupApplication = "application"
 	GroupSchema      = "schema"
 	GroupOutside     = "outside"
-)
-
-// The kinds of finding.
-const (
-	FindingLibraryVersion = "library_version"
-	FindingUnwrittenTable = "unwritten_table"
-	// FindingRuntimeWrites names, once, the scripts that write a table named
-	// only when they run, which may be a table reported unwritten (#2699).
-	FindingRuntimeWrites = "runtime_writes"
-	FindingForeignSchema = "foreign_schema"
 )
 
 // The marks a compared diagram carries.
@@ -127,16 +118,6 @@ type Group struct {
 	Parent string `json:"parent,omitempty"`
 }
 
-// Finding is one thing the diagram finds wrong.
-type Finding struct {
-	Kind string `json:"kind" example:"library_version"`
-	// Node is the node it is about.
-	Node    string `json:"node"`
-	Message string `json:"message"`
-	// Blocks is true for a finding a release refuses.
-	Blocks bool `json:"blocks"`
-}
-
 // Diagram is one version of an application drawn.
 type Diagram struct {
 	// Version is what was drawn: "current", "latest" or a release number.
@@ -180,6 +161,9 @@ type Reader interface {
 	// SchemaTables is the tables the schema's migrations create and the
 	// ones they write rows to.
 	SchemaTables(ctx context.Context, connection, schema string) SchemaTables
+	// SiteCalls is the endpoints the pages of a site part call at a release,
+	// false when they were not read, as for a caller who may not (#3374).
+	SiteCalls(ctx context.Context, partID string, release int) (endpoints []string, read bool)
 	// IsAppDB reports whether a connection is an application database.
 	IsAppDB(ctx context.Context, connection string) bool
 	// LibrarySource is one saved version of a library a script loads, so
@@ -212,13 +196,13 @@ type builder struct {
 	links    map[string]bool
 	versions map[string]int // script part id -> version drawn
 	libs     map[string]string
-	reads    map[string][]string
+	reads    map[string][]FindingPart
 	writes   map[string]bool
 	// schema is what the application schema's migrations say (#2665).
 	schema SchemaTables
 	// unknownWriters are the scripts with a write step whose table is named
 	// when it runs, on a connection that may be the schema's (#2615).
-	unknownWriters []string
+	unknownWriters []FindingPart
 	scripts        map[string]string // endpoint name -> script node
 	ids            map[string]string // asset output identity -> asset node
 }
@@ -227,7 +211,7 @@ type builder struct {
 func Build(ctx context.Context, r Reader, in Input) *Diagram {
 	b := &builder{
 		ctx: ctx, r: r, app: in.App, nodes: map[string]int{}, links: map[string]bool{}, versions: map[string]int{},
-		libs: map[string]string{}, reads: map[string][]string{}, writes: map[string]bool{}, scripts: map[string]string{},
+		libs: map[string]string{}, reads: map[string][]FindingPart{}, writes: map[string]bool{}, scripts: map[string]string{},
 		ids: map[string]string{},
 		d: &Diagram{
 			Version: in.Version, Nodes: []Node{}, Links: []Link{}, Findings: []Finding{},
@@ -242,8 +226,11 @@ func Build(ctx context.Context, r Reader, in Input) *Diagram {
 		}
 	}
 	for _, p := range in.Parts {
-		if p.Kind == application.KindAsset {
+		switch p.Kind {
+		case application.KindAsset:
 			b.asset(p)
+		case application.KindSite:
+			b.site(p)
 		}
 	}
 	b.unwritten()
@@ -270,6 +257,8 @@ func (b *builder) partNodes(parts []Part) {
 			}
 		case application.KindSource:
 			b.node(Node{ID: "source:" + p.ID, Kind: NodeSource, Label: p.ID, Group: GroupApplication, Part: true, PartID: p.ID})
+		case application.KindSite:
+			b.siteNode(p)
 		case application.KindSchema:
 			b.d.Groups = append(b.d.Groups, Group{ID: GroupSchema, Label: p.ID, Parent: GroupApplication})
 			b.node(Node{ID: "schema:" + p.ID, Kind: NodeSchema, Label: p.ID, Group: GroupSchema, Part: true, PartID: p.ID})
@@ -330,9 +319,6 @@ func (b *builder) link(l Link) {
 	b.links[key] = true
 	b.d.Links = append(b.d.Links, l)
 }
-
-// finding adds a finding.
-func (b *builder) finding(f Finding) { b.d.Findings = append(b.d.Findings, f) }
 
 // script draws what one script part reaches.
 func (b *builder) script(p Part) {
@@ -397,11 +383,7 @@ func (b *builder) loads(id string, sc *script.Script, source string) {
 		}
 		b.link(Link{From: id, To: "script:" + libID, Kind: LinkLoads, Detail: detail})
 		if pinned := b.versions[libID]; pinned > 0 && pinned != ref.Version {
-			b.finding(Finding{
-				Kind: FindingLibraryVersion, Node: id, Blocks: true,
-				Message: fmt.Sprintf("script %s loads library %s at version %d, and this version of the application has it at %d; load(\"lib:%s@%d\", ...)",
-					sc.Name, ref.Name, ref.Version, pinned, ref.Name, pinned),
-			})
+			b.otherVersion(sc, ref.Name, libID, ref.Version, pinned)
 		}
 	}
 }
@@ -435,7 +417,7 @@ func (b *builder) data(id string, sc *script.Script, ref scriptflow.DataRef) {
 	}
 	for _, t := range ref.Reads {
 		node := b.table(sc, ref.Connection, t)
-		b.reads[node] = append(b.reads[node], id)
+		b.reads[node] = append(b.reads[node], scriptPart(RoleReads, sc))
 		b.link(Link{From: id, To: node, Kind: LinkReads})
 	}
 	for _, t := range ref.Writes {
@@ -443,16 +425,6 @@ func (b *builder) data(id string, sc *script.Script, ref scriptflow.DataRef) {
 		b.writes[node] = true
 		b.link(Link{From: id, To: node, Kind: LinkWrites})
 	}
-}
-
-// unknownWrite records a script that writes a table named when it runs, when
-// that table could be in the schema: its connection is the schema's, the
-// default, or computed.
-func (b *builder) unknownWrite(sc *script.Script, connection string) {
-	if b.app.Schema == "" || (connection != "" && connection != b.app.Connection) || slices.Contains(b.unknownWriters, sc.Name) {
-		return
-	}
-	b.unknownWriters = append(b.unknownWriters, sc.Name)
 }
 
 func connDetail(connection string) []string {
@@ -479,11 +451,7 @@ func (b *builder) table(sc *script.Script, connection, table string) string {
 	id := "table:" + connection + "/" + table
 	b.node(Node{ID: id, Kind: NodeTable, Label: table, Group: GroupOutside, Detail: connDetail(connection)})
 	if connection != "" && b.r.IsAppDB(b.ctx, connection) {
-		b.finding(Finding{
-			Kind: FindingForeignSchema, Node: "script:" + sc.ID,
-			Message: fmt.Sprintf("script %s uses %s, in schema %s on connection %s, which this application does not hold",
-				sc.Name, table, schema, connection),
-		})
+		b.foreignTable(sc, id, connection, schema, name)
 	}
 	return id
 }
@@ -571,6 +539,52 @@ func (b *builder) asset(p Part) {
 	}
 }
 
+// siteID is the node of a site.
+func siteID(name string) string { return NodeSite + ":" + name }
+
+// siteNode draws a site once, however many of its environments are parts, at
+// the version of the first.
+func (b *builder) siteNode(p Part) {
+	name, env, ok := application.ParseSitePartID(p.ID)
+	if !ok {
+		return
+	}
+	id := siteID(name)
+	b.node(Node{ID: id, Kind: NodeSite, Label: name, Group: GroupApplication, Part: true, PartID: p.ID, Version: p.Version})
+	n := &b.d.Nodes[b.nodes[id]]
+	n.Detail = append(n.Detail, "environment "+env)
+}
+
+// site links a site to the endpoints its pages call.
+func (b *builder) site(p Part) {
+	name, _, ok := application.ParseSitePartID(p.ID)
+	if !ok || p.Version == 0 {
+		return
+	}
+	from := siteID(name)
+	calls, read := b.r.SiteCalls(b.ctx, p.ID, p.Version)
+	if n := &b.d.Nodes[b.nodes[from]]; !read && !slices.Contains(n.Detail, callsNotRead) {
+		n.Detail = append(n.Detail, callsNotRead)
+	}
+	for _, endpoint := range calls {
+		b.endpointLink(from, endpoint, LinkCalls)
+	}
+}
+
+// callsNotRead says of a site that what its pages call is not drawn.
+const callsNotRead = "what its pages call was not read"
+
+// EndpointsIn is the endpoints a page's text calls, once each.
+func EndpointsIn(text string) []string {
+	out := []string{}
+	for _, m := range endpointRef.FindAllStringSubmatch(text, -1) {
+		if !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
 func (b *builder) endpointLink(from, name, kind string) {
 	if to, ok := b.scripts[name]; ok {
 		b.link(Link{From: from, To: to, Kind: kind, Detail: name})
@@ -596,60 +610,6 @@ func (b *builder) schemaTables() {
 // schemaTableID is the node of a table of the application's schema.
 func (b *builder) schemaTableID(name string) string {
 	return "table:" + b.app.Connection + "/" + b.app.Schema + "." + name
-}
-
-// unwritten finds a table of the application's schema its scripts read that
-// no script writes and no migration fills.
-func (b *builder) unwritten() {
-	if b.app.Schema == "" {
-		return
-	}
-	filled := b.schema.Filled
-	ids := make([]string, 0, len(b.reads))
-	for id := range b.reads {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	first := ""
-	for _, id := range ids {
-		n := b.d.Nodes[b.nodes[id]]
-		if n.Group != GroupSchema || b.writes[id] || slices.Contains(filled, n.Label) {
-			continue
-		}
-		if first == "" {
-			first = id
-		}
-		b.finding(Finding{Kind: FindingUnwrittenTable, Node: id, Message: b.unwrittenMessage(n.Label)})
-	}
-	b.runtimeWriters(first)
-}
-
-// unwrittenMessage says a table has no writer the diagram knows of. With a
-// script that writes a table named only when it runs, it does not claim no
-// part writes it, since that script may (#2615).
-func (b *builder) unwrittenMessage(table string) string {
-	if len(b.unknownWriters) == 0 {
-		return fmt.Sprintf("table %s.%s is read by the application's scripts and written by no part", b.app.Schema, table)
-	}
-	return fmt.Sprintf("table %s.%s is read by the application's scripts, and no part is known to write it; a script that writes a table named only when it runs may",
-		b.app.Schema, table)
-}
-
-// runtimeWriters states once which scripts write a table named only when
-// they run, when a table is reported unwritten (#2699): the list is not
-// repeated on every table.
-func (b *builder) runtimeWriters(firstUnwritten string) {
-	if len(b.unknownWriters) == 0 || firstUnwritten == "" {
-		return
-	}
-	sort.Strings(b.unknownWriters)
-	msg := fmt.Sprintf("script %s writes a table named only when it runs, which may be a table of %s that no part is known to write",
-		b.unknownWriters[0], b.app.Schema)
-	if n := len(b.unknownWriters); n > 1 {
-		msg = fmt.Sprintf("scripts %s and %s write tables named only when they run, which may be tables of %s that no part is known to write",
-			strings.Join(b.unknownWriters[:n-1], ", "), b.unknownWriters[n-1], b.app.Schema)
-	}
-	b.finding(Finding{Kind: FindingRuntimeWrites, Node: firstUnwritten, Message: msg})
 }
 
 // Compare marks next against prev: each node and link added, removed (carried
@@ -720,13 +680,4 @@ func compareLinks(next, prev *Diagram) {
 			next.Links = append(next.Links, l)
 		}
 	}
-}
-
-// Problems is the findings as the lines manage_application get reports.
-func Problems(d *Diagram) []string {
-	out := make([]string, 0, len(d.Findings))
-	for _, f := range d.Findings {
-		out = append(out, f.Message)
-	}
-	return out
 }

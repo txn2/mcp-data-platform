@@ -22,10 +22,10 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/feedbackapi/feedbacktrail"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/pkg/memory"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -137,10 +137,13 @@ type Config struct {
 	Reach *threadreach.Reach
 	// Audit records a message edited or deleted in the portal (#2514), and
 	// a status change and its undo (#2532). nil records nothing.
-	Audit middleware.AuditLogger
+	Audit feedbacktrail.Logger
 	// GeneralPeople is who the General feedback list reaches now (#2603).
 	// They change a General thread's status (#2908). nil names nobody.
 	GeneralPeople func(ctx context.Context) []string
+	// Undo takes back a deleted thread or message (#3307). A zero one deletes
+	// for good.
+	Undo Undo
 }
 
 // Handler serves the portal's feedback routes.
@@ -159,7 +162,9 @@ func New(cfg Config) *Handler {
 			Prompts: cfg.Prompts, KnowledgePages: cfg.KnowledgePages, PersonaName: cfg.PersonaName,
 		})
 	}
-	return &Handler{cfg: cfg, access: cfg.Access, reach: reach}
+	h := &Handler{cfg: cfg, access: cfg.Access, reach: reach}
+	h.registerUndo()
+	return h
 }
 
 // Register wires the feedback routes onto mux. Threads require a thread store;

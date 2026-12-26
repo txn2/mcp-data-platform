@@ -55,7 +55,8 @@ type resourceDeleteOutput struct {
 	// already reaches them through manage_table, and a caller deciding whether
 	// to force the delete is deciding about those registrations.
 	TableRegistrations []TableRegistration `json:"table_registrations,omitempty"`
-	Message            string              `json:"message"`
+	resourcebatch.Fate
+	Message string `json:"message"`
 }
 
 // handleGetResource answers what is filed at an address, or at a reference.
@@ -95,7 +96,7 @@ func (t *Toolkit) handleGetResource(
 			"This is the file "+ref+" names. Its content is not here: read it with fetch."))
 	}
 
-	if err := requireAddress(input); err != nil {
+	if err := resourcebatch.RequireAddress(input.Path, input.Filename); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
 	res, uri, err := t.resourceWriter.Locate(ctx, addressOf(input), claims)
@@ -192,7 +193,14 @@ func (t *Toolkit) handleDeleteResource(
 	claims := t.fileClaims(ctx)
 	res, errResult := t.resolveResourceTarget(ctx, input, claims)
 	if errResult != nil {
-		return errResult, nil, nil
+		gone, there, err := t.purgeTrashed(ctx, resourcebatch.ForGood(ctx, input.Permanent), input.Reference, claims)
+		switch {
+		case err != nil:
+			return toolkit.ErrorResult(err.Error()), nil, nil
+		case !there:
+			return errResult, nil, nil
+		}
+		return deletedFile(resourceDeleteOutput{ResourceID: gone.ID, URI: gone.URI, Filename: gone.Filename, Fate: t.fate(true)})
 	}
 
 	reference := knowledgepage.EntityRef{
@@ -209,7 +217,7 @@ func (t *Toolkit) handleDeleteResource(
 	}
 
 	out := resourceDeleteOutput{
-		ResourceID: res.ID, URI: res.URI, Filename: res.Filename, Deleted: true,
+		ResourceID: res.ID, URI: res.URI, Filename: res.Filename, Fate: t.fate(resourcebatch.ForGood(ctx, input.Permanent)),
 	}
 	if input.Force {
 		// What the caller chose to break, gathered before the file goes: after
@@ -217,12 +225,38 @@ func (t *Toolkit) handleDeleteResource(
 		// name them against.
 		out.Holds, out.TableRegistrations = t.resourceHoldings(ctx, res.ID, reference)
 	}
-	if _, err := t.resourceWriter.Delete(ctx, res.ID, claims); err != nil {
+	if err := t.deleteFile(ctx, res.ID, claims, resourcebatch.ForGood(ctx, input.Permanent)); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
-	t.dropResourceTables(ctx, res.ID)
-	out.Message = deleteMessage(out)
-	return toolkit.JSONResultTyped(out)
+	return deletedFile(out)
+}
+
+// deleteFile moves a file to Trash, and with permanent out of it again for
+// good, so a content that cannot be removed leaves a file to try again on.
+func (t *Toolkit) deleteFile(ctx context.Context, id string, claims resource.Claims, permanent bool) error {
+	if _, err := t.resourceWriter.Delete(ctx, id, claims); err != nil {
+		return err
+	}
+	t.dropResourceTables(ctx, id)
+	if !permanent {
+		return nil
+	}
+	if _, _, err := t.resourceWriter.Purge(ctx, id, claims); err != nil {
+		return fmt.Errorf("the file is in Trash and not yet deleted for good; call this again with permanent=true and its reference: %w", err)
+	}
+	return nil
+}
+
+// purgeTrashed deletes for good the file in Trash a permanent delete names by
+// reference, and reports whether it names one the caller may delete.
+func (t *Toolkit) purgeTrashed(
+	ctx context.Context, permanent bool, reference string, claims resource.Claims,
+) (gone *resource.Resource, there bool, err error) {
+	id, refErr := parseResourceReference(strings.TrimSpace(reference))
+	if !permanent || refErr != nil {
+		return nil, false, nil
+	}
+	return t.resourceWriter.Purge(ctx, id, claims)
 }
 
 // refuseDelete gathers what points at the file and builds the refusal.
@@ -250,31 +284,13 @@ func (t *Toolkit) refuseDelete(
 		return out, false, nil
 	}
 
-	names := queryTableNames(regs)
-	reasons := holds.Describe()
-	switch len(names) {
-	case 0:
-	case 1:
-		reasons = append(reasons, "the table "+names[0]+" is registered over it")
-	default:
-		reasons = append(reasons, fmt.Sprintf("%d tables are registered over it: %s",
-			len(names), strings.Join(names, listSeparator)))
-	}
 	out = resourceDeleteOutput{
 		ResourceID: res.ID, URI: res.URI, Filename: res.Filename,
 		Holds: &holds, TableRegistrations: regs,
-		Message: fmt.Sprintf("Not deleted: %s. Deleting it leaves each of those pointing at a file that is "+
-			"not there. Open %s in the portal to see exactly what depends on it, or call this again with "+
-			"force=true to delete it and break them.", strings.Join(reasons, listSeparator), reference),
-	}
-	if holds.More {
-		out.Message += " More point at it than were counted."
+		Message: resourcebatch.Refusal(reference, holds, queryTableNames(regs)),
 	}
 	return out, true, nil
 }
-
-// listSeparator joins the phrases a message lists.
-const listSeparator = ", "
 
 // resourceHoldings reads both halves of what points at the file, tolerating a
 // failed read. It is what a FORCED delete records: the caller has already
@@ -341,7 +357,7 @@ func (t *Toolkit) resolveResourceTarget(
 		}
 		return res, nil
 	}
-	if err := requireAddress(input); err != nil {
+	if err := resourcebatch.RequireAddress(input.Path, input.Filename); err != nil {
 		return nil, toolkit.ErrorResult(err.Error())
 	}
 	res, uri, err := t.resourceWriter.Locate(ctx, addressOf(input), claims)
@@ -355,38 +371,14 @@ func (t *Toolkit) resolveResourceTarget(
 	return res, nil
 }
 
-// requireAddress refuses a call that named neither of the two ways to say which
-// file it means. Said here rather than left to the address validator because
-// the caller's mistake is having named nothing, and "path is required" answers
-// a question they were not asking.
-func requireAddress(input manageResourceInput) error {
-	if strings.TrimSpace(input.Path) != "" || strings.TrimSpace(input.Filename) != "" {
-		return nil
-	}
-	return errors.New("name the file to act on: either its mcp:resource:<id> reference, or the address it " +
-		"is filed at as scope, path and filename. Nothing was changed")
-}
-
-// deleteMessage says what the delete took with it.
-func deleteMessage(out resourceDeleteOutput) string {
-	msg := fmt.Sprintf("Deleted %s and its version history. The reference and the uri it was reachable by "+
-		"now resolve to nothing.", out.URI)
+// deletedFile answers a delete that was made, saying what it took with it.
+func deletedFile(out resourceDeleteOutput) (*mcp.CallToolResult, any, error) {
+	var broke []string
 	if out.Holds != nil {
-		msg += " It was forced past what still pointed at it: " + strings.Join(out.Holds.Describe(), listSeparator) +
-			". Each of those now points at a file that is not there."
+		broke = out.Holds.Describe()
 	}
-	// "unregistered" rather than "dropped": taking the table down is
-	// best-effort by contract, and the registration is what definitively goes.
-	names := queryTableNames(out.TableRegistrations)
-	switch len(names) {
-	case 0:
-	case 1:
-		msg += " The table registered over it was unregistered with it: " + names[0] + "."
-	default:
-		msg += fmt.Sprintf(" The %d tables registered over it were unregistered with it: %s.",
-			len(names), strings.Join(names, listSeparator))
-	}
-	return msg
+	out.Deleted, out.Message = true, resourcebatch.Deleted(out.Fate, out.URI, out.ResourceID, broke, queryTableNames(out.TableRegistrations))
+	return toolkit.JSONResultTyped(out)
 }
 
 // addressOf reads the address half of the tool's input.

@@ -6,16 +6,20 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
 	"github.com/txn2/mcp-data-platform/internal/filescan/filescantest"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 )
@@ -236,7 +240,7 @@ func (m *memStore) Set(_ context.Context, v Settings, author string) error {
 func request(t *testing.T, s *Scanner, method, body string) (status int, out Response, raw string) {
 	t.Helper()
 	mux := http.NewServeMux()
-	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, s, func(*http.Request) string { return "admin@example.com" })
+	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, s, func(*http.Request) string { return "admin@example.com" }, adminchange.Trail{})
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, settingsPath, strings.NewReader(body)))
 	raw = rec.Body.String()
@@ -263,7 +267,7 @@ func TestSettingsRoutes(t *testing.T) {
 		t.Errorf("a saved scanner was not used: %+v", res)
 	}
 	code, got, _ = request(t, s, http.MethodPut, `{"address":"`+down+`","timeout_seconds":2,"max_bytes":10}`)
-	if code != 200 || got.Status != StatusUnreachable || got.StatusMessage == "" || got.TimeoutSeconds != 2 || got.MaxBytes != 10 {
+	if code != 200 || got.Status != StatusUnreachable || got.StatusKind != FailRefused || got.StatusMessage != FailRefused.Sentence() || got.TimeoutSeconds != 2 || got.MaxBytes != 10 {
 		t.Errorf("a scanner that is down: %d %+v", code, got)
 	}
 	for _, body := range []string{`[]`, `{"address":"nope"}`, `{"timeout_seconds":-1}`, `{"timeout_seconds":9223372036854775807}`, `{"max_bytes":-5}`} {
@@ -280,6 +284,55 @@ func TestSettingsRoutes(t *testing.T) {
 		if code, _, raw := request(t, s, method, `{}`); code != 500 || strings.Contains(raw, "pq:") {
 			t.Errorf("%s with no database = %d %s", method, code, raw)
 		}
+	}
+}
+
+// Turned off, the address stays and nothing is sent to it; turned on again, it
+// is used as before (#3524).
+func TestSettingsRoutes_OffKeepsTheAddress(t *testing.T) {
+	up := filescantest.Start(t, filescantest.Says("stream: Eicar FOUND\x00"))
+	s := &Scanner{store: &memStore{}, config: Config{}.withDefaults()}
+	code, got, _ := request(t, s, http.MethodPut, `{"address":"`+up+`","enabled":false}`)
+	if code != 200 || got.Address != up || got.Status != StatusOff || got.Enabled == nil || *got.Enabled {
+		t.Fatalf("turned off: %d %+v", code, got)
+	}
+	if err := s.Admit(t.Context(), SourceForm, []byte("x")); err != nil {
+		t.Errorf("a file was refused while nothing scans: %v", err)
+	}
+	if _, got, _ = request(t, s, http.MethodPut, `{"address":"`+up+`","enabled":true}`); got.Status != StatusAnswering || !*got.Enabled {
+		t.Errorf("turned on again: %+v", got)
+	}
+	if err := s.Admit(t.Context(), SourceForm, []byte("x")); err == nil {
+		t.Error("an infected file was taken")
+	}
+}
+
+func TestSettingsRoutes_TestSavesNothing(t *testing.T) {
+	up, down := filescantest.Start(t, filescantest.Says("stream: OK\x00")), filescantest.Down(t)
+	store := &memStore{}
+	s := &Scanner{store: store, config: Config{}.withDefaults()}
+	mux := http.NewServeMux()
+	RegisterSettings(mux, func(h http.Handler) http.Handler { return h }, s, func(*http.Request) string { return "admin@example.com" }, adminchange.Trail{})
+	test := func(body string) (int, TestResult) {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, settingsPath+"/test", strings.NewReader(body)))
+		var out TestResult
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	if code, got := test(`{"address":"` + up + `"}`); code != 200 || !got.Answers || got.Reason != "" {
+		t.Errorf("an answering scanner: %d %+v", code, got)
+	}
+	if code, got := test(`{"address":"` + down + `"}`); code != 200 || got.Answers || got.Reason == "" {
+		t.Errorf("one that is down: %d %+v", code, got)
+	}
+	for _, body := range []string{`{}`, `{"address":"clamd"}`, `{"address":"clamd:3310","timeout_seconds":90}`, `[`} {
+		if code, _ := test(body); code != http.StatusBadRequest {
+			t.Errorf("%s = %d", body, code)
+		}
+	}
+	if !store.saved.UpdatedAt.IsZero() {
+		t.Error("a test saved the address")
 	}
 }
 
@@ -307,11 +360,23 @@ func TestPing_NotClamd(t *testing.T) {
 		_, _ = io.WriteString(conn, "220 mail\x00")
 		_ = conn.Close()
 	}()
-	if err := ping(t.Context(), ln.Addr().String()); err == nil {
-		t.Error("a server that is not clamd answered a ping")
+	if err := ping(t.Context(), ln.Addr().String()); failOf(err) != FailNotAScanner {
+		t.Errorf("a server that is not clamd: %v", err)
 	}
-	if got := unreachable(errors.New(strings.Repeat("x", 1000))); len(got) != maxStatusMessage {
-		t.Errorf("a status message of %d bytes", len(got))
+}
+
+// The page is told a kind and a sentence, never the error (#3524).
+func TestFailOf(t *testing.T) {
+	for want, err := range map[FailKind]error{
+		FailNoName:  fmt.Errorf("connecting: %w", &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "clamd", IsNotFound: true}}),
+		FailRefused: fmt.Errorf("connecting: %w", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}),
+		FailTooLong: fmt.Errorf("reading the answer: %w", &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded}),
+		FailOther:   fmt.Errorf("reading the answer: %w", io.EOF),
+	} {
+		kind, says := unreachable(t.Context(), err)
+		if kind != want || says == "" || strings.Contains(says, "answer:") {
+			t.Errorf("%v: %s, %q", err, kind, says)
+		}
 	}
 }
 

@@ -82,6 +82,8 @@ func (r *Reminder) remind(ctx context.Context, d Due) {
 	}
 	payload := notification.Payload{
 		Kind:      notification.KindVerificationExpiring,
+		Until:     d.ExpiresAt,
+		About:     &notification.About{Kind: notification.KindAsset, ID: asset.ID, Owner: asset.OwnerEmail},
 		ItemID:    asset.ID,
 		ItemTitle: asset.Name,
 		Message: fmt.Sprintf("The Verified badge on %q expires on %s. Verify it again to keep the badge.",

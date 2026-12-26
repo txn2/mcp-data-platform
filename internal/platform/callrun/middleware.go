@@ -218,6 +218,15 @@ func (e *Evaluator) transformResult(ctx context.Context, pc *middleware.Platform
 // protect refuses a covered caller's SQL that uses a protected column other
 // than by selecting it as it is.
 func (e *Evaluator) protect(ctx context.Context, c *callhandler.Call, transforms []callhandler.Handler) *mcp.CallToolResult {
+	if err := e.protected(ctx, c, transforms); err != nil {
+		return middleware.BuildErrorResult(middleware.NewToolError(CodeProtectedColumn, CategoryProtected,
+			"PROTECTED_COLUMN: "+err.Error(),
+			"Select the protected column as it is, or leave it out; a transform covering you changes what it returns."))
+	}
+	return nil
+}
+
+func (e *Evaluator) protected(ctx context.Context, c *callhandler.Call, transforms []callhandler.Handler) error {
 	if c.SQL == "" {
 		return nil
 	}
@@ -236,18 +245,10 @@ func (e *Evaluator) protect(ctx context.Context, c *callhandler.Call, transforms
 	if len(protected) == 0 {
 		return nil
 	}
-	check := e.Protect
-	if check == nil {
-		check = func(context.Context, string, string, map[string]string) error {
-			return errors.New("this deployment cannot read SQL against protected columns")
-		}
+	if e.Protect == nil {
+		return errors.New("this deployment cannot read SQL against protected columns")
 	}
-	if err := check(ctx, c.Connection, c.SQL, protected); err != nil {
-		return middleware.BuildErrorResult(middleware.NewToolError(CodeProtectedColumn, CategoryProtected,
-			"PROTECTED_COLUMN: "+err.Error(),
-			"Select the protected column as it is, or leave it out; a transform covering you changes what it returns."))
-	}
-	return nil
+	return e.Protect(ctx, c.Connection, c.SQL, protected)
 }
 
 // succeeded reports whether a call did what it was asked: no error, and an
@@ -378,7 +379,7 @@ func (e *Evaluator) fileAnswer(ctx context.Context, pc *middleware.PlatformConte
 		calls = int(n)
 	}
 	reason, _ := r.Content["reason"].(string)
-	filed, err := e.Approvals.SubmitCall(ctx, approval.Actor{Email: pc.UserEmail, Persona: pc.PersonaName, Admin: pc.IsAdmin}, RequestFor(stored(ctx, c), v, calls, reason))
+	filed, err := e.Approvals.SubmitCall(ctx, approval.Actor{Email: pc.UserEmail, Persona: pc.PersonaName, Admin: pc.IsAdmin, Agent: pc.Source == middleware.SourceMCP}, RequestFor(stored(ctx, c), v, calls, reason))
 	if err != nil {
 		return refusal("Not run: the approval request could not be filed: "+err.Error(), CategoryApproval)
 	}

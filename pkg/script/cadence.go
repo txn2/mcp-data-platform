@@ -34,6 +34,11 @@ func (c Cron) SameCadence(other Cron) bool {
 	if c.everyMinute() && other.everyMinute() {
 		return true
 	}
+	x, last := c.schedule.(lastDay)
+	y, otherLast := other.schedule.(lastDay)
+	if last || otherLast {
+		return last && otherLast && Cron{schedule: x.SpecSchedule, loc: c.loc}.SameCadence(Cron{schedule: y.SpecSchedule, loc: other.loc})
+	}
 	a, spec := c.schedule.(*cron.SpecSchedule)
 	b, otherSpec := other.schedule.(*cron.SpecSchedule)
 	if spec && otherSpec {

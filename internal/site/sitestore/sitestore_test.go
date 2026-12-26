@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 )
@@ -207,8 +209,7 @@ func TestList(t *testing.T) {
 		sqlmock.NewRows(siteCols).
 			AddRow("site_1", "a", "", "o", false, "o", rowTime, rowTime, nil).
 			AddRow("site_2", "b", "", "o", false, "o", rowTime, rowTime, nil))
-	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_1", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false))
-	mock.ExpectQuery(q("FROM site_environments")).WithArgs("site_2", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(envCols))
+	mock.ExpectQuery(q("FROM site_environments")).WithArgs("", siteconfig.DefaultKeepReleases).WillReturnRows(sqlmock.NewRows(append(slices.Clone(envCols), "site_id")).AddRow("dev", 1, false, false, "", rowTime, nil, "online", "", nil, "", false, "", nil, 0, nil, "[]", false, 0, "{}", "", "", "", "platform", "[]", nil, 0, 0, false, "site_1"))
 	got, err := s.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -244,14 +245,24 @@ func TestUpdateAndDelete(t *testing.T) {
 	s, mock := newMock(t)
 	st := &site.Site{ID: "site_1", Description: "new", OwnerEmail: "o@example.com"}
 
+	mock.ExpectBegin()
 	mock.ExpectExec(q("UPDATE sites")).WithArgs("site_1", "new", "o@example.com").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 	require.NoError(t, s.Update(ctx, st))
-	mock.ExpectExec(q("UPDATE sites")).WillReturnResult(sqlmock.NewResult(0, 0))
-	require.ErrorIs(t, s.Update(ctx, st), site.ErrNotFound)
-	mock.ExpectExec(q("UPDATE sites")).WillReturnError(errDown)
-	require.ErrorContains(t, s.Update(ctx, st), "update site")
-	mock.ExpectExec(q("UPDATE sites")).WillReturnResult(sqlmock.NewErrorResult(errDown))
-	require.ErrorContains(t, s.Update(ctx, st), "rows affected")
+	for want, exec := range map[string]func(*sqlmock.ExpectedExec){
+		site.ErrNotFound.Error(): func(e *sqlmock.ExpectedExec) { e.WillReturnResult(sqlmock.NewResult(0, 0)) },
+		"update site":            func(e *sqlmock.ExpectedExec) { e.WillReturnError(errDown) },
+		"rows affected":          func(e *sqlmock.ExpectedExec) { e.WillReturnResult(sqlmock.NewErrorResult(errDown)) },
+	} {
+		mock.ExpectBegin()
+		exec(mock.ExpectExec(q("UPDATE sites")))
+		mock.ExpectRollback()
+		require.ErrorContains(t, s.Update(ctx, st), want)
+	}
+	mock.ExpectBegin()
+	mock.ExpectQuery(q("FROM sites WHERE id = $1 FOR UPDATE")).WillReturnError(errDown)
+	mock.ExpectRollback()
+	require.ErrorContains(t, s.Update(site.Comparing(basedon.With(ctx, "v"), site.OfSite), st), "lock site")
 
 	mock.ExpectExec(q("DELETE FROM sites")).WithArgs("site_1").WillReturnResult(sqlmock.NewResult(0, 1))
 	require.NoError(t, s.Delete(ctx, "site_1"))
@@ -1150,7 +1161,7 @@ func TestSetDomainRole(t *testing.T) {
 	t.Run("failures", func(t *testing.T) {
 		s, mock := newMock(t)
 		mock.ExpectBegin().WillReturnError(errDown)
-		require.ErrorContains(t, s.SetDomainRole(ctx, "a", true, "serve"), "set domain role")
+		require.ErrorContains(t, s.SetDomainRole(ctx, "a", true, "serve"), "begin")
 		mock.ExpectBegin()
 		mock.ExpectExec(q("UPDATE site_domains o")).WillReturnError(errDown)
 		mock.ExpectRollback()
@@ -1166,7 +1177,7 @@ func TestSetDomainRole(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(q("UPDATE site_domains SET")).WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit().WillReturnError(errDown)
-		require.ErrorContains(t, s.SetDomainRole(ctx, "a", false, "serve"), "set domain role")
+		require.ErrorContains(t, s.SetDomainRole(ctx, "a", false, "serve"), "commit")
 	})
 }
 

@@ -5,6 +5,7 @@ package sitestore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -18,7 +19,9 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/jobstore"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
 
@@ -504,7 +507,7 @@ func TestRealDB_Jobs(t *testing.T) {
 	s := New(db)
 	st := realSite(ctx, t, s, "marketing")
 
-	j := &site.Job{ID: NewJobID(), SiteID: st.ID, Kind: site.JobCrawl, Phase: "Copying pages", Environment: site.EnvDev, Source: "https://old.example.com/", CreatedBy: realOwner}
+	j := &site.Job{ID: jobstore.NewID(), SiteID: st.ID, Kind: site.JobCrawl, Phase: "Copying pages", Environment: site.EnvDev, Source: "https://old.example.com/", CreatedBy: realOwner}
 	require.NoError(t, s.CreateJob(ctx, j))
 	assert.Equal(t, site.JobRunning, j.Status, "the database starts it running")
 	assert.False(t, j.CreatedAt.IsZero())
@@ -549,7 +552,7 @@ func TestRealDB_Jobs(t *testing.T) {
 	require.ErrorIs(t, err, site.ErrNoJob)
 	require.ErrorIs(t, s.FinishJob(ctx, "sjob_none", site.JobResult{Status: site.JobDone}), site.ErrNoJob)
 
-	nilSkipped := &site.Job{ID: NewJobID(), SiteID: st.ID, Kind: site.JobPublish, Environment: site.EnvDev, CreatedBy: realOwner}
+	nilSkipped := &site.Job{ID: jobstore.NewID(), SiteID: st.ID, Kind: site.JobPublish, Environment: site.EnvDev, CreatedBy: realOwner}
 	require.NoError(t, s.CreateJob(ctx, nilSkipped))
 	require.NoError(t, s.FinishJob(ctx, nilSkipped.ID, site.JobResult{Status: site.JobDone, Release: 4}))
 	got, err = s.Job(ctx, nilSkipped.ID)
@@ -769,6 +772,12 @@ func TestRealDB_PruneKeepsEveryRetainedReleaseIntact(t *testing.T) {
 		}
 	}
 
+	releases, sites, err := s.WouldPrune(ctx, s.keepDefault())
+	require.NoError(t, err)
+	assert.Equal(t, len(want), releases, "the count beside the limit is what the sweep deletes")
+	assert.Equal(t, 1, sites)
+	_, _, err = s.WouldPrune(ctx, 0)
+	require.NoError(t, err)
 	report, err := s.Prune(ctx, st.ID, false)
 	require.NoError(t, err)
 	assert.Equal(t, want, report.Releases)
@@ -1211,4 +1220,33 @@ func backfillStatement(t *testing.T) string {
 	i := strings.Index(text, marker)
 	require.GreaterOrEqual(t, i, 0, "the migration names its backfill")
 	return text[i+len(marker):]
+}
+
+// A promotion that says which release was looked at moves nothing when the
+// environment it comes from serves another one by then (#3584).
+func TestRealDB_PromoteWhatWasLookedAt(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := New(db)
+	st := realSite(ctx, t, s, "marketing")
+	for n := 1; n <= 2; n++ {
+		realRelease(ctx, t, s, st.ID, n)
+	}
+	require.NoError(t, s.Point(ctx, site.Pointer{SiteID: st.ID, Environment: site.EnvDev, To: 1, Action: site.ActionPublish, Actor: realOwner}))
+	promote := func(to int) error {
+		return s.Point(ctx, site.Pointer{SiteID: st.ID, Environment: realProd, From: site.EnvDev, Looked: to, To: to, Action: site.ActionPromote, Actor: realOwner})
+	}
+	err := testdb.Meanwhile(t, db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE site_environments SET release_number = 2 WHERE site_id = $1 AND name = 'dev'`, st.ID)
+		return err
+	}, func() error { return promote(1) })
+	newer, ok := errors.AsType[*basedon.NewerError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, []any{site.EnvDev, 1, 2, realOwner}, []any{newer.Of, newer.Asked, newer.Current, newer.By})
+	got, err := s.GetByName(ctx, "marketing")
+	require.NoError(t, err)
+	assert.Zero(t, got.Environment(realProd).Release, "prod did not move")
+
+	require.NoError(t, promote(2))
+	require.ErrorIs(t, s.Point(ctx, site.Pointer{SiteID: st.ID, Environment: realProd, After: 2, From: "none", Looked: 1, To: 1, Action: site.ActionPromote, Actor: realOwner}), site.ErrNoEnvironment)
 }

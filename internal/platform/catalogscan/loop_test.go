@@ -51,11 +51,25 @@ func expectUnlock(mock sqlmock.Sqlmock) {
 	mock.ExpectExec("pg_advisory_unlock").WithArgs(LockKey).WillReturnResult(sqlmock.NewResult(0, 0))
 }
 
-// expectStart expects a scan's start and, once it has run, the check for a
-// request made during it, which finds none.
-func expectStart(mock sqlmock.Sqlmock) {
+// expectScan expects a scan of everything from its start to its end.
+func expectScan(mock sqlmock.Sqlmock) {
 	mock.ExpectExec("INSERT INTO catalog_scan_state \\(id, started_at").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO catalog_scan_work").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE catalog_scan_state SET finished_at").WillReturnResult(sqlmock.NewResult(0, 1))
+}
+
+// expectNothing expects the check for connections somebody asked for, which
+// finds none.
+func expectNothing(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery("UPDATE catalog_scan_work").WillReturnRows(sqlmock.NewRows([]string{"kind", "name"}))
+}
+
+// expectStart expects a scan and, once it has run, the check for a request
+// made during it, which finds none.
+func expectStart(mock sqlmock.Sqlmock) {
+	expectScan(mock)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(time.Now(), nil))
+	expectNothing(mock)
 }
 
 func dueRows(last, requested any) *sqlmock.Rows {
@@ -94,6 +108,8 @@ func TestLockedScanRunsOnlyWhenDue(t *testing.T) {
 		mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(tc.last, tc.requested))
 		if tc.want {
 			expectStart(mock)
+		} else {
+			expectNothing(mock)
 		}
 		expectUnlock(mock)
 		ran, err := l.lockedScan(ctx)
@@ -126,6 +142,7 @@ func TestLockedScanFailures(t *testing.T) {
 	expectLock(mock, true)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(sqlmock.NewRows([]string{"started_at", "requested_at"}))
 	mock.ExpectExec("INSERT INTO catalog_scan_state \\(id, started_at").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO catalog_scan_work").WillReturnResult(sqlmock.NewResult(0, 1))
 	expectUnlock(mock)
 	l.scanner.settings = fakeSettings{err: errBoom}
 	assert.ErrorIs(t, l.runOnce(ctx), errBoom, "a failed scan fails the iteration")
@@ -155,7 +172,7 @@ func TestScanNowRecordsTheRequest(t *testing.T) {
 // including the re-check before each lock is released, meets one expectation
 // in order (#2283).
 func TestLoopScansAtStartAndOnRequest(t *testing.T) {
-	asked := make(chan struct{}, 2)
+	asked := make(chan struct{}, 4)
 	l, mock := newLoopMock(t, Defaults(), signalSource{asked: asked})
 	l.poll = time.Hour
 	finished := make(chan struct{}, 2)
@@ -182,7 +199,7 @@ func TestLoopScansAtStartAndOnRequest(t *testing.T) {
 	l.Stop()
 	l.Stop()
 	require.NoError(t, mock.ExpectationsWereMet())
-	assert.Len(t, asked, 2, "each scan read its sources")
+	assert.Len(t, asked, 4, "each scan listed its sources, then read them")
 
 	var nilLoop *Loop
 	nilLoop.Start(context.Background())
@@ -206,6 +223,7 @@ func TestAfterScanRunsAfterAFinishedScan(t *testing.T) {
 
 	expectLock(mock, true)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(time.Now(), nil))
+	expectNothing(mock)
 	expectUnlock(mock)
 	require.NoError(t, l.runOnce(ctx))
 	expectLock(mock, false)
@@ -224,7 +242,7 @@ func TestLockedScanServesARequestMadeDuringTheScan(t *testing.T) {
 	now := time.Now()
 	expectLock(mock, true)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(nil, nil))
-	mock.ExpectExec("INSERT INTO catalog_scan_state \\(id, started_at").WillReturnResult(sqlmock.NewResult(0, 1))
+	expectScan(mock)
 	// The request arrived after the first pass started.
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(now.Add(-time.Minute), now))
 	expectStart(mock)
@@ -243,7 +261,7 @@ func TestLockedScanReportsALaterPassFailing(t *testing.T) {
 	now := time.Now()
 	expectLock(mock, true)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(nil, nil))
-	mock.ExpectExec("INSERT INTO catalog_scan_state \\(id, started_at").WillReturnResult(sqlmock.NewResult(0, 1))
+	expectScan(mock)
 	mock.ExpectQuery("FROM catalog_scan_state").WillReturnRows(dueRows(now.Add(-time.Minute), now))
 	mock.ExpectExec("INSERT INTO catalog_scan_state \\(id, started_at").WillReturnError(errBoom)
 	expectUnlock(mock)

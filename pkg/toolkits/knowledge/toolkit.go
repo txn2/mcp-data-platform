@@ -18,6 +18,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/pagepassage"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/embedding"
+	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
@@ -75,6 +76,10 @@ type applyKnowledgeInput struct {
 	Instructions *instructionsPromotionInput `json:"instructions,omitempty"`
 	// For approve/reject actions
 	ReviewNotes string `json:"review_notes,omitempty"`
+	// Version is the version of the one insight that an approve, a reject or a
+	// supersede was decided on. When the insight has another one by now,
+	// nothing is written.
+	Version string `json:"version,omitempty"`
 	// SupersededBy names what replaced the insights a supersede retires: an
 	// insight or a knowledge page reference (#3022).
 	SupersededBy string `json:"superseded_by,omitempty"`
@@ -152,13 +157,29 @@ type Toolkit struct {
 
 	promptCreator PromptCreator
 
-	// reach reports whether the caller's persona reaches the connection a
-	// catalog reference names. Nil reaches every reference.
-	reach CatalogReach
-
 	// copies follows a retired catalog entry to the table's live one (#3039).
 	// Nil curates every entry as named.
 	copies CatalogCopies
+
+	// decided is told of every review made with the tool. Nil tells nobody.
+	decided func(ctx context.Context, d DecidedInsight)
+}
+
+// DecidedInsight is a review of one insight, for the person who found it.
+type DecidedInsight struct {
+	Insight Insight
+	// Status is the status it has now.
+	Status    string
+	By, Notes string
+}
+
+// SetDecided installs what is told of every review made with the tool (#3339).
+func (t *Toolkit) SetDecided(tell func(ctx context.Context, d DecidedInsight)) { t.decided = tell }
+
+func (t *Toolkit) tellDecided(ctx context.Context, in *Insight, status, by, notes string) {
+	if t.decided != nil && in != nil {
+		t.decided(ctx, DecidedInsight{Insight: *in, Status: status, By: by, Notes: notes})
+	}
 }
 
 // CatalogCopies reads a dataset, following an entry its connection no longer
@@ -181,12 +202,12 @@ type CatalogReach func(ctx context.Context, reference string) bool
 
 // SetCatalogReach installs the connection boundary curation writes respect.
 func (t *Toolkit) SetCatalogReach(reach CatalogReach) {
-	t.reach = reach
+	t.curator.reach = reach
 }
 
 // reaches reports whether the caller may curate reference.
 func (t *Toolkit) reaches(ctx context.Context, reference string) bool {
-	return t.reach == nil || t.reach(ctx, reference)
+	return t.curator.reaches(ctx, reference)
 }
 
 // SetPageGuards wires the resolved knowledge-page write-guard thresholds and the
@@ -222,7 +243,7 @@ func (t *Toolkit) SetApplyConfig(cfg ApplyConfig, csStore ChangesetStore, store 
 	} else {
 		t.changesetStore = NewNoopChangesetStore()
 	}
-	t.curator = curator{store: store}
+	t.curator.store = store
 }
 
 // SetPromptCreator sets the prompt creator for add_prompt change type support.
@@ -359,6 +380,9 @@ func (t *Toolkit) handleApplyKnowledge(ctx context.Context, _ *mcp.CallToolReque
 	if err := ValidateAction(input.Action); err != nil {
 		return toolkit.ErrorResult(err.Error()), nil, nil
 	}
+	if msg := input.checkVersion(); msg != "" {
+		return toolkit.ErrorResult(msg), nil, nil
+	}
 	// One operation per call, with a span under the tool call (#1898).
 	ctx, op := opsobs.Start(ctx, opsobs.OpKnowledgeApply)
 	res, out, err := t.dispatchApplyAction(ctx, input)
@@ -369,6 +393,29 @@ func (t *Toolkit) handleApplyKnowledge(ctx context.Context, _ *mcp.CallToolReque
 		}
 	}
 	return res, out, err
+}
+
+// checkVersion says why the version cannot be compared, "" when it can.
+func (in *applyKnowledgeInput) checkVersion() string {
+	switch in.Action {
+	case actionApprove, actionReject, actionSupersede:
+		if in.Version != "" && len(in.InsightIDs) > 1 {
+			return "version is the version of one insight: send one id in insight_ids, or leave version out"
+		}
+	default:
+		if in.Version != "" {
+			return "version goes with approve, reject and supersede"
+		}
+	}
+	return ""
+}
+
+// basedOn is ctx with the version a decision was made on, when it says one.
+func (in *applyKnowledgeInput) basedOn(ctx context.Context) context.Context {
+	if in.Version == "" {
+		return ctx
+	}
+	return memory.WithVersion(ctx, in.Version)
 }
 
 // dispatchApplyAction routes a validated apply_knowledge action to its handler.
@@ -1007,11 +1054,8 @@ func (t *Toolkit) handleApproveReject(ctx context.Context, input applyKnowledgeI
 		return toolkit.ErrorResult("insight_ids is required for " + input.Action + " action"), nil, nil
 	}
 
-	pc := middleware.GetPlatformContext(ctx)
-	reviewedBy := ""
-	if pc != nil {
-		reviewedBy = pc.UserID
-	}
+	reviewedBy := authorFromContext(ctx)
+	ctx = input.basedOn(ctx)
 
 	var updated int
 	var errors []string
@@ -1022,6 +1066,10 @@ func (t *Toolkit) handleApproveReject(ctx context.Context, input applyKnowledgeI
 			errors = append(errors, fmt.Sprintf("%s: not found", id))
 			continue
 		}
+		if err := AsRead(ctx, insight); err != nil {
+			errors = append(errors, err.Error())
+			continue
+		}
 		if err := ValidateStatusTransition(insight.Status, targetStatus); err != nil {
 			errors = append(errors, fmt.Sprintf("%s: %s", id, err.Error()))
 			continue
@@ -1030,6 +1078,7 @@ func (t *Toolkit) handleApproveReject(ctx context.Context, input applyKnowledgeI
 			errors = append(errors, fmt.Sprintf("%s: %s", id, err.Error()))
 			continue
 		}
+		t.tellDecided(ctx, insight, targetStatus, reviewedBy, input.ReviewNotes)
 		updated++
 	}
 	recordReviews(ctx, targetStatus, updated)

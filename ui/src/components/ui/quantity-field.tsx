@@ -14,6 +14,10 @@ interface NumberProps extends FieldProps, Limits {
   value: number | null;
   onChange: (value: number | null) => void;
   example?: string;
+  /** What an empty box means, where that is a choice: "Off", "Any number". */
+  empty?: string;
+  /** What is wrong with a number that is within its limits, or "". */
+  also?: (value: number) => string;
 }
 
 /** What was typed, kept beside the number it stands for: "1," is on its way to
@@ -28,23 +32,37 @@ function useTyped(value: number | null, show: (n: number) => string, read: (text
   return [text, setText, known] as const;
 }
 
-/** A number, with what it counts beside it. */
-export function NumberField({ value, onChange, min, max, example, unit, decimals = false, plain = false, ...field }: NumberProps & {
+/** An empty box that means something is not called optional: the box says what it means. */
+const framed = <P extends FieldProps>(field: P, empty: string | undefined): P => (empty === undefined ? field : { ...field, required: true });
+
+interface CountProps extends NumberProps {
   unit?: string;
+  /** For a narrow place with a long unit. */
+  unitBelow?: boolean;
+  /** Stands over the box in place of the label, where the group around it says the rest. */
+  short?: string;
   decimals?: boolean;
   /** It names something rather than counts it, such as a port: 2525, never 2,525. */
   plain?: boolean;
-}) {
+}
+
+/** What is wrong with a number as it was typed, or "". */
+function numberProblem(text: string, { label, min, max, example, also, unit, decimals }: CountProps, show: (n: number) => string): string {
+  const n = parseNumber(text);
+  const least = min ?? 1;
+  if (Number.isNaN(n)) return `${label} has to be a number, such as ${example ?? show(least)}.`;
+  if (!decimals && n % 1 !== 0) return `${label} has to be a whole number, such as ${show(Math.max(least, Math.round(n)))}.`;
+  if (outside(n, { min, max })) return `${label} can be ${sayLimits({ min, max }, show)}${unit ? ` ${unit}` : ""}.`;
+  return also?.(n) ?? "";
+}
+
+/** A number, with what it counts beside it. */
+export function NumberField(props: CountProps) {
+  const { value, onChange, min: _min, max: _max, example, empty, also: _also, unit, unitBelow, short, decimals: _decimals, plain, ...field } = props;
   const show = plain ? String : showNumber;
   const read = (t: string) => { const n = parseNumber(t); return Number.isNaN(n) ? null : n; };
   const [text, setText, known] = useTyped(value, show, read);
-  const check = () => {
-    const n = parseNumber(text);
-    if (Number.isNaN(n)) return `${field.label} has to be a number, such as ${example ?? show(min ?? 1)}.`;
-    if (!decimals && n % 1 !== 0) return `${field.label} has to be a whole number, such as ${show(Math.max(min ?? 1, Math.round(n)))}.`;
-    return outside(n, { min, max }) ? `${field.label} can be ${sayLimits({ min, max }, show)}${unit ? ` ${unit}` : ""}.` : "";
-  };
-  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Type a number${example ? `, such as ${example}` : ""}.`, check });
+  const { id, message, control, leave } = useField({ ...field, blank: text.trim() === "", missing: `Type a number${example ? `, such as ${example}` : ""}.`, check: () => numberProblem(text, props, show) });
   const tidy = () => {
     const n = read(text);
     if (n !== null && parseNumber(show(n)) === n) setText(show(n));
@@ -56,24 +74,26 @@ export function NumberField({ value, onChange, min, max, example, unit, decimals
     onChange(known.current);
   };
   return (
-    <Field {...field} id={id} message={message}>
+    <Field {...framed(field, empty)} label={short ?? field.label} id={id} message={message} note={unitBelow ? unit : undefined}>
       <div className="flex min-w-0 items-center gap-2">
         <input
           {...control}
+          aria-label={short && field.label}
           inputMode="decimal"
           autoComplete="off"
-          className={cn(boxClass, "w-32 shrink-0")}
+          placeholder={empty}
+          className={cn(boxClass, unitBelow ? "max-w-40" : "w-32 shrink-0")}
           value={text}
           onChange={(e) => set(e.target.value)}
           onBlur={() => afterPress(tidy)}
         />
-        {unit && <span>{unit}</span>}
+        {unit && !unitBelow && <span>{unit}</span>}
       </div>
     </Field>
   );
 }
 
-function QuantityField({ value, onChange, min, max, example, units, too, ...field }: NumberProps & { units: Unit[]; too: string }) {
+function QuantityField({ value, onChange, min, max, example, empty, also, units, too, ...field }: NumberProps & { units: Unit[]; too: string }) {
   const [unit, setUnit] = React.useState(() => bestUnit(value ?? 0, units));
   const [text, setText] = React.useState(value === null ? "" : showNumber(value / unit.size));
   const known = React.useRef(value);
@@ -97,7 +117,7 @@ function QuantityField({ value, onChange, min, max, example, units, too, ...fiel
   const eg = example ?? say(min ?? units[0]!.size);
   const check = () => {
     if (total === null) return `${field.label} has to be a number and a unit, such as ${eg}.`;
-    if (!outside(total, { min, max })) return "";
+    if (!outside(total, { min, max })) return also?.(total) ?? "";
     const why = max !== undefined && total > max ? ` ${text} ${unitName(unit, total / unit.size)} is too ${too}.` : ` Try ${say(min!)}.`;
     return `${field.label} can be ${sayLimits({ min, max }, say)}.${why}`;
   };
@@ -112,11 +132,12 @@ function QuantityField({ value, onChange, min, max, example, units, too, ...fiel
   };
   const better = total !== null && !outside(total, { min, max }) && bestUnit(total, units).id !== unit.id;
   return (
-    <Field {...field} id={id} message={message} note={better ? `That is ${say(total)}.` : undefined}>
+    <Field {...framed(field, empty)} id={id} message={message} note={better ? `That is ${say(total)}.` : undefined}>
       <div className="flex min-w-0 items-center gap-2">
         <input
           {...control}
           autoComplete="off"
+          placeholder={empty}
           className={cn(boxClass, "w-32 shrink-0")}
           value={text}
           onChange={(e) => {
@@ -152,7 +173,7 @@ export function DurationField({ units, ...props }: NumberProps & { units?: ("s" 
 }
 
 /** How large, held in bytes. */
-export function SizeField({ units, ...props }: NumberProps & { units?: ("KB" | "MB" | "GB")[] }) {
+export function SizeField({ units, ...props }: NumberProps & { units?: ("KB" | "MB" | "GB" | "TB")[] }) {
   return <QuantityField {...props} units={only(SIZE, units)} too="large" />;
 }
 

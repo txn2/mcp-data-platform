@@ -59,6 +59,9 @@ func TestOAuthKindHandler_ParseOAuthConfig_MapsAuthorizationCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseOAuthConfig: %v", err)
 	}
+	if !equalStrings(cfg.SentTo, []string{"http://upstream/mcp"}) {
+		t.Fatalf("address the token is sent to: %v", cfg.SentTo)
+	}
 	if cfg.AuthorizationURL != "https://idp/auth" || cfg.TokenURL != "https://idp/token" {
 		t.Fatalf("URLs not mapped: %+v", cfg)
 	}

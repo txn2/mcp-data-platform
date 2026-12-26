@@ -190,6 +190,10 @@ func (f *fakeStore) Publish(_ context.Context, _ string, version int, _ string) 
 	return version, nil
 }
 
+func (f *fakeStore) PublishLatest(ctx context.Context, id string, _ int, by string) (int, error) {
+	return f.Publish(ctx, id, 0, by)
+}
+
 func (f *fakeStore) Unpublish(context.Context, string, string) (bool, error) {
 	f.unpublished = true
 	return true, f.err

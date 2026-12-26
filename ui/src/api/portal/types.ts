@@ -332,112 +332,6 @@ export interface SharedCollection {
   via_persona?: string;
 }
 
-// Activity types (user-scoped audit metrics)
-export interface ActivityOverview {
-  total_calls: number;
-  success_rate: number;
-  avg_duration_ms: number;
-  unique_users: number;
-  unique_tools: number;
-  enrichment_rate: number;
-  error_count: number;
-}
-
-export interface TimeseriesBucket {
-  bucket: string;
-  count: number;
-  success_count: number;
-  error_count: number;
-  avg_duration_ms: number;
-}
-
-export interface BreakdownEntry {
-  dimension: string;
-  count: number;
-  success_rate: number;
-  avg_duration_ms: number;
-}
-
-// Knowledge types (user-scoped insights)
-export interface Insight {
-  id: string;
-  created_at: string;
-  session_id: string;
-  captured_by: string;
-  persona: string;
-  source: string;
-  category: string;
-  insight_text: string;
-  confidence: string;
-  entity_urns: string[];
-  related_columns: RelatedColumn[];
-  suggested_actions: SuggestedAction[];
-  status: string;
-  reviewed_by?: string;
-  reviewed_at?: string;
-  review_notes?: string;
-  applied_by?: string;
-  applied_at?: string;
-  changeset_ref?: string;
-}
-
-export interface RelatedColumn {
-  urn: string;
-  column: string;
-  relevance: string;
-}
-
-export interface SuggestedAction {
-  action_type: string;
-  target: string;
-  detail: string;
-  query_sql?: string;
-  query_description?: string;
-}
-
-export interface InsightStats {
-  total_pending: number;
-  by_status: Record<string, number>;
-  by_category: Record<string, number>;
-  by_confidence: Record<string, number>;
-}
-
-// Memory types (user-scoped memory records)
-export interface MemoryRecord {
-  id: string;
-  created_at: string;
-  updated_at: string;
-  created_by: string;
-  persona: string;
-  dimension: string;
-  // sink_class is the #633 lifecycle axis (personal_preference, episodic_event,
-  // business_knowledge, operational_rule, schema_entity). It is what the Memory
-  // view classifies by; dimension is the legacy axis kept only for back-compat.
-  sink_class?: string;
-  content: string;
-  category: string;
-  confidence: string;
-  source: string;
-  entity_urns: string[];
-  related_columns: RelatedColumn[];
-  metadata: Record<string, unknown>;
-  status: string;
-  stale_reason?: string;
-  stale_at?: string;
-  last_verified?: string;
-}
-
-export interface MemoryStats {
-  total: number;
-  by_dimension: Record<string, number>;
-  by_category: Record<string, number>;
-  by_status: Record<string, number>;
-}
-
-// Search results carry a relevance score alongside the record fields.
-export type ScoredMemoryRecord = MemoryRecord & { score: number };
-export type ScoredInsight = Insight & { score: number };
-
 // Asset and collection relevance-search results nest the entity under a key
 // (matching the Go ScoredAsset / ScoredCollection payloads), mirroring
 // ScoredPrompt rather than the flat memory/insight shape.
@@ -493,19 +387,8 @@ export interface KnowledgePage {
   created_at: string;
   updated_at: string;
   deleted_at?: string;
-}
-
-export interface KnowledgePageVersion {
-  id: string;
-  page_id: string;
-  version: number;
-  title: string;
-  summary?: string;
-  body: string;
-  tags: string[];
-  created_by?: string;
-  change_summary?: string;
-  created_at: string;
+  /** The project it is a page of. It is changed there. */
+  project_id?: string;
 }
 
 export interface KnowledgePageListResponse {
@@ -516,27 +399,6 @@ export interface KnowledgePageListResponse {
 export interface ScoredKnowledgePage {
   page: KnowledgePage;
   score: number;
-}
-
-export interface KnowledgePageVersionsResponse {
-  versions: KnowledgePageVersion[];
-  total: number;
-}
-
-/** Create/update payload for a knowledge page. */
-export interface KnowledgePageInput {
-  slug?: string;
-  title: string;
-  summary?: string;
-  body?: string;
-  tags?: string[];
-  change_summary?: string;
-  /**
-   * Override the create-time duplicate gate (#705). When the content is highly
-   * similar to an existing page, create is rejected with the candidates; set this
-   * to create a separate page anyway. Ignored on update.
-   */
-  force_new?: boolean;
 }
 
 /** One near-duplicate page surfaced when the create gate blocks (#705). */

@@ -203,9 +203,13 @@ func assertRefusalHeaders(t *testing.T, rec *httptest.ResponseRecorder) {
 	assert.Equal(t, noIndex, rec.Header().Get(hdrRobots))
 	assert.Equal(t, nosniff, rec.Header().Get(hdrNosniff))
 	assert.Equal(t, noStore, rec.Header().Get(hdrCache))
-	assert.Equal(t, noReferrer, rec.Header().Get(hdrReferer))
-	assert.Equal(t, pagePolicy, rec.Header().Get(hdrCSP))
-	assert.Equal(t, htmlType, rec.Header().Get(hdrType))
+	assert.Equal(t, "same-origin", rec.Header().Get(hdrReferer), "the address stays on the site, and the page's own form keeps its Origin")
+	policy := rec.Header().Get("Content-Security-Policy")
+	assert.True(t, strings.HasPrefix(policy, "default-src 'none'; style-src 'sha256-"), policy)
+	assert.Contains(t, policy, "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	assert.NotContains(t, policy, "unsafe-inline")
+	assert.NotContains(t, policy, "http", "nothing is loaded from another address")
+	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get(hdrType))
 }
 
 // assertGoesToSignIn is what a GET or HEAD with no valid sign-in gets: the
@@ -283,7 +287,7 @@ func TestAccess_TheSignInPageCarriesTheAddressEscaped(t *testing.T) {
 	rec := ah.send(http.MethodPost, testOwnHost, `/a?x="><script>alert(1)</script>`)
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	body := rec.Body.String()
-	assert.Contains(t, body, "Sign in to open this site")
+	assert.Contains(t, body, "What you just sent was not saved,")
 	assert.Contains(t, body, testOwnHost)
 	assert.Contains(t, body, `href="/_signin?path=`, "a link, which form-action does not govern")
 	assert.NotContains(t, body, "<form", "the only form on this page was blocked in Chromium")
@@ -386,9 +390,9 @@ func TestAccess_WhoMayOpen(t *testing.T) {
 		{name: "someone else", viewer: viewerOf(strangerAddr), wantStatus: http.StatusForbidden, wantText: strangerAddr},
 		{name: "someone external with no grant on an internal site", viewer: epform.Viewer{UserID: "e", Email: strangerAddr, Persona: personaExt}, internal: true, wantStatus: http.StatusForbidden, wantText: "Ask the person who sent you the link"},
 		{name: "an empty email claiming nothing", viewer: epform.Viewer{UserID: "x", Persona: personaUser}, wantStatus: http.StatusForbidden},
-		{name: "the owner's address, not verified", viewer: epform.Viewer{UserID: "o", Email: ownerMail, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not verified"},
-		{name: "a grant's address, not verified", viewer: epform.Viewer{UserID: "v", Email: viewerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not verified"},
-		{name: "someone else, not verified, reads as no access", viewer: epform.Viewer{UserID: "s", Email: strangerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "Ask the person who sent you the link"},
+		{name: "the owner's address, not verified", viewer: epform.Viewer{UserID: "o", Email: ownerMail, Stated: ownerMail, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
+		{name: "a grant's address, not verified", viewer: epform.Viewer{UserID: "v", Email: viewerAddr, Stated: viewerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
+		{name: "someone else, not verified, reads the same", viewer: epform.Viewer{UserID: "s", Email: strangerAddr, Stated: strangerAddr, Persona: personaUser, EmailUnverified: true}, wantStatus: http.StatusForbidden, wantText: "has not confirmed that this address is yours"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -406,7 +410,7 @@ func TestAccess_WhoMayOpen(t *testing.T) {
 			assertRefusalHeaders(t, rec)
 			assertNoRelease(t, rec)
 			assert.Contains(t, rec.Body.String(), tc.wantText)
-			assert.Contains(t, rec.Body.String(), "/_signout", "someone refused can sign in as someone else")
+			assert.Contains(t, rec.Body.String(), "/_signin?account=other", "someone refused can sign in as someone else")
 		})
 	}
 }
@@ -847,9 +851,9 @@ func TestSiteSignOut(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Empty(t, rec.Header().Get(headerLoc), "form-action 'self' would block a redirect to the portal")
 		assertRefusalHeaders(t, rec)
-		next := portalURL + portalLogoutPath
+		next := portalURL + SiteSignOutPath + "?host=" + testOwnHost
 		body := rec.Body.String()
-		assert.Contains(t, body, `http-equiv="refresh" content="0;url=`+next+`"`)
+		assert.Equal(t, "1; url="+next, rec.Header().Get("Refresh"))
 		assert.Contains(t, body, `href="`+next+`"`, "a link for a browser that does not follow the refresh")
 		cookies := rec.Result().Cookies()
 		require.Len(t, cookies, 1)
@@ -870,23 +874,6 @@ func TestAccessNow_DefaultsToTheClock(t *testing.T) {
 	before := time.Now()
 	got := (&Access{}).now()
 	assert.False(t, got.Before(before))
-}
-
-type failingWriter struct {
-	http.ResponseWriter
-	header http.Header
-}
-
-func (f *failingWriter) Header() http.Header     { return f.header }
-func (*failingWriter) WriteHeader(int)           {}
-func (*failingWriter) Write([]byte) (int, error) { return 0, errors.New("the client hung up") }
-
-func TestPage_AWriteThatFailsIsLogged(t *testing.T) {
-	a := &Access{}
-	w := &failingWriter{header: http.Header{}}
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+testOwnHost+"/", nil)
-	a.page(w, r, http.StatusUnauthorized, signInView{Host: testOwnHost, Target: "/"})
-	assert.Equal(t, htmlType, w.header.Get(hdrType))
 }
 
 // Whatever a site's own address answers past the access check stays private, or

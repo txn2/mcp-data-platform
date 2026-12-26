@@ -43,17 +43,18 @@ func TestStartBranch(t *testing.T) {
 
 func TestBranches(t *testing.T) {
 	ctx := context.Background()
-	cols := []string{"branch", "name", "description", "owner", "releases"}
+	cols := []string{"branch", "name", "description", "owner", "releases", "last"}
 	s, mock := newMock(t)
 	list := func(rows *sqlmock.Rows) ([]site.BranchSummary, error) {
 		mock.ExpectQuery(q("WHERE b.original_id = $1 ORDER BY b.created_at DESC")).WithArgs("site_1").WillReturnRows(rows)
 		return s.Branches(ctx, "site_1")
 	}
-	got, err := list(sqlmock.NewRows(cols).AddRow([]byte(openJSON), "redesign", "2026", "a@b", 4))
+	got, err := list(sqlmock.NewRows(cols).AddRow([]byte(openJSON), "redesign", "2026", "a@b", 4, rowTime))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "redesign", got[0].Name)
 	assert.Equal(t, 4, got[0].Releases)
+	assert.Equal(t, rowTime, *got[0].ReleasedAt)
 	assert.Equal(t, "marketing", got[0].Original)
 	assert.True(t, got[0].Open())
 
@@ -62,9 +63,9 @@ func TestBranches(t *testing.T) {
 	assert.Equal(t, []site.BranchSummary{}, got, "no branch is [], never null")
 	_, err = list(sqlmock.NewRows([]string{"x"}).AddRow(1))
 	require.ErrorContains(t, err, "read branch")
-	_, err = list(sqlmock.NewRows(cols).AddRow([]byte(`{`), "r", "", "a@b", 0))
+	_, err = list(sqlmock.NewRows(cols).AddRow([]byte(`{`), "r", "", "a@b", 0, nil))
 	require.ErrorContains(t, err, "read a site's branch")
-	_, err = list(sqlmock.NewRows(cols).AddRow([]byte(openJSON), "r", "", "a@b", 0).RowError(0, errDown))
+	_, err = list(sqlmock.NewRows(cols).AddRow([]byte(openJSON), "r", "", "a@b", 0, nil).RowError(0, errDown))
 	require.ErrorContains(t, err, "list branches")
 	mock.ExpectQuery(q("FROM site_branches b")).WillReturnError(errDown)
 	_, err = s.Branches(ctx, "site_1")
@@ -89,9 +90,42 @@ func TestLeftGone(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectOpen(mock, openJSON)
-	mock.ExpectExec(q("UPDATE site_branches SET left_gone")).WithArgs("/team/", true, "site_2").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(q("UPDATE site_branches SET redirects = CASE WHEN $2::bool")).WithArgs("/team/", true, "site_2").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	require.NoError(t, s.SetLeftGone(ctx, "site_2", "/team/", true))
+}
+
+func TestChosenRedirects(t *testing.T) {
+	ctx := context.Background()
+	s, mock := newMock(t)
+	read := q("SELECT redirects FROM site_branches")
+	mock.ExpectQuery(read).WithArgs("site_2").WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow([]byte(`{"/team":"/about"}`)))
+	got, err := s.ChosenRedirects(ctx, "site_2")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"/team": "/about"}, got)
+	mock.ExpectQuery(read).WillReturnError(sql.ErrNoRows)
+	got, err = s.ChosenRedirects(ctx, "site_2")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	mock.ExpectQuery(read).WillReturnError(errDown)
+	_, err = s.ChosenRedirects(ctx, "site_2")
+	require.ErrorContains(t, err, "redirects of a branch")
+
+	mock.ExpectBegin()
+	expectOpen(mock, openJSON)
+	mock.ExpectQuery(q("UPDATE site_branches SET redirects = (redirects - $2::text[]) || $3::jsonb")).
+		WithArgs("site_2", sqlmock.AnyArg(), []byte(`{"/team":"/about"}`), sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"r"}).AddRow([]byte(`{"/team":"/about"}`)))
+	mock.ExpectCommit()
+	got, err = s.ChooseRedirects(ctx, "site_2", map[string]string{"/team": "/about", "/map": ""})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"/team": "/about"}, got)
+
+	mock.ExpectBegin()
+	expectOpen(mock, closedJSON)
+	mock.ExpectRollback()
+	_, err = s.ChooseRedirects(ctx, "site_2", map[string]string{"/team": "/about"})
+	require.Error(t, err)
 }
 
 func TestCloseBranch(t *testing.T) {

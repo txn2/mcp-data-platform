@@ -318,8 +318,8 @@ type listing struct {
 // writeList answers with the asset's references. Every route ends here, so the
 // three cannot answer in different shapes.
 func (h *handler) writeList(w http.ResponseWriter, r *http.Request, l listing) {
-	asset, user, refs := l.asset, l.user, l.refs
-	views, scanned := h.views(r, asset, user, refs)
+	asset, refs := l.asset, l.refs
+	views, scanned := h.views(r, l)
 	httpjson.WriteJSON(w, http.StatusOK, listResponse{
 		Data:           views,
 		Total:          len(refs),
@@ -353,10 +353,8 @@ func (h *handler) reloadAndWrite(
 // A target that cannot be read from its store is rendered broken rather than
 // omitted, on the same terms a deleted one is: the row is what tells the owner
 // their report is serving without it.
-func (h *handler) views(
-	r *http.Request, asset *portaldomain.Asset, user *access.User,
-	refs []assetrefs.Ref,
-) ([]refView, bool) {
+func (h *handler) views(r *http.Request, l listing) ([]refView, bool) {
+	asset, user, refs := l.asset, l.user, l.refs
 	resources := h.resourcesOf(r, refs)
 	assets := h.targetAssetsOf(r, refs)
 	occurrences, scanned := h.scanContent(r, asset, refs)
@@ -375,7 +373,7 @@ func (h *handler) views(
 		}
 		switch ref.TargetKind {
 		case assetrefs.TargetResource:
-			fillResource(&view, resources[ref.TargetID], claims)
+			fillResource(&view, resources[ref.TargetID], claims, l.canEdit)
 		case assetrefs.TargetAsset:
 			h.fillAsset(r, &view, assets[ref.TargetID], user)
 		case assetrefs.TargetForm:
@@ -402,7 +400,10 @@ func (h *handler) views(
 // through. On the membership rule it reported a platform administrator as
 // unable to open a file whose detail, content and thumbnail routes would all
 // have served them (#1584).
-func fillResource(view *refView, res *resource.Resource, claims resource.Claims) {
+//
+// Which folder the file is in is told to those who open its library, and to
+// those who edit the asset only by the address, which its content holds.
+func fillResource(view *refView, res *resource.Resource, claims resource.Claims, canEdit bool) {
 	if res == nil {
 		view.Broken = true
 		return
@@ -410,12 +411,17 @@ func fillResource(view *refView, res *resource.Resource, claims resource.Claims)
 	view.DisplayName = res.DisplayName
 	view.Filename = res.Filename
 	view.Description = res.Description
-	view.Path = res.Path
 	view.MIMEType = res.MIMEType
 	view.SizeBytes = res.SizeBytes
-	view.Scope = string(res.Scope)
-	view.ScopeID = res.ScopeID
 	view.Readable = resource.CanAccessResource(claims, res)
+	told := res.ToldTo(claims)
+	view.Path, view.Scope, view.ScopeID = told.Path, string(told.Scope), told.ScopeID
+	if told.Scope == "" && !canEdit {
+		view.URI = ""
+		for i := range view.Occurrences {
+			view.Occurrences[i].Snippet = ""
+		}
+	}
 }
 
 // fillAsset renders an asset row, or marks it broken when the asset is gone or

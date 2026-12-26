@@ -88,6 +88,11 @@ type Request struct {
 	// the platform's address as a visitor's (#3186). Only on the site's
 	// default environment, dev.
 	AllowWrites bool
+	// Places lists what is on the page and where (#3385).
+	Places bool
+	// Stage, when set, is told what the capture does as it gets there: one of
+	// headless's stages, each once however many sizes are drawn.
+	Stage func(stage string)
 
 	// counted is a page CaptureMany has already counted against the person's
 	// minute (#3245).
@@ -98,8 +103,10 @@ type Request struct {
 type Result struct {
 	Site        string `json:"site" example:"city-news"`
 	Environment string `json:"environment" example:"dev"`
-	Path        string `json:"path" example:"/blog/launch/"`
-	Size        string `json:"size" example:"phone"`
+	// Release is the release that was drawn.
+	Release int    `json:"release" example:"19"`
+	Path    string `json:"path" example:"/blog/launch/"`
+	Size    string `json:"size" example:"phone"`
 	// Width and Height are the picture's, in pixels.
 	Width  int `json:"width" example:"390"`
 	Height int `json:"height" example:"844"`
@@ -147,6 +154,10 @@ type Result struct {
 	// picture of one size, which the fields above describe; with several they
 	// describe the first, and failed and notes cover them all.
 	Pictures []Picture `json:"pictures,omitempty"`
+	// Places is what is on the page and where, and Shows the part of the page
+	// the picture is of, both in the page's CSS pixels, with places.
+	Places *headless.Places `json:"places,omitempty"`
+	Shows  *headless.Rect   `json:"shows,omitempty"`
 
 	Image       []byte `json:"-"`
 	ContentType string `json:"-"`
@@ -169,6 +180,10 @@ type Picture struct {
 	ScrollY       int                     `json:"scroll_y,omitempty" example:"2310"`
 	Loaded        *headless.Loaded        `json:"loaded,omitempty"`
 	Accessibility *headless.Accessibility `json:"accessibility,omitempty"`
+	// Places is what is on the page at this size, on its first picture, and
+	// Shows the part of the page the picture is of, with places.
+	Places *headless.Places `json:"places,omitempty"`
+	Shows  *headless.Rect   `json:"shows,omitempty"`
 
 	Image       []byte `json:"-"`
 	ContentType string `json:"-"`
@@ -345,9 +360,10 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 	}
 	defer done()
 	ctx = scriptsession.WithNoWrites(ctx)
-	out := &Result{Site: as.site.Name, Environment: as.env, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}, Settled: true, Writes: []tilepage.Write{}}
-	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look}
-	for _, v := range views {
+	out := &Result{Site: as.site.Name, Environment: as.env, Release: route.Release.Number, Path: views[0].Address, Size: views[0].size, Failed: []headless.FailedFile{}, Notes: []string{}, Settled: true, Writes: []tilepage.Write{}}
+	d := drawing{with: with, pages: pages, viewer: as.viewer, route: route, look: req.Look, places: req.Places}
+	for i, v := range views {
+		d.stage = stageOf(req.Stage, i == 0, i == len(views)-1)
 		v.Origin, v.Writes = origin, writes
 		shot, host, err := d.at(ctx, v)
 		if err != nil {
@@ -361,6 +377,31 @@ func (s *Service) Capture(ctx context.Context, actor sitesvc.Actor, req Request)
 		out.Pictures = nil
 	}
 	return out, nil
+}
+
+// stageOf tells of the stages of one size: the first tells of the steps, and
+// only the last of the accessibility rules, so that what is told never goes
+// back.
+func stageOf(tell func(string), first, last bool) func(string) {
+	if tell == nil {
+		return nil
+	}
+	return func(stage string) {
+		if stage == headless.StageSteps && !first || stage == headless.StageAccessibility && !last {
+			return
+		}
+		tell(stage)
+	}
+}
+
+// Check refuses a request that no page can be drawn for, before a job is
+// started for it (#3385).
+func (r Request) Check() error {
+	if err := r.check(); err != nil {
+		return err
+	}
+	_, err := viewsOf(r)
+	return err
 }
 
 // check refuses what no capture of the request can draw: its look, and
@@ -423,6 +464,8 @@ type drawing struct {
 	viewer *epform.Viewer
 	route  *site.Route
 	look   Look
+	places bool
+	stage  func(stage string)
 }
 
 // at takes the page at one size, and says the host it was drawn at. A page
@@ -432,6 +475,7 @@ func (d drawing) at(ctx context.Context, v sized) (*headless.Shot, string, error
 	defer cancel()
 	page := d.pages(ctx, d.route, d.viewer, v.View)
 	d.look.Apply(&page)
+	page.Places, page.Stage = d.places, d.stage
 	page.SettleWithin = DrawTimeout
 	shot, err := d.with.Shot(ctx, page)
 	if err != nil {
@@ -615,12 +659,19 @@ func drawFailed(ctx context.Context, address string, err error) error {
 func (r *Result) read(shot *headless.Shot, v sized, several bool) {
 	pictures := picturesOf(shot, v)
 	pictures[0].ScrollY, pictures[0].Loaded, pictures[0].Accessibility = shot.ScrollY, shot.Loaded, shot.Accessibility
+	if shot.Places != nil {
+		pictures[0].Places = shot.Places
+		for i := range pictures {
+			pictures[i].Shows = showsOf(shot, i)
+		}
+	}
 	if len(r.Pictures) == 0 {
 		first := pictures[0]
 		r.Image, r.ContentType, r.Width, r.Height = first.Image, first.ContentType, first.Width, first.Height
 		r.PageWidth, r.PageHeight, r.WiderThanScreen = first.PageWidth, first.PageHeight, first.WiderThanScreen
 		r.Status, r.NotFound = shot.Status, shot.Status == http.StatusNotFound
 		r.ScrollX, r.ScrollY, r.Loaded, r.Accessibility = shot.ScrollX, shot.ScrollY, shot.Loaded, shot.Accessibility
+		r.Places, r.Shows = first.Places, first.Shows
 	}
 	r.Pictures = append(r.Pictures, pictures...)
 	r.Failed = mergeFailed(r.Failed, shot.Failed)
@@ -633,6 +684,15 @@ func (r *Result) read(shot *headless.Shot, v sized, several bool) {
 		}
 		r.Notes = append(r.Notes, n)
 	}
+}
+
+// showsOf is the part of the page picture i of shot is of.
+func showsOf(shot *headless.Shot, i int) *headless.Rect {
+	at := shot.Shows
+	if i < len(shot.Parts) {
+		at.Y, at.Height = float64(shot.Parts[i].Y), float64(shot.Parts[i].PageHeight)
+	}
+	return &at
 }
 
 // DrawnHeight is how far down the page the pictures of shot reach, in the

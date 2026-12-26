@@ -64,7 +64,7 @@ func Validate(s Source) error {
 		if err := validatePassword(s); err != nil {
 			return err
 		}
-		if err := validateIMAP(s.Config.IMAP, s.Auth); err != nil {
+		if err := validateIMAP(s.Config.IMAP, s.Auth, s.Enabled); err != nil {
 			return err
 		}
 	case InputPostgres:
@@ -105,6 +105,14 @@ func validatePassword(s Source) error {
 // reservedName is the address the portal creates a source at,
 // /admin/webhooks/new, which a source of that name could not be opened past.
 const reservedName = "new"
+
+// NameRefused is why no source may have the name, empty when one may.
+func NameRefused(name string) string {
+	if err := validateName(name); err != nil {
+		return strings.TrimPrefix(err.Error(), ErrInvalid.Error()+": ")
+	}
+	return ""
+}
 
 // validateName checks the name is a path segment and a table-name suffix.
 func validateName(name string) error {
@@ -374,6 +382,34 @@ func validateConfig(c Config) error {
 		}
 	}
 	return validateLimits(c)
+}
+
+// The most a source may be asked to keep and to accept (#3491): a hundred years,
+// ten years, and requests in a minute.
+const (
+	maxCompactedDays = 36_500
+	maxRawDays       = 3_650
+	maxRatePerMinute = 1_000_000
+)
+
+// WithinLimits refuses a time to keep events and a rate past the highest one.
+// was is the configuration that is saved now, whose values may stay.
+func WithinLimits(was, c Config) error {
+	days := func(c Config) int {
+		if c.CompactedRetentionDays == nil {
+			return 0
+		}
+		return *c.CompactedRetentionDays
+	}
+	switch {
+	case days(c) > maxCompactedDays && days(c) != days(was):
+		return invalid("config.compacted_retention_days can be at most %d; 0 keeps the events forever", maxCompactedDays)
+	case c.RawRetentionDays > maxRawDays && c.RawRetentionDays != was.RawRetentionDays:
+		return invalid("config.raw_retention_days can be at most %d", maxRawDays)
+	case c.RateLimitPerMinute > maxRatePerMinute && c.RateLimitPerMinute != was.RateLimitPerMinute:
+		return invalid("config.rate_limit_per_minute can be at most %d; 0 is no limit", maxRatePerMinute)
+	}
+	return nil
 }
 
 // minutesPerHour is what a compaction window must divide evenly.

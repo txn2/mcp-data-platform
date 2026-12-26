@@ -12,10 +12,10 @@ import (
 func TestNew_NoDiskCacheKeepsNoDirectory(t *testing.T) {
 	dir := isolatedCacheDir()
 	cfg := siteconfig.Config{PagesDomain: testPagesDomain, Cache: siteconfig.CacheConfig{Dir: dir}}
-	if g := New(Deps{Config: cfg}); g.cache.dir != dir {
-		t.Fatalf("a gateway with a disk cache keeps it at %q, want %q", g.cache.dir, dir)
+	if g := New(Deps{Config: cfg}); g.cache.Dir() != dir {
+		t.Fatalf("a gateway with a disk cache keeps it at %q, want %q", g.cache.Dir(), dir)
 	}
-	if g := New(Deps{Config: cfg, NoDiskCache: true}); g.cache.dir != "" {
-		t.Fatalf("a gateway with no disk cache keeps one at %q", g.cache.dir)
+	if g := New(Deps{Config: cfg, NoDiskCache: true}); g.cache.Dir() != "" {
+		t.Fatalf("a gateway with no disk cache keeps one at %q", g.cache.Dir())
 	}
 }

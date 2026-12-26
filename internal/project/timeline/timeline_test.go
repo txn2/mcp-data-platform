@@ -77,7 +77,7 @@ func mocked(t *testing.T) (*Service, sqlmock.Sqlmock) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	return &Service{Projects: &project.Service{Repo: onProject{}, Items: everyItem{}}, Histories: everyItem{}, DB: db, RunsKeptDays: 90}, mock
+	return &Service{Projects: &project.Service{Repo: onProject{}, Items: everyItem{}}, Histories: everyItem{}, DB: db, RunsKeptDays: 90, Why: func(_ bool, _, cause, _ string) string { return "because of " + cause }}, mock
 }
 
 var columns = strings.Split(strings.ReplaceAll(rowColumns, " ", ""), ",")
@@ -88,9 +88,9 @@ func TestListPages(t *testing.T) {
 	s, mock := mocked(t)
 	mock.ExpectQuery("FROM project_events e").WillReturnRows(pastRows())
 	mock.ExpectQuery("WITH RECURSIVE").WillReturnRows(sqlmock.NewRows(columns).
-		AddRow("p2", noon, "project", "unlinked", lead, false, "prj_a", "logo", "asset", 0, 0, "", "", "").
-		AddRow("sd1", noon.Add(-time.Hour), "site", "published", lead, true, "prj_a", "acme-preview", "publish", 3, 2, "", "dev", "A note").
-		AddRow("p1", noon.Add(-2*time.Hour), "project", "created", lead, false, "prj_a", "", "", 0, 0, "", "", ""))
+		AddRow("p2", noon, "project", "unlinked", lead, false, "prj_a", "logo", "asset", 0, 0, "", "", "", "", "").
+		AddRow("sd1", noon.Add(-time.Hour), "site", "published", lead, true, "prj_a", "acme-preview", "publish", 3, 2, "", "dev", "A note", "", "").
+		AddRow("p1", noon.Add(-2*time.Hour), "project", "created", lead, false, "prj_a", "", "", 0, 0, "", "", "", "", ""))
 	page, err := s.List(context.Background(), project.Actor{Email: lead}, Query{Project: "prj_a", Limit: 2, From: noon.AddDate(0, 0, -9), To: noon.AddDate(0, 0, 1)})
 	require.NoError(t, err)
 	require.Len(t, page.Entries, 2)
@@ -187,11 +187,11 @@ func TestDraw(t *testing.T) {
 func TestRunsAndChoices(t *testing.T) {
 	s, mock := mocked(t)
 	who, q := project.Actor{Email: lead}, Query{Project: "prj_a", From: noon, To: noon.AddDate(0, 0, 1)}
-	mock.ExpectQuery("FROM script_runs").WithArgs("auto", q.From, q.To, maxRuns).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "at", "status", "n"}).AddRow("run 1", noon, "failed", 600))
+	mock.ExpectQuery("FROM script_runs").WithArgs("auto", q.From, q.To, maxRuns, false).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "at", "status", "trigger", "by", "cause", "error", "n"}).AddRow("run 1", noon, "failed", "tool", lead, "upstream", "secret text", 600))
 	runs, err := s.Runs(context.Background(), who, q, "auto")
 	require.NoError(t, err)
-	assert.Equal(t, &Runs{Total: 600, Runs: []Run{{ID: "run 1", At: noon, Status: "failed", Path: "/portal/automations/auto/runs/run%201"}}}, runs)
+	assert.Equal(t, &Runs{Total: 600, Runs: []Run{{ID: "run 1", At: noon, Status: "failed", Path: "/portal/automations/auto/runs/run%201", Started: "tool", By: lead, Why: "because of upstream"}}}, runs)
 
 	mock.ExpectQuery("FROM project_events e").WillReturnRows(pastRows())
 	mock.ExpectQuery("SELECT DISTINCT").WillReturnRows(sqlmock.NewRows([]string{"kind", "action", "actor"}).

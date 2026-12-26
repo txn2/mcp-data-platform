@@ -91,6 +91,9 @@ func Exchange(ctx context.Context, in ExchangeInput) (*ExchangeResult, error) {
 	sent.AddCredential("code", in.Code)
 	sent.AddCredential("code_verifier", in.CodeVerifier)
 	res, err := exchangeFilled(ctx, in)
+	if refused, ok := errors.AsType[*RefusedError](err); ok {
+		refused.Said = string(sent.Bytes([]byte(refused.Said)))
+	}
 	return res, redacted(ctx, err)
 }
 
@@ -177,7 +180,7 @@ func postExchange(ctx context.Context, client *http.Client, req *http.Request, c
 	if err != nil {
 		slog.WarnContext(ctx, "connoauth: exchange: transport error",
 			logKeyTokenURLHost, tokenHost, "error", logsan.SanitizeForLog(err.Error()))
-		return nil, fmt.Errorf("connoauth: exchange: token request: %w", err)
+		return nil, fmt.Errorf("connoauth: exchange: token request: %w: %w", ErrServiceUnreachable, err)
 	}
 	// Drain remaining bytes before close so net/http can pool the
 	// underlying TCP connection. With LimitReader capping the read,
@@ -206,13 +209,36 @@ func postExchange(ctx context.Context, client *http.Client, req *http.Request, c
 			"status", resp.StatusCode,
 			"duration", time.Since(start),
 			"body_excerpt", trimBody(body))
-		return nil, fmt.Errorf("connoauth: exchange: token endpoint returned %d: %s", resp.StatusCode, trimBody(body))
+		said := trimBody(body)
+		return nil, &RefusedError{
+			Status: resp.StatusCode, Said: said,
+			text: fmt.Sprintf("connoauth: exchange: token endpoint returned %d: %s", resp.StatusCode, said),
+		}
 	}
 	slog.InfoContext(ctx, "connoauth: exchange: success",
 		logKeyTokenURLHost, tokenHost,
 		"duration", time.Since(start),
 		"body_len", len(body))
 	return cfg.answered(body), nil
+}
+
+// ErrServiceUnreachable is a token endpoint that gave no answer.
+var ErrServiceUnreachable = errors.New("the token endpoint gave no answer")
+
+// RefusedError is a token endpoint that answered and refused. Said is its own
+// text, bounded, with the credentials the request carried replaced.
+type RefusedError struct {
+	Status int
+	Said   string
+	text   string
+}
+
+func (e *RefusedError) Error() string { return e.text }
+
+// Client reports whether the service did not accept the platform as its
+// client: its id or its secret.
+func (e *RefusedError) Client() bool {
+	return e.Status == http.StatusUnauthorized || strings.Contains(e.Said, "invalid_client")
 }
 
 // decodeExchangeResponse parses the IdP's token-endpoint JSON. The
@@ -235,7 +261,8 @@ func decodeExchangeResponse(body []byte) (*ExchangeResult, error) {
 		return nil, errors.New("connoauth: exchange: malformed JSON response")
 	}
 	if raw.Error != "" {
-		return nil, fmt.Errorf("connoauth: exchange: upstream error %s: %s", raw.Error, raw.ErrorDescription)
+		said := raw.Error + ": " + raw.ErrorDescription
+		return nil, &RefusedError{Status: http.StatusOK, Said: said, text: "connoauth: exchange: upstream error " + said}
 	}
 	if raw.AccessToken == "" {
 		return nil, errors.New("connoauth: exchange: token response missing access_token")

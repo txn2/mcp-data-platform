@@ -24,6 +24,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
+	"github.com/txn2/mcp-data-platform/internal/project/worklock"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 // MaxItems is how many work items one call names.
@@ -39,16 +41,27 @@ const (
 type Service struct {
 	DB   *sql.DB
 	Work *workitem.Service
+	// Undo keeps what a person archived in the portal for a few minutes; nil
+	// keeps nothing.
+	Undo *Undo
 }
 
 // Archive archives the work items refs name, each Closed or in Backlog, and
 // answers each one's result in its place: one refused leaves the others
 // archived. in is the project the references are read in, "" for any.
 func (s *Service) Archive(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, error) {
-	c := call{what: archiving, may: archivable, late: changedMeanwhile, write: func(ctx context.Context, tx *sql.Tx, ids []string) ([]marked, error) {
+	list, _, err := s.ArchiveKept(ctx, actor, refs, in)
+	return list, err
+}
+
+// ArchiveKept is Archive with the ticket that takes it back.
+func (s *Service) ArchiveKept(ctx context.Context, actor project.Actor, refs []string, in string) ([]workitem.Changed, *undo.Ticket, error) {
+	var kept *undo.Ticket
+	c := call{kept: &kept, what: archiving, may: archivable, late: changedMeanwhile, write: func(ctx context.Context, tx *sql.Tx, ids []string) ([]marked, error) {
 		return archive(ctx, tx, ids, actor.Email, nil)
 	}}
-	return s.each(ctx, actor, refs, in, c)
+	list, err := s.each(ctx, actor, refs, in, c)
+	return list, kept, err
 }
 
 // Restore returns the archived work items refs name to the end of the column
@@ -67,10 +80,15 @@ type call struct {
 	// through was not changed once its row was locked.
 	may, late func(*workitem.Item) error
 	write     func(ctx context.Context, tx *sql.Tx, ids []string) ([]marked, error)
+	// kept takes the ticket of a change that can be taken back; nil keeps none.
+	kept **undo.Ticket
 }
 
-// marked is an item a statement changed.
-type marked struct{ id, project string }
+// marked is an item a statement changed, at the version it has since.
+type marked struct {
+	id, project string
+	version     int
+}
 
 func (s *Service) each(ctx context.Context, actor project.Actor, refs []string, in string, c call) ([]workitem.Changed, error) {
 	if len(refs) == 0 {
@@ -84,23 +102,21 @@ func (s *Service) each(ctx context.Context, actor project.Actor, refs []string, 
 		return nil, err
 	}
 	out := w.Led(ctx, refs, in, c.what)
-	ids := []string{}
-	for i := range out {
-		if out[i].Err != nil {
-			continue
-		}
-		if out[i].Err = c.may(out[i].Item); out[i].Err == nil {
-			ids = append(ids, out[i].Item.ID)
-		}
-	}
+	ids := allowed(out, c.may)
 	if len(ids) == 0 {
 		return out, nil
 	}
 	done := map[string]bool{}
 	err = s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		list, err := c.write(ctx, tx, ids)
+		if err != nil {
+			return nil, err
+		}
 		for _, m := range list {
 			done[m.id] = true
+		}
+		if c.kept != nil {
+			err = s.Undo.keep(ctx, tx, actor.Email, list, c.kept)
 		}
 		return events(c.what, actor.Email, list), err
 	})
@@ -108,6 +124,20 @@ func (s *Service) each(ctx context.Context, actor project.Actor, refs []string, 
 		return nil, err
 	}
 	return out, s.reread(ctx, w, c, out, done)
+}
+
+// allowed is the ids of the items may lets through; the others get its error.
+func allowed(list []workitem.Changed, may func(*workitem.Item) error) []string {
+	ids := []string{}
+	for i := range list {
+		if list[i].Err == nil {
+			list[i].Err = may(list[i].Item)
+		}
+		if list[i].Err == nil {
+			ids = append(ids, list[i].Item.ID)
+		}
+	}
+	return ids
 }
 
 // reread answers each item changed as it now reads, and refuses the ones that
@@ -221,6 +251,8 @@ type Clearing struct {
 	// Count is how many there are, or how many were archived.
 	Count    int  `json:"count" example:"128"`
 	Archived bool `json:"archived"`
+	// Undo takes the archiving back for a few minutes (#3318).
+	Undo *undo.Ticket `json:"undo,omitempty"`
 }
 
 // ClosedBefore counts the work items of a project closed before a date and not
@@ -260,7 +292,8 @@ func (s *Service) ArchiveClosedBefore(ctx context.Context, actor project.Actor, 
 				"The number of work items closed before %s is now %d, not %d. Nothing was archived.", out.ClosedBefore, len(list), shown)}
 		}
 		out.Count = len(list)
-		return events(archiving, actor.Email, list), nil
+		err = s.Undo.keep(ctx, tx, actor.Email, list, &out.Undo)
+		return events(archiving, actor.Email, list), err
 	})
 	if err != nil {
 		return nil, err
@@ -298,7 +331,6 @@ const closedBefore = `
 const (
 	countClosedSQL = `SELECT COUNT(*)` + closedBefore
 	lockClosedSQL  = `SELECT w.page_id` + closedBefore + ` ORDER BY w.page_id FOR UPDATE OF w`
-	lockItemsSQL   = `SELECT page_id FROM project_work WHERE page_id = ANY($1) ORDER BY page_id FOR UPDATE`
 
 	// archiveSQL marks the items $1 archived by $2. The state is read again
 	// here, under the locks: an item no longer Closed or in Backlog stays, and
@@ -306,20 +338,20 @@ const (
 	archiveSQL = `
 	UPDATE project_work u
 	   SET archived_at = NOW(), archived_by = $2, archived_closed = f.closed, version = u.version + 1,
-	       changed_by = $2, changed_action = 'work_archived', changed_to = ''
+	       changed_by = $2, changed_action = 'work_archived', changed_to = '', changed_at = NOW()
 	  FROM (SELECT w.page_id, COALESCE(st.text_value, '') = 'ato_work_closed' AS closed
 	          FROM project_work w` + stateJoin + `
 	         WHERE w.page_id = ANY($1) AND w.kind = 'work_item'
 	           AND COALESCE(st.text_value, 'ato_work_backlog') IN ('ato_work_closed', 'ato_work_backlog')
 	           AND ($3::timestamptz IS NULL OR (st.text_value = 'ato_work_closed' AND st.set_at < $3))) f
 	 WHERE u.page_id = f.page_id AND u.archived_at IS NULL
-	RETURNING u.page_id, u.project_id`
+	RETURNING u.page_id, u.project_id, u.version`
 
-	// lockRestoredSQL locks the items $1 and their epics, so an epic is not
-	// closed while an open item goes back into it.
-	lockRestoredSQL = `
+	// lockEpicsOfSQL locks the epics of the items $1, so that one is not closed
+	// while an open item goes back into it. An archived item stays in its epic.
+	lockEpicsOfSQL = `
 	SELECT page_id FROM project_work
-	 WHERE page_id = ANY($1) OR page_id IN (SELECT epic_id FROM project_work WHERE page_id = ANY($1))
+	 WHERE page_id IN (SELECT epic_id FROM project_work WHERE page_id = ANY($1))
 	 ORDER BY page_id FOR UPDATE`
 
 	// restoreSQL returns the items $1 to the end of their columns, in the
@@ -339,10 +371,10 @@ const (
 	)
 	UPDATE project_work u
 	   SET archived_at = NULL, archived_by = '', archived_closed = FALSE, rank = top.rank + back.place, version = u.version + 1,
-	       changed_by = $2, changed_action = 'work_restored', changed_to = ''
+	       changed_by = $2, changed_action = 'work_restored', changed_to = '', changed_at = NOW()
 	  FROM back JOIN top ON top.project_id = back.project_id
 	 WHERE u.page_id = back.page_id
-	RETURNING u.page_id, u.project_id`
+	RETURNING u.page_id, u.project_id, u.version`
 )
 
 func lockClosed(ctx context.Context, tx *sql.Tx, projectID string, before time.Time) ([]string, error) {
@@ -371,17 +403,25 @@ func archive(ctx context.Context, tx *sql.Tx, ids []string, by string, before *t
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	if _, err := tx.ExecContext(ctx, lockItemsSQL, pq.Array(ids)); err != nil {
-		return nil, fmt.Errorf("lock work items: %w", err)
+	if err := worklock.Items(ctx, tx, ids...); err != nil {
+		return nil, err
 	}
 	return mark(ctx, tx, archiveSQL, pq.Array(ids), by, before)
 }
 
 func restore(ctx context.Context, tx *sql.Tx, ids []string, by string) ([]marked, error) {
-	if _, err := tx.ExecContext(ctx, lockRestoredSQL, pq.Array(ids)); err != nil {
-		return nil, fmt.Errorf("lock work items: %w", err)
+	if err := lockArchived(ctx, tx, ids); err != nil {
+		return nil, err
 	}
 	return mark(ctx, tx, restoreSQL, pq.Array(ids), by)
+}
+
+// lockArchived locks archived items that go back, after their epics.
+func lockArchived(ctx context.Context, tx *sql.Tx, ids []string) error {
+	if _, err := tx.ExecContext(ctx, lockEpicsOfSQL, pq.Array(ids)); err != nil {
+		return fmt.Errorf("lock epics: %w", err)
+	}
+	return worklock.Items(ctx, tx, ids...)
 }
 
 // mark runs a statement that changes items and answers them, in the order of
@@ -394,7 +434,7 @@ func mark(ctx context.Context, tx *sql.Tx, q string, args ...any) (list []marked
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var m marked
-		if err := rows.Scan(&m.id, &m.project); err != nil {
+		if err := rows.Scan(&m.id, &m.project, &m.version); err != nil {
 			return nil, fmt.Errorf("change the archive: %w", err)
 		}
 		list = append(list, m)

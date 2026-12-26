@@ -17,8 +17,10 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptgrant"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
+	"github.com/txn2/mcp-data-platform/internal/platform/storeresync"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -44,10 +46,15 @@ func Service(p *platform.Platform) *people.Service {
 	if !ok || p.DB() == nil || src.People() == nil {
 		return nil
 	}
+	store := people.NewStore(p.DB())
 	return &people.Service{
-		Store: people.NewStore(p.DB()), Resolver: src.People(),
+		Store: store, Resolver: src.People(),
 		Registry: p.PersonaRegistry(), AdminPersona: p.Config().Admin.Persona,
-		Stored: storedPersona(p.PersonaStore()),
+		Stored: storedPersona(p.PersonaStore()), Hold: store.Hold,
+		Current: func(ctx context.Context, reg *persona.Registry) {
+			storeresync.Personas[personastore.Definition](ctx, p.PersonaStore(), reg, p.Config().Personas.Definitions,
+				storeresync.Sources{File: platform.SourceFile, Database: platform.SourceDatabase, Both: platform.SourceBoth})
+		},
 	}
 }
 
@@ -159,6 +166,26 @@ func MountSelf(deps *portal.Deps, p *platform.Platform) {
 				return u.Email, u.Roles
 			}
 			return "", nil
+		}, SignedInWith: signedInWith, Opens: func(per *persona.Persona) persona.PortalAccess {
+			if per.Name == p.Config().Admin.Persona {
+				return persona.FullPortalAccess()
+			}
+			tools := platform.RegisteredToolNames(p.ToolkitRegistry().AllTools(), p.PlatformTools())
+			return per.PortalPermissions(persona.NewToolFilter(nil).FilterTools(per, tools))
 		}})
 	})
+}
+
+// signedInWith is how a request signed in, in the words of the profile page.
+func signedInWith(r *http.Request) string {
+	u := portal.GetUser(r.Context())
+	switch {
+	case u == nil:
+		return "unknown"
+	case u.FromCookie, u.AuthType == middleware.AuthTypeOIDC, u.AuthType == middleware.AuthTypeOAuth:
+		return "account"
+	case u.AuthType == middleware.AuthTypeAPIKey:
+		return "api_key"
+	}
+	return "unknown"
 }

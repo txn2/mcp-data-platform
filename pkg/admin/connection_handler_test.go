@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 	"github.com/txn2/mcp-data-platform/pkg/toolkit"
@@ -288,7 +289,7 @@ func TestSetConnectionInstance(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 	})
 
-	t.Run("nil config gets default empty map", func(t *testing.T) {
+	t.Run("no config is an empty one, refused by what the kind needs", func(t *testing.T) {
 		store := &mockConnectionStore{}
 		h := connTestHandler(store, true)
 
@@ -298,12 +299,8 @@ func TestSetConnectionInstance(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-
-		var result platform.ConnectionInstance
-		require.NoError(t, json.NewDecoder(w.Body).Decode(&result))
-		assert.NotNil(t, result.Config)
-		assert.Empty(t, result.Config)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "region")
 	})
 
 	t.Run("invalid trino config returns 400", func(t *testing.T) {
@@ -467,7 +464,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 1)
 		assert.Equal(t, "trino", body[0].Kind)
@@ -492,7 +489,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 1)
 		assert.Equal(t, "database", body[0].Source)
@@ -524,7 +521,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 2)
 
@@ -549,7 +546,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		assert.Len(t, body, 0)
 	})
@@ -591,7 +588,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 3, "all three connections should be expanded")
 
@@ -650,7 +647,7 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 2)
 
@@ -700,11 +697,11 @@ func TestListEffectiveConnections(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 2)
 
-		byName := make(map[string]effectiveConnection, len(body))
+		byName := make(map[string]connserved.Connection, len(body))
 		for _, ec := range body {
 			byName[ec.Name] = ec
 		}
@@ -747,109 +744,10 @@ func TestListEffectiveConnections(t *testing.T) {
 		h.ServeHTTP(w, req)
 
 		assert.Equal(t, http.StatusOK, w.Code)
-		var body []effectiveConnection
+		var body []connserved.Connection
 		require.NoError(t, json.NewDecoder(w.Body).Decode(&body))
 		require.Len(t, body, 1)
 		assert.Nil(t, body[0].Health, "toolkits that do not track reachability omit health")
-	})
-}
-
-func TestMergeConnections(t *testing.T) {
-	t.Run("file and DB overlap uses both source", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "trino", name: "prod", connection: "prod", tools: []string{"trino_query"}},
-		}
-		db := []platform.ConnectionInstance{
-			{Kind: "trino", Name: "prod", Description: "DB", Config: map[string]any{"host": "h"}},
-		}
-
-		result := mergeConnections(live, db)
-		require.Len(t, result, 1)
-		assert.Equal(t, "both", result[0].Source)
-		assert.Equal(t, "DB", result[0].Description)
-		assert.Equal(t, []string{"trino_query"}, result[0].Tools)
-	})
-
-	t.Run("DB-only entries are merged in by name", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "trino", name: "prod", connection: "prod", tools: []string{"trino_query"}},
-		}
-		db := []platform.ConnectionInstance{
-			{Kind: "s3", Name: "lake", Description: "Lake"},
-		}
-
-		result := mergeConnections(live, db)
-		require.Len(t, result, 2)
-		assert.Equal(t, "database", result[0].Source)
-		assert.Equal(t, "file", result[1].Source)
-	})
-
-	// Every connection list a person picks from is in name order, case-
-	// insensitive with numbers compared by value, whatever order the toolkits
-	// were registered and the rows stored; a name held by two kinds is ordered
-	// by kind (#2389).
-	t.Run("listed by name, then kind", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "trino", name: "conn-10"}, {kind: "trino", name: "Beta"}, {kind: "trino", name: "shared"},
-		}
-		db := []platform.ConnectionInstance{
-			{Kind: "s3", Name: "conn-2"}, {Kind: "api", Name: "alpha"}, {Kind: "api", Name: "shared"},
-		}
-		got := make([]string, 0, 6)
-		for _, c := range mergeConnections(live, db) {
-			got = append(got, c.Kind+"/"+c.Name)
-		}
-		assert.Equal(t, []string{"api/alpha", "trino/Beta", "s3/conn-2", "trino/conn-10", "api/shared", "trino/shared"}, got)
-	})
-
-	t.Run("file-only connection attributed to system", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "api", name: "platform-admin", connection: "platform-admin", description: "Built-in.", tools: []string{"api_invoke_endpoint"}},
-		}
-		result := mergeConnections(live, nil)
-		require.Len(t, result, 1)
-		assert.Equal(t, "file", result[0].Source)
-		assert.Equal(t, "system", result[0].CreatedBy)
-		assert.Equal(t, "Built-in.", result[0].Description)
-	})
-
-	t.Run("DB instance overrides system attribution", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "trino", name: "prod", connection: "prod", tools: []string{"trino_query"}},
-		}
-		db := []platform.ConnectionInstance{
-			{Kind: "trino", Name: "prod", Description: "DB", CreatedBy: "admin@test.com"},
-		}
-		result := mergeConnections(live, db)
-		require.Len(t, result, 1)
-		assert.Equal(t, "both", result[0].Source)
-		assert.Equal(t, "admin@test.com", result[0].CreatedBy)
-	})
-
-	t.Run("nil inputs return empty array", func(t *testing.T) {
-		result := mergeConnections(nil, nil)
-		assert.NotNil(t, result)
-		assert.Len(t, result, 0)
-	})
-
-	t.Run("nil Tools from live connection normalizes to empty slice", func(t *testing.T) {
-		live := []liveConnectionInfo{
-			{kind: "mcp", name: "gateway", connection: "", tools: nil},
-		}
-		result := mergeConnections(live, nil)
-		require.Len(t, result, 1)
-		assert.NotNil(t, result[0].Tools, "Tools must not be nil after merge")
-		assert.Equal(t, []string{}, result[0].Tools)
-	})
-
-	t.Run("DB-only entries get empty Tools slice not nil", func(t *testing.T) {
-		db := []platform.ConnectionInstance{
-			{Kind: "trino", Name: "prod", Description: "DB"},
-		}
-		result := mergeConnections(nil, db)
-		require.Len(t, result, 1)
-		assert.NotNil(t, result[0].Tools, "DB-only Tools must not be nil")
-		assert.Equal(t, []string{}, result[0].Tools)
 	})
 }
 
@@ -882,103 +780,6 @@ func TestSetConnectionInstance_StripsMTLSCertNotAfterFromIncomingBody(t *testing
 	require.Len(t, store.setCalls, 1, "PUT must invoke ConnectionStore.Set exactly once")
 	_, present := store.setCalls[0].Config["mtls_cert_not_after"]
 	assert.False(t, present, "server-derived field must be stripped before persistence")
-}
-
-func TestLookupToolkitInstanceConfig(t *testing.T) {
-	t.Run("returns config for existing instance", func(t *testing.T) {
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-			ToolkitsConfig: map[string]any{
-				"trino": map[string]any{
-					"instances": map[string]any{
-						"prod": map[string]any{
-							"host": "trino.example.com",
-							"port": 443,
-						},
-					},
-				},
-			},
-		}, nil)
-
-		cfg := h.lookupToolkitInstanceConfig("trino", "prod")
-		require.NotNil(t, cfg)
-		assert.Equal(t, "trino.example.com", cfg["host"])
-		assert.Equal(t, 443, cfg["port"])
-	})
-
-	t.Run("returns nil for missing kind", func(t *testing.T) {
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-			ToolkitsConfig: map[string]any{
-				"trino": map[string]any{},
-			},
-		}, nil)
-
-		assert.Nil(t, h.lookupToolkitInstanceConfig("s3", "lake"))
-	})
-
-	t.Run("returns nil for missing instance", func(t *testing.T) {
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-			ToolkitsConfig: map[string]any{
-				"trino": map[string]any{
-					"instances": map[string]any{
-						"prod": map[string]any{"host": "trino.local"},
-					},
-				},
-			},
-		}, nil)
-
-		assert.Nil(t, h.lookupToolkitInstanceConfig("trino", "staging"))
-	})
-
-	t.Run("returns nil for nil config", func(t *testing.T) {
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-		}, nil)
-
-		assert.Nil(t, h.lookupToolkitInstanceConfig("trino", "prod"))
-	})
-
-	t.Run("returns nil for missing instances key", func(t *testing.T) {
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-			ToolkitsConfig: map[string]any{
-				"trino": map[string]any{"enabled": true},
-			},
-		}, nil)
-
-		assert.Nil(t, h.lookupToolkitInstanceConfig("trino", "prod"))
-	})
-
-	t.Run("returns a copy not a reference", func(t *testing.T) {
-		original := map[string]any{"host": "trino.local", "password": "secret"}
-		h := NewHandler(Deps{
-			Config:      testConfig(),
-			ConfigStore: &mockConfigStore{mode: "database"},
-			ToolkitsConfig: map[string]any{
-				"trino": map[string]any{
-					"instances": map[string]any{
-						"prod": original,
-					},
-				},
-			},
-		}, nil)
-
-		cfg := h.lookupToolkitInstanceConfig("trino", "prod")
-		require.NotNil(t, cfg)
-
-		// Mutate the returned copy
-		cfg["host"] = "MUTATED"
-
-		// Original should be unchanged
-		assert.Equal(t, "trino.local", original["host"])
-	})
 }
 
 func TestSetConnectionInstance_APICatalogValidation(t *testing.T) {

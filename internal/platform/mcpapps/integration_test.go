@@ -45,12 +45,10 @@ func TestMCPAppsIntegration(t *testing.T) {
 		AssetsPath:  appsDir,
 		EntryPoint:  "index.html",
 		Config: map[string]any{
-			"chartCDN":         "https://cdn.jsdelivr.net/npm/chart.js",
-			"defaultChartType": "bar",
-			"maxTableRows":     1000,
+			"questions": []string{"How did the stores do last week?"},
 		},
 		CSP: &mcpapps.CSPConfig{
-			ResourceDomains: []string{"https://cdn.jsdelivr.net"},
+			Permissions: &mcpapps.PermissionsConfig{ClipboardWrite: &struct{}{}},
 		},
 	}
 

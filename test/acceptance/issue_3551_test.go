@@ -10,7 +10,7 @@ import (
 // Acceptance for #3551: the three links on a tool's page open the tool's own
 // events, the personas whose rules decide about it, and the enrichment rules
 // of its connection. Following each link to the page it opens is the vitest
-// cases of ui/src/pages/tools/toolLinks.test.tsx; these criteria hold the
+// cases of ui/src/pages/tools/ToolPage.test.tsx; these criteria hold the
 // routes those pages ask to answering for that tool alone.
 //
 // Wire forms: GET /api/v1/admin/audit/events takes tool_name and per_page in

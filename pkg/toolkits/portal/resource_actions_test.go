@@ -40,6 +40,12 @@ type fakeResourceWriter struct {
 	copied  toolkit.ResourceCopy
 	movedTo toolkit.ResourceAddress
 
+	// inTrash are the files the caller may delete for good, and purged the
+	// ones that were.
+	inTrash  map[string]*resource.Resource
+	purged   []string
+	purgeErr error
+
 	createErr  error
 	replaceErr error
 	getErr     error
@@ -128,6 +134,18 @@ func (f *fakeResourceWriter) Delete(
 		return nil, f.deleteErr
 	}
 	return f.existingOrDefault(), nil
+}
+
+func (f *fakeResourceWriter) Purge(_ context.Context, id string, _ resource.Claims) (*resource.Resource, bool, error) {
+	res := f.inTrash[id]
+	if res == nil && f.deletedID == id && id != "" {
+		res = f.existingOrDefault()
+	}
+	if res == nil || f.purgeErr != nil {
+		return nil, res != nil, f.purgeErr
+	}
+	f.purged = append(f.purged, id)
+	return res, true, nil
 }
 
 func (f *fakeResourceWriter) Create(

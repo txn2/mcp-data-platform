@@ -127,6 +127,7 @@ func (rs *render) runSteps(ctx context.Context, session string) error {
 	if len(rs.page.Steps) == 0 {
 		return nil
 	}
+	rs.page.at(StageSteps)
 	x, y, err := rs.pair(ctx, session, scrolled, "how far it is scrolled")
 	if err != nil {
 		return err

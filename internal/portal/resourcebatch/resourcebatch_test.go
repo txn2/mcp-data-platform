@@ -110,8 +110,9 @@ func TestTargetsForAnotherAction(t *testing.T) {
 }
 
 func TestMessageSaysWhatTheCallDid(t *testing.T) {
-	assert.Equal(t, "Deleted 3 of 3 files, each with its version history.", Message(3, 3, 0, 0))
-	got := Message(3, 2, 1, 1)
+	assert.Equal(t, "Deleted 3 of 3 files. In Trash until somebody deletes it for good, with the version history. "+RestoreFile+
+		" To delete it for good now, call this again with permanent=true and their references.", Message(Fate{}, 3, 3, 0, 0))
+	got := Message(Fate{}, 3, 2, 1, 1)
 	assert.Contains(t, got, "Deleted 2 of 3 files")
 	assert.Contains(t, got, "1 skipped; each skipped file says why.")
 	assert.Contains(t, got, "1 were forced past what still pointed at them")

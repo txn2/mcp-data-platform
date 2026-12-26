@@ -7,6 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/lib/pq"
+
+	"github.com/txn2/mcp-data-platform/pkg/auth"
 )
 
 // Store reads and writes the three tables the resolver holds.
@@ -24,6 +28,12 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 const loadQuery = `
 SELECT 'alias', alias, email FROM user_aliases
 UNION ALL
+SELECT 'person', lower(email), '' FROM users
+UNION ALL
+SELECT 'person', lower(primary_email), '' FROM users WHERE primary_email IS NOT NULL
+UNION ALL
+SELECT 'person', lower(alias), '' FROM user_aliases
+UNION ALL
 SELECT 'primary', email, primary_email FROM users WHERE primary_email IS NOT NULL
 UNION ALL
 SELECT 'assigned', email, persona FROM user_personas
@@ -31,6 +41,19 @@ UNION ALL
 SELECT 'role', email, role FROM user_roles
 UNION ALL
 SELECT 'no_access', email, '' FROM users WHERE no_access
+UNION ALL
+SELECT 'no_access', s.address, '' FROM identity_subjects s
+ WHERE s.stated <> '' AND EXISTS (SELECT 1 FROM users u WHERE u.no_access
+   AND (u.email = s.stated OR u.email = (SELECT a.email FROM user_aliases a WHERE a.alias = s.stated)))
+UNION ALL
+SELECT 'no_access_subject', s.subject, '' FROM identity_subjects s JOIN users u ON u.email = s.address WHERE u.no_access AND s.stated <> ''
+UNION ALL
+SELECT 'no_run', COALESCE(a.email, s.stated), '' FROM identity_subjects s JOIN users u ON u.email = s.address
+  LEFT JOIN user_aliases a ON a.alias = s.stated
+ WHERE u.no_access AND s.stated <> '' AND NOT EXISTS (SELECT 1 FROM identity_subjects o
+   WHERE o.from_person AND o.subject <> s.subject AND o.address IN (s.stated, a.email))
+UNION ALL
+SELECT 'doubted', subject, '' FROM identity_subjects WHERE doubted
 UNION ALL
 SELECT 'subject', s.address, s.subject FROM identity_subjects s
  WHERE s.from_person AND s.address IN (SELECT email FROM user_aliases)
@@ -41,7 +64,8 @@ SELECT 'combine', '', COALESCE(value->>'combine', '') FROM platform_settings WHE
 func (s *Store) Load(ctx context.Context) (Snapshot, error) {
 	snap := Snapshot{
 		Aliases: map[string]string{}, Subjects: map[string]string{}, Primary: map[string]string{},
-		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{},
+		Assigned: map[string][]string{}, Roles: map[string][]string{}, NoAccess: map[string]bool{}, People: map[string]bool{}, Doubted: map[string]bool{},
+		NoAccessSubjects: map[string]bool{}, NoRuns: map[string]bool{},
 	}
 	rows, err := s.db.QueryContext(ctx, loadQuery)
 	if err != nil {
@@ -65,6 +89,8 @@ func (snap *Snapshot) add(kind, key, value string) {
 	switch kind {
 	case "alias":
 		snap.Aliases[key] = value
+	case "person":
+		snap.People[key] = true
 	case "primary":
 		snap.Primary[key] = value
 	case "assigned":
@@ -73,11 +99,29 @@ func (snap *Snapshot) add(kind, key, value string) {
 		snap.Roles[key] = append(snap.Roles[key], value)
 	case "no_access":
 		snap.NoAccess[key] = true
+	case "no_access_subject":
+		snap.NoAccessSubjects[key] = true
+	case "no_run":
+		snap.NoRuns[key] = true
+	case "doubted":
+		snap.Doubted[key] = true
 	case "subject":
 		snap.Subjects[key] = value
 	case "combine":
 		snap.Combine = value
 	}
+}
+
+// TrustAddresses forgets that an address was stated as not verified, for a
+// deployment that trusts every address of its identity provider. An address the
+// platform made keeps it.
+func (s *Store) TrustAddresses(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET email_verified = NULL
+ WHERE email_verified IS FALSE AND split_part(lower(email), '@', 2) <> $1`, auth.UnverifiedEmailDomain)
+	if err != nil {
+		return fmt.Errorf("trusting the recorded addresses: %w", err)
+	}
+	return nil
 }
 
 // Person is a directory row as the rules read it.
@@ -88,12 +132,15 @@ type Person struct {
 	// Unverified is set when the identity provider did not say the address is
 	// verified at the last sign-in: nothing assigned applies to them (#3561).
 	Unverified bool
+	// NotYet is set for somebody who was added and has not signed in: whether
+	// the address is right is not known.
+	NotYet bool
 }
 
 // People reads every person in the directory with the roles their identity
 // provider last stated.
 func (s *Store) People(ctx context.Context) ([]Person, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT email, COALESCE(roles, '[]'::jsonb), no_access, email_verified IS FALSE FROM users`)
+	rows, err := s.db.QueryContext(ctx, `SELECT email, COALESCE(roles, '[]'::jsonb), no_access, email_verified IS FALSE, NOT confirmed FROM users`)
 	if err != nil {
 		return nil, fmt.Errorf(errReadingPeople, err)
 	}
@@ -102,7 +149,7 @@ func (s *Store) People(ctx context.Context) ([]Person, error) {
 	for rows.Next() {
 		var p Person
 		var roles []byte
-		if err := rows.Scan(&p.Email, &roles, &p.NoAccess, &p.Unverified); err != nil {
+		if err := rows.Scan(&p.Email, &roles, &p.NoAccess, &p.Unverified, &p.NotYet); err != nil {
 			return nil, fmt.Errorf(errReadingPeople, err)
 		}
 		if err := json.Unmarshal(roles, &p.Roles); err != nil {
@@ -125,15 +172,16 @@ func (s *Store) Exists(ctx context.Context, email string) (bool, error) {
 	return found, nil
 }
 
-// SetPersonas replaces the personas assigned to email.
+// SetPersonas makes personas the ones assigned to email. One they had keeps
+// who assigned it and when.
 func (s *Store) SetPersonas(ctx context.Context, email string, personas []string, by string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM user_personas WHERE email = $1`, email); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM user_personas WHERE email = $1 AND persona <> ALL($2)`, email, pq.Array(personas)); err != nil {
 			return fmt.Errorf("assigning personas: %w", err)
 		}
 		for _, name := range personas {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO user_personas (email, persona, assigned_by) VALUES ($1, $2, $3)`, email, name, by); err != nil {
+				`INSERT INTO user_personas (email, persona, assigned_by) VALUES ($1, $2, $3) ON CONFLICT (email, persona) DO NOTHING`, email, name, by); err != nil {
 				return fmt.Errorf("assigning personas: %w", err)
 			}
 		}
@@ -368,7 +416,7 @@ type Entry struct {
 func (e Entry) Person() Person {
 	return Person{
 		Email: e.Email, Roles: e.Roles, NoAccess: e.NoAccess,
-		Unverified: e.EmailVerified != nil && !*e.EmailVerified,
+		Unverified: e.EmailVerified != nil && !*e.EmailVerified, NotYet: !e.Confirmed,
 	}
 }
 
@@ -459,25 +507,9 @@ func (s *Store) AddPerson(ctx context.Context, p NewPerson) (Seen, error) {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('user_aliases'))`); err != nil {
 			return fmt.Errorf("adding a person: %w", err)
 		}
-		found, err := scanSeen(tx.QueryRowContext(ctx, seenQuery, p.Email))
-		if err != nil {
-			return err
-		}
-		if seen = found; seen.Person || seen.Alias || seen.Primary {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO users (email, first_name, last_name, source, added_by) VALUES ($1, $2, $3, 'admin', $4)`,
-			p.Email, p.FirstName, p.LastName, p.By); err != nil {
-			return fmt.Errorf("adding a person: %w", err)
-		}
-		for _, name := range p.Personas {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO user_personas (email, persona, assigned_by) VALUES ($1, $2, $3)`, p.Email, name, p.By); err != nil {
-				return fmt.Errorf("adding a person: %w", err)
-			}
-		}
-		return nil
+		found, err := addPerson(ctx, tx, p)
+		seen = found
+		return err
 	})
 	return seen, err
 }

@@ -16,7 +16,7 @@ import (
 // a new failure; somebody who cannot change the script is refused and reads
 // who and when, never the note; and help describes the state. The page's
 // button, tag and note box are held by the portal's own tests
-// (ui/src/pages/scripts), over the route these criteria call.
+// (ui/src/pages/automations), over the route these criteria call.
 //
 // Wire forms: manage_script mark_looked_at takes command, run_id and note as
 // JSON strings, and PUT /api/v1/portal/scripts/{id}/runs/{runID}/looked one

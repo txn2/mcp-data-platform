@@ -10,9 +10,6 @@ import { apiFetch } from "../client";
 /** The most assets one bulk request acts on. */
 export const MAX_BULK_ASSETS = 500;
 
-/** The reason an asset the caller cannot open, or that does not exist, is skipped. */
-export const REASON_HIDDEN = "not found or no access";
-
 export type BulkAction =
   | "add_tags"
   | "remove_tags"

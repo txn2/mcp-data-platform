@@ -25,7 +25,10 @@ import (
 // only, two people of that persona, and one person of another.
 type issue2512World struct {
 	admin, owner *client
-	asset, name  string
+	// ownerEmail is the owner's address: a person of the world's own, so other
+	// tests' notices do not use up what one person may send in a minute.
+	ownerEmail  string
+	asset, name string
 	// b and c reach the asset only through the persona share; d reaches
 	// nothing.
 	b, c, d externalSession
@@ -33,9 +36,11 @@ type issue2512World struct {
 
 func newIssue2512World(t *testing.T) issue2512World {
 	t.Helper()
-	w := issue2512World{admin: connect(t), owner: connectAs(t, devOwnerAPIKey)}
+	w := issue2512World{admin: connect(t)}
 	shared := newPersona2290(t, w.admin, "2512", nil)
 	other := newPersona2290(t, w.admin, "2512-other", nil)
+	owner := newKeyed2907(t, w.admin, other, "2512o")
+	w.owner, w.ownerEmail = owner.c, owner.email
 	w.b = newPerson2290(t, w.admin, shared, "2512b")
 	w.c = newPerson2290(t, w.admin, shared, "2512c")
 	w.d = newPerson2290(t, w.admin, other, "2512d")
@@ -159,7 +164,7 @@ func TestIssue2512_TheOwnersReplyReachesTheAuthor(t *testing.T) {
 	if countCategory(rows, "comment") != 1 {
 		t.Fatalf("B's notifications about the asset after the owner's reply: %v; want one comment", rows)
 	}
-	if rows[0]["actor"] != devOwnerEmail {
+	if rows[0]["actor"] != w.ownerEmail {
 		t.Errorf("the notification names %v; want the owner", rows[0]["actor"])
 	}
 }
@@ -202,7 +207,7 @@ func TestIssue2512_NobodyOutsideAndNobodyOfTheirOwn(t *testing.T) {
 		t.Fatalf("the owner's notifications: %d %v", status, body)
 	}
 	for _, r := range asList(body["data"]) {
-		if r["item_title"] == w.name && r["actor"] == devOwnerEmail {
+		if r["item_title"] == w.name && r["actor"] == w.ownerEmail {
 			t.Errorf("the owner was told of their own message: %v", r)
 		}
 	}

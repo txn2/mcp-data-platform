@@ -126,12 +126,6 @@ export interface ThreadWithMeta extends Thread {
   target_label?: string;
 }
 
-// An activity-feed row (#617): a thread enriched with the display label of the
-// asset, collection, or prompt it lives on, so the feed can link back to the
-// item without a per-row lookup.
-export interface ThreadActivityItem extends ThreadWithMeta {
-  target_label: string;
-}
 
 export interface ThreadEvent {
   id: string;

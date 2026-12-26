@@ -58,7 +58,7 @@ func TestSecretsPanelRoutes(t *testing.T) {
 
 	w := sv.do(t, "GET", Prefix+"/support/secrets", "")
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"prefix":"app/support/","connections":["zendesk-api"],"secrets":[]}`, w.Body.String())
+	assert.JSONEq(t, `{"prefix":"app/support/","connections":["zendesk-api"],"secrets":[],"version":""}`, w.Body.String())
 
 	w = sv.do(t, "DELETE", Prefix+"/support/secrets/ticket-key?person=pat@example.com", "")
 	require.Equal(t, http.StatusOK, w.Code)

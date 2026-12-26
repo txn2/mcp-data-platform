@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 )
 
 // A registration pins a directory, and every revision or version moves the
@@ -88,7 +90,7 @@ func TestFollowSource_MovesAFollowingRegistrationOntoTheNewHead(t *testing.T) {
 
 	require.Len(t, h.audit.events, 1)
 	ev := h.audit.events[0]
-	assert.Equal(t, followEvent, ev.ToolName)
+	assert.Equal(t, "table_follow", ev.ToolName)
 	assert.Equal(t, "alice@example.com", ev.UserEmail, "recorded under the registrant, not the writer")
 	assert.True(t, ev.Success)
 	assert.Equal(t, 2, ev.Parameters["followed_version"])
@@ -202,7 +204,7 @@ func TestFollowSource_ACreateThatFailsAfterTheDropPutsTheTableBack(t *testing.T)
 	require.Len(t, h.audit.events, 2)
 	assert.False(t, h.audit.events[0].Success)
 	assert.Contains(t, h.audit.events[0].ErrorMessage, "coordinator down")
-	assert.Equal(t, followEvent, h.audit.events[1].ToolName)
+	assert.Equal(t, "table_follow", h.audit.events[1].ToolName)
 	assert.Contains(t, h.audit.events[1].Parameters["sql"], "CREATE TABLE")
 }
 
@@ -1048,7 +1050,7 @@ func TestRepairRegistrant_PicksTheStandingChoice(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := repairRegistrant(tc.regs, tc.exceptID)
+			got := regrecord.RepairRegistrant(tc.regs, tc.exceptID)
 			if tc.want == "" {
 				assert.Nil(t, got)
 				return

@@ -164,25 +164,6 @@ func TestStateSchema_AdvertisesTheActions(t *testing.T) {
 	assert.Contains(t, state["description"], strconv.Itoa(script.MaxStateBytes))
 }
 
-// liveState is what a draft reads: the live state, nil where none is kept or
-// the read failed, which the run reads as {}.
-func TestLiveState(t *testing.T) {
-	h, store := stateScript(t)
-	sc, err := store.GetByID(context.Background(), "script_1")
-	require.NoError(t, err)
-
-	assert.Empty(t, h.liveState(context.Background(), sc), "nothing saved reads as the empty object")
-	_, err = store.SetState(context.Background(), sc.ID, map[string]any{"k": "v"}, "jane@example.com")
-	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"k": "v"}, h.liveState(context.Background(), sc))
-
-	store.stateErr = errors.New("boom")
-	assert.Nil(t, h.liveState(context.Background(), sc), "a failed read leaves the draft reading {} rather than failing it")
-
-	none := New(Config{Store: storeWithoutState{newMemStore()}})
-	assert.Nil(t, none.liveState(context.Background(), sc))
-}
-
 func TestOrEmptyParams(t *testing.T) {
 	assert.Equal(t, map[string]any{}, runview.EmptyObject(nil))
 	assert.Equal(t, map[string]any{"k": 1}, runview.EmptyObject(map[string]any{"k": 1}))

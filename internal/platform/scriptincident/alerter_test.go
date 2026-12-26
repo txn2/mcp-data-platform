@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/runstate"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
@@ -154,4 +156,37 @@ func TestAlerter_Degrades(t *testing.T) {
 func TestRunPage(t *testing.T) {
 	assert.Empty(t, RunPage("", "s", "r"))
 	assert.Equal(t, "https://p/portal/automations/s/runs/r", RunPage("https://p", "s", "r"))
+}
+
+// schedules are a ScheduleReader's schedules by id.
+type schedules map[string]*script.Schedule
+
+func (s schedules) ScheduleByID(_ context.Context, id string) (*script.Schedule, error) {
+	if sched, ok := s[id]; ok {
+		return sched, nil
+	}
+	return nil, errors.New("no such schedule")
+}
+
+// The alert says when the run started, what file it was for, and when the
+// automation runs next (#3538).
+func TestAlerter_Facts(t *testing.T) {
+	sc, run, res := fixture()
+	began, next := time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC), time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
+	n := &notifier{}
+	kept := schedules{"sch1": {Enabled: true, NextRunAt: next}, "paused": {NextRunAt: next}}
+	a := Alerter{Notifier: n, Schedules: kept}
+	once := func() int { return 1 }
+	scheduled := run("r1")
+	scheduled.ScheduleID, scheduled.CreatedAt, scheduled.StartedAt = "sch1", began.Add(-time.Minute), &began
+	a.Failed(t.Context(), scheduled, sc, res, once)
+	byFile := run("r2")
+	byFile.Trigger, byFile.CreatedAt, byFile.Data = runstate.TriggerData, began, map[string]any{"name": "prices.csv"}
+	a.Failed(t.Context(), byFile, sc, res, once)
+	require.Len(t, n.got, 2)
+	assert.Equal(t, &notification.RunFacts{StartedAt: began, NextAt: next}, n.got[0].Run)
+	assert.Equal(t, &notification.RunFacts{StartedAt: began, File: "prices.csv"}, n.got[1].Run)
+	assert.True(t, a.nextRun(t.Context(), "paused").IsZero())
+	assert.True(t, a.nextRun(t.Context(), "gone").IsZero())
+	assert.True(t, Alerter{}.nextRun(t.Context(), "sch1").IsZero())
 }

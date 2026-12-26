@@ -57,8 +57,8 @@ export function PageHeader({
           {subtitle && <div className="mt-0.5 text-muted-foreground wrap-anywhere">{subtitle}</div>}
         </div>
         {/* They go to a line of their own rather than off the screen (#1693). On
-            a phone the main one fills it. */}
-        {actions && <div data-testid="page-header-actions" className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full max-md:*:[span]:flex-1 max-md:*:data-[variant=default]:flex-1 max-md:[&>span>button:first-child]:flex-1">{actions}</div>}
+            a phone the main one fills it, and a menu alone stays by the name. */}
+        {actions && <div data-testid="page-header-actions" className="flex min-w-0 flex-wrap items-center gap-2 max-md:not-has-[>:only-child[aria-haspopup=menu]]:w-full max-md:*:[span]:flex-1 max-md:*:data-[variant=default]:flex-1 max-md:[&>span>button:first-child]:flex-1">{actions}</div>}
       </div>
     </div>
   );
@@ -86,7 +86,7 @@ function PageTitle(props: React.ComponentProps<"h1">) {
   return <h1 {...props} />;
 }
 
-function Crumbs({ crumbs, label }: { crumbs: Crumb[]; label: string }) {
+export function Crumbs({ crumbs, label }: { crumbs: Crumb[]; label: string }) {
   return (
     <nav aria-label={label} className="flex flex-wrap items-center text-muted-foreground">
       {crumbs.map((c, i) => (

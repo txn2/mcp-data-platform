@@ -187,7 +187,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 	t.Run("returns existing PlatformContext", func(t *testing.T) {
 		existing := &PlatformContext{UserID: "existing"}
 		ctx := context.WithValue(context.Background(), platformContextKey, existing)
-		got := getOrAuthenticatePC(ctx, nil, nil, nil, nil)
+		got, _ := getOrAuthenticatePC(ctx, nil, nil, nil, nil)
 		if got != existing {
 			t.Error("should return existing PlatformContext")
 		}
@@ -206,7 +206,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 		req := &mcp.ServerRequest[*mcp.ReadResourceParams]{
 			Params: &mcp.ReadResourceParams{URI: "mcp://global/test/file.txt"},
 		}
-		got := getOrAuthenticatePC(context.Background(), req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+		got, _ := getOrAuthenticatePC(context.Background(), req, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 		if got == nil {
 			t.Fatal("expected non-nil PlatformContext")
 		}
@@ -223,7 +223,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 	// rule here, and it differed from every other surface's.
 	t.Run("membership of the admin persona is not admin", func(t *testing.T) {
 		auth := &mockManagedAuth{user: &UserInfo{UserID: "u3", Roles: []string{"dp_analyst", "shared"}}}
-		got := getOrAuthenticatePC(context.Background(), nil, auth,
+		got, _ := getOrAuthenticatePC(context.Background(), nil, auth,
 			func(_ []string) []string { return []string{"analyst", "admin"} },
 			func(roles []string) bool { return slices.Contains(roles, "dp_admin") })
 		if got == nil || got.IsAdmin {
@@ -239,7 +239,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 			UserID: "script:report", Roles: []string{"dp_analyst"},
 			OnBehalfOf: "owner@example.com", OnBehalfOfSub: "apikey:owner",
 		}}
-		pc := getOrAuthenticatePC(context.Background(), nil, auth, func(_ []string) []string { return []string{"analyst"} }, nil)
+		pc, _ := getOrAuthenticatePC(context.Background(), nil, auth, func(_ []string) []string { return []string{"analyst"} }, nil)
 		if pc == nil || pc.OnBehalfOfEmail != "owner@example.com" || pc.OnBehalfOfSub != "apikey:owner" {
 			t.Fatalf("the run's author is not carried: %+v", pc)
 		}
@@ -259,7 +259,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 			UserID: "script:report", Roles: []string{"dp_analyst"}, AuthType: AuthTypeScript,
 			OnBehalfOf: "owner@example.com", OnBehalfOfSub: "apikey:owner",
 		})
-		pc := getOrAuthenticatePC(ctx, nil, &mockManagedAuth{err: errors.New("no token")}, func(_ []string) []string { return []string{"analyst"} }, nil)
+		pc, _ := getOrAuthenticatePC(ctx, nil, &mockManagedAuth{err: errors.New("no token")}, func(_ []string) []string { return []string{"analyst"} }, nil)
 		if pc == nil || pc.UserID != "script:report" || pc.OnBehalfOfSub != "apikey:owner" || pc.PersonaName != "analyst" {
 			t.Fatalf("the pre-authenticated run is not the caller: %+v", pc)
 		}
@@ -268,14 +268,14 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 	t.Run("returns nil when auth fails", func(t *testing.T) {
 		auth := &mockManagedAuth{err: fmt.Errorf("unauthorized")}
 		cfg := ManagedResourceConfig{Authenticator: auth}
-		got := getOrAuthenticatePC(context.Background(), nil, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+		got, _ := getOrAuthenticatePC(context.Background(), nil, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 		if got != nil {
 			t.Error("expected nil when auth fails")
 		}
 	})
 
 	t.Run("returns nil when no authenticator", func(t *testing.T) {
-		got := getOrAuthenticatePC(context.Background(), nil, nil, nil, nil)
+		got, _ := getOrAuthenticatePC(context.Background(), nil, nil, nil, nil)
 		if got != nil {
 			t.Error("expected nil when no authenticator configured")
 		}
@@ -290,7 +290,7 @@ func TestGetOrAuthenticatePC(t *testing.T) {
 			AdminRule:        func(roles []string) bool { return slices.Contains(roles, "dp_admin") },
 			PersonasForRoles: func(_ []string) []string { return []string{"analyst"} },
 		}
-		got := getOrAuthenticatePC(context.Background(), nil, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
+		got, _ := getOrAuthenticatePC(context.Background(), nil, cfg.Authenticator, cfg.PersonasForRoles, cfg.AdminRule)
 		if got == nil {
 			t.Fatal("expected non-nil PlatformContext")
 		}

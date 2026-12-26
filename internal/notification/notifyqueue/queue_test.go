@@ -57,7 +57,7 @@ func notificationRows(t *testing.T, ns ...notification.Notification) *sqlmock.Ro
 // insert real Postgres rejects. TestQueueStoreRealDB is the backstop that
 // catches what no mock can.
 var enqueueInsert = regexp.QuoteMeta(`INSERT INTO notifications
-	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at)`)
+	(recipient, category, payload, digest, scheduled_for, channel, status, visible_at, subject)`)
 
 func TestQueueStore_Enqueue(t *testing.T) {
 	t.Run("unscheduled notification defers to the database clock", func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestQueueStore_Enqueue(t *testing.T) {
 		// stamp the row with the database clock. Passing a Go-side timestamp
 		// here would reintroduce the host/DB clock skew the nil exists to avoid.
 		mock.ExpectExec(enqueueInsert).
-			WithArgs("a@b.io", notification.CategoryShare, payload, false, nil, nil, notification.StatusPending, nil).
+			WithArgs("a@b.io", notification.CategoryShare, payload, false, nil, nil, notification.StatusPending, nil, sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectExec("SELECT pg_notify").
 			WithArgs(NotifyChannel).
@@ -99,7 +99,7 @@ func TestQueueStore_Enqueue(t *testing.T) {
 			t.Fatal(err)
 		}
 		mock.ExpectExec(enqueueInsert).
-			WithArgs("a@b.io", notification.CategoryShare, payload, true, when, nil, notification.StatusPending, nil).
+			WithArgs("a@b.io", notification.CategoryShare, payload, true, when, nil, notification.StatusPending, nil, sqlmock.AnyArg()).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		mock.ExpectExec("SELECT pg_notify").
 			WithArgs(NotifyChannel).
@@ -131,7 +131,7 @@ func TestQueueStore_Enqueue_AnInboxRowWakesNoWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	mock.ExpectExec(enqueueInsert).
-		WithArgs("a@b.io", notification.CategoryComment, payload, false, nil, nil, notification.StatusInbox, visible).
+		WithArgs("a@b.io", notification.CategoryComment, payload, false, nil, nil, notification.StatusInbox, visible, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	if err := store.Enqueue(context.Background(), notification.Notification{

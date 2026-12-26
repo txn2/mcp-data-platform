@@ -24,9 +24,11 @@ import (
 // is sent in the one form its schema admits.
 
 // issue2200Builtins is every live built-in page on the dev stack, slug to id.
+// The pages a trusted vendor's API catalog brings are kept as built-in ones
+// too (#2880), and are not the platform's.
 func issue2200Builtins(t *testing.T) map[string]string {
 	t.Helper()
-	rows, err := devDB(t).Query(`SELECT slug, id FROM portal_knowledge_pages WHERE builtin AND deleted_at IS NULL`)
+	rows, err := devDB(t).Query(`SELECT slug, id FROM portal_knowledge_pages WHERE builtin AND vendor_catalog IS NULL AND deleted_at IS NULL`)
 	if err != nil {
 		t.Fatal(err)
 	}

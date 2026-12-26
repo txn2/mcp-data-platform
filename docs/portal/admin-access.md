@@ -6,56 +6,43 @@ description: API keys and the people directory.
 
 Who and what may reach the platform: the keys programmatic callers present, and the people it knows.
 
-## API Keys
+## Keys
 
-The Keys page manages API keys for programmatic authentication.
+**Admin > Keys** lists the API keys that programs sign in with: whom each belongs to, what it can act as, when it was last used and when it ends. A key that is refused or can do nothing says why in its row, and **Show them** lists only those.
 
-![API Keys](../images/screenshots/light/admin-admin-keys-light.webp#only-light)![API Keys](../images/screenshots/dark/admin-admin-keys-dark.webp#only-dark)
+![Keys](../images/screenshots/light/admin-admin-keys-light.webp#only-light)![Keys](../images/screenshots/dark/admin-admin-keys-dark.webp#only-dark)
 
-The add-key form collects a name, an *Issued against* account, a description, roles (with a role browser), and an expiration. The generated key is shown once in a copy-now banner and never again.
+**New key** asks for a name, whom the key belongs to, what it can do and when it ends. Before the key is made the form says what it could use, and warns when it could do everything or nothing.
 
-*Issued against* decides what the key is. Left as a service key it is the standalone identity a key has always been, taking a contact email and requiring roles of its own. Pointed at a person, the key authenticates as them — their identity and their roles — and the roles field fills with the roles they hold; left alone the key follows them on every request, and edited it carries exactly the set shown, which replaces theirs on that key rather than narrowing them. Only people the platform has seen sign in can be picked: a directory row nobody has signed in on has no identity for a key to resolve through. See [API keys](../auth/api-keys.md#keys-issued-against-a-user-account).
+- A key of a **program** gets a persona, or roles.
+- A key of a **person** signs in as that person. It has what they have, also when that changes, unless it gets roles of its own. Only people who have signed in can be chosen. See [API keys](../auth/api-keys.md#keys-issued-against-a-user-account).
 
-![Add API Key](../images/screenshots/light/admin-admin-key-create-light.webp#only-light)![Add API Key](../images/screenshots/dark/admin-admin-key-create-dark.webp#only-dark)
+![New key](../images/screenshots/light/admin-admin-key-create-light.webp#only-light)![New key](../images/screenshots/dark/admin-admin-key-create-dark.webp#only-dark)
 
-Features:
+The key is shown once, to be copied. Closing the window without copying asks first. **Replace** makes a new value for the same key, and the old one stops working. **Delete** takes one or several keys away after a question that says who used them. Keys from the configuration file are only changed there.
 
-- **Key table** — Name, source badge (file/database), *Issued against* (the account, badged **user**, or the contact email badged **service**), description, roles badge, expiration date, and actions. A key somebody issued for themselves on their own settings page is listed here like any other, and can be revoked here
-- **Roles on a bound key** — Reads "follows its owner" when the key carries no roles of its own, meaning it reaches whatever its owner currently holds
-- **Expired keys** — Shown with dimmed text and "Expired" badge
-- **+ Add Key** — Create keys with name, account or contact email, description, roles, and expiration preset (Never, 24h, 7d, 30d, 90d, 1yr). The plaintext key is shown only once at creation.
-- **Delete** — Available for database-managed keys only; file keys are read-only
-- **Source badges** — Same file/database/both system as Connections
+Two kinds of key are pointed out until you have looked at them, and **Confirm** ends that:
+
+- A person's key that was made while their address was not verified. It does not work. Ask the person whether it is theirs. Confirm it if it is, and delete it otherwise.
+- A program's key from before v1.200.0 that has a contact address. It acts as itself, not as that person. If the program should act as the person, make a key that belongs to them. See [the contact of a key](../auth/api-keys.md#the-contact-of-a-key).
+
+A key whose name begins with `user:` was made before that beginning was kept for the keys that people make themselves. It still works. Its page says to replace it by one with another name.
 
 ## Users
 
-The Users page manages the known-users directory: a record of people (first
-name, last name, email) used to make sharing easier. It grants no access of its
-own: it gives the share picker names to resolve and suggest, and it records the
-roles each person's identity provider last stated, which is what an API key
-issued against their account carries.
+**Admin > Users** lists the people the platform knows, with their personas, what gives them those, and their last sign-in. Everyone who signs in is added with the name and roles that the sign-in system sent. People without a persona can use nothing, and the page says how many there are.
 
 ![Users](../images/screenshots/light/admin-admin-users-light.webp#only-light)![Users](../images/screenshots/dark/admin-admin-users-dark.webp#only-dark)
 
-Features:
+- **Add users** adds one person, or several addresses pasted at once, before they have signed in, with personas if you like. Those who are here already stay as they are.
+- Personas can be added, and **No access** set or cleared, for several people at once. The question names them and says what changes.
+- The page of a user shows their personas, roles and email addresses, what they own, and what they can use. **Find out if they can use something** answers for a tool, a connection or a part of the portal whether they can use it, which persona allows it and by which rule.
 
-- **User table** — Name (with **External** for a person outside the organization), email, persona, status badge, and last-seen date
-- **Status badge** — **Active** (green) for someone seen via a real sign-in, or **Invited** (amber) for someone an admin pre-added who has not logged in yet
-- **+ Add User** — Pre-add a person by email (with optional first and last name) so they are selectable for sharing before they have ever signed in
-- **Edit** — Change a person's first and last name. Admin-entered names take precedence: a later sign-in only fills blank name fields, it never overwrites a name an admin set
-- **Search** — Filter the directory by name or email
-- **Auto-recording** — Anyone who authenticates (OIDC/OAuth) is upserted into the directory automatically with the name and roles from their token claims; API-key and anonymous sessions are not recorded
-- **Recorded roles** — A row holds the roles the identity provider last said that person holds. It grants nothing: the provider decides, and the row remembers what it said, so an API key issued against the account can carry it ([API keys](../auth/api-keys.md#keys-issued-against-a-user-account))
-
-Requires a database. Without one the directory is disabled and the share
-dialog falls back to free-typed email only.
-
-A person's page decides their personas in the platform, sets **No access**, and
-manages the addresses that sign in as them. See [People](../personas/people.md).
+Users need a database. See [People](../personas/people.md) for how personas, roles, **No access** and addresses count.
 
 ### External users
 
-An external user is a person outside the organization: an account in the identity provider given a role that resolves to an [external persona](../personas/overview.md#external-personas) (#2290). They sign in like anyone else and are recorded in the directory on their first sign-in. The **Persona** column shows the persona each person's recorded roles resolve to, and an external person is marked **External** beside their name, as they are in the share dialog's person picker and in the audit drawer.
+An external user is a person outside the organization: an account in the identity provider given a role that resolves to an [external persona](../personas/overview.md#external-personas) (#2290). They sign in like anyone else and are recorded in the directory on their first sign-in. The list shows the persona that their roles give, marked **External**, as they are in the share dialog's person picker and in the audit drawer.
 
 An external person sees only what is shared with them or with their persona, and their own folder; they leave feedback on shared threads, change their own notification settings, and, when their persona allows [uploads](../personas/overview.md#uploads-by-external-people), upload files to their own folder. People whose persona has External files at **View** or **Manage** reach those folders under **External files** on the Resources page.
 

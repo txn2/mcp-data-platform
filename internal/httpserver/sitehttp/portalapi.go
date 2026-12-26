@@ -2,6 +2,7 @@ package sitehttp
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,16 +11,20 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/branchhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/capturehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/certhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/comparehttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/dnshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/exporthttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pageshttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/pathcheckhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/teamhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/sitehttp/typecheckhttp"
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
+	"github.com/txn2/mcp-data-platform/internal/project/roster"
 	"github.com/txn2/mcp-data-platform/internal/reqlog"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
@@ -30,11 +35,13 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitecert"
 	"github.com/txn2/mcp-data-platform/internal/site/sitedns"
 	"github.com/txn2/mcp-data-platform/internal/site/siteenv"
+	"github.com/txn2/mcp-data-platform/internal/site/sitenames"
 	"github.com/txn2/mcp-data-platform/internal/site/siterender"
 	"github.com/txn2/mcp-data-platform/internal/site/siteshared"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -72,6 +79,13 @@ type PortalDeps struct {
 	// Personas lists every persona an environment can be shared with; nil
 	// offers none.
 	Personas func() []string
+	// Steps keeps what a change replaced, to take it back; nil keeps nothing.
+	Steps *undo.Steps
+	DB    *sql.DB
+	// Directory reads everyone who has signed in, with their personas, and
+	// Administers whether a persona administers the platform.
+	Directory   roster.Read
+	Administers func(persona string) bool
 }
 
 type portalAPI struct{ d PortalDeps }
@@ -88,9 +102,13 @@ func PortalRegistrar(d PortalDeps) func(*http.ServeMux) {
 func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/portal/application-addresses/{name}", a.applicationAddresses)
 	mux.HandleFunc("GET "+portalSites, a.list)
-	mux.HandleFunc(siteshared.Route, siteshared.Handler(a.d.Runtime.Store, a.svc().Addressing, func(w http.ResponseWriter, r *http.Request) (sitesvc.Actor, bool) {
-		actor, _, ok := a.actorOf(w, r)
-		return actor, ok
+	mux.HandleFunc(siteshared.Route, siteshared.Handler(a.d.Runtime.Store, a.svc().Addressing, func(w http.ResponseWriter, r *http.Request) (siteshared.Reader, bool) {
+		c, _, ok := a.who(w, r)
+		if !ok {
+			return siteshared.Reader{}, false
+		}
+		external := !c.actor.Admin && c.info != nil && c.info.Portal.External
+		return siteshared.Reader{Actor: c.actor, Told: func(address string) string { return access.Told(external, address, c.actor.Email) }}, true
 	}))
 	mux.HandleFunc("POST "+portalSites, a.create)
 	mux.HandleFunc("POST "+portalSites+"/check-name", a.checkName)
@@ -106,7 +124,9 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	certhttp.Register(mux, certhttp.Deps{Certificates: func() *sitecert.Service { return a.d.Runtime.Certificates }, Service: a.svc(), Belongs: a.belongs, Who: a.teamCaller, Fail: fail})
 	pathcheckhttp.Register(mux, pathcheckhttp.Deps{Checker: a.d.Runtime.Paths, Fail: fail, Who: a.actorOf})
 	if b := a.d.Runtime.Branches; b != nil {
-		branchhttp.Register(mux, branchhttp.Deps{Branches: b, Fail: fail, Who: a.teamCaller})
+		branchhttp.Register(mux, branchhttp.Deps{Branches: b, Fail: fail, Who: a.teamCaller, Names: func(ctx context.Context, emails []string) (map[string]string, error) {
+			return sitenames.Of(ctx, a.d.Runtime.People, emails)
+		}})
 	}
 	if a.d.Runtime.Teams != nil {
 		teamhttp.Register(mux, teamhttp.Deps{Teams: a.d.Runtime.Teams, Fail: fail, Who: a.teamCaller})
@@ -134,6 +154,11 @@ func (a *portalAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+pathSite+"/access", a.grant)
 	mux.HandleFunc("DELETE "+pathSite+"/access", a.revoke)
 	a.registerFiles(mux)
+	pageshttp.Register(mux, pageshttp.Deps{
+		Sites: a.svc(), Who: a.teamCaller, Fail: fail,
+		Runtime: a.d.Runtime, DB: a.d.DB, Steps: a.d.Steps, Directory: a.d.Directory, Administers: a.d.Administers, Forms: a.d.Forms,
+		Undoer: a.undoer, Tell: a.tell,
+	})
 }
 
 // caller is who a portal request is from.
@@ -151,19 +176,40 @@ func (a *portalAPI) who(w http.ResponseWriter, r *http.Request) (*caller, *http.
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 		return nil, nil, false
 	}
+	ctx, c := a.identify(r.Context(), user)
+	return c, r.WithContext(ctx), true
+}
+
+// identify is the caller, and ctx carrying them.
+func (a *portalAPI) identify(ctx context.Context, user *portal.User) (context.Context, *caller) {
+	c := a.callerOf(ctx, user)
+	pc := middleware.NewPlatformContext("")
+	pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin = user.UserID, user.Email, c.personaName(), user.Roles, c.actor.Admin
+	return middleware.WithPlatformContext(ctx, pc), c
+}
+
+// callerOf is a signed-in person as the site services judge them.
+func (a *portalAPI) callerOf(ctx context.Context, user *portal.User) *caller {
 	c := &caller{user: user}
 	if a.d.Persona != nil {
 		c.info = a.d.Persona(user.Roles)
 	}
-	admin := a.d.IsAdmin != nil && a.d.IsAdmin(user.Roles)
 	verified, stated := user.Claims[claimUnverif].(bool)
-	c.actor = sitesvc.Actor{Email: user.Email, Persona: c.personaName(), Admin: admin, EmailUnverified: stated && !verified}
+	c.actor = sitesvc.Actor{Email: user.Email, Persona: c.personaName(), Admin: a.d.IsAdmin != nil && a.d.IsAdmin(user.Roles), EmailUnverified: stated && !verified}
 	// A request an agent's tool call made to the platform's own API is the
 	// agent's, not the person's (#2643): its moves wait on the person too.
-	c.actor.Agent = selfcall.ByTool(r.Context())
-	pc := middleware.NewPlatformContext("")
-	pc.UserID, pc.UserEmail, pc.PersonaName, pc.Roles, pc.IsAdmin = user.UserID, user.Email, c.personaName(), user.Roles, admin
-	return c, r.WithContext(middleware.WithPlatformContext(r.Context(), pc)), true
+	c.actor.Agent = selfcall.ByTool(ctx)
+	return c
+}
+
+// undoer is who takes a change back: the person the undo request is from.
+func (a *portalAPI) undoer(ctx context.Context) (context.Context, sitesvc.Actor, bool) {
+	user := portal.GetUser(ctx)
+	if user == nil {
+		return ctx, sitesvc.Actor{}, false
+	}
+	ctx, c := a.identify(ctx, user)
+	return ctx, c.actor, true
 }
 
 // actorOf is who as a route of another package asks it.
@@ -202,6 +248,9 @@ func (a *portalAPI) ops() siteenv.Ops { return siteenv.New(a.d.Runtime.Service) 
 // fail answers an error from the service: what the caller can act on in its
 // own words, and anything else in general terms.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if basedon.Write(w, err) {
+		return
+	}
 	if wait, ok := siteenv.IsPersonDecision(err); ok {
 		// An agent reached the portal's API through the platform-admin
 		// connection (#2643): its move waits on a person, decided in Approvals.
@@ -238,6 +287,7 @@ var errorStatuses = []struct {
 	{application.ErrNotFound, http.StatusNotFound, "no such application"},
 	{site.ErrNameTaken, http.StatusConflict, "a site with that name exists"},
 	{site.ErrDomainTaken, http.StatusConflict, "that domain is already in use"},
+	{site.ErrDomainsChanged, http.StatusConflict, "someone else changed the domains of this site first; look again and retry"},
 	{site.ErrStale, http.StatusConflict, "someone else moved this environment first; look again and retry"},
 }
 
@@ -285,32 +335,29 @@ func (a *portalAPI) limits() SiteLimits {
 	}
 }
 
-func (a *portalAPI) view(ctx context.Context, c *caller, st *site.Site, domains []site.Domain) (SiteView, error) {
-	perms, err := a.svc().PermissionsOf(ctx, c.actor, st)
-	if err != nil {
-		return SiteView{}, err
-	}
-	if !perms.Manage {
-		// Someone who does not manage the site sees the environments they
-		// can open and no other: which private environments exist, and who
-		// they are shared with, is the managers' to know.
-		envs, err := a.svc().OpenableEnvironments(ctx, c.actor, st)
-		if err != nil {
-			return SiteView{}, err
-		}
-		st = st.Only(envs)
-		domains = slices.DeleteFunc(slices.Clone(domains), func(d site.Domain) bool { return st.Environment(d.Environment) == nil })
-	}
-	st = withApplications(ctx, st)
+// view is a site as the portal shows it to someone who sees seen of it. The
+// environments they cannot open, and those they are shared with, are for the
+// people who manage the site to know, and so are the domains on them.
+func (a *portalAPI) view(ctx context.Context, seen *sitesvc.Seen, domains []site.Domain) SiteView {
+	domains = siteenv.DomainsOf(&seen.Site, domains)
+	st := withApplications(ctx, &seen.Site)
 	at := a.svc().Addressing()
 	address, more := at.ProductionAddress(st, domains)
 	return SiteView{
 		Address: address, MoreDomains: more,
 		Site: *st, Addresses: at.Addresses(st, domains), PagesAddresses: at.PagesAddresses(st),
 		EnvironmentNameRoom: site.EnvironmentNameRoom(st.Name),
-		AddressNote:         at.AddressNote(st), Domains: domains, Permissions: perms,
+		AddressNote:         at.AddressNote(st), Domains: domains, Permissions: seen.Perms,
 		Applications: site.ApplicationsOf(st.Environments),
-	}, nil
+	}
+}
+
+// named is a site to someone who can open nothing of it.
+func named(st *site.Site) SiteView {
+	return SiteView{
+		Site: *st.Named(), Addresses: map[string]string{}, PagesAddresses: map[string]string{},
+		Domains: []site.Domain{}, Applications: []site.Application{},
+	}
 }
 
 // withApplications is st as the caller may see it: the applications its
@@ -333,23 +380,12 @@ type envScope struct {
 	open   map[string]bool
 }
 
-func (a *portalAPI) scopeOf(ctx context.Context, c *caller, st *site.Site) (envScope, error) {
-	perms, err := a.svc().PermissionsOf(ctx, c.actor, st)
-	if err != nil {
-		return envScope{}, err
-	}
-	if perms.Manage {
-		return envScope{manage: true}, nil
-	}
-	envs, err := a.svc().OpenableEnvironments(ctx, c.actor, st)
-	if err != nil {
-		return envScope{}, err
-	}
-	open := make(map[string]bool, len(envs))
-	for _, e := range envs {
+func scopeOf(seen *sitesvc.Seen) envScope {
+	open := make(map[string]bool, len(seen.Site.Environments))
+	for _, e := range seen.Site.Environments {
 		open[e.Name] = true
 	}
-	return envScope{open: open}, nil
+	return envScope{manage: seen.Perms.Manage, open: open}
 }
 
 func (s envScope) sees(env string) bool { return s.manage || s.open[env] }
@@ -367,14 +403,14 @@ func (s envScope) names(in []string) []string {
 	return out
 }
 
-// releaseView is a release as the caller may see it: where it came from (a
-// connection and bucket, an archive, a crawled origin) is for the managers.
+// releaseView is a release as the caller may see it: where it came from and
+// the names of its files are for the managers.
 func (s envScope) releaseView(st *site.Site, rel site.Release, kept []string) ReleaseView {
 	if kept == nil || rel.Pruned {
 		kept = []string{}
 	}
 	if !s.manage {
-		rel.Source = ""
+		rel = *rel.ForViewers()
 	}
 	return ReleaseView{Release: rel, ServedIn: s.names(site.ServedBy(st, rel.Number)), KeptBy: s.names(kept)}
 }
@@ -383,7 +419,10 @@ func (s envScope) releaseView(st *site.Site, rel site.Release, kept []string) Re
 // environments.
 type scopedSite struct {
 	*site.Site
+	seen  *sitesvc.Seen
 	scope envScope
+	// email is who asks.
+	email string
 }
 
 // typecheckSite is the site a type check route names and who asks (#2793),
@@ -402,7 +441,8 @@ func (a *portalAPI) typecheckSite(w http.ResponseWriter, r *http.Request) (typec
 }
 
 // siteAndScope resolves the site a request names and what the caller may know
-// of its environments, answering the request itself on a failure.
+// of its environments, answering the request itself on a failure. A site they
+// can open nothing of answers as one that is not there.
 func (a *portalAPI) siteAndScope(w http.ResponseWriter, r *http.Request) (*scopedSite, *http.Request, bool) {
 	c, r, ok := a.who(w, r)
 	if !ok {
@@ -413,12 +453,12 @@ func (a *portalAPI) siteAndScope(w http.ResponseWriter, r *http.Request) (*scope
 		fail(w, r, err)
 		return nil, nil, false
 	}
-	scope, err := a.scopeOf(r.Context(), c, st)
+	seen, err := a.svc().See(r.Context(), c.actor, st)
 	if err != nil {
 		fail(w, r, err)
 		return nil, nil, false
 	}
-	return &scopedSite{Site: st, scope: scope}, r, true
+	return &scopedSite{Site: st, seen: seen, scope: scopeOf(seen), email: c.actor.Email}, r, true
 }
 
 // canCreate reports whether the caller's persona may create a site: it holds
@@ -430,7 +470,7 @@ func (c *caller) canCreate() bool {
 // list handles GET /api/v1/portal/sites.
 //
 // @Summary      List sites
-// @Description  The sites q names (a part of a name, description, owner or domain hostname, any case; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every site q names.
+// @Description  The sites the caller manages or can open an environment of that q names (a part of a name, description, owner or domain hostname, any case; every site without it), limit at a time from offset, each with its environments, its production address and its domains, what the caller may do to each, the pages domain and the limits a release is held to. total counts every one of them q names. Of a site they do not manage they see only the environments they can open and the domains on those.
 // @Tags         Sites
 // @Produce      json
 // @Param        q       query  string   false  "A part of a site's name, description, owner or domain hostname"
@@ -448,27 +488,16 @@ func (a *portalAPI) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sites, err := a.svc().Store.List(r.Context())
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	domains, err := a.svc().Store.Domains(r.Context())
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	bySite := map[string][]site.Domain{}
-	for _, d := range domains {
-		bySite[d.SiteID] = append(bySite[d.SiteID], d)
-	}
 	page, ok := listPage(w, r)
 	if !ok {
 		return
 	}
-	// The query and the page are applied before anything is read per site, so
-	// a list of hundreds costs the page it shows (#2658).
-	matched := slices.DeleteFunc(sites, func(st site.Site) bool { return !site.Matches(&st, bySite[st.ID], page.q) })
+	matched, err := a.ops().Sites(r.Context(), c.actor)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	matched = slices.DeleteFunc(matched, func(l siteenv.Listed) bool { return !site.Matches(&l.Site, l.Domains, page.q) })
 	out := SiteList{
 		Sites: []SiteView{}, Total: len(matched), PagesDomain: a.d.Runtime.Live.Get().PagesDomain,
 		Limits: a.limits(), CanCreate: c.canCreate(), Admin: c.actor.Admin,
@@ -476,13 +505,9 @@ func (a *portalAPI) list(w http.ResponseWriter, r *http.Request) {
 	matched = page.of(matched)
 	traffic := a.listTraffic(r.Context())
 	for i := range matched {
-		v, err := a.view(r.Context(), c, &matched[i], nonNil(bySite[matched[i].ID]))
-		if err != nil {
-			fail(w, r, err)
-			return
-		}
+		v := a.view(r.Context(), &matched[i].Seen, matched[i].Domains)
 		if traffic != nil {
-			v.Traffic = siteTraffic(traffic[matched[i].ID], &v.Site)
+			v.Traffic = siteTraffic(traffic[matched[i].Site.ID], &v.Site)
 		}
 		out.Sites = append(out.Sites, v)
 	}
@@ -518,20 +543,13 @@ func listPage(w http.ResponseWriter, r *http.Request) (listQuery, bool) {
 
 // of is the page of in the query asks for: everything from offset, at most
 // limit of it when limit is set.
-func (q listQuery) of(in []site.Site) []site.Site {
+func (q listQuery) of(in []siteenv.Listed) []siteenv.Listed {
 	if q.offset >= len(in) {
 		return nil
 	}
 	in = in[q.offset:]
 	if q.limit > 0 && q.limit < len(in) {
 		in = in[:q.limit]
-	}
-	return in
-}
-
-func nonNil(in []site.Domain) []site.Domain {
-	if in == nil {
-		return []site.Domain{}
 	}
 	return in
 }
@@ -570,12 +588,12 @@ func (a *portalAPI) create(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	v, err := a.view(r.Context(), c, st, []site.Domain{})
+	seen, err := a.svc().See(r.Context(), c.actor, st)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, v)
+	writeJSON(w, http.StatusCreated, a.view(r.Context(), seen, nil))
 }
 
 // checkName handles POST /api/v1/portal/sites/check-name.
@@ -615,7 +633,7 @@ func (a *portalAPI) checkName(w http.ResponseWriter, r *http.Request) {
 // get handles GET /api/v1/portal/sites/{site}.
 //
 // @Summary      Read a site
-// @Description  One site with its environments, addresses and what the caller may do to it. An environment of a site that is a part of an application carries a warning when the application has no environment of its name, so its /endpoints/ answer 404 (#3023).
+// @Description  One site with its environments, addresses and what the caller may do to it. Someone who does not manage it sees the environments they can open and the domains on those; someone who can open none is told its name and its owner, whom they can ask, and nothing else. An environment of a site that is a part of an application carries a warning when the application has no environment of its name, so its /endpoints/ answer 404 (#3023).
 // @Tags         Sites
 // @Produce      json
 // @Param        site  path      string  true  "Site name or id"
@@ -636,17 +654,12 @@ func (a *portalAPI) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ops().MarkUnmatched(r.Context(), st)
-	domains, err := a.svc().Store.SiteDomains(r.Context(), st.ID)
+	v, err := a.fullView(r.Context(), c, st)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	v, err := a.view(r.Context(), c, st, domains)
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, a.withRouting(r.Context(), c, v))
+	writeJSON(w, http.StatusOK, v)
 }
 
 // withRouting adds the routing script's status (#2659) and each domain's
@@ -681,39 +694,35 @@ func (a *portalAPI) retryRouting(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	st, err := a.svc().Find(r.Context(), r.PathValue(paramSite))
+	ss, r, ok := a.siteAndScope(w, r)
+	if !ok {
+		return
+	}
+	domains, err := a.svc().Store.SiteDomains(r.Context(), ss.ID)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	domains, err := a.svc().Store.SiteDomains(r.Context(), st.ID)
-	var v SiteView
-	if err == nil {
-		v, err = a.view(r.Context(), c, st, domains)
-	}
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
+	v := a.view(r.Context(), ss.seen, domains)
 	err = a.d.Runtime.Routing.Retry(r.Context(), c.actor.Admin, &v.Site, v.Domains)
-	a.record(r.Context(), c, "retry_routing", map[string]any{paramSite: st.Name}, err)
+	a.record(r.Context(), c, "retry_routing", map[string]any{paramSite: ss.Name}, err)
 	if status, msg := a.d.Runtime.Routing.Refusal(err); err != nil {
 		httpjson.WriteError(w, status, msg)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, site.RoutingRetry{Site: st.Name, Retried: true})
+	writeJSON(w, http.StatusAccepted, site.RoutingRetry{Site: ss.Name, Retried: true})
 }
 
 // update handles PATCH /api/v1/portal/sites/{site}.
 //
 // @Summary      Change a site
-// @Description  Changes the description and the owner (owner and administrators), and the resource folders the site serves as media at URL prefixes (media: the whole list, [] for none; anyone who manages the site, for folders they can read; a mounted folder's files are public on a public environment and its HTML, SVG, JavaScript and XML are sent as downloads).
+// @Description  Changes the description and the owner (owner and administrators), and the resource folders the site serves as media at URL prefixes (media: the whole list, [] for none; anyone who manages the site, for folders they can read; a mounted folder's files are public on a public environment and its HTML, SVG, JavaScript and XML are sent as downloads). undo takes a change of the description and the owner back.
 // @Tags         Sites
 // @Accept       json
 // @Produce      json
 // @Param        site  path      string      true  "Site name or id"
 // @Param        body  body      SiteUpdate  true  "The change"
-// @Success      200   {object}  site.Site
+// @Success      200   {object}  SiteChanged
 // @Failure      403   {object}  httpjson.ProblemDetail
 // @Failure      404   {object}  httpjson.ProblemDetail
 // @Failure      422   {object}  httpjson.ProblemDetail
@@ -729,15 +738,23 @@ func (a *portalAPI) update(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	st, err := a.ops().Update(r.Context(), c.actor, r.PathValue(paramSite), sitesvc.UpdateRequest{
-		Description: in.Description, Owner: in.Owner, Media: in.Media,
+	if err := a.unchangedSite(r.Context(), c, r.PathValue(paramSite)); err != nil {
+		fail(w, r, err)
+		return
+	}
+	var before was
+	if in.Media == nil { // folders are taken back by their own route
+		before = a.before(r)
+	}
+	st, err := a.ops().Update(site.Comparing(r.Context(), site.OfSite), c.actor, r.PathValue(paramSite), sitesvc.UpdateRequest{
+		Description: in.Description, Owner: in.Owner, KeepOwner: in.KeepOwner, Media: in.Media,
 	})
 	a.record(r.Context(), c, sitetool.CmdUpdate, map[string]any{paramSite: r.PathValue(paramSite)}, err)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, SiteChanged{Site: st, Version: st.Version(), Undo: a.wayBack(r.Context(), c, before, before.about(st))})
 }
 
 // remove handles DELETE /api/v1/portal/sites/{site}.
@@ -769,11 +786,11 @@ func (a *portalAPI) remove(w http.ResponseWriter, r *http.Request) {
 // releases handles GET /api/v1/portal/sites/{site}/releases.
 //
 // @Summary      List a site's releases
-// @Description  One page of the site's releases, newest first, each with the environments serving it and what keeps it from the next cleanup, and how many releases match in all (#3091). Someone who does not manage the site sees only the environments they can open, and no release's source.
+// @Description  One page of the site's releases, newest first, each with the environments serving it and what keeps it from the next cleanup, and how many releases match in all (#3091). Someone who does not manage the site sees only the environments they can open, and no release's source, redirects or headers; to someone who can open none there is no such site.
 // @Tags         Sites
 // @Produce      json
 // @Param        site         path      string  true   "Site name or id"
-// @Param        find         query     string  false  "Only the releases whose note, or a path of a file the release wrote, holds this text, ignoring case (at most 200 characters)"
+// @Param        find         query     string  false  "Only the releases whose note holds this text, ignoring case (at most 200 characters); for someone who manages the site, or a path of a file the release wrote"
 // @Param        environment  query     string  false  "Only the releases this environment has served"
 // @Param        limit        query     int     false  "How many releases to answer, 0 to 200 (0 or none is 20)"
 // @Param        offset       query     int     false  "How many matching releases to skip, newest first"
@@ -817,7 +834,7 @@ func (a *portalAPI) matchingReleases(r *http.Request, ss *scopedSite) ([]site.Re
 	if env != "" && (ss.Environment(env) == nil || !ss.scope.sees(env)) {
 		return nil, site.ErrNoEnvironment
 	}
-	return site.MatchingReleases(r.Context(), a.svc().Store, ss.ID, r.URL.Query().Get("find"), env)
+	return site.MatchingReleases(r.Context(), a.svc().Store, ss.ID, site.ReleaseSearch{Find: r.URL.Query().Get("find"), Environment: env, Files: ss.scope.manage})
 }
 
 // keptBy is what keeps each of the site's releases; none where the deployment
@@ -832,7 +849,7 @@ func (a *portalAPI) keptBy(r *http.Request, siteID string) (map[int][]string, er
 // release handles GET /api/v1/portal/sites/{site}/releases/{number}.
 //
 // @Summary      Read a release
-// @Description  The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its source. For someone who does, warnings lists what the source holds or reads to no effect: a file directly under _data, or a template reading a site.data name with no folder.
+// @Description  The release's file list, redirect map, what it changed from the release before it, and every move that put it into an environment or took it out, newest first. Its files are served only on the site's own origins, never by this route. Someone who does not manage the site sees only the environments they can open, and their moves, and not its files, redirects, headers or source; to someone who can open none there is no such site. For someone who does, warnings lists what the source holds or reads to no effect: a file directly under _data, or a template reading a site.data name with no folder.
 // @Tags         Sites
 // @Produce      json
 // @Param        site    path      string  true  "Site name or id"
@@ -857,14 +874,10 @@ func (a *portalAPI) release(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	files := []site.File{}
-	if !rel.Pruned {
-		// A pruned release's own rows are gone, and resolving its chain would
-		// read a kept ancestor's files as if they were its own.
-		if files, err = a.svc().Store.Files(r.Context(), rel.ID); err != nil {
-			fail(w, r, err)
-			return
-		}
+	files, warnings, err := a.contents(r, ss.scope, rel)
+	if err != nil {
+		fail(w, r, err)
+		return
 	}
 	kept, err := a.keptBy(r, ss.ID)
 	if err != nil {
@@ -880,16 +893,27 @@ func (a *portalAPI) release(w http.ResponseWriter, r *http.Request) {
 	if moves == nil {
 		moves = []site.Deployment{}
 	}
-	warnings := []siterender.Warning{}
-	if ss.scope.manage {
-		if warnings, err = a.svc().Warnings(r.Context(), rel); err != nil {
-			fail(w, r, err)
-			return
-		}
-	}
 	writeJSON(w, http.StatusOK, ReleaseDetail{
 		ReleaseView: ss.scope.releaseView(ss.Site, *rel, kept[number]), Files: files, Deployments: moves, Warnings: warnings,
 	})
+}
+
+// contents is a release's files and what its source holds to no effect, none
+// for someone who does not manage the site.
+func (a *portalAPI) contents(r *http.Request, s envScope, rel *site.Release) (files []site.File, warnings []siterender.Warning, err error) {
+	files, warnings = []site.File{}, []siterender.Warning{}
+	if !s.manage {
+		return files, warnings, nil
+	}
+	if !rel.Pruned {
+		// A pruned release's own rows are gone, and resolving its chain would
+		// read a kept ancestor's files as if they were its own.
+		if files, err = a.svc().Store.Files(r.Context(), rel.ID); err != nil {
+			return nil, nil, err
+		}
+	}
+	warnings, err = a.svc().Warnings(r.Context(), rel)
+	return files, warnings, err
 }
 
 // applicationAddresses handles GET /api/v1/portal/application-addresses/{name}.

@@ -80,6 +80,11 @@ type Result struct {
 	// Failure is what failed: the assertion, or the error the execution
 	// stopped with. Line is the line of the script it happened at.
 	Failure string `json:"failure,omitempty"`
+	// ComparesNothing says the test made no assertion, and IgnoresData that
+	// it passes whatever the data is, for a page that says so in other words
+	// than Failure (#3406).
+	ComparesNothing bool `json:"-"`
+	IgnoresData     bool `json:"-"`
 	// NotRun says nothing in the script failed: the test could not be given
 	// the database it asked for (#2937), which Failure says why.
 	NotRun bool   `json:"not_run,omitempty"`
@@ -219,6 +224,7 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 		res.Failure += recordedRefusal(res.Failure, recording, out.replay)
 		res.NotRun = out.notRun
 	case out.asserts == 0:
+		res.ComparesNothing = true
 		res.Failure = name + " made no assertion; a test asserts on what the script produced, " +
 			"as assert.eq(testing.outputs().exports[0].row_count, 3)"
 	case out.failures > 0:
@@ -233,6 +239,7 @@ func runOne(ctx context.Context, req Request, name, recording string, seen tally
 	default:
 		res.Failure = insensitive(ctx, req, name, rec, out.declared.rows)
 		res.Passed = res.Failure == ""
+		res.IgnoresData = !res.Passed
 	}
 	return res
 }

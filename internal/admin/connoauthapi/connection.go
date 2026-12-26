@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/connsecretref"
+	"github.com/txn2/mcp-data-platform/internal/connsignin"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -43,6 +44,7 @@ func (h *handler) registerConnectionOAuthRoutes(mux, publicMux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/connections/{kind}/{name}/oauth-start", h.startConnectionOAuth)
 	mux.HandleFunc("GET /api/v1/admin/connections/{kind}/{name}/oauth-status", h.connectionOAuthStatus)
 	mux.HandleFunc("GET /api/v1/admin/connections/{kind}/{name}/auth-events", h.connectionAuthEvents)
+	mux.HandleFunc("GET /api/v1/admin/connections/{kind}/{name}/sign-in-history", h.signInHistory)
 	mux.HandleFunc("POST /api/v1/admin/connections/{kind}/{name}/reacquire-oauth", h.reacquireConnectionOAuth)
 	mux.HandleFunc("GET /api/v1/admin/connections/oauth-health", h.connectionsOAuthHealth)
 	publicMux.HandleFunc("GET /api/v1/admin/oauth/callback", h.connectionOAuthCallback)
@@ -58,6 +60,10 @@ func (h *handler) registerConnectionOAuthRoutes(mux, publicMux *http.ServeMux) {
 // callback side to defeat open-redirect probes.
 type startConnectionOAuthRequest struct {
 	ReturnURL string `json:"return_url,omitempty"`
+	// OwnWindow is a sign-in opened in a window beside the page: its result is shown there instead of going back to return_url.
+	OwnWindow bool `json:"own_window,omitempty"`
+	// Again is the code a result page's "Try again" brought in sign_in_again. The sign-in goes back to where the first one would have; it works once.
+	Again string `json:"again,omitempty"`
 }
 
 // startConnectionOAuthResponse hands the portal the URL it should
@@ -112,9 +118,8 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg.ClientID = clientID
 
-	var body startConnectionOAuthRequest
-	if err := h.cfg.DecodeOptional(w, r, &body); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+	body, ok := h.startRequest(w, r, kind, name)
+	if !ok {
 		return
 	}
 	verifier, state, ok := signInSecrets(w, cfg.PKCEOff)
@@ -142,6 +147,7 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		RedirectURI:  redirectURI,
 		Issuer:       issuer,
 		IssRequired:  issRequired,
+		Place:        cfg.Place(),
 	}); err != nil {
 		slog.Error("oauth-start: failed to persist pkce state",
 			logKeyKind, logsan.SanitizeForLog(kind), logKeyName, logsan.SanitizeForLog(name),
@@ -161,6 +167,12 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		"pkce", !cfg.PKCEOff,
 		"ttl", pkcestore.TTL)
 	h.cfg.AuthEvents.ConnectStarted(r.Context(), kind, name, startedBy, cfg.TokenURL, body.ReturnURL)
+	if err := h.cfg.SignIns.Begin(r.Context(), state, connsignin.Started{
+		Kind: kind, Name: name, Service: urlHostForLog(cfg.AuthorizationURL), By: startedBy, ReturnURL: body.ReturnURL, OwnWindow: body.OwnWindow,
+	}); err != nil {
+		// The sign-in works without it; its result page then says less.
+		slog.WarnContext(r.Context(), "oauth-start: the sign-in was not kept for its result page", logKeyError, logsan.SanitizeForLog(err.Error()))
+	}
 
 	httpjson.WriteJSON(w, http.StatusOK, startConnectionOAuthResponse{
 		AuthorizationURL: authURL,
@@ -168,6 +180,26 @@ func (h *handler) startConnectionOAuth(w http.ResponseWriter, r *http.Request) {
 		RedirectURI:      redirectURI,
 		ExpiresAt:        time.Now().Add(pkcestore.TTL).UTC().Format(time.RFC3339),
 	})
+}
+
+// startRequest reads where to go back to: what the body says, or what the
+// sign-in that is tried again said.
+func (h *handler) startRequest(w http.ResponseWriter, r *http.Request, kind, name string) (startConnectionOAuthRequest, bool) {
+	var body startConnectionOAuthRequest
+	if err := h.cfg.DecodeOptional(w, r, &body); err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
+		return body, false
+	}
+	if body.Again == "" {
+		return body, true
+	}
+	first, err := h.cfg.SignIns.Again(r.Context(), body.Again, kind, name)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusConflict, "This sign-in is not open any more. Start it again on the page of the connection.")
+		return body, false
+	}
+	body.ReturnURL, body.OwnWindow = first.ReturnURL, first.OwnWindow
+	return body, true
 }
 
 // connectionOAuthStatus handles GET /connections/{kind}/{name}/oauth-status.
@@ -556,105 +588,93 @@ func (h *handler) reacquireConnectionOAuth(w http.ResponseWriter, r *http.Reques
 // @Param        state  query  string  true   "PKCE state token"
 // @Param        error  query  string  false  "OAuth error code from upstream"
 // @Param        iss    query  string  false  "The authorization server's issuer (RFC 9207), checked for a client the platform registered itself"
-// @Success      302
-// @Failure      400   {object}  httpjson.ProblemDetail
+// @Success      200  {string}  string  "The page of a sign-in that worked in a window of its own"
+// @Success      302  {string}  string  "Back to where the sign-in was started, with signed_in=1"
+// @Failure      400  {string}  string  "The page that says why it did not work and what to do"
 // @Router       /admin/oauth/callback [get]
 func (h *handler) connectionOAuthCallback(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
-	pending := h.takeConnectionPKCEState(w, r)
+	ctx, start, q := r.Context(), time.Now(), r.URL.Query()
+	pending, unopened := h.takeConnectionPKCEState(ctx, q.Get("state"))
 	if pending == nil {
+		h.finish(w, r, unopened)
 		return
 	}
-	q := r.URL.Query()
-	if !answersFrom(pending, q) {
-		slog.Warn("oauth-callback: the answer names another issuer than the sign-in was started at",
-			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection))
-		writeOAuthError(w, "this answer did not come from the sign-in service the connection uses — please retry from the admin UI")
-		return
-	}
-	if errCode := q.Get("error"); errCode != "" {
-		slog.Warn("oauth-callback: IdP returned error",
-			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
-			"idp_error", logsan.SanitizeForLog(errCode), "idp_error_description", logsan.SanitizeForLog(q.Get("error_description")))
-		writeOAuthError(w, fmt.Sprintf("upstream returned %s: %s", errCode, q.Get("error_description")))
-		return
-	}
+	res := result{state: q.Get("state"), started: h.record(ctx, q.Get("state"), pending)}
 	code := q.Get("code")
-	if code == "" {
-		writeOAuthError(w, "missing code parameter")
-		return
-	}
-	if err := h.completeConnectionOAuthExchange(r.Context(), pending, code); err != nil {
+	switch {
+	case !answersFrom(pending, q):
+		res.outcome = otherIssuer
+	case q.Get(paramError) == "access_denied":
+		res.outcome, res.said = refusedThere, said(q)
+	case q.Get(paramError) != "":
+		res.outcome, res.said = serviceError, said(q)
+	case code == "":
+		res.outcome = incomplete
+	default:
+		tokens, err := h.completeConnectionOAuthExchange(ctx, pending, code)
+		if err == nil {
+			res.outcome, res.tokens = signedIn, tokens
+			break
+		}
+		res.outcome, res.said = outcomeOf(err)
 		slog.Error("oauth-callback: exchange failed",
 			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
 			logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy), logKeyDuration, time.Since(start),
 			logKeyError, logsan.SanitizeForLog(err.Error()))
-		writeOAuthError(w, "token exchange failed: "+err.Error())
-		return
 	}
-	dest := safeReturnURL(pending.ReturnURL)
-	if pending.ReturnURL != "" && dest != pending.ReturnURL {
-		slog.Warn("oauth-callback: returnURL rewritten by safeReturnURL guard",
-			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
-			"requested_return_url", logsan.SanitizeForLog(pending.ReturnURL), "rewritten_to", logsan.SanitizeForLog(dest))
-	}
-	slog.Info("oauth-callback: success — tokens persisted",
+	slog.Info("oauth-callback: the sign-in ended",
 		logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
-		logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy),
-		logKeyDuration, time.Since(start), "dest", logsan.SanitizeForLog(dest))
-	// #nosec G710 -- safeReturnURL has already constrained dest to a
-	// same-origin relative path or the constant fallback.
-	http.Redirect(w, r, dest, http.StatusFound) // nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+		logKeyStartedBy, logsan.SanitizeForLog(pending.StartedBy), logKeyDuration, time.Since(start),
+		"outcome", string(res.outcome), "idp_error", logsan.SanitizeForLog(q.Get(paramError)), "idp_error_description", logsan.SanitizeForLog(q.Get("error_description")))
+	h.finish(w, r, res)
 }
 
-// takeConnectionPKCEState consumes the pending PKCE row. Returns nil
-// and writes the HTML error page on any failure path so callers can
-// return early. Falls back to "mcp" for legacy rows that pre-date
-// migration 000039's connection_kind column (those rows belong to
-// the MCP gateway by construction — only kind that used this table
+// said is what the service sent with its refusal: the code and its text.
+func said(q url.Values) string {
+	code, text := q.Get(paramError), q.Get("error_description")
+	if text == "" {
+		return code
+	}
+	return code + ": " + text
+}
+
+// takeConnectionPKCEState consumes the pending sign-in, and is the result to
+// answer with when none is open under the code. Falls back to "mcp" for legacy
+// rows that pre-date migration 000039's connection_kind column (those rows
+// belong to the MCP gateway by construction: only kind that used this table
 // before 000039).
-func (h *handler) takeConnectionPKCEState(w http.ResponseWriter, r *http.Request) *pkcestore.State {
-	state := r.URL.Query().Get("state")
+func (h *handler) takeConnectionPKCEState(ctx context.Context, state string) (*pkcestore.State, result) {
 	if state == "" {
-		writeOAuthError(w, "missing state parameter")
-		return nil
+		return nil, result{outcome: notOpen}
 	}
 	store := h.pkceStoreFor()
 	if store == nil {
-		writeOAuthError(w, "OAuth not available: PKCE store not configured")
-		return nil
+		return nil, result{outcome: notSetUp}
 	}
-	pending, err := store.Take(r.Context(), state)
+	pending, err := store.Take(ctx, state)
 	if err != nil {
-		writeOAuthError(w, "OAuth state expired or unknown — please retry from the admin UI")
-		return nil
+		if !errors.Is(err, pkcestore.ErrStateNotFound) {
+			slog.WarnContext(ctx, "oauth-callback: the sign-in could not be read", logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
+		return nil, h.unknown(ctx, state)
 	}
 	if pending.Kind == "" {
-		// Pre-migration-000039 row (legacy MCP-only flow). Set the
-		// default so downstream dispatch has a known kind.
 		pending.Kind = connectionKindMCP
 	}
-	return pending
+	return pending, result{}
 }
 
 // completeConnectionOAuthExchange runs the token exchange, persists
 // the result via connoauth.Store, and invokes the per-kind
 // AfterConnect hook so the connection becomes immediately usable.
-func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *pkcestore.State, code string) error {
+func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *pkcestore.State, code string) (*connoauth.ExchangeResult, error) {
 	handler, ok := h.cfg.Kinds[pending.Kind]
 	if !ok {
-		return fmt.Errorf("unsupported connection kind: %s", pending.Kind)
+		return nil, fmt.Errorf("unsupported connection kind: %s", pending.Kind)
 	}
-	inst, err := h.cfg.Connections.Get(ctx, pending.Kind, pending.Connection)
+	_, cfg, err := h.startedFor(ctx, handler, pending)
 	if err != nil {
-		return fmt.Errorf("load connection: %w", err)
-	}
-	cfg, err := signInConfig(handler, pending.Kind, pending.Connection, inst.Config)
-	if err != nil {
-		return fmt.Errorf("parse config: %w", err)
-	}
-	if issuer, _ := signInIssuer(cfg); issuer != pending.Issuer {
-		return errors.New("the connection has moved to another sign-in service since this sign-in started: connect again")
+		return nil, err
 	}
 	result, err := connoauth.Exchange(ctx, connoauth.ExchangeInput{
 		Config:       cfg,
@@ -664,10 +684,9 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 		RedirectURI:  pending.RedirectURI,
 	})
 	if err != nil {
-		return fmt.Errorf("connoauth exchange: %w", err)
+		return nil, fmt.Errorf("connoauth exchange: %w", err)
 	}
-	now := time.Now()
-	persistErr := h.cfg.Tokens.Set(ctx, connoauth.PersistedToken{
+	signIn := connoauth.PersistedToken{
 		Key:              connoauth.Key{Kind: pending.Kind, Name: pending.Connection},
 		AccessToken:      result.AccessToken,
 		RefreshToken:     result.RefreshToken,
@@ -675,14 +694,26 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 		RefreshExpiresAt: result.RefreshExpiresAt,
 		Scope:            result.Scope,
 		AuthenticatedBy:  pending.StartedBy,
-		AuthenticatedAt:  now,
-	})
-	if persistErr != nil {
+		AuthenticatedAt:  time.Now().Truncate(time.Microsecond), // as the database keeps it
+		Place:            cfg.Place(),
+	}
+	if persistErr := h.cfg.Tokens.Set(ctx, signIn); persistErr != nil {
 		// Persistence failure on Connect MUST surface — the in-memory
 		// view from this turn would silently vanish on the next
 		// process restart, leaving the operator perpetually clicking
 		// Connect with no idea why it doesn't stick.
-		return fmt.Errorf("persist token: %w", persistErr)
+		return nil, fmt.Errorf("after the exchange: %w: %w", errNotStored, persistErr)
+	}
+	// The address may have changed while the sign-in service answered. The
+	// sign-in is for the one it was started for, and nothing else takes it.
+	inst, _, err := h.startedFor(ctx, handler, pending)
+	if err != nil {
+		if _, endErr := h.cfg.Tokens.Replace(ctx, signIn, nil); endErr != nil {
+			slog.WarnContext(ctx, "oauth-callback: a sign-in for an earlier address was not deleted",
+				logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
+				logKeyError, logsan.SanitizeForLog(endErr.Error()))
+		}
+		return nil, err
 	}
 	h.clearRevocation(ctx, pending.Kind, pending.Connection)
 	h.cfg.AuthEvents.ConnectCompleted(ctx, pending.Kind, pending.Connection, pending.StartedBy,
@@ -703,7 +734,25 @@ func (h *handler) completeConnectionOAuthExchange(ctx context.Context, pending *
 			logKeyKind, logsan.SanitizeForLog(pending.Kind), logKeyName, logsan.SanitizeForLog(pending.Connection),
 			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
-	return nil
+	return result, nil
+}
+
+// startedFor is the connection and its settings as they are now, and
+// errSettingsChanged when the sign-in was started for another place, or at
+// another sign-in service, than they name (#3470).
+func (h *handler) startedFor(ctx context.Context, handler OAuthKindHandler, pending *pkcestore.State) (*platform.ConnectionInstance, connoauth.Config, error) {
+	inst, err := h.cfg.Connections.Get(ctx, pending.Kind, pending.Connection)
+	if err != nil {
+		return nil, connoauth.Config{}, fmt.Errorf("load connection: %w", err)
+	}
+	cfg, err := signInConfig(handler, pending.Kind, pending.Connection, inst.Config)
+	if err != nil {
+		return nil, cfg, fmt.Errorf("reading the settings again: %w: %w", errSettingsChanged, err)
+	}
+	if issuer, _ := signInIssuer(cfg); issuer != pending.Issuer || !cfg.Holds(pending.Place) {
+		return nil, cfg, errSettingsChanged
+	}
+	return inst, cfg, nil
 }
 
 // clearRevocation forgets the connection's open revocation now that it carries

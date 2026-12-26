@@ -2,9 +2,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { FLOW_TILE_TYPE, FlowTile } from "./FlowTile";
 import { Tile } from "./Tile";
-import { sampleGraph } from "@/pages/scripts/flow/testGraph";
-import { tileFit, LEGIBLE_SCALE } from "@/pages/scripts/flow/FlowTileSvg";
-import { layoutFlow } from "@/pages/scripts/flow/flowLayout";
+import { sampleGraph } from "./flow/testGraph";
+import { tileFit, LEGIBLE_SCALE } from "./flow/FlowTileSvg";
+import { layoutFlow } from "./flow/flowLayout";
 
 // A tile is drawn after an asynchronous layout, which takes longer than the
 // default second on a loaded machine. Loading the layout engine is paid once

@@ -73,7 +73,8 @@ func (l *Loop) Stop() {
 }
 
 // RunOnce checks the due specs under the advisory lock, and forgets
-// run-recorded callers past their retention. It returns bgloop.ErrSkipped
+// run-recorded callers past their retention and descriptions whose replacement
+// can no longer be taken back. It returns bgloop.ErrSkipped
 // when another replica holds the lock. A spec whose check fails is stamped
 // with the failure and checked again one interval on; the pass goes on to
 // the next.
@@ -86,6 +87,9 @@ func (l *Loop) RunOnce(ctx context.Context) error {
 		return bgloop.ErrSkipped
 	}
 	defer release()
+	if err := PruneReplaced(ctx, l.DB); err != nil {
+		return err
+	}
 	due, err := l.Refresher.Store.Due(ctx, batch)
 	if err != nil {
 		return err

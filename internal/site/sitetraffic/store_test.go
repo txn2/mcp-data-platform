@@ -128,7 +128,7 @@ func TestReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(60), subjects["site_1"]["prod"].Total())
 
-	mock.ExpectQuery(q("FROM site_traffic_replicas")).WithArgs(GrainHour, since).
+	mock.ExpectQuery(q("FROM site_traffic_replicas")).WithArgs(GrainHour, since, sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows(countCols("instance")).AddRow(countVals("a:8080")...))
 	reps, names, err := s.Replicas(ctx, GrainHour, since)
 	require.NoError(t, err)

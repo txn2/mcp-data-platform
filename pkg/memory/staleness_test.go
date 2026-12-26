@@ -151,8 +151,15 @@ func TestCheckEntityStaleness(t *testing.T) {
 				"mcp:dataset:(trino,warehouse,catalog.schema.table)",
 			},
 		}
-		reason := w.checkEntityStaleness(context.Background(), record)
-		assert.Contains(t, reason, "deprecated")
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
+		assert.Equal(t, "The table table is marked as Outdated.", reason)
+		assert.True(t, looked)
+
+		// The person was asked about this table, and said it is still right.
+		record.Metadata = map[string]any{MetaKeyStillRight: []any{record.EntityURNs[0]}}
+		reason, looked = w.checkEntityStaleness(context.Background(), record)
+		assert.Empty(t, reason)
+		assert.True(t, looked)
 	})
 
 	t.Run("non-deprecated entity", func(t *testing.T) {
@@ -168,8 +175,9 @@ func TestCheckEntityStaleness(t *testing.T) {
 				"mcp:dataset:(trino,warehouse,catalog.schema.table)",
 			},
 		}
-		reason := w.checkEntityStaleness(context.Background(), record)
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
 		assert.Empty(t, reason)
+		assert.True(t, looked)
 	})
 
 	t.Run("lookup error", func(t *testing.T) {
@@ -185,8 +193,9 @@ func TestCheckEntityStaleness(t *testing.T) {
 				"mcp:dataset:(trino,warehouse,catalog.schema.table)",
 			},
 		}
-		reason := w.checkEntityStaleness(context.Background(), record)
-		assert.Contains(t, reason, "lookup failed")
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
+		assert.Empty(t, reason, "a table that cannot be read says nothing about the memory")
+		assert.False(t, looked)
 	})
 
 	// #1610: a reference the catalog holds no entity for is not evidence the
@@ -207,8 +216,9 @@ func TestCheckEntityStaleness(t *testing.T) {
 				"mcp:dataset:(trino,warehouse,catalog.schema.table)",
 			},
 		}
-		reason := w.checkEntityStaleness(context.Background(), record)
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
 		assert.Empty(t, reason, "a URN the catalog does not hold must not flag the record stale")
+		assert.True(t, looked)
 	})
 
 	t.Run("invalid URN skipped", func(t *testing.T) {
@@ -218,8 +228,9 @@ func TestCheckEntityStaleness(t *testing.T) {
 		record := Record{
 			EntityURNs: []string{"not-a-valid-urn"},
 		}
-		reason := w.checkEntityStaleness(context.Background(), record)
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
 		assert.Empty(t, reason)
+		assert.True(t, looked)
 	})
 
 	t.Run("no entity URNs", func(t *testing.T) {
@@ -227,8 +238,9 @@ func TestCheckEntityStaleness(t *testing.T) {
 		w := NewStalenessWatcher(NewNoopStore(), sp, StalenessConfig{})
 
 		record := Record{EntityURNs: []string{}}
-		reason := w.checkEntityStaleness(context.Background(), record)
+		reason, looked := w.checkEntityStaleness(context.Background(), record)
 		assert.Empty(t, reason)
+		assert.True(t, looked)
 	})
 }
 

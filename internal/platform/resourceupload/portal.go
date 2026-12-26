@@ -77,18 +77,8 @@ type portal struct {
 
 // claims reads the caller, answering the refusal when it cannot.
 func (p portal) claims(w http.ResponseWriter, r *http.Request) (resource.Claims, bool) {
-	c, err := p.extract(r)
-	if err == nil && c != nil {
+	if c, ok := resource.Authenticate(w, r, p.extract); ok {
 		return *c, true
-	}
-	var refused interface{ Refusal() string }
-	switch {
-	case errors.As(err, &refused):
-		httpjson.WriteError(w, http.StatusForbidden, refused.Refusal())
-	case errors.Is(err, resource.ErrForbidden):
-		httpjson.WriteError(w, http.StatusForbidden, "invalid or missing CSRF token")
-	default:
-		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 	}
 	return resource.Claims{}, false
 }

@@ -16,6 +16,7 @@ func authoredThread() *mockThreadStore {
 	return &mockThreadStore{getResult: &threads.Thread{
 		ID: "thr_1", TargetType: portaldomain.TargetTypeAsset, AssetID: "asset_1",
 		AuthorID: "sme1", AuthorEmail: "sme1@example.com", Status: threads.ThreadStatusResolved,
+		ValidationState: threads.ValidationStatePending,
 	}}
 }
 
@@ -35,6 +36,18 @@ func TestRespondValidationAuthorDisputes(t *testing.T) {
 		respondValidationRequest{Result: "disputed", Reason: "still wrong"})
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "disputed", store.respondedResult)
+}
+
+// TestRespondValidationNobodyAsks: an answer nobody waits for is refused, and
+// nothing is written.
+func TestRespondValidationNobodyAsks(t *testing.T) {
+	store := authoredThread()
+	store.getResult.ValidationState = threads.ValidationStateValidated
+	h := newThreadHandlerFull(store, &mockAssetStore{}, &mockShareStore{}, nil, nil, &access.User{UserID: "sme1"})
+	w := doThreadReq(t, h, http.MethodPost, "/api/v1/portal/threads/thr_1/validation",
+		respondValidationRequest{Result: "disputed", Reason: "still wrong"})
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Empty(t, store.respondedResult)
 }
 
 func TestRespondValidationNonAuthorDenied(t *testing.T) {

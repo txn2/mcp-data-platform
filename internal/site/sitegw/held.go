@@ -22,9 +22,8 @@ const (
 	manifestsShare = 20
 	foundShare     = 5
 	missShare      = 5
-)
+	wholePercent   = 100
 
-const (
 	// outageFor is how long a public address keeps answering from what this
 	// replica holds while the database cannot be read.
 	outageFor = 5 * time.Minute

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -60,18 +61,15 @@ func runScript(t *testing.T, root string, args, env []string) (string, bool) {
 }
 
 // scriptEnviron is this process's environment without the variables that
-// narrow a gate to the change since another tree. `make verify` exports
-// DELTA_BASE, a commit of this clone that no fixture repository holds, and a
-// test that wants one passes it in env.
+// narrow a gate to the change since another tree or to one part of its work.
+// `make verify` exports DELTA_BASE, a commit of this clone that no fixture
+// repository holds, and CI's schedule lane jobs name the part they run
+// (SCHEDULE_LANE_PART). A test that wants one passes it in env.
 func scriptEnviron() []string {
-	out := []string{}
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "DELTA_BASE=") || strings.HasPrefix(kv, "VERIFY_FULL=") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return out
+	return slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains([]string{"DELTA_BASE", "VERIFY_FULL", "SCHEDULE_LANE_PART"}, name)
+	})
 }
 
 // expect is a gate's verdict and the lines it must and must not print.

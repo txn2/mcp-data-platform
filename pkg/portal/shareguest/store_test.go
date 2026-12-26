@@ -19,28 +19,58 @@ func newMockStore(t *testing.T) (*PostgresLinkStore, sqlmock.Sqlmock) {
 	return NewPostgresLinkStore(db), mock
 }
 
-func TestPostgresLinkStoreInsert(t *testing.T) {
-	store, mock := newMockStore(t)
+func TestPostgresLinkStoreIssue(t *testing.T) {
 	now := time.Now()
+	since := now.Add(-time.Hour)
 	l := Link{ID: "l1", ShareID: "sh1", TokenHash: "hash", CreatedAt: now, ExpiresAt: now.Add(LinkTTL)}
+	down := errors.New("db down")
+	// steps are the statements in their order, each failing at its turn.
+	steps := []func(sqlmock.Sqlmock, error){
+		func(m sqlmock.Sqlmock, err error) {
+			m.ExpectExec(`DELETE FROM portal_share_guest_links`).WithArgs(now.Add(-purgeAge)).WillReturnResult(sqlmock.NewResult(0, 0)).WillReturnError(err)
+		},
+		func(m sqlmock.Sqlmock, err error) { m.ExpectBegin().WillReturnError(err) },
+		func(m sqlmock.Sqlmock, err error) {
+			m.ExpectExec(`FROM portal_shares WHERE id = \$1 FOR UPDATE`).WithArgs("sh1").WillReturnResult(sqlmock.NewResult(0, 1)).WillReturnError(err)
+		},
+		func(m sqlmock.Sqlmock, err error) {
+			m.ExpectQuery(`SELECT COUNT`).WithArgs("sh1", since).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2)).WillReturnError(err)
+		},
+		func(m sqlmock.Sqlmock, err error) {
+			m.ExpectExec(`INSERT INTO portal_share_guest_links`).WithArgs(l.ID, l.ShareID, l.TokenHash, l.CreatedAt, l.ExpiresAt).
+				WillReturnResult(sqlmock.NewResult(0, 1)).WillReturnError(err)
+		},
+		func(m sqlmock.Sqlmock, err error) { m.ExpectCommit().WillReturnError(err) },
+	}
+	for fails := range len(steps) + 1 {
+		store, mock := newMockStore(t)
+		for i, step := range steps[:min(fails+1, len(steps))] {
+			if i == fails {
+				step(mock, down)
+			} else {
+				step(mock, nil)
+			}
+		}
+		before, ok, err := store.Issue(context.Background(), l, since, 3)
+		if fails == len(steps) {
+			require.NoError(t, err)
+			assert.True(t, ok)
+			assert.Equal(t, 2, before)
+			continue
+		}
+		require.Error(t, err, "step %d", fails)
+		assert.False(t, ok)
+	}
 
-	mock.ExpectExec(`DELETE FROM portal_share_guest_links`).
-		WithArgs(l.CreatedAt.Add(-purgeAge)).
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(`INSERT INTO portal_share_guest_links`).
-		WithArgs(l.ID, l.ShareID, l.TokenHash, l.CreatedAt, l.ExpiresAt).
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, store.Insert(context.Background(), l))
-
-	mock.ExpectExec(`DELETE FROM portal_share_guest_links`).
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(`INSERT INTO portal_share_guest_links`).
-		WillReturnError(errors.New("db down"))
-	assert.Error(t, store.Insert(context.Background(), l))
-
-	mock.ExpectExec(`DELETE FROM portal_share_guest_links`).
-		WillReturnError(errors.New("db down"))
-	assert.Error(t, store.Insert(context.Background(), l), "a failed purge surfaces rather than masking table growth")
+	store, mock := newMockStore(t)
+	for _, step := range steps[:4] {
+		step(mock, nil)
+	}
+	mock.ExpectRollback()
+	before, ok, err := store.Issue(context.Background(), l, since, 2)
+	require.NoError(t, err)
+	assert.False(t, ok, "two were asked for, and two are the most")
+	assert.Equal(t, 2, before)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -71,20 +101,21 @@ func TestPostgresLinkStoreClaim(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestPostgresLinkStoreCountSince(t *testing.T) {
+func TestPostgresLinkStoreAskedSince(t *testing.T) {
 	store, mock := newMockStore(t)
 	since := time.Now().Add(-time.Hour)
+	at := since.Add(time.Minute)
 
-	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM portal_share_guest_links`).
+	mock.ExpectQuery(`SELECT created_at FROM portal_share_guest_links`).
 		WithArgs("sh1", since).
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
-	n, err := store.CountSince(context.Background(), "sh1", since)
+		WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(at).AddRow(at.Add(time.Minute)))
+	got, err := store.AskedSince(context.Background(), "sh1", since)
 	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	assert.Equal(t, []time.Time{at, at.Add(time.Minute)}, got)
 
-	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM portal_share_guest_links`).
+	mock.ExpectQuery(`SELECT created_at FROM portal_share_guest_links`).
 		WillReturnError(errors.New("db down"))
-	_, err = store.CountSince(context.Background(), "sh1", since)
+	_, err = store.AskedSince(context.Background(), "sh1", since)
 	assert.Error(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

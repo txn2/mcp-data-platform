@@ -37,7 +37,7 @@ const (
 type Postgres struct {
 	// Connection is the application database (a connection of kind appdb)
 	// the source listens on, as that connection's role.
-	Connection string `json:"connection"`
+	Connection string `json:"connection" validate:"required"`
 	// Mode is "notify" or "outbox".
 	Mode string `json:"mode"`
 	// Channels are the channels a notify source listens on.

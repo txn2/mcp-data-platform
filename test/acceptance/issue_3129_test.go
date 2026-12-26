@@ -16,7 +16,7 @@ import (
 // password card on their Profile page; then it is enabled and polls. The
 // card, the editor's "A person sets it" choice and the source page's
 // "Waiting for a password" are the vitest cases of
-// ui/src/pages/profile/MailboxPasswordCards.test.tsx and
+// ui/src/pages/profile/ProfilePage.test.tsx and
 // ui/src/pages/webhooks/mailboxPassword.test.tsx, which read these routes.
 //
 // The password is the dev Dovecot account's (issue2247Password): the one a

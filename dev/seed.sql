@@ -163,7 +163,7 @@ FROM
   ) AS t;
 
 -- ============================================================================
--- Dev API Key User Activity (apikey:admin / admin@apikey.local)
+-- Dev API Key User Activity (admin@example.com)
 -- Generates events for the user associated with the acme-dev-key-2024 API key
 -- so the Activity dashboard and My Activity page show data when logged in.
 -- Uses gen_random_uuid() so each restart adds unique events spread over 7 days.
@@ -181,7 +181,7 @@ SELECT
   'ak-' || lpad(n::text, 4, '0') || '-' || to_char(NOW(), 'MMDDHH24MI'),
   'rq-' || lpad(n::text, 4, '0') || '-' || to_char(NOW(), 'MMDDHH24MI'),
   'sa-' || (n % 10),
-  'apikey:admin',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01',
   'admin@apikey.local',
   'admin',
   t.tool_name,
@@ -511,7 +511,7 @@ INSERT INTO portal_assets (
   current_version, created_at, updated_at
 ) VALUES
 (
-  'asset-001', 'apikey:admin', 'admin@apikey.local',
+  'asset-001', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Weekly Revenue Dashboard',
   'Interactive dashboard showing revenue trends, top stores, and category breakdown for the current week.',
   'text/html',
@@ -522,7 +522,7 @@ INSERT INTO portal_assets (
   NOW() - interval '6 days', NOW() - interval '6 days'
 ),
 (
-  'asset-002', 'apikey:admin', 'admin@apikey.local',
+  'asset-002', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Inventory Health Report',
   'CSV export of current inventory levels with reorder alerts and stock-out risk scores.',
   'text/csv',
@@ -533,7 +533,7 @@ INSERT INTO portal_assets (
   NOW() - interval '5 days', NOW() - interval '5 days'
 ),
 (
-  'asset-003', 'apikey:admin', 'admin@apikey.local',
+  'asset-003', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Store Performance Comparison',
   'Side-by-side comparison of top 10 stores by revenue, foot traffic, and conversion rate.',
   'text/jsx',
@@ -544,7 +544,7 @@ INSERT INTO portal_assets (
   NOW() - interval '4 days', NOW() - interval '4 days'
 ),
 (
-  'asset-004', 'apikey:admin', 'admin@apikey.local',
+  'asset-004', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Data Pipeline Architecture',
   'Mermaid diagram showing the complete data flow from source systems through the warehouse to analytics.',
   'text/markdown',
@@ -555,7 +555,7 @@ INSERT INTO portal_assets (
   NOW() - interval '3 days', NOW() - interval '3 days'
 ),
 (
-  'asset-005', 'apikey:admin', 'admin@apikey.local',
+  'asset-005', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Regional Sales Heatmap',
   'SVG heatmap visualization of sales performance by region and product category.',
   'image/svg+xml',
@@ -566,7 +566,7 @@ INSERT INTO portal_assets (
   NOW() - interval '2 days', NOW() - interval '2 days'
 ),
 (
-  'asset-006', 'apikey:admin', 'admin@apikey.local',
+  'asset-006', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Q3 Financial Summary',
   'Quarterly financial summary with revenue, margins, and year-over-year comparisons.',
   'text/html',
@@ -577,7 +577,7 @@ INSERT INTO portal_assets (
   NOW() - interval '1 day', NOW() - interval '1 day'
 ),
 (
-  'asset-007', 'apikey:admin', 'admin@apikey.local',
+  'asset-007', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Presenting from the portal',
   'A slide deck on the reveal.js runtime the platform serves (#1767): the seeded example of a presentation saved as an HTML asset.',
   'text/html',
@@ -588,7 +588,7 @@ INSERT INTO portal_assets (
   NOW() - interval '12 hours', NOW() - interval '12 hours'
 ),
 (
-  'asset-008', 'apikey:admin', 'admin@apikey.local',
+  'asset-008', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Tuesday delivery route',
   'A route map on the map runtime and basemap the platform serves (#2068): six stops drawn over the San Francisco region the dev stack uploads to maps/uploads/.',
   'text/html',
@@ -599,7 +599,7 @@ INSERT INTO portal_assets (
   NOW() - interval '6 hours', NOW() - interval '6 hours'
 ),
 (
-  'asset-009', 'apikey:admin', 'admin@apikey.local',
+  'asset-009', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Open accounts by state',
   'A state choropleth drawn from the US boundaries the platform serves (#2068), which needs no basemap.',
   'text/html',
@@ -629,7 +629,7 @@ INSERT INTO portal_assets (
 )
 SELECT
   'seed-' || lpad(n::text, 4, '0'),
-  'apikey:admin', 'admin@apikey.local',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   (ARRAY['Sales Dashboard','Inventory Export','Store Comparison','Pipeline Notes','Regional Heatmap'])[(n % 5) + 1]
     || ' ' || lpad(n::text, 4, '0'),
   'Generated demo asset #' || n || ' - seeded so the portal library exercises pagination.',
@@ -650,15 +650,15 @@ INSERT INTO portal_asset_versions (
   id, asset_id, version, s3_key, s3_bucket, content_type, size_bytes,
   created_by, change_summary, created_at
 ) VALUES
-('ver-001', 'asset-001', 1, 'portal/apikey:admin/asset-001/v1/content.html', 'portal-assets', 'text/html',     4280, 'apikey:admin', 'Initial version', NOW() - interval '6 days'),
-('ver-002', 'asset-002', 1, 'portal/apikey:admin/asset-002/v1/content.csv',  'portal-assets', 'text/csv',     15720, 'apikey:admin', 'Initial version', NOW() - interval '5 days'),
-('ver-003', 'asset-003', 1, 'portal/apikey:admin/asset-003/v1/content.jsx',  'portal-assets', 'text/jsx',      6340, 'apikey:admin', 'Initial version', NOW() - interval '4 days'),
-('ver-004', 'asset-004', 1, 'portal/apikey:admin/asset-004/v1/content.md',   'portal-assets', 'text/markdown', 2890, 'apikey:admin', 'Initial version', NOW() - interval '3 days'),
-('ver-005', 'asset-005', 1, 'portal/apikey:admin/asset-005/v1/content.svg',  'portal-assets', 'image/svg+xml', 8150, 'apikey:admin', 'Initial version', NOW() - interval '2 days'),
-('ver-006', 'asset-006', 1, 'portal/apikey:admin/asset-006/v1/content.html', 'portal-assets', 'text/html',     5420, 'apikey:admin', 'Initial version', NOW() - interval '1 day'),
-('ver-007', 'asset-007', 1, 'portal/apikey:admin/asset-007/v1/content.html', 'portal-assets', 'text/html',     2012, 'apikey:admin', 'Initial version', NOW() - interval '12 hours'),
-('ver-008', 'asset-008', 1, 'portal/apikey:admin/asset-008/v1/content.html', 'portal-assets', 'text/html',     3693, 'apikey:admin', 'Initial version', NOW() - interval '6 hours'),
-('ver-009', 'asset-009', 1, 'portal/apikey:admin/asset-009/v1/content.html', 'portal-assets', 'text/html',     2847, 'apikey:admin', 'Initial version', NOW() - interval '5 hours')
+('ver-001', 'asset-001', 1, 'portal/apikey:admin/asset-001/v1/content.html', 'portal-assets', 'text/html',     4280, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '6 days'),
+('ver-002', 'asset-002', 1, 'portal/apikey:admin/asset-002/v1/content.csv',  'portal-assets', 'text/csv',     15720, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '5 days'),
+('ver-003', 'asset-003', 1, 'portal/apikey:admin/asset-003/v1/content.jsx',  'portal-assets', 'text/jsx',      6340, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '4 days'),
+('ver-004', 'asset-004', 1, 'portal/apikey:admin/asset-004/v1/content.md',   'portal-assets', 'text/markdown', 2890, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '3 days'),
+('ver-005', 'asset-005', 1, 'portal/apikey:admin/asset-005/v1/content.svg',  'portal-assets', 'image/svg+xml', 8150, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '2 days'),
+('ver-006', 'asset-006', 1, 'portal/apikey:admin/asset-006/v1/content.html', 'portal-assets', 'text/html',     5420, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '1 day'),
+('ver-007', 'asset-007', 1, 'portal/apikey:admin/asset-007/v1/content.html', 'portal-assets', 'text/html',     2012, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '12 hours'),
+('ver-008', 'asset-008', 1, 'portal/apikey:admin/asset-008/v1/content.html', 'portal-assets', 'text/html',     3693, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '6 hours'),
+('ver-009', 'asset-009', 1, 'portal/apikey:admin/asset-009/v1/content.html', 'portal-assets', 'text/html',     2847, '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'Initial version', NOW() - interval '5 hours')
 ON CONFLICT (id) DO NOTHING;
 
 -- Shares (5 assets shared: one user share, four public links)
@@ -677,42 +677,42 @@ INSERT INTO portal_shares (
 ) VALUES
 (
   'share-001', 'asset-001', 'tok-revenue-dash-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '5 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '5 days',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-002', 'asset-002', 'tok-inventory-marcus',
-  'apikey:admin', NULL, NOW() - interval '4 days',
-  'apikey:admin', 'marcus.johnson@example.com', 'viewer', 'restricted'
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NULL, NOW() - interval '4 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'marcus.johnson@example.com', 'viewer', 'restricted'
 ),
 (
   'share-004', 'asset-003', 'tok-store-compare-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '4 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '4 days',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-005', 'asset-004', 'tok-pipeline-arch-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '3 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '3 days',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-006', 'asset-005', 'tok-regional-heatmap-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '2 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '2 days',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-007', 'asset-007', 'tok-intro-deck-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '12 hours',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '12 hours',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-008', 'asset-008', 'tok-route-map-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '6 hours',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '6 hours',
   NULL, NULL, 'viewer', 'public'
 ),
 (
   'share-009', 'asset-009', 'tok-choropleth-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '5 hours',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '5 hours',
   NULL, NULL, 'viewer', 'public'
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -729,14 +729,14 @@ INSERT INTO portal_collections (
   created_at, updated_at
 ) VALUES
 (
-  'coll-001', 'apikey:admin', 'admin@apikey.local',
+  'coll-001', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Q3 2025 Executive Review',
   E'Comprehensive **quarterly business review** package prepared for the executive leadership team.\n\nThis collection brings together financial results, operational metrics, and strategic insights from Q3 2025. Each section focuses on a different aspect of business performance.\n\n> *"Data is the new oil, but only if you refine it."*\n\n### How to use this collection\n\n- Start with the **Financial Overview** for top-line results\n- Review **Operations & Inventory** for supply chain health\n- Finish with **Technical Architecture** for platform investment context',
   '{"thumbnail_size": "medium"}'::jsonb,
   NOW() - interval '2 days', NOW() - interval '2 days'
 ),
 (
-  'coll-002', 'apikey:admin', 'admin@apikey.local',
+  'coll-002', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   'Regional Sales Deep Dive',
   E'A focused analysis of **regional sales performance** across all product categories and store locations.\n\nThis collection was assembled to support the upcoming regional managers meeting. It includes:\n\n1. Revenue dashboards with week-over-week trends\n2. Store-level comparisons and rankings\n3. Geographic heatmaps for visual pattern recognition\n\n---\n\n*Prepared by the Analytics team using the ACME Data Platform.*',
   '{"thumbnail_size": "large"}'::jsonb,
@@ -744,7 +744,7 @@ INSERT INTO portal_collections (
 )
 ,
 (
-  'coll-003', 'apikey:admin', 'admin@apikey.local',
+  'coll-003', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   '2025 Sales Insights',
   E'This is a demo collection. Bacon ipsum dolor amet ground round porchetta filet mignon turducken chicken hamburger tenderloin jowl jerky strip steak alcatra shoulder.\n\nA curated set of dashboards, reports, and analyses covering 2025 sales performance across all regions.',
   '{"thumbnail_size": "large"}'::jsonb,
@@ -853,7 +853,7 @@ INSERT INTO portal_shares (
 ) VALUES
 (
   'share-003', 'coll-001', 'tok-q3-exec-review-public',
-  'apikey:admin', NOW() + interval '30 days', NOW() - interval '2 days',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() + interval '30 days', NOW() - interval '2 days',
   NULL, NULL, 'viewer', 'public'
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -875,25 +875,25 @@ INSERT INTO connection_instances (kind, name, config, description, created_by, u
   'trino', 'acme-warehouse',
   '{"host": "localhost", "port": 9180, "user": "platform_svc", "catalog": "iceberg", "ssl": false}'::jsonb,
   'Production Iceberg warehouse — retail, inventory, and finance data',
-  'apikey:admin', NOW() - interval '30 days'
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() - interval '30 days'
 ),
 (
   'trino', 'acme-staging',
   '{"host": "trino-staging.acme.internal", "port": 8080, "user": "platform_svc", "catalog": "hive", "ssl": false}'::jsonb,
   'Staging environment for testing queries before production',
-  'apikey:admin', NOW() - interval '14 days'
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() - interval '14 days'
 ),
 (
   's3', 'acme-data-lake',
   '{"region": "us-east-1", "bucket_prefix": "acme-"}'::jsonb,
   'Production data lake — raw ingestion, processed datasets, and ML features',
-  'apikey:admin', NOW() - interval '30 days'
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() - interval '30 days'
 ),
 (
   's3', 'acme-reports',
   '{"region": "us-east-1", "bucket_prefix": "acme-reports-"}'::jsonb,
   'Report archive — generated dashboards, exports, and scheduled reports',
-  'apikey:admin', NOW() - interval '7 days'
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', NOW() - interval '7 days'
 )
 ON CONFLICT (kind, name) DO UPDATE SET
   config = EXCLUDED.config,
@@ -1802,7 +1802,7 @@ SELECT
   'mcp://global/' || (ARRAY['samples','playbooks/onboarding','templates','references/glossary/terms'])[(n % 4) + 1]
     || '/res-seed-' || lpad(n::text, 4, '0'),
   ARRAY['demo', (ARRAY['onboarding','sample','template','glossary'])[(n % 4) + 1]],
-  'apikey:admin', 'admin@apikey.local',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   NOW() - (n || ' hours')::interval, NOW() - (n || ' hours')::interval
 FROM generate_series(1, 130) AS n
 ON CONFLICT (id) DO NOTHING;
@@ -1813,7 +1813,7 @@ INSERT INTO portal_collections (
 )
 SELECT
   'coll-seed-' || lpad(n::text, 4, '0'),
-  'apikey:admin', 'admin@apikey.local',
+  '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', 'admin@apikey.local',
   (ARRAY['Weekly Review','Region Rollup','Category Deep Dive','Exec Briefing'])[(n % 4) + 1]
     || ' ' || lpad(n::text, 4, '0'),
   'Generated demo collection #' || n || ' - seeded so the collections library exercises pagination.',
@@ -2148,3 +2148,29 @@ BEGIN
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO otel_monitor', current_database());
 END
 $$;
+
+-- ============================================================================
+-- The people of the acme-*-key API keys (dev/README.md). A key acts as a person
+-- only when it is made for one, so each of these is somebody's own key: a row
+-- in the directory, the subject they sign in with, and the key. The subject of
+-- admin@example.com is their id in dev/keycloak-realm.json; dev/start.sh puts
+-- in the one a realm imported before that has.
+-- ============================================================================
+CREATE TEMP TABLE dev_people (key_name TEXT, email TEXT, first_name TEXT, last_name TEXT, role TEXT, subject TEXT, key_hash TEXT);
+INSERT INTO dev_people VALUES
+  ('admin', 'admin@example.com', 'Admin', 'Dev', 'dp_admin', '5f1c6a52-0c9e-4b57-9a3e-6a1d2c7b9e01', '$2a$04$ru3FZtk5B2cJyfDQt9q2Keo3g5QeqB0t1CfF5Xnk1LJAfewbDqjvG'),
+  ('analyst', 'rachel.thompson@example.com', 'Rachel', 'Thompson', 'inventory_analyst', 'dev-analyst', '$2a$04$4llQxlAXSiElzQAKcEAGue/x3haqOxXCghX3MOgP/VFKtsdJQFK9O'),
+  ('engineer', 'marcus.johnson@example.com', 'Marcus', 'Johnson', 'data_engineer', 'dev-engineer', '$2a$04$rmHLdAT/SXeBOfnudagX4OowtxR6CyCO8ooWfzEo8SJnOJaldPtUK'),
+  ('director', 'david.park@example.com', 'David', 'Park', 'regional_director', 'dev-director', '$2a$04$L9tZdEuulYbJmxegEQolcOlW4MLj0kMxKHH1vOwBKlWilTEXj.OOG'),
+  ('reporter', 'priya.nair@example.com', 'Priya', 'Nair', 'report_viewer', 'dev-reporter', '$2a$04$lEbgY2De6ji/vcXG7V48T.y.XksEXO32aEOjYeuZXE.JbPpJy47Du'),
+  ('owner', 'asset.owner@example.com', 'Asset', 'Owner', 'collaborator', 'dev-owner', '$2a$04$.bMT23.riFfbOnASULrViOHu3L0BU.iWg4Irs5aRHzN3ju1BbiFjm'),
+  ('peer', 'asset.peer@example.com', 'Asset', 'Peer', 'collaborator', 'dev-peer', '$2a$04$DeSAMY3RjvFl./G/xGVAM.ma5mrH6.Y3BXUgkPwIIq.85XGo6IBWe');
+INSERT INTO users (email, first_name, last_name, confirmed, email_verified, roles, roles_seen_at, last_seen_at)
+SELECT email, first_name, last_name, TRUE, TRUE, jsonb_build_array(role), NOW(), NOW() FROM dev_people
+ON CONFLICT (email) DO UPDATE SET confirmed = TRUE, email_verified = TRUE, roles = EXCLUDED.roles, last_seen_at = NOW();
+INSERT INTO identity_subjects (address, subject, from_person) SELECT email, subject, TRUE FROM dev_people
+ON CONFLICT (address) DO UPDATE SET subject = EXCLUDED.subject, from_person = TRUE;
+INSERT INTO api_keys (name, key_hash, user_email, description, created_by)
+SELECT key_name, key_hash, email, 'Development key', 'seed@apikey.local' FROM dev_people
+ON CONFLICT (name) DO UPDATE SET key_hash = EXCLUDED.key_hash, user_email = EXCLUDED.user_email;
+DROP TABLE dev_people;

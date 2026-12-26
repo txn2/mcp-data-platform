@@ -29,18 +29,20 @@ type fakeRereads struct {
 	owedErr   error
 	recordErr error
 	recorded  map[string][]Reread
+	// stopAfter stops a re-read once this many states were recorded.
+	stopAfter int
 }
 
 func (f *fakeRereads) Owed(context.Context) ([]Reread, error) { return f.owed, f.owedErr }
 
-func (f *fakeRereads) Record(_ context.Context, r Reread) error {
+func (f *fakeRereads) Record(_ context.Context, r Reread) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.recorded == nil {
 		f.recorded = map[string][]Reread{}
 	}
 	f.recorded[r.Source] = append(f.recorded[r.Source], r)
-	return f.recordErr
+	return f.stopAfter > 0 && len(f.recorded[r.Source]) >= f.stopAfter, f.recordErr
 }
 
 func (f *fakeRereads) last(source string) Reread {
@@ -312,4 +314,84 @@ func TestReread_AStoreThatCannotRecordStopsIt(t *testing.T) {
 	f.fileErr = errors.New("library down")
 	got = rereadPoller(f, &fakeRereads{}, nil, &log).Reread(context.Background(), src, Reread{Source: src.Name, Folder: "Platform", Since: today()})
 	assert.Equal(t, stopFiling, got.Error, "an attachment that cannot be saved stops the re-read")
+}
+
+// TestReread_StopsAndSaysWhereToGoOn (#3495): a re-read somebody stops keeps
+// what it filed, one of a folder with more messages than it reads takes those
+// that arrived first and names the day to go on from, and what it filed is
+// counted by time as a posted request is.
+func TestReread_StopsAndSaysWhereToGoOn(t *testing.T) {
+	srv := startServer(t, invoice, noID)
+	src := srv.source("app-pw")
+	f := newFakes(src)
+	counts := &countRecorder{}
+	rr := &fakeRereads{stopAfter: 2}
+	p := rereadPoller(f, rr, nil, &bytes.Buffer{})
+	p.cfg.Counts = counts
+	got := p.Reread(context.Background(), src, Reread{Source: src.Name, Folder: "Platform", Since: today()})
+	assert.Equal(t, RereadStopped, got.State)
+	assert.Empty(t, got.Error)
+	assert.EqualValues(t, 2, got.Total)
+	assert.EqualValues(t, 2, got.Counts.Filed)
+	assert.Equal(t, map[string]int64{"accepted": 2}, counts.by)
+
+	f = newFakes(src)
+	rr = &fakeRereads{stopAfter: 1}
+	got = rereadPoller(f, rr, nil, &bytes.Buffer{}).Reread(context.Background(), src, Reread{Source: src.Name, Folder: "Platform", Since: today()})
+	assert.Empty(t, f.events(t), "one that is over before it starts reads nothing")
+	assert.Zero(t, got.Total)
+
+	p = rereadPoller(newFakes(src), &fakeRereads{}, nil, &bytes.Buffer{})
+	p.maxReread = 1
+	got = p.Reread(context.Background(), src, Reread{Source: src.Name, Folder: "Platform", Since: today()})
+	assert.True(t, got.Limited)
+	assert.EqualValues(t, 1, got.Read)
+	assert.NotEmpty(t, got.ContinueFrom)
+}
+
+type countRecorder struct{ by map[string]int64 }
+
+func (c *countRecorder) RecordCounts(_ context.Context, counts []whstore.Count) error {
+	if c.by == nil {
+		c.by = map[string]int64{}
+	}
+	for _, n := range counts {
+		if n.Status != whstore.NoStatus {
+			return errors.New("a mailbox answers nobody")
+		}
+		c.by[n.Outcome] += n.Count
+	}
+	return nil
+}
+
+// TestMailbox_LookAndCount (#3492, #3495): a sign-in lists the folders and the
+// server's name, a wrong password and a server that is away say so in the
+// platform's words, and the messages from a day on are counted.
+func TestMailbox_LookAndCount(t *testing.T) {
+	srv := startServer(t, invoice, forged, newsletter)
+	m := NewMailbox(nil, nil)
+	ctx := context.Background()
+	src := srv.source("app-pw")
+	got, err := m.Look(ctx, src)
+	require.NoError(t, err)
+	assert.Contains(t, got.Folders, imapmail.Folder{Name: "Platform", Messages: 3})
+	assert.NotEmpty(t, got.Server.Name)
+
+	n, err := m.CountSince(ctx, src, "Platform", time.Now().AddDate(0, 0, -2))
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
+	_, err = m.CountSince(ctx, src, "Nope", time.Now())
+	require.ErrorIs(t, err, whsource.ErrInvalid)
+
+	_, err = m.Look(ctx, srv.source("wrong"))
+	assert.Equal(t, ErrRefused, err)
+	src.Config.IMAP.Port = 1
+	_, err = m.Look(ctx, src)
+	assert.Equal(t, ErrDown, err)
+}
+
+func TestCertain(t *testing.T) {
+	assert.True(t, Certain(imapmail.NameSeen{Name: "mx", In: 5, Of: 5}))
+	assert.False(t, Certain(imapmail.NameSeen{Name: "mx", In: 1, Of: 1}), "one message may carry a header of its sender")
+	assert.False(t, Certain(imapmail.NameSeen{Name: "mx", In: 4, Of: 5}), "a server that signs its check signs every message")
 }

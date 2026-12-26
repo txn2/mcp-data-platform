@@ -80,3 +80,20 @@ func TestDecodeStructured(t *testing.T) {
 		t.Error("a value of another shape decoded")
 	}
 }
+
+// TestDecodeStructured_KeepsEveryDigit: an id past 2^53 read as a float64 is
+// another id (#3540), and any other number stays the float64 readers expect.
+func TestDecodeStructured_KeepsEveryDigit(t *testing.T) {
+	const doc = `{"id":9007199254740993,"less":-9007199254740993,"n":3}`
+	var m map[string]any
+	if !DecodeStructured(json.RawMessage(doc), &m) || m["n"] != 3.0 {
+		t.Fatalf("decoded %v", m)
+	}
+	back, err := json.Marshal(m)
+	if err != nil || string(back) != doc {
+		t.Errorf("encoded again: %s, %v", back, err)
+	}
+	if DecodeStructured(json.RawMessage(`{"n":3} {}`), &m) {
+		t.Error("more than one value decoded")
+	}
+}

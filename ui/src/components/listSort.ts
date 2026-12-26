@@ -22,19 +22,6 @@ export type AssetSortKey = "updated_at" | "created_at" | "name" | "size_bytes";
 export type CollectionSortKey = "updated_at" | "created_at" | "name";
 
 /**
- * The columns the Scripts list can be ordered by, in step with
- * script.SortColumns (pkg/script/script.go). Last run is not among them and
- * gets no header affordance: it is attached to a page after the query, so an
- * ordering over it would be an ordering over the page (#1795).
- */
-export type ScriptSortKey =
-  | "updated_at"
-  | "created_at"
-  | "name"
-  | "display_name"
-  | "owner_email";
-
-/**
  * Both lists open on most-recently-touched. "Newest first" means newest work,
  * not newest row: an asset created in June and revised today belongs above one
  * created yesterday and never opened since.
@@ -44,9 +31,6 @@ export const DEFAULT_COLLECTION_SORT: ListSort<CollectionSortKey> = {
   key: "updated_at",
   dir: "desc",
 };
-
-/** Scripts open on most recently updated, as the listing always has. */
-export const DEFAULT_SCRIPT_SORT: ListSort<ScriptSortKey> = { key: "updated_at", dir: "desc" };
 
 /**
  * The sort options each list offers. The labels are the column, not the
@@ -77,9 +61,7 @@ export function orderOf(key: string): ListOrder {
 export const defaultDirFor = (key: string, order: ListOrder = orderOf(key)): SortDir => startsAt(order);
 
 /**
- * The columns that read A-Z. `name` is the shared one; scripts add the display
- * name they are listed under and the author they belong to, both of which a
- * reader sorting by expects alphabetically.
+ * The columns that read A-Z.
  */
 const TEXT_COLUMNS = new Set(["name", "display_name", "owner_email"]);
 

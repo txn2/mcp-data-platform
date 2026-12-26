@@ -574,16 +574,16 @@ func TestIssue2559_EveryRouteIsRefusedWithoutTheAreaAndForSomeoneNotGivenAccess(
 	promote := map[string]any{"from": "dev", "to": "prod"}
 	mustRefuse := func(what string) {
 		t.Helper()
-		if status, got := rest2559(t, keyDirector2559, http.MethodPost, s.path("/publish"), publish); status != http.StatusForbidden {
+		if status, got := rest2559(t, keyDirector2559, http.MethodPost, s.path("/publish"), publish); status != http.StatusNotFound {
 			t.Errorf("%s: publish: %d %v", what, status, got["_raw"])
 		}
-		if status, got := rest2559(t, keyDirector2559, http.MethodPost, s.path("/promote"), promote); status != http.StatusForbidden {
+		if status, got := rest2559(t, keyDirector2559, http.MethodPost, s.path("/promote"), promote); status != http.StatusNotFound {
 			t.Errorf("%s: promote: %d %v", what, status, got["_raw"])
 		}
 		res, text, err := connectAs(t, keyDirector2559).callRaw("manage_site", map[string]any{
 			"command": "promote", "site": s.name, "from": "dev", "to": "prod",
 		})
-		if err != nil || !res.IsError || !strings.Contains(text, "changed by its owner") {
+		if err != nil || !res.IsError || !strings.Contains(text, "no such site") {
 			t.Errorf("%s: manage_site promote: %v %s", what, err, text)
 		}
 	}
@@ -707,7 +707,7 @@ func TestIssue2559_AnEmailTheProviderHasNotVerifiedMatchesNoGrant(t *testing.T) 
 	cookie := viewer2559(t, s, emailUnverified, passUnverified)
 	r := onHost(t, s.host(), http.MethodGet, "/", withCookie2559(cookie), "")
 	refusedNoContent2559(t, r, http.StatusForbidden, "an unverified email")
-	if !strings.Contains(r.body, "has not verified") {
+	if !strings.Contains(r.body, "has not confirmed") {
 		t.Errorf("the page does not say why: %s", r.body)
 	}
 }

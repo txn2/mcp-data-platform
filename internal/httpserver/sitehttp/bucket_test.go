@@ -82,8 +82,8 @@ func TestPortal_PublishFromABucketChecksTheSiteFirst(t *testing.T) {
 	src := &bucketSources{memSources: f.sources, checkErr: &sitesvc.RefusedError{Msg: `limited to buckets whose name starts with "portal-"`}}
 	f.rt.Sources = src
 	body := map[string]any{"from_bucket": map[string]any{"connection": "finance", "bucket": "books"}}
-	for _, u := range []*portal.User{userStranger, userViewer} {
-		rec := f.statusIs(t, http.StatusForbidden, route{http.MethodPost, siteBase + "/publish", body}, u)
+	for u, status := range map[*portal.User]int{userStranger: http.StatusNotFound, userViewer: http.StatusForbidden} {
+		rec := f.statusIs(t, status, route{http.MethodPost, siteBase + "/publish", body}, u)
 		assert.NotContains(t, rec.Body.String(), "portal-")
 	}
 	assert.Empty(t, src.checked, "the bucket is never looked at for someone who may not publish")

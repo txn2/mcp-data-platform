@@ -150,6 +150,7 @@ type DatasetView struct {
 	// to its display name.
 	Names    map[string]string `json:"names"`
 	Writable bool              `json:"writable"`
+	DatasetVersions
 	// LiveReference is the table's live entry when this one is retired and
 	// the caller's persona reaches the connection that still sees it.
 	LiveReference string `json:"live_reference,omitempty"`
@@ -158,7 +159,7 @@ type DatasetView struct {
 // getDataset handles GET /api/v1/portal/catalog/dataset.
 //
 // @Summary      Get a catalog dataset
-// @Description  Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset its connection no longer sees carries removed_at and, when another connection to the same engine that the persona reaches still sees the table, live_reference. A dataset on a connection the persona does not reach is not found.
+// @Description  Returns a dataset with its columns and every aspect of their curation, the lineage edges within three hops either way whose far end the caller's persona reaches, and the names of the glossary terms and domain its curation refers to. A dataset its connection no longer sees carries removed_at and, when another connection to the same engine that the persona reaches still sees the table, live_reference. versions and column_versions say who wrote each part last and the version a save sends back, and scanned_at when the portal last looked at the connection. A dataset on a connection the persona does not reach is not found.
 // @Tags         Data Catalog
 // @Produce      json
 // @Param        ref  query  string  true  "Dataset reference (mcp:dataset:(kind,connection,path))"
@@ -193,6 +194,10 @@ func (h *Handler) getDataset(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeStoreError(w, err, "lineage")
+		return
+	}
+	if view.DatasetVersions, err = h.datasetVersions(ctx, d); err != nil {
+		writeStoreError(w, err, "dataset")
 		return
 	}
 	if view.LiveReference, err = h.liveReference(ctx, c, d); err != nil {
@@ -241,6 +246,11 @@ func (h *Handler) names(ctx context.Context, d *catalog.Dataset) map[string]stri
 	for _, col := range d.Columns {
 		refs = append(refs, definitionRefs(col.Aspects)...)
 	}
+	return h.namesOf(ctx, refs)
+}
+
+// namesOf resolves the display names of definition references.
+func (h *Handler) namesOf(ctx context.Context, refs []string) map[string]string {
 	slices.Sort(refs)
 	out := make(map[string]string)
 	for _, s := range slices.Compact(refs) {

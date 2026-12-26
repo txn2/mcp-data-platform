@@ -67,4 +67,9 @@ func TestReverseLookup_Catalog(t *testing.T) {
 	clause, args := reverseLookupFilter(EntityRef{TargetType: RefTargetCatalog, EntityURN: testDatasetRef})
 	assert.Equal(t, "r.entity_urn = $1", clause)
 	assert.Equal(t, []any{testDatasetRef}, args)
+
+	// A definition is found by the keys it had before as well (#3344).
+	clause, args = reverseLookupFilter(EntityRef{TargetType: RefTargetCatalog, EntityURN: "mcp:tag:pii"})
+	assert.Equal(t, "(r.entity_urn = $1 OR r.entity_urn IN ("+selectOtherNames+"))", clause)
+	assert.Equal(t, []any{"mcp:tag:pii"}, args)
 }

@@ -90,7 +90,10 @@ func TestDomainsChecksACertificateAgain(t *testing.T) {
 	msg := refusal(t, f, outsider, Input{Command: CmdDomains, Hostname: testHost})
 	assert.NotEmpty(t, msg, "someone who cannot edit the site cannot ask for a check")
 
-	theirs := call(t, f, outsider, Input{Command: CmdDomains})
+	assert.Empty(t, call(t, f, outsider, Input{Command: CmdDomains})["domains"], "nor is told of a domain of a site they cannot open")
+
+	call(t, f, admin(), Input{Command: CmdGrant, Site: siteName, Email: "vi@client.example", Level: site.LevelView})
+	theirs := call(t, f, ctxAs("vi@client.example", false, ""), Input{Command: CmdDomains})
 	seen, _ := theirs["domains"].([]any)
 	require.Len(t, seen, 1)
 	first, _ := seen[0].(map[string]any)

@@ -77,7 +77,7 @@ func TestEveryWriteStepFailsWhole(t *testing.T) {
 	s, mock := mocked(t, summary("prj_1", "Acme website", project.RoleMember))
 	expectUntil(mock, 3, sql.ErrNoRows)
 	_, err := s.CreateItem(ctx, dana, ItemInput{Project: "prj_1", Title: "t"})
-	require.ErrorIs(t, err, ErrNotFound, "a project gone in the meantime")
+	require.ErrorIs(t, err, project.ErrNotFound, "a project gone in the meantime")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -191,6 +191,8 @@ func TestEpicRulesMore(t *testing.T) {
 	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic, second))
 	mock.ExpectBegin()
 	mock.ExpectQuery(qBump).WillReturnRows(bumped())
+	mock.ExpectExec("SELECT 1 FROM projects").WithArgs("prj_1").WillReturnResult(ok())
+	mock.ExpectQuery("SELECT EXISTS .* w.perpetual").WithArgs("prj_1", "kp_epic").WillReturnRows(sqlmock.NewRows([]string{"is"}).AddRow(true))
 	mock.ExpectQuery("UPDATE portal_knowledge_pages SET title").WillReturnRows(sqlmock.NewRows([]string{"v", "title", "body"}).AddRow(2, "t", "b"))
 	mock.ExpectExec("INSERT INTO portal_knowledge_page_versions").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), "kp_epic", attrEpicStatus, "ato_epic_archived", "ato_epic_archived", "dana@example.com").WillReturnResult(ok())

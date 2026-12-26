@@ -332,6 +332,94 @@ func TestTest(t *testing.T) {
 	assert.Equal(t, "not on Fridays", out["reason"])
 }
 
+type persons map[string]string
+
+func (p persons) PersonaOf(_ context.Context, email string) (persona string, known bool, err error) {
+	if email == "down@example.com" {
+		return "", false, errors.New("down")
+	}
+	persona, known = p[email]
+	return persona, known, nil
+}
+
+func (persons) HasPersona(_ context.Context, name string) bool {
+	return name == "analyst" || name == "store"
+}
+
+// A tested call is made as the person makes it: under the persona they hold.
+// Every handler that does not work on it says why, and a policy whose code
+// failed says how (#3464).
+func TestTestSaysWhy(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld()
+	broken := w.add("broken", callhandler.KindPolicy, "def decide(call):\n    return call[\"nothing\"]\n", nil)
+	limited := map[string]callhandler.Handler{
+		"person":    {Personas: []string{"store"}},
+		"operation": {Operations: []string{"deleteOrder"}},
+		"condition": {Conditions: []callhandler.Condition{{In: callhandler.InBody, Name: "currency", Equals: "USD"}}},
+		"off":       {},
+	}
+	for why, match := range limited {
+		h := w.add(why, callhandler.KindWatch, "def main():\n    pass\n", nil)
+		h.Personas, h.Operations, h.Conditions, h.Enabled = match.Personas, match.Operations, match.Conditions, why != "off"
+		w.handlers[len(w.handlers)-1] = h
+	}
+	e := w.evaluator(t)
+	e.Store = listing{Store: e.Store, all: w.handlers}
+	e.SetPersons(persons{"dana@example.com": "analyst"})
+	req := callhandler.TestRequest{Connection: "billing-api", Tool: "api_invoke_endpoint", User: "dana@example.com", Arguments: map[string]any{"body": map[string]any{"currency": "EUR"}}}
+
+	out, err := e.Test(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"analyst", true, VerdictHeld}, []any{out["persona"], out["person_known"], out["outcome"]})
+	runs, _ := out["handlers"].([]map[string]any)
+	require.Len(t, runs, 1)
+	assert.Equal(t, broken.ID, runs[0]["id"])
+	assert.Contains(t, runs[0]["error"], "nothing")
+	why := map[any]any{}
+	rows, _ := out["not_applying"].([]map[string]any)
+	for _, r := range rows {
+		why[r["script"]] = r["why"]
+		assert.Equal(t, r["why"] == "condition", r["condition"] != nil)
+	}
+	assert.Equal(t, map[any]any{"script-person": "person", "script-operation": "operation", "script-condition": "condition", "script-off": "off"}, why)
+
+	req.User, req.Persona = "nobody@example.com", ""
+	out, err = e.Test(ctx, req)
+	require.NoError(t, err)
+	assert.Equal(t, false, out["person_known"], "an address nobody has is said, not tested without a word")
+	req.Persona = "stor"
+	_, err = e.Test(ctx, req)
+	require.ErrorContains(t, err, `no persona "stor"`)
+	req.User, req.Persona = "down@example.com", ""
+	_, err = e.Test(ctx, req)
+	require.ErrorContains(t, err, "down")
+}
+
+// listing is a store that lists the handlers that are off too.
+type listing struct {
+	Store
+	all []callhandler.Handler
+}
+
+func (l listing) All(context.Context) ([]callhandler.Handler, error) { return l.all, nil }
+
+// A statement that uses a protected column is refused in the test as in the
+// real call (#3464).
+func TestTestRefusesAProtectedColumn(t *testing.T) {
+	w := newWorld()
+	h := w.add("m", callhandler.KindTransform, "def transform(_call, result):\n    return result\n", nil)
+	h.Protected = []string{"hive.hr.employees.salary"}
+	w.handlers[0] = h
+	e := w.evaluator(t)
+	e.Protect = func(_ context.Context, _, _ string, cols map[string]string) error {
+		return errors.New("salary is protected by " + cols["hive.hr.employees.salary"])
+	}
+	out, err := e.Test(context.Background(), callhandler.TestRequest{Connection: "billing-api", Tool: "trino_query", Arguments: map[string]any{"sql": "SELECT max(salary) FROM hive.hr.employees"}})
+	require.NoError(t, err)
+	assert.Equal(t, []any{VerdictDenied, "salary is protected by script-m", true}, []any{out["outcome"], out["reason"], out["protected_column"]})
+}
+
 type shapes struct{}
 
 func (shapes) CallShape(_ context.Context, _ string, args map[string]any) Shape {

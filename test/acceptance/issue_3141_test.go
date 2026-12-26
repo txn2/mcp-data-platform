@@ -83,10 +83,12 @@ func folderFiles3141(t *testing.T, c *client, folder string) []map[string]any {
 	}
 }
 
-// cleanup3141 deletes every file under folder when the test ends.
+// cleanup3141 deletes every file under folder when the test ends, in a session
+// of its own: thousands of files may take longer than what is left of c's.
 func cleanup3141(t *testing.T, c *client, folder string) {
 	t.Helper()
 	t.Cleanup(func() {
+		c := connectAtFor(t, c.base, c.apiKey, 5*time.Minute)
 		files := folderFiles3141(t, c, folder)
 		refs := make([]any, 0, len(files))
 		for _, f := range files {

@@ -91,11 +91,11 @@ func (s *Service) SubmitCall(ctx context.Context, actor Actor, in CallRequest) (
 	}
 	reason, err := limitReason(in.Reason)
 	if err != nil {
-		return nil, refused("reason: at most %d bytes", MaxReason)
+		return nil, refused("reason: %s", err.Error())
 	}
 	r := &Request{
 		ID: NewID(), SubjectKind: SubjectCall, Purpose: PurposeCallAllowance, RequesterEmail: actor.Email,
-		RequesterPersona: actor.Persona, Reason: reason,
+		RequesterPersona: actor.Persona, Reason: reason, ByAgent: actor.Agent,
 		CallTool: in.Tool, CallConnection: in.Connection, CallOperation: in.Operation, CallArguments: in.Arguments,
 		Rendering: in.Rendering, Handlers: in.Handlers, Approvers: in.Approvers, CallsAsked: in.Calls,
 	}
@@ -171,6 +171,9 @@ func (s *Service) decideCall(ctx context.Context, actor Actor, cur *Request, r R
 		SelfApproved: r.Decision == StatusApproved && strings.EqualFold(cur.RequesterEmail, actor.Email),
 	}
 	if r.Decision == StatusApproved {
+		if err := s.stillConnected(ctx, cur); err != nil {
+			return nil, err
+		}
 		calls, until, err := s.allowance(cur, r.Allowance)
 		if err != nil {
 			return nil, err

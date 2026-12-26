@@ -9,6 +9,10 @@ type BucketView struct {
 	Bytes    int64      `json:"bytes"`
 	Objects  int64      `json:"objects"`
 	ListedAt *time.Time `json:"listed_at"`
+	// Unused is how many files nothing uses, and Missing how many entries have
+	// no file. Both are missing where the files were not compared.
+	Unused  *int64 `json:"unused,omitempty"`
+	Missing *int64 `json:"missing,omitempty"`
 }
 
 // ReconcileView is what the last reconcile found for one purpose.

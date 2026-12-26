@@ -213,7 +213,7 @@ func TestGenerateKey(t *testing.T) {
 	})
 
 	t.Run("rejects a name a stored key carries", func(t *testing.T) {
-		if _, err := auth.GenerateKey(APIKey{Name: "from-db"}); err == nil {
+		if _, err := auth.GenerateKey(APIKey{Name: "From-DB"}); err == nil {
 			t.Error("GenerateKey() accepted the name of a stored key")
 		}
 	})
@@ -262,8 +262,8 @@ func TestAddHashedKey(t *testing.T) {
 	if info.UserID != "apikey:hashed-key" {
 		t.Errorf("UserID = %q, want %q", info.UserID, "apikey:hashed-key")
 	}
-	if info.Email != "hashed@example.com" {
-		t.Errorf("Email = %q, want %q", info.Email, "hashed@example.com")
+	if want := SyntheticEmail(info.APIKeyName); info.Email != want {
+		t.Errorf("Email = %q, want the key's own %q", info.Email, want)
 	}
 	if info.AuthType != "apikey" {
 		t.Errorf("AuthType = %q, want %q", info.AuthType, "apikey")

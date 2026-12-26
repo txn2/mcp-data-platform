@@ -28,6 +28,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 )
 
 const mx = "mx.acme.example"
@@ -164,10 +165,10 @@ func (f *fakes) PutObject(_ context.Context, _, key string, data []byte, _ strin
 	return nil
 }
 
-func (f *fakes) MarkSegment(_ context.Context, _ string, _ time.Time, _ time.Duration, b int64) error {
+func (f *fakes) MarkSegment(_ context.Context, m whstore.SegmentMark) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.marked = append(f.marked, b)
+	f.marked = append(f.marked, m.Bytes)
 	return nil
 }
 

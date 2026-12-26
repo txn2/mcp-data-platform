@@ -77,7 +77,7 @@ func TestAddRevision(t *testing.T) {
 
 		now := time.Now().UTC()
 		mock.ExpectBegin()
-		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 			WithArgs("r1").
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("r1"))
 		mock.ExpectQuery("INSERT INTO resource_versions").
@@ -85,7 +85,7 @@ func TestAddRevision(t *testing.T) {
 			WillReturnRows(versionRows().
 				AddRow("r1", 3, "text/csv", int64(12), "k/v/rev1/f.csv", "sub", "u@example.com", nil, "", nil, []byte(`{}`), now))
 		mock.ExpectQuery("UPDATE resources").
-			WithArgs("text/csv", int64(12), "k/v/rev1/f.csv", "r1", "", false).
+			WithArgs("text/csv", int64(12), "k/v/rev1/f.csv", "r1", "", false, "").
 			WillReturnRows(sqlmock.NewRows([]string{"index_policy", "scope", "scope_id", "path"}).AddRow("full", "global", "", "samples"))
 		mock.ExpectCommit()
 
@@ -117,7 +117,7 @@ func TestAddRevision(t *testing.T) {
 			store, _ := NewPostgresStore(db).(*postgresStore)
 
 			mock.ExpectBegin()
-			mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+			mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 				WithArgs("r1").
 				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("r1"))
 			mock.ExpectQuery("INSERT INTO resource_versions").
@@ -147,7 +147,7 @@ func TestAddRevision(t *testing.T) {
 		store, _ := NewPostgresStore(db).(*postgresStore)
 
 		mock.ExpectBegin()
-		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 			WithArgs("r1").
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("r1"))
 		mock.ExpectQuery("INSERT INTO resource_versions").
@@ -173,7 +173,7 @@ func TestAddRevision(t *testing.T) {
 
 		from := 2
 		mock.ExpectBegin()
-		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+		mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 			WithArgs("r1").
 			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("r1"))
 		mock.ExpectQuery("INSERT INTO resource_versions").
@@ -400,7 +400,7 @@ func TestAddRevision_MissingResourceIsRefusedBeforeAnyWrite(t *testing.T) {
 	// The lock read is also the existence check: a resource deleted between the
 	// blob write and the revision must not leave a version row behind.
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 FOR UPDATE").
+	mock.ExpectQuery("SELECT id FROM resources WHERE id = \\$1 AND deleted_at IS NULL FOR UPDATE").
 		WithArgs("gone").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}))
 	mock.ExpectRollback()

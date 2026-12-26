@@ -23,8 +23,9 @@ thing back, a status for each item it handed the script.
   named `route` in a script that declares no integration is one of its helpers:
   it is never offered, never called, and not checked for its parameters (#2683).
   The version that runs is the one approved for handlers, as for every handler
-  kind; choosing a script can approve its latest version as you, and it then
-  runs with your roles. Choosing, changing, clearing and retrying are audited.
+  kind; choosing a script can approve, as you, the version whose code you read, and it
+  then runs with your roles. When a newer version was saved meanwhile, nothing is
+  approved: the picker shows what it changed, and asks again. Choosing, changing, clearing and retrying are audited.
 - **The binding shows on both sides.** The operation's card names the script, and
   the script's page lists the operation among its handlers (kind
   `integration`). A save that removes the function from the chosen script is
@@ -164,7 +165,7 @@ absent and the pages show nothing new.
 |---|---|
 | `GET /api/v1/admin/integrations` | Every operation, its script and approved version, its last run (with the error), each item's status and the counts |
 | `GET /api/v1/admin/integrations/{operation}/scripts` | The scripts whose latest version defines the operation's function |
-| `PUT /api/v1/admin/integrations/{operation}` | Choose or change the script and the interval: `{"script_id", "interval_seconds", "approve"}`. Refused, naming the contract, when the version that would run does not define the function |
+| `PUT /api/v1/admin/integrations/{operation}` | Choose or change the script and the interval: `{"script_id", "interval_seconds", "approve", "version"}`. `approve` approves `version`, the one whose code was read: 400 without it, and 409 with `version` and `latest_version` when a newer one was saved since, and then nothing is approved or changed. Refused, naming the contract, when the version that would run does not define the function |
 | `DELETE /api/v1/admin/integrations/{operation}` | Clear the script and every status |
 | `POST /api/v1/admin/integrations/{operation}/retry` | Run the script now with every item |
 

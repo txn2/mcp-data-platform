@@ -145,6 +145,14 @@ func (s *Site) Previous(name string) *Environment {
 	return nil
 }
 
+// Before is the name of the environment Previous finds, "" for none.
+func (s *Site) Before(name string) string {
+	if prev := s.Previous(name); prev != nil {
+		return prev.Name
+	}
+	return ""
+}
+
 // Order is the names of the site's environments in its order.
 func (s *Site) Order() []string {
 	out := make([]string, 0, len(s.Environments))
@@ -153,3 +161,7 @@ func (s *Site) Order() []string {
 	}
 	return out
 }
+
+// MaxEnvironments is how many environments a site can have (#3381). A site
+// that has more keeps them.
+const MaxEnvironments = 10

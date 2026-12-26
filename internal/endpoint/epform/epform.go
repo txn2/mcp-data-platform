@@ -11,9 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
@@ -72,6 +75,7 @@ const (
 	maxLabelLen           = 200
 	maxHelpLen            = 1000
 	maxMessageLen         = 2000
+	maxTitleLen           = 200
 	maxRedirectLen        = 2048
 	// DefaultTextLength and DefaultLongTextLength bound a text field that
 	// names no max_length; MaxLength is the most any may name.
@@ -118,9 +122,6 @@ type Field struct {
 	// before form_submit runs (#3032). A file it does not find clean is
 	// refused; with no scanner set, the field is as one that names no scan.
 	Scan bool `json:"scan,omitempty"`
-	// uploadLimited is a MaxBytes that is the upload limit in force rather
-	// than the field's own (UploadsWithin).
-	uploadLimited bool
 }
 
 // Sensitive names the spec's sensitive fields, in the order declared.
@@ -137,7 +138,11 @@ func (s Spec) Sensitive() []string {
 // Spec is what form_spec returns: the fields, the values they start with,
 // what a person is shown once the form is accepted, and where they are sent.
 type Spec struct {
-	Fields []Field `json:"fields"`
+	// Title is the form's name and Introduction what its page says under it
+	// (#3534). Without a title the page shows the end of its address.
+	Title        string  `json:"title,omitempty"`
+	Introduction string  `json:"introduction,omitempty"`
+	Fields       []Field `json:"fields"`
 	// Prefill is each field's starting value; a hidden field's is the value a
 	// submission must carry back unchanged.
 	Prefill map[string]any `json:"prefill,omitempty"`
@@ -238,6 +243,10 @@ func (s Spec) validateShape() error {
 		return errors.New("a form spec declares at least one field")
 	case len(s.Fields) > maxFields:
 		return fmt.Errorf("a form spec declares at most %d fields", maxFields)
+	case utf8.RuneCountInString(s.Title) > maxTitleLen || strings.ContainsAny(s.Title, "\r\n"):
+		return fmt.Errorf("title must be one line of at most %d characters", maxTitleLen)
+	case utf8.RuneCountInString(s.Introduction) > maxMessageLen:
+		return fmt.Errorf("introduction is longer than %d characters", maxMessageLen)
 	case len(s.Confirmation) > maxMessageLen:
 		return fmt.Errorf("confirmation is longer than %d characters", maxMessageLen)
 	case len(s.Redirect) > maxRedirectLen || (s.Redirect != "" && !validRedirect(s.Redirect)):
@@ -343,12 +352,38 @@ func (s Spec) field(name string) (Field, bool) {
 // filled, or it came back sooner than a person fills it in.
 var ErrRefused = errors.New("the submission was refused")
 
+// Why a submission was refused, for the page that shows it (#3534).
+const (
+	// ReasonEarly came back before MinFillSeconds, ReasonHidden with a value in
+	// the honeypot, ReasonOld after TokenTTL, ReasonToken with no token this
+	// form issued, and ReasonViewer with no viewer token it admits.
+	ReasonEarly  = "early"
+	ReasonHidden = "hidden_field"
+	ReasonOld    = "too_old"
+	ReasonToken  = "token"
+	ReasonViewer = "viewer"
+)
+
 // refusal is ErrRefused with the reason a person is told.
-type refusal struct{ reason string }
+type refusal struct {
+	code, reason string
+	wait         time.Duration
+}
+
+// Refusal is why err refused a submission, one of the reasons, and for
+// ReasonEarly after how many seconds it can be sent. The reason is "" for an
+// error that is no refusal.
+func Refusal(err error) (reason string, waitSeconds int) {
+	r, ok := errors.AsType[refusal](err)
+	if !ok {
+		return "", 0
+	}
+	return r.code, int(math.Ceil(r.wait.Seconds()))
+}
 
 func (r refusal) Error() string { return ErrRefused.Error() + ": " + r.reason }
 
 func (refusal) Unwrap() error { return ErrRefused }
 
 // refused is the refusal of a submission for reason.
-func refused(reason string) error { return refusal{reason: reason} }
+func refused(code, reason string) error { return refusal{code: code, reason: reason} }

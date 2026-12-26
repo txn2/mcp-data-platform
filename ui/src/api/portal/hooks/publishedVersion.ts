@@ -18,40 +18,15 @@ import { useApplyAsset } from "./assetMarks";
 
 const path = (id: string) => `/assets/${encodeURIComponent(id)}/published-version`;
 
-/** Publishes one version of an asset. */
-export function usePublishVersion() {
-  const apply = useApplyAsset();
-  return useMutation({
-    mutationFn: ({ id, version }: { id: string; version: number }) =>
-      apiFetch<AssetResponse>(path(id), { method: "PUT", body: JSON.stringify({ version }) }),
-    onSuccess: (asset, { id }) => apply(asset, id),
-  });
-}
-
-/** Publishes an asset's newest version. */
+/**
+ * Publishes an asset's newest version, which must be the one on the screen:
+ * a share may be open to people without an account, so a version that was
+ * saved meanwhile is refused (`newerVersion`) and never published unseen.
+ */
 export function usePublishLatest() {
   const apply = useApplyAsset();
   return useMutation({
-    mutationFn: (id: string) => apiFetch<AssetResponse>(`${path(id)}/latest`, { method: "POST" }),
-    onSuccess: (asset, id) => apply(asset, id),
+    mutationFn: ({ id, version }: { id: string; version: number }) => apiFetch<AssetResponse>(`${path(id)}/latest`, { method: "POST", body: JSON.stringify({ version }) }),
+    onSuccess: (asset, { id }) => apply(asset, id),
   });
-}
-
-/** Stops pinning: readers see each new version as soon as it is saved. */
-export function useStopPinning() {
-  const apply = useApplyAsset();
-  return useMutation({
-    mutationFn: (id: string) => apiFetch<AssetResponse>(path(id), { method: "DELETE" }),
-    onSuccess: (asset, id) => apply(asset, id),
-  });
-}
-
-/**
- * Whether a newer version than the published one exists: what an editor is
- * told beside the content, and what the menu offers Publish latest for.
- */
-export function newerThanPublished(a: { current_version: number; published_version?: number; released_version?: number }): boolean {
-  if ((a.released_version ?? 0) > 0) return false;
-  const published = a.published_version ?? 0;
-  return published > 0 && published < a.current_version;
 }

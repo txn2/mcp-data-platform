@@ -2,6 +2,7 @@ package apigateway
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"golang.org/x/oauth2"
@@ -36,9 +37,13 @@ func TestOAuthKindHandler_ParseOAuthConfig_MapsAllFields(t *testing.T) {
 		"oauth2_scopes":              []any{"openid", "offline_access"},
 		"oauth2_endpoint_auth_style": "params",
 		"oauth2_prompt":              "consent",
+		"additional_hosts":           []any{"files.example.com"},
 	})
 	if err != nil {
 		t.Fatalf("ParseOAuthConfig: %v", err)
+	}
+	if len(cfg.SentTo) != 2 || !strings.HasPrefix(cfg.SentTo[0], "https://api.example") || cfg.SentTo[1] != "files.example.com" {
+		t.Fatalf("addresses the token is sent to: %v", cfg.SentTo)
 	}
 	if cfg.AuthorizationURL != "https://idp/auth" || cfg.TokenURL != "https://idp/token" {
 		t.Fatalf("URLs not mapped: %+v", cfg)

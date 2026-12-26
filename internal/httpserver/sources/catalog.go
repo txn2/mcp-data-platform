@@ -3,6 +3,7 @@ package sources
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 	"github.com/txn2/mcp-data-platform/pkg/toolkits/gateway/enrichment"
@@ -12,6 +13,9 @@ import (
 const (
 	opGetDataset    = "get_dataset"
 	opGetDefinition = "get_definition"
+
+	// errCatalog says which call of the catalog failed, and how.
+	errCatalog = "catalog %s: %w"
 )
 
 // CatalogReader is what the catalog source reads from the platform catalog.
@@ -56,11 +60,11 @@ func (s *CatalogSource) Execute(ctx context.Context, op string, params map[strin
 	}
 	reference, err := requireString(params, "reference")
 	if err != nil {
-		return nil, fmt.Errorf("catalog %s: %w", op, err)
+		return nil, fmt.Errorf(errCatalog, op, err)
 	}
 	ref, err := catalog.ParseRef(reference)
 	if err != nil {
-		return nil, fmt.Errorf("catalog %s: %w", op, err)
+		return nil, fmt.Errorf(errCatalog, op, err)
 	}
 	var out any
 	if op == opGetDataset {
@@ -69,7 +73,26 @@ func (s *CatalogSource) Execute(ctx context.Context, op string, params map[strin
 		out, err = s.store.GetDefinition(ctx, ref)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("catalog %s: %w", op, err)
+		return nil, fmt.Errorf(errCatalog, op, err)
 	}
 	return out, nil
+}
+
+// Check reports why the stored form of an operation would be refused each time
+// it runs. A reference that is read from the call is judged when it is known.
+func (*CatalogSource) Check(op string, params map[string]any) error {
+	if op != opGetDataset && op != opGetDefinition {
+		return fmt.Errorf("catalog: operation %q not supported", op)
+	}
+	reference, err := requireString(params, "reference")
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(reference, "$") {
+		return nil
+	}
+	if _, err := catalog.ParseRef(reference); err != nil {
+		return fmt.Errorf(errCatalog, op, err)
+	}
+	return nil
 }

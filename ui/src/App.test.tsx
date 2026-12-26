@@ -11,6 +11,7 @@ vi.stubEnv("BASE_URL", "/portal/");
 const { App } = await import("./App");
 
 const REQUEST = "/portal/approvals/apr_handler_paying";
+const ASKS = /^Let version 5 of “paying-customer-check” check calls/;
 
 beforeEach(() => {
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as typeof window.matchMedia;
@@ -37,10 +38,10 @@ describe("an approval link opened signed out (#3174)", () => {
   it("asks for a sign-in, then shows the request it named", async () => {
     render(<App />);
     expect(await screen.findByText("After that the approval request opens.")).toBeInTheDocument();
-    expect(screen.queryByTestId("approval-apr_handler_paying")).toBeNull();
+    expect(screen.queryByText(ASKS)).toBeNull();
     fireEvent.change(screen.getByLabelText("Access key"), { target: { value: "key-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with the key" }));
-    expect(await screen.findByTestId("approval-apr_handler_paying", undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: ASKS }, { timeout: 10_000 })).toBeInTheDocument();
     expect(window.location.pathname).toBe(REQUEST);
   }, 20_000);
 });

@@ -148,8 +148,8 @@ func TestPublicViewKeepsAnonymousReaderOnThePublicPage(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	body := w.Body.String()
 	assert.Contains(t, body, "Doc")
-	assert.Contains(t, body, htmlNoticeText)
-	assert.Contains(t, body, "Sign in to leave feedback")
+	assert.Contains(t, body, "Only share with authorized viewers.")
+	assert.Contains(t, body, `"signIn":`)
 	assert.Nil(t, f.shares.inserted)
 }
 
@@ -167,8 +167,7 @@ func TestPublicViewKeepsViewerOnThePublicPageWhenTheGrantFailed(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "Doc")
-	// With no page of their own to offer, the portal link stays the root.
-	assert.Contains(t, w.Body.String(), `href="/portal/"`)
+	assert.NotContains(t, w.Body.String(), `"open":`, "there is no page of their own to offer")
 }
 
 func TestPublicViewKeepsViewerOnThePublicPageWhenTheLookupFailed(t *testing.T) {
@@ -197,7 +196,7 @@ func TestPublicViewOffersTheAssetPageToAViewerWhoStaysOnThePublicPage(t *testing
 	w := f.open("/portal/view/tok1?public=1", true)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), `href="/portal/assets/a1"`)
+	assert.Contains(t, w.Body.String(), `"open":"/portal/assets/a1"`)
 	assert.NotNil(t, f.shares.inserted, "asking for the public page does not skip the grant")
 }
 
@@ -292,7 +291,7 @@ func TestPublicViewKeepsAViewerThePortalWouldRefuseOnThePublicPage(t *testing.T)
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "Doc")
-	assert.NotNil(t, f.shares.inserted, "the grant still stands for when they are given one")
+	assert.Nil(t, f.shares.inserted, "an account the portal does not admit is given no share of its own: the link is how it reads the asset")
 }
 
 func TestPublicViewKeepsEveryReaderOnThePublicPageWithNoPortalApplication(t *testing.T) {
@@ -312,60 +311,5 @@ func TestPublicViewKeepsEveryReaderOnThePublicPageWithNoPortalApplication(t *tes
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "Doc")
-	// With no portal to offer, the page's own portal link stays the root.
-	assert.Contains(t, w.Body.String(), `href="/portal/"`)
-}
-
-func TestPortalTargetPathEscapesTheIdentifierAndCarriesTheToken(t *testing.T) {
-	tests := []struct {
-		name    string
-		section string
-		id      string
-		token   string
-		want    string
-	}{
-		{"asset with token", portalAssetsSection, "a1", "tok1", "/portal/assets/a1?share=tok1"},
-		{"collection with token", portalCollectionsSection, "c1", "tok1", "/portal/collections/c1?share=tok1"},
-		{"no token", portalAssetsSection, "a1", "", "/portal/assets/a1"},
-		// An identifier is a uuid in practice, but the path is built rather
-		// than concatenated so a value carrying a separator cannot name a
-		// different route than the one it was resolved for.
-		{"identifier with a separator", portalAssetsSection, "a/1?x=2", "t", "/portal/assets/a%2F1%3Fx=2?share=t"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, portalTargetPath(tc.section, tc.id, tc.token))
-		})
-	}
-}
-
-func TestCanEnterPortal(t *testing.T) {
-	user := &User{UserID: "u1", Email: "u1@example.com", Roles: []string{"analyst"}}
-
-	t.Run("no portal application served", func(t *testing.T) {
-		h := &Handler{deps: Deps{}}
-		assert.False(t, h.canEnterPortal(user))
-	})
-
-	t.Run("the portal application admits them", func(t *testing.T) {
-		h := &Handler{deps: Deps{PortalAppAdmits: func(roles []string) bool {
-			return len(roles) > 0
-		}}}
-		assert.True(t, h.canEnterPortal(user))
-	})
-
-	t.Run("the portal application refuses them", func(t *testing.T) {
-		h := &Handler{deps: Deps{PortalAppAdmits: func([]string) bool { return false }}}
-		assert.False(t, h.canEnterPortal(user))
-	})
-
-	t.Run("no user", func(t *testing.T) {
-		h := &Handler{deps: Deps{PortalAppAdmits: func([]string) bool { return true }}}
-		assert.False(t, h.canEnterPortal(nil))
-	})
-}
-
-func TestPortalOpenURLFallsBackToTheRootWhenTheTargetIsUnreachable(t *testing.T) {
-	assert.Equal(t, portalAppPath, portalOpenURL(false, portalAssetsSection, "a1"))
-	assert.Equal(t, "/portal/assets/a1", portalOpenURL(true, portalAssetsSection, "a1"))
+	assert.NotContains(t, w.Body.String(), `"open":`)
 }

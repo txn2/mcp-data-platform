@@ -337,6 +337,10 @@ func TestRefreshGatewayConnection_AddsFresh(t *testing.T) {
 	assert.True(t, resp.Healthy)
 	assert.True(t, tk.HasConnection("crm"))
 	assert.Contains(t, resp.Tools, "crm__ping")
+	assert.Contains(t, resp.Added, "crm__ping", "it had no tools before")
+	added, removed := toolsChanged([]string{"a", "b"}, []string{"b", "c"})
+	assert.Equal(t, []string{"c"}, added)
+	assert.Equal(t, []string{"a"}, removed)
 }
 
 func TestRefreshGatewayConnection_ReplacesExisting(t *testing.T) {
@@ -506,44 +510,6 @@ func TestGetGatewayConnectionStatus_ReturnsStatus(t *testing.T) {
 	assert.Nil(t, status.OAuth)
 }
 
-// TestConnectionHasOAuthToken_NoToolkitReturnsFalse covers the early-out
-// path where the gateway toolkit isn't registered at all (e.g. config-mode
-// deployments). The check must conservatively report "no token" so the
-// short-circuit message still tells the operator how to proceed.
-func TestConnectionHasOAuthToken_NoToolkitReturnsFalse(t *testing.T) {
-	reg := &mockToolkitRegistry{rawToolkits: []registry.Toolkit{}}
-	h := NewHandler(Deps{
-		Config:          testConfig(),
-		ConnectionStore: &mockConnectionStore{},
-		ToolkitRegistry: reg,
-		ConfigStore:     &mockConfigStore{mode: "database"},
-	}, nil)
-	assert.False(t, h.connectionHasOAuthToken(context.Background(), "anything"))
-}
-
-// TestConnectionHasOAuthToken_UnknownConnectionReturnsFalse covers the case
-// where the toolkit exists but the named connection has not been added —
-// Status() returns nil and we must report "no token".
-func TestConnectionHasOAuthToken_UnknownConnectionReturnsFalse(t *testing.T) {
-	h, _ := gatewayHandlerDeps(t, &mockConnectionStore{})
-	assert.False(t, h.connectionHasOAuthToken(context.Background(), "does-not-exist"))
-}
-
-// TestConnectionHasOAuthToken_NonOAuthConnectionReturnsFalse covers a
-// bearer/api_key/none connection: Status returns OAuth=nil and we treat
-// that as "not authorized" for the purposes of the test short-circuit.
-func TestConnectionHasOAuthToken_NonOAuthConnectionReturnsFalse(t *testing.T) {
-	url := upstreamMCP(t)
-	h, tk := gatewayHandlerDeps(t, &mockConnectionStore{})
-	require.NoError(t, tk.AddConnection("plain", map[string]any{
-		"endpoint":        url,
-		"connection_name": "plain",
-		"connect_timeout": "3s",
-		"call_timeout":    "3s",
-	}))
-	assert.False(t, h.connectionHasOAuthToken(context.Background(), "plain"))
-}
-
 // TestTestGatewayConnection_AuthCodeUnauthorizedReturnsFriendlyMessage
 // proves the admin UX fix: a Test-connection click on an OAuth
 // authorization_code connection that has no stored token must return a
@@ -584,8 +550,8 @@ func TestTestGatewayConnection_AuthCodeUnauthorizedReturnsFriendlyMessage(t *tes
 	var resp testGatewayConnectionResponse
 	require.NoError(t, json.NewDecoder(w.Body).Decode(&resp))
 	assert.False(t, resp.Healthy)
-	assert.Contains(t, resp.Error, "Connect",
-		"error message must point the operator at the Connect button")
+	assert.Contains(t, resp.Error, "Sign-in tab",
+		"error message must say where the operator signs in")
 	assert.Empty(t, resp.Tools)
 }
 

@@ -1,34 +1,53 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
 import { authenticate } from "../screenshots/helpers/auth";
 
-// An application database's Health card (#2528), against MSW's acme-shop
-// report: a session idle past its threshold and a table's dead rows (two
-// warnings), an unused index (advice), and two of the application's
-// statements, with four of other roles hidden.
+// An application database (#3467 to #3469), against the mock portal's
+// "acme-shop", which is in trouble.
 
-test.describe("Application database health", () => {
-  test("states the status, lists the findings and statements one line each", async ({ page }) => {
-    await authenticate(page);
-    await page.goto("/portal/admin/connections?kind=appdb&name=acme-shop");
-    const card = page.getByTestId("appdb-health");
-    await expect(card.getByTestId("health-status")).toHaveText("Needs attention · 2");
-    await card.getByRole("button", { name: "Expand health" }).click();
-    await expect(card.getByText("A session has been idle in a transaction for 10 minutes")).toBeVisible();
-    await expect(card.getByRole("button", { name: "End session" })).toBeVisible();
+async function open(page: Page, part: string) {
+  await authenticate(page);
+  await page.goto(`/portal/admin/connections/appdb/acme-shop/${part}`);
+}
 
-    const statements = card.getByTestId("health-statements");
-    await expect(statements).not.toContainText("insufficient privilege");
-    await expect(statements).toContainText("4 statements from other roles are hidden");
-    const row = statements.getByTestId("statement-102");
-    // One line, cut with an ellipsis, not wrapped mid-statement.
-    const cell = row.locator("span.truncate").first();
-    const { height, lineHeight } = await cell.evaluate((el) => ({
-      height: el.getBoundingClientRect().height,
-      lineHeight: parseFloat(getComputedStyle(el).lineHeight),
-    }));
-    expect(height).toBeLessThanOrEqual(lineHeight * 1.5);
-    await row.getByRole("button").first().click();
-    await expect(statements.getByTestId("statement-full")).toContainText("DELETE FROM carts");
-    await expect(statements).toContainText("· 1 call");
-  });
+test("health says what needs attention, and ends a session only after a question", async ({ page }) => {
+  await open(page, "health");
+  await expect(page.getByRole("heading", { name: /^The database is in trouble: \d+ things need attention$/ })).toBeVisible();
+  await page.getByRole("button", { name: "End the session…" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a waiting migration is tried and taken back", async ({ page }) => {
+  await open(page, "migrations?schema=shop");
+  await page.getByRole("button", { name: "Try them now…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("the tables they change can be locked");
+  await page.getByRole("dialog").getByRole("button", { name: /^Try (it|them)$/ }).click();
+  await expect(page.getByText("Everything was taken back, so the database is as before.")).toBeVisible();
+});
+
+test("the console reads only until somebody allows more, and asks before it changes data", async ({ page }) => {
+  await open(page, "console");
+  const readOnly = page.getByRole("switch", { name: /^Read only/ });
+  await expect(readOnly).toBeChecked();
+  await page.getByRole("textbox", { name: /^SQL/ }).fill("SELECT * FROM stores LIMIT 3");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByRole("region", { name: "Rows of result 1" }).getByRole("row")).toHaveCount(4);
+  await readOnly.click();
+  await page.getByRole("textbox", { name: /^SQL/ }).fill("DROP TABLE coupons");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("There is no undo.");
+  await page.getByRole("dialog").getByRole("button", { name: "Run it" }).click();
+  await expect(readOnly).toBeChecked();
+});
+
+test("what was typed stays while the other parts are open, and is gone after a reload", async ({ page }) => {
+  await open(page, "console");
+  await page.getByRole("textbox", { name: /^SQL/ }).fill("SELECT 1");
+  await page.getByRole("tab", { name: /^Health/ }).click();
+  await page.getByRole("tab", { name: /^Console/ }).click();
+  await expect(page.getByRole("textbox", { name: /^SQL/ })).toHaveValue("SELECT 1");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: /^SQL/ })).toHaveValue("");
 });

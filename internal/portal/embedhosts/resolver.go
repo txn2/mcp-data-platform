@@ -2,6 +2,7 @@ package embedhosts
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -38,8 +39,10 @@ func NewResolver(section Section, cfg Config) *Resolver {
 	return &Resolver{section: section, configured: cfg.Configured(), now: time.Now}
 }
 
-// Hosts returns the list in force. A failed or invalid read serves the
-// configured list rather than opening or closing every embed on a fault.
+// Hosts returns the list in force. A failed read keeps the list that was read
+// before, or the configured one when none was: a reader who closes the page
+// while it is read must not change it for everybody. An invalid stored list
+// serves the configured one.
 func (r *Resolver) Hosts(ctx context.Context) []string {
 	if r == nil {
 		return Defaults()
@@ -49,23 +52,42 @@ func (r *Resolver) Hosts(ctx context.Context) []string {
 	if r.hosts != nil && r.now().Sub(r.fetched) < cacheFor {
 		return append([]string(nil), r.hosts...)
 	}
-	r.hosts, r.fetched = r.read(ctx), r.now()
+	hosts, err := r.read(ctx)
+	if err == nil || r.hosts == nil {
+		r.hosts = hosts
+	}
+	r.fetched = r.now()
 	return append([]string(nil), r.hosts...)
 }
 
-func (r *Resolver) read(ctx context.Context) []string {
+// Current is the list as it is stored now, which the settings page shows: a
+// save another replica took is in it at once. A failed read answers what Hosts
+// does.
+func (r *Resolver) Current(ctx context.Context) []string {
+	hosts, err := r.read(ctx)
+	if err != nil {
+		return r.Hosts(ctx)
+	}
+	return append([]string{}, hosts...)
+}
+
+// read is the stored list, or the configured one: beside the error of a read
+// that failed, too.
+func (r *Resolver) read(ctx context.Context) ([]string, error) {
 	if r.section == nil {
-		return r.configured
+		return r.configured, nil
 	}
 	stored, written, err := r.section.Read(ctx)
-	if err != nil || !written {
-		return r.configured
-	}
-	hosts, err := Normalize(stored.Hosts)
 	if err != nil {
-		return r.configured
+		return r.configured, fmt.Errorf("reading the embed hosts: %w", err)
 	}
-	return hosts
+	if !written {
+		return r.configured, nil
+	}
+	if hosts, invalid := Normalize(stored.Hosts); invalid == nil {
+		return hosts, nil
+	}
+	return r.configured, nil
 }
 
 // Configured is the list the configuration file gives, which an

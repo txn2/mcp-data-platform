@@ -45,6 +45,52 @@ func TestAuditStore_Log_RealDB_RoundTrip(t *testing.T) {
 	assert.True(t, got[0].Success)
 }
 
+// TestAuditStore_RealDB_RecordsACallWithANUL: a call is recorded whatever
+// characters its caller sent, in an argument's name, its value or an error.
+func TestAuditStore_RealDB_RecordsACallWithANUL(t *testing.T) {
+	store := New(testdb.New(t), Config{RetentionDays: 30})
+	ctx := context.Background()
+	sent := audit.NewEvent("manage_resource").WithPurpose("a\x00b").WithParameters(map[string]any{
+		"content": "one\x00two", "k\x00": []any{"\x00"}, "literal": `say \u0000 and \\x`, "bytes": "\xff",
+	})
+	sent.ErrorMessage = "line \x00 \xff"
+	require.NoError(t, store.Log(ctx, *sent))
+
+	got, err := store.Query(ctx, audit.QueryFilter{ToolName: "manage_resource", Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, map[string]any{
+		"content": "one\uFFFDtwo", "k\uFFFD": []any{"\uFFFD"}, "literal": `say \u0000 and \\x`, "bytes": "\uFFFD",
+	}, got[0].Parameters)
+	assert.Equal(t, "line \uFFFD \uFFFD", got[0].ErrorMessage)
+	assert.Equal(t, "a\uFFFDb", got[0].Purpose)
+}
+
+// TestAuditStore_RealDB_KeepsHowABackgroundCallEnded: a call recorded when it
+// is handed over and when its work ends is one row, which says how it ended
+// whichever record comes first.
+func TestAuditStore_RealDB_KeepsHowABackgroundCallEnded(t *testing.T) {
+	for name, order := range map[string][]int{"handed over first": {0, 1}, "ended first": {1, 0}} {
+		t.Run(name, func(t *testing.T) {
+			store := New(testdb.New(t), Config{RetentionDays: 30})
+			ctx := context.Background()
+			handed := audit.NewEvent("api_export").WithResult(true, "", 23)
+			ended := *handed
+			ended.Success, ended.ErrorMessage, ended.DurationMS = false, "the upstream closed the connection", 90000
+			for _, i := range order {
+				require.NoError(t, store.Log(ctx, []audit.Event{*handed, ended}[i]))
+			}
+
+			got, err := store.Query(ctx, audit.QueryFilter{ToolName: "api_export", Limit: 10})
+			require.NoError(t, err)
+			require.Len(t, got, 1)
+			assert.False(t, got[0].Success)
+			assert.Equal(t, ended.ErrorMessage, got[0].ErrorMessage)
+			assert.Equal(t, ended.DurationMS, got[0].DurationMS)
+		})
+	}
+}
+
 // TestAuditStore_RealDB_SaysWhichArgumentsWereNotKept: the column migration
 // 000321 adds reads back as it was written, false for every other row (#3183).
 func TestAuditStore_RealDB_SaysWhichArgumentsWereNotKept(t *testing.T) {
@@ -306,9 +352,14 @@ func TestConnectionIndex_RealDB(t *testing.T) {
 	require.NoError(t, store.EnsureConnectionIndex(ctx), "a second round finds nothing to build")
 	require.NoError(t, store.EnsureMonthlyPartitions(ctx, 2))
 	require.True(t, valid(), "a new partition is made with its index")
-	left, err := store.partitionNames(ctx, connectionlessPartitions)
-	require.NoError(t, err)
-	assert.Empty(t, left)
+	for _, x := range laterIndexes {
+		left, err := store.partitionNames(ctx, x.without())
+		require.NoError(t, err)
+		assert.Empty(t, left, x.name)
+		var valid bool
+		require.NoError(t, db.QueryRowContext(ctx, "SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)", x.name).Scan(&valid))
+		assert.True(t, valid, x.name)
+	}
 
 	got, err := store.Query(ctx, audit.QueryFilter{ToolName: "realdb_connection", Connection: "a"})
 	require.NoError(t, err)

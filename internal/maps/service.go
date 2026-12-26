@@ -192,7 +192,7 @@ func (s *Service) passLocked(ctx context.Context, settings Settings) error {
 		return err
 	}
 	if err := s.scanUploads(ctx, bucket); err != nil {
-		slog.WarnContext(ctx, "maps: reading uploaded archives", "error", logsan.SanitizeForLog(err.Error()))
+		slog.WarnContext(ctx, "maps: reading uploaded archives", logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 	return s.fetchQueued(ctx, settings, bucket)
 }
@@ -264,9 +264,9 @@ func (s *Service) recordFailure(ctx context.Context, r Region, err error) error 
 	if ctx.Err() != nil {
 		return fmt.Errorf("maps: fetching %s: %w", r.ID, ctx.Err())
 	}
-	reason := failureReason(err)
-	slog.WarnContext(ctx, "maps: fetch failed", "region", r.ID, "error", logsan.SanitizeForLog(reason))
-	if ferr := s.d.Regions.Fail(context.WithoutCancel(ctx), r.ID, reason); ferr != nil {
+	kind := FailOf(err)
+	slog.WarnContext(ctx, "maps: fetch failed", "region", r.ID, "kind", kind, logKeyError, logsan.SanitizeForLog(err.Error()))
+	if ferr := s.d.Regions.Fail(context.WithoutCancel(ctx), r.ID, kind.Sentence()); ferr != nil {
 		return fmt.Errorf("maps: fetching %s: %w", r.ID, errors.Join(err, ferr))
 	}
 	return err
@@ -295,24 +295,29 @@ func (s *Service) extract(ctx context.Context, settings Settings, bucket Bucket,
 	key := fmt.Sprintf("%s%s/%s-%d.pmtiles", regionPrefix, r.ID, safeName(ref.build), time.Now().UnixNano())
 
 	pr, pw := io.Pipe()
+	reading, stop := context.WithCancel(ctx)
+	defer stop()
+	read := make(chan error, 1)
 	go func() {
 		last := time.Now()
-		err := plan.WriteTo(ctx, src, pw, func(written uint64) {
+		err := plan.WriteTo(reading, src, pw, func(written uint64) {
 			if time.Since(last) < progressEvery {
 				return
 			}
 			last = time.Now()
 			_ = s.d.Regions.Progress(ctx, r.ID, int64(written), size) // #nosec G115 -- see size
 		})
+		read <- err
 		_ = pw.CloseWithError(err)
 	}()
 	n, err := bucket.Objects.PutObjectStream(ctx, bucket.Name, key, pr, archiveType)
 	_ = pr.CloseWithError(err)
 	if err != nil {
-		return key, Archive{}, fmt.Errorf("writing the archive to the bucket: %w", err)
+		stop()
+		return key, Archive{}, unwritten(err, <-read)
 	}
 	if n != size {
-		return key, Archive{}, fmt.Errorf("wrote %d bytes of a %d-byte archive", n, size)
+		return key, Archive{}, &storageError{fmt.Errorf("wrote %d bytes of %d", n, size)}
 	}
 	h := plan.Header()
 	return key, Archive{
@@ -338,24 +343,10 @@ func safeName(s string) string {
 	return b.String()
 }
 
-// maxReasonLen bounds a failure reason shown to the operator.
-const maxReasonLen = 500
-
-func failureReason(err error) string {
-	msg := err.Error()
-	if errors.Is(err, pmtiles.ErrNoOverlap) {
-		msg = "the source archive holds nothing in this region at these zooms"
-	}
-	if r := []rune(msg); len(r) > maxReasonLen {
-		msg = string(r[:maxReasonLen])
-	}
-	return msg
-}
-
 func removeObject(ctx context.Context, objs Objects, bucket, key string) {
 	if err := objs.DeleteObject(context.WithoutCancel(ctx), bucket, key); err != nil {
 		slog.WarnContext(ctx, "maps: removing an archive", "key", logsan.SanitizeForLog(key),
-			"error", logsan.SanitizeForLog(err.Error()))
+			logKeyError, logsan.SanitizeForLog(err.Error()))
 	}
 }
 
@@ -473,12 +464,13 @@ func readUpload(ctx context.Context, bucket Bucket, id string, e s3adapter.Objec
 	}
 	head, _, err := bucket.Objects.GetObjectRange(ctx, bucket.Name, e.Key, 0, pmtiles.RootFetchLen)
 	if err != nil {
-		r.Error = "the file could not be read: " + failureReason(err)
+		slog.WarnContext(ctx, "maps: reading an uploaded archive failed", "region", id, logKeyError, logsan.SanitizeForLog(err.Error()))
+		r.Error = FailFileUnread.Sentence()
 		return r
 	}
 	h, err := pmtiles.ParseHeader(head)
 	if err != nil {
-		r.Error = "the file is not a PMTiles version 3 archive"
+		r.Error = FailFileNotAMap.Sentence()
 		return r
 	}
 	r.Archive.Build = id

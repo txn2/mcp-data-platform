@@ -292,14 +292,13 @@ To verify your rules work as expected, check which tools are available for each 
 2. Ask Claude to list available tools
 3. Verify the expected tools are present/absent
 
-![Admin Tools: the Visibility tab, previewing a persona's decision](../images/screenshots/light/admin-admin-tools-visibility-light.webp#only-light)![Admin Tools: the Visibility tab, previewing a persona's decision](../images/screenshots/dark/admin-admin-tools-visibility-dark.webp#only-dark)
+![A tool's Visibility tab, with the personas that may use it](../images/screenshots/light/admin-admin-tools-visibility-light.webp#only-light)![A tool's Visibility tab, with the personas that may use it](../images/screenshots/dark/admin-admin-tools-visibility-dark.webp#only-dark)
 
-The persona editor's **Access summary** answers it for the persona as you edit it: the server evaluates the unsaved persona and reports every tool it can call, and on which connections (`POST /api/v1/admin/personas/effective-access`). A tool its rules allow is not callable when every connection it reaches is denied, and an external persona calls none.
+The **Tools and connections** tab of a persona answers it while you change the rules, and says what a save would add and take away. The server evaluates an unsaved persona too and reports every tool it can call, and on which connections (`POST /api/v1/admin/personas/effective-access`). A tool its rules allow is not callable when every connection it reaches is denied, and an external persona calls none.
 
-The portal also answers it without a client: **Admin > Tools >
-Visibility** previews a given persona's decision for the selected tool before
-any rule is changed, and **Admin > Tools > Overview** carries that tool's full
-per-persona matrix with the pattern that matched.
+The portal also answers it without a client: the
+**Visibility** tab of a tool in **Admin > Tools** lists every persona, whether it
+may use the tool, the rule that decides, and how many people have it.
 
 Or test programmatically by checking the tool filter logic:
 
@@ -321,7 +320,7 @@ filter.IsAllowed(p, "search")               // false — no allow pattern matche
 
 `WhyAllowed` returns the same decision with the pattern that produced it and
 which clause it came from (`allow`, `deny`, or the fail-closed `default`), which
-is what the admin Tools page renders.
+is what **Admin > Tools** shows.
 
 To check a persona for the tool pairs that must be granted together, pass the
 tools the deployment registered:

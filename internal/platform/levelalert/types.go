@@ -86,3 +86,26 @@ type Sender interface {
 	Tell(ctx context.Context, to notification.Routing, p notification.Payload) int
 	Check(ctx context.Context, to notification.Routing) error
 }
+
+// Reading is where a condition stands now: the value a level is compared with,
+// and what it was measured on.
+type Reading struct {
+	Value float64 `json:"value" example:"76"`
+	// Of is the database, server, source or bucket it was measured on.
+	Of string `json:"of,omitempty" example:"Database"`
+	// Detail narrows it down, such as a table.
+	Detail string `json:"detail,omitempty" example:"public.orders"`
+}
+
+// Readings are the worst reading of each condition, by the name its levels
+// have in the settings.
+type Readings map[string]Reading
+
+// Add keeps r when it is worse than what name has, or the first. below is a
+// condition a lower value is worse for.
+func (all Readings) Add(name string, r Reading, below bool) {
+	was, ok := all[name]
+	if !ok || (below && r.Value < was.Value) || (!below && r.Value > was.Value) {
+		all[name] = r
+	}
+}

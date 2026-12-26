@@ -29,6 +29,7 @@ type fake struct {
 	created   []string
 	appdb     map[string]bool
 	libraries map[string]string
+	sites     map[string][]string
 }
 
 func (f *fake) Script(_ context.Context, id string) (*script.Script, error) {
@@ -57,6 +58,11 @@ func (f *fake) EventSources(_ context.Context, id string) []string { return f.ev
 func (f *fake) Asset(_ context.Context, id string) (name, identity string, ok bool) {
 	a, found := f.assets[id]
 	return a[0], a[1], found && !f.hidden[id]
+}
+
+func (f *fake) SiteCalls(_ context.Context, partID string, _ int) ([]string, bool) {
+	calls, read := f.sites[partID]
+	return calls, read
 }
 
 func (f *fake) AssetContent(_ context.Context, id string, _ int) string { return f.content[id] }
@@ -202,7 +208,7 @@ func TestBuild_EveryLinkOfTheShop(t *testing.T) {
 	// products is read by the api and written by nothing: a finding.
 	require.Len(t, d.Findings, 1, "%+v", d.Findings)
 	assert.Equal(t, FindingUnwrittenTable, d.Findings[0].Kind)
-	assert.Contains(t, d.Findings[0].Message, "shop.products")
+	assert.Contains(t, d.Findings[0].Message, "the table “products”, but no part of this application writes it.")
 	assert.False(t, d.Findings[0].Blocks)
 	f.filled = []string{"products"}
 	assert.Empty(t, Build(context.Background(), f, in).Findings, "a table a migration fills is written by the schema")
@@ -245,19 +251,30 @@ func TestBuild_Findings(t *testing.T) {
 	}
 	require.Contains(t, kinds, FindingLibraryVersion)
 	assert.True(t, kinds[FindingLibraryVersion].Blocks)
-	assert.Contains(t, kinds[FindingLibraryVersion].Message, `load("lib:helpers@4"`)
+	assert.Contains(t, kinds[FindingLibraryVersion].Message,
+		"uses version 3 of the library “helpers”. This application has version 4. Change the number in the automation to 4.")
+	wrong := kinds[FindingLibraryVersion].Parts
+	require.Len(t, wrong, 2)
+	assert.Equal(t, "script:"+refresh, wrong[0].Node)
+	assert.Equal(t, FindingPart{Role: RoleLibrary, Node: "script:" + lib, Kind: NodeLibrary, Label: "helpers", ID: lib, Name: "helpers", Version: 4, Loaded: 3}, wrong[1])
 	require.Contains(t, kinds, FindingForeignSchema)
-	assert.Contains(t, kinds[FindingForeignSchema].Message, "billing.invoices")
+	assert.Contains(t, kinds[FindingForeignSchema].Message,
+		"uses the table “invoices” in the schema “billing” of the connection “orders”, but that schema does not belong to this application.")
+	assert.Equal(t, FindingPart{Role: RoleTable, Node: "table:orders/billing.invoices", Kind: NodeTable, Label: "invoices", Schema: "billing", Connection: "orders"},
+		kinds[FindingForeignSchema].Parts[1])
 	assert.Equal(t, []string{kinds[FindingForeignSchema].Message, kinds[FindingLibraryVersion].Message},
 		Problems(&Diagram{Findings: []Finding{kinds[FindingForeignSchema], kinds[FindingLibraryVersion]}}))
 }
 
-// runtimeWrites is the message of every runtime_writes finding of a diagram.
-func runtimeWrites(d *Diagram) []string {
+// mayWrite is the names of the automations the findings say may write a table
+// no part is known to write, once each.
+func mayWrite(d *Diagram) []string {
 	var out []string
-	for _, fd := range d.Findings {
-		if fd.Kind == FindingRuntimeWrites {
-			out = append(out, fd.Message)
+	for _, fd := range unwrittenFindings(d) {
+		for _, p := range fd.Parts {
+			if p.Role == RoleMayWrite && !slices.Contains(out, p.Name) {
+				out = append(out, p.Name)
+			}
 		}
 	}
 	return out
@@ -297,18 +314,17 @@ func TestBuild_WritesTheAnalyzerMissed(t *testing.T) {
 	found := unwrittenFindings(d)
 	require.NotEmpty(t, found)
 	for _, fd := range found {
-		assert.NotContains(t, fd.Message, "written by no part", "a run-time write may be the writer")
-		assert.Contains(t, fd.Message, "a script that writes a table named only when it runs may")
-		assert.NotContains(t, fd.Message, "intake", "the scripts are named once, not on every table")
+		assert.NotContains(t, fd.Message, "writes it.", "a run-time write may be the writer")
+		assert.Contains(t, fd.Message, "is known to write it. “intake” may, because it chooses a table when it runs.")
 	}
-	assert.Equal(t, []string{"script intake writes a table named only when it runs, which may be a table of shop that no part is known to write"},
-		runtimeWrites(d))
+	assert.Equal(t, []string{"intake"}, mayWrite(d))
 
 	f.sources[intake][2] = "def main():\n    \"\"\"Files.\"\"\"\n    platform.execute(run.params[\"sql\"], connection = \"elsewhere\")\n"
 	d = Build(context.Background(), f, in)
 	found = unwrittenFindings(d)
 	require.NotEmpty(t, found, "a run-time write on another connection cannot be the schema's writer")
-	assert.Contains(t, found[0].Message, "written by no part")
+	assert.Contains(t, found[0].Message, "no part of this application writes it.")
+	assert.Empty(t, mayWrite(d))
 }
 
 // TestBuild_HandleBesideAMainIsRead is #3243: a script that answers an endpoint
@@ -325,7 +341,7 @@ func TestBuild_HandleBesideAMainIsRead(t *testing.T) {
 	assert.True(t, hasLink(d, "script:"+api, "table:orders/shop.signups", LinkWrites), "handle()'s write is drawn")
 	assert.True(t, hasLink(d, "script:"+api, "table:orders/shop.signups", LinkReads), "main()'s read is drawn")
 	for _, fd := range unwrittenFindings(d) {
-		assert.NotContains(t, fd.Message, "shop.signups", "the table handle() writes is not reported unwritten")
+		assert.NotContains(t, fd.Node, "shop.signups", "the table handle() writes is not reported unwritten")
 	}
 
 	f.sources[api][1] = "def handle(req):\n    \"\"\"Answers.\"\"\"\n    return {\"status\": 200}\n\n" +
@@ -377,8 +393,7 @@ def main():
 	d = Build(context.Background(), f, in)
 	found := unwrittenFindings(d)
 	require.NotEmpty(t, found)
-	assert.Len(t, runtimeWrites(d), 1, "a candidate built when it runs")
-	assert.Contains(t, runtimeWrites(d)[0], "intake writes a table named only when it runs")
+	assert.Equal(t, []string{"intake"}, mayWrite(d), "a candidate built when it runs")
 }
 
 // TestBuild_AnAssetTheCallerCannotOpen is drawn unnamed and not read.
@@ -473,11 +488,10 @@ func TestBuild_RuntimeWritesAreOneCardAndOneFinding(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, []string{"computed:script:" + intake + ":orders", "computed:script:" + intake + ":elsewhere"}, cards)
-	got := runtimeWrites(d)
-	require.Len(t, got, 1)
-	assert.Contains(t, got[0], "scripts ")
-	assert.Contains(t, got[0], " write tables named only when they run, which may be tables of shop that no part is known to write")
-	assert.Equal(t, 1, strings.Count(strings.Join(Problems(d), "\n"), "intake"), "the script list is stated once: %q", Problems(d))
+	found := unwrittenFindings(d)
+	require.Len(t, found, 2, "a table each")
+	assert.Len(t, mayWrite(d), 2, "each once, however many such steps it has")
+	assert.Contains(t, found[0].Message, " may, because they choose a table when they run.")
 }
 
 // TestBuild_StatementsALibraryDefinesAreWrites is #2699 on the shape a real
@@ -498,7 +512,7 @@ func TestBuild_StatementsALibraryDefinesAreWrites(t *testing.T) {
 		assert.NotContains(t, fd.Node, "shop.signups")
 		assert.NotContains(t, fd.Node, "shop.products")
 	}
-	assert.Empty(t, runtimeWrites(d))
+	assert.Empty(t, mayWrite(d))
 }
 
 // A table written without a schema, as each environment's runs read it in
@@ -565,4 +579,32 @@ def main():
 	assert.True(t, hasLink(d, "script:"+intake, "table:orders/shop.invoice", LinkWrites), "the statement's own target is written")
 	assert.True(t, hasLink(d, "script:"+intake, "table:orders/shop.company", LinkWrites), "the CTE's target is written")
 	assert.Empty(t, unwrittenFindings(d), "every table read is written by a part")
+}
+
+// A site is drawn once, with a line to each script whose endpoint its pages
+// call; one whose pages the caller may not read says so and has no line.
+func TestBuild_Sites(t *testing.T) {
+	f := &fake{
+		scripts:  map[string]*script.Script{"s1": {ID: "s1", Name: "orders-api"}},
+		bindings: map[string][]Binding{"s1": {{Name: "orders"}}},
+		sites:    map[string][]string{"shop/dev": {"orders", "elsewhere"}, "shop/prod": {"orders"}},
+	}
+	d := Build(context.Background(), f, Input{App: &application.Application{Name: "a"}, Parts: []Part{
+		{Kind: application.KindScript, ID: "s1", Version: 1},
+		{Kind: application.KindSite, ID: "shop/dev", Version: 4},
+		{Kind: application.KindSite, ID: "shop/prod", Version: 3},
+		{Kind: application.KindSite, ID: "hidden/prod", Version: 3},
+	}})
+	nodes := map[string]Node{}
+	for _, n := range d.Nodes {
+		nodes[n.ID] = n
+	}
+	assert.Equal(t, []string{"environment dev", "environment prod"}, nodes["site:shop"].Detail)
+	assert.Equal(t, 4, nodes["site:shop"].Version)
+	assert.Contains(t, nodes["site:hidden"].Detail, callsNotRead)
+	assert.Equal(t, []Link{
+		{From: "site:shop", To: "script:s1", Kind: LinkCalls, Detail: "orders"},
+		{From: "site:shop", To: "endpoint:elsewhere", Kind: LinkCalls, Detail: "elsewhere"},
+	}, d.Links)
+	assert.Equal(t, []string{"orders", "pay"}, EndpointsIn(`fetch("/endpoints/orders"); fetch('/endpoints/pay/x'); "/endpoints/orders"`))
 }

@@ -21,11 +21,12 @@ import (
 )
 
 // from and candidate are what `make upgrade-test` names: the last final
-// release, and the Linux build of this tree.
+// release, or the candidate a deployment runs when UPGRADE_FROM says so, and
+// the Linux build of this tree.
 func from(t *testing.T) (tag, candidate string) {
 	t.Helper()
 	tag, candidate = os.Getenv("UPGRADE_FROM"), os.Getenv("UPGRADE_BINARY")
-	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(tag) || candidate == "" {
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+(-rc\d+)?$`).MatchString(tag) || candidate == "" {
 		t.Fatalf("UPGRADE_FROM=%q UPGRADE_BINARY=%q: run `make upgrade-test`, in a checkout that has the tags", tag, candidate)
 	}
 	if _, err := os.Stat(candidate); err != nil {
@@ -155,6 +156,41 @@ func surface(c *client) toolsurface.Surface {
 	return s
 }
 
+// program is a stored key with a contact, and what it made on one release.
+type program struct{ key, asset string }
+
+func newProgram(c *client) program {
+	t := c.p.stack.t
+	t.Helper()
+	made := c.rest(http.MethodPost, "/api/v1/admin/auth/keys", map[string]any{"name": "reports", "roles": []string{"admin"}, "email": "contact@example.com"})
+	k := c.p.connectWith(text(made, "key"))
+	out := program{key: k.key, asset: text(k.call("save_asset", map[string]any{
+		"name": "Program report", "content": "# Report\n\nof a program\n", "content_type": "text/markdown", "description": "Upgrade test.",
+	}), "asset_id")}
+	k.call("manage_prompt", map[string]any{"command": "create", "name": "program-prompt", "content": "Of a program."})
+	return out
+}
+
+// isItself asks, on a later release, as the key: it acts under its own
+// address, has what it made, and its contact is still there to ask.
+func (k program) isItself(p *platform) {
+	t := p.stack.t
+	t.Helper()
+	c := p.connectWith(k.key)
+	if me := c.rest(http.MethodGet, "/api/v1/portal/me", nil); text(me, "email") != "reports@apikey.local" || text(me, "user_id") != "apikey:reports" {
+		t.Errorf("the key acts as %v", me)
+	}
+	for what, answer := range map[string]map[string]any{
+		"of a program":        c.call("manage_asset", map[string]any{"action": "get_content", "asset_id": k.asset}),
+		"program-prompt":      c.call("manage_prompt", map[string]any{"command": "list"}),
+		"contact@example.com": c.rest(http.MethodGet, "/api/v1/admin/api-keys/reports", nil),
+	} {
+		if !strings.Contains(fmt.Sprint(answer), what) {
+			t.Errorf("the key does not read back %q: %.600s", what, fmt.Sprint(answer))
+		}
+	}
+}
+
 // TestUpgrade stops the last release and starts this tree's build on its
 // database and configuration (#2715): everything the old one stored reads
 // back, its schedule still fires, its stored secret still works and is
@@ -167,6 +203,7 @@ func TestUpgrade(t *testing.T) {
 	c := old.connect()
 	w := write(c, "before")
 	w.readBack(c)
+	program := newProgram(c)
 	was := surface(c)
 	old.stop()
 
@@ -175,6 +212,7 @@ func TestUpgrade(t *testing.T) {
 	c = next.connect()
 	w.readBack(c)
 	write(c, "after").readBack(c)
+	program.isItself(next)
 
 	is := surface(c)
 	for name := range toolsurface.Annotations {

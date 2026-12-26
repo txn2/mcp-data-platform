@@ -306,6 +306,44 @@ func (t *sessionTransport) invalidate(gen uint64) {
 // signIn sends the sign-in request and reads the token and the captured
 // values from its answer.
 func (t *sessionTransport) signIn(ctx context.Context) (token string, values map[string]string, err error) {
+	header, raw, err := t.answer(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	return t.readSession(header, raw)
+}
+
+// signInRequest is the sign-in request with its stored secrets filled in.
+func (t *sessionTransport) signInRequest(ctx context.Context, lookup secretref.Lookup) (*http.Request, error) {
+	s := t.cfg
+	var body io.Reader = http.NoBody
+	if s.LoginBody != "" {
+		rendered, err := s.signInBody(lookup)
+		if err != nil {
+			return nil, t.errf("%w: %w", ErrSessionLogin, err)
+		}
+		body = strings.NewReader(rendered)
+	}
+	req, err := http.NewRequestWithContext(ctx, s.LoginMethod, s.LoginURL, body)
+	if err != nil {
+		return nil, t.errf("%w: building the sign-in request: %v", ErrSessionLogin, err)
+	}
+	if s.LoginBody != "" {
+		req.Header.Set("Content-Type", s.LoginContentType)
+	}
+	req.Header.Set("Accept", "application/json")
+	headers, err := secretref.FillStrings(s.LoginHeaders, lookup)
+	if err != nil {
+		return nil, t.errf("%w: %w", ErrSessionLogin, err)
+	}
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	return req, nil
+}
+
+// answer sends the sign-in request and returns its answer.
+func (t *sessionTransport) answer(ctx context.Context) (http.Header, []byte, error) {
 	s := t.cfg
 	ctx, cancel := context.WithTimeout(ctx, sessionLoginTimeout)
 	defer cancel()
@@ -314,46 +352,44 @@ func (t *sessionTransport) signIn(ctx context.Context) (token string, values map
 	// quoting the upstream's answer cannot quote them.
 	sent := &secretref.Redactor{}
 	lookup := sent.Recording(secretref.ConnectionLookup(ctx, s.Connection))
-	var body io.Reader = http.NoBody
-	if s.LoginBody != "" {
-		rendered, err := s.signInBody(lookup)
-		if err != nil {
-			return "", nil, t.errf("%w: %w", ErrSessionLogin, err)
-		}
-		body = strings.NewReader(rendered)
-	}
-	req, err := http.NewRequestWithContext(ctx, s.LoginMethod, s.LoginURL, body)
+	req, err := t.signInRequest(ctx, lookup)
 	if err != nil {
-		return "", nil, t.errf("%w: building the sign-in request: %v", ErrSessionLogin, err)
-	}
-	if s.LoginBody != "" {
-		req.Header.Set("Content-Type", s.LoginContentType)
-	}
-	req.Header.Set("Accept", "application/json")
-	headers, err := secretref.FillStrings(s.LoginHeaders, lookup)
-	if err != nil {
-		return "", nil, t.errf("%w: %w", ErrSessionLogin, err)
-	}
-	for name, value := range headers {
-		req.Header.Set(name, value)
+		return nil, nil, err
 	}
 	// #nosec G107 G704 -- the sign-in URL is the operator's configured
 	// session_login_url, validated as an http(s) URL at save.
 	resp, err := useragent.Transport(t.login).RoundTrip(req)
 	if err != nil {
-		return "", nil, t.errf("%w: %s: %v", ErrSessionLogin, scrubbedURL(s.LoginURL), unwrapURLError(err))
+		return nil, nil, t.errf("%w: %s: %v", ErrSessionLogin, scrubbedURL(s.LoginURL), unwrapURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return "", nil, t.errf("%w: %s answered HTTP %d%s",
+		err := t.errf("%w: %s answered HTTP %d%s",
 			ErrSessionLogin, scrubbedURL(s.LoginURL), resp.StatusCode, t.excerpt(resp.Body, "", sent))
+		if refusals[resp.StatusCode] {
+			err = &RefusedError{Err: err}
+		}
+		return nil, nil, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSessionResponse))
 	if err != nil {
-		return "", nil, t.errf("%w: reading the sign-in response: %v", ErrSessionLogin, err)
+		return nil, nil, t.errf("%w: reading the sign-in response: %v", ErrSessionLogin, err)
 	}
-	return t.readSession(resp.Header, raw)
+	return resp.Header, raw, nil
 }
+
+// refusals are the statuses a sign-in with a wrong user or password is
+// answered with.
+var refusals = map[int]bool{http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusForbidden: true}
+
+// RefusedError is a sign-in that was answered and refused.
+type RefusedError struct{ Err error }
+
+// Error implements error.
+func (e *RefusedError) Error() string { return e.Err.Error() }
+
+// Unwrap implements errors.Unwrap.
+func (e *RefusedError) Unwrap() error { return e.Err }
 
 // readSession reads the token and the captured values out of a sign-in
 // response.

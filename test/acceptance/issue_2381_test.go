@@ -5,15 +5,18 @@ package acceptance
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
-	"os"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
+	"github.com/txn2/mcp-data-platform/pkg/embedding"
 )
 
 // Issue #2381: the catalog search index mirrors at most
@@ -33,12 +36,12 @@ import (
 const issue2381Key = "acceptance-2381-key"
 
 // issue2381Wait is how long each platform's client session lasts. The
-// criterion waits up to three minutes for a scan, twenty-five for the first
-// start's index queue to drain and six for the capped index to embed its
-// entries, which on a CI runner outlasts the suite's default
-// two-minute session; a session shorter than the wait ends it with "context
-// deadline exceeded" rather than with the platform's answer (#1738).
-const issue2381Wait = 35 * time.Minute
+// criterion waits up to three minutes for a scan, five for the first start's
+// index queue to drain and six for the capped index to embed its entries,
+// which outlasts the suite's default two-minute session; a session shorter
+// than the wait ends it with "context deadline exceeded" rather than with the
+// platform's answer (#1738).
+const issue2381Wait = 15 * time.Minute
 
 const issue2381Config = `
 server:
@@ -68,7 +71,7 @@ memory:
   embedding:
     provider: ollama
     ollama:
-      url: "http://localhost:%s"
+      url: "%s"
       model: "nomic-embed-text"
 knowledge:
   enabled: true
@@ -98,12 +101,8 @@ toolkits:
         ssl: false
 `
 
-func issue2381ConfigFor(dsn string, maxEntries int) string {
-	port := os.Getenv("DEV_OLLAMA_PORT")
-	if port == "" {
-		port = "11434"
-	}
-	return fmt.Sprintf(issue2381Config, dsn, port, maxEntries)
+func issue2381ConfigFor(dsn, embedder string, maxEntries int) string {
+	return fmt.Sprintf(issue2381Config, dsn, embedder, maxEntries)
 }
 
 // issue2381Count runs one counting query against the criterion's database.
@@ -162,38 +161,43 @@ func issue2381Await(t *testing.T, within time.Duration, what string, ok func() b
 	}
 }
 
-// Draining the first start's queue is bounded by progress, not by a fixed
-// time: it fails when no job finishes for issue2381Stall, which is a queue
-// that stopped, and otherwise waits up to issue2381DrainCap, since a CI
-// runner's embedding speed is the dev stack's shared CPU.
-const (
-	issue2381Stall    = 5 * time.Minute
-	issue2381DrainCap = 25 * time.Minute
-)
-
-// issue2381Drain waits for the criterion's database to hold no pending or
-// running index job.
-func issue2381Drain(t *testing.T, db *sql.DB) {
+// embedder2381 answers Ollama's two embedding routes at once, with a vector
+// made of each text's words. The criterion is about which datasets the index
+// holds, and a first start embeds every platform-admin operation and built-in
+// knowledge page: with the real model that took a CI runner over 25 minutes
+// (#3585).
+func embedder2381(t *testing.T) string {
 	t.Helper()
-	start := time.Now()
-	last, moved := -1, start
-	for {
-		left := issue2381Count(t, db, `SELECT COUNT(*) FROM index_jobs WHERE status IN ('pending', 'running')`)
-		if left == 0 {
-			return
+	vector := func(text string) []float64 {
+		v := make([]float64, embedding.DefaultDimension)
+		v[0] = 1 // no text has the zero vector, which has no direction
+		for _, word := range strings.Fields(strings.ToLower(text)) {
+			v[crc32.ChecksumIEEE([]byte(word))%embedding.DefaultDimension]++
 		}
-		if left != last {
-			t.Logf("the first start has %d index jobs left after %s", left, time.Since(start).Round(time.Second))
-			last, moved = left, time.Now()
-		}
-		if time.Since(moved) > issue2381Stall {
-			t.Fatalf("the first start's index queue stopped: %d jobs left and none finished in %s", left, issue2381Stall)
-		}
-		if time.Since(start) > issue2381DrainCap {
-			t.Fatalf("the first start's index queue still has %d jobs after %s", left, issue2381DrainCap)
-		}
-		time.Sleep(time.Second)
+		return v
 	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/embed", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Input []string `json:"input"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		out := make([][]float64, 0, len(in.Input))
+		for _, text := range in.Input {
+			out = append(out, vector(text))
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": out})
+	})
+	mux.HandleFunc("POST /api/embeddings", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Prompt string `json:"prompt"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		_ = json.NewEncoder(w).Encode(map[string]any{"embedding": vector(in.Prompt)})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 const (
@@ -226,7 +230,8 @@ func TestIssue2381_ACappedIndexKeepsTablesAndReadsShort(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 
 	// First start: the catalog is scanned, the table curated.
-	first := startPlatform(t, issue2381ConfigFor(dsn, 5000))
+	embedder := embedder2381(t)
+	first := startPlatform(t, issue2381ConfigFor(dsn, embedder, 5000))
 	first.serving(t, 3*time.Minute)
 	admin := connectAtFor(t, first.base, issue2381Key, issue2381Wait)
 	issue2381Fixture(t, admin)
@@ -243,16 +248,15 @@ func TestIssue2381_ACappedIndexKeepsTablesAndReadsShort(t *testing.T) {
 	// knowledge pages, the platform-admin operations, the tools. Writes are
 	// claimed ahead of the reconciler, so a first start stopped with that
 	// queue still pending hands it to the second start, ahead of the capped
-	// catalog job this criterion times. On a CI runner, which embeds on a
-	// CPU shared with the dev stack, that backlog took the whole wait (#2429),
-	// and draining it took longer than any fixed bound kept passing: one
-	// runner finished 25 of 41 jobs in ten minutes, every job completing.
-	issue2381Drain(t, db)
+	// catalog job this criterion times (#2429).
+	issue2381Await(t, 5*time.Minute, "the first start's index queue draining", func() bool {
+		return issue2381Count(t, db, `SELECT COUNT(*) FROM index_jobs WHERE status IN ('pending', 'running')`) == 0
+	})
 	first.stop(t)
 
 	// Second start, with room for every table and two operations.
 	capped := tables + 2
-	second := startPlatform(t, issue2381ConfigFor(dsn, capped))
+	second := startPlatform(t, issue2381ConfigFor(dsn, embedder, capped))
 	second.serving(t, 3*time.Minute)
 	admin = connectAtFor(t, second.base, issue2381Key, issue2381Wait)
 

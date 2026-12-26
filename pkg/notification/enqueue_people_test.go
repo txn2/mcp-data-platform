@@ -66,7 +66,7 @@ func TestNotifyMessage_WritesNothingWhenRefused(t *testing.T) {
 	if !limited {
 		t.Error("a sender is not held to the enqueue rate")
 	}
-	bad := NewEnqueuer(&fakePrefsStore{err: errors.New("down")}, &fakeQueueStore{}, 13)
+	bad := NewEnqueuer(&fakePrefsStore{err: errors.New("down")}, &fakeQueueStore{}, DailyAt{Hour: 13})
 	t.Cleanup(bad.Close)
 	if _, err := bad.NotifyMessage(context.Background(), danaGate(), messageRows("a@example.com")); err == nil {
 		t.Error("an unreadable preference was guessed")

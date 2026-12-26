@@ -32,7 +32,7 @@ type fakeMedia struct {
 	store *memStore
 }
 
-func (f *fakeMedia) SetMedia(_ context.Context, siteID string, mounts []site.Mount, _ string) error {
+func (f *fakeMedia) SetMedia(_ context.Context, siteID string, _, mounts []site.Mount, _ string) error {
 	if f.fail != nil {
 		return f.fail
 	}

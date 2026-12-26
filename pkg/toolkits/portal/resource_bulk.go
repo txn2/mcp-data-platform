@@ -30,9 +30,7 @@ type resourceDeleted struct {
 
 // resourceSkipped is one file a batch delete left, named as the call named it.
 type resourceSkipped struct {
-	Reference string `json:"reference,omitempty"`
-	Filename  string `json:"filename,omitempty"`
-	Reason    string `json:"reason"`
+	resourcebatch.Skipped
 	// Holds is what points at a file skipped for it.
 	Holds *ResourceHolds `json:"holds,omitempty"`
 }
@@ -43,7 +41,8 @@ type resourceBatchDeleteOutput struct {
 	Requested int               `json:"requested"`
 	Applied   []resourceDeleted `json:"applied"`
 	Skipped   []resourceSkipped `json:"skipped"`
-	Message   string            `json:"message"`
+	resourcebatch.Fate
+	Message string `json:"message"`
 }
 
 // wantsBatchDelete reports whether a delete names several files.
@@ -59,8 +58,10 @@ func (t *Toolkit) handleBatchDeleteResources(ctx context.Context, input manageRe
 		return toolkit.ErrorResult(refusal), nil, nil
 	}
 	claims := t.fileClaims(ctx)
-	out := resourceBatchDeleteOutput{Action: resourceActionDelete, Requested: len(targets), Applied: []resourceDeleted{}, Skipped: []resourceSkipped{}}
-	forced := 0
+	out := resourceBatchDeleteOutput{
+		Action: resourceActionDelete, Requested: len(targets), Applied: []resourceDeleted{}, Skipped: []resourceSkipped{},
+	}
+	fate, forced := t.fate(resourcebatch.ForGood(ctx, input.Permanent)), 0
 	for _, target := range targets {
 		deleted, skipped := t.deleteTarget(ctx, input, claims, target)
 		if skipped != nil {
@@ -72,7 +73,10 @@ func (t *Toolkit) handleBatchDeleteResources(ctx context.Context, input manageRe
 		}
 		out.Applied = append(out.Applied, *deleted)
 	}
-	out.Message = resourcebatch.Message(out.Requested, len(out.Applied), len(out.Skipped), forced)
+	if len(out.Applied) > 0 { // nothing deleted is nowhere, and has no day it goes
+		out.Fate = fate
+	}
+	out.Message = resourcebatch.Message(fate, out.Requested, len(out.Applied), len(out.Skipped), forced)
 	return toolkit.JSONResultTyped(out)
 }
 
@@ -91,7 +95,14 @@ func (t *Toolkit) deleteTarget(
 	}
 	res, reason := lookup.Find(ctx, claims, target)
 	if res == nil {
-		return nil, skip(reason)
+		gone, there, err := t.purgeTrashed(ctx, resourcebatch.ForGood(ctx, input.Permanent), target.Reference, claims)
+		if err != nil {
+			return nil, skip(err.Error())
+		}
+		if !there {
+			return nil, skip(reason)
+		}
+		return &resourceDeleted{ResourceID: gone.ID, Reference: target.Reference, URI: gone.URI, Filename: gone.Filename}, nil
 	}
 	reference := knowledgepage.EntityRef{TargetType: knowledgepage.RefTargetResource, ResourceID: res.ID}.URN()
 	deleted := &resourceDeleted{ResourceID: res.ID, Reference: reference, URI: res.URI, Filename: res.Filename}
@@ -108,9 +119,8 @@ func (t *Toolkit) deleteTarget(
 			return nil, s
 		}
 	}
-	if _, err := t.resourceWriter.Delete(ctx, res.ID, claims); err != nil {
+	if err := t.deleteFile(ctx, res.ID, claims, resourcebatch.ForGood(ctx, input.Permanent)); err != nil {
 		return nil, skip(err.Error())
 	}
-	t.dropResourceTables(ctx, res.ID)
 	return deleted, nil
 }

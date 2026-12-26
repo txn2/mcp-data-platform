@@ -121,7 +121,7 @@ func TestIssue2409_DeadTuplesAnUnusedIndexAndAnIdleSessionWithItsAlert(t *testin
 	})
 	title := "Application database " + conn + ": a session has been idle in a transaction"
 	waitFor(t, "the idle-in-transaction warning", func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: "+title)
+		n := issue2148Count(t, env, "Warning: "+title)
 		return n >= 1, fmt.Sprintf("%d warning posts", n)
 	})
 	closeIdle()
@@ -194,7 +194,7 @@ func TestIssue2409_StatementTextAndThePasswordReachNoSink(t *testing.T) {
 		return strings.Contains(string(raw), literal), "not yet"
 	})
 	waitFor(t, "the alert", func() (bool, string) {
-		n := issue2148Count(t, env, "WARNING: Application database "+conn+": a session has been idle")
+		n := issue2148Count(t, env, "Warning: Application database "+conn+": a session has been idle")
 		return n >= 1, fmt.Sprintf("%d posts", n)
 	})
 	k.rest(admin, http.MethodGet, appdbPath(conn, "/drift"), nil)

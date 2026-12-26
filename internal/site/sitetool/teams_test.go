@@ -45,6 +45,15 @@ func (teamProjects) Reach(context.Context, sitesvc.Actor, string) (people, perso
 	return []string{"sam@example.com"}, []string{}, true
 }
 
+func (teamProjects) Stands(context.Context, string) (func(email string, personas []string, external bool) teamgrant.Standing, error) {
+	return func(email string, _ []string, external bool) teamgrant.Standing {
+		if external || email != "sam@example.com" {
+			return teamgrant.Standing{}
+		}
+		return teamgrant.Standing{ByEmail: true, Manages: true, Role: "lead"}
+	}, nil
+}
+
 func (teamProjects) Count(context.Context, string) (people, personas int)                 { return 1, 0 }
 func (teamProjects) Note(context.Context, sitesvc.Actor, string, string, map[string]any)  {}
 func (teamProjects) Linking(context.Context, sitesvc.Actor, string) []siteteam.ProjectRef { return nil }

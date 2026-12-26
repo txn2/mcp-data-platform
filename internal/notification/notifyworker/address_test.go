@@ -31,8 +31,8 @@ func TestWorker_SendsToTheChosenMailbox(t *testing.T) {
 			t.Fatalf("answer %q: sent %+v, asked about %q; want one email to %s", tc.answer, sent, asked, tc.want)
 		}
 		if sent[0].Subject != "An address was added to your account" ||
-			!strings.Contains(sent[0].Text, "ana@example.com, an administrator, added dr@example.com to your account on Dec 1 at 09:15 UTC.") ||
-			!strings.Contains(sent[0].Text, "tell your administrator") {
+			!strings.Contains(sent[0].Text, "ana@example.com, an administrator, added dr@example.com.") ||
+			!strings.Contains(sent[0].Text, "Tell an administrator now") {
 			t.Errorf("the email does not say what the board says: %q / %q", sent[0].Subject, sent[0].Text)
 		}
 	}

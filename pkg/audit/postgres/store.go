@@ -59,6 +59,8 @@ const (
 	colSource        = "source"
 	colEventKind     = "event_kind"
 	colPurpose       = "purpose"
+	colAPIKey        = "api_key"
+	colSecrets       = "secrets"
 )
 
 // psq is the PostgreSQL statement builder with dollar placeholders.
@@ -75,7 +77,7 @@ var auditColumns = []string{
 	"enrichment_mode", "enrichment_match_kind", "authorized",
 	colEventKind, "call_site", "handlers",
 	"personas", "allowed_by", "signed_in_email", "signed_in_subject",
-	"arguments_not_kept",
+	"arguments_not_kept", colAPIKey, colSecrets,
 }
 
 // Store implements audit.Logger using PostgreSQL.
@@ -104,20 +106,28 @@ func New(db *sql.DB, cfg Config) *Store {
 	}
 }
 
-// Log records an audit event.
+// Log records an audit event. A background export is recorded when it is handed
+// over and again under the same id when its work ends, in either order: the row
+// keeps how the work ended, which is the longer of the two.
 func (s *Store) Log(ctx context.Context, event audit.Event) error {
 	params, err := json.Marshal(event.Parameters)
 	if err != nil {
 		params = []byte("{}")
 	}
+	params = storableJSON(params)
 
 	query := `
 		INSERT INTO audit_logs
-		(id, timestamp, duration_ms, request_id, session_id, user_id, user_email, persona, tool_name, toolkit_kind, toolkit_name, connection, purpose, parameters, success, error_message, error_category, created_date, response_chars, request_chars, content_blocks, transport, source, enrichment_applied, enrichment_tokens_full, enrichment_tokens_dedup, enrichment_mode, enrichment_match_kind, authorized, event_kind, call_site, handlers, personas, allowed_by, signed_in_email, signed_in_subject, feedback_prompt, arguments_not_kept)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, NULLIF($34, ''), NULLIF($35, ''), NULLIF($36, ''), NULLIF($37, ''), $38)
+		(id, timestamp, duration_ms, request_id, session_id, user_id, user_email, persona, tool_name, toolkit_kind, toolkit_name, connection, purpose, parameters, success, error_message, error_category, created_date, response_chars, request_chars, content_blocks, transport, source, enrichment_applied, enrichment_tokens_full, enrichment_tokens_dedup, enrichment_mode, enrichment_match_kind, authorized, event_kind, call_site, handlers, personas, allowed_by, signed_in_email, signed_in_subject, feedback_prompt, arguments_not_kept, api_key, secrets)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, NULLIF($34, ''), NULLIF($35, ''), NULLIF($36, ''), NULLIF($37, ''), $38, $39, $40)
+		ON CONFLICT (id, created_date) DO UPDATE SET
+			duration_ms = EXCLUDED.duration_ms, parameters = EXCLUDED.parameters, success = EXCLUDED.success,
+			error_message = EXCLUDED.error_message, error_category = EXCLUDED.error_category,
+			response_chars = EXCLUDED.response_chars, content_blocks = EXCLUDED.content_blocks
+		WHERE EXCLUDED.duration_ms >= audit_logs.duration_ms
 	`
 
-	_, err = s.db.ExecContext(ctx, query,
+	_, err = s.db.ExecContext(ctx, query, storable([]any{
 		event.ID,
 		event.Timestamp,
 		event.DurationMS,
@@ -156,7 +166,9 @@ func (s *Store) Log(ctx context.Context, event audit.Event) error {
 		event.SignedInSubject,
 		event.FeedbackPrompt,
 		event.ArgumentsNotKept,
-	)
+		event.KeyName,
+		pq.Array(append([]string{}, event.Secrets...)),
+	})...)
 	if err != nil {
 		return fmt.Errorf("inserting audit log: %w", err)
 	}
@@ -175,10 +187,17 @@ func applyAuditFilter(qb sq.SelectBuilder, filter audit.QueryFilter) sq.SelectBu
 		{colConnection, filter.Connection},
 		{colSource, filter.Source},
 		{colEventKind, filter.EventKind},
+		{colAPIKey, filter.APIKey},
 	} {
 		if eq.val != "" {
 			qb = qb.Where(sq.Eq{eq.col: eq.val})
 		}
+	}
+	if filter.Secret != "" {
+		qb = qb.Where(sq.Or{
+			sq.Expr(colSecrets+" @> ?", pq.Array([]string{filter.Secret})),
+			sq.Expr(colConnection+" = ANY(?)", pq.Array(filter.SecretConnections)),
+		})
 	}
 	if len(filter.IDs) > 0 {
 		qb = qb.Where(sq.Eq{"id": filter.IDs})
@@ -534,6 +553,8 @@ func (*Store) scanEvent(rows *sql.Rows) (audit.Event, error) {
 		&signedInEmail,
 		&signedInSubject,
 		&event.ArgumentsNotKept,
+		&event.KeyName,
+		pq.Array(&event.Secrets),
 	)
 	if err != nil {
 		return event, fmt.Errorf("scanning audit log row: %w", err)
@@ -586,6 +607,9 @@ func (s *Store) Cleanup(ctx context.Context) error {
 	if n, err := res.RowsAffected(); err == nil {
 		bgloop.Purged(ctx, bgloop.NameAuditMaintenance, n)
 	}
+	if _, err := s.db.ExecContext(ctx, sessionsExpired, cutoff); err != nil {
+		return fmt.Errorf("cleaning up sessions: %w", err)
+	}
 	return nil
 }
 
@@ -598,6 +622,9 @@ const partitionsAheadDefault = 2
 // the literal does not repeat across the maintenance loop's warn-and-continue
 // branches (each step logs its own error; the next step still runs).
 const slogKeyError = "error"
+
+// RetentionDays is how long a call is kept.
+func (s *Store) RetentionDays() int { return s.retentionDays }
 
 // StartCleanupRoutine starts a background goroutine that periodically deletes
 // old audit logs, creates upcoming monthly partitions, and drops partitions
@@ -631,6 +658,12 @@ func (s *Store) StartCleanupRoutine(interval time.Duration) {
 
 	go func() {
 		defer close(s.done)
+		filled := make(chan struct{})
+		go func() {
+			defer close(filled)
+			s.fillSessions(ctx)
+		}()
+		defer func() { <-filled }()
 		_ = s.runUnderMaintenanceLock(ctx, s.connectionIndexStep)
 		bgloop.Run(ctx, bgloop.Loop{Name: bgloop.NameAuditMaintenance, Every: interval, Body: s.runMaintenanceTick})
 	}()

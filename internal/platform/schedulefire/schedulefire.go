@@ -74,7 +74,7 @@ func (r Reader) Resolve(ctx context.Context, sc *script.Script, sched *script.Sc
 	if v == nil {
 		return nil, nil, refuse("version %d of the script, which this schedule runs, is missing from its history", version)
 	}
-	cronSpec, err := script.ParseCron(sched.CronSpec, sched.Timezone)
+	cronSpec, err := sched.Cron()
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading the schedule's cadence failed: %w", err)
 	}

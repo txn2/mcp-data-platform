@@ -85,6 +85,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/startup"
 	"github.com/txn2/mcp-data-platform/internal/platform/storeresync"
 	"github.com/txn2/mcp-data-platform/internal/platform/taskwiring"
+	"github.com/txn2/mcp-data-platform/internal/platform/tilefacts"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolkitcfg"
 	"github.com/txn2/mcp-data-platform/internal/platform/toolkitwire"
 	"github.com/txn2/mcp-data-platform/internal/platform/trinowiring"
@@ -1921,14 +1922,18 @@ func (p *Platform) initManagedResources() error {
 	// The writer, the export lander and the archive extractor over this layer
 	// (#1487, #1663, #1879). The re-registration callbacks are the platform's:
 	// a replacement has to reach resources/list_changed.
-	p.portalStore.BindResourceWrites(portalstore.ResourceWriteDeps{
+	writes := portalstore.ResourceWriteDeps{
 		Store: handle.Store(), Blobs: handle.S3Client(), URIScheme: handle.URIScheme(),
 		Bucket: p.config.Resources.Managed.S3Bucket, MaxVersions: p.config.Resources.Managed.MaxVersions,
 		Limits:     resourcelimits.New(p.db, p.config.Resources.Managed.Limits()),
 		Registered: p.RegisterManagedResource, Unregistered: p.UnregisterManagedResource,
 		Attachments: prompt.AsAttachmentStore(p.PromptStore()), Moves: rec, Deletes: rec,
 		IndexPolicy: p.config.Resources.Index.Resolver(), Buckets: bucketsource.FromToolkits(p.toolkitRegistry, p.personaRegistry),
-	})
+	}
+	if trash := p.keepDeletedFiles(); trash != nil {
+		writes.Trash = trash
+	}
+	p.portalStore.BindResourceWrites(writes)
 
 	// The document reader's PDF extractor holds a WebAssembly instance pool
 	// once it has read one (#1657); nothing starts here, because the module
@@ -2392,8 +2397,14 @@ func (p *Platform) addMCPAppsMiddleware() {
 	if p.mcpAppsRegistry == nil || !p.mcpAppsRegistry.HasApps() {
 		return
 	}
+	queries := tilefacts.Queries{
+		Shown:      func(tool string) bool { return p.mcpAppsRegistry.GetForTool(tool) != nil },
+		Connection: func(tool string) string { return p.toolkitRegistry.GetToolkitForTool(tool).Connection },
+		Zone:       p.config.Portal.Timezone,
+	}
 	p.mcpServer.AddReceivingMiddleware(
 		mcpapps.ToolMetadataMiddleware(p.mcpAppsRegistry),
+		queries.Middleware(),
 	)
 	p.mcpAppsRegistry.RegisterResources(p.mcpServer)
 }
@@ -2771,6 +2782,7 @@ func (p *Platform) loadDBAPIKeys() {
 	// authenticating as something other than the person it names.
 	if p.users.Directory() != nil {
 		p.apiKeyAuth.SetPrincipalSource(p.users)
+		p.users.OnKeysMoved(func() { p.reloadAPIKeyLocal(); p.PublishAPIKeyReload() })
 	}
 	if err := p.apiKeyAuth.SyncHashedKeys(context.Background()); err != nil {
 		slog.Warn("failed to load DB api keys", logKeyError, err)
@@ -2822,7 +2834,7 @@ func (p *Platform) Start(ctx context.Context) error {
 		SQL:          p.config.Scripts.SQL, Draft: p.config.Scripts.Draft,
 		WorkerEnabled:        p.config.Scripts.IsWorkerEnabled(),
 		NotificationsEnabled: p.config.Notifications.IsEnabled(),
-		DigestHourUTC:        p.config.Notifications.DigestHour(),
+		Daily:                p.config.Notifications.Daily(p.config.Portal.Timezone),
 		PortalURL:            p.config.Portal.PublicBaseURL,
 		Toolkits:             p.toolkitRegistry, AppDBReach: toolkitwire.AppDBReach(p.toolkitRegistry, p.personaRegistry, StoredConnections(p)),
 		BotCheckKey: botcheck.Key(p.config.Auth.BrowserSession.Enabled, p.config.Auth.BrowserSession.SigningKey),
@@ -2847,7 +2859,7 @@ func (p *Platform) Start(ctx context.Context) error {
 	notifywiring.Wire(notifywiring.Deps{
 		DB: p.db, Server: p.mcpServer, Enabled: p.config.Notifications.IsEnabled(), Personas: p.personaRegistry,
 		Assets: p.portalStore.AssetStore(), Blobs: p.portalStore.S3Client(), Shares: p.portalStore.ShareStore(), Collections: p.portalStore.CollectionStore(),
-		PortalURL: p.config.Portal.PublicBaseURL, DigestHourUTC: p.config.Notifications.DigestHour(), Resources: p.resources.Store(), Toolkits: p.toolkitRegistry,
+		PortalURL: p.config.Portal.PublicBaseURL, Daily: p.config.Notifications.Daily(p.config.Portal.Timezone), Resources: p.resources.Store(), Toolkits: p.toolkitRegistry,
 		ResourceBlobs: p.resources.S3Client(), ResourceBucket: p.config.Resources.Managed.S3Bucket, FileScan: p.config.FileScan,
 		Users: p.UserStore(), People: p.users.People(), AdminPersona: p.config.Admin.Persona, PeoplePerHour: p.config.Notifications.PeoplePerHour,
 	})
@@ -2871,13 +2883,13 @@ func (p *Platform) Start(ctx context.Context) error {
 	})
 	// Config info and the dependency/connection gauges; signals only, never readiness (#1898).
 	a := p.config.Auth
-	p.lifecycle.OnStop(platformstate.Wire(p.obs.Metrics(), platformstate.Sources{
+	p.lifecycle.OnStop(p.obs.Watch(platformstate.Sources{
 		DB: p.db, Semantic: p.semanticProvider, Query: p.queryProvider,
 		Objects: p.portalStore.S3Client(), Bucket: p.config.Portal.S3Bucket, Thumbnails: p.config.Thumbnails,
 		Auth:     platformstate.Auth{OIDC: a.OIDC.Enabled, APIKeys: a.APIKeys.Enabled, OAuth: p.config.OAuth.Enabled, Browser: a.BrowserSession.Enabled, Issuer: a.OIDC.Issuer},
-		Toolkits: p.toolkitRegistry, Personas: p.personaRegistry, Tracer: p.obs.Tracer(), Interval: p.config.Server.StateProbeInterval,
+		Toolkits: p.toolkitRegistry, Personas: p.personaRegistry, Interval: p.config.Server.StateProbeInterval,
 		Capacity: platformstate.CapacitySources{PortalPrefix: p.config.Portal.S3Prefix, Resources: p.resources.S3Client(), ResourceBucket: p.config.Resources.Managed.S3Bucket, Toolkits: p.config.Toolkits, PortalConnection: p.config.Portal.S3Connection, ResourceConnection: p.config.Resources.Managed.S3Connection},
-	}).Close)
+	}))
 
 	// One-time knowledge-page reference backfill (#664 Phase 5), guarded by a
 	// sentinel and run in the background so it never delays startup.
@@ -2888,6 +2900,9 @@ func (p *Platform) Start(ctx context.Context) error {
 	// Start lifecycle
 	return p.lifecycle.Start(ctx)
 }
+
+// State answers whether what the platform depends on answers. Nil before Start.
+func (p *Platform) State() *platformstate.Sampler { return p.obs.State() }
 
 // Drain begins a shutdown: background work stops being taken on and what is in
 // flight is given until ctx's deadline to finish (#2058). The HTTP server calls
@@ -3153,6 +3168,9 @@ func (p *Platform) KnowledgeRouter() *knowledge.Router {
 func (p *Platform) BrandLogoHTML() string {
 	return p.branding.BrandLogoHTML()
 }
+
+// InlineLogo returns the brand logo as a data: address, or "" (branding).
+func InlineLogo(p *Platform) string { return p.branding.InlineLogo() }
 
 // BrandURL returns the resolved brand URL — portal.brand_url when set,
 // otherwise brand_url from the mcpapps platform-info config — or empty string

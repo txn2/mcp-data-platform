@@ -6,9 +6,6 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
 
@@ -55,7 +52,7 @@ func TestRender_ShareEmail(t *testing.T) {
 	if email.To != "a@b.io" {
 		t.Errorf("To = %q", email.To)
 	}
-	wantSubject := `owner@example.com shared the asset "Quarterly Revenue" with you`
+	wantSubject := "owner@example.com shared “Quarterly Revenue” with you"
 	if email.Subject != wantSubject {
 		t.Errorf("Subject = %q, want %q", email.Subject, wantSubject)
 	}
@@ -83,14 +80,14 @@ func TestRender_SubjectVariants(t *testing.T) {
 		kind string
 		want string
 	}{
-		{notification.KindAsset, `x@y.z shared the asset "T" with you`},
-		{notification.KindCollection, `x@y.z shared the collection "T" with you`},
-		{notification.KindPrompt, `x@y.z shared the prompt "T" with you`},
-		{notification.KindResource, `x@y.z shared the file "T" with you`},
-		{notification.KindSite, `x@y.z shared the site "T" with you`},
-		{"some_new_kind", `A notification about "T" (some_new_kind)`},
-		{notification.KindFeedback, `x@y.z left feedback on "T"`},
-		{notification.KindComment, `x@y.z commented on "T"`},
+		{notification.KindAsset, "x@y.z shared “T” with you"},
+		{notification.KindCollection, "x@y.z shared the collection “T” with you"},
+		{notification.KindPrompt, "x@y.z shared the prompt “T” with you"},
+		{notification.KindResource, "x@y.z shared “T” with you"},
+		{notification.KindSite, "x@y.z shared the site “T” with you"},
+		{"some_new_kind", "News about “T”"},
+		{notification.KindFeedback, "x@y.z left feedback on “T”"},
+		{notification.KindComment, "x@y.z commented on “T”"},
 	}
 	r := testRenderer(t)
 	for _, tc := range tests {
@@ -121,12 +118,12 @@ func TestRender_Digest(t *testing.T) {
 	if !strings.Contains(email.Subject, "2 updates") {
 		t.Errorf("digest subject = %q", email.Subject)
 	}
-	for _, want := range []string{"Your daily digest", "One", "Two"} {
+	for _, want := range []string{"Good to know (2)", "One", "Two"} {
 		if !strings.Contains(email.HTML, want) {
 			t.Errorf("digest HTML missing %q", want)
 		}
 	}
-	if !strings.Contains(email.Text, `q@y.z commented on "Two"`) {
+	if !strings.Contains(email.Text, "q@y.z commented on “Two”") {
 		t.Errorf("digest text missing item detail:\n%s", email.Text)
 	}
 }
@@ -164,20 +161,19 @@ func TestRenderTest(t *testing.T) {
 	if email.To != "admin@example.com" {
 		t.Errorf("To = %q", email.To)
 	}
-	if !strings.Contains(email.Subject, "SMTP test") {
+	if !strings.Contains(email.Subject, "Test email from ACME Data Platform") {
 		t.Errorf("Subject = %q", email.Subject)
 	}
-	if !strings.Contains(email.HTML, "confirms the SMTP configuration") {
+	if !strings.Contains(email.HTML, "The mail settings work") {
 		t.Error("HTML missing test body")
 	}
-	if !strings.Contains(email.Text, "confirms the SMTP configuration") {
+	if !strings.Contains(email.Text, "The mail settings work") {
 		t.Error("Text missing test body")
 	}
 }
 
-// TestRender_InlineLogo covers the branded header in both configurations. The
-// logo is additive: the wordmark must survive alongside it, because a client
-// that blocks or fails the inline part still has to identify the sender.
+// TestRender_InlineLogo covers the header with a logo, which stands for the
+// name: a program that blocks the picture shows the name in its place.
 func TestRender_InlineLogo(t *testing.T) {
 	logo := []byte("\x89PNG\r\n\x1a\nfake-raster-bytes")
 	r, err := NewRenderer(Branding{
@@ -198,9 +194,6 @@ func TestRender_InlineLogo(t *testing.T) {
 	}
 	if !strings.Contains(email.HTML, `alt="ACME Data Platform"`) {
 		t.Error("logo must carry the brand name as alt text for image-blocking clients")
-	}
-	if !strings.Contains(email.HTML, ">ACME Data Platform</a>") {
-		t.Error("wordmark must remain alongside the logo, not be replaced by it")
 	}
 	if !bytes.Equal(email.LogoPNG, logo) {
 		t.Error("Email must carry the logo bytes for the sender to embed")
@@ -243,8 +236,8 @@ func TestRender_LegalFooterLinks(t *testing.T) {
 		t.Fatalf("RenderTest: %v", err)
 	}
 	for _, want := range []string{
-		`<a href="https://legal.example.com/terms"`, "Terms of Service",
-		`<a href="https://legal.example.com/privacy"`, "Privacy Policy",
+		`<a href="https://legal.example.com/terms"`, ">Terms</a>",
+		`<a href="https://legal.example.com/privacy"`, ">Privacy</a>",
 		"&middot;",
 	} {
 		if !strings.Contains(email.HTML, want) {
@@ -252,8 +245,8 @@ func TestRender_LegalFooterLinks(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Terms of service: https://legal.example.com/terms",
-		"Privacy policy: https://legal.example.com/privacy",
+		"Terms: https://legal.example.com/terms",
+		"Privacy: https://legal.example.com/privacy",
 	} {
 		if !strings.Contains(email.Text, want) {
 			t.Errorf("Text missing %q", want)
@@ -275,16 +268,16 @@ func TestRender_LegalFooterLinksPartial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderTest: %v", err)
 	}
-	if !strings.Contains(email.HTML, "Privacy Policy") {
+	if !strings.Contains(email.HTML, ">Privacy</a>") {
 		t.Error("HTML missing the configured privacy link")
 	}
-	if strings.Contains(email.HTML, "Terms of Service") {
+	if strings.Contains(email.HTML, ">Terms</a>") {
 		t.Error("HTML renders an unconfigured terms link")
 	}
 	if strings.Contains(email.HTML, "&middot;") {
 		t.Error("separator must not render with only one legal link")
 	}
-	if strings.Contains(email.Text, "Terms of service") {
+	if strings.Contains(email.Text, "Terms:") {
 		t.Error("Text renders an unconfigured terms link")
 	}
 }
@@ -296,7 +289,7 @@ func TestRender_NoLegalFooterWithoutConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderTest: %v", err)
 	}
-	for _, absent := range []string{"Terms of Service", "Privacy Policy"} {
+	for _, absent := range []string{">Terms</a>", ">Privacy</a>"} {
 		if strings.Contains(email.HTML, absent) {
 			t.Errorf("unconfigured legal link %q must not render", absent)
 		}
@@ -391,99 +384,4 @@ func TestSubject(t *testing.T) {
 	if !strings.Contains(email.Subject, got) {
 		t.Errorf("Subject() = %q, which is not the line the email carries (%q)", got, email.Subject)
 	}
-}
-
-// TestRender_ApprovalRequestAndDecision is #2494's two emails: an approver is
-// asked to approve or deny, and the requester is told how it was decided.
-func TestRender_ApprovalRequestAndDecision(t *testing.T) {
-	req := notification.Notification{Recipient: "admin@b.io", Payload: notification.Payload{
-		Kind: notification.KindApprovalRequest, Actor: "jane@b.io", ItemTitle: "version 2 of the form intake",
-		Message: "launch", Link: "https://x.io/portal/approvals",
-	}}
-	assert.Equal(t, "jane@b.io asked for approval of version 2 of the form intake", Subject(req))
-	item := buildItem(req)
-	assert.Equal(t, "Approve or deny", item.LinkText)
-	assert.Equal(t, "launch", item.Message)
-
-	dec := req
-	dec.Payload.Kind, dec.Payload.Actor, dec.Payload.Message = notification.KindApprovalDecision, "admin@b.io", "admin@b.io approved it."
-	assert.Equal(t, "admin@b.io decided your request for approval of version 2 of the form intake", Subject(dec))
-	item = buildItem(dec)
-	assert.Equal(t, "admin@b.io approved it.", item.Body)
-	assert.Empty(t, item.Message)
-	assert.Equal(t, "Open it", item.LinkText)
-	dec.Payload.Link = ""
-	assert.Empty(t, buildItem(dec).LinkText)
-
-	email, err := testRenderer(t).Render([]notification.Notification{req})
-	require.NoError(t, err)
-	assert.Contains(t, email.Subject, Subject(req))
-}
-
-// The author of a General feedback post is told it was received, with a link
-// to the thread and no recipient named (#2603).
-func TestRender_FeedbackReceived(t *testing.T) {
-	n := notification.Notification{Recipient: "jordan@b.io", Payload: notification.Payload{
-		Kind: notification.KindFeedbackReceived, ItemID: "th1", ItemTitle: "Need the Q3 extract",
-		Link: "https://x.io/portal/feedback#thread-th1",
-	}}
-	assert.Equal(t, `Your feedback was received: "Need the Q3 extract"`, Subject(n))
-	item := buildItem(n)
-	assert.Contains(t, item.Body, "sent to the people who handle feedback")
-	assert.Empty(t, item.Message)
-	assert.Equal(t, "Open the thread", item.LinkText)
-	n.Payload.Link = ""
-	assert.Empty(t, buildItem(n).LinkText)
-
-	email, err := testRenderer(t).Render([]notification.Notification{n})
-	require.NoError(t, err)
-	assert.Contains(t, email.Subject, "Your feedback was received")
-}
-
-// TestRender_ThreadStatus holds #2908's sentence: the change, and whose
-// feedback it was, with no quotation of anyone's words.
-func TestRender_ThreadStatus(t *testing.T) {
-	base := notification.Payload{
-		Kind: notification.KindThreadStatus, ItemID: "th1", ItemTitle: "Q3 revenue",
-		Actor: "sam@b.io", Link: "https://x.io/portal/assets/a1#thread-th1", Message: "stale text",
-	}
-	for status, want := range map[string]string{
-		"resolved":     `sam@b.io resolved your feedback on "Q3 revenue"`,
-		"open":         `sam@b.io reopened your feedback on "Q3 revenue"`,
-		"wont_fix":     `sam@b.io marked your feedback on "Q3 revenue" Won't fix`,
-		"answered":     `sam@b.io marked your feedback on "Q3 revenue" Answered`,
-		"acknowledged": `sam@b.io marked your feedback on "Q3 revenue" Acknowledged`,
-		"":             `sam@b.io changed the status of your feedback on "Q3 revenue"`,
-	} {
-		p := base
-		p.Status, p.Yours = status, true
-		assert.Equal(t, want, Subject(notification.Notification{Payload: p}), status)
-	}
-	p := base
-	p.Status = "resolved"
-	n := notification.Notification{Payload: p}
-	assert.Equal(t, `sam@b.io resolved the feedback on "Q3 revenue"`, Subject(n), "a participant's row")
-	item := buildItem(n)
-	assert.Empty(t, item.Message)
-	assert.Equal(t, "Open the thread", item.LinkText)
-	n.Payload.Link = ""
-	assert.Empty(t, buildItem(n).LinkText)
-
-	email, err := testRenderer(t).Render([]notification.Notification{n})
-	require.NoError(t, err)
-	assert.Contains(t, email.Subject, "resolved the feedback")
-}
-
-// TestRender_ValidationRequest holds #2908's ask to the feedback's author.
-func TestRender_ValidationRequest(t *testing.T) {
-	n := notification.Notification{Payload: notification.Payload{
-		Kind: notification.KindValidationRequest, ItemID: "th1", ItemTitle: "Q3 revenue",
-		Actor: "sam@b.io", Link: "https://x.io/portal/assets/a1#thread-th1",
-	}}
-	assert.Equal(t, `sam@b.io asks you to validate your feedback on "Q3 revenue"`, Subject(n))
-	item := buildItem(n)
-	assert.Equal(t, validationRequestBody, item.Body)
-	assert.Equal(t, "Validate", item.LinkText)
-	n.Payload.Link = ""
-	assert.Empty(t, buildItem(n).LinkText)
 }

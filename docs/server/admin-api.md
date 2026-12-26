@@ -53,8 +53,7 @@ as an untitled bucket outside both headings.
 
 ### The landing section
 
-`info.description` is the reference's introduction, and ReDoc splits it on its
-top-level headings into navigation entries of their own: Getting started (the
+`info.description` is the introduction of the document, in sections of their own: Getting started (the
 base URL and one complete request with its response), Authentication, Calling a
 connection through the gateway, Conventions (paging, the RFC 9457 error body,
 the platform-versus-upstream status split, and the `X-Platform-Instance`
@@ -77,31 +76,13 @@ describes. A `Host` that is not a host is ignored rather than reflected.
 
 ### Reading it as reference material
 
-The same document is also rendered with ReDoc, whose three-column layout suits
-reading over trying calls out. Swagger UI keeps the "Try it out" button for an
-operator holding an API key. Both are reachable from the portal's admin
-navigation, and the caller-facing [operation browser](../portal/apis.md) links
-to the `Gateway` tag beside the call it hands you.
-
-ReDoc 3 (#2769) gives every section, tag and operation an address under the
-page (`/portal/admin/api-reference/gateway`, and an operation's address beneath
-its tag), so a place in the reference can be bookmarked and Back returns to
-where the reader was. It follows the portal's light and dark theme by itself;
-its own theme switch and its vendor link are hidden, and one stylesheet
-(`ui/src/pages/api-reference/redoc.css`) replaces the few light-theme colors
-that fall short of AA (the PUT, PATCH and GET labels, the search prompt, a
-link-styled button) with the portal's tokens. ReDoc 3 sends telemetry to its
-vendor and draws a logo from the vendor's CDN by default: the page turns the
-telemetry off (`disableTelemetry`), and the build removes every address ReDoc
-would fetch from (`ui/redocOfflinePlugin.ts`, which fails the build if a new
-ReDoc adds one), so the page calls nothing outside the deployment and works
-air-gapped. What holds the colors is a contrast sweep in
-`ui/e2e/interactive/api-reference.spec.ts`: it walks every element of the
-rendered document on both themes, resolves the background each one's text
-actually sits on, and fails on any pair below WCAG AA for its size. A renderer
-the portal embeds but does not style is checked over its whole surface or not at
-all, so which routes the mock fixture carries is decided by which constructs the
-served document contains.
+**Admin > API reference** in the portal shows the same document as pages to
+read: how to start, how to sign in, and for each operation what it takes, what
+it answers and a request to copy. A call can be tried there with the session of
+the reader; before one that changes data, the page says so. No credential is put into
+a request that is copied. Each topic and operation has an address under
+`/portal/admin/api-reference`, so a place in it can be bookmarked. The page reads
+the document from the platform and calls nothing outside the deployment.
 
 ## Configuration
 
@@ -142,9 +123,9 @@ admin:
 
 When `portal.enabled: true`, an interactive web dashboard is served at `/portal/`. The portal provides:
 
-- **Dashboard**: Real-time platform health with activity timelines, top tools/users, performance percentiles, and error monitoring
-- **Tools**: Connection overview, tool inventory with descriptions, and interactive tool execution with semantic enrichment display
-- **Audit Log**: Searchable event log with detail drawer showing full request metadata and parameters
+- **Dashboard**: What needs attention, and the activity, health, indexing, events and delivery behind it
+- **Tools**: Every tool, what assistants are told about it, a way to try it, and who may use it
+- **Events**: Every recorded call and change, on the Dashboard, with what was sent
 - **Knowledge**: Insight statistics, governance workflow with approve/reject actions, and changeset tracking
 
 ![Admin Portal Dashboard](../images/screenshots/light/admin-admin-dashboard-light.webp#only-light)![Admin Portal Dashboard](../images/screenshots/dark/admin-admin-dashboard-dark.webp#only-dark)
@@ -192,6 +173,50 @@ For example, `POST /personas` with the nested config shape
 flat `allow_tools`/`deny_tools`; likewise `POST /tools/call` with `arguments`
 (instead of the documented `parameters`) is rejected rather than executing the
 tool with empty parameters.
+
+### Lists, Changes and Undo
+
+The portal's own pages read and write over the routes in this section's table,
+which any client may use too. The [reference](#interactive-api-documentation-swagger-ui)
+has all of them, with their parameters. They follow the same rules:
+
+- **A list** is a `GET .../list`. `q` searches, `f.<name>` filters (once for each
+  value; two values of one filter widen the list, two filters narrow it), `sort`
+  orders (a leading `-` turns it round), and `page` with `per_page` (50, at most
+  200) reads on. `tz` is the time zone the days of a filter are in. The answer
+  has the `total`, and beside each value of a filter how many rows it would show.
+- **A change to something two people may have open** takes the `version` it was
+  read with in `If-Match`. When somebody saved since, the answer is `409` with who
+  and when, and nothing is written.
+- **An answer with `undo`** (`{"id", "until"}`) can be taken back for 10 minutes by
+  the person who made the change: `POST /api/v1/portal/undo/{id}`. It answers `409`
+  when somebody changed the same thing since, and `403` when the person may no
+  longer make that change. See [Changes taken back](audit.md#changes-taken-back).
+- **A change to many** is `POST .../bulk` with an `action`, at most 500 at a time.
+  Each one is allowed or refused by the rules of the change to one: `applied` and
+  `skipped` say what became of each.
+- **`.../name-available`** says whether a name is free, and why not.
+
+| Routes under `/api/v1` | What for |
+|-------|------|
+| `GET /admin/personas/list`, `POST /admin/personas/new`, `PATCH /admin/personas/{name}` | The personas; a new one, from another if wanted; a change of the parts sent, the rest staying |
+| `POST /admin/personas/{name}/check`, `GET .../removal` | Who would get or lose the persona and what they could use, before a change or a deletion. Nothing is changed |
+| `GET`, `POST /admin/personas/{name}/members`, `DELETE .../members/{email}` | Who has the persona and how, adding up to 200 people by hand, and removing one |
+| `POST /admin/people/access`, `POST /admin/people/access/check` | The personas, roles and No access of up to 200 people as one change, and what it would do |
+| `POST /admin/people/new`, `POST /admin/people/known` | Adds up to 200 people before their first sign-in, and which addresses are new |
+| `GET /admin/api-keys/list`, `POST /admin/api-keys`, `PATCH`, `DELETE /admin/api-keys/{name}` | The API keys with their state and last use; make, change and delete one |
+| `POST /admin/api-keys/{name}/replace`, `POST /admin/api-keys/{name}/confirm`, `POST /admin/api-keys/preview` | A new value for a key, the old one ending at once; the end of a key's attention; what a key could do |
+| `GET /admin/secrets/list`, `PATCH /admin/secrets/{name}`, `PUT /admin/secrets/{name}/value` | The stored secrets with what uses each; a change of all but the value; the value alone |
+| `GET /admin/oauth-clients/list`, `GET`, `PUT`, `DELETE /admin/oauth-clients/{id}` | The programs that sign people in |
+| `GET /admin/connection-instances/list`, `.../{kind}/{name}/state`, `.../{kind}/{name}/uses` | Every connection, those of the configuration file among them, with whether it works and what uses it |
+| `POST /admin/connection-instances/check`, `.../try-sign-in`, `.../read-file` | Asks the other system once with settings that are not saved, tries a session sign-in, or reads a certificate or key file. Nothing is stored |
+| `POST /admin/connection-instances/{kind}/{name}/remove-unused`, `PUT .../catalog` | Removes the settings the kind does not read, or changes the API catalog |
+| `GET /admin/audit/events/list`, `GET /admin/config/changes/list` | The events and the change log |
+| `GET /admin/notifications/list`, `POST /admin/notifications/resend` | What became of emails and channel messages, and sending failed ones again |
+| `GET /admin/catalog/scans/list`, `.../documents/list`, `.../imports/list`, `POST .../imports/{id}/stop` | The scans, the API descriptions and the imports of the [catalog](catalog.md), and stopping an import |
+| `POST /admin/assets/owner`, `POST /admin/collections/owner` | Another owner for up to 500 assets or collections |
+| `GET /admin/handlers/list`, `GET /admin/script-endpoints/list`, `POST /admin/scripts/{id}/call-try` | What starts the automations, the endpoints with their requests, and a policy or transform tried before it is saved |
+| `GET /admin/texts/{text}`, `.../versions`, `POST .../check` | The description and the agent instructions, with every earlier version |
 
 ## Operating Mode Behavior
 
@@ -899,7 +924,7 @@ Every replica of a deployment answers these routes, and authenticates API keys, 
 GET /api/v1/admin/auth/keys
 ```
 
-Returns all API keys (key values are never exposed, only names and roles). Each key carries `persona`, the persona its roles reach by the rules the MCP authorizer applies (an explicit `personas.role_mapping.oidc_to_persona` entry, then the personas' `roles`), or `no_persona: true` when they reach none. A key flagged `no_persona` authenticates and lists no tools; the portal's API Keys page badges it **No persona**.
+Returns all API keys (key values are never exposed, only names and roles). Each key carries `persona`, the persona its roles reach by the rules the MCP authorizer applies (an explicit `personas.role_mapping.oidc_to_persona` entry, then the personas' `roles`), or `no_persona: true` when they reach none. A key flagged `no_persona` authenticates and lists no tools; the portal's Keys page marks it **No persona**.
 
 **Response:**
 
@@ -1547,7 +1572,7 @@ Returns paginated queue rows, newest first.
 |-----------|------|-------------|
 | `recipient` | string | Filter by recipient email. Accepts the display-name form; normalized to the bare address before matching |
 | `status` | string | Filter by status: `pending`, `sending`, `sent`, `failed` |
-| `category` | string | Filter by category: `share`, `comment`, `mention` |
+| `category` | string | Filter by category, such as `share`, `comment` or `mention`: a kind of [message](notifications.md) |
 | `page` | int | Page number, 1-based (default: 1) |
 | `per_page` | int | Results per page (default: 50, max: 200) |
 
@@ -1672,6 +1697,18 @@ value of letters alone, such as a user name `platform`, is left where the senten
 uses the same word); the
 portal's connection form shows the same, with **Keys this kind does not read**. The
 built-in knowledge page `platform-adding-a-connection` walks through each kind.
+
+The answer has the `version` of the connection. `If-Match` with it refuses the
+second of two people who save (`409`), `If-None-Match: *` refuses a new connection
+whose name is taken, and `allow_secrets` allows the connection to use the stored
+secrets its config names in the same step.
+
+A stored password or key is only sent to the address it was saved for. A body with
+another address and `[REDACTED]` is refused with `400`: its `type` ends in
+`enter-secret-again` and `fields` names the settings to send. A program that changes
+the address of a connection has to send its credential. A stored secret the config
+names (`{{secret:<name>}}`) is not asked for again: `warnings` says that it goes to a
+new address, and that a sign-in ended, when one did.
 
 A connection the platform configuration file declares is refused with `409
 Conflict`, the same as the delete below. A stored record for such a connection
@@ -2114,9 +2151,9 @@ PUT /api/v1/admin/catalog/settings
 ```
 
 The body is `scan_interval` and `exclusions` as above. `scan_interval` is a
-duration of at least `5m`; each exclusion names a connection by kind and
+duration from `5m` to `720h` (30 days); each exclusion names a connection by kind and
 instance name and lists dotted prefixes. Returns `400` for an interval that
-does not parse or is too short, an exclusion with no connection, or an unknown
+does not parse or is out of that range, an exclusion with no connection, or an unknown
 field, and the saved settings otherwise.
 
 ### List Scans
@@ -2150,7 +2187,8 @@ GET /api/v1/admin/catalog/scans
 POST /api/v1/admin/catalog/scans
 ```
 
-Records a request to scan every connection and returns `202` before the scan
+Records a request to scan every connection, or the one the body names
+(`connection_kind` and `connection`), and returns `202` before the scan
 runs. Whichever replica next takes the scan lock runs it, so a request made
 while another replica is scanning is kept rather than dropped.
 
@@ -2256,14 +2294,14 @@ started after a catalog scan. `running` is true while the run holds the
 import's lock. A run with no
 `finished_at` that is not running stopped when its replica stopped, and its
 `error` says so. `skipped` lists at most 500 entries; `skipped_by_reason`
-counts every one. `where` on a skip names the platform table and row, or the
+counts every one, and `GET .../imports/{id}/skipped` lists them a page at a time. `where` on a skip names the platform table and row, or the
 catalog entity and aspect, it concerns.
 
 ## Table Registration Endpoints
 
 Every table registration on the platform, and a connection's scratch schema
 reconciled against them (#2136). The portal shows the reconcile to
-administrators as the **Reconcile** tab of **Scratch Tables**.
+administrators as the **Reconcile** tab of **Scratch tables**.
 
 ### List Registrations
 
@@ -2362,7 +2400,8 @@ connection. Used by the admin UI to validate credentials before persisting.
 
 The body is the same shape as `PUT /connection-instances/mcp/{name}`. The
 `[REDACTED]` placeholder is honored for sensitive fields so an existing
-connection can be re-tested without re-entering secrets.
+connection can be re-tested without re-entering secrets, at the address it was
+saved for. With another address it is refused with `400`, as a save is.
 
 **Response (`200 OK`):**
 
@@ -2395,7 +2434,9 @@ the live MCP server. Use after an upstream changes its tool set.
 ```json
 {
   "healthy": true,
-  "tools": ["echo", "add", "now"]
+  "tools": ["echo", "add", "now"],
+  "added": ["now"],
+  "removed": []
 }
 ```
 
@@ -2570,7 +2611,9 @@ with its server-assigned `id`.
 PUT /api/v1/admin/gateway/connections/{name}/enrichment-rules/{id}
 ```
 
-Replaces an existing rule. The `id` is server-assigned at create time.
+Replaces an existing rule. The `id` is server-assigned at create time. With the
+`version` it was read with in `If-Match`, the second of two people who save is
+answered `409` with who saved before.
 
 ### Delete Enrichment Rule
 
@@ -2585,6 +2628,9 @@ DELETE /api/v1/admin/gateway/connections/{name}/enrichment-rules/{id}
 ```
 POST /api/v1/admin/gateway/connections/{name}/enrichment-rules/{id}/dry-run
 ```
+
+`POST /api/v1/admin/gateway/connections/{name}/enrichment-rules/test` does the same
+with a rule that is not saved.
 
 Evaluates a rule against a sample tool call **without side effects** —
 runs the `when` predicate, evaluates JSONPath bindings, executes the

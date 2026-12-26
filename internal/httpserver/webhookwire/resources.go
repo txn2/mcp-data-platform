@@ -36,7 +36,7 @@ type resourceWriter interface {
 	Create(ctx context.Context, in resource.NewResource, claims resource.Claims) (*resource.Resource, error)
 	Replace(ctx context.Context, id string, up resource.RevisionUpload, claims resource.Claims) (*resource.Resource, int, error)
 	Get(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error)
-	Delete(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error)
+	Erase(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error)
 	MoveFolder(ctx context.Context, move resource.FolderRename, claims resource.Claims) error
 	DeleteFolder(ctx context.Context, f resource.NewFolder, claims resource.Claims) error
 }
@@ -182,56 +182,62 @@ func (h windowResources) Key(ctx context.Context, id string) (key string, found 
 	return res.S3Key, true, nil
 }
 
-// Delete removes a resource and every version of its file.
+// Delete removes a resource and every version of its file for good: the
+// platform wrote it, so it does not go to a person's Trash (#3349).
 func (h windowResources) Delete(ctx context.Context, id string) error {
-	_, err := h.w.Delete(ctx, id, systemClaims())
+	_, err := h.w.Erase(ctx, id, systemClaims())
 	if err == nil || errors.Is(err, resourcewrite.ErrNoSuchResource) {
 		return nil
 	}
 	return err
 }
 
-// PutFile writes a file of a source into its library at folder/filename: a
-// new version of the file at that address when there is one, a new resource
-// otherwise. An imap source's attachments are written this way (#2247). The
-// same bytes again write nothing (#3038): a poll that failed part-way reads its
-// messages again, and each attachment it had saved is already there.
+// PutFile writes a file of a source into its library at folder/filename. An
+// imap source's attachments are written this way (#2247).
 func (h windowResources) PutFile(ctx context.Context, src whsource.Source, f whimap.File) (uri, id string, err error) {
 	scope, scopeID := h.libraryOf(src)
-	address := resource.BuildURI(h.uriScheme, scope, scopeID, f.Folder, f.Name)
-	found, err := h.byURI.GetByURI(ctx, address)
-	if err != nil && !resource.IsNotFound(err) {
-		return "", "", fmt.Errorf("looking up %s: %w", address, err)
-	}
-	if found != nil && h.holds(ctx, found, f.Data) {
-		return found.URI, found.ID, nil
-	}
-	if err := h.within(ctx, int64(len(f.Data))); err != nil {
-		return "", "", err
-	}
-	if found != nil {
-		res, _, err := h.w.Replace(ctx, found.ID, resource.RevisionUpload{
-			Content: bytes.NewReader(f.Data), MIMEType: f.ContentType, ChangeSummary: "Read again from the mailbox", Index: src.Config.Index,
-		}, systemClaims())
-		if err != nil {
-			return "", "", err
-		}
-		return res.URI, res.ID, nil
-	}
-	res, err := h.w.Create(ctx, resource.NewResource{
+	saved, err := h.save(ctx, f.Data, "Read again from the mailbox", resource.NewResource{
 		Scope: scope, ScopeID: scopeID, Path: f.Folder, Filename: f.Name, OriginalFilename: f.Given,
 		DisplayName: givenOr(f),
 		Description: "An attachment of a message the " + src.Name + " source read from its mailbox.",
 		Tags:        []string{"webhook", "mail", src.Name},
-		Content:     bytes.NewReader(f.Data),
 		MIMEType:    f.ContentType,
 		Index:       src.Config.Index,
 		Origin:      indexpolicy.OriginWebhook,
-	}, systemClaims())
-	if err != nil {
-		return "", "", err
+	})
+	return saved.URI, saved.ID, err
+}
+
+// save writes in holding data: a new version of the file at its address, noted
+// as again, when there is one, a new resource otherwise. The same bytes again
+// write nothing (#3038): a poll that failed part-way reads its messages again,
+// a form's answers are sent again after a server stopped, and each file saved
+// before is already there.
+func (h windowResources) save(ctx context.Context, data []byte, again string, in resource.NewResource) (epcollect.SavedFile, error) {
+	address := resource.BuildURI(h.uriScheme, in.Scope, in.ScopeID, in.Path, in.Filename)
+	found, err := h.byURI.GetByURI(ctx, address)
+	if err != nil && !resource.IsNotFound(err) {
+		return epcollect.SavedFile{}, fmt.Errorf("looking up %s: %w", address, err)
 	}
-	return res.URI, res.ID, nil
+	if found != nil && h.holds(ctx, found, data) {
+		return epcollect.SavedFile{URI: found.URI, ID: found.ID}, nil
+	}
+	if err := h.within(ctx, int64(len(data))); err != nil {
+		return epcollect.SavedFile{}, err
+	}
+	var res *resource.Resource
+	if found != nil {
+		res, _, err = h.w.Replace(ctx, found.ID, resource.RevisionUpload{
+			Content: bytes.NewReader(data), MIMEType: in.MIMEType, ChangeSummary: again, Index: in.Index,
+		}, systemClaims())
+	} else {
+		in.Content = bytes.NewReader(data)
+		res, err = h.w.Create(ctx, in, systemClaims())
+	}
+	if err != nil {
+		return epcollect.SavedFile{}, err
+	}
+	return epcollect.SavedFile{URI: res.URI, ID: res.ID, Created: found == nil}, nil
 }
 
 // within refuses a file past the upload limit in force.
@@ -271,26 +277,19 @@ func (h formFiles) FileURI(src whsource.Source, f epcollect.File) string {
 	return resource.BuildURI(h.r.uriScheme, scope, scopeID, h.folder(src, f), f.Name)
 }
 
-// PutFile saves f as a new resource.
-func (h formFiles) PutFile(ctx context.Context, src whsource.Source, f epcollect.File) (uri, id string, err error) {
-	if err := h.r.within(ctx, int64(len(f.Data))); err != nil {
-		return "", "", err
-	}
+// PutFile saves f, or finds it there: answers sent again are the same
+// submission, whose files an earlier try may have saved (#3584).
+func (h formFiles) PutFile(ctx context.Context, src whsource.Source, f epcollect.File) (epcollect.SavedFile, error) {
 	scope, scopeID := h.r.libraryOf(src)
-	res, err := h.r.w.Create(ctx, resource.NewResource{
+	return h.r.save(ctx, f.Data, "Sent again", resource.NewResource{
 		Scope: scope, ScopeID: scopeID, Path: h.folder(src, f), Filename: f.Name,
 		DisplayName: f.Name,
 		Description: "A file sent with a submission to the form " + strings.TrimPrefix(src.Name, "form-") + ".",
 		Tags:        []string{"webhook", "form", src.Name},
-		Content:     bytes.NewReader(f.Data),
 		MIMEType:    f.ContentType,
 		Index:       src.Config.Index,
 		Origin:      indexpolicy.OriginWebhook,
-	}, systemClaims())
-	if err != nil {
-		return "", "", err
-	}
-	return res.URI, res.ID, nil
+	})
 }
 
 // DeleteFile removes a saved file.

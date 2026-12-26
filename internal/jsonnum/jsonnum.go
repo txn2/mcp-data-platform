@@ -15,62 +15,18 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
-)
 
-// maxExact is the largest magnitude up to which a float64 holds every integer.
-const maxExact = 1 << 53
+	"github.com/txn2/mcp-data-platform/internal/wirejson"
+)
 
 // Plain replaces, in place, each json.Number in v (a decoded JSON document)
 // with the float64 it holds, and leaves an integer a float64 would round as
 // the json.Number it is.
-func Plain(v any) any {
-	switch t := v.(type) {
-	case json.Number:
-		return plainNumber(t)
-	case map[string]any:
-		for k, e := range t {
-			t[k] = Plain(e)
-		}
-	case []any:
-		for i, e := range t {
-			t[i] = Plain(e)
-		}
-	case []map[string]any:
-		for _, e := range t {
-			Plain(e)
-		}
-	}
-	return v
-}
-
-func plainNumber(n json.Number) any {
-	if i, ok := Integer(n); ok && i.CmpAbs(big.NewInt(maxExact)) > 0 {
-		return n
-	}
-	f, err := n.Float64()
-	if err != nil {
-		return n
-	}
-	return f
-}
-
-// maxDigits bounds the integer literal Integer parses: big.Int parsing costs
-// more than linear time in the digits, and no number a platform tool returns
-// has more.
-const maxDigits = 400
-
-// decimal is the base a JSON number is written in.
-const decimal = 10
+func Plain(v any) any { return wirejson.Plain(v) }
 
 // Integer is n as an integer, when it is written as one: digits with an
 // optional sign, no fraction and no exponent.
-func Integer(n json.Number) (*big.Int, bool) {
-	s := n.String()
-	if len(s) > maxDigits || strings.ContainsAny(s, ".eE") {
-		return nil, false
-	}
-	return new(big.Int).SetString(s, decimal)
-}
+func Integer(n json.Number) (*big.Int, bool) { return wirejson.Integer(n) }
 
 // Unmarshal decodes a JSON object as Plain does: every integer exact, every
 // other number a float64.

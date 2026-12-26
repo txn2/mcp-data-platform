@@ -13,12 +13,15 @@
 package changesethttp
 
 import (
+	"context"
 	"net/http"
+	"slices"
 
 	"github.com/txn2/mcp-data-platform/internal/agentinstructions"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/platform/knowledgelayer"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/reqlog"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -39,17 +42,25 @@ func KnowledgeHandler(p *platform.Platform) *admin.KnowledgeHandler {
 	).WithTransactions(knowledgelayer.Transactions(p.DB()))
 }
 
-// Mount serves kh's changesets to the portal's callers, each behind wrap,
-// admitting whoever holds apply_knowledge: the tool resolver names, or an
-// administrator. A nil kh mounts nothing.
-func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, kh *admin.KnowledgeHandler, resolver portal.PersonaResolver, isAdmin func([]string) bool) {
+// Audience is who the changesets are served to: whoever holds apply_knowledge,
+// a tool that Resolver names, and administrators. Shown says which of them
+// someone who is not an administrator may open.
+type Audience struct {
+	Shown    Shown
+	Resolver portal.PersonaResolver
+	IsAdmin  func([]string) bool
+}
+
+// Mount serves kh's changesets to the audience, each behind wrap. A nil kh
+// mounts nothing.
+func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, kh *admin.KnowledgeHandler, to Audience) {
 	if kh == nil {
 		return
 	}
-	cfg := access.Config{AdminRule: isAdmin}
-	if resolver != nil {
+	cfg := access.Config{AdminRule: to.IsAdmin}
+	if to.Resolver != nil {
 		cfg.PersonaTools = func(roles []string) []string {
-			if info := resolver(roles); info != nil {
+			if info := to.Resolver(roles); info != nil {
 				return info.Tools
 			}
 			return nil
@@ -67,6 +78,12 @@ func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, kh *admin.K
 		CanApply: func(c *Caller) bool {
 			return checker.HasApplyKnowledge(&access.User{UserID: c.UserID, Email: c.Email, Roles: c.Roles})
 		},
+		Shown: func(ctx context.Context, c *Caller, id string) ([]string, error) {
+			if u := (&access.User{UserID: c.UserID, Email: c.Email, Roles: c.Roles}); !checker.IsAdmin(u) {
+				return to.Shown(ctx, u, id)
+			}
+			return nil, nil
+		},
 	})
 }
 
@@ -79,10 +96,15 @@ const (
 
 // Changesets is the admin API's changeset handler (admin.KnowledgeHandler).
 type Changesets interface {
-	ListChangesets(w http.ResponseWriter, r *http.Request)
+	ListChangesetsAmong(w http.ResponseWriter, r *http.Request, ids []string)
 	GetChangeset(w http.ResponseWriter, r *http.Request)
 	RollbackChangeset(w http.ResponseWriter, r *http.Request)
 }
+
+// Shown answers which changesets a person may open, of all or of the one with
+// an id: those of pages they can read and of tables on connections their
+// persona reaches, the rule apply_knowledge applies.
+type Shown func(ctx context.Context, user *access.User, id string) ([]string, error)
 
 // Caller is the authenticated portal user.
 type Caller struct {
@@ -99,12 +121,15 @@ type Deps struct {
 	// CanApply reports whether the caller holds apply_knowledge
 	// (access.Checker.HasApplyKnowledge: the persona's tool, or admin).
 	CanApply func(*Caller) bool
+	// Shown are the ids of the changesets the caller may open, of all for an
+	// empty id, and nil for a caller who may open every one.
+	Shown func(ctx context.Context, c *Caller, id string) ([]string, error)
 }
 
 // Register mounts the routes on mux, each behind wrap (the portal's
 // authentication and access gate). Nothing is mounted without a handler.
 func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, d Deps) {
-	if d.Changesets == nil || d.Caller == nil || d.CanApply == nil {
+	if d.Changesets == nil || d.Caller == nil || d.CanApply == nil || d.Shown == nil {
 		return
 	}
 	mux.Handle("GET "+listPath, wrap(http.HandlerFunc(d.listChangesets)))
@@ -121,9 +146,9 @@ type changesetList struct { //nolint:unused // swagger model
 }
 
 // serve admits a caller holding apply_knowledge and hands the request to next
-// with the caller as the admin handler's user: 401 with no caller, 403 for
-// one without the capability.
-func (d Deps) serve(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
+// with the caller as the admin handler's user and the changesets they may open:
+// 401 with no caller, 403 for one without the capability.
+func (d Deps) serve(w http.ResponseWriter, r *http.Request, next func(http.ResponseWriter, *http.Request, []string)) {
 	c := d.Caller(r)
 	if c == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
@@ -133,14 +158,32 @@ func (d Deps) serve(w http.ResponseWriter, r *http.Request, next http.HandlerFun
 		httpjson.WriteError(w, http.StatusForbidden, "changesets require apply_knowledge access")
 		return
 	}
+	ids, err := d.Shown(r.Context(), c, r.PathValue("id"))
+	if err != nil {
+		reqlog.Failed(r, "changesets: reading which ones a caller may open failed", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "the changesets could not be read")
+		return
+	}
 	u := &admin.User{UserID: c.UserID, Email: c.Email, Roles: c.Roles}
-	next(w, r.WithContext(admin.ContextWithUser(r.Context(), u)))
+	next(w, r.WithContext(admin.ContextWithUser(r.Context(), u)), ids)
+}
+
+// serveOne hands the request to next when the caller may open the changeset it
+// names. One they may not open answers as one that is not there.
+func (d Deps) serveOne(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
+	d.serve(w, r, func(w http.ResponseWriter, r *http.Request, ids []string) {
+		if ids != nil && !slices.Contains(ids, r.PathValue("id")) {
+			httpjson.WriteError(w, http.StatusNotFound, "changeset not found")
+			return
+		}
+		next(w, r)
+	})
 }
 
 // listChangesets handles GET /api/v1/portal/knowledge/changesets.
 //
 // @Summary      List changesets
-// @Description  Returns paginated knowledge changesets with optional filtering, for a caller who holds apply_knowledge (#2337). The same list the admin route answers.
+// @Description  Returns paginated knowledge changesets with optional filtering, for a caller who holds apply_knowledge (#2337): the list the admin route answers, without the changesets of pages the caller cannot read and of tables on connections their persona does not reach.
 // @Tags         Knowledge
 // @Produce      json
 // @Param        entity_urn   query  string  false  "Filter by entity URN"
@@ -158,7 +201,7 @@ func (d Deps) serve(w http.ResponseWriter, r *http.Request, next http.HandlerFun
 // @Security     BearerAuth
 // @Router       /portal/knowledge/changesets [get]
 func (d Deps) listChangesets(w http.ResponseWriter, r *http.Request) {
-	d.serve(w, r, d.Changesets.ListChangesets)
+	d.serve(w, r, d.Changesets.ListChangesetsAmong)
 }
 
 // getChangeset handles GET /api/v1/portal/knowledge/changesets/{id}.
@@ -176,7 +219,7 @@ func (d Deps) listChangesets(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/knowledge/changesets/{id} [get]
 func (d Deps) getChangeset(w http.ResponseWriter, r *http.Request) {
-	d.serve(w, r, d.Changesets.GetChangeset)
+	d.serveOne(w, r, d.Changesets.GetChangeset)
 }
 
 // rollbackChangeset handles POST /api/v1/portal/knowledge/changesets/{id}/rollback.
@@ -197,5 +240,5 @@ func (d Deps) getChangeset(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /portal/knowledge/changesets/{id}/rollback [post]
 func (d Deps) rollbackChangeset(w http.ResponseWriter, r *http.Request) {
-	d.serve(w, r, d.Changesets.RollbackChangeset)
+	d.serveOne(w, r, d.Changesets.RollbackChangeset)
 }

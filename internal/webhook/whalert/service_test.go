@@ -38,6 +38,18 @@ func (f *fakeSettings) Set(_ context.Context, v Settings, author string) error {
 	return nil
 }
 
+func (f *fakeSettings) Change(ctx context.Context, author string, change func(Settings, bool) (Settings, error)) error {
+	got, err := f.Get(ctx)
+	if err != nil && !errors.Is(err, settingsjson.ErrNotFound) {
+		return err
+	}
+	next, err := change(got.Value, err == nil)
+	if err != nil {
+		return err
+	}
+	return f.Set(ctx, next, author)
+}
+
 type fakeReader struct {
 	spools    []whstore.SpoolState
 	per       map[string]*whstore.SourceReadings

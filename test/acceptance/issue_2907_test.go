@@ -269,7 +269,7 @@ func approvalLink2907(t *testing.T, recipient, requestID string) string {
 	var link string
 	pattern := regexp.MustCompile(`https?://[^"'\s<>]+/portal/approvals/` + regexp.QuoteMeta(url.PathEscape(requestID)))
 	waitFor(t, "the approval email to "+recipient, func() (bool, string) {
-		for _, m := range mailsWith2906(t, recipient, "asked for approval") {
+		for _, m := range mailsWith2906(t, recipient, "needs your approval") {
 			if found := pattern.FindString(m.html + m.text); found != "" {
 				link = found
 				return true, ""
@@ -446,11 +446,11 @@ func TestIssue2907_ADeclinedRequestReadsDeclined(t *testing.T) {
 	}
 	waitFor(t, "the requester told the request was declined", func() (bool, string) {
 		for _, r := range inbox2906(t, clientInbox(peer), devPeerEmailAddr, name) {
-			if r["kind"] == "access_decision" && strings.Contains(fmt.Sprint(r["excerpt"]), "declined") {
+			if r["kind"] == "access_decision" && strings.HasPrefix(fmt.Sprint(r["subject"]), "No: you cannot open ") {
 				return true, ""
 			}
 		}
-		return false, "no decision row saying declined"
+		return false, "no decision row saying no"
 	})
 	if status, _ := peer.rest(http.MethodGet, "/api/v1/portal/assets/"+assetID, http.NoBody); status == http.StatusOK {
 		t.Errorf("the requester opens the asset after the request was declined")

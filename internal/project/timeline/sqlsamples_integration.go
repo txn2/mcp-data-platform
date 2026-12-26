@@ -17,6 +17,11 @@ func SQLSamples() map[string]string {
 	all := Query{From: day, To: day.AddDate(0, 0, 1), Zone: time.UTC, Limit: defaultLimit}
 	one := all
 	one.Actions, one.Actor = []string{ActionSaved}, "dana@example.com"
+	page := &scope{
+		Ask:  Ask{From: day, To: day.AddDate(0, 0, 1), Zone: time.UTC, Kinds: []string{KindWork}, What: []string{"work:close"}, People: []string{Automations}, Wrong: true, Limit: defaultLimit},
+		view: v, base: all, keys: []string{"p1"}, scripts: []string{},
+	}
+	hours := []time.Time{day, day.Add(time.Hour)}
 	out := map[string]string{}
 	for name, sql := range map[string]func() (string, []any){
 		"entriesSQL":       func() (string, []any) { return all.entriesSQL(v, place{}) },
@@ -27,6 +32,13 @@ func SQLSamples() map[string]string {
 		"daysSQL":          func() (string, []any) { return all.daysSQL(v) },
 		"failuresSQL":      func() (string, []any) { return all.failuresSQL(v) },
 		"choicesSQL":       func() (string, []any) { return all.choicesSQL(v) },
+		"linesSQL":         func() (string, []any) { return page.linesSQL(place{At: day.UnixMicro(), Key: "p1"}) },
+		"sumSQL":           page.sumSQL,
+		"runLinesSQL":      func() (string, []any) { return page.runLinesSQL(place{}) },
+		"sumRunsSQL":       page.sumRunsSQL,
+		"offeredSQL":       page.offeredSQL,
+		"cellsSQL":         func() (string, []any) { return page.cellsSQL(hours) },
+		"runCellsSQL":      func() (string, []any) { return page.runCellsSQL(hours) },
 	} {
 		out[name], _ = sql()
 	}

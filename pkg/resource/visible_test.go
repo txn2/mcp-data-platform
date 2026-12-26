@@ -121,14 +121,14 @@ func TestStoredTimes(t *testing.T) {
 func TestBuildUpdate_TimesAlone(t *testing.T) {
 	times, err := parseTimes(nil, siteTimes{Until: new("2027-03-02T00:00:00Z")})
 	require.NoError(t, err)
-	query, args := buildUpdate("r1", Update{Times: times})
-	assert.Equal(t, "UPDATE resources SET updated_at = now(), visible_until = $1 WHERE id = $2 RETURNING index_policy, scope, COALESCE(scope_id, ''), path", query)
-	assert.Equal(t, "r1", args[1])
+	query, args := buildUpdate("r1", "", Update{Times: times})
+	assert.Equal(t, "UPDATE resources SET updated_at = now(), updated_by = $1, visible_until = $2 WHERE id = $3 AND deleted_at IS NULL RETURNING index_policy, scope, COALESCE(scope_id, ''), path", query)
+	assert.Equal(t, "r1", args[2])
 
-	query, args = buildUpdate("r1", Update{Times: times, DisplayName: new("n")})
+	query, args = buildUpdate("r1", "", Update{Times: times, DisplayName: new("n")})
 	assert.Contains(t, query, "embedding = NULL")
-	assert.Contains(t, query, "visible_until = $2 WHERE id = $3")
-	assert.Len(t, args, 3)
+	assert.Contains(t, query, "visible_until = $3 WHERE id = $4")
+	assert.Len(t, args, 4)
 }
 
 func TestUpdateTimes_AConcurrentChangeIsRefused(t *testing.T) {

@@ -52,7 +52,7 @@ func (t *Toolkit) handleBulkUntag(ctx context.Context, input applyKnowledgeInput
 			fieldMessage:        "No dataset or column in the catalog carries this tag.",
 		})
 	}
-	if withheld := t.unreachableCount(ctx, refs); withheld > 0 {
+	if withheld := t.curator.beyond(ctx, refs); withheld > 0 {
 		return toolkit.ErrorResult(fmt.Sprintf(
 			"bulk_untag: %s is also on %d datasets or columns on connections your persona does not reach, "+
 				"and bulk_untag removes it everywhere; remove it from the ones you reach with remove_tag",

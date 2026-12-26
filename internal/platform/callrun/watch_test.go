@@ -3,6 +3,7 @@ package callrun
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"sync/atomic"
@@ -134,6 +135,9 @@ func (errReader) Enabled(context.Context) ([]callhandler.Handler, error) {
 func TestResultShapes(t *testing.T) {
 	text := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{"a":1}`}}}
 	assert.Equal(t, map[string]any{"a": float64(1)}, resultMap(text))
+	// An id past 2^53 reaches a transform with every digit (#3540).
+	big := &mcp.CallToolResult{StructuredContent: json.RawMessage(`{"id":-9007199254740993}`)}
+	assert.Equal(t, map[string]any{"id": json.Number("-9007199254740993")}, resultMap(big))
 	plain := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "hello"}}}
 	assert.Equal(t, map[string]any{"text": "hello"}, resultMap(plain))
 	replaceResult(plain, map[string]any{"text": "changed"})

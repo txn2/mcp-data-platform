@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/sharedtx"
 	"github.com/txn2/mcp-data-platform/pkg/catalog"
 )
@@ -356,8 +359,18 @@ func (s *Store) GetDefinition(ctx context.Context, ref catalog.Ref) (*catalog.De
 		return nil, fmt.Errorf("kind %s is not a definition kind: %w", ref.Kind, catalog.ErrInvalidRef)
 	}
 	d := &catalog.Definition{Kind: ref.Kind}
-	err := s.db.QueryRowContext(ctx, selectDefinition, string(ref.Kind), ref.String(), ref.Key).Scan(
-		&d.ID, &d.Reference, &d.Slug, &d.Name, &d.Parent, &d.CreatedAt, &d.UpdatedAt)
+	read := func(ref catalog.Ref) error {
+		return s.db.QueryRowContext(ctx, selectDefinition, string(ref.Kind), ref.String(), ref.Key).Scan(
+			&d.ID, &d.Reference, &d.Slug, &d.Name, &d.Parent, &d.CreatedAt, &d.UpdatedAt)
+	}
+	err := read(ref)
+	if errors.Is(err, sql.ErrNoRows) {
+		now, former := currentRef(ctx, s.db, ref)
+		if former != nil {
+			return nil, former
+		}
+		err = read(now)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, catalog.ErrNotFound
 	}
@@ -381,8 +394,39 @@ const resolveDefinition = `
 SELECT id, kind, reference FROM catalog_entities
 WHERE kind = $1 AND (reference = $2 OR slug = $3)`
 
+const selectFormerKey = `
+SELECT e.reference FROM catalog_former_keys f JOIN catalog_entities e ON e.id = f.entity_id
+WHERE f.kind = $1 AND f.key = $2`
+
+// currentRef is what a definition is called now whose key was ref's before it
+// was renamed or put together with another one (#3344). It is asked only when
+// nothing has the key.
+func currentRef(ctx context.Context, q querier, ref catalog.Ref) (catalog.Ref, error) {
+	var now string
+	err := q.QueryRowContext(ctx, selectFormerKey, string(ref.Kind), ref.Key).Scan(&now)
+	if errors.Is(err, sql.ErrNoRows) {
+		return catalog.Ref{}, catalog.ErrNotFound
+	}
+	if err != nil {
+		return catalog.Ref{}, fmt.Errorf("resolving the former name %s: %w", ref, err)
+	}
+	return catalog.ParseRef(now)
+}
+
 // resolve finds the stored entity a reference names.
 func resolve(ctx context.Context, q querier, ref catalog.Ref) (entity, error) {
+	e, err := resolveNow(ctx, q, ref)
+	if !errors.Is(err, catalog.ErrNotFound) || !isDefinitionKind(ref.Kind) {
+		return e, err
+	}
+	now, err := currentRef(ctx, q, ref)
+	if err != nil {
+		return entity{}, err
+	}
+	return resolveNow(ctx, q, now)
+}
+
+func resolveNow(ctx context.Context, q querier, ref catalog.Ref) (entity, error) {
 	var row *sql.Row
 	if isDefinitionKind(ref.Kind) {
 		row = q.QueryRowContext(ctx, resolveDefinition, string(ref.Kind), ref.String(), ref.Key)
@@ -431,7 +475,30 @@ const selectCurrentAspect = `
 SELECT value FROM catalog_aspects WHERE entity_id = $1 AND aspect = $2`
 
 const selectLastVersion = `
-SELECT COALESCE(MAX(version), 0) FROM catalog_aspect_history WHERE entity_id = $1 AND aspect = $2`
+SELECT version, written_by, written_at FROM catalog_aspect_history WHERE entity_id = $1 AND aspect = $2
+ORDER BY version DESC LIMIT 1`
+
+// lastVersion is the version an aspect has, zero for one never written, which
+// is compared with the one the change began from when it named one.
+func lastVersion(ctx context.Context, tx *sql.Tx, w aspectWrite) (int, error) {
+	var last int
+	var by string
+	var at time.Time
+	err := tx.QueryRowContext(ctx, selectLastVersion, w.entity.id, string(w.name)).Scan(&last, &by, &at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("reading %s version: %w", w.name, err)
+	}
+	if w.base == "" {
+		return last, nil
+	}
+	if v, ok := basedon.Version(ctx); !ok || v != w.base {
+		ctx = basedon.With(ctx, w.base)
+	}
+	if err := basedon.Check(ctx, strconv.Itoa(last), by, at); err != nil {
+		return 0, fmt.Errorf("writing %s of %s: %w", w.name, w.entity.reference, err)
+	}
+	return last, nil
+}
 
 const upsertAspect = `
 INSERT INTO catalog_aspects (entity_id, aspect, value, version, written_by, written_at)
@@ -459,6 +526,10 @@ type aspectWrite struct {
 	// differs refuses the write with catalog.ErrStale.
 	expect  json.RawMessage
 	checked bool
+	// base, when set, is the version the change began from.
+	base string
+	// limited keeps the value within the limits on text.
+	limited bool
 }
 
 // writeAspect replaces one aspect's value inside tx and records the change.
@@ -477,9 +548,14 @@ func writeAspect(ctx context.Context, tx *sql.Tx, w aspectWrite) (*catalog.Chang
 	if w.checked && !sameJSON(previous, w.expect) {
 		return nil, fmt.Errorf("writing %s of %s: %w", name, e.reference, catalog.ErrStale)
 	}
-	var last int
-	if err := tx.QueryRowContext(ctx, selectLastVersion, e.id, string(name)).Scan(&last); err != nil {
-		return nil, fmt.Errorf("reading %s version: %w", name, err)
+	if w.limited {
+		if err := catalog.CheckLimits(name, previous, value); err != nil {
+			return nil, err
+		}
+	}
+	last, err := lastVersion(ctx, tx, w)
+	if err != nil {
+		return nil, err
 	}
 	version := last + 1
 	if value == nil {
@@ -582,7 +658,7 @@ func (s *Store) WriteAspects(ctx context.Context, edits []catalog.AspectEdit, by
 			if err != nil {
 				return fmt.Errorf("writing %s: %w", ed.Ref, err)
 			}
-			w := aspectWrite{entity: e, name: ed.Aspect, value: normalized, by: by}
+			w := aspectWrite{entity: e, name: ed.Aspect, value: normalized, by: by, base: ed.Base, limited: !ed.AnyLength}
 			if ed.Checked {
 				w.expect, w.checked = ed.Expect, true
 			}
@@ -669,6 +745,22 @@ func revertOne(ctx context.Context, tx *sql.Tx, id, by string) (*catalog.Change,
 	})
 }
 
+const selectChanged = `
+SELECT DISTINCT e.reference FROM catalog_aspect_history h JOIN catalog_entities e ON e.id = h.entity_id
+WHERE h.id = ANY($1::uuid[])
+ORDER BY e.reference`
+
+// ChangedEntities returns the entities that changes were made to.
+func (s *Store) ChangedEntities(ctx context.Context, changeIDs []string) ([]string, error) {
+	known := make([]string, 0, len(changeIDs))
+	for _, id := range changeIDs {
+		if _, err := uuid.Parse(id); err == nil {
+			known = append(known, id)
+		}
+	}
+	return s.references(ctx, "reading what was changed", selectChanged, pq.Array(known))
+}
+
 const selectTagged = `
 SELECT e.reference FROM catalog_aspects a JOIN catalog_entities e ON e.id = a.entity_id
 WHERE a.aspect = 'tags' AND e.kind IN ('dataset', 'column') AND a.value @> jsonb_build_array($1::text)
@@ -677,21 +769,27 @@ LIMIT $2`
 
 // TaggedEntities returns the datasets and columns carrying a tag.
 func (s *Store) TaggedEntities(ctx context.Context, tag string, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, selectTagged, tag, limit)
+	return s.references(ctx, "listing tagged entities", selectTagged, tag, limit)
+}
+
+// references reads a statement that answers references; what names it in an
+// error.
+func (s *Store) references(ctx context.Context, what, query string, args ...any) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("listing tagged entities: %w", err)
+		return nil, fmt.Errorf("error %s: %w", what, err)
 	}
 	defer func() { _ = rows.Close() }()
 	out := make([]string, 0)
 	for rows.Next() {
 		var ref string
 		if err := rows.Scan(&ref); err != nil {
-			return nil, fmt.Errorf("scanning tagged entity: %w", err)
+			return nil, fmt.Errorf("error %s: %w", what, err)
 		}
 		out = append(out, ref)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing tagged entities: %w", err)
+		return nil, fmt.Errorf("error %s: %w", what, err)
 	}
 	return out, nil
 }

@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epbinding"
+	"github.com/txn2/mcp-data-platform/pkg/script"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 )
@@ -98,7 +101,9 @@ func TestImport_AVersion1BundleImportsAsTheHandlersAVersion2ExportWritesBack(t *
 	assert.Equal(t, want.PageFrameOrigins, got.PageFrameOrigins)
 	assert.Equal(t, want.IPRateLimit, got.IPRateLimit)
 	assert.Equal(t, want.Enabled, got.Enabled)
-	assert.Equal(t, []Schedule{*sent.Scripts[0].Schedule}, h.Schedules)
+	schedule := *sent.Scripts[0].Schedule
+	schedule.Enabled = false // an import turns none on (#3368)
+	assert.Equal(t, []Schedule{schedule}, h.Schedules)
 	assert.Equal(t, []Webhook{{Source: "orders-hook", Enabled: true}}, h.Webhooks)
 }
 
@@ -201,4 +206,72 @@ func TestImport_AScriptWithNoHandlersNeedsNoHandlerService(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, partCreated, im.Scripts["shop-api"])
 	assert.Equal(t, application.ActionImport, im.Release.Action)
+}
+
+// openForm is a bundle whose script is a form for people who are not signed in,
+// and the approvals of the deployment it is imported on.
+func openForm(t *testing.T, mode string) (*world, *Bundler, map[string]int) {
+	t.Helper()
+	var bundle Bundle
+	require.NoError(t, json.Unmarshal([]byte(exported(t)), &bundle))
+	bundle.Scripts[0].Source = "def form_spec(req):\n    return {}\n\ndef form_submit(req, values):\n    return None\n"
+	bundle.Scripts[0].Handlers.Endpoints = bundle.Scripts[0].Handlers.Endpoints[:1]
+	bundle.Scripts[0].Handlers.Endpoints[0].AuthMode = mode
+	if mode != epbinding.AuthBotCheck {
+		bundle.Scripts[0].Handlers.Endpoints[0].BotCheck = ""
+		bundle.Scripts[0].Handlers.Endpoints[0].CheckedMethods = nil
+	}
+	data, err := json.Marshal(bundle)
+	require.NoError(t, err)
+	w := newWorld()
+	b := bundler(w)
+	b.Reader = reader{string(data)}
+	approved := map[string]int{}
+	b.Handlers.Endpoints.Approvals = formApprovals{t, approved}
+	return w, b, approved
+}
+
+// formApprovals answers what is approved; an import that approves fails the test.
+type formApprovals struct {
+	t        *testing.T
+	approved map[string]int
+}
+
+func (a formApprovals) Approved(_ context.Context, _, purpose string) int { return a.approved[purpose] }
+
+func (formApprovals) Looked(context.Context, *script.Script, int) error { return nil }
+
+func (a formApprovals) RecordSelfApproval(context.Context, approval.Actor, *script.Script, int) error {
+	a.t.Error("an import approves nothing")
+	return nil
+}
+
+// TestImport_ApprovesNoForm (#3584): a bundle is code from elsewhere, so a form
+// it opens to people who are not signed in waits for an approval, and the import
+// says which version of it.
+func TestImport_ApprovesNoForm(t *testing.T) {
+	w, b, approved := openForm(t, epbinding.AuthPublic)
+	load := func(b *Bundler) []WaitingForm {
+		t.Helper()
+		out, err := b.Import(adminCtx(), admin, "mcp:resource:r1", fullMap)
+		require.NoError(t, err)
+		imported, ok := out.(*Imported)
+		require.True(t, ok)
+		return imported.FormsWaiting
+	}
+	waiting := load(b)
+	endpoints, _, _ := w.held("shop-api")
+	require.Len(t, endpoints, 1)
+	assert.Equal(t, epbinding.AuthPublic, endpoints[0].AuthMode, "it is open as soon as somebody approves it")
+	require.Len(t, waiting, 1)
+	got := waiting[0]
+	assert.NotEmpty(t, got.ScriptID)
+	got.ScriptID = ""
+	assert.Equal(t, WaitingForm{Script: "shop-api", Endpoint: "shop", AuthMode: "public", Version: 1}, got)
+
+	approved[approval.PurposeFormPublic] = 1
+	assert.Equal(t, []WaitingForm{}, load(b), "the imported version is approved")
+
+	_, b, _ = openForm(t, epbinding.AuthAuthenticated)
+	assert.Equal(t, []WaitingForm{}, load(b), "a form for signed-in people needs no approval")
 }

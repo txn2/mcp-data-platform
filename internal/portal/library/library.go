@@ -86,6 +86,9 @@ type Item struct {
 	// UpdatedAt is when the item last changed, which Home shows under its name
 	// beside whose it is (#2734).
 	UpdatedAt time.Time `json:"updated_at"`
+	// Assets is how many assets a collection holds (#3305), nil for the
+	// other kinds.
+	Assets *int `json:"assets,omitempty" example:"9"`
 }
 
 // Store reads and writes a person's library.
@@ -167,6 +170,28 @@ func (s *Store) exec(ctx context.Context, query, what, userID string, item ref) 
 	return nil
 }
 
+// Starred is the ids of the items of one kind the person starred, those they
+// can no longer open included: it marks rows already listed for them.
+func (s *Store) Starred(ctx context.Context, userID string, kind Kind) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT target_id FROM portal_favorites WHERE user_id = $1 AND target_type = $2`, userID, string(kind))
+	if err != nil {
+		return nil, fmt.Errorf("reading stars: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("reading stars: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading stars: %w", err)
+	}
+	return out, nil
+}
+
 // Recents lists the items the person opened, newest first, that they can
 // still open.
 func (s *Store) Recents(ctx context.Context, userID string, reach *portaldomain.Reach, limit int) ([]Item, error) {
@@ -206,7 +231,7 @@ func (s *Store) items(ctx context.Context, src perPerson, userID string, reach *
 	for rows.Next() {
 		var it Item
 		var kind string
-		if err := rows.Scan(&kind, &it.ID, &it.Name, &it.ContentType, &it.OwnerEmail, &it.At, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&kind, &it.ID, &it.Name, &it.ContentType, &it.OwnerEmail, &it.At, &it.UpdatedAt, &it.Assets); err != nil {
 			return nil, fmt.Errorf("scanning a library entry: %w", err)
 		}
 		it.Kind = Kind(kind)
@@ -222,14 +247,16 @@ func (s *Store) items(ctx context.Context, src perPerson, userID string, reach *
 // table, each joined to its item under the reach, newest first.
 func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) (query string, args []any, err error) {
 	assets := sq.Select("'asset'", "portal_assets.id", "portal_assets.name",
-		"portal_assets.content_type", "portal_assets.owner_email", "e."+at+" AS at", "portal_assets.updated_at").
+		"portal_assets.content_type", "portal_assets.owner_email", "e."+at+" AS at", "portal_assets.updated_at", "NULL::bigint").
 		From(table + " e").
 		Join("portal_assets ON portal_assets.id = e.target_id").
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindAsset)}).
 		Where("portal_assets.deleted_at IS NULL").
 		Where(reachstore.AssetPredicate(reach))
 	colls := sq.Select("'collection'", "portal_collections.id", "portal_collections.name",
-		"''", "portal_collections.owner_email", "e."+at+" AS at", "portal_collections.updated_at").
+		"''", "portal_collections.owner_email", "e."+at+" AS at", "portal_collections.updated_at",
+		`(SELECT count(DISTINCT ci.asset_id) FROM portal_collection_sections cs JOIN portal_collection_items ci ON ci.section_id = cs.id
+			JOIN portal_assets ia ON ia.id = ci.asset_id AND ia.deleted_at IS NULL WHERE cs.collection_id = portal_collections.id)`).
 		From(table + " e").
 		Join("portal_collections ON portal_collections.id = e.target_id").
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindCollection)}).
@@ -237,7 +264,7 @@ func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) 
 		Where(reachstore.CollectionPredicate(reach))
 	// A view is listed while it is shared with the person (#2505).
 	saved := sq.Select("'view'", "portal_views.id", "portal_views.name",
-		"''", "portal_views.owner_email", "e."+at+" AS at", "portal_views.updated_at").
+		"''", "portal_views.owner_email", "e."+at+" AS at", "portal_views.updated_at", "NULL::bigint").
 		From(table + " e").
 		Join("portal_views ON portal_views.id = e.target_id").
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindView)}).

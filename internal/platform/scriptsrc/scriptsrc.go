@@ -24,8 +24,14 @@ import (
 // referencePrefix is the reference form a search hit and a write report.
 const referencePrefix = refscheme.Resource
 
+// errFolder names the folder that could not be read, and why.
+const errFolder = "reading folder %s: %w"
+
 // ErrNotFound is a reference that names no file the caller may read.
 var ErrNotFound = errors.New("no managed resource you can read is at that reference")
+
+// ErrClosed is a library the caller cannot open.
+var ErrClosed = errors.New("you cannot open this library")
 
 // Reader reads text from the managed-resource library.
 type Reader struct {

@@ -80,7 +80,7 @@ func TestPostgresVersionStoreCreateVersion(t *testing.T) {
 			version.ContentType, version.SizeBytes, version.CreatedBy, version.ChangeSummary, []byte(`{}`), false, "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE portal_assets").
-		WithArgs(version.Version, version.S3Key, version.ContentType, version.SizeBytes, version.AssetID, []byte(`{}`)).
+		WithArgs(version.Version, version.S3Key, version.ContentType, version.SizeBytes, version.AssetID, []byte(`{}`), "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	// No override and no configured default, so the cap is
 	// portaldomain.DefaultMaxVersions -- which version 2 is nowhere near, so no

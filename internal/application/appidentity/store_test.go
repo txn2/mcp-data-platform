@@ -70,17 +70,31 @@ func TestPostgresStore_Providers(t *testing.T) {
 	assert.Error(t, err)
 
 	stored := time.Date(2026, 12, 6, 1, 2, 3, 0, time.UTC)
+	held := func() {
+		mock.ExpectBegin()
+		mock.ExpectExec(q("FOR NO KEY UPDATE")).WithArgs("app_1", "dev").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery(q("FROM application_identity_providers")).WillReturnError(sql.ErrNoRows)
+	}
+	held()
 	mock.ExpectQuery(q("INSERT INTO application_identity_providers")).WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(stored))
+	mock.ExpectCommit()
 	put := &Provider{ApplicationID: "app_1", Environment: "dev", Scopes: []string{"openid"}}
 	require.NoError(t, s.PutProvider(ctx, put))
 	assert.Equal(t, stored, put.UpdatedAt)
+	assert.NotEmpty(t, put.Version)
+	held()
 	mock.ExpectQuery(q("INSERT INTO application_identity_providers")).WillReturnError(errDown)
-	assert.Error(t, s.PutProvider(ctx, &Provider{}))
+	mock.ExpectRollback()
+	assert.Error(t, s.PutProvider(ctx, &Provider{ApplicationID: "app_1", Environment: "dev"}))
 
+	held()
 	mock.ExpectExec(q("DELETE FROM application_identity_providers")).WithArgs("app_1", "dev").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 	mock.ExpectExec(q("UPDATE application_sessions SET ended_at = $3")).WillReturnResult(sqlmock.NewResult(0, 2))
 	require.NoError(t, s.DeleteProvider(ctx, "app_1", "dev"))
+	held()
 	mock.ExpectExec(q("DELETE FROM application_identity_providers")).WillReturnError(errDown)
+	mock.ExpectRollback()
 	assert.Error(t, s.DeleteProvider(ctx, "app_1", "dev"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }

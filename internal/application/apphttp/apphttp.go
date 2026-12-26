@@ -12,13 +12,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
-	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appanswer"
+	"github.com/txn2/mcp-data-platform/internal/application/appaudit"
 	"github.com/txn2/mcp-data-platform/internal/application/appbundle"
 	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
@@ -27,10 +27,8 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/apptool"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epaddr"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
-	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/pgmigration"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
-	"github.com/txn2/mcp-data-platform/pkg/audit"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
@@ -44,9 +42,6 @@ const (
 	pathApp        = "app"
 	keyApplication = "application"
 )
-
-// sourcePortal is the audit source of a portal write.
-const sourcePortal = "portal"
 
 // maxBody bounds a request body.
 const maxBody = 1 << 20
@@ -152,7 +147,12 @@ type importRequest struct {
 }
 
 func (h *handler) actor(w http.ResponseWriter, r *http.Request) (application.Actor, bool) {
-	a := h.cfg.Actor(r)
+	return ActorOf(w, r, h.cfg.Actor)
+}
+
+// ActorOf is who makes a request, answered 401 for no one.
+func ActorOf(w http.ResponseWriter, r *http.Request, who func(*http.Request) *application.Actor) (application.Actor, bool) {
+	a := who(r)
 	if a == nil {
 		httpjson.WriteError(w, http.StatusUnauthorized, "sign in to use applications")
 		return application.Actor{}, false
@@ -176,30 +176,6 @@ func decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 	return req, true
 }
 
-// status is the HTTP status an error answers with.
-func status(err error) int {
-	var refused *appsvc.RefusedError
-	switch {
-	case errors.Is(err, application.ErrNotFound), errors.Is(err, application.ErrNoRelease), errors.Is(err, application.ErrNoPart):
-		return http.StatusNotFound
-	case errors.Is(err, application.ErrNotAllowed):
-		return http.StatusForbidden
-	case errors.Is(err, application.ErrNameTaken), errors.Is(err, application.ErrSchemaHeld),
-		errors.Is(err, application.ErrPartTaken), errors.Is(err, application.ErrStale),
-		errors.Is(err, application.ErrApprovalRequired):
-		return http.StatusConflict
-	case errors.As(err, &refused):
-		return http.StatusUnprocessableEntity
-	}
-	if _, waits := errors.AsType[*apprename.WaitingError](err); waits {
-		return http.StatusConflict
-	}
-	if postgreskit.MigrationFailureOf(err) != nil {
-		return http.StatusUnprocessableEntity
-	}
-	return identityStatus(err)
-}
-
 // migrationProblem is a release, promotion, rollback or import refused for a
 // migration the database refuses, with what the database said of it.
 type migrationProblem struct {
@@ -219,7 +195,7 @@ func migrationRefused(err error) (migrationProblem, bool) {
 	if f == nil {
 		return migrationProblem{}, false
 	}
-	p := migrationProblem{ProblemDetail: httpjson.Problem(status(err), err.Error()), Failure: f}
+	p := migrationProblem{ProblemDetail: httpjson.Problem(appanswer.Status(err), err.Error()), Failure: f}
 	if applying, ok := errors.AsType[*appschema.FailedError](err); ok {
 		left := append([]int{}, applying.Left...)
 		p.StaysApplied = &left
@@ -227,18 +203,38 @@ func migrationRefused(err error) (migrationProblem, bool) {
 	return p, true
 }
 
-func (*handler) answer(w http.ResponseWriter, v any, err error) {
+// releaseProblem is a release refused: for a migration, for its sites, or for
+// anything else, which has only the sentence.
+type releaseProblem struct {
+	migrationProblem
+	// CanForce is whether the same request with force releases anyway. It and
+	// Sites are there when type ends in site-contract or site-not-ready.
+	CanForce *bool                     `json:"can_force,omitempty"`
+	Sites    []application.RefusedSite `json:"sites,omitempty"`
+}
+
+func siteRefused(code int, e *application.SiteRefusedError) releaseProblem {
+	detail := httpjson.Problem(code, e.Msg)
+	detail.Type = httpjson.ProblemTypePrefix + e.Code
+	return releaseProblem{ProblemDetail: detail, CanForce: &e.CanForce, Sites: e.Sites}
+}
+
+func (*handler) answer(w http.ResponseWriter, v any, err error) { Answer(w, v, err) }
+
+// Answer writes v, or err with the status and the words every application
+// route answers it with.
+func Answer(w http.ResponseWriter, v any, err error) {
 	if err != nil {
-		code := status(err)
-		msg := err.Error()
-		if code == http.StatusInternalServerError {
-			slog.Warn("application request failed", "error", logsan.SanitizeForLog(msg))
-		}
+		code := appanswer.Status(err)
 		if p, ok := migrationRefused(err); ok {
 			httpjson.WriteProblem(w, code, p)
 			return
 		}
-		httpjson.WriteError(w, code, msg)
+		if site, ok := errors.AsType[*application.SiteRefusedError](err); ok {
+			httpjson.WriteProblem(w, code, siteRefused(code, site))
+			return
+		}
+		appanswer.Error(w, err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, v)
@@ -247,24 +243,7 @@ func (*handler) answer(w http.ResponseWriter, v any, err error) {
 // record audits one write as a manage_application call from the portal.
 // Best-effort: a failed write is warned and the request stands.
 func (h *handler) record(r *http.Request, actor application.Actor, command string, params map[string]any, opErr error) {
-	if h.cfg.Audit == nil {
-		return
-	}
-	if params == nil {
-		params = map[string]any{}
-	}
-	params["command"] = command
-	ev := middleware.AuditEvent{
-		ID: audit.NewEventID(), Timestamp: time.Now().UTC(), ToolName: apptool.ToolName,
-		Source: sourcePortal, Transport: "http", Authorized: true, Success: opErr == nil, Parameters: params,
-		UserID: actor.Email, UserEmail: actor.Email,
-	}
-	if opErr != nil {
-		ev.ErrorMessage = opErr.Error()
-	}
-	if err := h.cfg.Audit.Log(r.Context(), ev); err != nil {
-		slog.Warn("application action audit failed", "command", command, "error", logsan.SanitizeForLog(err.Error()))
-	}
+	appaudit.Record(h.cfg.Audit, appaudit.Act{Request: r, Actor: actor, Command: command, Params: params, Err: opErr})
 }
 
 // Paging of the list: how many applications a page holds when the request
@@ -406,7 +385,7 @@ const keyPartID = "part_id"
 // rollbackRequest are the documented forms of request.
 type (
 	createRequest struct {
-		Name        string `json:"name" example:"shop"`
+		Name        string `json:"name" example:"shop" validate:"required"`
 		Description string `json:"description" example:"The storefront, its API and its orders"`
 		Connection  string `json:"connection" example:"orders"`
 		Schema      string `json:"schema" example:"shop"`
@@ -446,8 +425,18 @@ type (
 	}
 	rollbackRequest struct {
 		ToRelease int `json:"to_release" example:"2"`
+		// Running is the release that ran when it was looked at. When another
+		// one runs now, nothing is rolled back.
+		Running int `json:"running,omitempty" example:"3"`
+		// Reverts is the migrations the preview showed. When another one would
+		// be taken back, nothing is rolled back. Without it none is compared.
+		Reverts []int `json:"reverts,omitempty" example:"7"`
 	}
 )
+
+func (r rollbackRequest) back() application.Back {
+	return application.Back{To: r.ToRelease, Running: r.Running, Reverts: r.Reverts}
+}
 
 // detail is an application's page: where it stands, each part as the
 // caller reads it, and its releases.
@@ -507,10 +496,10 @@ func (h *handler) endpoints(ctx context.Context, a *application.Application) map
 // candidates answers the parts the caller may add to an application.
 //
 // @Summary      Search parts to add to an application
-// @Description  The scripts and assets the caller owns (every one for an administrator) and, for an administrator, the webhook sources, whose name contains q, at most 50 of each kind. A part already in this application is left out; one in another application carries that application, and adding it is refused. kind (script, asset, source) narrows the list; counts are for every kind. For the application's owner and administrators.
+// @Description  The scripts and site environments the caller owns (every one for an administrator) and, for an administrator, the webhook sources, whose name contains q, at most 50 of each kind. A part already in this application is left out; one in another application carries that application, and adding it is refused. kind (script, site, source) narrows the list; counts are for every kind. For the application's owner and administrators.
 // @Param        app   path   string  true   "Application name or id"
 // @Param        q     query  string  false  "Text the name contains"
-// @Param        kind  query  string  false  "script, asset or source"
+// @Param        kind  query  string  false  "script, site or source"
 // @Success      200  {object}  appcandidates.Candidates
 // @Tags         Applications
 // @Produce      json
@@ -573,7 +562,7 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := h.cfg.Service.Update(r.Context(), actor, ref, req.Description, req.OwnerEmail)
 	if err == nil && req.ContractVersion != nil {
-		a, err = h.cfg.Service.SetContract(r.Context(), actor, ref, *req.ContractVersion)
+		a, err = h.cfg.Service.SetContract(application.NextWrite(r.Context()), actor, ref, *req.ContractVersion)
 	}
 	h.record(r, actor, apptool.CmdUpdate, map[string]any{keyApplication: r.PathValue(pathApp), "contract_version": req.ContractVersion}, err)
 	h.answer(w, a, err)
@@ -609,7 +598,7 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 // addPart adds a part.
 //
 // @Summary      Add a part to an application
-// @Description  Adds a script (by id), an asset (by id), a webhook source (by name), or the application database schema (kind schema, by "<connection>/<schema>", or the schema alone when the caller reaches one application database connection). A part belongs to at most one application; the caller must own the part (a webhook source is added by an administrator). A schema is on an existing application database connection the caller's persona reaches; an application holds one schema, and adding it creates the database role the application's scripts log in as, which needs CREATEROLE on the connection's user. A script that reads or writes a schema another application holds is refused.
+// @Description  Adds a script (by id), a webhook source (by name), a site environment (kind site, by "<site>/<environment>"), or the application database schema (kind schema, by "<connection>/<schema>", or the schema alone when the caller reaches one application database connection). A part belongs to at most one application; the caller must own the part (a webhook source is added by an administrator). An asset can no longer be added; one that is a part already stays one. A schema is on an existing application database connection the caller's persona reaches; an application holds one schema, and adding it creates the database role the application's scripts log in as, which needs CREATEROLE on the connection's user. A script that reads or writes a schema another application holds is refused.
 // @Accept       json
 // @Param        app   path  string       true  "Application name or id"
 // @Param        body  body  partRequest  true  "The part"
@@ -700,7 +689,7 @@ func (h *handler) removePart(w http.ResponseWriter, r *http.Request) {
 // release releases an application.
 //
 // @Summary      Release an application
-// @Description  Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679). A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators.
+// @Description  Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679): the problem's type ends in site-contract, sites names each and can_force is true. A site with no release to move to is refused with a type ending in site-not-ready and can_force false, since there is nothing to pin. A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators.
 // @Accept       json
 // @Param        app   path  string          true   "Application name or id"
 // @Param        body  body  releaseRequest  false  "A note on the release"
@@ -711,7 +700,7 @@ func (h *handler) removePart(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  migrationProblem
+// @Failure      422  {object}  releaseProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -734,7 +723,7 @@ func (h *handler) release(w http.ResponseWriter, r *http.Request) {
 // rollback restores an earlier release's pins.
 //
 // @Summary      Roll an application back
-// @Description  Restores the pins of to_release, or of the release before the current one, and reverts the migrations applied since when each has a down migration; the rollback records which it reverted or why it reverted none. For administrators.
+// @Description  Restores the pins of to_release, or of the release before the current one, and reverts the migrations the releases since applied when each has a down migration; the rollback records which it reverted or why it reverted none. A migration applied beside the releases is never taken back: 422 names it. With running and reverts, what was looked at, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators; an agent's waits for a person where only people release (409 APPROVAL_REQUIRED).
 // @Accept       json
 // @Param        app   path  string           true   "Application name or id"
 // @Param        body  body  rollbackRequest  false  "The release to restore"
@@ -756,7 +745,7 @@ func (h *handler) rollback(w http.ResponseWriter, r *http.Request) {
 	if !ok || !ok2 {
 		return
 	}
-	rel, err := h.cfg.Service.Rollback(r.Context(), actor, r.PathValue(pathApp), req.ToRelease)
+	rel, err := h.cfg.Service.RollbackShown(r.Context(), actor, r.PathValue(pathApp), "", req.back())
 	h.record(r, actor, apptool.CmdRollback, map[string]any{keyApplication: r.PathValue(pathApp), "to_release": req.ToRelease}, err)
 	h.answer(w, rel, err)
 }
@@ -807,7 +796,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 // application and the names it was mapped with, never the bundle's content.
 //
 // @Summary      Import an application bundle
-// @Description  Imports an exported bundle: every connection, secret, webhook source and bot check it names must be mapped to one on this deployment (map), or nothing is written. Creates the application, or finds the one with its name, writes each part owned by the caller, and releases it. For administrators.
+// @Description  Imports an exported bundle: every connection, secret, webhook source and bot check it names must be mapped to one on this deployment (map), or nothing is written. Creates the application, or finds the one with its name, writes each part owned by the caller, and releases it. The schedules it adds are off (schedules_off says how many). left_out names the pages and sites of the bundle the application here does not have. The import approves nothing: forms_waiting names each form for people who are not signed in whose imported version waits for an approval, with the version to read and the approved one they are served until then. An import that stops after it wrote something answers a problem with imported, what it had made by then; importing the bundle again goes on from there. For administrators.
 // @Accept       json
 // @Param        body  body  importRequest  true  "The bundle and the names it is mapped with"
 // @Success      200  {object}  appbundle.Imported
@@ -817,7 +806,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      409  {object}  httpjson.ProblemDetail
-// @Failure      422  {object}  migrationProblem
+// @Failure      422  {object}  stoppedProblem
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -843,5 +832,24 @@ func (h *handler) importBundle(w http.ResponseWriter, r *http.Request) {
 		params["release"] = req.Bundle.Release
 	}
 	h.record(r, actor, apptool.CmdImport, params, err)
+	if stopped, ok := errors.AsType[*appbundle.StoppedError](err); ok {
+		answerStopped(w, stopped)
+		return
+	}
 	h.answer(w, out, err)
+}
+
+// stoppedProblem is an import that stopped after it had made something
+// (#3368): why, and what is there now.
+type stoppedProblem struct {
+	migrationProblem
+	Imported *appbundle.Imported `json:"imported"`
+}
+
+func answerStopped(w http.ResponseWriter, stopped *appbundle.StoppedError) {
+	p, ok := migrationRefused(stopped)
+	if !ok {
+		p = migrationProblem{ProblemDetail: httpjson.Problem(appanswer.Status(stopped), stopped.Error())}
+	}
+	httpjson.WriteProblem(w, p.Status, stoppedProblem{migrationProblem: p, Imported: stopped.Imported})
 }

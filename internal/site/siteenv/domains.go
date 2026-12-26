@@ -2,6 +2,8 @@ package siteenv
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/site"
@@ -21,7 +23,7 @@ func (r DomainRole) set() bool { return r.Primary != nil || r.Mode != "" }
 // AddDomainWithRole adds a domain as AddDomain does, then gives it role, checked
 // before the domain is added, so a domain the role refuses is never added.
 func (o Ops) AddDomainWithRole(ctx context.Context, actor sitesvc.Actor, req sitesvc.DomainRequest, role DomainRole) (*DomainResult, error) {
-	if err := o.checkNewRole(ctx, req, role); err != nil {
+	if err := o.checkNewRole(ctx, actor, req, role); err != nil {
 		return nil, err
 	}
 	res, err := o.AddDomain(ctx, actor, req)
@@ -37,14 +39,14 @@ func (o Ops) AddDomainWithRole(ctx context.Context, actor sitesvc.Actor, req sit
 }
 
 // checkNewRole refuses, before a domain is added, a role it could not take.
-func (o Ops) checkNewRole(ctx context.Context, req sitesvc.DomainRequest, role DomainRole) error {
+func (o Ops) checkNewRole(ctx context.Context, actor sitesvc.Actor, req sitesvc.DomainRequest, role DomainRole) error {
 	if !role.set() {
 		return nil
 	}
 	if req.Application != "" {
 		return refused("an application's domain answers by the application's own rules: it is never a primary and never redirects")
 	}
-	st, err := o.Find(ctx, req.Site)
+	st, err := o.Managed(ctx, actor, req.Site)
 	if err != nil {
 		return err
 	}
@@ -77,7 +79,12 @@ func (o Ops) SetDomainRole(ctx context.Context, actor sitesvc.Actor, hostname st
 		return nil, err
 	}
 	o.invalidateHosts(d, peers)
-	return o.Store.Domain(ctx, d.Hostname)
+	now, err := o.Store.Domain(ctx, d.Hostname)
+	if err != nil {
+		return nil, err
+	}
+	o.Changed(ctx, actor, d.SiteID, site.DomainChanges([]site.Domain{*d}, []site.Domain{*now})...)
+	return now, nil
 }
 
 // DomainChange is what one set_domain asks of a domain: its access (Public
@@ -110,24 +117,53 @@ func (o Ops) SetDomain(ctx context.Context, actor sitesvc.Actor, hostname string
 	return o.SetDomainAccess(ctx, actor, hostname, *c.Public, c.Reason)
 }
 
-// RemoveDomain is the service's, refused for a primary while domains of its
-// environment redirect to it.
+// RemoveDomain stops routing a hostname. The domains that redirect to a primary
+// open the site themselves once it is removed (#3453).
 func (o Ops) RemoveDomain(ctx context.Context, actor sitesvc.Actor, hostname string) error {
 	d, err := o.Store.Domain(ctx, site.NormalizeHost(hostname))
 	if err != nil {
 		return err
 	}
+	if err := o.mayRemoveDomain(ctx, actor, d); err != nil {
+		return err
+	}
+	var was []site.Domain
 	if d.Primary {
-		peers, err := o.peers(ctx, d.SiteID, d.Environment, d.Hostname)
-		if err != nil {
+		if was, err = o.peers(ctx, d.SiteID, d.Environment, d.Hostname); err != nil {
 			return err
 		}
-		if names := redirectNames(peers); len(names) > 0 {
-			return refused("%s is the primary that %s redirect to: make another domain of environment %q primary, or set those to serve, before removing it",
-				d.Hostname, strings.Join(names, ", "), d.Environment)
-		}
 	}
-	return o.Service.RemoveDomain(ctx, actor, hostname)
+	if err := o.Store.RemoveDomain(ctx, d.Hostname); err != nil {
+		return err
+	}
+	o.invalidateHosts(d, was)
+	is := slices.Clone(was)
+	for i := range is {
+		is[i].Mode = site.DomainServe
+	}
+	o.Changed(ctx, actor, d.SiteID, site.DomainChanges(append(slices.Clone(was), *d), is)...)
+	return nil
+}
+
+// mayRemoveDomain refuses anyone who may not take a domain off where it is.
+func (o Ops) mayRemoveDomain(ctx context.Context, actor sitesvc.Actor, d *site.Domain) error {
+	if d.SiteID == "" {
+		if !actor.Admin {
+			return site.ErrNoDomain
+		}
+		return nil
+	}
+	st, err := o.DomainSite(ctx, actor, d)
+	if err != nil {
+		return err
+	}
+	// Moving the name off an environment that requires approval and onto one
+	// that does not would publish to it unapproved, so like taking the rule
+	// off, it is an administrator's.
+	if env := st.Environment(d.Environment); env != nil && env.RequiresApproval && !actor.Admin {
+		return fmt.Errorf("an administrator removes a domain from an environment that requires approval: %w", site.ErrNotAllowed)
+	}
+	return nil
 }
 
 // domainOf is a site's domain and its site, for someone who manages the site.
@@ -139,14 +175,8 @@ func (o Ops) domainOf(ctx context.Context, actor sitesvc.Actor, hostname string)
 	if d.SiteID == "" {
 		return nil, nil, refused("%s maps to an application, which answers by its own rules: it is never a primary and never redirects", d.Hostname)
 	}
-	st, err := o.Store.Get(ctx, d.SiteID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := o.MayEdit(ctx, actor, st); err != nil {
-		return nil, nil, err
-	}
-	return d, st, nil
+	st, err := o.DomainSite(ctx, actor, d)
+	return d, st, err
 }
 
 // peers are the other domains of one environment.

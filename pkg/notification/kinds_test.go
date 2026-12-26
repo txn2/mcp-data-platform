@@ -27,7 +27,7 @@ func TestEveryKindHasACategory(t *testing.T) {
 		if !EmailCategory(category) && category != CategoryAccount {
 			t.Errorf("%s is filed under %q, which is not a category a person chooses email for", name, category)
 		}
-		t.Logf("%-28s %-26q -> %s (%s)", name, value, category, CategoryLabel(category))
+		t.Logf("%-28s %-26q -> %s", name, value, category)
 	}
 }
 

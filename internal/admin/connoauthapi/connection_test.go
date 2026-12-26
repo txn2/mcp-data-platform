@@ -431,7 +431,7 @@ func TestConnectionOAuthCallback_MissingState(t *testing.T) {
 	h.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	body, _ := io.ReadAll(w.Body)
-	assert.Contains(t, string(body), "missing state")
+	assert.Contains(t, string(body), "This sign-in is not open any more")
 }
 
 func TestConnectionOAuthCallback_UpstreamError(t *testing.T) {
@@ -469,7 +469,7 @@ func TestConnectionOAuthCallback_LegacyAPIGatewayURLAliased(t *testing.T) {
 	// Should route into the unified handler (missing-state error
 	// proves the route is bound, not 404).
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "missing state")
+	assert.Contains(t, w.Body.String(), "This sign-in is not open any more")
 }
 
 // ────────────────────────────────────────────────────────────────────────
@@ -919,7 +919,7 @@ func TestConnectionOAuthFlowLogsCarryNoControlCharacters(t *testing.T) {
 	cbW := httptest.NewRecorder()
 	fx.handler.ServeHTTP(cbW, cbReq)
 	require.Equal(t, http.StatusFound, cbW.Code, "callback body=%s", cbW.Body.String())
-	assert.Equal(t, "/portal/admin/connections", cbW.Header().Get("Location"),
+	assert.Equal(t, "/portal/admin/connections?signed_in=1", cbW.Header().Get("Location"),
 		"an off-origin return URL must be replaced by the safe fallback")
 
 	attrs := snapshot()

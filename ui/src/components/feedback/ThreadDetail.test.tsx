@@ -239,7 +239,7 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
       { id: "e1", thread_id: "t1", event_type: "validation_request", author_id: "o1", author_email: "owner@example.com", created_at: asked },
     ]);
     expect(screen.getByTestId("validation-waiting")).toHaveTextContent(
-      "Waiting for sme@example.com to say if it is fixed. It is in their Waiting on you list.",
+      "Waiting for sme@example.com to say if it is fixed. It waits in their Inbox.",
     );
     const line = screen.getByTestId("timeline-line-e1");
     expect(line).toHaveTextContent("owner@example.com asked if this is fixed");
@@ -273,7 +273,7 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     render(<Toasts />);
     act(() => opts.onSuccess({ status_notice: { author: true, others: 2, at } }));
     const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    expect(screen.getByText(`Set to Resolved. ann@example.com and 2 other people in this thread are told at ${time}.`)).toBeInTheDocument();
+    expect(screen.getByText(`Set to Resolved. ann@example.com and 2 other people are told at ${time}, unless you undo it.`)).toBeInTheDocument();
   });
 });
 

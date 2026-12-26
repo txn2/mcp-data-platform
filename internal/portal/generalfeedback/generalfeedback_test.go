@@ -99,10 +99,10 @@ func TestSave_RefusesWhatTheListCannotHold(t *testing.T) {
 		in   Settings
 		says string
 	}{
-		{Settings{Recipients: notification.Routing{Personas: []string{"ghost"}}}, `no persona is named "ghost"`},
+		{Settings{Recipients: notification.Routing{Personas: []string{"ghost"}}}, "The persona ghost was deleted"},
 		{Settings{Recipients: notification.Routing{People: []string{"not an address"}}}, "is not an email address"},
 		{Settings{Recipients: notification.Routing{People: []string{"@b.io"}}}, "is not an email address"},
-		{Settings{Recipients: notification.Routing{Channels: []string{"data-team"}}}, "recipients:"},
+		{Settings{Recipients: notification.Routing{Channels: []string{"data-team"}}}, "has no notification channels"},
 		{Settings{Recipients: notification.Routing{People: manyAddresses(notification.MaxRoutingPeople + 1)}}, "at most"},
 	} {
 		_, err := svc.Save(context.Background(), tc.in, "admin@b.io")

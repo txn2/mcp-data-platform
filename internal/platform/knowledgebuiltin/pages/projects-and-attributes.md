@@ -46,8 +46,9 @@ a shared library, is linked instead with `command=link`.
 ## Say what happened
 
 `manage_project command=timeline project=<id>` lists what happened, newest
-first: changes to the project, releases, new versions and each day's runs of the
-linked work. Use it for a status update or to find when something changed.
+first: changes to the project, its work and its pages, releases, new versions
+and each day's runs of the linked work. Use it for a status update or to find
+when something changed.
 
 ```json
 {"command": "timeline", "project": "prj_7c1f", "from": "2026-12-01",
@@ -139,6 +140,9 @@ may hold nothing but attributes, and a refused value leaves the rest of it
 unsaved too.
 Give an item a value of its own when it differs from its project's. Otherwise
 link the item to the project, and the project's values find it.
+
+A value that a person fills in when they use a prompt is no attribute: it is
+written `{{name}}` in the prompt's `content` and declared in its `arguments`.
 
 ## Find work by a value
 

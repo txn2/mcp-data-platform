@@ -135,14 +135,16 @@ func publicViewContentData(t *testing.T, asset *Asset, data []byte) map[string]a
 	require.Equal(t, http.StatusOK, w.Code)
 
 	body := w.Body.String()
-	start := strings.Index(body, `id="content-data"`)
-	require.GreaterOrEqual(t, start, 0, "content-data script tag not found")
+	start := strings.Index(body, `id="shared-data"`)
+	require.GreaterOrEqual(t, start, 0, "shared-data script tag not found")
 	open := strings.Index(body[start:], ">") + start + 1
 	end := strings.Index(body[open:], "</script>") + open
 
-	var payload map[string]any
+	var payload struct {
+		File map[string]any `json:"file"`
+	}
 	require.NoError(t, json.Unmarshal([]byte(body[open:end]), &payload))
-	return payload
+	return payload.File
 }
 
 // TestPublicViewerServesBinaryFromURL covers the binary-serving requirement of
@@ -171,9 +173,8 @@ func TestPublicViewerServesBinaryFromURL(t *testing.T) {
 			}
 			payload := publicViewContentData(t, asset, []byte{0x00, 0x01, 0x02})
 
-			assert.Equal(t, true, payload["serveFromURL"], "binary asset must render from a URL")
-			assert.Empty(t, payload["content"], "binary bytes must not be embedded in the page")
-			assert.Equal(t, "/portal/view/tok1/content", payload["contentURL"])
+			assert.NotContains(t, payload, "content", "binary bytes must not be embedded in the page")
+			assert.Equal(t, "/portal/view/tok1/content", payload["url"])
 		})
 	}
 }
@@ -191,7 +192,6 @@ func TestPublicViewerEmbedsTextContent(t *testing.T) {
 			}
 			payload := publicViewContentData(t, asset, []byte("hello"))
 
-			assert.Equal(t, false, payload["serveFromURL"])
 			assert.Equal(t, "hello", payload["content"])
 		})
 	}

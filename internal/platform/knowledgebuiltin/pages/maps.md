@@ -70,7 +70,8 @@ has allowed. Every other site is answered 403 with "This map is not served to
 this site.", and the map stays blank.
 
 The setting is the maps **allowed origins** (`allowed_origins` of the maps
-settings), changed by an administrator in **Admin > Settings > Maps**. Each
+settings), changed by an administrator in **Admin > Settings > Maps**, under
+Other websites that may show these maps. Each
 entry is a site's address as `scheme://host[:port]`, such as
 `https://www.example.com`, or a whole domain as `scheme://*.domain`, such as
 `https://*.pages.example.net` for every site on the pages domain. Assets and

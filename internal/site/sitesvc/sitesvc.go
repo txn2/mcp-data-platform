@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/sync/errgroup"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/siteaccess"
 	"github.com/txn2/mcp-data-platform/internal/site/sitebuild"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
@@ -105,6 +107,9 @@ type Service struct {
 	// Content renders a release with an environment's content (#2955); nil
 	// where the deployment has no managed-resource library.
 	Content ContentRenderer
+	// Changes writes a change of domains, access or settings into the site's
+	// History (#3398); nil writes none.
+	Changes site.RecordChange
 	// rendering lets one render run at a time on a replica, which is what
 	// bounds the memory they can hold.
 	rendering sync.Mutex
@@ -124,17 +129,8 @@ type Actor struct {
 	DecidedBy string
 }
 
-// RefusedError is a command refused for a reason the caller can act on. Err,
-// when set, is the error it stands for, read by identity.
-type RefusedError struct {
-	Msg string
-	Err error
-}
-
-func (e *RefusedError) Error() string { return e.Msg }
-
-// Unwrap is the error the refusal stands for, nil for none.
-func (e *RefusedError) Unwrap() error { return e.Err }
+// RefusedError is a command refused for a reason the caller can act on.
+type RefusedError = releasefiles.RefusedError
 
 func refused(format string, args ...any) error {
 	return &RefusedError{Msg: fmt.Sprintf(format, args...)}
@@ -211,8 +207,13 @@ func (s *Service) notAnApplication(ctx context.Context, label string) error {
 type UpdateRequest struct {
 	Description *string
 	Owner       *string
-	// Media, when set, makes the site's mounts exactly these (#2591).
-	Media *[]site.Mount
+	// KeepOwner leaves the person who owned the site a person who manages it
+	// (#3380).
+	KeepOwner bool
+	// Media, when set, makes the site's mounts exactly these (#2591). MediaWas
+	// is the list they were decided on, nil for the one there is.
+	Media    *[]site.Mount
+	MediaWas []site.Mount
 }
 
 // Update changes a site's record: the description and the owner, which are
@@ -222,20 +223,38 @@ func (s *Service) Update(ctx context.Context, actor Actor, ref string, u UpdateR
 	if err != nil {
 		return nil, err
 	}
+	before := *st
 	if err := s.applyUpdate(ctx, actor, st, u); err != nil {
 		return nil, err
 	}
 	if u.Media != nil {
+		if u.MediaWas != nil {
+			st.Media = u.MediaWas
+		}
 		if err := s.setMedia(ctx, actor, st, *u.Media); err != nil {
 			return nil, err
 		}
 	}
 	if u.Description != nil || u.Owner != nil {
+		if err := s.keepOwner(ctx, actor, &before, st, u.KeepOwner); err != nil {
+			return nil, err
+		}
 		if err := s.Store.Update(ctx, st); err != nil {
 			return nil, err
 		}
 	}
+	s.Changed(ctx, actor, st.ID, site.UpdateChanges(&before, st, u.Media != nil)...)
 	return s.Store.Get(ctx, st.ID)
+}
+
+// keepOwner lets the owner before a move manage the site after it. It is
+// written before the move, when it changes nothing for them yet.
+func (s *Service) keepOwner(ctx context.Context, actor Actor, before, after *site.Site, keep bool) error {
+	was := site.NormalizeEmail(before.OwnerEmail)
+	if !keep || was == "" || was == site.NormalizeEmail(after.OwnerEmail) {
+		return nil
+	}
+	return s.Store.SetGrant(ctx, before.ID, &site.Grant{Email: was, Level: site.LevelManage, GrantedBy: actor.Email})
 }
 
 func (s *Service) applyUpdate(ctx context.Context, actor Actor, st *site.Site, u UpdateRequest) error {
@@ -245,8 +264,8 @@ func (s *Service) applyUpdate(ctx context.Context, actor Actor, st *site.Site, u
 		}
 	}
 	if u.Description != nil {
-		if len(*u.Description) > site.MaxDescription {
-			return refused("description: at most %d bytes", site.MaxDescription)
+		if n := utf8.RuneCountInString(*u.Description); n > site.MaxDescription && *u.Description != st.Description {
+			return refused("The description has %d characters. It can have at most %d.", n, site.MaxDescription)
 		}
 		st.Description = *u.Description
 	}
@@ -270,12 +289,12 @@ func (s *Service) moveOwner(ctx context.Context, st *site.Site, owner string) er
 
 // Delete removes a site. Administrators only: a site can hold live domains.
 func (s *Service) Delete(ctx context.Context, actor Actor, ref string) error {
-	if !actor.Admin {
-		return errNeedsAdmin
-	}
 	st, err := s.Find(ctx, ref)
 	if err != nil {
 		return err
+	}
+	if !actor.Admin {
+		return s.Denied(ctx, actor, st, errNeedsAdmin)
 	}
 	keys := s.objectKeys(ctx, st.ID)
 	if err := s.Store.Delete(ctx, st.ID); err != nil {
@@ -380,11 +399,8 @@ const StatusDone = "done"
 // dev and prod never move. Taking the approval rule off is an administrator's,
 // and so is moving an environment forward past one that requires approval.
 func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name string, c EnvironmentChange) (*EnvironmentResult, error) {
-	st, err := s.Find(ctx, ref)
+	st, err := s.Managed(ctx, actor, ref)
 	if err != nil {
-		return nil, err
-	}
-	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return nil, err
 	}
 	name, aliased := site.CanonicalEnvironment(name)
@@ -421,6 +437,7 @@ func (s *Service) SetEnvironment(ctx context.Context, actor Actor, ref, name str
 	if out.Site, err = s.Store.Get(ctx, st.ID); err != nil {
 		return nil, err
 	}
+	s.Changed(ctx, actor, st.ID, site.EnvironmentChanges(st, out.Site, name)...)
 	return out, nil
 }
 
@@ -489,6 +506,9 @@ func placeFor(actor Actor, t envTarget, p *site.Place) (*site.Place, error) {
 // CheckNewEnvironment refuses a name that is not one, whose address could not
 // be one DNS label, or whose address an application holds.
 func (s *Service) CheckNewEnvironment(ctx context.Context, st *site.Site, name string) error {
+	if len(st.Environments) >= site.MaxEnvironments {
+		return refused("This site has %d environments, the most a site can have. Remove one first.", len(st.Environments))
+	}
 	if err := site.ValidateEnvironment(name); err != nil {
 		return refusedBy(err)
 	}
@@ -529,6 +549,9 @@ func (s *Service) SetMainEnvironment(ctx context.Context, actor Actor, ref, env 
 	if err := s.Store.SetMainEnvironment(ctx, st.ID, env); err != nil {
 		return nil, err
 	}
+	if env != st.MainEnvironment {
+		s.Changed(ctx, actor, st.ID, site.Change{Kind: site.ChangeSettings, Action: site.ActionMainAddress, Detail: env})
+	}
 	if s.Invalidate != nil {
 		s.Invalidate(st.Name)
 	}
@@ -540,6 +563,7 @@ type repoint struct {
 	st     *site.Site
 	env    *site.Environment
 	to     int
+	looked int // the release a promotion names, 0 for none
 	action string
 }
 
@@ -552,7 +576,7 @@ func (s *Service) move(ctx context.Context, actor Actor, m repoint) error {
 		return err
 	}
 	err = s.Store.Point(ctx, site.Pointer{
-		SiteID: m.st.ID, Environment: m.env.Name, After: m.env.Release, To: m.to, Action: m.action, Actor: actor.Email, DecidedBy: actor.DecidedBy, Render: rendered,
+		SiteID: m.st.ID, Environment: m.env.Name, After: m.env.Release, From: m.st.Before(m.env.Name), Looked: m.looked, To: m.to, Action: m.action, Actor: actor.Email, DecidedBy: actor.DecidedBy, Render: rendered,
 	})
 	if errors.Is(err, site.ErrPruned) {
 		// A sweep pruned the release after it was checked (#2602).
@@ -584,14 +608,15 @@ func (s *Service) Address(ctx context.Context, st *site.Site, environment string
 }
 
 // EnvironmentOwner is the owner of the site holding the environment, for an
-// application adding the environment as a part.
+// application adding the environment as a part. A site without it has an owner
+// too, who alone is told that it is not there.
 func (s *Service) EnvironmentOwner(ctx context.Context, ref, environment string) (string, error) {
 	st, err := s.Find(ctx, ref)
 	if err != nil {
 		return "", err
 	}
 	if st.Environment(environment) == nil {
-		return "", noEnvironment(environment)
+		return st.OwnerEmail, noEnvironment(environment)
 	}
 	return st.OwnerEmail, nil
 }
@@ -656,7 +681,7 @@ type MediaFolders interface {
 
 // MediaStore keeps a site's mounts.
 type MediaStore interface {
-	SetMedia(ctx context.Context, siteID string, mounts []site.Mount, actor string) error
+	SetMedia(ctx context.Context, siteID string, had, mounts []site.Mount, actor string) error
 	// SetEnvironmentMedia makes an environment's own folders exactly mounts,
 	// ErrFoldersMoved when they changed after since (#2956).
 	SetEnvironmentMedia(ctx context.Context, env site.EnvironmentRef, mounts []site.Mount, since *time.Time, actor string) error
@@ -669,11 +694,11 @@ var ErrNoFolder = errors.New("no such folder")
 // unchanged is not checked again; each new or changed one is checked against
 // the caller.
 func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, mounts []site.Mount) error {
-	if s.MediaFolders == nil || s.MediaStore == nil {
-		return refused("this deployment cannot mount media: it has no managed-resource library")
-	}
 	if err := s.MayEdit(ctx, actor, st); err != nil {
 		return err
+	}
+	if s.MediaFolders == nil || s.MediaStore == nil {
+		return refused("this deployment cannot mount media: it has no managed-resource library")
 	}
 	clean, err := site.ValidateMounts(mounts)
 	if err != nil {
@@ -687,11 +712,31 @@ func (s *Service) setMedia(ctx context.Context, actor Actor, st *site.Site, moun
 			return &RefusedError{Err: ErrNoFolder, Msg: fmt.Sprintf("media: there is no folder %q in the %s library that you can read, and you cannot write there to start one, so it cannot be mounted at %s", m.Folder, m.Scope, m.Prefix)}
 		}
 	}
-	if err := s.MediaStore.SetMedia(ctx, st.ID, clean, actor.Email); err != nil {
-		return err
+	if err := s.MediaStore.SetMedia(ctx, st.ID, st.Media, clean, actor.Email); err != nil {
+		return foldersMoved(err)
 	}
 	if s.Invalidate != nil {
 		s.Invalidate(st.Name)
 	}
 	return nil
+}
+
+// foldersMoved is err in words for a person when somebody else was first.
+func foldersMoved(err error) error {
+	if errors.Is(err, site.ErrFoldersMoved) {
+		return &RefusedError{Msg: err.Error(), Err: err}
+	}
+	return err
+}
+
+// Changed writes what actor changed on a site into its History (#3398). The
+// domain of an application is of no site, and has none.
+func (s *Service) Changed(ctx context.Context, actor Actor, siteID string, changes ...site.Change) {
+	if s.Changes == nil || siteID == "" {
+		return
+	}
+	for _, c := range changes {
+		c.SiteID, c.Actor, c.DecidedBy = siteID, actor.Email, actor.DecidedBy
+		s.Changes(ctx, c)
+	}
 }

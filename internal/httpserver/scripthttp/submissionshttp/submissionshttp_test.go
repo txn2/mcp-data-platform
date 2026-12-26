@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,7 @@ func (tables) TargetFor(c string) (whtable.Target, error) {
 
 func fixture(queryErr error) (mux *http.ServeMux, gotSQLp *string) {
 	var gotSQL string
+	var mu sync.Mutex // one submission is read by two queries beside each other
 	r := &epsubmit.Reader{
 		Sources: sources{{
 			Name: "form-contact", Connection: "scratch",
@@ -36,7 +38,9 @@ func fixture(queryErr error) (mux *http.ServeMux, gotSQLp *string) {
 		}},
 		Tables: tables{},
 		Query: func(_ context.Context, _, sql string) ([]map[string]any, error) {
+			mu.Lock()
 			gotSQL = sql
+			mu.Unlock()
 			if queryErr != nil {
 				return nil, queryErr
 			}

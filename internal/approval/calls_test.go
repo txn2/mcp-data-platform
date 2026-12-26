@@ -189,31 +189,32 @@ func TestHandlerVersions(t *testing.T) {
 	_, ok := none.HandlerRunAs(ctx, "s1")
 	assert.False(t, ok)
 	assert.Zero(t, none.PendingHandlerVersion(ctx, "s1"))
-	require.NoError(t, none.HandlerVersionSaved(ctx, jane, sc, 2))
+	requireSaved(t, none, jane, sc, 2)
 
 	_, ok = svc.HandlerRunAs(ctx, "s1")
 	assert.False(t, ok, "nothing approved runs nothing")
 	require.ErrorIs(t, svc.ApproveForHandlers(ctx, jane, sc, 1), ErrNotAllowed)
 
 	boss := Actor{Email: "admin@example.com", Admin: true, Roles: []string{"admin", "finance"}}
-	require.NoError(t, svc.HandlerVersionSaved(ctx, boss, sc, 1))
+	requireSaved(t, svc, boss, sc, 1)
 	run, ok := svc.HandlerRunAs(ctx, "s1")
 	require.True(t, ok)
 	assert.Equal(t, RunAs{Version: 1, Approver: "admin@example.com", Roles: []string{"admin", "finance"}, SelfApproved: true}, run)
 	require.NoError(t, svc.ApproveForHandlers(ctx, boss, sc, 1), "a version already approved records nothing")
 
-	require.NoError(t, svc.HandlerVersionSaved(ctx, jane, sc, 2))
-	require.NoError(t, svc.HandlerVersionSaved(ctx, jane, sc, 2), "a second save of the same version names the waiting request")
+	requireSaved(t, svc, jane, sc, 2)
+	requireSaved(t, svc, jane, sc, 2) // a second save of the same version names the waiting request
 	assert.Equal(t, 2, svc.PendingHandlerVersion(ctx, "s1"))
 	assert.Len(t, n.requested, 2)
 	run, _ = svc.HandlerRunAs(ctx, "s1")
 	assert.Equal(t, 1, run.Version, "the approved version keeps running")
 
-	require.NoError(t, svc.ApproveForHandlers(ctx, boss, sc, 0), "0 is the latest version")
+	require.Error(t, svc.ApproveForHandlers(ctx, boss, sc, 0), "an approval names its version (#3584)")
+	require.NoError(t, svc.ApproveForHandlers(ctx, boss, sc, 2))
 	run, _ = svc.HandlerRunAs(ctx, "s1")
 	assert.Equal(t, 2, run.Version)
 
-	err := svc.HandlerVersionSaved(ctx, jane, sc, 9)
+	_, err := svc.HandlerVersionSaved(ctx, jane, sc, 9, 0)
 	var refusal *RefusedError
 	require.ErrorAs(t, err, &refusal, "a version that does not exist")
 
@@ -221,7 +222,85 @@ func TestHandlerVersions(t *testing.T) {
 	assert.Zero(t, svc.PendingHandlerVersion(ctx, "s1"))
 	st.failList = nil
 	st.failIns = errors.New("down")
-	require.Error(t, svc.HandlerVersionSaved(ctx, jane, &script.Script{ID: "s1", Name: "intake", Version: 3}, 3))
+	_, err = svc.HandlerVersionSaved(ctx, jane, &script.Script{ID: "s1", Name: "intake", Version: 3}, 3, 0)
+	require.Error(t, err)
+}
+
+func requireSaved(t *testing.T, svc *Service, actor Actor, sc *script.Script, version int) {
+	t.Helper()
+	_, err := svc.HandlerVersionSaved(context.Background(), actor, sc, version, 0)
+	require.NoError(t, err)
+}
+
+// TestHandlerVersionSaved_OnTopOfCodeNobodyApproved: an administrator's save
+// approves only what they could have read. On top of somebody else's
+// unapproved code it files a request and says whose; a save of whole new code
+// that names the version it replaces is approved.
+func TestHandlerVersionSaved_OnTopOfCodeNobodyApproved(t *testing.T) {
+	ctx := context.Background()
+	boss := Actor{Email: "admin@example.com", Admin: true, Roles: []string{"admin"}}
+	world := func() (*Service, *memStore, *script.Script) {
+		svc, st, _ := service()
+		sc := &script.Script{ID: "s1", Name: "intake", Version: 3}
+		requireSaved(t, svc, boss, sc, 1)
+		requireSaved(t, svc, jane, sc, 2)
+		st.unapproved = []Lines{{Version: 2, By: "jane@example.com"}}
+		st.asked = nil
+		return svc, st, sc
+	}
+
+	svc, st, sc := world()
+	out, err := svc.HandlerVersionSaved(ctx, boss, sc, 3, 0)
+	require.NoError(t, err)
+	assert.False(t, out.Approved)
+	assert.Equal(t, 1, out.RunningVersion)
+	assert.Equal(t, st.unapproved, out.Unapproved)
+	assert.Equal(t, []string{"admin@example.com"}, st.asked, "the administrator's own code is not somebody else's")
+	require.NotEmpty(t, out.Request)
+	req, err := svc.Get(ctx, boss, out.Request)
+	require.NoError(t, err)
+	assert.Equal(t, StatusPending, req.Status)
+	assert.Equal(t, 3, req.Version)
+	assert.Contains(t, req.Reason, "jane@example.com (version 2)")
+	for _, said := range []string{"not approved", "jane@example.com (version 2)", "version 1 until then", "manage_approval command=decide id=" + out.Request, "base_version"} {
+		assert.Contains(t, out.Message, said)
+	}
+	run, _ := svc.HandlerRunAs(ctx, "s1")
+	assert.Equal(t, 1, run.Version, "the approved version keeps running")
+	_, err = svc.Decide(ctx, boss, out.Request, DecisionApprove, "")
+	require.NoError(t, err)
+	run, _ = svc.HandlerRunAs(ctx, "s1")
+	assert.Equal(t, 3, run.Version, "it runs once the administrator read and approved it")
+
+	for name, base := range map[string]int{"an older version": 1, "the version it made": 3, "no version": 0} {
+		svc, _, sc := world()
+		out, err := svc.HandlerVersionSaved(ctx, boss, sc, 3, base)
+		require.NoError(t, err, name)
+		assert.False(t, out.Approved, name)
+	}
+
+	svc, st, sc = world()
+	out, err = svc.HandlerVersionSaved(ctx, boss, sc, 3, 2)
+	require.NoError(t, err)
+	assert.True(t, out.Approved, "the whole code, sent as the one after version 2")
+	assert.Equal(t, 3, out.RunningVersion)
+	assert.Empty(t, out.Request)
+	assert.Empty(t, st.asked)
+	assert.Contains(t, out.Message, "Version 3 is approved")
+
+	svc, st, sc = world()
+	out, err = svc.HandlerVersionSaved(ctx, jane, sc, 3, 2)
+	require.NoError(t, err)
+	assert.False(t, out.Approved, "naming a version approves nothing for anyone else")
+	assert.Empty(t, st.asked, "they are not told whose code waits")
+	assert.Contains(t, out.Message, "waits for an administrator's approval")
+
+	svc, st, sc = world()
+	st.failUnapproved = errors.New("down")
+	_, err = svc.HandlerVersionSaved(ctx, boss, sc, 3, 0)
+	require.Error(t, err)
+	run, _ = svc.HandlerRunAs(ctx, "s1")
+	assert.Equal(t, 1, run.Version, "a version whose code could not be looked at is not approved")
 }
 
 // TestHandlerRunAs_AFailedReadRunsNothing: a version that cannot be read

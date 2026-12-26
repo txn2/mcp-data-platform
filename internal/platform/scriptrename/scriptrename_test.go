@@ -68,6 +68,35 @@ func (s *store) Rename(_ context.Context, sc *script.Script, to string) error {
 	return nil
 }
 
+type toKey struct{}
+
+func (*store) WithSave(ctx context.Context, to string) context.Context {
+	return context.WithValue(ctx, toKey{}, to)
+}
+
+// A rename made together with another change is audited once both are saved,
+// and refused before the save when the name cannot be given.
+func TestRenameWith(t *testing.T) {
+	w := fixture()
+	aud, r := w.log, w.r
+	sc := get(t, r, owner, "sc-1")
+	down := errors.New("down")
+	_, err := r.RenameWith(t.Context(), owner, sc, "invoices-sync", func(context.Context) error { return down })
+	require.ErrorIs(t, err, down)
+	assert.Empty(t, aud.events)
+
+	var asked any
+	done, err := r.RenameWith(t.Context(), owner, sc, " invoices-sync ", func(ctx context.Context) error { asked = ctx.Value(toKey{}); return nil })
+	require.NoError(t, err)
+	assert.Equal(t, "invoices-sync", asked)
+	assert.Equal(t, "invoices-sync", done.Name)
+	assert.Len(t, aud.events, 1)
+
+	var refused *RefusedError
+	_, err = r.RenameWith(t.Context(), owner, sc, "Not A Name", func(context.Context) error { t.Error("saved"); return nil })
+	require.ErrorAs(t, err, &refused)
+}
+
 type approvals struct {
 	approved map[string]bool
 	filed    []approval.SubmitRename

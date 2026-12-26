@@ -150,6 +150,8 @@ func TestDeleteEvent(t *testing.T) {
 			mock.ExpectExec("UPDATE portal_threads SET deleted_at").WithArgs("thr_1").
 				WillReturnResult(sqlmock.NewResult(0, 1))
 		}
+		mock.ExpectExec("UPDATE portal_threads t SET status").WithArgs("thr_1", ThreadStatusOpen, ThreadStatusAnswered, EventTypeStatusChange, EventTypeComment).
+			WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectCommit()
 		got, err := store.DeleteEvent(context.Background(), "thr_1", "evt_1", "mod@x.io")
 		require.NoError(t, err)

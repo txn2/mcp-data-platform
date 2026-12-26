@@ -22,8 +22,9 @@ import (
 const base = "/api/v1/portal/sites/marketing-home"
 
 type fake struct {
-	err   error
-	asked []any
+	err      error
+	asked    []any
+	branches []site.BranchSummary
 }
 
 func (f *fake) Start(_ context.Context, _ sitesvc.Actor, req sitebranch.StartRequest) (*sitebranch.Started, error) {
@@ -36,7 +37,7 @@ func (f *fake) Start(_ context.Context, _ sitesvc.Actor, req sitebranch.StartReq
 }
 
 func (f *fake) List(context.Context, sitesvc.Actor, string) ([]site.BranchSummary, error) {
-	return []site.BranchSummary{}, f.err
+	return append([]site.BranchSummary{}, f.branches...), f.err
 }
 
 func (f *fake) Check(context.Context, sitesvc.Actor, string) (*sitebranch.Check, error) {
@@ -59,6 +60,18 @@ func (f *fake) AddRedirects(_ context.Context, _ sitesvc.Actor, _ string, in []s
 func (f *fake) LeaveGone(_ context.Context, _ sitesvc.Actor, _, page string, gone bool) error {
 	f.asked = append(f.asked, LeftGoneBody{Page: page, LeftGone: gone})
 	return f.err
+}
+
+func (f *fake) PlanStart(_ context.Context, _ sitesvc.Actor, _, from string) (*sitebranch.StartPlan, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &sitebranch.StartPlan{From: from, Release: 18, LeftOut: []sitebranch.LeftOutFolder{{Prefix: "/photos/", AddedBy: "alex@example.com"}}}, nil
+}
+
+func (f *fake) Choose(_ context.Context, _ sitesvc.Actor, _ string, in []sitebranch.PageRedirect) ([]sitebranch.PageRedirect, error) {
+	f.asked = append(f.asked, in)
+	return in, f.err
 }
 
 func (f *fake) Release(_ context.Context, _ sitesvc.Actor, req sitebranch.ReleaseRequest) (*sitebranch.Released, error) {
@@ -106,6 +119,9 @@ func serve(f *fake) *server {
 	s := &server{mux: http.NewServeMux(), creates: true, signedIn: true}
 	Register(s.mux, Deps{
 		Branches: f,
+		Names: func(context.Context, []string) (map[string]string, error) {
+			return map[string]string{"pat@example.com": "Pat Moss"}, nil
+		},
 		Who: func(w http.ResponseWriter, r *http.Request) (Caller, *http.Request, bool) {
 			if !s.signedIn {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -268,4 +284,49 @@ func TestRegister_WithoutBranchesOrAudit(t *testing.T) {
 	s := serve(&fake{})
 	s.silent = true
 	assert.Equal(t, http.StatusOK, s.do(http.MethodPost, "/branch/close", "").Code)
+}
+
+// The page of branches, the plan of a new one, and the choice of where missing
+// pages lead (#3393).
+func TestPageRoutes(t *testing.T) {
+	f := &fake{branches: []site.BranchSummary{
+		{Name: "winter", OwnerEmail: "pat@example.com", Status: site.BranchOpen},
+		{Name: "map", OwnerEmail: "new@example.com", Status: site.BranchClosed},
+	}}
+	s := serve(f)
+	rec := s.do(http.MethodGet, "/branches/list?q=moss", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var page struct {
+		Items []struct{ Name string } `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Len(t, page.Items, 1, "found by the name of its owner")
+	assert.Equal(t, "winter", page.Items[0].Name)
+	rec = s.do(http.MethodGet, "/branches/list?sort=owner", "")
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+	require.Len(t, page.Items, 2)
+	assert.Equal(t, "map", page.Items[0].Name, "somebody with no name goes by the address")
+	assert.Equal(t, http.StatusBadRequest, s.do(http.MethodGet, "/branches/list?sort=size", "").Code)
+
+	rec = s.do(http.MethodGet, "/branches/plan?from=dev", "")
+	assert.JSONEq(t, `{"from":"dev","release":18,"left_out":[{"prefix":"/photos/","added_by":"alex@example.com"}]}`, rec.Body.String())
+	assert.Empty(t, s.audited)
+
+	const chosen = `{"redirects":[{"page":"/team/","to":"/about/"}]}`
+	rec = s.do(http.MethodPut, "/branch/redirects/chosen", chosen)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, chosen, rec.Body.String())
+	assert.Equal(t, http.StatusBadRequest, s.do(http.MethodPut, "/branch/redirects/chosen", "{").Code)
+	require.Len(t, s.audited, 1)
+	assert.Equal(t, true, s.audited[0]["ok"])
+
+	routes := [][3]string{{http.MethodGet, "/branches/list", ""}, {http.MethodGet, "/branches/plan", ""}, {http.MethodPut, "/branch/redirects/chosen", chosen}}
+	f.err = errors.New("down")
+	for _, r := range routes {
+		assert.Equal(t, http.StatusTeapot, s.do(r[0], r[1], r[2]).Code, r[1])
+	}
+	s.signedIn = false
+	for _, r := range routes {
+		assert.Equal(t, http.StatusUnauthorized, s.do(r[0], r[1], r[2]).Code, r[1])
+	}
 }

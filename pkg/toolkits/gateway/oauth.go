@@ -244,6 +244,7 @@ func connoauthConfigFor(cfg OAuthConfig) connoauth.Config {
 		EndpointAuthStyle: oauth2AuthStyle(cfg.EndpointAuthStyle),
 		Registration:      cfg.Registration,
 		CABundlePEM:       cfg.CABundlePEM,
+		SentTo:            []string{cfg.SentTo},
 	}
 	if cfg.Scope != "" {
 		out.Scopes = splitScopeString(cfg.Scope)

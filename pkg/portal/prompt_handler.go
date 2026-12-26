@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -296,7 +297,7 @@ func (h *Handler) createMyPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.deps.PromptStore.Create(r.Context(), p); err != nil {
-		writePortalError(w, http.StatusInternalServerError, "failed to create prompt")
+		writePromptWriteError(w, err, "failed to create prompt")
 		return
 	}
 
@@ -364,15 +365,23 @@ func (h *Handler) updateMyPrompt(w http.ResponseWriter, r *http.Request) {
 		writePortalError(w, status, msg)
 		return
 	}
-	if !h.applyPortalPromptEdit(w, r, &before, existing, user.Email) {
+	outcome, err := prompt.ApplyEdit(r.Context(), h.deps.PromptStore, &before, existing, user.Email)
+	if err != nil {
+		writePromptWriteError(w, err, "failed to update prompt")
 		return
 	}
-
-	if refreshed, rErr := h.deps.PromptStore.GetByID(r.Context(), existing.ID); rErr == nil && refreshed != nil {
-		existing = refreshed
+	// The text of an approved library prompt waits for approval, and what else
+	// the edit changed is in use already.
+	if outcome.Applied || outcome.RestApplied {
+		if refreshed, rErr := h.deps.PromptStore.GetByID(r.Context(), existing.ID); rErr == nil && refreshed != nil {
+			existing = refreshed
+		}
+		reregisterPrompt(h.deps.PromptRegistrar, oldName, existing)
 	}
-
-	reregisterPrompt(h.deps.PromptRegistrar, oldName, existing)
+	if !outcome.Applied {
+		writePortalJSON(w, http.StatusAccepted, outcome)
+		return
+	}
 	writePortalJSON(w, http.StatusOK, existing)
 }
 
@@ -410,25 +419,18 @@ func checkPortalPromptPermission(user *User, existing *prompt.Prompt, isAdmin bo
 	return ""
 }
 
-// applyPortalPromptEdit lands the edit through the shared review gate: a
-// content edit to an approved shared prompt (admin callers only here) defers
-// to a pending draft version (202); a gated edit mixed with non-versioned
-// changes conflicts. Returns true when the edit applied.
-func (h *Handler) applyPortalPromptEdit(w http.ResponseWriter, r *http.Request, before, existing *prompt.Prompt, author string) bool {
-	outcome, err := prompt.ApplyEdit(r.Context(), h.deps.PromptStore, before, existing, author)
-	if errors.Is(err, prompt.ErrReviewRequiredMixedEdit) || errors.Is(err, prompt.ErrAttachmentScope) {
+// writePromptWriteError answers a refused or failed write: what its author can
+// put right in its own words, and the rest as failure.
+func writePromptWriteError(w http.ResponseWriter, err error, failure string) {
+	switch {
+	case basedon.Write(w, err):
+	case errors.Is(err, prompt.ErrLimit):
+		writePortalError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, prompt.ErrNameTaken), errors.Is(err, prompt.ErrAttachmentScope):
 		writePortalError(w, http.StatusConflict, err.Error())
-		return false
+	default:
+		writePortalError(w, http.StatusInternalServerError, failure)
 	}
-	if err != nil {
-		writePortalError(w, http.StatusInternalServerError, "failed to update prompt")
-		return false
-	}
-	if !outcome.Applied {
-		writePortalJSON(w, http.StatusAccepted, outcome)
-		return false
-	}
-	return true
 }
 
 // applyAndValidatePortalUpdate applies field updates and checks for name conflicts.
@@ -529,7 +531,9 @@ func (h *Handler) deleteMyPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.deps.PromptRegistrar != nil {
+	// A personal prompt is not registered by name: a library prompt of the same
+	// name is what would go.
+	if h.deps.PromptRegistrar != nil && existing.Scope != prompt.ScopePersonal {
 		h.deps.PromptRegistrar.UnregisterRuntimePrompt(existing.Name)
 	}
 

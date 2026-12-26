@@ -81,11 +81,11 @@ func (s *PostgresStore) Put(ctx context.Context, state string, val *State) error
 	}
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO oauth_pkce_states
-            (state, connection, connection_kind, code_verifier, started_by, return_url, redirect_uri, created_at, without_pkce, issuer, iss_required, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW() + ($12 || ' seconds')::interval)
+            (state, connection, connection_kind, code_verifier, started_by, return_url, redirect_uri, created_at, without_pkce, issuer, iss_required, place, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW() + ($13 || ' seconds')::interval)
          ON CONFLICT (state) DO NOTHING`,
 		state, val.Connection, kind, verifierEnc, val.StartedBy,
-		val.ReturnURL, val.RedirectURI, val.CreatedAt, val.WithoutPKCE, val.Issuer, val.IssRequired,
+		val.ReturnURL, val.RedirectURI, val.CreatedAt, val.WithoutPKCE, val.Issuer, val.IssRequired, val.Place,
 		fmt.Sprintf("%d", int64(TTL.Seconds())))
 	if err != nil {
 		return &putError{op: "insert", err: err}
@@ -131,14 +131,14 @@ func (s *PostgresStore) Take(ctx context.Context, state string) (*State, error) 
 	row := s.db.QueryRowContext(ctx,
 		`DELETE FROM oauth_pkce_states
          WHERE state = $1 AND expires_at > NOW()
-         RETURNING connection, connection_kind, code_verifier, started_by, return_url, redirect_uri, created_at, without_pkce, issuer, iss_required`,
+         RETURNING connection, connection_kind, code_verifier, started_by, return_url, redirect_uri, created_at, without_pkce, issuer, iss_required, place`,
 		state)
 	var (
 		v           State
 		verifierEnc string
 	)
 	if err := row.Scan(&v.Connection, &v.Kind, &verifierEnc, &v.StartedBy,
-		&v.ReturnURL, &v.RedirectURI, &v.CreatedAt, &v.WithoutPKCE, &v.Issuer, &v.IssRequired); err != nil {
+		&v.ReturnURL, &v.RedirectURI, &v.CreatedAt, &v.WithoutPKCE, &v.Issuer, &v.IssRequired, &v.Place); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrStateNotFound
 		}

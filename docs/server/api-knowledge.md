@@ -12,17 +12,19 @@ A connection's **Trust level** (`trust_level` in its configuration, **Admin > Co
 
 A person sees a catalog's vendor pages and templates only while a persona they hold reaches a trusted connection of the catalog. That applies to administrators too. Pages are visible through `search`, `fetch`, the portal's Knowledge list and page view, `list_connections` (each trusted connection lists the catalog's entry page first among the pages that document it), and `api_discover` on a trusted connection (the entry page and the other pages, as titles and references). A vendor page is never added to `platform_info` or to the agent instructions.
 
-Setting a connection back to `untrusted`, or removing it, takes effect on the next request on every replica. Within a minute the platform also records the catalog as untrusted, posts to the API change notification channels, and emails the owner of each automation that loads one of the catalog's libraries. Those automations keep running the version they load.
+Setting a connection back to `untrusted`, or removing it, takes effect on the next request on every replica. Within a minute the platform also records the catalog as untrusted, posts to the API change notification channels, and emails the owner of each automation that loads one of the catalog's libraries. Those automations keep running the version they load. When a connection of the catalog is trusted again, the archive is looked at within a minute, unless its schedule is off.
+
+A catalog that belongs to the portal has no vendor knowledge. A copy of it can have some.
 
 ## Setting the knowledge URL
 
-Open the catalog under **Admin > API catalogs**. Its **Knowledge** section holds:
+Open the catalog under **Admin > API catalogs** and its **Knowledge** tab. **Add the address** asks for:
 
-- **Knowledge URL**: the archive's https address. It may carry a key in its query. The URL is stored as written and shown to administrators with each query value masked. It is never written to an error, an audit row, a change report or a notification; an error names the host and path alone.
-- **Updates**: **Apply as they arrive**, or **Hold each for an administrator to accept**. A held update lists every page and automation it adds, changes or removes, with each changed page's diff, and waits for **Accept** or **Discard**.
-- **Check for updates**: daily (the default), weekly, monthly, or only when an administrator selects **Check now**.
+- **Web address**: the archive's https address, the knowledge URL. It may carry a key in its query. The URL is stored as written and shown to administrators with each query value masked. It is never written to an error, an audit row, a change report or a notification; an error names the host and path alone.
+- **When there is an update**: **Ask me first**, or **Use it at once**. An update that waits lists every page and automation it adds, changes or removes, with what changed in each page, and waits for **Use the update** or **Do not use it**. It is decided once: a second administrator reads who decided. An update that was not used is not offered again until the vendor publishes another one.
+- **Look for updates**: every day (the default), every week, every month, or only when an administrator selects **Look now**. After a change the next look is planned from the last one, and the tab says when it is.
 
-The section also lists the catalog's connections and which are trusted, every vendor page with its version and status, every automation with what the last import made of it, and the history of updates.
+The tab also lists the catalog's connections and which are trusted, every vendor page with its version and status, every automation with what the last import made of it, and the history of updates.
 
 The archive is fetched with the same address checks as a spec fetched by URL: a private address is refused unless `apigateway.catalog_fetch.allow_private_cidrs` admits it ([API Catalogs](api-catalogs.md#specs-published-on-an-internal-network)).
 
@@ -30,7 +32,7 @@ The archive is fetched with the same address checks as a spec fetched by URL: a 
 
 A check fetches the archive (sending the last `ETag`, so an unchanged archive is not read again), reads it, and applies it or holds it.
 
-An archive is refused whole, and nothing from it applies, when it is over a limit, holds a member that is not one of the four kinds below or has an unsafe name, or its manifest does not read. A refused or failed check leaves the copy imported last serving, and the Knowledge section says what failed.
+An archive is refused whole, and nothing from it applies, when it is over a limit, holds a member that is not one of the four kinds below or has an unsafe name, or its manifest does not read. A refused or failed check leaves the copy imported last serving, and the Knowledge tab says what failed.
 
 Every page and automation then passes these checks:
 
@@ -41,7 +43,7 @@ Every page and automation then passes these checks:
   - a stored secret's placeholder passes: `{{secret:<name>}}` or `{{totp:<name>}}` with a name a secret can be stored under (lower case letters, digits, `.`, `_` and `-`), and the literal documentation forms `{{secret:<name>}}` and `{{totp:<name>}}`. A credential written beside a placeholder is still found, and so are braces around anything that is not a valid name or around a provider token
   - the check for this deployment's own stored values reads the whole text, placeholders included, so a stored value written inside the braces is held
 
-A held item is listed with its reason and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
+A held item is listed under **Left out** with its reason, a sentence such as "It names a tool that this portal does not have: x_report.", and not imported. An automation must also pass the save gate every saved script passes (its tests, coverage and lint); one that fails is skipped and listed with the reason.
 
 ## Pages
 
@@ -51,7 +53,7 @@ Deleting the catalog retires its vendor pages the same way: they leave search, f
 
 A vendor page's images are not loaded and its Mermaid diagrams are not drawn: the portal shows where each image would come from, and a diagram's source on request.
 
-**Hide** on a page (on the page itself, or under the catalog's Knowledge section) removes it from search and fetch on this deployment, and later imports leave it hidden. **Restore** in the Knowledge section brings it back.
+**Hide it** in the menu of a page on the catalog's Knowledge tab removes it from search and fetch on this deployment, and later imports leave it hidden. **Show it again** brings it back.
 
 ## Automations: templates and libraries
 
@@ -117,10 +119,10 @@ Administrator routes, under `/api/v1/admin/api-catalogs/{id}/knowledge`. Each ch
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/knowledge` | The settings (URL masked), connections and trust, pages, automations, the held update and history. |
-| `PUT` | `/knowledge` | Saves `url` (omit to keep it), `hold` and `refresh_interval_seconds` (0, or 3600 to 7776000). |
+| `PUT` | `/knowledge` | Saves `url` (omit to keep it), `hold` and `refresh_interval_seconds` (0, or 3600 to 7776000). A catalog of the portal answers 409. |
 | `DELETE` | `/knowledge` | Removes the knowledge URL. |
 | `POST` | `/knowledge/check` | Checks now. |
-| `POST` | `/knowledge/accept`, `/knowledge/discard` | Decides the held update. Accept is refused (409) while no connection is trusted. |
+| `POST` | `/knowledge/accept`, `/knowledge/discard` | Decides the held update. `?change=` names the update that was read: when another one waits or it was decided already, the answer is 409 with who decided and when. Accept is refused (409) while no connection is trusted. |
 | `POST` | `/knowledge/pages/{slug}/hide`, `/restore` | Hides or restores a vendor page. |
 
 Portal routes, for anyone signed in, answer only for catalogs with a trusted connection the caller reaches:

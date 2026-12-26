@@ -12,7 +12,7 @@ import {
 import { useBranding } from "@/api/portal/hooks";
 import { Button } from "@/components/ui/button";
 import { PersonPicture } from "@/components/ui/values";
-import { useAuthStore } from "@/stores/auth";
+import { shownAddress, useAuthStore } from "@/stores/auth";
 import { useThemeStore } from "@/stores/theme";
 
 const LOOKS = [
@@ -36,7 +36,7 @@ function siteName(url: string): string {
 export function AccountMenu({ onGo, onSignOut }: { onGo: (path: string) => void; onSignOut: () => void }) {
   const user = useAuthStore((s) => s.user);
   if (!user) return null;
-  const who = user.email || user.user_id;
+  const who = shownAddress(user) || user.user_id;
   const role = [user.is_admin && "Administrator", user.persona].filter(Boolean).join(", ");
   return (
     <DropdownMenu>

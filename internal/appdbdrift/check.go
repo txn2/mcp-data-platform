@@ -2,6 +2,7 @@ package appdbdrift
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -31,10 +32,33 @@ type Result struct {
 	// expected schema could not be built.
 	Checked bool   `json:"checked"`
 	Reason  string `json:"reason,omitempty"`
+	// Why is Reason as one word, one of the Why* values.
+	Why string `json:"why,omitempty" enums:"no_migrations,not_applied,record_differs,may_not_create_databases,no_answer,failed"`
 	// AppliedVersion is the latest applied migration the expected schema was
 	// built through.
 	AppliedVersion int          `json:"applied_version"`
 	Differences    []Difference `json:"differences"`
+}
+
+// Why a schema was not compared (#3468).
+const (
+	WhyNoMigrations  = "no_migrations"
+	WhyNotApplied    = "not_applied"
+	WhyRecordDiffers = "record_differs"
+	WhyMayNotCreate  = "may_not_create_databases"
+	WhyNoAnswer      = "no_answer"
+	WhyFailed        = "failed"
+)
+
+// whyOf is the reason a read or a build gives.
+func whyOf(err error) string {
+	if r, ok := errors.AsType[*postgres.RefusedError](err); ok && r.Code == postgres.CodeCreateDBRequired {
+		return WhyMayNotCreate
+	}
+	if f, ok := errors.AsType[*postgres.FailedError](err); ok && f.Code != postgres.CodeStatementFailed {
+		return WhyNoAnswer
+	}
+	return WhyFailed
 }
 
 // Check compares schema's live objects with the ones its applied migrations
@@ -43,36 +67,37 @@ func Check(ctx context.Context, kit Kit, store Migrations, connection, schema st
 	res := Result{Connection: connection, Schema: schema, CheckedAt: time.Now().UTC(), Differences: []Difference{}}
 	migrations, err := store.List(ctx, connection, schema)
 	if err != nil {
-		res.Reason = "reading the migrations: " + err.Error()
+		res.Reason, res.Why = "reading the migrations: "+err.Error(), WhyFailed
 		return res
 	}
 	if len(migrations) == 0 {
-		res.Reason = "the platform keeps no migrations for this schema; adopt it to manage it"
+		res.Reason, res.Why = "the platform keeps no migrations for this schema; adopt it to manage it", WhyNoMigrations
 		return res
 	}
 	st, err := kit.Status(ctx, connection, schema, migrations)
 	if err != nil {
-		res.Reason = err.Error()
+		res.Reason, res.Why = err.Error(), whyOf(err)
 		return res
 	}
 	if len(st.Drift) > 0 {
 		res.Reason = fmt.Sprintf("the ledger disagrees with the migrations at version %d: %s", st.Drift[0].Version, st.Drift[0].Reason)
+		res.Why = WhyRecordDiffers
 		return res
 	}
 	applied := appliedOf(migrations, st.Applied)
 	if len(applied) == 0 {
-		res.Reason = "no migration is applied yet"
+		res.Reason, res.Why = "no migration is applied yet", WhyNotApplied
 		return res
 	}
 	res.AppliedVersion = applied[len(applied)-1].Version
 	expected, err := kit.DescribeBuilt(ctx, connection, schema, applied)
 	if err != nil {
-		res.Reason = "building the schema the applied migrations produce: " + err.Error()
+		res.Reason, res.Why = "building the schema the applied migrations produce: "+err.Error(), whyOf(err)
 		return res
 	}
 	live, err := kit.Describe(ctx, connection, schema)
 	if err != nil {
-		res.Reason = "reading the live schema: " + err.Error()
+		res.Reason, res.Why = "reading the live schema: "+err.Error(), whyOf(err)
 		return res
 	}
 	res.Checked, res.Differences = true, Compare(live, expected)

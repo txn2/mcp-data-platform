@@ -59,13 +59,13 @@ func TestSiteTeams(t *testing.T) {
 
 	st, err := teams.Standing(ctx, "prj_web", "sam@example.com", "")
 	require.NoError(t, err)
-	assert.Equal(t, teamgrant.Standing{ByEmail: true, Manages: true}, st, "a Lead by address manages through a manage grant")
+	assert.Equal(t, teamgrant.Standing{ByEmail: true, Manages: true, Role: "lead"}, st, "a Lead by address manages through a manage grant")
 	st, _ = teams.Standing(ctx, "prj_web", "vic@example.com", "")
-	assert.Equal(t, teamgrant.Standing{ByEmail: true}, st, "a Viewer opens, never manages")
+	assert.Equal(t, teamgrant.Standing{ByEmail: true, Role: "viewer"}, st, "a Viewer opens, never manages")
 	st, _ = teams.Standing(ctx, "prj_web", "pat@example.com", "client-a+analyst")
 	assert.Equal(t, teamgrant.Standing{}, st, "an external persona is on no team, whatever else it holds")
 	st, _ = teams.Standing(ctx, "prj_web", "lee@example.com", "analyst")
-	assert.Equal(t, teamgrant.Standing{ByPersona: true}, st, "a persona Member opens, never manages")
+	assert.Equal(t, teamgrant.Standing{ByPersona: true, Role: "member"}, st, "a persona Member opens, never manages")
 	st, _ = teams.Standing(ctx, "prj_gone", "sam@example.com", "")
 	assert.Equal(t, teamgrant.Standing{}, st, "a deleted project has no team")
 
@@ -118,6 +118,8 @@ func TestSiteTeamAuditAndUnlink(t *testing.T) {
 }
 
 type unlinkSites struct{}
+
+func (unlinkSites) MayEdit(context.Context, sitesvc.Actor, *site.Site) error { return nil }
 
 func (unlinkSites) Find(_ context.Context, ref string) (*site.Site, error) {
 	if ref != "acme-web" {

@@ -1,38 +1,23 @@
-import { SecretEditor } from "./SecretEditor";
+import { SecretPage } from "./SecretPage";
 import { SecretsPage } from "./SecretsPage";
+import { LIST } from "./words";
 
-// AdminSecretRoutes is the Secrets section (#2051): the list, a new secret,
-// and one secret's editor. It owns its route matching, as the other
-// sections do.
+const ONE = /^\/admin\/secrets\/([^/]+)$/;
 
-const NEW_ROUTE = "/admin/secrets/new";
-const EDIT_ROUTE = /^\/admin\/secrets\/([^/]+)$/;
-
-export function AdminSecretRoutes({
-  route,
-  onNavigate,
-  onBack,
-}: {
+interface Props {
   route: string;
+  currentPath: string;
   onNavigate: (path: string, opts?: { replace?: boolean }) => void;
-  onBack: (fallback: string) => void;
-}) {
-  const toList = () => onBack("/admin/secrets");
-  const saved = () => onNavigate("/admin/secrets", { replace: true });
-  if (route === "/admin/secrets")
-    return <SecretsPage onNavigate={onNavigate} />;
-  if (route === NEW_ROUTE)
-    return (
-      <SecretEditor onBack={toList} onSaved={saved} onNavigate={onNavigate} />
-    );
-  const edit = route.match(EDIT_ROUTE);
-  if (!edit) return null;
-  return (
-    <SecretEditor
-      name={decodeURIComponent(edit[1]!)}
-      onBack={toList}
-      onSaved={saved}
-      onNavigate={onNavigate}
-    />
-  );
+}
+
+/** The addresses under Secrets: the list, the list with the form for a new one, and one secret. */
+export function AdminSecretRoutes({ route, currentPath, onNavigate }: Props) {
+  if (route === LIST) return <SecretsPage currentPath={currentPath} onNavigate={onNavigate} />;
+  if (route === `${LIST}/new`) {
+    const asked = new URLSearchParams(currentPath.split("?")[1]);
+    return <SecretsPage currentPath={LIST} onNavigate={onNavigate} adding={{ name: asked.get("name") ?? "", kind: asked.get("kind") === "totp" ? "totp" : "value" }} />;
+  }
+  const [, name] = ONE.exec(route) ?? [];
+  if (!name) return null;
+  return <SecretPage key={name} name={decodeURIComponent(name)} onNavigate={onNavigate} />;
 }

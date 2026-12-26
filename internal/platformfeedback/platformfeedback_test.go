@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/secretscan"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -104,6 +106,12 @@ func TestSubmit_Limits(t *testing.T) {
 
 func TestSettingsValidate(t *testing.T) {
 	known := func(s string) bool { return s == "ok" }
+	channels := func(names []string) error {
+		if slices.Contains(names, "nope") {
+			return &notifyalert.RefusedError{Msg: "The channel nope was removed."}
+		}
+		return nil
+	}
 	for name, s := range map[string]Settings{
 		"session limit": {SessionLimit: 1000}, "persona limit": {PersonaDailyLimit: -1},
 		"persona": {Personas: []string{"nope"}}, "channel": {Recipients: notification.Routing{Channels: []string{"nope"}}},
@@ -111,11 +119,11 @@ func TestSettingsValidate(t *testing.T) {
 		"recipient address": {Recipients: notification.Routing{People: []string{"nope"}}},
 	} {
 		var inv *InvalidError
-		if err := s.validate(known, known); !errors.As(err, &inv) {
+		if err := s.validate(known, channels); !errors.As(err, &inv) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if err := (Settings{Personas: []string{"ok"}, Recipients: notification.Routing{Channels: []string{"ok"}}}).validate(known, known); err != nil {
+	if err := (Settings{Personas: []string{"ok"}, Recipients: notification.Routing{Channels: []string{"ok"}}}).validate(known, channels); err != nil {
 		t.Errorf("valid settings refused: %v", err)
 	}
 	d := Settings{}.withDefaults()

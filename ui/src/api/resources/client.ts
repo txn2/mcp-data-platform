@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
-import { applyCsrfHeader } from "@/api/csrf";
+import { asJson, authedFetch, readRefusal } from "@/api/authed";
 
 const BASE_URL = "/api/v1/resources";
 
@@ -16,52 +16,21 @@ class ResourceApiError extends Error {
 }
 
 async function resourceFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-
-  if (init?.method && init.method !== "GET") {
-    headers["Content-Type"] = headers["Content-Type"] ?? "application/json";
-  }
-  applyCsrfHeader(headers, init?.method);
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
-  });
-
+  const sends = init?.method !== undefined && init.method !== "GET";
+  const res = await authedFetch(`${BASE_URL}${path}`, sends ? asJson(init) : init);
   if (!res.ok) {
-    if (res.status === 401) {
-      useAuthStore.getState().expireSession();
-    }
-    const body = await res.json().catch(() => ({ error: res.statusText }));
+    if (res.status === 401) useAuthStore.getState().expireSession();
     // The resources API answers {error}; the share routes beside it answer
     // Problem Details (#2258).
-    throw new ResourceApiError(res.status, body.error || body.detail || res.statusText, body);
+    const { detail, body } = await readRefusal(res, ["error", "detail"]);
+    throw new ResourceApiError(res.status, detail, body);
   }
-
   return res.json() as Promise<T>;
 }
 
 async function resourceFetchRaw(path: string, init?: RequestInit): Promise<Response> {
-  const { apiKey, authMethod } = useAuthStore.getState();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string>),
-  };
-  if (authMethod === "apikey" && apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-  applyCsrfHeader(headers, init?.method);
-  const res = await fetch(`${BASE_URL}${path}`, { ...init, headers, credentials: "include" });
-  if (res.status === 401) {
-    useAuthStore.getState().expireSession();
-  }
+  const res = await authedFetch(`${BASE_URL}${path}`, init);
+  if (res.status === 401) useAuthStore.getState().expireSession();
   return res;
 }
 

@@ -12,28 +12,28 @@ This page is about using them in the portal. The types, who sees what, the agent
 
 Each group has its own card, titled with the group's name. On a project the cards are on the **Details** tab, under **About this project**. On a site they are at the foot of the first tab. On an asset or a file they are in the side panel, with the other details.
 
-If you can change the item, every attribute has a box of its own kind: a date, a list of options, an amount with its currency, several phone numbers that each carry a label. **Save** sends what you changed in that group and nothing else. A value that is not accepted is explained under its box, and what you typed stays there.
+**Edit** opens the group with a field of its own kind for every attribute: a date, a list of options, an amount with its currency, several phone numbers that each carry a label. The pencil beside a value, or **Fill it in** where there is none, opens it at that one. **Save** sends what you changed in that group and nothing else. A value that is not accepted is explained under its field, and what you typed stays there.
 
-Under a value is who set it last and when, and a link to all work with it.
+At the foot of the group is who changed it last and when. On a project, **See what changed** in the group's menu opens the timeline with the changes of attributes. Under a value is a link to all work with it. A person who may no longer sign in is marked so.
 
 | You see | It means |
 |---------|----------|
-| **Missing** | The attribute is required and has no value. You can still save the rest |
-| A lock | Only the people who manage the item see this attribute |
+| **Needed, and not filled in yet** | The attribute is needed and has no value. You can still save the rest |
+| A lock | Only the people who manage the item see this attribute: on a project, its Leads |
 | *(retired)* after an option | The option is no longer offered. The item keeps it until you choose another |
 | *Set to a connection you cannot see* | Someone chose a connection your persona does not reach |
 
 If you can only read the item, the card lists the values. An attribute kept for managers is not shown or mentioned.
 
-**Add attribute group** lists the groups this kind of item can take. **Remove group** takes one off. Its values are kept and come back with the group, unless you tick **Clear its values too**. A group marked On every project cannot be removed from a project.
+**Add attribute group** lists the groups this kind of item can take. **Remove the group…** in a group's menu takes one off. Its values are kept and come back with the group, unless you choose to delete them too. A group marked On every project cannot be removed from a project.
 
-A new project asks for the groups that are on every project. You can leave any of them empty.
+A new project asks for the groups that are on every project, and for the needed values in them before it is created.
 
 ## In lists
 
 An attribute marked Show in lists is a column in the list of every kind that holds it, once something listed has a value. On a phone each value is a line on the item's card. The Projects list and a project's sub-project table can be sorted by any column that holds one value. An item with no value comes last either way.
 
-The **Attributes** filter sits beside **Project** on every list. Find an attribute by name, choose how to match it, and select **Apply**. Each filter becomes a chip you can remove, and **Clear** removes them all. The filters are in the page's address, so a filtered list can be bookmarked and shared.
+The **Attributes** filter sits beside **Project** on every list. Find an attribute by name, choose how to match it, and select **Apply**. The sheet stays open, so you can set several. Each filter becomes a chip you can remove, and **Clear all** removes them all. The filters are in the page's address, so a filtered list can be bookmarked and shared.
 
 - A date or a number can be between two values, before, after, or exactly one. Leave one end of the range empty for "or more" and "or less".
 - A choice can match any of several options.
@@ -41,11 +41,11 @@ The **Attributes** filter sits beside **Project** on every list. Find an attribu
 
 A list of sites also filters by a project's attributes. A site is found when it holds the value itself or when a project it is in does, and then the row says **Through** and the project's name. This is the same for every kind of item in a project. The Projects list shows the projects that hold the value themselves.
 
-A filter you cannot use, for example from an address someone sent you, is explained in place of the list.
+A filter you cannot use, for example from an address someone sent you, is explained in place of the list. An address from before v1.200 keeps the filters that still exist. When it had one that does not, a note above the list says which.
 
 ## All work with a value
 
-Selecting a value anywhere opens the page of all work with it: the projects that hold it, everything linked to those projects, and every other item that holds it. The work is in sections by kind, and each item says why it is there: **Has the value**, or through which project. **Include sub-projects** adds the work of sub-projects, and **Kind** shows one kind at a time.
+Selecting a value anywhere opens the page of all work with it: the projects that hold it, everything linked to those projects, and every other item that holds it. The work is in sections by kind, and an item that is there through a project names it. **Sub-projects too** adds the work of sub-projects, **Kinds** shows the kinds you choose, and the box finds an item by its name or project. **Another** beside the title goes to another value of the same attribute.
 
 The page lists only what you can open.
 

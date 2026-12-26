@@ -53,6 +53,9 @@ func diagramDeps(d Deps) appsvc.DiagramDeps {
 	if d.AssetVersions != nil && d.Blobs != nil {
 		out.AssetContent = assetContent(d.AssetVersions, d.Blobs)
 	}
+	if pages, ok := d.Sites.(sitePages); ok {
+		out.SiteCalls = (&siteCalls{pages: pages, held: map[string][]string{}}).of
+	}
 	return out
 }
 

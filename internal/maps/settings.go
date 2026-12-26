@@ -68,14 +68,36 @@ func (s Settings) Validate() string {
 	if s.MaxZoom < 1 || s.MaxZoom > pmtiles.MaxZoom {
 		return fmt.Sprintf("max_zoom must be between 1 and %d", pmtiles.MaxZoom)
 	}
-	if s.SourceURL != "" {
-		u, err := url.Parse(s.SourceURL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			return "source_url must be an http or https URL of a .pmtiles archive, or empty for the current Protomaps build"
-		}
+	if msg := refusedSource(s.SourceURL); msg != "" {
+		return msg
+	}
+	if len(s.AllowedOrigins) > maxOrigins {
+		return fmt.Sprintf("There can be at most %d websites.", maxOrigins)
 	}
 	if _, err := NormalizeAllowedOrigins(s.AllowedOrigins); err != nil {
 		return err.Error()
+	}
+	return ""
+}
+
+const (
+	maxSourceURL = 2000
+	maxOrigins   = 50
+	maxName      = 80
+)
+
+// refusedSource is why a fetch cannot read from an address, empty when it can
+// or none is given.
+func refusedSource(address string) string {
+	if address == "" {
+		return ""
+	}
+	if len([]rune(address)) > maxSourceURL {
+		return "The address of the file is at most 2,000 characters."
+	}
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "It has to be a whole address, such as https://files.example.com/planet.pmtiles."
 	}
 	return ""
 }

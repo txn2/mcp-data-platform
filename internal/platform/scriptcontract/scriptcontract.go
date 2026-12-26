@@ -435,7 +435,7 @@ WHAT IS AVAILABLE
       or a list of at most 50. An entry that is not one person of the user
       directory fails the call, and nobody is told. Each gets it in their
       Inbox, and by email as they chose, from the script's owner, whose
-      persona needs Message people. No link is added unless link is given; data, target
+      persona needs Messages to people. No link is added unless link is given; data, target
       and reply_to are for channels. The result's recipients lists who was
       told. A call past the owner's people_per_hour (the list action) fails.
   platform.publish(channel, name, message="", key="", repeat_after="",
@@ -660,7 +660,8 @@ ENDPOINTS
   values), "query" and "form" (each name's first value), "headers" (names
   lower-cased, the caller's credentials left out), "body" (bytes), "json"
   (the body parsed when it is JSON, else None) and "caller" ({"user_id",
-  "email", "auth_type"} of an authenticated endpoint's caller; None on a
+  "email", "auth_type"} of an authenticated endpoint's caller, the email of
+  a service key being its contact unless that is a person's; None on a
   public or bot_check one). handle returns {"status": 200, "headers": {...}} with one
   of "json" (any value) or "body" (a string or bytes); status is 200 to
   599, and Set-Cookie, Content-Length and the Access-Control-* headers are
@@ -687,6 +688,10 @@ FORMS
   wrong type, a value past its limits or a changed hidden field, and 400 for
   a missing, altered, foreign or day-old token, a filled honeypot field, or
   a submission sooner than min_fill_seconds (at least 2) after the GET.
+  The spec's title is the form's heading and the name it goes by elsewhere
+  (at most 200 characters), and introduction what stands under it. Give each
+  form both, and each field a label: without a title people see the end of
+  the form's address.
   form_submit gets every declared field (number as int or float, checkbox
   as bool, multiple choice as a list, empty as "") and returns None to
   accept with the spec's confirmation and redirect, {"errors": {...}} to

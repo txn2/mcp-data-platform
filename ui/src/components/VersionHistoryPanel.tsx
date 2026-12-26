@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Columns2, Download, Undo2 } from "lucide-react";
 
 import type { FileApprovalState } from "@/api/portal/hooks/approvals";
-import type { StoredFile } from "@/api/portal/hooks/fileVersions";
+import type { FileVersion, StoredFile } from "@/api/portal/hooks/fileVersions";
 import type { AssetVersion } from "@/api/portal/types";
 import { ActionMenu, type Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -15,15 +15,19 @@ import { FileApproval } from "./FileApproval";
 import { VersionCompareDialog } from "./VersionCompareDialog";
 import { VersionViewDialog } from "./VersionViewDialog";
 
-/** CompareTarget is the asset whose versions can be opened and compared (#2600). */
+/** CompareTarget is the asset, or the file, whose versions can be opened and compared (#2600). */
 export interface CompareTarget {
+  /** Left out for an asset. */
+  kind?: StoredFile["kind"];
   assetId: string;
   assetName: string;
   contentType: string;
 }
 
+type Versioned = FileVersion & Partial<Pick<AssetVersion, "id">>;
+
 export interface VersionHistoryPanelProps {
-  versions: AssetVersion[];
+  versions: Versioned[];
   currentVersion: number;
   isLoading: boolean;
   /** Turns on opening, comparing and downloading versions; left out, the list only tells. */
@@ -40,6 +44,10 @@ export interface VersionHistoryPanelProps {
   whoOf?: WhoMade;
   /** Makes an earlier version the current one. Left out for someone who cannot. */
   goBack?: GoBack;
+  /** Beside the title: another thing to do with the versions. */
+  action?: ReactNode;
+  /** Shows a version in the page itself, where there is one. Without it, a window does. */
+  onView?: (version: number) => void;
 }
 
 /** Up to here a list is read at a glance. */
@@ -54,7 +62,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   if (!isLoading && !failed) return versions.length > 0 ? <Loaded {...props} id={id} heading={heading} /> : null;
   return (
     <Frame id={id} heading={heading}>
-      {isLoading ? <LoadingRows rows={4} /> : <NotLoaded what="The versions" still="The asset itself is fine." onRetry={onRetry} small />}
+      {isLoading ? <LoadingRows rows={4} /> : <NotLoaded what="The versions" still={`The ${props.compare?.kind === "resource" ? "file" : "asset"} itself is fine.`} onRetry={onRetry} small />}
     </Frame>
   );
 }
@@ -88,7 +96,7 @@ interface Windows {
 const CLOSED: Windows = { viewed: null, pair: null, asked: null };
 
 /** The versions that match what is typed, a part of them at a time. */
-function useFound(versions: AssetVersion[], whoOf: WhoMade, marks: VersionMarks) {
+function useFound(versions: Versioned[], whoOf: WhoMade, marks: VersionMarks) {
   const [typed, setTyped] = useState("");
   const [shown, setShown] = useState(FEW);
   const list = useRef<HTMLUListElement>(null);
@@ -105,11 +113,14 @@ function useFound(versions: AssetVersion[], whoOf: WhoMade, marks: VersionMarks)
   return { typed, look, list, more, rows: found.slice(0, shown), left: Math.max(0, found.length - shown), none: found.length === 0 };
 }
 
+const CompareButton = ({ pair, onOpen }: { pair?: ComparePair | null; onOpen: (pair: ComparePair) => void }) =>
+  pair ? <Button type="button" variant="outline" onClick={() => onOpen(pair)}><Columns2 aria-hidden />Compare</Button> : null;
+
 function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "heading">) {
-  const { currentVersion, publishedVersion, compare, approvals, onNavigate, whoOf = byAddress, goBack, id, heading } = props;
+  const { currentVersion, publishedVersion, compare, approvals, onNavigate, whoOf = byAddress, goBack, onView, action, id, heading } = props;
   const versions = newestFirst(props.versions);
   const marks: VersionMarks = { current: currentVersion, published: publishedVersion };
-  const file: StoredFile | undefined = compare && { kind: "asset", id: compare.assetId, name: compare.assetName };
+  const file: StoredFile | undefined = compare && { kind: compare.kind ?? "asset", id: compare.assetId, name: compare.assetName };
   const download = useVersionDownload(file);
   const [windows, setWindows] = useState(CLOSED);
   const find = useFound(versions, whoOf, marks);
@@ -117,14 +128,14 @@ function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "headi
   const both = compare && pairToCompare(versions, currentVersion);
 
   return (
-    <Frame id={id} heading={heading} count={versions.length} action={both && <Button type="button" variant="outline" onClick={() => open({ pair: both })}><Columns2 aria-hidden />Compare</Button>}>
+    <Frame id={id} heading={heading} count={versions.length} action={<><CompareButton pair={both} onOpen={(pair) => open({ pair })} />{action}</>}>
       {versions.length > FEW && <FindVersion by="person, date or words" value={find.typed} none={find.none} onChange={find.look} />}
       {versions.length === 1 && <p className="text-muted-foreground">Nothing has been changed yet. Each time someone saves, the version before it is kept here.</p>}
       <ul ref={find.list} className="grid grid-cols-[minmax(0,1fr)] divide-y empty:hidden">
         {find.rows.map((v) => (
-          <Row key={v.id} version={v} marks={marks} whoOf={whoOf} menu={compare && v.version !== currentVersion && menuOf({ version: v, versions, current: currentVersion, open, onDownload: download.get, goBack })}>
+          <Row key={v.id ?? v.version} version={v} marks={marks} whoOf={whoOf} menu={compare && v.version !== currentVersion && menuOf({ version: v, versions, current: currentVersion, open, onDownload: download.get, goBack })}>
             <FileApproval state={approvals?.get(v.version)} onNavigate={onNavigate} />
-            {compare && <RowActions version={v} before={versionBefore(versions, v.version)} open={open} />}
+            {compare && <RowActions version={v} before={versionBefore(versions, v.version)} open={open} onView={onView} />}
           </Row>
         ))}
       </ul>
@@ -136,8 +147,8 @@ function Loaded(props: VersionHistoryPanelProps & Pick<FrameProps, "id" | "headi
 }
 
 interface MenuOf {
-  version: AssetVersion;
-  versions: AssetVersion[];
+  version: Versioned;
+  versions: Versioned[];
   current: number;
   open: (next: Partial<Windows>) => void;
   onDownload: (version: number) => void;
@@ -159,7 +170,7 @@ function menuOf({ version: v, versions, current, open, onDownload, goBack }: Men
   return groups;
 }
 
-function Row({ version: v, marks, whoOf, menu, children }: { version: AssetVersion; marks: VersionMarks; whoOf: WhoMade; menu?: Action[][] | false; children: ReactNode }) {
+function Row({ version: v, marks, whoOf, menu, children }: { version: Versioned; marks: VersionMarks; whoOf: WhoMade; menu?: Action[][] | false; children: ReactNode }) {
   return (
     <li className="flex min-w-0 gap-2.5 py-3">
       <VersionPicture version={v} whoOf={whoOf} />
@@ -195,13 +206,13 @@ function Summary({ text, version }: { text?: string; version: number }) {
   );
 }
 
-function RowActions({ version: v, before, open }: { version: AssetVersion; before?: AssetVersion; open: MenuOf["open"] }) {
+function RowActions({ version: v, before, open, onView }: { version: Versioned; before?: Versioned; open: MenuOf["open"]; onView?: (version: number) => void }) {
   const n = v.version;
   return (
     <div className="mt-1 -ml-1 flex flex-wrap items-center gap-x-3">
       {before && completeVersion(v) && <Button type="button" variant="link" className="px-1" aria-label={`What changed in version ${n}`} onClick={() => open({ pair: { from: before.version, to: n } })}>What changed</Button>}
       {n === 1 && <span className="px-1 text-muted-foreground">The first version</span>}
-      <Button type="button" variant="link" className="px-1" data-open aria-label={`Open version ${n}`} onClick={() => open({ viewed: n })}>Open</Button>
+      <Button type="button" variant="link" className="px-1" data-open aria-label={`Open version ${n}`} onClick={() => (onView ? onView(n) : open({ viewed: n }))}>Open</Button>
     </div>
   );
 }

@@ -128,3 +128,19 @@ func TestSplitLines(t *testing.T) {
 	assert.Equal(t, []string{"a", "b"}, splitLines("a\nb"))
 	assert.Equal(t, []string{"a", ""}, splitLines("a\n\n"))
 }
+
+func TestLinesChanged(t *testing.T) {
+	for name, c := range map[string]struct {
+		old, now       string
+		added, removed int
+	}{
+		"the same":  {"a\nb\n", "a\nb\n", 0, 0},
+		"one line":  {"a\nb\nc\n", "a\nB\nc\n", 1, 1},
+		"new lines": {"a\nc\n", "a\nb\nb\nc\n", 2, 0},
+		"all gone":  {"a\nb\n", "", 0, 2},
+		"two spots": {"a\nb\nc\nd\n", "b\nc\nd\ne\nf\n", 2, 1},
+	} {
+		added, removed := LinesChanged(c.old, c.now)
+		assert.Equal(t, [2]int{c.added, c.removed}, [2]int{added, removed}, name)
+	}
+}

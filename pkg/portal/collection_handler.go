@@ -207,7 +207,7 @@ type getCollectionResponse struct {
 // getCollection handles GET /api/v1/portal/collections/{id}.
 //
 // @Summary      Get collection
-// @Description  Returns a single collection by ID. Non-owners need share access.
+// @Description  Returns a single collection by ID. Its owner, whoever it is shared with, and administrators.
 // @Tags         Collections
 // @Produce      json
 // @Param        id  path  string  true  "Collection ID"
@@ -237,16 +237,14 @@ func (h *Handler) getCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.access.OpensCollection(r.Context(), coll, user) {
+		writeError(w, http.StatusForbidden, errAccessDenied)
+		return
+	}
 	isOwner := coll.OwnerID == user.UserID
-
-	// If not owner, check if the user has share access.
 	var perm SharePermission
 	if !isOwner {
 		perm = h.collectionSharePermission(r, id, user)
-		if perm == "" {
-			writeError(w, http.StatusForbidden, errAccessDenied)
-			return
-		}
 	}
 
 	if coll.Sections == nil {
@@ -655,12 +653,9 @@ func (h *Handler) getCollectionThumbnail(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if coll.OwnerID != user.UserID {
-		perm := h.collectionSharePermission(r, id, user)
-		if perm == "" {
-			writeError(w, http.StatusForbidden, errAccessDenied)
-			return
-		}
+	if !h.access.OpensCollection(r.Context(), coll, user) {
+		writeError(w, http.StatusForbidden, errAccessDenied)
+		return
 	}
 
 	if h.deps.S3Client == nil {

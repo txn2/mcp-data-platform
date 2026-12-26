@@ -470,3 +470,75 @@ func mustGet(t *testing.T, store Store, id string) *Record {
 	require.NotNil(t, rec, "record %s must exist", id)
 	return rec
 }
+
+// What is given to the assistants of a persona is what AudienceOf says, for
+// every kind of record.
+func TestMemoryStore_EntityLookup_RealDB_IsTheAudience(t *testing.T) {
+	db := testdb.New(t)
+	store := NewPostgresStore(db)
+	const urn = "mcp:dataset:(trino,warehouse,hive.sales.orders)"
+	records, n := map[string]*Record{}, 0
+	for _, dimension := range []string{DimensionKnowledge, DimensionPreference} {
+		for _, status := range []string{StatusActive, StatusStale, StatusSuperseded, StatusArchived} {
+			for _, persona := range []string{"analyst", "admin", ""} {
+				for _, meta := range []map[string]any{
+					nil,
+					{MetaKeyInsightStatus: InsightStatusPending},
+					{MetaKeyInsightStatus: ""},
+					{MetaKeyLegacyStatus: InsightStatusPending},
+					{MetaKeyInsightStatus: "approved", MetaKeyLegacyStatus: InsightStatusPending},
+					{MetaKeyInsightStatus: InsightStatusApplied},
+					{MetaKeyInsightStatus: InsightStatusSuperseded},
+					{MetaKeyInsightStatus: InsightStatusSuperseded, metaAppliedAt: "2026-12-01T10:00:00Z"},
+					{metaAppliedAt: "2026-12-01T10:00:00Z"},
+					{MetaKeyLegacyStatus: InsightStatusApplied},
+					{MetaKeyInsightStatus: insightStatusRejected},
+				} {
+					n++
+					r := &Record{
+						ID: fmt.Sprintf("m%d", n), CreatedBy: "ann@example.com", Persona: persona, Dimension: dimension, Status: status, Content: "Orders are counted when paid.",
+						Category: CategoryGeneral, Confidence: ConfidenceHigh, Source: SourceUser, EntityURNs: []string{urn}, Metadata: meta,
+					}
+					require.NoError(t, store.Insert(t.Context(), *r))
+					records[r.ID] = r
+				}
+			}
+		}
+	}
+	for _, persona := range []string{"analyst", ""} {
+		want, got := []string{}, []string{}
+		for id, r := range records {
+			if to := AudienceOf(r).Persona; to == persona && (to != "" || r.Persona == "" && AudienceOf(&Record{
+				Persona: "x", Dimension: r.Dimension, Status: r.Status, EntityURNs: r.EntityURNs, Metadata: r.Metadata,
+			}).Persona == "x") {
+				want = append(want, id)
+			}
+		}
+		found, err := store.EntityLookup(t.Context(), urn, persona, "")
+		require.NoError(t, err)
+		for _, r := range found {
+			got = append(got, r.ID)
+		}
+		assert.NotEmpty(t, want)
+		assert.ElementsMatch(t, want, got, "persona %q", persona)
+	}
+	for _, email := range []string{"ann@example.com", "ben@example.com", ""} {
+		want, got := []string{}, []string{}
+		for id, r := range records {
+			if (Reader{Email: email}).CanRead(r) {
+				want = append(want, id)
+			}
+		}
+		rows, err := db.QueryContext(t.Context(), "SELECT id FROM memory_records WHERE "+ReadableSQL("$1::text"), email)
+		require.NoError(t, err)
+		for rows.Next() {
+			var id string
+			require.NoError(t, rows.Scan(&id))
+			got = append(got, id)
+		}
+		require.NoError(t, rows.Err())
+		require.NoError(t, rows.Close())
+		assert.NotEmpty(t, want)
+		assert.ElementsMatch(t, want, got, "what %q can read", email)
+	}
+}

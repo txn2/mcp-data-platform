@@ -226,3 +226,34 @@ func TestCallCatalogRealDBFiltersEachOutcomeWithinASecond(t *testing.T) {
 		}
 	}
 }
+
+// The list's own statement decides every record as every other read does.
+func TestListOutcome_DecidesAsTheRuleDoes_RealDB(t *testing.T) {
+	ctx := context.Background()
+	store := NewPostgresStore(testdb.New(t), Config{})
+	seedOutcomeCatalog(ctx, t, store)
+	// A session is one person's, which the seed does not keep to.
+	_, err := store.db.ExecContext(ctx, `UPDATE call_records SET user_id = 'of ' || session_id; ANALYZE call_records`)
+	require.NoError(t, err)
+	// Captures that name some of their calls, none, and one they do not hold.
+	_, err = store.db.ExecContext(ctx, `
+		INSERT INTO portal_assets (id, owner_id, name, content_type, s3_bucket, s3_key, provenance) VALUES
+		('mixed', 'u0', 'n', 'text/html', 'b', 'mixed', '{"captures": [
+			{"tool": "save_asset", "event_ids": ["evt-21", "evt-22", "evt-23"], "calls": [{"event_id": "evt-21", "cited": true}, {"event_id": "evt-22", "cited": false}, {"event_id": "evt-23"}, {"event_id": "evt-24", "cited": true}]},
+			{"tool": "save_asset", "explicit": false, "event_ids": ["evt-25"]},
+			{"tool": "save_asset", "explicit": true, "event_ids": ["evt-26", "evt-27"]}]}'),
+		('empty', 'u0', 'n', 'text/html', 'b', 'empty', '{"captures": null}')`)
+	require.NoError(t, err)
+	rows, err := store.db.QueryContext(ctx, "SELECT "+ListOutcome+", COUNT(*) FROM "+ListFrom+" GROUP BY 1")
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	got := map[string]int{}
+	for rows.Next() {
+		var outcome string
+		var n int
+		require.NoError(t, rows.Scan(&outcome, &n))
+		got[outcome] = n
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, unguardedOutcomes(ctx, t, store), got)
+}

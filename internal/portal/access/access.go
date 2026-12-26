@@ -489,6 +489,14 @@ func (c *Checker) CanViewCollection(ctx context.Context, coll *portaldomain.Coll
 	return c.CollectionSharePermission(ctx, coll.ID, user) != ""
 }
 
+// OpensCollection reports whether the user may read the collection's page and
+// record: whoever may view it, and an administrator, who holds an owner's
+// rights over every collection as over every asset (#3361). CanViewCollection
+// says how a person got it shared, which an administrator's rights do not.
+func (c *Checker) OpensCollection(ctx context.Context, coll *portaldomain.Collection, user *User) bool {
+	return user != nil && (c.CanManage(coll.OwnerID, user) || c.CanViewCollection(ctx, coll, user))
+}
+
 // CanEditCollection reports whether the user may change the collection itself:
 // its name, description, settings, sections and thumbnail. It grants to the
 // owner, an admin, and the holder of an Editor share on the collection.
@@ -631,3 +639,15 @@ const ErrSharingNotAllowed = "sharing is not available to your persona"
 // ErrHistoryNotShared is the refusal a viewer gets for an asset's earlier
 // versions when their persona withholds them (#2226, #2290).
 const ErrHistoryNotShared = "this asset is shared with you to view its current version; its earlier versions are its owner's and editors'"
+
+// Told is the address of somebody who works here, as a person may read it. One
+// of an external persona reads only an address they know from the item itself:
+// known holds its owner, who shared it with them, and their own. What an answer
+// adds to that, such as who changed or ended something, comes through here.
+func Told(external bool, address string, known ...string) string {
+	same := func(k string) bool { return strings.EqualFold(k, address) }
+	if external && !slices.ContainsFunc(known, same) {
+		return ""
+	}
+	return address
+}

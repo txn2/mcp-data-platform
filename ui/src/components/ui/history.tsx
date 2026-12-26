@@ -7,6 +7,7 @@ import {
   type Actor, type HistoryEntry, type HistoryFilter, type HistoryLine, type SentencePart,
 } from "@/lib/discussion";
 import { plural, sayMomentInFull, sayWhen } from "@/lib/values";
+import { useLatest } from "@/lib/useLatest";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { ChangedWords } from "./compare";
@@ -298,7 +299,7 @@ function Row(props: RowProps) {
 }
 
 /** Whether there is more behind a line than its sentence. */
-const hasInside = ({ all, entry }: HistoryLine) => all.length > 1 || entry.before !== undefined || entry.after !== undefined;
+const hasInside = ({ all, entry }: HistoryLine) => all.length > 1 || entry.before !== undefined || entry.after !== undefined || entry.read !== undefined;
 
 /** One change, or several that are the same. */
 function Happened(props: RowProps) {
@@ -311,7 +312,7 @@ function Happened(props: RowProps) {
       <Head entry={several ? { ...entry, did: entry.together?.(all.length) ?? entry.did, status: undefined, why: undefined } : entry} open={isOpen} onOpen={() => flip(line.id)} words={words} hour={<Hour from={all[all.length - 1]!.at} to={entry.at} now={now} />} />
       {isOpen && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 pt-0.5 pr-1 pb-3 pl-5.5 md:pl-15">
-          {several ? <Together line={line} now={now} words={words} /> : <Change {...props} />}
+          {several ? <Together line={line} now={now} words={words} /> : entry.read ? <ReadChange {...props} /> : <Change {...props} />}
         </div>
       )}
     </li>
@@ -389,6 +390,22 @@ function Together({ line, now, words }: { line: HistoryLine; now: Date; words: s
 
 /** Long enough that the words that changed are looked for in the text. */
 const LONG = 60;
+
+/** The same, once before and after are read. */
+function ReadChange(props: RowProps) {
+  const { entry } = props.line;
+  const [got, setGot] = React.useState<{ before: string; after: string } | "failed" | null>(null);
+  const [tries, setTries] = React.useState(0);
+  const read = useLatest(entry.read!);
+  React.useEffect(() => {
+    let here = true;
+    read.current().then((g) => here && setGot(g), () => here && setGot("failed"));
+    return () => { here = false; };
+  }, [tries, read]);
+  if (got === null) return <p role="status" className="text-muted-foreground">Loading…</p>;
+  if (got === "failed") return <p role="alert" className="text-destructive">What it was before could not be loaded. <Button type="button" variant="link" className="px-1" onClick={() => { setGot(null); setTries(tries + 1); }}>Try again</Button></p>;
+  return <Change {...props} line={{ ...props.line, entry: { ...entry, ...got } }} />;
+}
 
 /** Before and after, and the way back. */
 function Change({ line: { entry }, onPutBack, current }: RowProps) {

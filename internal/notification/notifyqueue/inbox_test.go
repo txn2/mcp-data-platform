@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 )
@@ -147,8 +148,8 @@ func TestWithdrawStatus(t *testing.T) {
 	if n, err := store.WithdrawStatus(context.Background(), ""); err != nil || n != 0 {
 		t.Fatalf("no event withdraws nothing: %d %v", n, err)
 	}
-	mock.ExpectExec(regexp.QuoteMeta(`payload ->> 'event_id' = $1 AND payload ->> 'kind' = $2`)).
-		WithArgs("evt_1", notification.KindThreadStatus, notification.StatusPending, notification.StatusInbox).
+	mock.ExpectExec(regexp.QuoteMeta(`payload ->> 'event_id' = $1 AND payload ->> 'kind' = ANY($2)`)).
+		WithArgs("evt_1", pq.Array([]string{notification.KindThreadStatus, notification.KindValidationRequest, notification.KindValidationAnswer, notification.KindInsightDecision}), notification.StatusPending, notification.StatusInbox).
 		WillReturnResult(sqlmock.NewResult(0, 3))
 	n, err := store.WithdrawStatus(context.Background(), "evt_1")
 	if err != nil || n != 3 {

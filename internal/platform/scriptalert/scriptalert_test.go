@@ -139,7 +139,7 @@ func (q *countingQueue) EnqueueChannel(context.Context, []notification.Notificat
 
 func TestPoster(t *testing.T) {
 	q := &countingQueue{}
-	enq := notification.NewEnqueuer(nopPrefs{}, q, 13)
+	enq := notification.NewEnqueuer(nopPrefs{}, q, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	sender := notifyalert.New(oneChannel{}, enq, notifyalert.Personas{})
 	p := NewPoster(memSettings{settings: &Settings{Recipients: notification.Routing{Channels: []string{"ops"}}}}, sender)
@@ -163,7 +163,7 @@ func TestPoster(t *testing.T) {
 // told once.
 func TestPoster_TheOwnerIsNeverToldTwice(t *testing.T) {
 	q := &countingQueue{}
-	enq := notification.NewEnqueuer(nopPrefs{}, q, 13)
+	enq := notification.NewEnqueuer(nopPrefs{}, q, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	members := func(context.Context, string) []string { return []string{"ana@example.com", "owner@example.com"} }
 	sender := notifyalert.New(oneChannel{}, enq, notifyalert.Personas{Members: members})

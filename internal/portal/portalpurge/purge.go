@@ -45,6 +45,8 @@ type Purger struct {
 	// whose bucket is empty, written before rows recorded one (#1931), is
 	// read as naming it.
 	bucket string
+	// purged is told of each item a person removed.
+	purged func(context.Context, Item)
 }
 
 // NewPurger builds a Purger. A nil objects deletes rows only, for a
@@ -55,16 +57,16 @@ func NewPurger(db *sql.DB, objects ObjectDeleter, bucket string) *Purger {
 
 // PurgeResult counts what one sweep removed.
 type PurgeResult struct {
-	Assets, Collections, Threads, KnowledgePages int
+	Assets, Collections, Views, Threads, KnowledgePages int
 }
 
 // Total is every row the sweep removed.
 func (r PurgeResult) Total() int {
-	return r.Assets + r.Collections + r.Threads + r.KnowledgePages
+	return r.Assets + r.Collections + r.Views + r.Threads + r.KnowledgePages
 }
 
 // Purge removes everything soft-deleted before cutoff. Assets go first, then
-// collections, threads and knowledge pages. A failure stops the sweep and is
+// collections, saved views (#3358), threads and knowledge pages. A failure stops the sweep and is
 // returned with what was removed before it.
 func (p *Purger) Purge(ctx context.Context, cutoff time.Time) (PurgeResult, error) {
 	var res PurgeResult
@@ -73,6 +75,9 @@ func (p *Purger) Purge(ctx context.Context, cutoff time.Time) (PurgeResult, erro
 		return res, err
 	}
 	if res.Collections, err = p.drain(ctx, cutoff, p.purgeCollections); err != nil {
+		return res, err
+	}
+	if res.Views, err = p.drain(ctx, cutoff, p.purgeRows(purgeViewsQuery)); err != nil {
 		return res, err
 	}
 	if res.Threads, err = p.drain(ctx, cutoff, p.purgeRows(purgeThreadsQuery)); err != nil {
@@ -293,6 +298,11 @@ const (
 	purgeKnowledgePagesQuery = `DELETE FROM portal_knowledge_pages WHERE id IN (
 		SELECT id FROM portal_knowledge_pages WHERE deleted_at IS NOT NULL AND deleted_at < $1 AND NOT builtin
 		 ORDER BY deleted_at LIMIT $2)`
+	// A view's shares go with it; its stars and opens name it by id alone.
+	purgeViewsQuery = `WITH old AS (SELECT id FROM portal_views WHERE deleted_at IS NOT NULL AND deleted_at < $1 ORDER BY deleted_at LIMIT $2),
+		stars AS (DELETE FROM portal_favorites WHERE target_type = 'view' AND target_id IN (SELECT id FROM old)),
+		opens AS (DELETE FROM portal_opens WHERE target_type = 'view' AND target_id IN (SELECT id FROM old))
+		DELETE FROM portal_views WHERE id IN (SELECT id FROM old) AND deleted_at IS NOT NULL AND deleted_at < $1`
 )
 
 func (p *Purger) purgeRows(query string) batchFunc {

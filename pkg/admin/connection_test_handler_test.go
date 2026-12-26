@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/connprobe"
+	"github.com/txn2/mcp-data-platform/internal/connserved"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
 
@@ -137,7 +138,7 @@ func TestListConnectionKinds(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	var docs []connectionKindDoc
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &docs))
-	require.Len(t, docs, len(knownConnectionKinds))
+	require.Len(t, docs, len(connserved.Kinds))
 
 	for _, doc := range docs {
 		assert.NotEmpty(t, doc.ConfigSchema, "kind %q answers with no config schema", doc.Kind)

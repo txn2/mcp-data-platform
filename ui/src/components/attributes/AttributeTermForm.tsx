@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { attributeValueID, type AttributeDefinition, type Money } from "@/api/portal/hooks/attributes";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { AttributeEditor } from "./AttributeEditor";
-import { ManagersLock } from "./AttributeValues";
+import { ListField } from "@/components/ui/choice-field";
+import { AttributeField } from "./AttributeFields";
 import { newEntry, type DraftEntry, type EditableAttribute } from "./attributeDraft";
 import { NUMBER_TYPES, refusalText } from "./attributeFormat";
+import { ManagersLock } from "./ManagersLock";
 import { compareWord, rememberValue, type DefinedAttribute, type Term, type TermOp } from "./attributeTerms";
 
 // AttributeTermForm says what a filtered attribute's value must be (#3156),
@@ -80,6 +80,24 @@ const wantsID = (a: AttributeDefinition, value: string) => namedByID(a) || (a.ty
 /** labelOf is an option's label. */
 const labelOf = (box: ReturnType<typeof boxOf>, key: string) => box.options?.find((o) => o.key === key)?.label;
 
+interface ValuesProps {
+  box: EditableAttribute;
+  range: boolean;
+  first: DraftEntry[];
+  second: DraftEntry[];
+  onFirst: (entries: DraftEntry[]) => void;
+  onSecond: (entries: DraftEntry[]) => void;
+}
+
+/** What the attribute is compared with. One end of a range may stay empty: "or more", "or less". */
+function Values({ box, range, first, second, onFirst, onSecond }: ValuesProps) {
+  const field = (label: string, entries: DraftEntry[], onChange: (entries: DraftEntry[]) => void) => (
+    <AttributeField attribute={{ ...box, label, help: undefined }} required={!range} entries={entries} onChange={onChange} />
+  );
+  if (!range) return field("Value", first, onFirst);
+  return <>{field("From", first, onFirst)}{field("To", second, onSecond)}</>;
+}
+
 export function AttributeTermForm({ found, current, onApply }: { found: DefinedAttribute; current?: Term; onApply: (t: Term) => void }) {
   const a = found.attribute;
   const [start] = useState(() => startOf(a, current));
@@ -92,7 +110,7 @@ export function AttributeTermForm({ found, current, onApply }: { found: DefinedA
   const ops = opsOf(a);
   const compares = op !== "set" && op !== "not_set";
   const value = op === "between" ? `${written(a, first)}..${written(a, second)}` : written(a, first);
-  const ready = !compares || value.replace("..", "") !== "";
+  const missing = compares && value.replace("..", "") === "" && (op === "between" ? "Fill in one of the two first." : "Fill in the value first.");
 
   const apply = async () => {
     setSays("");
@@ -113,46 +131,17 @@ export function AttributeTermForm({ found, current, onApply }: { found: DefinedA
 
   return (
     <form
-      className="space-y-2"
+      className="grid grid-cols-[minmax(0,1fr)] gap-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         void apply();
       }}
     >
-      <p className="text-sm font-semibold">
-        {a.label}
-        {a.visibility === "managers" && <ManagersLock />}
-      </p>
-      <div className="space-y-1">
-        <Label htmlFor="term-op">Match</Label>
-        <select id="term-op" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={op} onChange={(e) => setOp(e.target.value as TermOp)}>
-          {ops.map((o) => (
-            <option key={o} value={o}>
-              {opLabel(a, o)}
-            </option>
-          ))}
-        </select>
-      </div>
-      {compares && (
-        <div className="space-y-1">
-          <Label htmlFor="term-value">{op === "between" ? "From" : "Value"}</Label>
-          <AttributeEditor attribute={box} id="term-value" entries={first} onChange={setFirst} />
-        </div>
-      )}
-      {op === "between" && (
-        <div className="space-y-1">
-          <Label htmlFor="term-to">To</Label>
-          <AttributeEditor attribute={box} id="term-to" entries={second} onChange={setSecond} />
-        </div>
-      )}
-      {says && (
-        <p role="alert" className="text-xs text-destructive">
-          {says}
-        </p>
-      )}
-      <Button type="submit" size="sm" disabled={!ready || asking}>
-        Apply
-      </Button>
+      {a.visibility === "managers" && <p className="text-muted-foreground"><ManagersLock /> Only managers see it.</p>}
+      <ListField label="Match" required value={op} onChange={setOp} options={ops.map((o) => ({ value: o, label: opLabel(a, o) }))} />
+      {compares && <Values box={box} range={op === "between"} first={first} second={second} onFirst={setFirst} onSecond={setSecond} />}
+      {says && <p role="alert" className="text-destructive">{says}</p>}
+      <Button type="submit" className="justify-self-start" reason={missing} busy={asking && "Looking it up…"}>Apply</Button>
     </form>
   );
 }

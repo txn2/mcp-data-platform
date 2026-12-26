@@ -49,7 +49,7 @@ func TestProjectSecretsRealDB(t *testing.T) {
 		_, err = writer.PutApp(ctx, secretstore.AppWrite{Application: app.ID, AppName: "booking", Secret: "payments-key", Person: who, Value: planted, Connections: []string{"stripe"}, Actor: who})
 		require.NoError(t, err)
 	}
-	require.NoError(t, apps.SetVariable(ctx, app.ID, application.Variable{Environment: "prod", Name: "MAIL_TOKEN", Value: "{{secret:mail-token}}", UpdatedBy: "owner@example.com"}))
+	require.NoError(t, apps.SaveVariable(ctx, app.ID, application.VariableChange{Name: "MAIL_TOKEN", Set: map[string]string{"prod": "{{secret:mail-token}}"}, By: "owner@example.com"}))
 	require.NoError(t, appidentity.NewPostgresStore(db).PutProvider(ctx, &appidentity.Provider{
 		ApplicationID: app.ID, Environment: "prod", Issuer: "https://id.example.com", ClientID: "c", ClientSecret: "signin", ClaimSubject: "sub",
 		Scopes: []string{"openid"}, SessionSeconds: 3600, IdleSeconds: 600,
@@ -60,7 +60,7 @@ func TestProjectSecretsRealDB(t *testing.T) {
 	repo := projectstore.New(db)
 	lead := "lead@example.com"
 	require.NoError(t, repo.Insert(ctx, &project.Project{ID: "prj_1", Name: "Acme website", Status: project.StatusActive}, project.Member{Email: lead, Role: project.RoleLead, AddedBy: lead}))
-	_, err = repo.SetMember(ctx, project.Member{ProjectID: "prj_1", Email: "owner@example.com", Role: project.RoleMember, AddedBy: lead})
+	_, err = repo.SetMembers(ctx, []project.Member{{ProjectID: "prj_1", Email: "owner@example.com", Role: project.RoleMember, AddedBy: lead}})
 	require.NoError(t, err)
 	for kind, item := range map[string]string{project.KindApplication: "booking", project.KindConnection: "trino/warehouse", project.KindSecret: "registrar-login"} {
 		require.NoError(t, repo.AddLink(ctx, project.Link{ProjectID: "prj_1", Kind: kind, ItemID: item, LinkedBy: lead}))

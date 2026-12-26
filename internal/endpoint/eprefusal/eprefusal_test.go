@@ -3,6 +3,7 @@ package eprefusal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +15,10 @@ type recordingAdder struct {
 	err   error
 }
 
-func (a *recordingAdder) Add(_ context.Context, counts []Count) error {
+func (a *recordingAdder) Add(ctx context.Context, counts []Count) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the call ended: %w", ctx.Err())
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.err != nil {

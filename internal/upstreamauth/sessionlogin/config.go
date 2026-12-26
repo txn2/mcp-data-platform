@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -193,7 +194,7 @@ func resolveAgainst(base, ref string) string {
 	if err != nil || !b.IsAbs() {
 		return ref
 	}
-	if !strings.HasPrefix(ref, "/") {
+	if !path.IsAbs(r.Path) {
 		// A relative path is relative to the base as a directory, so
 		// "auth/signin" under https://host/api/3.22 is
 		// https://host/api/3.22/auth/signin rather than a sibling of 3.22.

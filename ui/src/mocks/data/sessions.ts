@@ -1,125 +1,91 @@
-import type {
-  AuditEvent,
-  SessionDetail,
-  SessionKind,
-  SessionSummary,
-  SessionTimelineEntry,
-} from "@/api/admin/types";
-import { mockAuditEvents } from "./audit";
+import type { SessionKind, SessionPage, SessionRow, SessionStep } from "@/api/portal/hooks/sessions";
+import type { AuditEvent } from "@/api/admin/types";
+import { isHeld } from "@/lib/heldCall";
 import { mockAssets } from "./assets";
-import { mockInsights } from "./knowledge";
+import { mockAuditEvents } from "./audit";
+import { mockCallRecords } from "./calls";
+import { mockInsights, savedIn } from "./insights";
+import { mockTitleOf } from "./toolStore";
 
-// The mock sessions are rolled up from the mock audit events exactly as the
-// server rolls them up from audit_logs, so the events tab, the drawer's session
-// link, and the sessions list agree in dev and in the screenshots.
+// The mock sessions are the recorded events that share a session number, as on
+// the server, so that the events, the calls and the sessions agree.
+
+export const KEPT_DAYS = 90;
 
 function kindOf(id: string): SessionKind {
   if (id.startsWith("dps_")) return "agent";
   if (id.startsWith("dpp_")) return "portal";
-  if (id.startsWith("dpx_")) return "script";
-  return "transport";
+  return id.startsWith("dpx_") ? "script" : "transport";
 }
 
-/** The assets a mock session saved, matched on the asset's own session id. */
-function assetsOf(sessionId: string) {
-  return mockAssets
-    .filter((a) => a.session_id === sessionId)
-    .map((a) => ({
-      id: a.id,
-      name: a.name,
-      content_type: a.content_type,
-      created_at: a.created_at,
-    }));
+/** What it was about: the first reason that was given, else what is known. */
+function titleOf(kind: SessionKind, events: AuditEvent[]): Pick<SessionRow, "title" | "title_from"> {
+  const [first] = events;
+  const purpose = events.find((e) => e.purpose)?.purpose;
+  if (kind === "script") return { title: first!.user_id.replace(/^script:/, ""), title_from: "script" };
+  if (kind === "portal") return { title: `Tried the tool “${mockTitleOf(first!.tool_name)}”`, title_from: "tried" };
+  return purpose ? { title: purpose, title_from: "purpose" } : { title: `Began with “${mockTitleOf(first!.tool_name)}”, no purpose given`, title_from: "tool" };
 }
 
-/** The insights a mock session captured. */
-function insightsOf(sessionId: string) {
-  return mockInsights
-    .filter((i) => i.session_id === sessionId)
-    .map((i) => ({
-      id: i.id,
-      category: i.category,
-      text: i.insight_text,
-      status: i.status,
-      created_at: i.created_at,
-    }));
-}
+const savedAssets = (id: string) => mockAssets.filter((a) => a.session_id === id).map(({ id: asset, name, content_type, current_version, created_at, deleted_at }) => ({ id: asset, name, content_type, version: current_version, created_at, deleted_at }));
+/** A session lists its insights with the words they are stored with. */
+const STORED = { waiting: "pending", approved: "approved", applied: "applied", declined: "rejected", outdated: "superseded" } as const;
+const savedInsights = (id: string) => mockInsights().filter((i) => savedIn(i.id) === id).map((i) => ({ id: i.id, category: i.kind, text: i.text, status: STORED[i.status], created_at: i.found_at }));
 
-function summarize(sessionId: string, events: AuditEvent[]): SessionSummary {
-  const ordered = [...events].sort(
-    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp),
-  );
-  const first = ordered[0]!;
-  const last = ordered[ordered.length - 1]!;
+function rowOf(id: string, events: AuditEvent[]): SessionRow {
+  const kind = kindOf(id);
+  const first = events[0]!;
   return {
-    session_id: sessionId,
-    kind: kindOf(sessionId),
-    user_id: first.user_id,
-    user_email: first.user_email,
+    id, kind, ...titleOf(kind, events), running: false,
+    person: /^(apikey|script):/.test(first.user_id) ? first.user_id : first.user_email || first.user_id,
     persona: first.persona,
     started_at: first.timestamp,
-    last_active_at: last.timestamp,
-    call_count: ordered.length,
-    failure_count: ordered.filter((e) => !e.success).length,
-    tools: [...new Set(ordered.map((e) => e.tool_name))].sort(),
-    connections: [
-      ...new Set(ordered.map((e) => e.connection).filter(Boolean)),
-    ].sort() as string[],
-    asset_count: assetsOf(sessionId).length,
-    insight_count: insightsOf(sessionId).length,
+    last_active_at: events[events.length - 1]!.timestamp,
+    calls: events.length,
+    failed: events.filter((e) => !e.success && !isHeld(e)).length,
+    assets: savedAssets(id).filter((a) => !a.deleted_at).length,
+    insights: savedInsights(id).length,
   };
 }
 
-function group(): Map<string, AuditEvent[]> {
-  const byID = new Map<string, AuditEvent[]>();
-  for (const event of mockAuditEvents) {
-    if (!event.session_id) continue;
-    const bucket = byID.get(event.session_id);
-    if (bucket) bucket.push(event);
-    else byID.set(event.session_id, [event]);
-  }
-  return byID;
+const events = new Map<string, AuditEvent[]>();
+for (const event of [...mockAuditEvents].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))) {
+  if (event.session_id) events.set(event.session_id, [...(events.get(event.session_id) ?? []), event]);
 }
 
-const grouped = group();
+/** The last active first. The newest run of an automation has not ended. */
+export const mockSessions: SessionRow[] = [...events].map(([id, of]) => rowOf(id, of)).sort((a, b) => Date.parse(b.last_active_at) - Date.parse(a.last_active_at));
+const newestRun = mockSessions.find((s) => s.kind === "script");
+if (newestRun) newestRun.running = true;
 
-/** Every mock session, most recently active first. */
-export const mockSessions: SessionSummary[] = [...grouped.entries()]
-  .map(([id, events]) => summarize(id, events))
-  .sort((a, b) => Date.parse(b.last_active_at) - Date.parse(a.last_active_at));
+const distinct = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
 
-function timelineEntry(event: AuditEvent): SessionTimelineEntry {
+export function mockSessionPage(row: SessionRow): SessionPage {
+  const of = events.get(row.id)!;
   return {
-    event_id: event.id,
-    timestamp: event.timestamp,
-    tool_name: event.tool_name,
-    purpose: event.purpose,
-    toolkit_kind: event.toolkit_kind,
-    connection: event.connection,
-    success: event.success,
-    error_message: event.error_message,
-    duration_ms: event.duration_ms,
+    ...row,
+    tools: distinct(of.map((e) => e.tool_name)),
+    connections: distinct(of.map((e) => e.connection)),
+    saved_assets: savedAssets(row.id),
+    saved_insights: savedInsights(row.id),
+    retention_days: KEPT_DAYS,
+    script: row.kind === "script" ? { id: "script-001", name: row.title, version: 3, status: row.running ? "running" : "succeeded" } : undefined,
   };
 }
 
-/** One mock session in full, or undefined when nothing was recorded for it. */
-export function mockSessionDetail(
-  sessionId: string,
-  page: number,
-  perPage: number,
-): SessionDetail | undefined {
-  const events = grouped.get(sessionId);
-  if (!events) return undefined;
-
-  const ordered = [...events].sort(
-    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp),
-  );
-  const start = (page - 1) * perPage;
-  return {
-    ...summarize(sessionId, ordered),
-    assets: assetsOf(sessionId),
-    insights: insightsOf(sessionId),
-    timeline: ordered.slice(start, start + perPage).map(timelineEntry),
-    timeline_total: ordered.length,
-  };
-}
+/** What was done in a session, in order. */
+export const mockSteps = (id: string): SessionStep[] =>
+  (events.get(id) ?? []).map((e, i) => ({
+    event_id: e.id,
+    call_id: mockCallRecords.find((c) => c.event_id === e.id)?.id,
+    at: e.timestamp,
+    tool: e.tool_name,
+    tool_title: mockTitleOf(e.tool_name),
+    purpose: e.purpose || undefined,
+    connection: e.connection || undefined,
+    failed: !e.success && !isHeld(e),
+    held: isHeld(e),
+    error: e.error_message || undefined,
+    duration_ms: e.duration_ms,
+    line: kindOf(id) === "script" ? 12 + i * 3 : undefined,
+  }));

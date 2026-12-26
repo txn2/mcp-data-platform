@@ -153,6 +153,11 @@ test: add tests for persona filtering
 - Coverage of the lines your change touches must be at least 80% (`make
   patch-coverage`, mirroring the Codecov patch check). A line that differs only
   by its `nolint` directive is not counted
+- Both figures count a line that the unit tests or the RealDB tests run: `make
+  test` writes `coverage.out`, `make test-realdb` writes `coverage-realdb.out`,
+  and `make coverage-summary` and `make patch-coverage-check` read the two.
+  Without the second file, or for a file changed after it was written, only the
+  unit tests count, and the check says so
 - Test both success and failure paths
 - Use descriptive test names: `TestFunctionName_Scenario_ExpectedResult`
 - Run `make verify` once, when the change is done. It is the one gate, the

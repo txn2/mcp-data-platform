@@ -83,9 +83,11 @@ func (d *DataEvents) Stop() {
 }
 
 // dueDataSQL are the handlers whose file has a version they have not dealt
-// with.
-const dueDataSQL = `SELECT h.id FROM script_data_handlers h JOIN stored_files f ON f.kind = h.file_kind AND f.file_id = h.file_id
-	 WHERE h.enabled AND f.version > h.seen_version ORDER BY h.updated_at, h.id LIMIT $1`
+// with. It looks each handler's file up: a join with stored_files reads every
+// file of the installation on each pass.
+const dueDataSQL = `SELECT h.id FROM script_data_handlers h
+	 WHERE h.enabled AND h.seen_version < (SELECT f.version FROM stored_files f WHERE f.kind = h.file_kind AND f.file_id = h.file_id)
+	 ORDER BY h.updated_at, h.id LIMIT $1`
 
 // Pass deals with every new version there is. A handler that fails is left for
 // the next pass, and the rest go on.

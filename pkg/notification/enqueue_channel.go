@@ -248,7 +248,7 @@ func (e *Enqueuer) applyChannelSchedule(n *Notification, ch Channel, recipientWa
 		return
 	}
 	n.Digest = true
-	n.ScheduledFor = NextDigestTime(e.now().UTC(), e.digestHourUTC)
+	n.ScheduledFor = e.daily.Next(e.now())
 }
 
 // SettleReplyTo settles the Reply-To a document carries on its channel

@@ -17,6 +17,11 @@ type Store interface {
 	Get(ctx context.Context, key Key) (*PersistedToken, error)
 	// Set inserts or replaces the token row for the key.
 	Set(ctx context.Context, t PersistedToken) error
+	// Replace writes next over the row, or deletes it when next is nil, only
+	// while the row still is the sign-in of prior, which Get returned: the
+	// check and the write are one step. False means that the sign-in ended or
+	// another one took its place meanwhile, and nothing was written.
+	Replace(ctx context.Context, prior PersistedToken, next *PersistedToken) (bool, error)
 	// Delete removes the token row, forcing a re-auth on the next
 	// call. Returns nil (not ErrTokenNotFound) for missing rows so
 	// idempotent cleanup callers don't need to special-case absence.
@@ -144,6 +149,27 @@ func (s *MemoryStore) Set(_ context.Context, t PersistedToken) error {
 	t.UpdatedAt = time.Now().UTC()
 	s.tokens[t.Key] = t
 	return nil
+}
+
+// Replace implements Store.
+func (s *MemoryStore) Replace(_ context.Context, prior PersistedToken, next *PersistedToken) (bool, error) {
+	if !prior.Key.IsValid() {
+		return false, errInvalidKey
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, ok := s.tokens[prior.Key]
+	if !ok || !held.sameSignIn(prior) {
+		return false, nil
+	}
+	if next == nil {
+		delete(s.tokens, prior.Key)
+		return true, nil
+	}
+	t := *next
+	t.Key, t.UpdatedAt = prior.Key, time.Now().UTC()
+	s.tokens[prior.Key] = t
+	return true, nil
 }
 
 // Delete removes the in-memory token row for the key. Idempotent.

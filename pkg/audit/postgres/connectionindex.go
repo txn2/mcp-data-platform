@@ -9,27 +9,29 @@ import (
 	"github.com/lib/pq"
 )
 
-const (
-	// connectionIndex is the partitioned index on (connection, timestamp)
-	// migration 000312 declares on audit_logs alone (#3069).
-	connectionIndex = "idx_audit_logs_connection"
-	// connectionIndexSuffix names a partition's own index, as PostgreSQL names
-	// the one it makes with a new partition.
-	connectionIndexSuffix = "_connection_timestamp_idx"
+// laterIndex is an index a migration declares on audit_logs alone, whose
+// partitions get theirs here: building it in the migration would hold every
+// audit write for the build.
+type laterIndex struct {
+	name string
+	// suffix names a partition's own index, as PostgreSQL names the one it
+	// makes with a new partition.
+	suffix string
+	// on are the columns, and the condition of a partial index.
+	on string
+}
 
-	// connectionlessPartitions lists the partitions with no index attached to
-	// connectionIndex.
-	connectionlessPartitions = `
-		SELECT c.relname
-		FROM pg_inherits i
-		JOIN pg_class c ON c.oid = i.inhrelid
-		WHERE i.inhparent = to_regclass('audit_logs')
-		  AND NOT EXISTS (
-		    SELECT 1 FROM pg_inherits a
-		    JOIN pg_index x ON x.indexrelid = a.inhrelid
-		    WHERE a.inhparent = to_regclass('idx_audit_logs_connection') AND x.indrelid = c.oid)
-		ORDER BY c.relname
-	`
+const connectionIndex = "idx_audit_logs_connection"
+
+var laterIndexes = []laterIndex{
+	{connectionIndex, "_connection_timestamp_idx", "(connection, timestamp)"},
+	{"idx_audit_logs_persona", "_persona_timestamp_idx", "(persona, timestamp)"},
+	{"idx_audit_logs_user_email", "_user_email_timestamp_idx", "(user_email, timestamp)"},
+	{"idx_audit_logs_feedback_prompt", "_timestamp_persona_feedback_prompt_idx", "(timestamp, persona, feedback_prompt) WHERE feedback_prompt IS NOT NULL"},
+	{"idx_audit_logs_error_category", "_error_category_timestamp_idx", "(error_category, timestamp) WHERE error_category <> ''"},
+}
+
+const (
 	// connectionIndexValid reads whether every partition has its index.
 	connectionIndexValid = `SELECT COALESCE((SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('idx_audit_logs_connection')), false)`
 
@@ -38,36 +40,55 @@ const (
 	unindexedWindow = 24 * time.Hour
 )
 
+// without lists the partitions with no index attached to the index.
+func (x laterIndex) without() string {
+	return `
+		SELECT c.relname
+		FROM pg_inherits i
+		JOIN pg_class c ON c.oid = i.inhrelid
+		WHERE i.inhparent = to_regclass('audit_logs')
+		  AND to_regclass('` + x.name + `') IS NOT NULL
+		  AND NOT EXISTS (
+		    SELECT 1 FROM pg_inherits a
+		    JOIN pg_index x ON x.indexrelid = a.inhrelid
+		    WHERE a.inhparent = to_regclass('` + x.name + `') AND x.indrelid = c.oid)
+		ORDER BY c.relname
+	`
+}
+
 // EnsureConnectionIndex gives every partition of audit_logs its index on
-// (connection, timestamp) and attaches it to the table's. Each is built
-// concurrently, so audit writes go on during a build of any length. An index
-// a stopped build left behind is dropped first; a partition already attached
-// is left alone, so once done this reads the catalog and nothing else.
+// (connection, timestamp), and those of the other laterIndexes, and attaches
+// each to the table's. Each is built concurrently, so audit writes go on
+// during a build of any length. An index a stopped build left behind is
+// dropped first; a partition already attached is left alone, so once done this
+// reads the catalog and nothing else.
 func (s *Store) EnsureConnectionIndex(ctx context.Context) error {
-	partitions, err := s.partitionNames(ctx, connectionlessPartitions)
-	if err != nil {
-		return err
-	}
-	for _, p := range partitions {
-		started := time.Now()
-		for _, stmt := range connectionIndexStatements(p) {
-			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
-				return fmt.Errorf("indexing the connections of %s: %w", p, err)
-			}
+	for _, x := range laterIndexes {
+		partitions, err := s.partitionNames(ctx, x.without())
+		if err != nil {
+			return err
 		}
-		slog.InfoContext(ctx, "audit: connection index built", "partition", p, "duration_ms", time.Since(started).Milliseconds())
+		for _, p := range partitions {
+			started := time.Now()
+			for _, stmt := range x.statements(p) {
+				if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+					return fmt.Errorf("building %s for %s: %w", x.name, p, err)
+				}
+			}
+			slog.InfoContext(ctx, "audit: index built", "index", x.name, "partition", p, "duration_ms", time.Since(started).Milliseconds())
+		}
 	}
 	return nil
 }
 
-// connectionIndexStatements builds partition's index and attaches it, each a
-// statement of its own: a concurrent build runs in no transaction.
-func connectionIndexStatements(partition string) []string {
-	index, table := pq.QuoteIdentifier(partition+connectionIndexSuffix), pq.QuoteIdentifier(partition)
+// statements builds partition's index and attaches it, each a statement of its
+// own: a concurrent build runs in no transaction.
+func (x laterIndex) statements(partition string) []string {
+	index, table := pq.QuoteIdentifier(partition+x.suffix), pq.QuoteIdentifier(partition)
 	return []string{
 		"DROP INDEX CONCURRENTLY IF EXISTS " + index,
-		"CREATE INDEX CONCURRENTLY " + index + " ON " + table + " (connection, timestamp)",
-		"ALTER INDEX " + connectionIndex + " ATTACH PARTITION " + index,
+		"CREATE INDEX CONCURRENTLY " + index + " ON " + table + " " + x.on,
+		"ALTER INDEX " + x.name + " ATTACH PARTITION " + index,
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/configlog"
@@ -62,11 +63,16 @@ func (s *PostgresStore) read(ctx context.Context) (*Settings, error) {
 	return &settings, nil
 }
 
+// ErrPasswordNeeded refuses a save that names another mail server without its
+// password: the stored one is only ever sent to the server it was saved for
+// (#3504).
+var ErrPasswordNeeded = errors.New("the server is another one, so its password has to be typed again")
+
 // Set upserts the SMTP settings. An empty incoming password keeps the
 // previously stored (still encrypted) one so the admin UI never round-trips
-// the secret.
+// the secret, as long as the server stays the same.
 func (s *PostgresStore) Set(ctx context.Context, in Settings, author string) error {
-	stored, err := s.encryptedPassword(ctx, in.Password)
+	stored, err := s.encryptedPassword(ctx, in)
 	if err != nil {
 		return err
 	}
@@ -82,10 +88,11 @@ func (s *PostgresStore) Set(ctx context.Context, in Settings, author string) err
 }
 
 // encryptedPassword resolves the password to store: the encrypted incoming
-// value when one was provided, otherwise the existing stored ciphertext.
-func (s *PostgresStore) encryptedPassword(ctx context.Context, incoming string) (string, error) {
-	if incoming != "" {
-		encrypted, err := s.enc.Encrypt(incoming)
+// value when one was provided, otherwise the existing stored ciphertext for the
+// same server. Settings that name no server, or no sign-in, keep none.
+func (s *PostgresStore) encryptedPassword(ctx context.Context, in Settings) (string, error) {
+	if in.Password != "" {
+		encrypted, err := s.enc.Encrypt(in.Password)
 		if err != nil {
 			return "", fmt.Errorf("encrypting smtp password: %w", err)
 		}
@@ -98,7 +105,14 @@ func (s *PostgresStore) encryptedPassword(ctx context.Context, incoming string) 
 	if err != nil {
 		return "", err
 	}
-	return existing.Password, nil
+	switch {
+	case existing.Password == "" || strings.EqualFold(strings.TrimSpace(existing.Host), strings.TrimSpace(in.Host)):
+		return existing.Password, nil
+	case in.Host == "" || in.Username == "":
+		return "", nil
+	default:
+		return "", ErrPasswordNeeded
+	}
 }
 
 // Verify interface compliance.

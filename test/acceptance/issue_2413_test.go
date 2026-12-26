@@ -198,7 +198,7 @@ INSERT INTO inventory (sku, on_hand) VALUES ('mug', 5), ('tee', 1);`, "down": "D
 		id, _ := admin.call("manage_script", map[string]any{"command": "get", "name": name})["id"].(string)
 		admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "script", "part_id": id})
 	}
-	admin.call("manage_application", map[string]any{"command": "add_part", "application": s.app, "kind": "asset", "part_id": s.storefront})
+	heldAsset3367(t, s.app, s.storefront)
 	rel := admin.call("manage_application", map[string]any{"command": "release", "application": s.app, "note": "the shop"})
 	if !strings.Contains(asJSON(rel["changes"]), `"applied":[1,2,3,4,5]`) {
 		t.Fatalf("the release did not apply the five migrations: %v", rel)

@@ -38,6 +38,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   onPointerDownCapture,
   onPointerUpCapture,
+  onClickCapture,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
@@ -46,6 +47,9 @@ function DropdownMenuContent({
   // right under the pointer, so letting go would run whatever lies there. There
   // a press counts only when it began inside the menu.
   const pressed = React.useRef(false)
+  // A tap opens the menu when the finger comes down, and its click follows when
+  // the finger is lifted, on whatever lies there by then. That one is not meant.
+  const began = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -53,17 +57,25 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus?.(e)
+          began.current = false
           // What was chosen may have taken the cursor while the menu faded out.
           if (!cursorIsFree()) e.preventDefault()
         }}
         onPointerDownCapture={(e) => {
           pressed.current = true
+          began.current = true
           onPointerDownCapture?.(e)
         }}
         onPointerUpCapture={(e) => {
           if (!pressed.current && window.innerWidth < MOBILE_BREAKPOINT) e.stopPropagation()
           pressed.current = false
           onPointerUpCapture?.(e)
+        }}
+        onClickCapture={(e) => {
+          // A click by key, or by Radix itself, counts no presses.
+          if (e.detail > 0 && !began.current) e.stopPropagation()
+          began.current = false
+          onClickCapture?.(e)
         }}
         className={cn(
           "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",

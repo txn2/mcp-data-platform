@@ -1,10 +1,7 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { applyCsrfHeader } from "@/api/csrf";
 import type {
-  ScratchTable,
-  ScratchTableList,
-  ScratchTableQuery,
   TableConnectionList,
   TableRegistration,
   TableRegistrationList,
@@ -56,7 +53,7 @@ async function tableError(res: Response): Promise<TableApiError> {
 
 // tableFetch talks to the table routes, which live beside the resources and
 // portal APIs rather than under either, so the path is absolute.
-async function tableFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export async function tableFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: tableHeaders(init), credentials: "include" });
   if (!res.ok) {
     throw await tableError(res);
@@ -69,11 +66,11 @@ async function tableFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 // basePath is the one place the two kinds' routes differ.
-function basePath(kind: TableSourceKind, id: string): string {
+export function basePath(kind: TableSourceKind, id: string): string {
   return kind === "asset" ? `/api/v1/portal/assets/${id}/tables` : `/api/v1/resources/${id}/tables`;
 }
 
-const tablesKey = (kind: TableSourceKind, id: string) => ["tables", kind, id];
+export const tablesKey = (kind: TableSourceKind, id: string) => ["tables", kind, id];
 
 // useTableRegistrations lists the tables registered over one file. It is
 // disabled without an id so a panel can mount before its record loads.
@@ -115,62 +112,11 @@ export function useTableConnections(enabled = true) {
   });
 }
 
-export function useRegisterTable(kind: TableSourceKind, id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    // repair asks for a corrected version of the file to be saved and
-    // registered. It is the second submission of the form: the first is
-    // refused with what is wrong, and that refusal is what offers this.
-    // follow is sent only when the person turned it off: absent, the table
-    // follows the file, which is the server's default too.
-    // header is sent only as false, for a CSV with no header line, and
-    // columns only when names were given (#3146).
-    mutationFn: (body: {
-      connection: string;
-      table_name?: string;
-      repair?: boolean;
-      follow?: boolean;
-      header?: boolean;
-      columns?: string[];
-    }) =>
-      tableFetch<TableRegistration>(basePath(kind, id), {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: (registration) => {
-      void qc.invalidateQueries({ queryKey: tablesKey(kind, id) });
-      invalidateScratchTables(qc);
-      // A registration that corrected the file wrote a version of it, and the
-      // version panel sits on the same page as the answer saying so. Without
-      // this it keeps showing the version before the correction as current,
-      // and the file's own size and updated date stay behind with it.
-      if (registration.repaired) {
-        invalidateCorrectedSource(qc, kind, id);
-      }
-    },
-    // The correction is written before the last checks and before the DDL, so
-    // a refusal or a failure can follow one and the file stays changed either
-    // way. The server says so with its own problem type rather than in prose,
-    // and the panels showing the file are as far behind here as they would be
-    // after a success.
-    onError: (error) => {
-      if (error instanceof TableApiError && error.type === PROBLEM_FILE_CORRECTED) {
-        invalidateCorrectedSource(qc, kind, id);
-      }
-    },
-  });
-}
-
-// PROBLEM_FILE_CORRECTED is the RFC 9457 type on an answer whose registration
-// did not happen but whose file changed anyway (codeFileCorrected in
-// internal/httpserver/tablehttp).
-const PROBLEM_FILE_CORRECTED = "urn:mcp-data-platform:problem:file-corrected";
-
 // invalidateCorrectedSource refreshes what a correction changed about the file
 // itself: its version trail and the record carrying its size, type, and head.
 // The queries differ per kind because the trails do -- a managed resource
 // records a revision, a portal asset records a version.
-function invalidateCorrectedSource(
+export function invalidateCorrectedSource(
   qc: ReturnType<typeof useQueryClient>,
   kind: TableSourceKind,
   id: string,
@@ -186,67 +132,11 @@ function invalidateCorrectedSource(
   void qc.invalidateQueries({ queryKey: ["assets"] });
 }
 
-export function useUnregisterTable(kind: TableSourceKind, id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (registrationID: string) =>
-      tableFetch<void>(`${basePath(kind, id)}/${registrationID}`, { method: "DELETE" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: tablesKey(kind, id) });
-      invalidateScratchTables(qc);
-    },
-  });
-}
-
 // invalidateScratchTables refreshes the cross-source listing after a
 // registration is added or dropped. It is called from the per-source
 // mutations because those are the only two doors: the listing has no register
 // action of its own, and its unregister goes through the source's own route.
-function invalidateScratchTables(qc: ReturnType<typeof useQueryClient>): void {
+export function invalidateScratchTables(qc: ReturnType<typeof useQueryClient>): void {
   void qc.invalidateQueries({ queryKey: ["scratch-tables"] });
   void qc.invalidateQueries({ queryKey: ["scratch-table"] });
-}
-
-// --- the cross-source listing (#1472) ---
-
-// scratchTablesKey keys the listing by its facets, so a filter change is a new
-// query rather than a refetch of the same one.
-const scratchTablesKey = (params: ScratchTableQuery) => ["scratch-tables", params] as const;
-
-// scratchTableQueryString renders the facets a caller named. A facet left out
-// is left out of the URL: the server's default is the answer, and sending an
-// empty value would key the cache on a distinction the server does not make.
-function scratchTableQueryString(params: ScratchTableQuery): string {
-  const search = new URLSearchParams();
-  if (params.page && params.page > 1) search.set("page", String(params.page));
-  if (params.perPage) search.set("per_page", String(params.perPage));
-  if (params.connection) search.set("connection", params.connection);
-  if (params.kind) search.set("kind", params.kind);
-  if (params.q) search.set("q", params.q);
-  const rendered = search.toString();
-  return rendered ? `?${rendered}` : "";
-}
-
-// useScratchTables lists every registration this person may see: the ones on
-// the connections their persona is granted, whichever file each was built
-// over. An administrator sees all of them. It reads again while a conversion
-// on the page runs, as a file's own panel does (#3176).
-export function useScratchTables(params: ScratchTableQuery) {
-  return useQuery({
-    queryKey: scratchTablesKey(params),
-    queryFn: () => tableFetch<ScratchTableList>(`/api/v1/tables${scratchTableQueryString(params)}`),
-    refetchInterval: (query) => (anyConverting(query.state.data?.data) ? CONVERSION_POLL_MS : false),
-  });
-}
-
-// useScratchTable reads one registration by id, which is what the detail route
-// opens. A registration on a connection the caller does not reach answers as a
-// 404, the same as one that does not exist.
-export function useScratchTable(id: string | undefined) {
-  return useQuery({
-    queryKey: ["scratch-table", id],
-    queryFn: () => tableFetch<ScratchTable>(`/api/v1/tables/${encodeURIComponent(id as string)}`),
-    enabled: Boolean(id),
-    refetchInterval: (query) => (query.state.data?.state === "converting" ? CONVERSION_POLL_MS : false),
-  });
 }

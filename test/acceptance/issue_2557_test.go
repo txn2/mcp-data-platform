@@ -246,6 +246,11 @@ sites:
       max_age: 600
 thumbnails:
   enabled: false
+# The database is the dev stack's: a worker here would take other runs and
+# execute them with this file's personas.
+scripts:
+  worker:
+    enabled: false
 `
 
 // cert2557 writes a self-signed certificate and key for 127.0.0.1.

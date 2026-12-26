@@ -363,7 +363,7 @@ const maxCaptureSources = 20
 // the tool and AutoCapture share it.
 func captureMetadata(sinkClass, sessionID string, suggestedActions []suggestedActionInput, extra map[string]any) map[string]any {
 	meta := map[string]any{}
-	maps.Copy(meta, extra)
+	maps.Copy(meta, memstore.OwnMetadata(extra))
 	// The normalized list replaces whatever form the caller sent, and a list
 	// that normalizes to nothing leaves no key: the catalog matches on the
 	// reference form, so a raw value left here would name no call.

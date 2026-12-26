@@ -1,16 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Expand, Shrink, X } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { FileNotLoaded, TooLargeToShow, ViewerIn, ViewerOpening } from "@/components/ui/viewer";
+import { ViewerIn } from "@/components/ui/viewer";
 import { DownloadButton } from "@/components/StandaloneDownload";
-import { apiFetchRaw, authHeaders, BASE_URL } from "@/api/portal/client";
-import { ContentRenderer } from "@/components/renderers/ContentRenderer";
-import { contentLoad, readsByRange, resolveRenderer } from "@/components/renderers/registry";
-import { ContentFetchError, contentErrorLabel, fetchContentText } from "@/lib/contentFetch";
+import { authHeaders } from "@/api/portal/client";
+import { contentUrlOf, PreviewBody } from "@/components/AssetPreviewBody";
 import { fileKindName } from "@/lib/fileKindName";
 import { formatBytes } from "@/lib/format";
-import { useContentUrl } from "@/lib/useContentUrl";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -20,8 +17,6 @@ interface Props {
   sizeBytes?: number;
   onClose: () => void;
 }
-
-const contentUrlOf = (assetId: string) => `${BASE_URL}/assets/${assetId}/content`;
 
 /** A window as large as the screen. On a phone every preview is. */
 const WHOLE_SCREEN = "fixed inset-0 my-0 max-h-none max-w-none rounded-none border-0";
@@ -67,62 +62,5 @@ export function AssetPreviewModal({ assetId, assetName, contentType, sizeBytes, 
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/**
- * The text read a preview makes for a family that renders from text: nothing
- * unless `enabled`, and again on retry.
- */
-function usePreviewText(assetId: string, enabled: boolean) {
-  const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  // Bumped by retry, so the read runs again after a failure.
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    setContent(null);
-    setError(null);
-    fetchContentText(() => apiFetchRaw(`/assets/${assetId}/content`))
-      .then((text) => {
-        if (!cancelled) setContent(text);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err);
-      });
-    return () => { cancelled = true; };
-  }, [assetId, enabled, attempt]);
-
-  return { content, error, retry: () => setAttempt((n) => n + 1) };
-}
-
-function NotLoaded({ error, retry }: { error: unknown; retry: () => void }) {
-  const gone = error instanceof ContentFetchError && error.status === 404;
-  return <FileNotLoaded gone={gone} details={contentErrorLabel(error)} onRetry={retry} />;
-}
-
-const limitOf = (contentType: string, fileName: string) => resolveRenderer({ contentType, fileName }).inlineLimit ?? 0;
-
-function PreviewBody({ assetId, assetName, contentType, sizeBytes = 0 }: Omit<Props, "onClose">) {
-  const contentUrl = contentUrlOf(assetId);
-  const load = contentLoad(contentType, sizeBytes, assetName);
-  const text = usePreviewText(assetId, load === "fetch");
-  const media = useContentUrl(contentUrl, load === "url" && !readsByRange(contentType, assetName));
-  // The read that is waited for is the one this family renders from.
-  const read = load === "url" ? { error: media.error, retry: media.retry, waiting: media.loading } : { ...text, waiting: text.content === null };
-
-  if (load === "too-large") return <TooLargeToShow size={sizeBytes} limit={limitOf(contentType, assetName)} />;
-  if (read.error) return <NotLoaded error={read.error} retry={read.retry} />;
-  if (read.waiting) return <ViewerOpening />;
-  return (
-    <ContentRenderer
-      contentType={contentType}
-      content={text.content ?? undefined}
-      fileName={assetName}
-      contentUrl={media.src || contentUrl}
-      sizeBytes={sizeBytes}
-    />
   );
 }

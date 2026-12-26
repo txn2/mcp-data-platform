@@ -42,22 +42,37 @@ interface Asked {
   fault: SignInFault | null;
 }
 
+/** What the deployment set about signing in, and what holds where it could not be read. */
+const rulesOf = (branding: ReturnType<typeof useGateBrand>["branding"]) => ({
+  straight: branding?.login_redirect ?? false,
+  keyAllowed: branding?.allow_api_key_login ?? true,
+  account: branding?.oidc_enabled ?? false,
+});
+
 /** Which ways in this deployment has, and whether it goes to its identity provider by itself. */
 function useWays(asked: Asked) {
   const gate = useGateBrand();
-  const { branding } = gate;
   const problem = useAuthStore((s) => s.problem);
-  const straight = branding?.login_redirect ?? false;
-  const keyOffered = !straight || (asked.key && (branding?.allow_api_key_login ?? true));
+  const { straight, keyAllowed, account } = rulesOf(gate.branding);
+  const keyOffered = !straight || (asked.key && keyAllowed);
   return {
     ...gate,
     problem,
     keyOffered,
-    account: branding?.oidc_enabled ?? false,
+    account,
     // A sign-in the identity provider refused is not redirected again until the
     // user asks, or the portal and the provider would loop (#2242). Nor is one
     // the portal could not check, which would come back to the same failure.
     redirecting: straight && !keyOffered && !asked.fault && !problem,
+  };
+}
+
+/** The ways in as the page draws them. */
+function waysIn({ keyOffered, account, branding }: ReturnType<typeof useWays>, open: boolean, onAccount: () => void, onUse: (key: string) => Promise<void>) {
+  const label = keyOffered ? branding?.oidc_button_label || DEFAULT_ACCOUNT_LABEL : "Try again";
+  return {
+    account: account ? { label, onGo: onAccount } : undefined,
+    accessKey: keyOffered ? { onUse, open } : undefined,
   };
 }
 
@@ -85,7 +100,6 @@ export function LoginForm() {
     if (ways.redirecting) return <Leaving onGo={loginOIDC} />;
     return null;
   };
-  const label = ways.keyOffered ? ways.branding?.oidc_button_label || DEFAULT_ACCOUNT_LABEL : "Try again";
   return (
     <Frame brand={ways.brand}>
       {face() ?? (
@@ -95,8 +109,7 @@ export function LoginForm() {
           after={whatComesAfter(signedOut)}
           fault={asked.fault}
           signedOut={signedOut}
-          account={ways.account ? { label, onGo: loginOIDC } : undefined}
-          accessKey={ways.keyOffered ? { onUse: loginApiKey, open: asked.key } : undefined}
+          {...waysIn(ways, asked.key, loginOIDC, loginApiKey)}
         />
       )}
     </Frame>

@@ -60,7 +60,7 @@ func Register(mux *http.ServeMux, cfg Config) {
 // list handles GET /api/v1/admin/connection-instances/appdb/{name}/migrations.
 //
 // @Summary      List an application database's migrations
-// @Description  Reports every migration the platform keeps for the connection's schema, whether the target's ledger records it as applied (applied, pending, or drift when the ledger and the platform disagree), and the history of adds, applies, reverts and failures, newest first.
+// @Description  Reports every migration the platform keeps for the connection's schema, whether the target's ledger records it as applied (applied, pending, or drift when the ledger and the platform disagree, with kind unknown, changed or skipped), and the history of adds, applies, reverts and failures, newest first.
 // @Tags         Connections
 // @Produce      json
 // @Param        name    path   string  true   "Application database connection name"
@@ -69,6 +69,8 @@ func Register(mux *http.ServeMux, cfg Config) {
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      503  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
 // @Router       /admin/connection-instances/appdb/{name}/migrations [get]
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	name, schema := r.PathValue("name"), schemaOf(r)
@@ -88,7 +90,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // plan handles POST /api/v1/admin/connection-instances/appdb/{name}/migrations/plan.
 //
 // @Summary      Plan an application database's pending migrations
-// @Description  Runs the pending migrations in a transaction, reports the relations and columns they change and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned. A migration the database refuses answers 400 with what the database said, the failed statement's place and its first line in failure.
+// @Description  Runs the pending migrations in a transaction, reports the relations and columns they change, each table, column, rule and index they make, change or remove (objects, with its definition) and the locks they take, and rolls back. A migration that runs outside a transaction is listed as unplanned. A migration the database refuses answers 400 with what the database said, the failed statement's place and its first line in failure.
 // @Tags         Connections
 // @Produce      json
 // @Param        name    path   string  true   "Application database connection name"
@@ -97,6 +99,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  planProblem
 // @Failure      404  {object}  httpjson.ProblemDetail
 // @Failure      503  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
 // @Router       /admin/connection-instances/appdb/{name}/migrations/plan [post]
 func (h *handler) plan(w http.ResponseWriter, r *http.Request) {
 	name, schema := r.PathValue("name"), schemaOf(r)

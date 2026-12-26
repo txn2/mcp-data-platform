@@ -40,6 +40,7 @@ import (
 
 	"golang.org/x/sync/semaphore"
 
+	"github.com/txn2/mcp-data-platform/internal/headless/scaledown"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 )
 
@@ -217,6 +218,11 @@ type Page struct {
 	// Accessibility has a Shot run the accessibility rule set on the page,
 	// once its picture is taken (#3076).
 	Accessibility bool
+	// Places has a Shot list what is on the page and where (#3385).
+	Places bool
+	// Stage, when set, is told what a Shot does as it gets there: one of the
+	// Stage constants.
+	Stage func(stage string)
 
 	// Host, when set, is the host (with its port, if it has one) the page is
 	// loaded at over https in place of a fresh host of the renderer's own
@@ -239,6 +245,19 @@ type Page struct {
 	// origin before a request of the page's (#3186); ok false refuses it. It
 	// changes nothing, so it is asked whether or not Write is set.
 	Preflight func(u *url.URL, header http.Header) (File, bool)
+}
+
+// What a Shot does, in its order, after the page has loaded.
+const (
+	StageSteps         = "steps"
+	StagePicture       = "picture"
+	StageAccessibility = "accessibility"
+)
+
+func (p Page) at(stage string) {
+	if p.Stage != nil {
+		p.Stage(stage)
+	}
 }
 
 // ErrIncomplete marks a render whose document named a public file it needs
@@ -444,7 +463,7 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 		freezeAnimations[0],
 		freezeAnimations[1],
 		{"Emulation.setDeviceMetricsOverride", map[string]any{
-			keyWidth: rs.page.Width, keyHeight: rs.page.Height, "deviceScaleFactor": paintDensity(rs.page.Scale), "mobile": rs.page.Phone,
+			keyWidth: rs.page.Width, keyHeight: rs.page.Height, "deviceScaleFactor": scaledown.Density(rs.page.Scale), "mobile": rs.page.Phone,
 		}},
 		// A document that honors reduced motion draws its settled state
 		// without being frozen into it.
@@ -686,7 +705,7 @@ func (rs *render) screenshot(ctx context.Context, session string) ([]byte, error
 	if rs.page.Scale <= 0 || rs.page.Scale >= 1 {
 		return png, nil
 	}
-	return reduce(png, rs.page.Width, rs.page.Height, rs.page.Scale)
+	return scaledown.PNG(png, rs.page.Width, rs.page.Height, rs.page.Scale)
 }
 
 // snap evaluates snapAnimations in every frame of every document session, in

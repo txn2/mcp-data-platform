@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -54,6 +56,7 @@ type Source struct {
 	ETag          string     `json:"-"`
 	Vendor        string     `json:"vendor"`
 	Entry         string     `json:"entry"`
+	NextCheckAt   *time.Time `json:"next_check_at,omitempty"`
 	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
 	LastResult    string     `json:"last_result"`
 	LastError     string     `json:"last_error,omitempty"`
@@ -101,6 +104,8 @@ type Report struct {
 // Before and After are a page's bodies, for the diff a held update shows.
 type ItemChange struct {
 	Name string `json:"name"`
+	// Title is a page's, empty for one of an update before #3459.
+	Title string `json:"title,omitempty"`
 	// Kind is an automation's: template or library. Empty for a page.
 	Kind    string `json:"kind,omitempty"`
 	Change  string `json:"change"`
@@ -153,13 +158,13 @@ func rowsDone(rows *sql.Rows, what string) error {
 type Store struct{ DB *sql.DB }
 
 const sourceColumns = `catalog_id, url, hold_changes, refresh_interval_seconds, etag, vendor_name, entry_slug,
-	last_checked_at, last_result, last_error, last_applied_at, updated_by, updated_at`
+	next_check_at, last_checked_at, last_result, last_error, last_applied_at, updated_by, updated_at`
 
 func scanSource(row interface{ Scan(...any) error }) (*Source, error) {
 	var s Source
 	var checked, applied sql.NullTime
 	if err := row.Scan(&s.Catalog, &s.URL, &s.Hold, &s.Interval, &s.ETag, &s.Vendor, &s.Entry,
-		&checked, &s.LastResult, &s.LastError, &applied, &s.UpdatedBy, &s.UpdatedAt); err != nil {
+		&s.NextCheckAt, &checked, &s.LastResult, &s.LastError, &applied, &s.UpdatedBy, &s.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("reading the knowledge settings: %w", err)
 	}
 	if checked.Valid {
@@ -167,6 +172,9 @@ func scanSource(row interface{ Scan(...any) error }) (*Source, error) {
 	}
 	if applied.Valid {
 		s.LastAppliedAt = &applied.Time
+	}
+	if s.Interval == 0 {
+		s.NextCheckAt = nil
 	}
 	return &s, nil
 }
@@ -221,17 +229,58 @@ func (s *Store) Put(ctx context.Context, catalog string, set Settings, by string
 		ON CONFLICT (catalog_id) DO UPDATE SET
 			url = COALESCE($2, api_catalog_knowledge.url),
 			etag = CASE WHEN $2 IS NULL OR $2 = api_catalog_knowledge.url THEN api_catalog_knowledge.etag ELSE '' END,
-			next_check_at = CASE WHEN $2 IS NULL OR $2 = api_catalog_knowledge.url
-				THEN api_catalog_knowledge.next_check_at ELSE NOW() END,
+			next_check_at = CASE WHEN $2 IS NOT NULL AND $2 <> api_catalog_knowledge.url THEN NOW()
+				WHEN EXCLUDED.refresh_interval_seconds <> api_catalog_knowledge.refresh_interval_seconds
+				THEN COALESCE(api_catalog_knowledge.last_checked_at + make_interval(secs => EXCLUDED.refresh_interval_seconds), NOW())
+				ELSE api_catalog_knowledge.next_check_at END,
 			hold_changes = $3, refresh_interval_seconds = $4, updated_by = $5, updated_at = NOW()`
 	var url sql.NullString
 	if set.URL != nil {
 		url = sql.NullString{String: *set.URL, Valid: true}
 	}
-	if _, err := s.DB.ExecContext(ctx, q, catalog, url, set.Hold, set.Interval, by); err != nil {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
 		return fmt.Errorf("saving the knowledge settings: %w", err)
 	}
-	return nil
+	defer func() { _ = tx.Rollback() }()
+	if err := unchanged(ctx, tx, catalog); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, q, catalog, url, set.Hold, set.Interval, by); err != nil {
+		return fmt.Errorf("saving the knowledge settings: %w", err)
+	}
+	return commit(tx, "saving the settings")
+}
+
+// Revision tells two states of the settings apart.
+func (s Source) Revision() string { return strconv.FormatInt(s.UpdatedAt.UnixMicro(), 10) }
+
+// unchanged refuses a change of settings somebody changed since the page was
+// read, and keeps a second change out until tx is done (#3459).
+func unchanged(ctx context.Context, tx *sql.Tx, catalog string) error {
+	var was Source
+	err := tx.QueryRowContext(ctx, `SELECT updated_by, updated_at FROM api_catalog_knowledge WHERE catalog_id = $1 FOR UPDATE`, catalog).
+		Scan(&was.UpdatedBy, &was.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return basedon.Check(ctx, "", "", time.Time{})
+	}
+	if err != nil {
+		return fmt.Errorf("reading the knowledge settings: %w", err)
+	}
+	return basedon.Check(ctx, was.Revision(), was.UpdatedBy, was.UpdatedAt)
+}
+
+// Update is one update of the catalog, or ErrNotFound.
+func (s *Store) Update(ctx context.Context, catalog, id string) (*Change, error) {
+	c, err := scanChange(s.DB.QueryRowContext(ctx, `SELECT `+changeColumns+` FROM api_catalog_knowledge_changes
+		WHERE catalog_id = $1 AND id = $2`, catalog, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading an update: %w", err)
+	}
+	return c, nil
 }
 
 // Delete removes the catalog's knowledge URL with its items, held change and
@@ -242,6 +291,9 @@ func (s *Store) Delete(ctx context.Context, catalog string) (bool, error) {
 		return false, fmt.Errorf("removing the knowledge URL: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // commit below on success
+	if err := unchanged(ctx, tx, catalog); err != nil {
+		return false, err
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM api_catalog_knowledge WHERE catalog_id = $1`, catalog)
 	if err != nil {
 		return false, fmt.Errorf("removing the knowledge URL: %w", err)
@@ -426,10 +478,15 @@ func (s *Store) History(ctx context.Context, catalog string, limit int) ([]Chang
 // Pending is the catalog's update waiting for an administrator, with the
 // archive it holds, or ErrNotFound.
 func (s *Store) Pending(ctx context.Context, catalog string) (*Change, error) {
+	return pending(s.DB.QueryRowContext(ctx, pendingSQL, catalog))
+}
+
+const pendingSQL = `SELECT ` + changeColumns + `, pending, pending_etag FROM api_catalog_knowledge_changes
+		WHERE catalog_id = $1 AND status = 'pending'`
+
+func pending(row *sql.Row) (*Change, error) {
 	var archive []byte
 	var etag string
-	row := s.DB.QueryRowContext(ctx, `SELECT `+changeColumns+`, pending, pending_etag FROM api_catalog_knowledge_changes
-		WHERE catalog_id = $1 AND status = 'pending'`, catalog)
 	c, err := scanChange(scanTail{row: row, extra: []any{&archive, &etag}})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -455,16 +512,57 @@ type scanTail struct {
 // Scan scans the row into dest followed by extra; scanChange wraps its error.
 func (t scanTail) Scan(dest ...any) error { return t.row.Scan(append(dest, t.extra...)...) }
 
-// Decide marks the pending update applied or discarded by an administrator,
-// and reports whether one was pending.
-func (s *Store) Decide(ctx context.Context, id, status, by string) (bool, error) {
-	res, err := s.DB.ExecContext(ctx, `UPDATE api_catalog_knowledge_changes SET status = $2, pending = NULL,
-		decided_by = $3, decided_at = NOW() WHERE id = $1 AND status = 'pending'`, id, status, by)
+// Decide marks the catalog's pending update applied or discarded by an
+// administrator, once apply, which may be nil, has carried it out. change is
+// the update they looked at: when another one waits, or none, it is refused
+// with a StaleError; "" decides on the one that waits. The update is locked
+// until apply is done, so that a second decision or a new update waits for it.
+func (s *Store) Decide(ctx context.Context, catalog, change string, d Verdict, apply func(c *Change) error) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return false, fmt.Errorf("deciding the held update: %w", err)
+		return fmt.Errorf(errDeciding, err)
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+	defer func() { _ = tx.Rollback() }()
+	c, err := pending(tx.QueryRowContext(ctx, pendingSQL+` FOR UPDATE`, catalog))
+	other := errors.Is(err, ErrNotFound) || err == nil && c.ID != change
+	if change != "" && other {
+		return s.decided(ctx, catalog, change, c)
+	}
+	if err != nil {
+		return err
+	}
+	if apply != nil {
+		if err := apply(c); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE api_catalog_knowledge_changes SET status = $2, pending = NULL,
+		decided_by = $3, decided_at = NOW() WHERE id = $1`, c.ID, d.Status, d.By); err != nil {
+		return fmt.Errorf(errDeciding, err)
+	}
+	return commit(tx, "deciding the held update")
+}
+
+const errDeciding = "deciding the held update: %w"
+
+// Verdict is what an administrator makes of an update.
+type Verdict struct{ Status, By string }
+
+// decided is why change no longer waits: who decided on it, and the update
+// that waits now, nil for none.
+func (s *Store) decided(ctx context.Context, catalog, change string, now *Change) error {
+	was, err := s.Update(ctx, catalog, change)
+	if err != nil {
+		return err
+	}
+	stale := &basedon.StaleError{By: was.DecidedBy, Asked: change}
+	if was.DecidedAt != nil {
+		stale.At = *was.DecidedAt
+	}
+	if now != nil {
+		stale.Current = now.ID
+	}
+	return stale
 }
 
 // SourceHash is the hash an automation's version is compared by.

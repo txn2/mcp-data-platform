@@ -55,6 +55,18 @@ export const STATUS_WORDS: { group: string; words: StatusWord[] }[] = [
     ],
   },
   {
+    group: "What is known",
+    words: [
+      w("In place", "ok", "It is as this change left it."),
+      w("Changed later", "off", "Someone changed the same thing later."),
+      w("Deleted since", "off", "The page or table is gone."),
+      w("Undone", "off", "It was put back to what it was before."),
+      w("May be out of date", "warn", "Something it is about changed. It is not used until someone says it is right."),
+      w("Replaced", "off", "A newer one took its place."),
+      w("Forgotten", "off", "It is not used any more, and can be brought back."),
+    ],
+  },
+  {
     group: "Things that are on",
     words: [
       w("Online", "ok", "People can open it."),

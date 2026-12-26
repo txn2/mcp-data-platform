@@ -23,8 +23,8 @@ func TestDays(t *testing.T) {
 func TestSweepConstructorsDisabled(t *testing.T) {
 	assert.Nil(t, MemoryArchived(nil, 0))
 	assert.Nil(t, OrphanedProducers(nil, 0))
-	assert.Nil(t, PortalDeleted(nil, 30))
-	assert.Nil(t, PortalDeleted(portalpurge.NewPurger(nil, nil, ""), 0))
+	assert.Nil(t, PortalDeleted(nil, 30, nil))
+	assert.Nil(t, PortalDeleted(portalpurge.NewPurger(nil, nil, ""), 0, nil))
 	assert.Len(t, SupersededGraphQL(nil), 1)
 }
 
@@ -263,13 +263,32 @@ func TestPortalDeletedSweep(t *testing.T) {
 	empty := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"id"}) }
 	mock.ExpectQuery("FROM portal_assets a").WillReturnRows(empty())
 	mock.ExpectQuery("FROM portal_collections").WillReturnRows(empty())
+	mock.ExpectExec("DELETE FROM portal_views").WillReturnResult(sqlmock.NewResult(0, 4))
 	mock.ExpectExec("DELETE FROM portal_threads").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM portal_knowledge_pages").WillReturnResult(sqlmock.NewResult(0, 2))
 
-	n, err := PortalDeleted(portalpurge.NewPurger(db, nil, "b"), 30)[0].Run(context.Background())
+	var said map[string]int
+	n, err := PortalDeleted(portalpurge.NewPurger(db, nil, "b"), 30, func(_ context.Context, removed map[string]int) { said = removed })[0].Run(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, int64(3), n)
+	assert.Equal(t, int64(7), n)
+	assert.Equal(t, map[string]int{"assets": 0, "collections": 0, "views": 4, "threads": 1, "knowledge_pages": 2}, said)
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+type fileTrash int64
+
+func (f fileTrash) Sweep(context.Context, time.Time) (int64, error) { return int64(f), nil }
+
+// The sweep of files says how many it removed, and runs without a listener.
+func TestFilesDeletedSweep(t *testing.T) {
+	assert.Nil(t, FilesDeleted(fileTrash(2), 0, nil))
+	var said map[string]int
+	for _, cleaned := range []Cleaned{nil, func(_ context.Context, removed map[string]int) { said = removed }} {
+		n, err := FilesDeleted(fileTrash(2), 30, cleaned)[0].Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), n)
+	}
+	assert.Equal(t, map[string]int{"files": 2}, said)
 }
 
 // Assemble builds the sweeps the configuration turns on.
@@ -280,7 +299,7 @@ func TestAssemble(t *testing.T) {
 	defer func() { _ = db.Close() }()
 
 	all := Assemble(Config{DB: db, Portal: true, DeletedDays: 30, ArchivedDays: 90, ProducerDays: 90})
-	assert.Len(t, all.sweeps, 11, "no portal bucket: no bucket pass; the sources pass still runs")
+	assert.Len(t, all.sweeps, 12, "no portal bucket: no bucket pass; the sources pass still runs")
 	assert.Equal(t, DefaultInterval, all.interval)
 
 	withBucket := Assemble(Config{DB: db, Portal: true, Bucket: "portal", DeletedDays: 30, ArchivedDays: 90, ProducerDays: 90})
@@ -288,11 +307,11 @@ func TestAssemble(t *testing.T) {
 	for _, s := range withBucket.sweeps {
 		names = append(names, s.Name)
 	}
-	assert.Equal(t, []string{"asset_bucket", "asset_sources", "portal_deleted", "memory_archived", "orphaned_producers", "graphql_superseded_embeddings", "call_tasks", "endpoint_failures", "endpoint_refusals", "bot_check_answers", "script_token_uses", "feedback_prompts"}, names,
+	assert.Equal(t, []string{"asset_bucket", "asset_sources", "portal_deleted", "memory_archived", "orphaned_producers", "graphql_superseded_embeddings", "call_tasks", "endpoint_failures", "endpoint_refusals", "form_sends", "bot_check_answers", "script_token_uses", "feedback_prompts"}, names,
 		"the bucket pass runs ahead of the purge (#1931)")
 
 	portalOff := Assemble(Config{DB: db, ArchivedDays: 90, Every: time.Minute})
-	assert.Len(t, portalOff.sweeps, 8, "memory, GraphQL, call tasks, endpoint failures and refusals, bot check answers, token uses and feedback prompts; the portal is off and producer retention is 0")
+	assert.Len(t, portalOff.sweeps, 9, "memory, GraphQL, call tasks, endpoint failures and refusals, form sendings, bot check answers, token uses and feedback prompts; the portal is off and producer retention is 0")
 	assert.Equal(t, time.Minute, portalOff.interval)
 }
 

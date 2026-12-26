@@ -8,6 +8,7 @@
 package statehttp
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -19,7 +20,11 @@ import (
 
 // Deps carries the state store and the ownership gate.
 type Deps struct {
-	States script.StateStore
+	States interface {
+		script.StateStore
+		// ReplacedState is what the last change by hand replaced, if any.
+		ReplacedState(ctx context.Context, scriptID string) (st *script.State, found bool, err error)
+	}
 	// Owned resolves the script in the path for a caller who owns it, or
 	// writes the refusal and reports false. actor is who the caller is, as a
 	// reset records it.
@@ -50,7 +55,7 @@ const maxStateBodyBytes = script.MaxStateBytes + (4 << 10)
 
 // stateRequest is the whole object a replace sets.
 type stateRequest struct {
-	State map[string]any `json:"state"`
+	State map[string]any `json:"state" validate:"required"`
 }
 
 // stateResponse is a script's state as the page reads it.
@@ -65,8 +70,19 @@ type stateResponse struct {
 	// who set or cleared it; one of the two is set past revision 0.
 	RunID     string `json:"run_id,omitempty" example:"dpx_a1b2c3d4"`
 	UpdatedBy string `json:"updated_by,omitempty" example:"jane@example.com"`
+	// Replaced is the object the last change by hand replaced, absent when
+	// nobody changed the state by hand. Sending it back with a PUT restores it.
+	Replaced *replacedState `json:"replaced,omitempty"`
 	// Message states what a write means for the next run.
 	Message string `json:"message,omitempty"`
+}
+
+// replacedState is a state somebody replaced by hand (#3420).
+type replacedState struct {
+	State    map[string]any `json:"state"`
+	Revision int64          `json:"revision" example:"2"`
+	By       string         `json:"by" example:"jane@example.com"`
+	At       time.Time      `json:"at"`
 }
 
 // renderState projects the stored state for the page.
@@ -93,7 +109,7 @@ func (h *Handler) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 // getState returns a script's state.
 //
 // @Summary      Get a script's state
-// @Description  Returns the one JSON object a script carries from run to run, with the revision the platform holds it at and who wrote it: the run that saved it, or the person who set or cleared it. Restricted to the script's owner and to administrators.
+// @Description  Returns the one JSON object a script carries from run to run, with the revision the platform holds it at and who wrote it: the run that saved it, or the person who set or cleared it, and replaced: the object the last change by hand took the place of, which a PUT puts back. Restricted to the script's owner and to administrators.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id  path  string  true  "Script ID"
@@ -114,22 +130,37 @@ func (h *Handler) getState(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the script's state")
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, renderState(st, ""))
+	h.answer(w, r, renderState(st, ""), scriptID)
+}
+
+// answer writes the state with what the last change by hand replaced.
+func (h *Handler) answer(w http.ResponseWriter, r *http.Request, out stateResponse, scriptID string) {
+	replaced, found, err := h.deps.States.ReplacedState(r.Context(), scriptID)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "failed to read the script's state")
+		return
+	}
+	if found {
+		out.Replaced = &replacedState{State: replaced.Value, Revision: replaced.Revision, By: replaced.UpdatedBy, At: replaced.UpdatedAt}
+	}
+	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
 // setState replaces a script's state with the object sent.
 //
 // @Summary      Replace a script's state
-// @Description  Replaces the whole state object of a script the caller owns and moves its revision forward, recording who did it. The next run reads this object; a run already in flight that read the previous revision fails at its write, because the reset was after its premise. Refused when a value is not JSON-representable or the object is over the size bound.
+// @Description  Replaces the whole state object of a script the caller owns and moves its revision forward, recording who did it. The next run reads this object; a run already in flight that read the previous revision fails at its write, because the reset was after its premise. A PUT with If-Match and the revision that was edited is refused with 409 when a run or a person wrote another since. Refused when a value is not JSON-representable or the object is over the size bound.
 // @Tags         Scripts
 // @Accept       json
 // @Produce      json
 // @Param        id     path  string        true  "Script ID"
 // @Param        state  body  stateRequest  true  "The whole state object"
+// @Param        If-Match  header  string  false  "The revision that was edited"
 // @Success      200  {object}  stateResponse
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -200,5 +231,5 @@ func (h *Handler) writeState(w http.ResponseWriter, r *http.Request, reset state
 		return
 	}
 	slog.Info("script state reset", "script_id", reset.scriptID, "revision", st.Revision, "by", reset.actor)
-	httpjson.WriteJSON(w, http.StatusOK, renderState(st, reset.message))
+	h.answer(w, r, renderState(st, reset.message), reset.scriptID)
 }

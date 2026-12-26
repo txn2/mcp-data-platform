@@ -72,6 +72,8 @@ func (s *store) Update(_ context.Context, a *application.Application) error {
 	return nil
 }
 
+func (*store) SetContract(context.Context, string, int, string) error { return nil }
+
 func (s *store) Delete(_ context.Context, id string) error {
 	for n, a := range s.apps {
 		if a.ID == id {

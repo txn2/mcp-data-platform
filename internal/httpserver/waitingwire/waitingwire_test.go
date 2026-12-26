@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,7 +47,7 @@ func TestInsightSource_IsTheReviewQueueForAdministrators(t *testing.T) {
 		InsightText: "  amount is gross margin before returns\nnot revenue",
 	}}}
 	src := InsightSource(store, isAdmin)
-	got, err := src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), admin)
+	got, err := entriesOf(src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), admin, waiting.DefaultLimit))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	e := got[0]
@@ -56,16 +57,16 @@ func TestInsightSource_IsTheReviewQueueForAdministrators(t *testing.T) {
 	assert.True(t, e.Since.Equal(at))
 	assert.Equal(t, "/portal/knowledge#review", e.Link)
 	assert.Equal(t, knowledgekit.StatusPending, store.last.Status)
-	assert.Equal(t, waiting.PerSource, store.last.Limit)
+	assert.Equal(t, knowledgekit.MaxLimit, store.last.Limit)
 
 	store.last = knowledgekit.InsightFilter{}
-	got, err = src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), analyst)
+	got, err = entriesOf(src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), analyst, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got, "the review queue is an administrator's")
 	assert.Empty(t, store.last.Status, "the store was not asked")
 
 	store.err = errors.New("down")
-	_, err = src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), admin)
+	_, err = src.Waiting(httptest.NewRequestWithContext(t.Context(), http.MethodGet, waiting.Route, http.NoBody), admin, waiting.DefaultLimit)
 	require.Error(t, err)
 }
 
@@ -94,4 +95,12 @@ func TestFirstLine(t *testing.T) {
 	assert.Equal(t, "short", firstLine(" short ", 10))
 	long := strings.Repeat("é", 12)
 	assert.Equal(t, strings.Repeat("é", 9)+"…", firstLine(long, 10))
+}
+
+// entriesOf is what a source lists, once its number was checked against it.
+func entriesOf(found waiting.Found, err error) ([]waiting.Entry, error) {
+	if err == nil && found.Total != len(found.Entries) {
+		return nil, fmt.Errorf("a source lists %d entries and counts %d", len(found.Entries), found.Total)
+	}
+	return found.Entries, err
 }

@@ -95,3 +95,23 @@ func TestRemovedOne(t *testing.T) {
 	boom := errors.New("boom")
 	require.ErrorIs(t, removedOne(1, boom), boom)
 }
+
+// With a listener the name is read before the row goes, and a read that fails
+// removes nothing.
+func TestPurgeAssetTellsOfIt(t *testing.T) {
+	p, mock := newOneMock(t, nil)
+	var told []Item
+	p.OnPurged(func(_ context.Context, it Item) { told = append(told, it) })
+	mock.ExpectQuery(regexp.QuoteMeta(selectAssetNameQuery)).WithArgs("a1").
+		WillReturnRows(sqlmock.NewRows([]string{"name", "owner"}).AddRow("Sales", "ann@example.com"))
+	mock.ExpectQuery(regexp.QuoteMeta(selectDeletedAssetQuery)).
+		WillReturnRows(sqlmock.NewRows(assetCols).AddRow("a1", "", "", "", "", pq.StringArray{}, pq.StringArray{}))
+	expectRowDeletes(mock, 4, purgeAssetsQuery, 1)
+	require.NoError(t, p.PurgeAsset(context.Background(), "a1"))
+	assert.Equal(t, []Item{{KindAsset, "a1", "Sales", "ann@example.com"}}, told)
+
+	mock.ExpectQuery(regexp.QuoteMeta(selectAssetNameQuery)).WillReturnError(errors.New("down"))
+	require.ErrorContains(t, p.PurgeAsset(context.Background(), "a1"), "down")
+	assert.Len(t, told, 1)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

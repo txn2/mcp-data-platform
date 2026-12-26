@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/admin/storageapi"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
 	"github.com/txn2/mcp-data-platform/internal/platform/capacity"
@@ -42,7 +43,7 @@ func Build(p *platform.Platform, notify *notifydelivery.Handle) *storagecap.Serv
 	if p == nil || p.DB() == nil {
 		return nil
 	}
-	return assemble(p.DB(), AlertSender(notify), p.Config().Portal.PublicBaseURL, bucketEndpoints(p.Config()))
+	return assemble(p.DB(), AlertSender(notify), p.Config().Portal.PublicBaseURL, outsidebrand.Zone(p), bucketEndpoints(p.Config()))
 }
 
 // bucketEndpoints is the S3 endpoint of each bucket the platform writes to:
@@ -95,7 +96,7 @@ func onSeaweedFS(endpoints map[string]string, now func() time.Time) func(ctx con
 
 // assemble builds the service over db, posting alerts through sender and
 // linking them to the storage page under base.
-func assemble(db *sql.DB, sender levelalert.Sender, base string, endpoints map[string]string) *storagecap.Service {
+func assemble(db *sql.DB, sender levelalert.Sender, base string, zone *time.Location, endpoints map[string]string) *storagecap.Service {
 	env, err := capacity.ConfigFromEnv()
 	if err != nil {
 		slog.Warn("storage: capacity configuration value ignored", "error", logsan.SanitizeForLog(err.Error()))
@@ -115,7 +116,8 @@ func assemble(db *sql.DB, sender levelalert.Sender, base string, endpoints map[s
 	return storagecap.New(storagecap.Deps{
 		DB: db, Settings: storagecap.NewSettingsStore(db), Spools: whstore.New(db).SpoolStates,
 		HTTP:       outbound.NewClient(outbound.Options{Kind: outbound.KindStorage, Timeout: clusterTimeout}),
-		EnvBudgets: budgets, Engine: levelalert.New(levelalert.NewPostgresStore(db), sender),
+		EnvBudgets: budgets, Engine: levelalert.New(levelalert.NewPostgresStore(db), sender).In(zone),
+		DeletesUnused: env.Reclaim == capacity.ReclaimDelete, UnusedAge: max(env.ReclaimAge, env.OrphanGrace),
 		PageURL: page, Interval: interval(), OnSeaweedFS: onSeaweedFS(endpoints, time.Now), Buckets: buckets,
 	})
 }

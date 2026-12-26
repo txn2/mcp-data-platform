@@ -241,6 +241,8 @@ func listFilterMatches(f tableregister.Filter, r tableregister.Registration) boo
 	return q == "" || strings.Contains(strings.ToLower(r.QualifiedName()), strings.ToLower(q))
 }
 
+func (m *memStore) DeleteAt(ctx context.Context, id string, _ int) error { return m.Delete(ctx, id) }
+
 func (m *memStore) Delete(_ context.Context, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -268,14 +270,26 @@ func (m *memStore) Relocate(_ context.Context, id string, moved tableregister.Re
 	return nil
 }
 
-func (m *memStore) ClaimConversion(_ context.Context, id, token string, total int64) error {
+func (m *memStore) SetFollow(_ context.Context, id string, c tableregister.FollowChoice) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.rows[id]
 	if !ok {
 		return tableregister.ErrNotFound
 	}
-	r.Conversion = tableregister.Conversion{State: tableregister.StateConverting, Token: token, TotalBytes: total, At: time.Now()}
+	r.Follow, r.Repair, r.ChangedBy = c.Follow, c.Repair, c.By
+	m.rows[id] = r
+	return nil
+}
+
+func (m *memStore) ClaimConversion(_ context.Context, id string, c tableregister.Claim) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[id]
+	if !ok {
+		return tableregister.ErrNotFound
+	}
+	r.Conversion = tableregister.Conversion{State: tableregister.StateConverting, Token: c.Token, TotalBytes: c.Total, At: time.Now()}
 	m.rows[id] = r
 	return nil
 }

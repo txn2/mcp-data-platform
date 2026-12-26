@@ -58,6 +58,9 @@ func TestCheck_WhoMayCompare(t *testing.T) {
 	ctx := context.Background()
 	b := f.start(t, "")
 	_, err := f.svc.Check(ctx, viewer, b.Name)
+	require.ErrorIs(t, err, site.ErrNotFound, "someone who can open none of the branch does not learn of it")
+	f.store.grants[b.ID+"/"+viewer.Email] = site.LevelView
+	_, err = f.svc.Check(ctx, viewer, b.Name)
 	require.ErrorIs(t, err, site.ErrNotAllowed, "a check is the branch managers'")
 
 	f.store.grants[b.ID+"/"+viewer.Email] = site.LevelManage
@@ -93,7 +96,7 @@ func TestCheck_MissingPagesAndAddRedirects(t *testing.T) {
 	assert.Equal(t, []MissingPage{
 		{Page: "/blog/launch/", RedirectTo: "/blog/"},
 		{Page: "/contact.html", RedirectTo: "/"},
-		{Page: "/team/", RedirectTo: "/about/team/"},
+		{Page: "/team/", RedirectTo: "/about/team/", Similar: "/about/team/"},
 	}, got.Missing, "a page of its name, then the section above, then the home page")
 	assert.Equal(t, 3, got.MissingTotal)
 
@@ -197,9 +200,9 @@ func TestAddRedirects_Refusals(t *testing.T) {
 		})
 	}
 	_, err := f.svc.AddRedirects(ctx, viewer, b.Name, []PageRedirect{{Page: "/x/", To: "/"}})
-	require.ErrorIs(t, err, site.ErrNotAllowed)
+	require.ErrorIs(t, err, site.ErrNotFound)
 	require.ErrorContains(t, f.svc.LeaveGone(ctx, owner, b.Name, "team", true), "starting with /")
-	require.ErrorIs(t, f.svc.LeaveGone(ctx, viewer, b.Name, "/team/", true), site.ErrNotAllowed)
+	require.ErrorIs(t, f.svc.LeaveGone(ctx, viewer, b.Name, "/team/", true), site.ErrNotFound)
 	f.store.failOn = "Release"
 	_, err = f.svc.AddRedirects(ctx, owner, b.Name, []PageRedirect{{Page: "/x/", To: "/"}})
 	assert.ErrorIs(t, err, errDown)

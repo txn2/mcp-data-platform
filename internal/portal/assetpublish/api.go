@@ -3,8 +3,10 @@ package assetpublish
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
@@ -44,6 +46,14 @@ type publishRequest struct {
 	Version int `json:"version" example:"3"`
 }
 
+// latestRequest is the body of a publish of the newest version; it may be left
+// out.
+type latestRequest struct {
+	// Version is the version that was looked at. When a newer one was saved
+	// since, nothing is published. Without it the newest is published.
+	Version int `json:"version,omitempty" example:"3"`
+}
+
 // publish publishes one version of an asset.
 //
 // @Summary      Publish a version of an asset
@@ -80,15 +90,17 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 // publishLatest publishes an asset's newest version.
 //
 // @Summary      Publish an asset's newest version
-// @Description  Makes the asset's newest version the one its readers are served (#2510). Versions saved later are seen by the owner and editors only, until the next publish. The owner, an administrator and an editor may publish.
+// @Description  Makes the asset's newest version the one its readers are served (#2510). Versions saved later are seen by the owner and editors only, until the next publish. With version, the one that was looked at, nothing is published when a newer one was saved since: 409 with both. The owner, an administrator and an editor may publish.
 // @Tags         Portal
+// @Accept       json
 // @Produce      json
-// @Param        id  path  string  true  "Asset ID"
+// @Param        id    path  string         true   "Asset ID"
+// @Param        body  body  latestRequest  false  "The version that was looked at"
 // @Success      200  {object}  portaldomain.Asset
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Newer
 // @Failure      500  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -98,7 +110,12 @@ func (a *API) publishLatest(w http.ResponseWriter, r *http.Request) {
 	if asset == nil {
 		return
 	}
-	_, err := a.svc.Publish(r.Context(), asset, 0, assetstatus.Actor(user))
+	var req latestRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); (err != nil && !errors.Is(err, io.EOF)) || req.Version < 0 {
+		httpjson.WriteError(w, http.StatusBadRequest, errBadBody)
+		return
+	}
+	_, err := a.svc.PublishLatest(r.Context(), asset, req.Version, assetstatus.Actor(user))
 	a.answer(w, r, asset.ID, err)
 }
 
@@ -148,6 +165,8 @@ func (a *API) editable(w http.ResponseWriter, r *http.Request) (*portaldomain.As
 func (a *API) answer(w http.ResponseWriter, r *http.Request, id string, err error) {
 	switch {
 	case err == nil:
+	case basedon.Write(w, err):
+		return
 	case errors.Is(err, ErrInvalid):
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return

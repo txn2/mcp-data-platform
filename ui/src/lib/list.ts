@@ -1,23 +1,24 @@
 // What a list page works out from its rows, its columns and its address (#3274).
 
 import { sayDay } from "./chartTime";
-import { plural } from "./values";
+import { plural, sayHour, sayShortDate } from "./values";
 
 export type SortDir = "asc" | "desc";
 
 /** What a column holds, which decides how its order is said and which way it starts. */
-export type ListOrder = "text" | "time" | "amount";
+export type ListOrder = "text" | "time" | "amount" | "trouble";
 
 const DIRECTIONS: Record<ListOrder, Record<SortDir, string>> = {
   text: { asc: "A to Z", desc: "Z to A" },
   time: { asc: "Oldest first", desc: "Newest first" },
   amount: { asc: "Smallest first", desc: "Largest first" },
+  trouble: { asc: "Problems first", desc: "Problems last" },
 };
 
 export const sayDirection = (order: ListOrder, dir: SortDir): string => DIRECTIONS[order][dir];
 
-/** Names start at A. Times and amounts start at the newest and the largest. */
-export const startsAt = (order: ListOrder): SortDir => (order === "text" ? "asc" : "desc");
+/** Names start at A, and how something stands at the problems. Times and amounts start at the newest and the largest. */
+export const startsAt = (order: ListOrder): SortDir => (order === "text" || order === "trouble" ? "asc" : "desc");
 
 /** What a person chose for a list. All of it belongs in the address, so that a link gives the same list. */
 export interface ListLook {
@@ -88,7 +89,8 @@ export function fromAddress(search: string): ListState {
   const q = new URLSearchParams(search);
   const filters: Record<string, string[]> = {};
   q.forEach((value, key) => {
-    if (key.startsWith(FILTER) && value) (filters[key.slice(FILTER.length)] ??= []).push(value);
+    // The empty value of a filter stands for "not filled in".
+    if (key.startsWith(FILTER)) (filters[key.slice(FILTER.length)] ??= []).push(value);
   });
   return {
     q: q.get("q") ?? "",
@@ -223,9 +225,28 @@ export function pickPage(ids: string[], chosen: ReadonlySet<string>): Set<string
 
 const DAYS = "..";
 
+const MOMENT = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
+
+/** Two moments as one value of a filter: from the first until just before the second. A bar of a chart leads to its rows with it. */
+export const writeMoments = (from: Date, until: Date): string => `${from.toISOString()}${DAYS}${until.toISOString()}`;
+
+export function readMoments(value: string | undefined): { from: Date; until: Date } | null {
+  const [from = "", until = ""] = value?.split(DAYS) ?? [];
+  return MOMENT.test(from) && MOMENT.test(until) ? { from: new Date(from), until: new Date(until) } : null;
+}
+
+/** "Dec 24, 2:00 PM to 3:00 PM" */
+function sayMoments({ from, until }: { from: Date; until: Date }): string {
+  const [day, last] = [sayShortDate(from), sayShortDate(until)];
+  return `${day}, ${sayHour(from)} to ${day === last || until.getHours() + until.getMinutes() === 0 ? "" : `${last}, `}${sayHour(until)}`;
+}
+
+/** A value that says a time by itself, and not by a name such as "7d". */
+export const isTime = (value: string): boolean => readDays(value) !== null || readMoments(value) !== null;
+
 /** Days a person chose, as one value of a filter. Turned round when the last one is before the first. */
 export function readDays(value: string | undefined): { from: string; to: string } | null {
-  if (!value?.includes(DAYS)) return null;
+  if (!value?.includes(DAYS) || readMoments(value)) return null;
   const [from = "", to = ""] = value.split(DAYS);
   return from && to && from > to ? { from: to, to: from } : { from, to };
 }
@@ -233,6 +254,8 @@ export function readDays(value: string | undefined): { from: string; to: string 
 export const writeDays = (from: string, to: string): string[] => (from || to ? [`${from}${DAYS}${to}`] : []);
 
 export function sayDays(value: string, today = `${new Date().getFullYear()}`): string {
+  const moments = readMoments(value);
+  if (moments) return sayMoments(moments);
   const days = readDays(value);
   if (!days) return value;
   const [from, to] = [days.from && sayDay(days.from, today), days.to && sayDay(days.to, today)];
@@ -242,6 +265,6 @@ export function sayDays(value: string, today = `${new Date().getFullYear()}`): s
 
 /** What a filter in use says: "Owner: Priya Shah or Sam Ortiz or 2 more". */
 export function sayFilter(label: string, values: string[], nameOf: (value: string) => string = (v) => v): string {
-  const said = values.slice(0, 2).map((v) => (readDays(v) ? sayDays(v) : nameOf(v))).join(" or ");
+  const said = values.slice(0, 2).map((v) => (isTime(v) ? sayDays(v) : nameOf(v))).join(" or ");
   return `${label}: ${said}${values.length > 2 ? ` or ${values.length - 2} more` : ""}`;
 }

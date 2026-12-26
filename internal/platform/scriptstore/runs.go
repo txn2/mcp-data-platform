@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/openrun"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/statesql"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/streaks"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/runstate"
@@ -228,6 +229,12 @@ func (s *Store) insertPending(ctx context.Context, r *script.Run) error {
 	if err != nil {
 		return fmt.Errorf("marshal run params: %w", err)
 	}
+	// What an earlier run was started for, on one that repeats it (#3417).
+	event, eventErr := nullableJSON(r.Event)
+	data, dataErr := nullableJSON(r.Data)
+	if err := errors.Join(eventErr, dataErr); err != nil {
+		return fmt.Errorf("marshal what the run repeats: %w", err)
+	}
 	// A zero ScheduledFor or FireTime means "now", stamped with the database
 	// clock so the claim predicate sees the row immediately regardless of
 	// host/DB clock skew. The two are separate columns because a retry moves one
@@ -239,13 +246,13 @@ func (s *Store) insertPending(ctx context.Context, r *script.Run) error {
 	row := s.db.QueryRowContext(ctx, `
 		INSERT INTO script_runs (id, script_id, script_version_id, version, trigger_kind,
 		                         status, params, requested_by, fire_time, scheduled_for,
-		                         state_revision, state_read, exclusive, queued, environment, data_handlers)
+		                         state_revision, state_read, exclusive, queued, environment, data_handlers, event, data)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, NOW()), COALESCE($10, NOW()),
 		        `+StateAtCreation+`, `+exclusiveAtCreation+`, `+queuedAtCreation+`, $11,
-		        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'))
+		        COALESCE((SELECT data_handlers FROM script_runs WHERE id = $12), '{}'), $13, $14)
 		RETURNING fire_time, scheduled_for, state_revision, state_read, created_at, updated_at`,
 		r.ID, r.ScriptID, r.VersionID, r.Version, r.Trigger, script.RunStatusPending,
-		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment, producedby.RunID(ctx))
+		params, r.RequestedBy, orNilTime(r.FireTime), orNilTime(r.ScheduledFor), r.Environment, producedby.RunID(ctx), event, data)
 	if err := row.Scan(&r.FireTime, &r.ScheduledFor, &r.StateRevision, &stateRead, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return fmt.Errorf("enqueue script run: %w", err)
 	}
@@ -621,10 +628,10 @@ func committedState(result script.RunResult) *script.StateWrite {
 // is refused before it reaches the state row.
 func (s *Store) finishWithState(ctx context.Context, lease script.RunLease, result script.RunResult, write *script.StateWrite, metrics []byte) error {
 	return s.withTx(ctx, "finish script run", func(tx *sql.Tx) error {
-		w := runStateWrite{runID: lease.RunID, value: write.Value}
+		w := statesql.RunWrite{RunID: lease.RunID, Value: write.Value}
 		err := tx.QueryRowContext(ctx,
 			`SELECT script_id, state_revision FROM script_runs`+openClause+` FOR UPDATE`,
-			lease.RunID, lease.Worker, lease.Attempt).Scan(&w.scriptID, &w.read)
+			lease.RunID, lease.Worker, lease.Attempt).Scan(&w.ScriptID, &w.Read)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("run %s attempt %d is no longer held by %s: %w",
 				lease.RunID, lease.Attempt, lease.Worker, script.ErrLeaseLost)
@@ -632,7 +639,7 @@ func (s *Store) finishWithState(ctx context.Context, lease script.RunLease, resu
 		if err != nil {
 			return fmt.Errorf("reading the run's state revision: %w", err)
 		}
-		revision, err := writeRunState(ctx, tx, w)
+		revision, err := statesql.WriteRun(ctx, tx, w)
 		var conflict *script.StateConflictError
 		switch {
 		case errors.As(err, &conflict) && result.Status != script.RunStatusSucceeded:

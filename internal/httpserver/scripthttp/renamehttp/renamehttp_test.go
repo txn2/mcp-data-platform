@@ -54,10 +54,16 @@ func (s *store) Rename(_ context.Context, sc *script.Script, to string) error {
 	return nil
 }
 
+type toKey struct{}
+
+func (*store) WithSave(ctx context.Context, to string) context.Context {
+	return context.WithValue(ctx, toKey{}, to)
+}
+
 func serve(t *testing.T, st *store, who *scripthttp.PortalIdentity) func(r *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	ForPortal(&scriptrename.Renamer{Store: st, Now: func() time.Time { return time.Unix(0, 0) }}, func(*http.Request) *scripthttp.PortalIdentity { return who }).
+	ForPortal(&scriptrename.Renamer{Store: st, Now: func() time.Time { return time.Unix(0, 0) }}, scripthttp.New(scripthttp.Deps{}), func(*http.Request) *scripthttp.PortalIdentity { return who }).
 		Register(mux, func(h http.Handler) http.Handler { return h })
 	return func(r *http.Request) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
@@ -139,7 +145,7 @@ func TestRoutes_SignedOutAndUnmounted(t *testing.T) {
 }
 
 func TestForPortal_ReadsTheCallerByAddressOrID(t *testing.T) {
-	h := ForPortal(&scriptrename.Renamer{}, func(*http.Request) *scripthttp.PortalIdentity {
+	h := ForPortal(&scriptrename.Renamer{}, scripthttp.New(scripthttp.Deps{}), func(*http.Request) *scripthttp.PortalIdentity {
 		return &scripthttp.PortalIdentity{UserID: "u-1", IsAdmin: true, Persona: "admin"}
 	})
 	a := h.deps.Caller(get("/"))

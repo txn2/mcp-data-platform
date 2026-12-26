@@ -52,19 +52,21 @@ func TestStoreGetAndSet(t *testing.T) {
 	mock.ExpectQuery("FROM platform_settings").WithArgs(SettingsSection).WillReturnRows(sqlmock.NewRows([]string{"value"}))
 	got, err := s.Get(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, Defaults(), got, "a deployment that never saved settings reads the defaults")
+	never := Defaults()
+	never.Version = "0"
+	assert.Equal(t, never, got, "a deployment that never saved settings reads the defaults")
 
 	now := time.Now()
-	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
-		AddRow([]byte(`{"scan_interval":"2h","exclusions":null}`), "ana", now))
+	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at", "version"}).
+		AddRow([]byte(`{"scan_interval":"2h","exclusions":null}`), "ana", now, "7"))
 	got, err = s.Get(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "2h", got.ScanInterval)
 	assert.NotNil(t, got.Exclusions, "an empty list is [] not null")
 	assert.Equal(t, "ana", got.UpdatedBy)
 
-	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at"}).
-		AddRow([]byte(`{`), "ana", now))
+	mock.ExpectQuery("FROM platform_settings").WillReturnRows(sqlmock.NewRows([]string{"value", "updated_by", "updated_at", "version"}).
+		AddRow([]byte(`{`), "ana", now, "7"))
 	_, err = s.Get(ctx)
 	assert.Error(t, err)
 
@@ -127,7 +129,7 @@ func TestStoreOutcomes(t *testing.T) {
 	_, err = s.Outcomes(ctx)
 	assert.ErrorIs(t, err, errBoom)
 
-	mock.ExpectQuery("FROM catalog_scans").WillReturnRows(sqlmock.NewRows([]string{"connection_kind"}).AddRow("x"))
+	mock.ExpectQuery("FROM catalog_scans").WillReturnRows(sqlmock.NewRows([]string{"connection_kind", "connection_name"}).AddRow("x", "7"))
 	_, err = s.Outcomes(ctx)
 	assert.Error(t, err)
 

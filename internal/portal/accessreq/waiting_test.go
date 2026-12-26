@@ -2,7 +2,7 @@ package accessreq
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,8 +25,8 @@ func asked(a persona.PortalAccess) *http.Request {
 func waitingStore() *memRequests {
 	at := time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)
 	return &memRequests{rows: []*Request{
-		{ID: "ar1", TargetType: TargetCollection, TargetID: "col_1", RequesterEmail: "lee@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},
-		{ID: "ar2", TargetType: TargetAsset, TargetID: "gone", RequesterEmail: "kim@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},
+		{ID: "ar1", TargetType: TargetCollection, TargetID: "col_1", TargetName: "Q3 forecast", RequesterEmail: "lee@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},
+		{ID: "ar2", TargetType: TargetAsset, TargetID: "gone", Gone: true, RequesterEmail: "kim@example.com", OwnerEmail: "sam@example.com", Status: StatusPending, CreatedAt: at},
 		{ID: "ar3", TargetType: TargetPrompt, TargetID: "p1", RequesterEmail: "kim@example.com", OwnerEmail: "other@example.com", Status: StatusPending, CreatedAt: at},
 		{ID: "ar4", TargetType: TargetResource, TargetID: "r1", RequesterEmail: "kim@example.com", OwnerEmail: "sam@example.com", Status: StatusApproved, CreatedAt: at},
 	}}
@@ -34,13 +34,7 @@ func waitingStore() *memRequests {
 
 func waitingDeps(store Requests) Deps {
 	return Deps{
-		Store: store,
-		Resolve: func(_ context.Context, _, id string) (Target, error) {
-			if id == "gone" {
-				return Target{}, errors.New("not found")
-			}
-			return Target{Name: "Q3 forecast"}, nil
-		},
+		Store:   store,
 		IsAdmin: func(u *access.User) bool { return u != nil && u.Email == "root@example.com" },
 	}
 }
@@ -52,7 +46,7 @@ func TestWaitingSource_IsTheOwnersPendingRequests(t *testing.T) {
 	src := WaitingSource(waitingDeps(waitingStore()))
 	assert.Equal(t, waiting.KindAccessRequest, src.Kind())
 
-	got, err := src.Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"})
+	got, err := entriesOf(src.Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	byID := map[string]waiting.Entry{}
@@ -73,7 +67,7 @@ func TestWaitingSource_IsTheOwnersPendingRequests(t *testing.T) {
 	assert.Equal(t, "/portal/assets/gone", gone.Link)
 
 	// An administrator answers every request.
-	got, err = src.Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "root@example.com"})
+	got, err = entriesOf(src.Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "root@example.com"}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Len(t, got, 3)
 }
@@ -82,15 +76,41 @@ func TestWaitingSource_IsTheOwnersPendingRequests(t *testing.T) {
 // request: every route an answer is given through is refused them.
 func TestWaitingSource_RefusedToAnExternalPersona(t *testing.T) {
 	ext := (&persona.Persona{Name: "client-a", External: true}).PortalPermissions(nil)
-	got, err := WaitingSource(waitingDeps(waitingStore())).Waiting(asked(ext), &access.User{Email: "sam@example.com"})
+	got, err := entriesOf(WaitingSource(waitingDeps(waitingStore())).Waiting(asked(ext), &access.User{Email: "sam@example.com"}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
 
-// TestWaitingSource_StoreDown reports a store that cannot be read.
+// TestWaitingSource_StoreDown reports a store that cannot be read, and files
+// that cannot.
 func TestWaitingSource_StoreDown(t *testing.T) {
-	_, err := WaitingSource(waitingDeps(brokenRequests{&memRequests{}})).Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"})
+	d := waitingDeps(waitingStore())
+	d.Files = func(context.Context, *access.User) ([]string, error) { return nil, errDown }
+	_, err := WaitingSource(d).Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"}, waiting.DefaultLimit)
+	require.ErrorIs(t, err, errDown)
+	_, err = WaitingSource(waitingDeps(brokenRequests{&memRequests{}})).Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"}, waiting.DefaultLimit)
 	require.Error(t, err)
+}
+
+// TestTitle is a request in a line, for each thing one can be for.
+func TestTitle(t *testing.T) {
+	for want, r := range map[string]Request{
+		"a@example.com asks to change Totals":             {TargetType: TargetAsset, TargetName: "Totals", Wanted: WantEdit},
+		"a@example.com asks for access to the portal":     {TargetType: TargetPortal},
+		"a@example.com asks for more access":              {TargetType: TargetPortal, Wanted: WantMore},
+		"a@example.com asks for access to Scratch tables": {TargetType: TargetSection, TargetName: "Scratch tables"},
+	} {
+		r.RequesterEmail = "a@example.com"
+		assert.Equal(t, want, title(r))
+	}
+}
+
+// entriesOf is what a source lists, once its number was checked against it.
+func entriesOf(found waiting.Found, err error) ([]waiting.Entry, error) {
+	if err == nil && found.Total != len(found.Entries) {
+		return nil, fmt.Errorf("a source lists %d entries and counts %d", len(found.Entries), found.Total)
+	}
+	return found.Entries, err
 }
 
 func TestItemLink(t *testing.T) {

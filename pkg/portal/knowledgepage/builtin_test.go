@@ -3,6 +3,7 @@ package knowledgepage
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -206,8 +207,8 @@ func TestUpdate_RefusesABuiltinPage(t *testing.T) {
 	store, mock := builtinStore(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT title, summary, body, tags, current_version, builtin").WithArgs("kp1").
-		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work"}).
-			AddRow("Topic", "sum", "body", []byte(`[]`), 1, true, "", false))
+		WillReturnRows(sqlmock.NewRows([]string{"title", "summary", "body", "tags", "current_version", "builtin", "project", "work", "by", "at"}).
+			AddRow("Topic", "sum", "body", []byte(`[]`), 1, true, "", false, "ann", time.Now()))
 	mock.ExpectRollback()
 
 	title := "New"

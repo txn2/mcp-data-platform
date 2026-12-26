@@ -80,6 +80,20 @@ func (s *Store) GetClient(ctx context.Context, clientID string) (*oauth.Client, 
 	return client, err
 }
 
+// ClientEnded reports a client that is known and was ended, which GetClient
+// answers as one that never was.
+func (s *Store) ClientEnded(ctx context.Context, clientID string) (bool, error) {
+	var ended bool
+	err := s.db.QueryRowContext(ctx, `SELECT NOT active FROM oauth_clients WHERE client_id = $1`, clientID).Scan(&ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading whether the client was ended: %w", err)
+	}
+	return ended, nil
+}
+
 // UpdateClient updates an existing client.
 func (s *Store) UpdateClient(ctx context.Context, client *oauth.Client) error {
 	redirectURIs, err := json.Marshal(client.RedirectURIs)
@@ -262,8 +276,9 @@ func (s *Store) SaveRefreshToken(ctx context.Context, token *oauth.RefreshToken)
 	// issuance marks the client used for good — independent of whether its
 	// refresh token later rotates or expires. Best-effort: a failure here
 	// must not fail token issuance, so it is logged rather than returned.
+	// It is also what the list of clients shows as the last use, to the minute.
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE oauth_clients SET last_used_at = NOW() WHERE client_id = $1 AND last_used_at IS NULL`,
+		`UPDATE oauth_clients SET last_used_at = NOW() WHERE client_id = $1 AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '1 minute')`,
 		token.ClientID); err != nil {
 		slog.WarnContext(ctx, "oauth store: marking client used failed", "client_id", token.ClientID, logKeyError, err)
 	}

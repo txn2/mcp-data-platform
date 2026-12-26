@@ -228,11 +228,16 @@ func TestIssue2500_SearchInEveryScopeCoversWhatTheCallerCanOpen(t *testing.T) {
 		{"action": "search", "query": s.descToken},
 		{"action": "search", "query": s.descToken, "scope": "shared", "limit": 20, "offset": 0},
 	} {
-		_, text, err := s.caller.callRaw("manage_asset", args)
-		if err != nil || !strings.Contains(text, s.descTarget) || !strings.Contains(text, s.collTarget) {
-			t.Errorf("manage_asset %v did not find both shared assets: %v %.400s", args, err, text)
-		}
-		s.assertNothingHidden(t, "manage_asset search", text)
+		// The second asset may still wait to be embedded, and the fillers that
+		// are embedded stand above it until then.
+		pollUntil(t, fmt.Sprintf("both shared assets in manage_asset %v", args), embedWait2500, func() (bool, string) {
+			_, text, err := s.caller.callRaw("manage_asset", args)
+			if err != nil {
+				return false, err.Error()
+			}
+			s.assertNothingHidden(t, "manage_asset search", text)
+			return strings.Contains(text, s.descTarget) && strings.Contains(text, s.collTarget), fmt.Sprintf("%.400s", text)
+		})
 	}
 }
 

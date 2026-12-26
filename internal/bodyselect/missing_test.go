@@ -110,8 +110,8 @@ func TestClosest(t *testing.T) {
 		"zzzzzz":                            "",
 		strings.Repeat("a", mostMeasured+1): "",
 	} {
-		if got := closest(name, keys); got != want {
-			t.Errorf("closest(%q) = %q; want %q", name, got, want)
+		if got := Closest(name, keys); got != want {
+			t.Errorf("Closest(%q) = %q; want %q", name, got, want)
 		}
 	}
 }

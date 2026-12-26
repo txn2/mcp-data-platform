@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/bgloop"
+	"github.com/txn2/mcp-data-platform/internal/undo"
 )
 
 var errDown = errors.New("db down")
@@ -176,6 +177,7 @@ func TestLoop_ChecksTheDueSpecsUnderTheLock(t *testing.T) {
 	l := &Loop{Refresher: g.r, DB: db}
 
 	mock.ExpectQuery("pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"got"}).AddRow(true))
+	mock.ExpectExec("DELETE FROM api_catalog_spec_replaced").WithArgs(undo.Window.Seconds()).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("DELETE FROM api_operation_callers").WithArgs(callerRetentionDays).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 	require.NoError(t, l.RunOnce(t.Context()))
@@ -186,6 +188,12 @@ func TestLoop_ChecksTheDueSpecsUnderTheLock(t *testing.T) {
 
 	due.dueErr = errDown
 	mock.ExpectQuery("pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"got"}).AddRow(true))
+	mock.ExpectExec("DELETE FROM api_catalog_spec_replaced").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
+	require.ErrorIs(t, l.RunOnce(t.Context()), errDown)
+
+	mock.ExpectQuery("pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"got"}).AddRow(true))
+	mock.ExpectExec("DELETE FROM api_catalog_spec_replaced").WillReturnError(errDown)
 	mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 	require.ErrorIs(t, l.RunOnce(t.Context()), errDown)
 }

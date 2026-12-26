@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/portal/assetstatus"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
 )
@@ -48,6 +49,10 @@ type Store interface {
 	// Publish sets the published version, 0 meaning the newest, and returns
 	// the version published.
 	Publish(ctx context.Context, assetID string, version int, actor string) (int, error)
+	// PublishLatest publishes the newest version. looked is the version the
+	// actor looked at: another newest one is a basedon.NewerError, and 0 does
+	// not say.
+	PublishLatest(ctx context.Context, assetID string, looked int, actor string) (int, error)
 	// Unpublish clears the published version, reporting whether one was set.
 	Unpublish(ctx context.Context, assetID, actor string) (bool, error)
 }
@@ -71,10 +76,22 @@ type Service struct {
 
 // Publish publishes one version of the asset, 0 meaning the newest.
 func (s *Service) Publish(ctx context.Context, asset *portaldomain.Asset, version int, actor string) (int, error) {
+	return s.publishWith(ctx, asset, version, actor, s.Store.Publish)
+}
+
+// PublishLatest publishes the asset's newest version, which must be looked
+// unless that is 0.
+func (s *Service) PublishLatest(ctx context.Context, asset *portaldomain.Asset, looked int, actor string) (int, error) {
+	return s.publishWith(ctx, asset, looked, actor, s.Store.PublishLatest)
+}
+
+func (s *Service) publishWith(ctx context.Context, asset *portaldomain.Asset, version int, actor string,
+	write func(ctx context.Context, assetID string, version int, actor string) (int, error),
+) (int, error) {
 	if asset.ReleasedVersion > 0 {
 		return 0, ErrReleased
 	}
-	published, err := s.Store.Publish(ctx, asset.ID, version, actor)
+	published, err := write(ctx, asset.ID, version, actor)
 	if err != nil {
 		return 0, err
 	}
@@ -105,6 +122,8 @@ func New(db *sql.DB) *Postgres { return &Postgres{db: db} }
 const (
 	lockAssetSQL = `SELECT current_version, COALESCE(published_version, 0) FROM portal_assets
 	WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`
+	newestSQL = `SELECT a.name, COALESCE(v.created_by, ''), v.created_at FROM portal_assets a
+	LEFT JOIN portal_asset_versions v ON v.asset_id = a.id AND v.version = a.current_version WHERE a.id = $1`
 	versionStoredSQL  = `SELECT EXISTS (SELECT 1 FROM portal_asset_versions WHERE asset_id = $1 AND version = $2)`
 	setPublishedSQL   = `UPDATE portal_assets SET published_version = $2 WHERE id = $1`
 	clearPublishedSQL = `UPDATE portal_assets SET published_version = NULL WHERE id = $1`
@@ -113,13 +132,38 @@ const (
 // Publish implements Store. Publishing the version already published writes
 // nothing.
 func (p *Postgres) Publish(ctx context.Context, assetID string, version int, actor string) (int, error) {
+	return p.publishChosen(ctx, assetID, actor, func(tx *sql.Tx, current int) (int, error) {
+		return storedVersion(ctx, tx, assetID, version, current)
+	})
+}
+
+// PublishLatest implements Store.
+func (p *Postgres) PublishLatest(ctx context.Context, assetID string, looked int, actor string) (int, error) {
+	return p.publishChosen(ctx, assetID, actor, func(tx *sql.Tx, current int) (int, error) {
+		if looked == 0 || looked == current {
+			return current, nil
+		}
+		now := basedon.NewerError{Current: current}
+		var at sql.NullTime
+		if err := tx.QueryRowContext(ctx, newestSQL, assetID).Scan(&now.Of, &now.By, &at); err != nil {
+			return 0, fmt.Errorf("reading who saved the newest version: %w", err)
+		}
+		now.At = at.Time
+		return 0, basedon.Current(looked, now)
+	})
+}
+
+// publishChosen publishes the version choose names, holding the asset, so that no
+// version is saved between the choice and the write.
+func (p *Postgres) publishChosen(ctx context.Context, assetID, actor string, choose func(tx *sql.Tx, current int) (int, error)) (int, error) {
 	var published int
 	err := p.inTx(ctx, func(tx *sql.Tx) error {
 		current, prev, err := lockAsset(ctx, tx, assetID)
 		if err != nil {
 			return err
 		}
-		if version, err = storedVersion(ctx, tx, assetID, version, current); err != nil {
+		version, err := choose(tx, current)
+		if err != nil {
 			return err
 		}
 		published = version

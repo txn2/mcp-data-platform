@@ -10,14 +10,12 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-
-	"github.com/txn2/mcp-data-platform/internal/libraryuse"
-	"github.com/txn2/mcp-data-platform/internal/producedby"
-	"github.com/txn2/mcp-data-platform/internal/testreport"
-
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/libraryuse"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptlib"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore/saving"
+	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/pkg/script"
 )
 
@@ -127,7 +125,7 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 	if roles == nil {
 		roles = []string{}
 	}
-	testsJSON, err := testsColumn(ins.Snapshot.Tests)
+	testsJSON, err := saving.TestsColumn(ins.Snapshot.Tests)
 	if err != nil {
 		return err
 	}
@@ -144,7 +142,7 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                             author_roles, status, change_summary,
 		                             change_agreed_by, change_agreed_at, tests,
 		                             predates_statement_cap, author_subject, by_agent,
-		                             change_id, change_scripts)
+		                             change_id, change_scripts, saved_by_script)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text, $13::text,
 		        CASE WHEN $12::text = '' THEN NULL ELSE NOW() END,
 		        COALESCE($14::jsonb, (SELECT prior.tests FROM script_versions prior
@@ -153,11 +151,12 @@ func insertVersionRow(ctx context.Context, tx *sql.Tx, ins versionInsert) error 
 		                               ORDER BY prior.version DESC LIMIT 1)),
 		        COALESCE((SELECT prior.predates_statement_cap FROM script_versions prior
 		                   WHERE prior.script_id = $1 AND prior.source_code = $6
-		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15, $16, $17, $18)`,
+		                   ORDER BY prior.version DESC LIMIT 1), FALSE), $15, $16, $17, $18,
+		        (SELECT r.script_id FROM script_runs r WHERE r.id = $19))`,
 		ins.ScriptID, ins.Version, ins.Snapshot.DisplayName, ins.Snapshot.Description,
 		ins.Snapshot.Category, ins.Snapshot.Source, paramsJSON, pq.Array(tags),
 		ins.Author.Email, pq.Array(roles), ins.Status, ins.Snapshot.ChangeSummary, ins.Snapshot.ChangeAgreedBy,
-		testsJSON, ins.Author.Subject, producedby.ByAgent(ctx), ins.Change.ID, ins.Change.Scripts)
+		testsJSON, ins.Author.Subject, producedby.ByAgent(ctx), ins.Change.ID, ins.Change.Scripts, producedby.RunID(ctx))
 	if err != nil {
 		return fmt.Errorf("insert script version: %w", err)
 	}
@@ -221,19 +220,6 @@ func (s *Store) ResourcePins(ctx context.Context, versionID string) (map[string]
 	return out, nil
 }
 
-// testsColumn is a version's test report as the tests column stores it: NULL
-// when the save carried none.
-func testsColumn(r *testreport.Report) (sql.NullString, error) {
-	if r == nil {
-		return sql.NullString{}, nil
-	}
-	b, err := json.Marshal(r)
-	if err != nil {
-		return sql.NullString{}, fmt.Errorf("marshal version tests: %w", err)
-	}
-	return sql.NullString{String: string(b), Valid: true}, nil
-}
-
 // lockScript locks and returns the full script row for the transaction, or an
 // error when the script does not exist.
 func lockScript(ctx context.Context, tx *sql.Tx, id string) (*script.Script, error) {
@@ -273,8 +259,13 @@ func (s *Store) UpdateWithVersion(ctx context.Context, sc *script.Script, author
 		if err != nil {
 			return err
 		}
-		indexed, err = saveTx(ctx, tx, script.Edit{Before: before, After: sc, Author: author}, change{})
-		return err
+		if err := saving.CheckBase(ctx, tx, before); err != nil {
+			return err
+		}
+		if indexed, err = saveTx(ctx, tx, script.Edit{Before: before, After: sc, Author: author}, change{}); err != nil {
+			return err
+		}
+		return saving.Also(ctx, tx, sc)
 	}); err != nil {
 		return err
 	}

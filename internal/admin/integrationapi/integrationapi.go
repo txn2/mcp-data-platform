@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
@@ -40,7 +41,7 @@ const (
 // Service is what the routes act through. *integration.Service satisfies it.
 type Service interface {
 	Overview(ctx context.Context) ([]integration.Overview, error)
-	Candidates(ctx context.Context, a integration.Actor, op, search string) ([]integration.Candidate, error)
+	Candidates(ctx context.Context, a integration.Actor, op, search string) ([]integration.Candidate, []integration.Misfit, error)
 	Bind(ctx context.Context, a integration.Actor, req integration.BindRequest) (*integration.Binding, error)
 	Clear(ctx context.Context, a integration.Actor, op string) error
 	Retry(ctx context.Context, op string) error
@@ -76,7 +77,7 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 // list handles GET /api/v1/admin/integrations.
 //
 // @Summary      List integrations
-// @Description  Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status and the counts by status. An operation with no script chosen has no binding and no items.
+// @Description  Returns every operation the platform hands to a script (Site routing first): its contract, the script chosen for it with the version approved for handlers, how its last run went (with the run's error, which only administrators read), each item's status, an item it was not handed yet as pending, and the counts by status. An operation with no script chosen has no binding and no items.
 // @Tags         Integrations
 // @Produce      json
 // @Success      200  {object}  IntegrationList
@@ -96,7 +97,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // scripts handles GET /api/v1/admin/integrations/{operation}/scripts.
 //
 // @Summary      List the scripts an integration may call
-// @Description  Returns the scripts, not libraries, whose latest version defines the operation's function (route(req) for site_routing), with the version approved for handlers and whether that version defines it too.
+// @Description  Returns the scripts, not libraries, whose latest version defines the operation's function (route(req) for site_routing), with the version approved for handlers and whether that version defines it too. not_fitting are up to 50 others with why they cannot be chosen, as a kind and a sentence (#3522). Their code is read by GET /admin/scripts/{id}/versions/{version}.
 // @Tags         Integrations
 // @Produce      json
 // @Param        operation  path   string  true   "Operation, such as site_routing"
@@ -107,26 +108,27 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // @Security     BearerAuth
 // @Router       /admin/integrations/{operation}/scripts [get]
 func (h *handler) scripts(w http.ResponseWriter, r *http.Request) {
-	out, err := h.cfg.Service.Candidates(r.Context(), h.cfg.Actor(r), r.PathValue(paramOperation), r.URL.Query().Get("search"))
+	out, misfits, err := h.cfg.Service.Candidates(r.Context(), h.cfg.Actor(r), r.PathValue(paramOperation), r.URL.Query().Get("search"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, CandidateList{Scripts: out})
+	httpjson.WriteJSON(w, http.StatusOK, CandidateList{Scripts: out, NotFitting: misfits})
 }
 
 // bind handles PUT /api/v1/admin/integrations/{operation}.
 //
 // @Summary      Choose an integration's script
-// @Description  Chooses the script an operation calls, or changes it or its interval, and calls it with every item at once. Refused when the version that would run does not define the operation's function, naming the contract, and when no version is approved for handlers and approve is not set. Audited.
+// @Description  Chooses the script an operation calls, or changes it or its interval, and calls it with every item at once. Refused when the version that would run does not define the operation's function, naming the contract, and when no version is approved for handlers and approve is not set. approve approves the version named in version, the one whose code was read: 400 without it, and 409 with both numbers when a newer one was saved since, and then nothing is approved or changed. Audited.
 // @Tags         Integrations
 // @Accept       json
 // @Produce      json
 // @Param        operation  path  string     true  "Operation, such as site_routing"
-// @Param        body       body  BindInput  true  "The script, the interval and whether to approve its latest version"
+// @Param        body       body  BindInput  true  "The script, the interval and whether to approve a version"
 // @Success      200  {object}  integration.Binding
 // @Failure      400  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  basedon.Newer
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
 // @Router       /admin/integrations/{operation} [put]
@@ -138,9 +140,9 @@ func (h *handler) bind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := h.cfg.Service.Bind(r.Context(), h.cfg.Actor(r), integration.BindRequest{
-		Operation: op, ScriptID: strings.TrimSpace(in.ScriptID), IntervalSeconds: in.IntervalSeconds, Approve: in.Approve,
+		Operation: op, ScriptID: strings.TrimSpace(in.ScriptID), IntervalSeconds: in.IntervalSeconds, Approve: in.Approve, Version: in.Version,
 	})
-	h.record(r, toolBind, map[string]any{paramOperation: op, "script_id": in.ScriptID, "interval_seconds": in.IntervalSeconds, "approve": in.Approve}, err)
+	h.record(r, toolBind, map[string]any{paramOperation: op, "script_id": in.ScriptID, "interval_seconds": in.IntervalSeconds, "approve": in.Approve, "version": in.Version}, err)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -197,6 +199,7 @@ func (h *handler) retry(w http.ResponseWriter, r *http.Request) {
 // writeError answers an error by what it is.
 func writeError(w http.ResponseWriter, err error) {
 	switch {
+	case basedon.Write(w, err):
 	case errors.Is(err, integration.ErrUnknown), errors.Is(err, integration.ErrNotBound):
 		httpjson.WriteError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, integration.ErrNotAllowed):

@@ -117,6 +117,10 @@ TAG_DESCRIPTIONS = {
         "audit retention. One session opens onto the assets and insights it produced "
         "and the ordered record of its calls, each with the purpose the agent stated."
     ),
+    "Undo": (
+        "Taking back a change. The answer to a change that can be undone carries an undo id, "
+        "which only the person who made the change can use, once, within 10 minutes."
+    ),
     "Endpoints": (
         "Every endpoint binding on the deployment, a managed script answering HTTP "
         "under /endpoints/{name}, with its script and owner, its access and limits, "
@@ -288,6 +292,7 @@ TAG_GROUPS = [
             "Resources",
             "Shares",
             "Tables",
+            "Undo",
             "Views",
         ],
     },

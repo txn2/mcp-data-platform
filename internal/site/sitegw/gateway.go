@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -30,6 +31,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/httpobs"
 	"github.com/txn2/mcp-data-platform/internal/site/sitecache"
+	"github.com/txn2/mcp-data-platform/internal/site/sitecards"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 	"github.com/txn2/mcp-data-platform/internal/site/sitefingerprint"
 	"github.com/txn2/mcp-data-platform/internal/site/sitelimit"
@@ -62,6 +64,8 @@ const (
 	headerContentEnc = "Content-Encoding"
 	logKeyError      = "error"
 	pathSep          = "/"
+	// textUnread is what a program is told of a fault.
+	textUnread = "this site could not be read"
 )
 
 // Store reads what a hostname serves.
@@ -99,6 +103,9 @@ type Deps struct {
 	// answers none, and an environment opened to an application's people
 	// answers 404.
 	Identity AppIdentity
+	// Cards are the pages shown in place of a site (#3535); nil draws them
+	// without a name.
+	Cards *sitecards.Pages
 	// Metrics records what the gateway answers (#2597); nil records nothing.
 	Metrics *observability.Metrics
 	// Media serves a site's mounted resource folders (#2591); nil serves none.
@@ -126,15 +133,15 @@ type Deps struct {
 // Gateway routes by Host.
 type Gateway struct {
 	deps  Deps
-	cache *cache
+	cache *sitecache.Files
 	group singleflight.Group
 
 	heldLookups
 	manifests *sitecache.LRU
-	// compressing bounds the mounted files compressed at once.
-	compressing chan struct{}
-	limiter     *sitelimit.Limiter
-	reads       *sitelimit.Reads
+	// forms are the compressed forms of mounted files.
+	forms   *sitecache.Forms
+	limiter *sitelimit.Limiter
+	reads   *sitelimit.Reads
 
 	mu    sync.Mutex
 	hosts heldHosts
@@ -154,16 +161,17 @@ func New(d Deps) *Gateway {
 	}
 	memory := limits.Cache.MemoryBytes
 	g := &Gateway{
-		deps: d, cache: newCache(memory*filesShare/wholePercent, dir, limits.Cache.DiskBytes),
+		deps: d, cache: sitecache.NewFiles(memory*filesShare/wholePercent, dir, limits.Cache.DiskBytes),
 		manifests: sitecache.NewLRU(memory * manifestsShare / wholePercent), heldLookups: newHeldLookups(d, memory),
-		compressing: make(chan struct{}, 1), limiter: sitelimit.New(limits.MaxConcurrent, limits.MaxConcurrentPerSite),
-		reads: sitelimit.NewReads(maxReads, maxReadsPerSite),
+		limiter: sitelimit.New(limits.MaxConcurrent, limits.MaxConcurrentPerSite),
+		reads:   sitelimit.NewReads(maxReads, maxReadsPerSite),
 	}
+	g.forms = sitecache.NewForms(g.cache)
 	if d.Pages != nil {
 		d.Pages.gateway = g
 	}
 	if d.Access != nil {
-		d.Access.resolve = g.route
+		d.Access.resolve, d.Access.cards = g.route, d.Cards
 	}
 	return g
 }
@@ -206,28 +214,27 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, host string) {
 	httpobs.SetRoute(r, httpobs.RouteSite)
 	g.strictTransport(w, r)
 	if host == g.pagesDomain() {
-		http.NotFound(w, r)
+		g.nothingFor(w, r)
 		return
 	}
 	route, err := g.route(r.Context(), host)
 	switch {
 	case errors.Is(err, site.ErrNoDomain) || errors.Is(err, site.ErrNotFound):
-		notPublished(w, r, host)
+		g.notPublished(w, host)
 		return
 	case err != nil:
-		reqlog.Failed(r, "sites: reading a route failed", err)
-		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		g.unread(w, r, "sites: reading a route failed", textUnread, err)
 		return
 	}
 	sw := g.observe(w, r, route)
 	defer sw.done()
-	if !sw.take() {
+	if !sw.take(r) {
 		return
 	}
 	w = sw
 	if route.Application != "" {
 		if g.deps.Pages == nil {
-			http.NotFound(w, r)
+			g.nothingFor(w, r)
 			return
 		}
 		g.deps.Pages.serve(w, r, route.Application)
@@ -272,7 +279,7 @@ func (g *Gateway) admit(w http.ResponseWriter, r *http.Request, route *site.Rout
 		return nil, p, ok
 	case route.Private:
 		if g.deps.Access == nil {
-			http.NotFound(w, r)
+			g.nothingFor(w, r)
 			return nil, nil, false
 		}
 		v, ok := g.deps.Access.allow(w, r, route)
@@ -442,17 +449,20 @@ func (g *Gateway) serveSite(w http.ResponseWriter, r *http.Request, route *site.
 	releaseHeaders(w, r, route)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "a site answers GET and HEAD", http.StatusMethodNotAllowed)
+		g.deps.Cards.Refuse(w, r, http.StatusMethodNotAllowed, g.deps.Cards.TakesNothing(site.NormalizeHost(r.Host)), func() {
+			http.Error(w, "a site answers GET and HEAD", http.StatusMethodNotAllowed)
+		})
 		return
 	}
 	if route.Release == nil {
-		http.Error(w, "this environment has no release yet", http.StatusNotFound)
+		g.deps.Cards.Refuse(w, r, http.StatusNotFound, g.deps.Cards.NoRelease(r), func() {
+			http.Error(w, "this environment has no release yet", http.StatusNotFound)
+		})
 		return
 	}
 	m, err := g.manifestOf(r.Context(), route.Release)
 	if err != nil {
-		reqlog.Failed(r, "sites: reading a manifest failed", err)
-		http.Error(w, "this site could not be read", http.StatusServiceUnavailable)
+		g.unread(w, r, "sites: reading a manifest failed", textUnread, err)
 		return
 	}
 	g.answer(w, r, route, m, viewer)
@@ -491,8 +501,10 @@ func (g *Gateway) serveDecision(w http.ResponseWriter, r *http.Request, route *s
 		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
 		http.Redirect(w, r, target, d.status) // #nosec G710 -- the target is a validated rule of this release's redirect map, or a path.Clean'd absolute path of a directory the manifest holds
 	default:
-		w.Header().Set(hdrType, plainText)
-		http.Error(w, "not found", http.StatusNotFound)
+		g.deps.Cards.Refuse(w, r, http.StatusNotFound, g.deps.Cards.NoPage(site.NormalizeHost(r.Host)), func() {
+			w.Header().Set(hdrType, plainText)
+			http.Error(w, "not found", http.StatusNotFound)
+		})
 	}
 }
 
@@ -604,10 +616,9 @@ func suffix(enc string) string {
 	return "-" + enc
 }
 
-func (*Gateway) unreadable(w http.ResponseWriter, r *http.Request, err error) {
-	reqlog.Failed(r, "sites: reading a file failed", err)
+func (g *Gateway) unreadable(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Del(headerContentEnc)
-	http.Error(w, "this file could not be read", http.StatusServiceUnavailable)
+	g.unread(w, r, "sites: reading a file failed", "this file could not be read", err)
 }
 
 // Where a file body came from, the outcome site_cache_reads_total counts.
@@ -639,42 +650,58 @@ type object struct{ site, bucket, key string }
 // How many stored files a replica reads at once, in all and for any one site.
 const maxReads, maxReadsPerSite = 32, 8
 
-// rangeReader reads part of an object.
-type rangeReader interface {
-	GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) ([]byte, int64, error)
+// opened is a file being read.
+type opened struct {
+	io.ReadSeeker
+	close func()
+	// held is true for a file this replica's memory or disk held.
+	held bool
 }
 
-// turns reads parts of objects as a site's turn comes.
-type turns struct {
-	rangeReader
-	reads *sitelimit.Reads
-	site  string
-}
-
-// GetObjectRange waits for the site's turn and reads part of an object.
-func (t turns) GetObjectRange(ctx context.Context, bucket, key string, offset, length int64) (part []byte, size int64, err error) {
-	done, err := t.reads.Wait(ctx, t.site)
-	if err != nil {
-		return nil, 0, err
+// open is a seekable view of an object: its bytes when it is small enough to
+// hold, a disk copy when it is not, and ranges of the object itself past what
+// is cached at all.
+func (g *Gateway) open(ctx context.Context, siteID, cacheKey, objectKey string, size int64) (*opened, error) {
+	noop := func() {}
+	// Past what memory holds, with no disk to hold it, ranges of the object
+	// are what serve it: fetching it whole per request would cost a full read
+	// for every Range.
+	if size <= sitecache.MaxDiskItem && (size <= sitecache.MaxMemoryItem || g.cache.Dir() != "") {
+		if size > sitecache.MaxMemoryItem {
+			if f := g.cache.OpenDisk(cacheKey); f != nil {
+				g.cacheRead(ctx, cacheReadDisk)
+				return &opened{ReadSeeker: f, close: func() { _ = f.Close() }, held: true}, nil
+			}
+		}
+		body, held, err := g.bytes(ctx, siteID, cacheKey, objectKey)
+		if err != nil {
+			return nil, err
+		}
+		return &opened{ReadSeeker: bytes.NewReader(body), close: noop, held: held}, nil
 	}
-	defer done()
-	return t.rangeReader.GetObjectRange(ctx, bucket, key, offset, length)
+	g.cacheRead(ctx, cacheReadRange)
+	return &opened{ReadSeeker: sitelimit.NewRanges(ctx, sitelimit.Turns{RangeReader: g.deps.Objects, Reads: g.reads, Site: siteID}, g.deps.Bucket, objectKey, size), close: noop}, nil
+}
+
+// serveBytes answers from body, with ranges and conditional requests.
+func serveBytes(w http.ResponseWriter, r *http.Request, body []byte) {
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
 }
 
 // bytesFrom is an object's content: from memory, disk, or object storage, one
 // fetch per object at a time. held is false for one read from storage.
 func (g *Gateway) bytesFrom(ctx context.Context, from wholeReader, obj object, cacheKey string) (body []byte, held bool, err error) {
-	if body, ok := g.cache.get(cacheKey); ok {
+	if body, ok := g.cache.Get(cacheKey); ok {
 		g.cacheRead(ctx, cacheReadMemory)
 		return body, true, nil
 	}
 	shared := context.WithoutCancel(ctx)
 	v, err, _ := g.group.Do("object:"+cacheKey, func() (any, error) {
-		if f := g.cache.readDisk(cacheKey); f != nil {
+		if f := g.cache.OpenDisk(cacheKey); f != nil {
 			defer func() { _ = f.Close() }()
 			var buf bytes.Buffer
 			if _, err := buf.ReadFrom(f); err == nil {
-				g.cache.put(cacheKey, buf.Bytes())
+				g.cache.Put(cacheKey, buf.Bytes())
 				g.cacheRead(ctx, cacheReadDisk)
 				return fetched{buf.Bytes(), true}, nil
 			}
@@ -688,8 +715,8 @@ func (g *Gateway) bytesFrom(ctx context.Context, from wholeReader, obj object, c
 		if err != nil {
 			return nil, err
 		}
-		g.cache.put(cacheKey, body)
-		g.cache.writeDisk(cacheKey, body)
+		g.cache.Put(cacheKey, body)
+		g.cache.WriteDisk(cacheKey, body)
 		g.cacheRead(ctx, cacheReadObject)
 		return fetched{body, false}, nil
 	})

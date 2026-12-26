@@ -33,6 +33,9 @@ import (
 // LockKey is the advisory lock one sweep at a time holds ("sitepru").
 const LockKey int64 = 0x73697465707275
 
+// logKeyError is the field a log line gives a failure in.
+const logKeyError = "error"
+
 const (
 	// checkEvery is how often the schedule looks whether a sweep is due: a
 	// sweep is due when the last scheduled one, on any replica, is older than
@@ -93,6 +96,8 @@ type Runner struct {
 	Bucket  string
 	// Config is the configuration in force.
 	Config func() siteconfig.Config
+	// Expire drops what sites keep for some days only; nil drops nothing.
+	Expire func(ctx context.Context) error
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 }
@@ -162,7 +167,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (*Report, error) {
 	for _, t := range targets {
 		sr, err := r.sweepSite(ctx, t, req.Mode == siteconfig.ModeDelete, &rep.Sweep)
 		if err != nil {
-			slog.WarnContext(ctx, "sites: a release sweep of one site failed", "error", logsan.SanitizeForLog(err.Error()))
+			slog.WarnContext(ctx, "sites: a release sweep of one site failed", logKeyError, logsan.SanitizeForLog(err.Error()))
 			rep.Failed++
 			continue
 		}
@@ -258,7 +263,7 @@ func (r *Runner) checkOrphans(ctx context.Context, t sitestore.SiteRef, p pass) 
 	if err := r.orphans(ctx, t, p); err != nil {
 		p.site.OrphansUnchecked = true
 		if !errors.Is(err, errUploading) {
-			slog.WarnContext(ctx, "sites: a site's orphans were not checked", "error", logsan.SanitizeForLog(err.Error()))
+			slog.WarnContext(ctx, "sites: a site's orphans were not checked", logKeyError, logsan.SanitizeForLog(err.Error()))
 		}
 	}
 }
@@ -308,7 +313,7 @@ func (r *Runner) deleteKeys(ctx context.Context, keys []string, hold renewer) in
 	for start := 0; start < len(keys); start += deleteBatch {
 		if err := hold.Renew(ctx); err != nil {
 			slog.WarnContext(ctx, "sites: a sweep's hold on a site's files ran out; its remaining deletes are left for a later sweep",
-				"error", logsan.SanitizeForLog(err.Error()), "left", len(keys)-start)
+				logKeyError, logsan.SanitizeForLog(err.Error()), "left", len(keys)-start)
 			n += len(keys) - start
 			break
 		}
@@ -360,6 +365,11 @@ func (r *Runner) scheduled(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, sweepTimeout)
 	defer cancel()
+	if r.Expire != nil {
+		if err := r.Expire(ctx); err != nil {
+			slog.WarnContext(ctx, "sites: dropping what expired failed", logKeyError, logsan.SanitizeForLog(err.Error()))
+		}
+	}
 	_, err = r.Run(ctx, Request{Mode: r.Config().Releases.SweepMode()})
 	if errors.Is(err, ErrBusy) {
 		return bgloop.ErrSkipped
@@ -370,16 +380,39 @@ func (r *Runner) scheduled(ctx context.Context) error {
 // due reports whether the last scheduled sweep, on any replica, is older than
 // the interval.
 func (r *Runner) due(ctx context.Context) (bool, error) {
+	last, err := r.last(ctx)
+	return err == nil && r.now().Sub(last) >= r.Config().Releases.Interval(), err
+}
+
+// last is when the last scheduled sweep finished, zero for none.
+func (r *Runner) last(ctx context.Context) (time.Time, error) {
 	recent, err := r.Store.Sweeps(ctx, 0)
 	if err != nil {
-		return false, err
+		return time.Time{}, err
 	}
 	for _, w := range recent {
 		if w.RunBy == "" && w.Scope == "" {
-			return r.now().Sub(w.FinishedAt) >= r.Config().Releases.Interval(), nil
+			return w.FinishedAt, nil
 		}
 	}
-	return true, nil
+	return time.Time{}, nil
+}
+
+// Next is when the files of the releases past every limit are deleted next,
+// zero when the deployment only reports them (#3391).
+func (r *Runner) Next(ctx context.Context) (time.Time, error) {
+	c := r.Config().Releases
+	if c.SweepMode() != siteconfig.ModeDelete {
+		return time.Time{}, nil
+	}
+	last, err := r.last(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if next := last.Add(c.Interval()); next.After(r.now()) {
+		return next, nil
+	}
+	return r.now(), nil
 }
 
 // orphanSet is what one site's objects read as against the rows naming them.

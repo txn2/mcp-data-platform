@@ -2,11 +2,11 @@ import { useState } from "react";
 import type { FeedbackTarget, ThreadEvent, ThreadStatus } from "@/api/portal/types";
 import { useDeleteThreadEvent, useDirectoryNames, useEditThreadEvent } from "@/api/portal/hooks";
 import { Pencil, Trash2 } from "lucide-react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Loading, Note } from "@/components/ui/say";
 import { PersonPicture, When } from "@/components/ui/values";
+import { sayAddress } from "@/lib/person";
 import { useAuthStore } from "@/stores/auth";
 import { whyNot } from "@/lib/discussion";
 import { plural } from "@/lib/values";
@@ -61,6 +61,8 @@ interface TimelineProps {
   undoableId?: string | null;
   onUndo?: (eventId: string) => void;
   undoing?: boolean;
+  /** The last message was deleted, and the conversation with it. */
+  onGone?: () => void;
 }
 
 /**
@@ -104,12 +106,12 @@ interface EntryProps extends Omit<TimelineProps, "events" | "isLoading"> {
 const canChange = (e: ThreadEvent) => e.event_type === "comment" && !e.deleted_at;
 
 /** One thing that happened: a message, an answer or a decision. */
-function Entry({ event: e, own, known, undoableId, onUndo, undoing, threadId, target, canRemoveAny }: EntryProps) {
+function Entry({ event: e, own, known, undoableId, onUndo, undoing, threadId, target, canRemoveAny, onGone }: EntryProps) {
   const name = own ? "You" : known || e.author_email;
   if (e.event_type === "validation_result") return <Answer event={e} name={name} />;
   if (!isMessage(e)) return <Line event={e} name={name} onUndo={undoableId === e.id ? onUndo : undefined} undoing={undoing} />;
   const mayChange = threadId !== undefined && canChange(e);
-  return <Message event={e} name={name} known={known} threadId={threadId} target={target} own={own} canEdit={mayChange && own} canDelete={mayChange && Boolean(own || canRemoveAny)} />;
+  return <Message onGone={onGone} event={e} name={name} known={known} threadId={threadId} target={target} own={own} canEdit={mayChange && own} canDelete={mayChange && Boolean(own || canRemoveAny)} />;
 }
 
 /** What was decided, between the messages, with its Undo while there is one. */
@@ -140,38 +142,40 @@ interface MessageProps {
   own: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  onGone?: () => void;
 }
 
 function Message(props: MessageProps) {
-  const { event: e, name, known, threadId, target, own } = props;
-  const [doing, setDoing] = useState<"" | "editing" | "deleting">("");
-  const done = () => setDoing("");
+  const { event: e, name, known, threadId, target } = props;
+  const [editing, setEditing] = useState(false);
+  const del = useDeleteThreadEvent();
+  const remove = () => threadId && del.mutate({ threadId, eventId: e.id }, { onSuccess: (res) => res.thread_deleted && props.onGone?.() });
   return (
     <div className="flex gap-2.5" data-testid={`timeline-card-${e.id}`}>
       <span className="pt-0.5"><PersonPicture name={known} email={e.author_email || "?"} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex min-h-6 items-start gap-1.5">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
-            <b className="min-w-0 truncate font-semibold" title={e.author_email}><bdi>{name}</bdi></b>
+            <b className="min-w-0 truncate font-semibold" title={e.author_email && sayAddress(e.author_email)}><bdi>{name}</bdi></b>
             <span className="text-xs text-muted-foreground"><When at={e.created_at} />{e.edited_at && !e.deleted_at && " · edited"}</span>
           </span>
-          {doing !== "editing" && <MessageMenu {...props} onDo={setDoing} />}
+          {!editing && <MessageMenu {...props} onEdit={() => setEditing(true)} onDelete={remove} />}
         </div>
-        {doing === "editing" && threadId && target ? <EditMessage threadId={threadId} event={e} target={target} onDone={done} /> : <Said event={e} />}
+        {editing && threadId && target ? <EditMessage threadId={threadId} event={e} target={target} onDone={() => setEditing(false)} /> : <Said event={e} />}
+        {del.isError && <p role="alert" className="text-destructive">It was not deleted: {whyNot(del.error)}</p>}
       </div>
-      {doing === "deleting" && threadId && <DeleteMessage threadId={threadId} eventId={e.id} own={own} onClose={done} />}
     </div>
   );
 }
 
-function MessageMenu({ name, own, canEdit, canDelete, onDo }: MessageProps & { onDo: (what: "editing" | "deleting") => void }) {
+function MessageMenu({ name, own, canEdit, canDelete, onEdit, onDelete }: MessageProps & { onEdit: () => void; onDelete: () => void }) {
   if (!canDelete) return null;
   return (
     <span className="-my-1.5">
       <ActionMenu
         label={own ? "More for your message" : `More for ${name}’s message`}
-        groups={canEdit ? [[{ id: "edit", label: "Edit", icon: Pencil, onSelect: () => onDo("editing") }]] : []}
-        destructive={[{ id: "delete", label: "Delete", icon: Trash2, onSelect: () => onDo("deleting") }]}
+        groups={canEdit ? [[{ id: "edit", label: "Edit", icon: Pencil, onSelect: onEdit }]] : []}
+        destructive={[{ id: "delete", label: "Delete", icon: Trash2, onSelect: onDelete }]}
       />
     </span>
   );
@@ -206,23 +210,6 @@ function EditMessage({ threadId, event, target, onDone }: { threadId: string; ev
         <Button type="button" variant="outline" disabled={edit.isPending} onClick={() => leave(onDone)}>Cancel</Button>
       </div>
     </form>
-  );
-}
-
-function DeleteMessage({ threadId, eventId, own, onClose }: { threadId: string; eventId: string; own: boolean; onClose: () => void }) {
-  const del = useDeleteThreadEvent();
-  return (
-    <ConfirmDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      destructive
-      title={own ? "Delete your message?" : "Delete this message?"}
-      description="It is deleted for everyone. This cannot be undone."
-      confirmLabel="Delete message"
-      loading={del.isPending}
-      error={del.isError ? `It was not deleted: ${whyNot(del.error)}` : null}
-      onConfirm={() => del.mutate({ threadId, eventId }, { onSuccess: onClose })}
-    />
   );
 }
 

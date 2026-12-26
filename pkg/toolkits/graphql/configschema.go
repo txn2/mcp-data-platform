@@ -15,8 +15,8 @@ const ownConfigSchemaProperties = `
     "endpoint_url": {"type": "string", "description": "The GraphQL endpoint this connection posts documents to. Required."},
     "catalog_id": {"type": "string", "description": "Take this connection's schema from the named catalog instead of introspecting the endpoint. That is the path for an endpoint that disables introspection, and for one schema serving several connections."},
     "schema_validation": {"type": "string", "description": "How strictly a document is checked against the connection's schema before it is sent. Defaults to strict."},
-    "max_query_depth": {"type": "integer", "description": "Deepest selection a document may nest."},
-    "namespace_depth": {"type": "integer", "description": "How far the operation index descends a namespaced schema when building dotted operation ids."},
+    "max_query_depth": {"type": "integer", "description": "Deepest selection a document may nest. A save takes up to 1000."},
+    "namespace_depth": {"type": "integer", "description": "How far the operation index descends a namespaced schema when building dotted operation ids. A save takes up to 10."},
     "read_only": {"type": "boolean", "description": "Refuse every mutation document on this connection, for every persona."},
     "description": {"type": "string", "description": "What this connection is, as list_connections and search report it."}`
 

@@ -182,6 +182,8 @@ func TestService_ScanUnderLock(t *testing.T) {
 	for range reconciled {
 		mock.ExpectExec("INSERT INTO storage_reconciles").WillReturnResult(sqlmock.NewResult(0, 1))
 	}
+	mock.ExpectExec("DELETE FROM storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO storage_findings").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO storage_scans").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 	mock.ExpectExec("pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))

@@ -41,6 +41,8 @@ type ResourceWriteDeps struct {
 	Moves resource.MoveRecorder
 	// Deletes records each file manage_resource deleted (#3081).
 	Deletes resourcewrite.DeleteRecorder
+	// Trash keeps a deleted file for 30 days (#3349); nil deletes it for good.
+	Trash resourcewrite.Trash
 	// IndexPolicy decides how a written file is indexed for search (#2111).
 	IndexPolicy *indexpolicy.Resolver
 }
@@ -61,13 +63,15 @@ func (h *Handle) BindResourceWrites(d ResourceWriteDeps) {
 		h.sources = scriptsrc.New(d.Store, d.Blobs, d.Bucket, d.URIScheme)
 		h.bindContentFiles()
 	}
-	w := resourcewrite.New(resourcewrite.Deps{
+	deps := resourcewrite.Deps{
 		Store: d.Store, Blobs: d.Blobs, Bucket: d.Bucket, URIScheme: d.URIScheme, MaxVersions: d.MaxVersions,
 		Registered: d.Registered, Unregistered: d.Unregistered, IndexPolicy: d.IndexPolicy, Moves: d.Moves, Deletes: d.Deletes,
+		Trash: d.Trash,
 		// The same record the asset write funnels fill, so an agent's resource
 		// write and its asset write name the same producer (#1569).
 		Producers: h.Producers(),
-	})
+	}
+	w := resourcewrite.New(deps)
 	if w == nil {
 		return
 	}

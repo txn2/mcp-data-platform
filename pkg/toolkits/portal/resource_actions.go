@@ -76,6 +76,9 @@ type ResourceWriter interface {
 	// returning the record that was removed. The authority is the authority to
 	// change the file, the same rule replacing its content meets.
 	Delete(ctx context.Context, id string, claims resource.Claims) (*resource.Resource, error)
+	// Purge deletes a file in Trash for good, its content first. there is
+	// false when Trash has no such file that the caller may delete.
+	Purge(ctx context.Context, id string, claims resource.Claims) (gone *resource.Resource, there bool, err error)
 }
 
 // SetResourceWriter binds the writer behind manage_resource. Called by the
@@ -117,6 +120,9 @@ type manageResourceInput struct {
 	IfExists string `json:"if_exists,omitempty"`
 	// Force deletes past the things still pointing at the file.
 	Force bool `json:"force,omitempty"`
+	// Permanent deletes for good instead of into Trash (#3349); left out, a
+	// script's delete does and anybody else's does not (resourcebatch.ForGood).
+	Permanent *bool `json:"permanent,omitempty"`
 	// References and Filenames name several files for one delete (#3081):
 	// references or mcp:// addresses, or filenames in the folder scope and
 	// path name.

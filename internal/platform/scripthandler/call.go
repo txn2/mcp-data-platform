@@ -27,12 +27,14 @@ type CallStore interface {
 // VersionApprover is what a tool-call handler's version approval is read and
 // recorded through (approval.Service).
 type VersionApprover interface {
-	// ApproveFor records an administrator's approval of version (0 is the
-	// latest) of sc for its tool-call handlers, with their roles.
+	// ApproveFor records an administrator's approval of version of sc for its
+	// tool-call handlers, with their roles.
 	ApproveFor(ctx context.Context, c Caller, sc *script.Script, version int) error
 	// State is the version sc's handlers run, who approved it, and the
 	// newest version waiting for approval (0 for none).
 	State(ctx context.Context, sc *script.Script) (running int, approver string, waiting int)
+	// Looked refuses version of sc when it is not the latest (0 is not said).
+	Looked(ctx context.Context, sc *script.Script, version int) error
 	// Source is the source of version of sc, false when it cannot be read.
 	Source(ctx context.Context, sc *script.Script, version int) (string, bool)
 }
@@ -81,7 +83,7 @@ func (s *Service) setCall(ctx context.Context, req SetRequest) (map[string]any, 
 	}
 	s.changed()
 	if req.Approve && s.Versions != nil {
-		if err := s.Versions.ApproveFor(ctx, req.Caller, req.Script, 0); err != nil {
+		if err := s.Versions.ApproveFor(ctx, req.Caller, req.Script, req.Version); err != nil {
 			return nil, storeOr(err)
 		}
 	}
@@ -91,7 +93,7 @@ func (s *Service) setCall(ctx context.Context, req SetRequest) (map[string]any, 
 // checkCall refuses a tool-call handler no call would meet as it is set
 // (#2649), one that applies to everyone without the administrator choosing
 // that (#2650), and one whose script's version could not serve its kind
-// (#2650): the refusal the save gate gives that version.
+// (#2650), and an approval of a version that is not the latest (#3584): the refusal the save gate gives that version.
 func (s *Service) checkCall(ctx context.Context, req SetRequest, h *callhandler.Handler, adding bool) error {
 	if s.CallNames != nil {
 		if bound, stored := s.CallNames(h.Connection); stored {
@@ -102,15 +104,32 @@ func (s *Service) checkCall(ctx context.Context, req SetRequest, h *callhandler.
 	if err := req.Call.CheckWho(h, adding); err != nil {
 		return invalid(err)
 	}
-	version, source := s.runSource(ctx, req)
-	k, ok := KindOf(h.Kind)
-	if !ok || k.Check == nil {
-		return nil
+	if req.Approve && s.Versions != nil {
+		if err := s.Versions.Looked(ctx, req.Script, req.Version); err != nil {
+			return err
+		}
 	}
-	if err := k.Check(source); err != nil {
-		return fmt.Errorf("version %d of script %s cannot be a %s: %w: %w", version, req.Script.Name, h.Kind, err, ErrInvalid)
+	version, source := s.runSource(ctx, req)
+	if k, ok := KindOf(h.Kind); ok && k.Check != nil {
+		if err := k.Check(source); err != nil {
+			return fmt.Errorf("version %d of script %s cannot be a %s: %w: %w", version, req.Script.Name, h.Kind, err, ErrInvalid)
+		}
+	}
+	if req.Approve && s.Versions != nil && req.Version <= 0 {
+		return s.versionAsked(ctx, req.Script)
 	}
 	return nil
+}
+
+// versionAsked refuses an approval that names no version, saying which one there
+// is to read (#3584): what runs is the version that an administrator has read.
+func (s *Service) versionAsked(ctx context.Context, sc *script.Script) error {
+	waits := fmt.Sprintf("version %d of %s is the latest", sc.Version, sc.Name)
+	if running, _, waiting := s.Versions.State(ctx, sc); waiting > running {
+		waits = fmt.Sprintf("%s, and version %d waits for approval", waits, waiting)
+	}
+	return fmt.Errorf("approve needs version, the one whose code you read: %s; read it, then send approve=true with version=%d: %w",
+		waits, sc.Version, ErrInvalid)
 }
 
 // runSource is the version of req's script its tool-call handlers will run
@@ -284,6 +303,11 @@ func (a ApprovalVersions) ApproveFor(ctx context.Context, c Caller, sc *script.S
 	return a.Approvals.ApproveForHandlers(ctx, actorOf(c), sc, version)
 }
 
+// Looked refuses version of sc when another one is the latest.
+func (a ApprovalVersions) Looked(ctx context.Context, sc *script.Script, version int) error {
+	return a.Approvals.Looked(ctx, sc, version)
+}
+
 // State is the version sc's handlers run, who approved it, and the version
 // waiting.
 func (a ApprovalVersions) State(ctx context.Context, sc *script.Script) (running int, approver string, waiting int) {
@@ -311,108 +335,30 @@ func actorOf(c Caller) approval.Actor {
 
 // VersionSaved is what a landed save of sc does to its tool-call handlers:
 // with none it does nothing; otherwise an administrator's save approves the
-// version and anyone else's files a request an administrator decides, the
-// approved version running meanwhile. It is the save gate's HandlersSaved.
-func (s *Service) VersionSaved(ctx context.Context, sc *script.Script, caller scriptsave.Caller) {
+// version, unless it holds code of somebody else nobody approved, and any
+// other save files a request an administrator decides, the approved version
+// running meanwhile. It is the save gate's HandlersSaved.
+func (s *Service) VersionSaved(ctx context.Context, sc *script.Script, caller scriptsave.Caller, base int) *scriptsave.HandlerSave {
 	if s == nil || s.Calls == nil || s.Approvals == nil || sc == nil {
-		return
+		return nil
 	}
 	held, err := s.Calls.ByScript(ctx, sc.ID)
 	if err != nil || len(held) == 0 {
-		return
+		return nil
 	}
 	actor := approval.Actor{Email: caller.Email, Persona: caller.Persona, Admin: caller.Admin, Roles: caller.Roles}
-	if err := s.Approvals.HandlerVersionSaved(ctx, actor, sc, sc.Version); err != nil {
+	did, err := s.Approvals.HandlerVersionSaved(ctx, actor, sc, sc.Version, base)
+	if err != nil {
 		slog.WarnContext(ctx, "handlers: recording a handler version's approval failed", "script", sc.Name,
 			"error", logsan.SanitizeForLog(err.Error()))
+		return &scriptsave.HandlerSave{Version: sc.Version, Message: fmt.Sprintf("Version %d is saved, but not approved for the script's tool-call handlers "+
+			"and no request for it could be filed: they keep the version approved before. An administrator approves it with handler_set approve=true version=%d.", sc.Version, sc.Version)}
 	}
+	out := &scriptsave.HandlerSave{
+		Approved: did.Approved, Version: did.Version, RunningVersion: did.RunningVersion, Request: did.Request, Message: did.Message,
+	}
+	for _, l := range did.Unapproved {
+		out.Unapproved = append(out.Unapproved, scriptsave.UnapprovedCode(l))
+	}
+	return out
 }
-
-// handlerScriptsListed is the most scripts HandlerScripts names.
-const handlerScriptsListed = 50
-
-// HandlerScriptChoice is one script a tool-call handler of a kind can run.
-type HandlerScriptChoice struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	OwnerEmail string `json:"owner_email"`
-	// Version is the latest version, which defines the kind's entry.
-	Version int `json:"version"`
-	// Running is the version approved for handlers, 0 for none, and
-	// RunningDefines whether it defines the entry too.
-	Running        int  `json:"running_version"`
-	RunningDefines bool `json:"running_defines"`
-}
-
-// HandlerScripts is what the Add handler dialog lists for a kind (#2650).
-type HandlerScripts struct {
-	Kind    string                `json:"kind"`
-	Entry   string                `json:"entry"`
-	Scripts []HandlerScriptChoice `json:"scripts"`
-	// Looked is how many scripts were read to find them.
-	Looked int `json:"looked"`
-}
-
-// HandlerScripts is the scripts a policy, transform or watch can be bound to:
-// those that run (not libraries) whose latest version defines the kind's
-// entry, matching search, at most 50, with the version each would run as
-// handlers. An administrator's.
-func (s *Service) HandlerScripts(ctx context.Context, kind, search string, c Caller) (HandlerScripts, error) {
-	if !c.Admin {
-		return HandlerScripts{}, errCallAdmin(kind)
-	}
-	k, ok := KindOf(kind)
-	if !ok || k.Check == nil || !callhandler.IsKind(kind) {
-		return HandlerScripts{}, fmt.Errorf("kind %q is not a tool-call handler: one of policy, transform, watch: %w", kind, ErrInvalid)
-	}
-	lister, ok := s.Scripts.(interface {
-		List(ctx context.Context, f script.ListFilter) ([]script.Script, error)
-	})
-	out := HandlerScripts{Kind: kind, Entry: entryNames[kind], Scripts: []HandlerScriptChoice{}}
-	if !ok {
-		return out, nil
-	}
-	notLibrary := false
-	all, err := lister.List(ctx, script.ListFilter{Search: search, Library: &notLibrary, Limit: maxScriptsLooked})
-	if err != nil {
-		return HandlerScripts{}, storeErr(err)
-	}
-	out.Looked = len(all)
-	for i := range all {
-		if k.Check(all[i].Source) != nil {
-			continue
-		}
-		out.Scripts = append(out.Scripts, s.choiceOf(ctx, &all[i], k))
-		if len(out.Scripts) == handlerScriptsListed {
-			break
-		}
-	}
-	return out, nil
-}
-
-// choiceOf is sc as the dialog offers it for k: its latest version, the one
-// approved for handlers, and whether that one defines k's entry too.
-func (s *Service) choiceOf(ctx context.Context, sc *script.Script, k Kind) HandlerScriptChoice {
-	choice := HandlerScriptChoice{ID: sc.ID, Name: sc.Name, OwnerEmail: sc.OwnerEmail, Version: sc.Version}
-	if s.Versions == nil {
-		return choice
-	}
-	choice.Running, _, _ = s.Versions.State(ctx, sc)
-	choice.RunningDefines = choice.Running == sc.Version
-	if choice.Running > 0 && choice.Running != sc.Version {
-		src, ok := s.Versions.Source(ctx, sc, choice.Running)
-		choice.RunningDefines = ok && k.Check(src) == nil
-	}
-	return choice
-}
-
-// mainEntry is what a watch calls.
-const mainEntry = "main()"
-
-// entryNames are what each tool-call kind calls, as the dialog names it.
-var entryNames = map[string]string{
-	KindPolicy: "decide(call)", KindTransform: "transform(call, result)", KindWatch: mainEntry,
-}
-
-// maxScriptsLooked bounds the scripts read to find the ones a kind can run.
-const maxScriptsLooked = 1000

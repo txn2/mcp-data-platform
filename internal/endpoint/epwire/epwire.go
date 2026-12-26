@@ -36,6 +36,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprefusal"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epsent"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epstore"
 	"github.com/txn2/mcp-data-platform/internal/filescan"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
@@ -161,7 +162,7 @@ func Build(deps Deps) *Endpoints {
 	runner := &eprun.Runner{
 		Bindings: bindings, Scripts: scripts, Server: deps.Server, Audit: deps.Audit, Metrics: deps.Metrics,
 		Subjects: deps.Subjects, Access: deps.Access, Limits: deps.Limits, Destinations: deps.Destinations,
-		Libraries: libraries(scripts, deps.Sources), Tokens: tokens, FormKey: epform.Key(deps.Key),
+		Libraries: libraries(scripts, deps.Sources), Tokens: tokens, FormKey: epform.Key(deps.Key), Sent: epsent.New(deps.DB),
 		Classifier: deps.Classifier, Scanner: filescan.New(deps.DB, deps.FileScan),
 		// An application endpoint runs in an environment and reads its
 		// variables (#2696).

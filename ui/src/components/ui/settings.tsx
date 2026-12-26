@@ -4,10 +4,11 @@ import { ArrowUpRight, List, TriangleAlert, X } from "lucide-react";
 import { Marked } from "@/components/patterns/Marked";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { findSettings, type FoundSetting, type SettingsGroupOf, type SettingsItem } from "@/lib/settings";
+import { findSettings, type FoundSetting, type SearchedSetting, type SettingsGroupOf, type SettingsItem } from "@/lib/settings";
 import { plural } from "@/lib/values";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { Note } from "./say";
 import { SettingsContext, type SectionState } from "./settings-section";
 
 export interface SettingsPageProps {
@@ -21,7 +22,7 @@ export interface SettingsPageProps {
 
 const FOCUSABLE = "input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled), [role=combobox], [tabindex]";
 
-/** Puts the cursor in the setting somebody looked for, or on the section's title. */
+/** Puts the cursor in the setting somebody looked for, or on the section's title. Says whether it was there. */
 function aimAt(box: HTMLElement | null, setting: string | undefined) {
   const at = setting === undefined ? box?.querySelector<HTMLElement>("[data-settings-title]") : box?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(setting)}"]`);
   if (!at) return false;
@@ -31,6 +32,60 @@ function aimAt(box: HTMLElement | null, setting: string | undefined) {
   return true;
 }
 
+interface Aim {
+  id: string;
+  setting?: SearchedSetting;
+}
+
+/**
+ * Takes the cursor to what somebody looked for, once it is there: a section
+ * that is still loading has no such setting yet. One that is not on the page
+ * until something is chosen gets its way said instead.
+ */
+function useAim(box: React.RefObject<HTMLDivElement | null>, current: string, open: boolean) {
+  const [aim, setAim] = React.useState<Aim | null>(null);
+  const [way, setWay] = React.useState<{ id: string; setting: SearchedSetting } | null>(null);
+  React.useEffect(() => {
+    if (!aim || aim.id !== current || !box.current) return;
+    const el = box.current;
+    const { id, setting } = aim;
+    const look = () => {
+      if (aimAt(el, setting?.id)) setAim(null);
+      else if (setting?.way && el.querySelector("[data-ready]")) {
+        setWay({ id, setting });
+        setAim({ id });
+      }
+    };
+    look();
+    const seen = new MutationObserver(look);
+    seen.observe(el, { childList: true, subtree: true });
+    return () => seen.disconnect();
+  }, [aim, current, open, box]);
+  const take = (to: Aim | null) => {
+    setWay(null);
+    if (to) setAim(to);
+  };
+  return [way?.id === current ? way.setting : null, take] as const;
+}
+
+/** Keeps the open section in view in the list, which is longer than most windows. Only the list moves. */
+function useInList(list: React.RefObject<HTMLDivElement | null>, when: string) {
+  React.useEffect(() => {
+    const box = list.current?.querySelector("[data-scrolls]");
+    const here = box?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!box || !here) return;
+    const { top, bottom } = box.getBoundingClientRect();
+    const end = Math.min(bottom, window.innerHeight);
+    if (here.top < top || here.bottom > end) box.scrollTop += (here.top + here.bottom - top - end) / 2;
+  }, [list, when]);
+}
+
+const troubledIn = (groups: SettingsGroupOf[]) => groups.flatMap((g) => g.items).filter((i) => i.trouble).length;
+
+const Warned = ({ className, children }: { className?: string; children: React.ReactNode }) => (
+  <span className={cn("text-warn", className)}><TriangleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />{children}</span>
+);
+
 /**
  * All settings: a list of sections that can be searched for one setting, and
  * the section that is open. On a phone the list opens over the section.
@@ -39,53 +94,53 @@ export function SettingsPage({ groups, current, onGo, children }: SettingsPagePr
   const narrow = useIsMobile();
   const [open, setOpen] = React.useState(false);
   const [section, setSection] = React.useState<SectionState | null>(null);
-  const [aim, setAim] = React.useState<{ id: string; setting?: string } | null>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const button = React.useRef<HTMLButtonElement>(null);
+  const [way, aim] = useAim(box, current, open);
 
-  // A section that is still loading has no such setting yet: it is looked for
-  // again each time something is drawn, until it is there.
-  React.useEffect(() => {
-    if (!aim || aim.id !== current || !box.current) return;
-    const el = box.current;
-    if (aimAt(el, aim.setting)) return setAim(null);
-    const seen = new MutationObserver(() => {
-      if (aimAt(el, aim.setting)) setAim(null);
-    });
-    seen.observe(el, { childList: true, subtree: true });
-    return () => seen.disconnect();
-  }, [aim, current, open]);
-
-  const arrive = (item: SettingsItem, setting?: string) => {
+  const arrive = (item: SettingsItem, setting?: SearchedSetting) => {
     setOpen(false);
-    if (!item.elsewhere) setAim({ id: item.id, setting });
+    aim(item.elsewhere ? null : { id: item.id, setting });
     if (item.id !== current) onGo(item.id);
   };
-  const go = (item: SettingsItem, setting?: string) => {
+  const go = (item: SettingsItem, setting?: SearchedSetting) => {
     if (item.id !== current && section) section.ask(item.label, () => arrive(item, setting));
     else arrive(item, setting);
   };
-  const flip = () => setOpen(!open);
   React.useEffect(() => {
     if (open) list.current?.querySelector("input")?.focus();
   }, [open]);
+  useInList(list, `${current} ${troubledIn(groups)}`);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
 
-  const nav = <Sections ref={list} groups={groups} current={current} unsaved={Boolean(section?.unsaved)} onGo={go} onClose={() => { setOpen(false); button.current?.focus(); }} />;
   return (
     <SettingsContext.Provider value={setSection}>
       <div data-slot="settings-page" className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6">
-        {narrow && (
-          <Button ref={button} type="button" variant="outline" className="w-full justify-between" aria-expanded={open} onClick={flip}>
-            {open ? "Close the list" : "All settings"}
-            {open ? <X aria-hidden /> : <List aria-hidden />}
-          </Button>
-        )}
-        {(!narrow || open) && nav}
+        {narrow && <AllSettings ref={button} open={open} troubled={troubledIn(groups)} onPress={() => setOpen(!open)} />}
+        {(!narrow || open) && <Sections ref={list} groups={groups} current={current} unsaved={Boolean(section?.unsaved)} counts={!narrow} onGo={go} onClose={close} />}
         {/* Kept while the list covers it on a phone: what was typed stays. */}
-        <div ref={box} hidden={narrow && open} className="min-w-0 max-w-160">{children}</div>
+        <div ref={box} hidden={narrow && open} className="min-w-0">
+          {way && <Note title={way.label} className="mb-4">{way.way}</Note>}
+          {children}
+        </div>
       </div>
     </SettingsContext.Provider>
+  );
+}
+
+function AllSettings({ ref, open, troubled, onPress }: { ref: React.Ref<HTMLButtonElement>; open: boolean; troubled: number; onPress: () => void }) {
+  return (
+    <Button ref={ref} type="button" variant="outline" className="w-full justify-between" aria-expanded={open} onClick={onPress}>
+      <span>
+        {open ? "Close the list" : "All settings"}
+        {!open && troubled > 0 && <Warned className="ml-2">{troubled} {troubled === 1 ? "needs" : "need"} attention</Warned>}
+      </span>
+      {open ? <X aria-hidden /> : <List aria-hidden />}
+    </Button>
   );
 }
 
@@ -93,7 +148,9 @@ interface SectionsProps {
   groups: SettingsGroupOf[];
   current: string;
   unsaved: boolean;
-  onGo: (item: SettingsItem, setting?: string) => void;
+  /** Says how many sections need attention. On a phone the button above has said it. */
+  counts: boolean;
+  onGo: (item: SettingsItem, setting?: SearchedSetting) => void;
   onClose: () => void;
 }
 
@@ -104,12 +161,13 @@ function step(e: React.KeyboardEvent<HTMLElement>, by: number) {
   e.preventDefault();
 }
 
-function Sections({ ref, groups, current, unsaved, onGo, onClose }: SectionsProps & { ref: React.Ref<HTMLDivElement> }) {
+function Sections({ ref, groups, current, unsaved, counts, onGo, onClose }: SectionsProps & { ref: React.Ref<HTMLDivElement> }) {
   const [text, setText] = React.useState("");
+  const troubled = troubledIn(groups);
   const found = text.trim() ? findSettings(groups, text) : null;
   const pick = (f: FoundSetting) => {
     setText("");
-    onGo(f.item, f.setting?.id);
+    onGo(f.item, f.setting);
   };
   const keys = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") step(e, e.key === "ArrowDown" ? 1 : -1);
@@ -120,14 +178,18 @@ function Sections({ ref, groups, current, unsaved, onGo, onClose }: SectionsProp
     }
   };
   return (
-    <nav ref={ref} aria-label="Settings" onKeyDown={keys} className="grid grid-cols-[minmax(0,1fr)] content-start gap-2 md:sticky md:top-0 md:max-h-dvh md:overflow-y-auto md:p-1">
+    <nav ref={ref} aria-label="Settings" onKeyDown={keys} className="flex min-w-0 flex-col gap-2 md:sticky md:top-0 md:max-h-[calc(100dvh-9.5rem)] md:rounded-lg md:border md:bg-card md:p-2">
       <SearchInput type="search" aria-label="Find a setting" placeholder="Find a setting" value={text} onChange={(e) => setText(e.target.value)} />
-      {found ? <Found found={found} text={text} onPick={pick} onAll={() => setText("")} /> : groups.map((g) => (
-        <div key={g.title} role="group" aria-label={g.title}>
-          <div className="px-2 py-1 text-xs text-muted-foreground">{g.title}</div>
-          {g.items.map((item) => <Row key={item.id} item={item} here={item.id === current} unsaved={unsaved && item.id === current} onGo={() => onGo(item)} />)}
-        </div>
-      ))}
+      {/* The list scrolls by itself, so that the search never covers a section. */}
+      <div data-scrolls className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-2 md:overflow-y-auto">
+        {!found && counts && troubled > 1 && <Warned className="px-2 text-xs">{troubled} sections need attention</Warned>}
+        {found ? <Found found={found} text={text} onPick={pick} onAll={() => setText("")} /> : groups.map((g) => (
+          <div key={g.title} role="group" aria-label={g.title}>
+            <div className="px-2 py-1 text-xs text-muted-foreground">{g.title}</div>
+            {g.items.map((item) => <Row key={item.id} item={item} here={item.id === current} unsaved={unsaved && item.id === current} onGo={() => onGo(item)} />)}
+          </div>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -142,7 +204,7 @@ function Row({ item, here, unsaved, onGo }: { item: SettingsItem; here: boolean;
         {item.elsewhere && <ArrowUpRight aria-hidden className="ml-1 inline size-3.5" />}
         {unsaved && <span className="ml-1.5 text-xs font-normal text-muted-foreground">not saved</span>}
       </span>
-      {item.trouble && <span className="text-xs font-normal text-warn"><TriangleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />{item.trouble}</span>}
+      {item.trouble && <Warned className="text-xs font-normal">{item.trouble}</Warned>}
     </Button>
   );
 }

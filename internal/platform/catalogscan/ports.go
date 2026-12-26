@@ -28,8 +28,16 @@ type Writer interface {
 	MarkRemoved(ctx context.Context, r catalog.Removal) (int, error)
 }
 
-// Recorder keeps each connection's last outcome.
+// DocumentKeeper keeps schema documents, and which of them the connection
+// still has.
+type DocumentKeeper interface {
+	PutDocument(ctx context.Context, in catalog.DocumentInput) (*catalog.SchemaDocument, bool, error)
+	MarkDocuments(ctx context.Context, connectionKind, connection string, found []string) error
+}
+
+// Recorder keeps each connection's last outcome, and that it is being read.
 type Recorder interface {
+	RecordStart(ctx context.Context, c ConnectionName) error
 	RecordOutcome(ctx context.Context, o Outcome) error
 }
 
@@ -60,4 +68,8 @@ type Document struct {
 	Filename string
 	MIMEType string
 	Content  []byte
+	// MadeFrom is the format the document was made from when it is not the
+	// one the service publishes, and APICatalog the API catalog that holds it.
+	MadeFrom   string
+	APICatalog string
 }

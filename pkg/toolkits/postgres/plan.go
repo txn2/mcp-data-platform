@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/txn2/mcp-data-platform/internal/pgmigration"
+	"github.com/txn2/mcp-data-platform/internal/pgplan"
 )
 
 // Lock is a relation lock a planned migration took.
@@ -32,6 +33,8 @@ type Plan struct {
 	// Unplanned are migrations that run outside a transaction, which cannot
 	// be rolled back and so are not planned.
 	Unplanned []int `json:"unplanned"`
+	// Objects are what the migrations make, change and remove (#3468).
+	Objects []pgplan.Object `json:"objects"`
 }
 
 // planChangesSQL reads the relations and columns whose catalog rows the
@@ -84,6 +87,14 @@ func (t *Toolkit) PlanMigrations(ctx context.Context, connection, schema string,
 		return nil, c.failure(ctx, err)
 	}
 	if plan.Locks, err = readLocks(ctx, tx); err != nil {
+		return nil, c.failure(ctx, err)
+	}
+	if plan.Objects, err = pgplan.Read(ctx, tx); err == nil {
+		// What was there before is read once the transaction is undone.
+		_ = tx.Rollback(ctx)
+		plan.Objects, err = pgplan.Settle(ctx, pc, plan.Objects)
+	}
+	if err != nil {
 		return nil, c.failure(ctx, err)
 	}
 	return plan, nil

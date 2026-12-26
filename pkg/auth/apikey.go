@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,7 +58,7 @@ type APIKey struct {
 	Key         string     // The API key value (plaintext; used for file-loaded keys)
 	KeyHash     string     // bcrypt hash of the key value (used for DB-loaded keys)
 	Name        string     // Display name for the key
-	Email       string     // Email address for this key (optional; defaults to the synthetic name@apikey.local, which receives no mail)
+	Email       string     // Contact for this key (optional): who to ask about it, never who it acts for
 	Description string     // Human-readable description of what this key is for
 	Roles       []string   // Roles assigned to this key; empty on a bound key means the roles its person holds
 	ExpiresAt   *time.Time // Optional expiration time (nil = never expires)
@@ -74,6 +76,15 @@ type APIKey struct {
 	// script parameter bound to caller.tenant takes its value from it, not
 	// from the request.
 	Attributes map[string]string
+	// ID is the stored key's own id, which no later key of its name has. Empty
+	// for a key of the configuration file.
+	ID string
+	// ActsAs is what a key that is not a person's acts as, and Name when it is
+	// empty. The database gives a key another one than its name when a key
+	// before it had the name.
+	ActsAs string
+	// UserSubject is the user id of the person a bound key was made for.
+	UserSubject string
 	// KeyDigest is the SHA-256 of a database key's value (DigestKey), the
 	// index a presented key is found by without a bcrypt comparison. Empty on
 	// a key stored before digests existed until it is next used. Never served.
@@ -96,7 +107,8 @@ func (k *APIKey) IsExpired() bool {
 
 // APIKeySummary is a safe representation of a key (never exposes the key value).
 type APIKeySummary struct {
-	Name        string     `json:"name" example:"ci-pipeline"`
+	Name string `json:"name" example:"ci-pipeline"`
+	// Email is the key's contact, or the address it acts under when it has none.
 	Email       string     `json:"email,omitempty" example:"ci@example.com"`
 	Description string     `json:"description,omitempty" example:"CI/CD pipeline integration"`
 	Roles       []string   `json:"roles" example:"analyst"`
@@ -109,6 +121,8 @@ type APIKeySummary struct {
 	UserEmail string `json:"user_email,omitempty" example:"analyst@example.com"`
 	// Attributes are the named values the key carries as claims (#1846).
 	Attributes map[string]string `json:"attributes,omitempty"`
+	// UserID is what a key that is not a person's acts as.
+	UserID string `json:"-"`
 }
 
 // HashedKeySource is the store the database-managed keys live in. Every
@@ -142,6 +156,8 @@ type APIKeyAuthenticator struct {
 	source     HashedKeySource
 	principals PrincipalSource
 	syncs      singleflight.Group
+	// warnSameNames warns once of names that differ in letter case only.
+	warnSameNames sync.Once
 }
 
 // NewAPIKeyAuthenticator creates a new API key authenticator.
@@ -185,7 +201,7 @@ func (a *APIKeyAuthenticator) Authenticate(ctx context.Context) (*middleware.Use
 	a.mu.RUnlock()
 
 	if fileKey != nil {
-		return a.userInfo(ctx, fileKey)
+		return a.accepted(ctx, source, fileKey, false)
 	}
 
 	matched := digested
@@ -199,7 +215,10 @@ func (a *APIKeyAuthenticator) Authenticate(ctx context.Context) (*middleware.Use
 		return a.userInfo(ctx, matched)
 	}
 	if matched == nil {
-		matched = a.matchAfterSync(ctx, legacy, token, digest)
+		var err error
+		if matched, err = a.matchAfterSync(ctx, legacy, token, digest); err != nil {
+			return nil, err
+		}
 		if matched == nil {
 			return nil, errInvalidAPIKey
 		}
@@ -207,7 +226,16 @@ func (a *APIKeyAuthenticator) Authenticate(ctx context.Context) (*middleware.Use
 	if err := a.confirmHeld(ctx, source, matched); err != nil {
 		return nil, err
 	}
-	return a.userInfo(ctx, matched)
+	return a.accepted(ctx, source, matched, true)
+}
+
+// accepted is the identity key authenticates as, and dates its use.
+func (a *APIKeyAuthenticator) accepted(ctx context.Context, source HashedKeySource, key *APIKey, stored bool) (*middleware.UserInfo, error) {
+	info, err := a.userInfo(ctx, key)
+	if err == nil {
+		used(ctx, source, key, stored)
+	}
+	return info, err
 }
 
 // matchFileKey returns the file key token is, or nil. The caller holds a.mu.
@@ -223,14 +251,15 @@ func (a *APIKeyAuthenticator) matchFileKey(token string) *APIKey {
 // re-reads the store and compares the token with the keys that read added.
 // Only a token shaped like a key the admin API generates can be one of those,
 // so any other token (a JWT another authenticator refused, a config-file key
-// mistyped) never reaches the store.
-func (a *APIKeyAuthenticator) matchAfterSync(ctx context.Context, seen []*APIKey, token, digest string) *APIKey {
+// mistyped) never reaches the store. While the store does not answer, whether
+// there is such a key is not known, which is not the same as no.
+func (a *APIKeyAuthenticator) matchAfterSync(ctx context.Context, seen []*APIKey, token, digest string) (key *APIKey, err error) {
 	if !isGeneratedKeyShape(token) {
-		return nil
+		return key, nil
 	}
 	if err := a.syncShared(ctx); err != nil {
 		slog.WarnContext(ctx, "api key: re-reading the key store for an unrecognized key failed", "error", logsan.SanitizeForLog(err.Error()))
-		return nil
+		return nil, fmt.Errorf("the api key could not be looked up in the key store: %w", middleware.ErrValidationUnavailable)
 	}
 	seenHashes := make(map[string]bool, len(seen))
 	for _, k := range seen {
@@ -239,7 +268,7 @@ func (a *APIKeyAuthenticator) matchAfterSync(ctx context.Context, seen []*APIKey
 	a.mu.RLock()
 	if k := a.byDigest[digest]; k != nil {
 		a.mu.RUnlock()
-		return k
+		return k, nil
 	}
 	added := make([]*APIKey, 0, len(a.hashedKeys))
 	for _, k := range undigested(a.hashedKeys) {
@@ -248,7 +277,7 @@ func (a *APIKeyAuthenticator) matchAfterSync(ctx context.Context, seen []*APIKey
 		}
 	}
 	a.mu.RUnlock()
-	return a.matchLegacy(ctx, added, token, digest)
+	return a.matchLegacy(ctx, added, token, digest), nil
 }
 
 // syncShared re-reads the store once for every caller waiting on it at the same
@@ -264,14 +293,14 @@ func (a *APIKeyAuthenticator) syncShared(ctx context.Context) error {
 
 // confirmHeld refuses a matched key the store no longer holds, and drops it
 // from memory so the next request with it is refused without a comparison. A
-// store that cannot answer refuses the key too: a deleted key must not be
+// store that cannot answer refuses the key too, as one to try again with: a deleted key must not be
 // accepted because the one place that records its deletion was unreachable.
 func (a *APIKeyAuthenticator) confirmHeld(ctx context.Context, source HashedKeySource, key *APIKey) error {
 	held, err := source.HoldsKey(ctx, key.Name, key.KeyHash)
 	if err != nil {
 		slog.WarnContext(ctx, "api key: confirming a key against the key store failed",
 			"name", logsan.SanitizeForLog(key.Name), "error", logsan.SanitizeForLog(err.Error()))
-		return fmt.Errorf("api key %q could not be confirmed against the key store: %w", key.Name, err)
+		return fmt.Errorf("api key %q could not be confirmed against the key store: %w", key.Name, middleware.ErrValidationUnavailable)
 	}
 	if !held {
 		a.dropHashedKey(key)
@@ -301,21 +330,25 @@ func isGeneratedKeyShape(token string) bool {
 }
 
 // APIKeySubjectPrefix opens the user id a key bound to nobody authenticates
-// as: the prefix, then the key's name.
+// as: the prefix, then what the key acts as, which is its name for most.
 const APIKeySubjectPrefix = "apikey:"
 
 // keyUserInfo is the standalone identity a key bound to nobody authenticates
-// as. Expiry is checked by userInfo, which is the only caller.
+// as: its own address and its own user id, whoever its contact is. Expiry is checked by userInfo, which is the only caller.
 func keyUserInfo(key *APIKey) *middleware.UserInfo {
 	return &middleware.UserInfo{
-		UserID:     APIKeySubjectPrefix + key.Name,
-		Email:      apiKeyEmail(*key),
+		UserID:     APIKeySubjectPrefix + key.actsAs(),
+		Email:      SyntheticEmail(key.actsAs()),
 		Claims:     attributeClaims(key.Attributes),
 		Roles:      key.Roles,
 		AuthType:   middleware.AuthTypeAPIKey,
 		APIKeyName: key.Name,
+		APIKeyID:   key.ID,
+		KeyContact: key.Email,
 	}
 }
+
+func (k *APIKey) actsAs() string { return cmp.Or(k.ActsAs, k.Name) }
 
 // SetHashedKeySource attaches the store the database-managed keys live in. It
 // may be called while requests are being authenticated.
@@ -340,7 +373,34 @@ func (a *APIKeyAuthenticator) SyncHashedKeys(ctx context.Context) error {
 		return fmt.Errorf("reading api keys from the key store: %w", err)
 	}
 	a.ReplaceHashedKeys(keys)
+	a.warnSameNames.Do(a.reportSameNames)
 	return nil
+}
+
+// reportSameNames warns of keys whose names differ in letter case only: they
+// act under one address. No new key gets such a name.
+func (a *APIKeyAuthenticator) reportSameNames() {
+	for _, pair := range sameNames(a.ListKeys()) {
+		slog.Warn("api keys: two keys act under one address; make one of them again under another name",
+			"name", logsan.SanitizeForLog(pair[1]), "other", logsan.SanitizeForLog(pair[0]))
+	}
+}
+
+// sameNames are the names that differ in letter case only from an earlier one,
+// each after that one. A person's key acts as the person, whatever its name.
+func sameNames(keys []APIKeySummary) (pairs [][2]string) {
+	first := map[string]string{}
+	for _, k := range keys {
+		if k.UserEmail != "" {
+			continue
+		}
+		if other, taken := first[lowered(k.Name)]; taken {
+			pairs = append(pairs, [2]string{other, k.Name})
+			continue
+		}
+		first[lowered(k.Name)] = k.Name
+	}
+	return pairs
 }
 
 // AddKey adds a plaintext API key at runtime.
@@ -403,17 +463,18 @@ func (a *APIKeyAuthenticator) ListKeys() []APIKeySummary {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
-	byName := make(map[string]APIKeySummary, len(a.fileKeys)+len(a.hashedKeys))
+	byName := make(map[string]APIKeySummary, len(a.hashedKeys))
 	for _, k := range a.fileKeys {
 		byName[k.Name] = APIKeySummary{
 			Name:        k.Name,
-			Email:       apiKeyEmail(*k),
+			Email:       contactOf(k),
 			Description: k.Description,
 			Roles:       k.Roles,
 			ExpiresAt:   k.ExpiresAt,
 			Expired:     k.IsExpired(),
 			Source:      sourceFile,
 			UserEmail:   k.UserEmail,
+			UserID:      APIKeySubjectPrefix + k.actsAs(),
 			Attributes:  k.Attributes,
 		}
 	}
@@ -424,13 +485,14 @@ func (a *APIKeyAuthenticator) ListKeys() []APIKeySummary {
 		} else {
 			byName[k.Name] = APIKeySummary{
 				Name:        k.Name,
-				Email:       apiKeyEmail(*k),
+				Email:       contactOf(k),
 				Description: k.Description,
 				Roles:       k.Roles,
 				ExpiresAt:   k.ExpiresAt,
 				Expired:     k.IsExpired(),
 				Source:      sourceDatabase,
 				UserEmail:   k.UserEmail,
+				UserID:      APIKeySubjectPrefix + k.actsAs(),
 				Attributes:  k.Attributes,
 			}
 		}
@@ -463,19 +525,30 @@ func (a *APIKeyAuthenticator) GenerateKey(def APIKey) (string, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
-	// Check for duplicate name across both collections.
+	// Letter case makes no other name: the key acts under an address made of
+	// it, and addresses are compared without case.
 	for _, v := range a.fileKeys {
-		if v.Name == def.Name {
+		if SameKeyName(v.Name, def.Name) {
 			return "", fmt.Errorf("api key name %q is already held: %w", def.Name, ErrKeyNameTaken)
 		}
 	}
 	for _, v := range a.hashedKeys {
-		if v.Name == def.Name {
+		if SameKeyName(v.Name, def.Name) {
 			return "", fmt.Errorf("api key name %q is already held: %w", def.Name, ErrKeyNameTaken)
 		}
 	}
 
-	// Generate random key
+	return NewKeyValue()
+}
+
+// SameKeyName reports whether two names make one address.
+func SameKeyName(a, b string) bool { return lowered(a) == lowered(b) }
+
+// lowered is how addresses are compared. strings.EqualFold is another rule.
+func lowered(name string) string { return strings.ToLower(name) }
+
+// NewKeyValue is the value of a new key.
+func NewKeyValue() (string, error) {
 	b := make([]byte, generatedKeyBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generating random key: %w", err)
@@ -484,24 +557,28 @@ func (a *APIKeyAuthenticator) GenerateKey(def APIKey) (string, error) {
 }
 
 // SyntheticEmailDomain is the domain the platform mints an address in for an
-// API key that configured none. It is an identity, not a mailbox: nothing
+// API key that is not a person's. It is an identity, not a mailbox: nothing
 // resolves it, so anything that would deliver to an address in this domain must
 // recognize it and decline (#1345). Exported so the sites that mint one and the
 // notification path that refuses one cannot drift apart.
 const SyntheticEmailDomain = "apikey.local"
 
-// SyntheticEmail builds the address for an API key that configured none.
+// UnverifiedEmailDomain is the domain of the address a person has whose
+// identity provider states their own as not verified. It receives no mail.
+const UnverifiedEmailDomain = "unverified.local"
+
+// SyntheticEmail builds the address an API key that is not a person's acts
+// under.
 func SyntheticEmail(name string) string {
 	return name + "@" + SyntheticEmailDomain
 }
 
-// apiKeyEmail returns the email for an API key, falling back to the synthetic
-// address built from its name.
-func apiKeyEmail(key APIKey) string {
+// contactOf is who to ask about a key: its contact, or the key's own address.
+func contactOf(key *APIKey) string {
 	if key.Email != "" {
 		return key.Email
 	}
-	return SyntheticEmail(key.Name)
+	return SyntheticEmail(key.actsAs())
 }
 
 // Verify interface compliance.

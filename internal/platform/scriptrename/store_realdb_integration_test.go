@@ -86,6 +86,41 @@ func TestRealDB_RenameMovesOnlyTheFilesTheScriptCreated(t *testing.T) {
 	require.ErrorAs(t, s.Rename(ctx, sc, "other"), &refused, "the record no longer has the old name")
 }
 
+// TestRealDB_WithSave: a name taken by the time an automation is saved leaves
+// all of the save undone; a free one is saved with it, and the files move.
+func TestRealDB_WithSave(t *testing.T) {
+	db := testdb.New(t)
+	s := NewStore(db)
+	ctx := t.Context()
+	main := "def main():\n    print(1)\n"
+	sc := create(t, s, "sync-dev", "sam@example.com", main)
+	create(t, s, "sync", "sam@example.com", main)
+	exec(t, db, `INSERT INTO portal_assets (id, owner_id, owner_email, name, content_type, s3_bucket, s3_key, idempotency_key)
+	          VALUES ('a-1', $1, 'sam@example.com', 'a-1', 'text/csv', 'b', 'a-1', $2)`, sc.Principal(), script.OutputIdentityKey(sc.ID, "report"))
+	save := func(to string) (*script.Script, error) {
+		after := *sc
+		after.DisplayName = "Sync of orders"
+		return &after, script.ApplyEdit(s.WithSave(ctx, to), s, script.Edit{Before: sc, After: &after, Author: script.Author{Email: "sam@example.com", Roles: []string{}}})
+	}
+
+	_, err := save("sync")
+	require.ErrorIs(t, err, script.ErrVersionConflict)
+	got, err := s.GetByID(ctx, sc.ID)
+	require.NoError(t, err)
+	assert.Equal(t, sc.DisplayName, got.DisplayName)
+	assert.Equal(t, sc.Version, got.Version)
+	assert.Equal(t, "sync-dev", got.Name)
+
+	saved, err := save("sync-orders")
+	require.NoError(t, err)
+	assert.Equal(t, "sync-orders", saved.Name)
+	got, err = s.GetByID(ctx, sc.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Sync of orders", got.DisplayName)
+	assert.Equal(t, "sync-orders", got.Name)
+	assert.Equal(t, "script:sync-orders", ownerOf(t, db, "portal_assets", "a-1"))
+}
+
 // TestRealDB_LoadersAreTheVersionsThatCanRun: a library's loaders are the
 // versions that can still run (#2875): a script's latest saved version, and the
 // version a released application pins, named with the application.

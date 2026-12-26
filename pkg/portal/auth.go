@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/producedby"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -45,7 +46,9 @@ func WithBrowserAuth(ba *browsersession.Authenticator) AuthenticatorOption {
 // state-changing methods) first, then falls back to token auth. A CSRF failure
 // on a valid cookie is deferred, not fatal: a CSRF-exempt token (which a
 // cross-site attacker cannot supply) may still authenticate the request, and
-// only when none does is the rejection surfaced (→ 403).
+// only when none does is the rejection surfaced (→ 403). A token that could not
+// be checked is middleware.ErrValidationUnavailable (→ 503), never "not signed
+// in": a client told that drops a credential that is still good.
 func (pa *Authenticator) Authenticate(r *http.Request) (*User, error) {
 	// A request served inside this process for a caller the tool-call
 	// middleware authenticated: a managed script's call on the
@@ -60,7 +63,7 @@ func (pa *Authenticator) Authenticate(r *http.Request) (*User, error) {
 			if verr == nil {
 				return &User{
 					UserID: info.UserID, Email: info.Email, Roles: info.Roles,
-					FromCookie: true, AuthType: info.AuthType, Claims: info.Claims,
+					FromCookie: true, AuthType: info.AuthType, Claims: info.Claims, UnverifiedEmail: info.UnverifiedEmail,
 				}, nil
 			}
 			csrfErr = fmt.Errorf("portal cookie csrf: %w", verr)
@@ -75,6 +78,9 @@ func (pa *Authenticator) Authenticate(r *http.Request) (*User, error) {
 	info, err := pa.authenticator.Authenticate(middleware.WithToken(r.Context(), token))
 	if err != nil {
 		slog.Warn("portal auth failed", "error", logsan.SanitizeForLog(err.Error()))
+		if csrfErr == nil && errors.Is(err, middleware.ErrValidationUnavailable) {
+			return nil, fmt.Errorf("portal sign-in: %w", err)
+		}
 		return nil, csrfErr
 	}
 	if info == nil {
@@ -82,7 +88,7 @@ func (pa *Authenticator) Authenticate(r *http.Request) (*User, error) {
 	}
 	return &User{
 		UserID: info.UserID, Email: info.Email, Roles: info.Roles, AuthType: info.AuthType, Claims: info.Claims,
-		APIKeyName: info.APIKeyName,
+		APIKeyName: info.APIKeyName, APIKeyID: info.APIKeyID, EndpointEmail: info.EndpointEmail, UnverifiedEmail: info.UnverifiedEmail,
 	}, nil
 }
 
@@ -115,6 +121,10 @@ func RequirePortalAuth(auth *Authenticator) func(http.Handler) http.Handler {
 			if err != nil {
 				if errors.Is(err, browsersession.ErrCSRFInvalid) {
 					writeError(w, http.StatusForbidden, "invalid or missing CSRF token")
+					return
+				}
+				if errors.Is(err, middleware.ErrValidationUnavailable) {
+					writeError(w, http.StatusServiceUnavailable, httpjson.ErrSignInUnavailable.Error())
 					return
 				}
 				writeError(w, http.StatusInternalServerError, "authentication error")

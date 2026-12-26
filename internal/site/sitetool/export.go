@@ -282,9 +282,9 @@ func dataFiles(rel *site.Release, files []site.File) []zipout.Entry {
 	return out
 }
 
-// land streams the zip into the destination: each file is read from the
-// site's bucket as the zip reaches it, and the zip is never held whole.
-func (e *Exports) land(ctx context.Context, siteID string, rel *site.Release, files []site.File, dest toolkit.ResourceDestination) (*toolkit.ResourceLanding, error) {
+// entries is the zip's files, each read from the site's bucket as the zip
+// reaches it.
+func (e *Exports) entries(ctx context.Context, siteID string, rel *site.Release, files []site.File) []zipout.Entry {
 	entries := make([]zipout.Entry, 0, len(files))
 	for _, f := range files {
 		entries = append(entries, zipout.Entry{Name: f.Path, Modified: rel.CreatedAt, Open: func() (io.ReadCloser, error) {
@@ -295,7 +295,42 @@ func (e *Exports) land(ctx context.Context, siteID string, rel *site.Release, fi
 			return io.NopCloser(bytes.NewReader(body)), nil
 		}})
 	}
-	entries = append(entries, dataFiles(rel, files)...)
+	return append(entries, dataFiles(rel, files)...)
+}
+
+// Zip is a release's zip that is not written yet.
+type Zip struct {
+	Name  string
+	Write func(io.Writer) error
+}
+
+// Zip is the zip of a release for the person who asked, with no copy kept in
+// Resources (#3392). The rule is Export's.
+func (e *Exports) Zip(ctx context.Context, actor sitesvc.Actor, req ExportRequest) (*Zip, error) {
+	st, err := e.Service.Find(ctx, req.Site)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.Service.MayEdit(ctx, actor, st); err != nil {
+		return nil, err
+	}
+	rel, _, err := e.release(ctx, st, req)
+	if err != nil {
+		return nil, err
+	}
+	files, err := e.files(ctx, rel, req.Rendered)
+	if err != nil {
+		return nil, err
+	}
+	return &Zip{Name: Destination(st.Name, rel.Number, req).Filename, Write: func(w io.Writer) error {
+		return zipout.Write(ctx, w, e.entries(ctx, st.ID, rel, files))
+	}}, nil
+}
+
+// land streams the zip into the destination: each file is read from the
+// site's bucket as the zip reaches it, and the zip is never held whole.
+func (e *Exports) land(ctx context.Context, siteID string, rel *site.Release, files []site.File, dest toolkit.ResourceDestination) (*toolkit.ResourceLanding, error) {
+	entries := e.entries(ctx, siteID, rel, files)
 	pr, pw := io.Pipe()
 	done := make(chan struct{})
 	go func() {

@@ -15,6 +15,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
@@ -40,6 +41,9 @@ func TestAuthenticator(t *testing.T) {
 
 	_, err = Authenticator(authFunc(func(*http.Request) (*portal.User, error) { return nil, errors.New("csrf") }), Personas{})(req)
 	require.ErrorIs(t, err, ephttp.ErrForbidden, "a session refused its CSRF token is a refused credential")
+
+	_, err = Authenticator(authFunc(func(*http.Request) (*portal.User, error) { return nil, middleware.ErrValidationUnavailable }), Personas{})(req)
+	require.ErrorIs(t, err, ephttp.ErrUnavailable, "a credential that could not be checked is not refused for good")
 }
 
 // A person of an external persona reaches no endpoint (#2290); an internal
@@ -72,7 +76,7 @@ func TestAuthenticatorRefusesExternalPeople(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "p@example.com", caller.Email)
 	assert.Equal(t, "staff", caller.Persona)
-	assert.Equal(t, "etl", caller.APIKey)
+	assert.Equal(t, "etl", caller.KeyName)
 	assert.False(t, caller.Admin)
 	caller, err = Authenticator(as("admin"), personas)(req)
 	require.NoError(t, err)

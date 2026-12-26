@@ -140,11 +140,16 @@ test-realdb:
 	@#
 	@# -p 4 still bounds package concurrency: it is what keeps 34 packages
 	@# from opening pools faster than one server will accept them.
+	@# The template is built by one test, named to its end: the others of that
+	@# prefix write rows of their own, which every clone would then hold.
 	@# The sampler reports the peak connections the run held, in total and for
 	@# the packages that held the most, beside REALDB_MAX_CONNECTIONS (#2249).
 	@set -e; \
 	pkgs='$(strip $(REALDB_PKGS))'; \
-	if [ -z "$$pkgs" ]; then echo "test-realdb: the change since the last green tree reaches no RealDB test; skipped"; exit 0; fi; \
+	cover='$(strip $(REALDB_COVERAGE))'; if [ -n "$$cover" ]; then rm -f "$$cover"; fi; \
+	if [ -z "$$pkgs" ]; then \
+		if [ -n "$$cover" ]; then echo "mode: atomic" > "$$cover"; fi; \
+		echo "test-realdb: the change since the last green tree reaches no RealDB test; skipped"; exit 0; fi; \
 	report=$$(mktemp); sampler=; \
 	finish() { \
 		if [ -n "$$sampler" ]; then kill -TERM $$sampler 2>/dev/null; wait $$sampler 2>/dev/null || true; cat "$$report"; fi; \
@@ -190,12 +195,12 @@ test-realdb:
 	docker exec $(REALDB_PG_CONTAINER) psql -U test -d postgres -q \
 		-c 'CREATE DATABASE $(REALDB_TEMPLATE)'; \
 	MIGRATE_TEST_DSN="postgres://test:test@localhost:$$pg_port/$(REALDB_TEMPLATE)?sslmode=disable" \
-		$(GOTEST) -count=1 -run TestMigrationsAgainstRealPostgres ./pkg/database/migrate/ >/dev/null; \
+		$(GOTEST) -count=1 -timeout 30m -run 'TestMigrationsAgainstRealPostgres$$' ./pkg/database/migrate/ >/dev/null; \
 	python3 scripts/realdb-connections.py $(REALDB_PG_CONTAINER) "$$report" & sampler=$$!; \
 	TESTDB_DSN="postgres://test:test@localhost:$$pg_port/postgres?sslmode=disable" \
 	TESTDB_TEMPLATE="$(REALDB_TEMPLATE)" \
 	APPDB_TARGET_DSNS="$$appdb_dsns" \
-		$(GOTEST) -count=1 -p 4 -tags=integration -run '$(REALDB_RUN)' $$pkgs
+		$(GOTEST) -count=1 -p 4 -tags=integration $${cover:+-covermode=atomic -coverprofile="$$cover"} -run '$(REALDB_RUN)' $$pkgs
 	@echo "Real-DB gate passed."
 
 # Live post-deploy smoke: connects to a RUNNING MCP server as a real MCP client
@@ -290,6 +295,9 @@ REALDB_PKGS         ?= $(if $(DELTA_BASE),$(shell python3 scripts/realdb-lane.py
 # REALDB_RUN is the -run pattern: every RealDB test, unless route-template-diff
 # names the one gate it needs (#2186).
 REALDB_RUN          ?= RealDB
+# REALDB_COVERAGE is the profile test-realdb writes, read beside coverage.out by
+# coverage-summary and patch-coverage-check; empty writes none.
+REALDB_COVERAGE     ?= coverage-realdb.out
 # REALDB_MAX_CONNECTIONS is the lane server's max_connections, set from what the
 # packages open (#2249). -p 4 runs four packages at once, so the four largest
 # package peaks bound the lane: 8+8+6+5 measured on 2026-10-21, plus the
@@ -324,7 +332,7 @@ migrate-check:
 			sleep 1; \
 		done; \
 		MIGRATE_TEST_DSN="postgres://migrate:migrate@localhost:$$pg_port/migrate_check?sslmode=disable" \
-			$(GOTEST) -count=1 -run TestMigrationsAgainstRealPostgres ./pkg/database/migrate/; \
+			$(GOTEST) -count=1 -timeout 30m -run 'TestMigrationsAgainstRealPostgres|TestCutOffAgainstRealPostgres' ./pkg/database/migrate/; \
 		docker rm -fv $(MIGRATE_PG_CONTAINER) >/dev/null 2>&1 || true; \
 	done
 	@echo "Migration gate passed on every pinned major."
@@ -470,7 +478,7 @@ fmt:
 clean:
 	@echo "Cleaning..."
 	@rm -rf $(BUILD_DIR) $(DIST_DIR)
-	@rm -f coverage.out coverage.html
+	@rm -f coverage.out coverage-realdb.out coverage-merged.out coverage.html
 	@rm -rf $(UI_DIR)/dist $(UI_DIR)/dist-content-viewer $(UI_DIR)/dist-content-viewer-css $(UI_DIR)/node_modules
 	@# Reset embed dirs but keep .gitkeep
 	@find $(UI_EMBED_DIR) -not -name '.gitkeep' -not -path $(UI_EMBED_DIR) -delete 2>/dev/null || true
@@ -679,18 +687,20 @@ mutate:
 ## gremlins on each package whose production Go the change touches, mutating
 ## only the changed lines, against DELTA_BASE or the merge base with main. A
 ## survivor in a package scripts/mutation-security-packages.txt lists fails;
-## elsewhere it is printed. Skips when no production Go changed.
+## elsewhere it is printed. Skips when no production Go changed. MUTATE_PART=2/4
+## runs one part of the packages, as CI does for a change too large for one job.
+MUTATE_PART ?=
 mutate-diff:
-	@python3 scripts/mutation-diff.py
+	@python3 scripts/mutation-diff.py $(if $(MUTATE_PART),--part $(MUTATE_PART))
 
 ## coverage-report: Print coverage summary (fails below COVERAGE_MIN)
 coverage-report: test
 	@$(MAKE) --no-print-directory coverage-summary
 
-## coverage-summary: Print the summary of the coverage.out already written (fails below COVERAGE_MIN)
-## coverage-report runs the tests first. verify-go runs `test` once and then
-## this, so a verify runs the race unit suite once rather than once per reader
-## of its profile (#2053).
+## coverage-summary: Print the summary of the profiles already written (fails below COVERAGE_MIN)
+## coverage-report runs the unit tests first. verify runs `test` and
+## `test-realdb` once and then this, so a verify runs each suite once rather
+## than once per reader of its profile (#2053).
 coverage-summary:
 ifneq ($(DELTA_BASE),)
 	@echo "coverage-summary: a delta run tests part of the module, so its total is not the module's;"
@@ -698,18 +708,19 @@ ifneq ($(DELTA_BASE),)
 else
 	@echo ""
 	@echo "=== Coverage Summary ==="
-	@$(GO) tool cover -func=coverage.out | tail -1
+	@python3 scripts/coverage-merge.py coverage.out "$(REALDB_COVERAGE)" > coverage-merged.out
+	@$(GO) tool cover -func=coverage-merged.out | tail -1
 	@echo ""
-	@TOTAL=$$($(GO) tool cover -func=coverage.out | tail -1 | awk '{gsub(/%/,"",$$3); print $$3}'); \
+	@TOTAL=$$($(GO) tool cover -func=coverage-merged.out | tail -1 | awk '{gsub(/%/,"",$$3); print $$3}'); \
 	if [ "$$(echo "$$TOTAL < $(COVERAGE_MIN).0" | bc -l)" = "1" ]; then \
 		echo "FAIL: Total coverage $$TOTAL% is below $(COVERAGE_MIN)% threshold"; \
 		exit 1; \
 	fi
 	@echo "Functions with 0% coverage:"
-	@$(GO) tool cover -func=coverage.out | awk '{gsub(/%/,"",$$3); if ($$3+0 == 0 && $$1 != "total:") print $$0}' || true
+	@$(GO) tool cover -func=coverage-merged.out | awk '{gsub(/%/,"",$$3); if ($$3+0 == 0 && $$1 != "total:") print $$0}' || true
 	@echo ""
 	@echo "Functions below $(PATCH_COVERAGE_MIN)% coverage:"
-	@$(GO) tool cover -func=coverage.out | awk '{gsub(/%/,"",$$3); if ($$3+0 < $(PATCH_COVERAGE_MIN).0 && $$3+0 > 0 && $$1 != "total:") print $$0}' || true
+	@$(GO) tool cover -func=coverage-merged.out | awk '{gsub(/%/,"",$$3); if ($$3+0 < $(PATCH_COVERAGE_MIN).0 && $$3+0 > 0 && $$1 != "total:") print $$0}' || true
 	@echo "=== End Coverage ==="
 endif
 
@@ -717,8 +728,9 @@ endif
 patch-coverage: test
 	@$(MAKE) --no-print-directory patch-coverage-check
 
-## patch-coverage-check: Check the changed lines against the coverage.out already written
-## The half of patch-coverage verify-go runs after its one `test` (#2053).
+## patch-coverage-check: Check the changed lines against the profiles already written
+## The half of patch-coverage verify runs after its lanes: coverage.out of `test`
+## and coverage-realdb.out of `test-realdb`. A line is covered when either ran it.
 patch-coverage-check:
 	@echo "Checking patch coverage..."
 	@PATCH_COVERAGE_THRESHOLD=$(PATCH_COVERAGE_MIN) ./scripts/patch-coverage.sh
@@ -850,7 +862,8 @@ route-conformance-check:
 ## runs the Test functions in the changed _test.go files, not their whole
 ## packages: ten passes of pkg/platform ran an hour on one core and then hit
 ## the lane's timeout in CI (#2039). Each package has ten minutes. CI runs
-## this same target on every pull request.
+## this same target on every pull request, in four parts beside each other
+## (SCHEDULE_LANE_PART=1/4 to 4/4); without a part it runs them all.
 schedule-lane:
 	@python3 scripts/schedule-lane.py go
 
@@ -924,14 +937,16 @@ acceptance:
 ## and every criterion of the tickets ACCEPTANCE_REPEAT_TICKETS names, except
 ## the ones marked once. The E2E Nightly runs it on a pull request after each
 ## group, so a criterion that fails one run in several fails on the branch.
+## ACCEPTANCE_REPEAT_TIMEOUT bounds the repeat (default: ACCEPTANCE_TIMEOUT).
 ACCEPTANCE_REPEAT ?= 5
+ACCEPTANCE_REPEAT_TIMEOUT ?= $(ACCEPTANCE_TIMEOUT)
 acceptance-repeat: SHELL := /bin/bash
 acceptance-repeat:
 	@set -a; [ -f dev/.dev-ports.env ] && . ./dev/.dev-ports.env; set +a; \
 	run_flag=$$(python3 scripts/acceptance-env.py repeat "$(ACCEPTANCE_ENV)" --shard "$(ACCEPTANCE_SHARD)" --changed "$(ACCEPTANCE_REPEAT_TICKETS)") || exit 1; \
 	if [ -z "$$run_flag" ]; then echo "acceptance-repeat: this run selects no time-sensitive or changed criterion"; exit 0; fi; \
 	echo "acceptance-repeat: $$(printf '%s' "$$run_flag" | awk -F'|' '{print NF}') criteria, each $(ACCEPTANCE_REPEAT) more times (ACCEPTANCE_REPEAT=$(ACCEPTANCE_REPEAT))"; \
-	eval "$(GOTEST) -count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_TIMEOUT) -tags=integration ./test/acceptance/ -v $$run_flag"
+	eval "$(GOTEST) -count=$(ACCEPTANCE_REPEAT) -timeout $(ACCEPTANCE_REPEAT_TIMEOUT) -tags=integration ./test/acceptance/ -v $$run_flag"
 
 ## dev-smoke: One call through the platform per service the dev stack runs, in under a minute (#2248)
 ## A managed resource read back by digest (the TLS store), a portal asset read
@@ -1310,36 +1325,35 @@ verify:
 ##     verify-go and verify-docker instead of adding its length to verify.
 ##
 ## Run it directly to re-check without the formatting and generation steps.
+##
+## The two coverage steps read what `test` (verify-go) and `test-realdb`
+## (verify-docker) wrote, so they run here, once every lane is done. They are
+## the halves of coverage-report and patch-coverage that do not run the tests
+## again: each $(MAKE) line is its own invocation and does not know `test`
+## already ran, so naming the targets with `test` as a prerequisite ran the race
+## unit suite three times per verify (#2053).
 verify-checks: verify-go verify-static-ui verify-docker
-	@:
+	@python3 scripts/verify-step.py $(MAKE) coverage-summary
+	@python3 scripts/verify-step.py $(MAKE) patch-coverage-check
 
 ## verify-static-ui: verify-static, then verify-ui, in one lane (#2243).
 verify-static-ui:
 	@$(MAKE) --no-print-directory verify-static
 	@$(MAKE) --no-print-directory verify-ui
 
-## verify-go: the Go checks that read the tree and the coverage profile.
-## coverage-summary and patch-coverage-check both read the coverage.out that
-## `test` writes, which is why this group is ordered rather than parallel. They
-## are the halves of coverage-report and patch-coverage that do not run the
-## tests again: each $(MAKE) line is its own invocation and does not know
-## `test` already ran, so naming the targets with `test` as a prerequisite ran
-## the race unit suite three times per verify (#2053).
+## verify-go: the Go checks that read the tree, and the unit run.
 verify-go:
 	@echo "[lane start $$(date +%T)] verify-go"
 	@# Cheapest first, as in verify's preamble (#2369): the benchmark module's
 	@# two checks take seconds, then the schedule lane, which covers only the
 	@# changed tests, so a failing changed test is reported in minutes rather
-	@# than after the whole module's unit run (#1856), then that unit run and
-	@# the two steps that read the coverage.out it writes.
+	@# than after the whole module's unit run (#1856), then that unit run.
 	@python3 scripts/verify-step.py $(MAKE) bench-report-check
 	@python3 scripts/verify-step.py $(MAKE) load-test
 	@python3 scripts/verify-step.py $(MAKE) bench-test
 	@python3 scripts/verify-step.py $(MAKE) bench-allocs
 	@python3 scripts/verify-step.py $(MAKE) schedule-lane
 	@python3 scripts/verify-step.py $(MAKE) test
-	@python3 scripts/verify-step.py $(MAKE) coverage-summary
-	@python3 scripts/verify-step.py $(MAKE) patch-coverage-check
 	@echo "[lane done  $$(date +%T)] verify-go"
 
 ## realdb-lane: Run the RealDB tests of every changed package and every package importing one (#1947)
@@ -1372,7 +1386,7 @@ security-diff:
 route-template-diff:
 	@if ! python3 scripts/verify-diff.py routes-changed; then \
 		echo "route-template-diff: no route registration changed; skipped"; exit 0; fi; \
-	$(MAKE) --no-print-directory test-realdb REALDB_PKGS=./internal/httpserver/ REALDB_RUN=TestEveryRouteReportsItsTemplate_RealDB
+	$(MAKE) --no-print-directory test-realdb REALDB_PKGS=./internal/httpserver/ REALDB_RUN=TestEveryRouteReportsItsTemplate_RealDB REALDB_COVERAGE=
 
 ## migrate-check-diff: Run migrate-check when the diff adds or changes a migration (#2239)
 ## The RealDB tests run on pg16 alone, so a migration PostgreSQL 17 refuses

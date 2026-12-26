@@ -60,6 +60,7 @@ func expectAssetRows(mock sqlmock.Sqlmock, rows ...[]any) {
 
 func expectEmptyTail(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery(regexp.QuoteMeta(selectPurgeableCollectionsQuery)).WillReturnRows(sqlmock.NewRows(collCols))
+	mock.ExpectExec(regexp.QuoteMeta(purgeViewsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeThreadsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeKnowledgePagesQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 }
@@ -105,6 +106,7 @@ func TestPurge_Collections(t *testing.T) {
 	mock.ExpectExec(regexp.QuoteMeta(purgeCollectionThreadsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeCollectionsQuery)).WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectCommit()
+	mock.ExpectExec(regexp.QuoteMeta(purgeViewsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeThreadsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeKnowledgePagesQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -123,6 +125,7 @@ func TestPurge_DrainsFullBatches(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	expectAssetRows(mock)
 	mock.ExpectQuery(regexp.QuoteMeta(selectPurgeableCollectionsQuery)).WillReturnRows(sqlmock.NewRows(collCols))
+	mock.ExpectExec(regexp.QuoteMeta(purgeViewsQuery)).WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(purgeThreadsQuery)).WillReturnResult(sqlmock.NewResult(0, purgeBatch))
 	mock.ExpectExec(regexp.QuoteMeta(purgeThreadsQuery)).WillReturnResult(sqlmock.NewResult(0, 3))
 	mock.ExpectExec(regexp.QuoteMeta(purgeKnowledgePagesQuery)).WillReturnResult(sqlmock.NewResult(0, 0))

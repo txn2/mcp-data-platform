@@ -10,7 +10,7 @@ import (
 // Acceptance for #3543: Turn off on an endpoint's page stops the endpoint
 // answering and Turn on starts it again, checked at the endpoint's address.
 // The id the page's switch sends is the vitest case of
-// ui/src/pages/scripts/endpoints/endpoints.test.tsx; this criterion reads that
+// ui/src/pages/automations/endpoints/endpoints.test.tsx; this criterion reads that
 // id where the page reads it and sends it to the route the page calls.
 //
 // Wire forms: GET /api/v1/admin/endpoints/{name} takes range in the query;

@@ -51,7 +51,7 @@ func opsChannelStore() *fakeChannels {
 // whose one member is ana@example.com.
 func recipientsChecker(t *testing.T) RecipientChecker {
 	t.Helper()
-	enq := notification.NewEnqueuer(nil, nil, 13)
+	enq := notification.NewEnqueuer(nil, nil, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	return notifyalert.New(opsChannelStore(), enq, notifyalert.Personas{
 		Known:   func(name string) bool { return name == "ops" },

@@ -53,6 +53,11 @@ with `OTEL_METRICS_EXPORTER=otlp` and no listener still reports them. They are
 gathered from a registry of their own: the push carries each platform
 instrument once.
 
+Two gauges say what those are measured against:
+`mcp_process_memory_limit_bytes`, the memory the container may use, absent when
+it has no limit, and `mcp_process_cpu_limit_cores`, the processors the process
+may use, the quota of its container or else those of the machine.
+
 A self-hosted backend with dashboards and alerts over all of this, ClickStack
 with a per-deployment edge collector, is in
 `deployments/observability/clickstack/` (#1900, #1901); its README covers
@@ -146,10 +151,9 @@ and a README covering how to load them and confirm scraping with
 
 ![Dashboard: the Health tab](../images/screenshots/light/admin-admin-audit-health-light.webp#only-light)![Dashboard: the Health tab](../images/screenshots/dark/admin-admin-audit-health-dark.webp#only-dark)
 
-The portal reads a subset of these back per node under **Admin > Dashboard >
-Health**: uptime, CPU, resident memory, heap, goroutine count and in-flight
-calls, with per-node CPU and memory trend charts beneath them and any metric
-the scrape did not return rendered as a dash. Prometheus remains the place to
+The portal shows a few of these for each copy of the platform under **Admin >
+Dashboard > Health**: how long it runs, the processor and memory it uses against
+its limits, and the calls it answers now, with charts of processor and memory. Prometheus remains the place to
 query them; the tab is the at-a-glance read.
 
 | Name | Type | Labels |
@@ -168,8 +172,8 @@ query them; the tab is the at-a-glance read.
 | `site_requests_total` | counter | `kind`, `site`, `environment`, `status_class` |
 | `site_request_duration_seconds` | histogram | `kind`, `site`, `environment` |
 | `site_cache_reads_total` | counter | `outcome` |
-| `apigateway_outbound_total` | counter | `connection`, `http_status_class`, `status_category`, `persona` |
-| `apigateway_outbound_duration_seconds` | histogram | `connection`, `http_status_class`, `status_category` |
+| `apigateway_outbound_total` | counter | `connection`, `http_status_class`, `status_category`, `persona`, `operation_id`, `method`, `identity` |
+| `apigateway_outbound_duration_seconds` | histogram | `connection`, `http_status_class`, `status_category`, `operation_id`, `method` |
 | `http_client_requests_total` | counter | `kind`, `connection`, `status_class` |
 | `http_client_request_duration_seconds` | histogram | `kind`, `connection`, `status_class` |
 | `egress_blocked_total` | counter | `reason` |
@@ -457,8 +461,8 @@ sum by (script) (increase(script_missed_fires_total[24h]))
 histogram_quantile(0.95, sum by (le) (rate(script_run_duration_seconds_bucket[24h])))
 ```
 
-The portal's admin Automations page reads these on its Runs tab, beside the run
-rows themselves; see [Admin portal](../portal/index.md).
+The portal does not read these: the charts of **Admin > Automations > Runs** are
+counted from the runs themselves; see [Admin portal](../portal/index.md).
 
 **Enrichment overhead**: `mcp_enrichment_bytes_total` accumulates the byte
 size of the cross-enrichment content (semantic context, memories, knowledge
@@ -517,6 +521,13 @@ cardinality reason that keeps `identity` off the inbound histogram
 (persona is bounded, and `mcp_tool_call_duration_seconds` carries it),
 but because splitting upstream latency by caller is a separate question
 that costs a bucket set per persona on every connection and status pair.
+
+Both outbound series carry `operation_id` and `method`. `operation_id` is the
+operation of the connection's API catalog the request was for, and `unknown`
+when the catalog has none for it, so a path never becomes a label. The counter
+carries `identity` too: the name of the API key the call was made with, `script`
+for a script's run, `oidc` for everybody who signed in, and `unknown` for a call
+made outside a tool call.
 
 **Upgrading:** a call that never reached persona resolution previously
 recorded an empty `persona`, which Prometheus drops, so those samples
@@ -652,7 +663,8 @@ at all). `result` is `success` or `failure`; `reason` is a class, never the
 error text: `none`, `expired`, `revoked` (an API key the key store no longer
 holds), `bad_signature`, `unknown_key` (an API key, or a token signing key,
 the platform does not know), `idp_unavailable` (the identity provider did not
-answer, or answered with a 5xx), `invalid_claims` (wrong issuer or audience,
+answer, or answered with a 5xx, or the platform's database could not say
+whether an API key is still good), `invalid_claims` (wrong issuer or audience,
 not yet valid, too old), `code_rejected` (a browser sign-in whose
 authorization code the identity provider refused with a 4xx: expired, already
 used by a refreshed callback, or a client it does not accept) and
@@ -897,8 +909,9 @@ max by (kind) (indexjob_vectors_expected) - max by (kind) (indexjob_vectors_inde
 sum(rate(indexjob_embed_calls_total{status="timeout"}[1h])) / sum(rate(indexjob_embed_calls_total[1h]))
 ```
 
-The admin Indexing dashboard draws its Throughput and Embed latency panels from
-the first two; see [Admin dashboard](../portal/admin-dashboard.md#indexing).
+**Admin > Dashboard > Indexing** does not need these: it counts the runs that ended
+and how long they took from the queue's own rows; see
+[Admin dashboard](../portal/admin-dashboard.md#indexing).
 `kind` is the set of registered consumers (about a dozen) and every other label
 is a closed set, so the queue adds a few hundred series at most.
 
@@ -1198,12 +1211,15 @@ bucket count. In practice only a fraction of combinations occur (most
 tools belong to one toolkit_kind, almost every call arrives from one
 source, and `status_category` is heavily skewed toward `ok`).
 
-For outbound: `connection` ≈ 10, `http_status_class` = 5,
-`status_category` = 6, `persona` ≈ 5 → 1,500 series upper bound for
-`apigateway_outbound_total`. The persona dimension is on the counter
-only, so `apigateway_outbound_duration_seconds` keeps its 300-series
-bound times its bucket count; adding persona there would multiply that
-by the persona count, which is what a deployment weighs if it wants
+For outbound: an operation belongs to one connection and has one method, so
+the operations called take the place of `connection` × `operation_id` ×
+`method`. With 50 of them, `http_status_class` = 5 and `status_category` = 6,
+`apigateway_outbound_duration_seconds` has an upper bound of 1,500 series times
+its bucket count, and `persona` ≈ 5 and `identity` ≈ 5 bring
+`apigateway_outbound_total` to 37,500. In practice a status class goes with one
+category and a key with one persona, so a small part of that occurs. `persona`
+and `identity` are on the counter only: adding them to the histogram would
+multiply its buckets by them, which is what a deployment weighs if it wants
 upstream latency split by principal.
 
 For inbound requests: `route` is the route table, about 300 patterns across

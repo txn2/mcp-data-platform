@@ -223,7 +223,8 @@ func (w *timed3253) likeNothing3253(t *testing.T, path, never string) {
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		for _, headers := range []map[string]string{nil, {"Range": "bytes=0-7"}, {"If-None-Match": `"x"`}} {
 			got, want := onHost(t, publicHost2619(w.s, "stage"), method, path, headers, ""), onHost(t, publicHost2619(w.s, "stage"), method, never, headers, "")
-			for _, own := range []string{"Date", "X-Request-Id", instanceHeader, "Traceparent", "Server-Timing"} {
+			// Connection is the proxy's: it closes a connection at its thousandth request.
+			for _, own := range []string{"Date", "Connection", "X-Request-Id", instanceHeader, "Traceparent", "Server-Timing"} {
 				got.header.Del(own)
 				want.header.Del(own)
 			}

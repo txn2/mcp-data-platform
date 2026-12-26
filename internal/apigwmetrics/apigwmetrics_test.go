@@ -31,7 +31,7 @@ func TestTransport_RecordsOutbound(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	client := &http.Client{Transport: New(http.DefaultTransport, "primary", m)}
+	client := &http.Client{Transport: New(http.DefaultTransport, "primary", m, nil)}
 	for _, path := range []string{"/ok", "/ok", "/boom"} {
 		req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, upstream.URL+path, http.NoBody)
 		if reqErr != nil {
@@ -49,9 +49,9 @@ func TestTransport_RecordsOutbound(t *testing.T) {
 	// records the one fixed unresolved value; the histogram carries no
 	// persona dimension at all (#1615).
 	wantSeries := []string{
-		`apigateway_outbound_total{connection="primary",http_status_class="2xx",persona="unknown",status_category="ok"} 2`,
-		`apigateway_outbound_total{connection="primary",http_status_class="5xx",persona="unknown",status_category="upstream_err"} 1`,
-		`apigateway_outbound_duration_seconds_count{connection="primary",http_status_class="2xx",status_category="ok"} 2`,
+		`apigateway_outbound_total{connection="primary",http_status_class="2xx",identity="unknown",method="GET",operation_id="unknown",persona="unknown",status_category="ok"} 2`,
+		`apigateway_outbound_total{connection="primary",http_status_class="5xx",identity="unknown",method="GET",operation_id="unknown",persona="unknown",status_category="upstream_err"} 1`,
+		`apigateway_outbound_duration_seconds_count{connection="primary",http_status_class="2xx",method="GET",operation_id="unknown",status_category="ok"} 2`,
 	}
 	for _, want := range wantSeries {
 		if !strings.Contains(body, want) {
@@ -62,17 +62,17 @@ func TestTransport_RecordsOutbound(t *testing.T) {
 
 func TestNew_DisabledReturnsBare(t *testing.T) {
 	base := http.DefaultTransport
-	if got := New(base, "primary", nil); got != base {
+	if got := New(base, "primary", nil, nil); got != base {
 		t.Errorf("nil-metrics wrap returned a wrapping transport; want bare base")
 	}
 }
 
 func TestInstrument_NilSafety(t *testing.T) {
 	// Nil client + nil metrics: must not panic.
-	Instrument(nil, "x", nil)
+	Instrument(nil, "x", nil, nil)
 	// Nil metrics + real client: client should be unchanged.
 	c := &http.Client{Transport: http.DefaultTransport}
-	Instrument(c, "x", nil)
+	Instrument(c, "x", nil, nil)
 	if c.Transport != http.DefaultTransport {
 		t.Errorf("nil metrics wrapped transport; want unchanged")
 	}
@@ -90,7 +90,7 @@ func TestInstrument_IsIdempotent(t *testing.T) {
 
 	bare := http.DefaultTransport
 	c := &http.Client{Transport: bare}
-	Instrument(c, "primary", m)
+	Instrument(c, "primary", m, nil)
 	base, ok := Wraps(c, "primary")
 	if !ok {
 		t.Fatalf("client transport is %T after Instrument; want the recorder", c.Transport)
@@ -99,7 +99,7 @@ func TestInstrument_IsIdempotent(t *testing.T) {
 		t.Error("the recorder wrapped something other than the original transport; ssrf/redirect guards depend on the original")
 	}
 
-	Instrument(c, "primary", m)
+	Instrument(c, "primary", m, nil)
 	base, ok = Wraps(c, "primary")
 	if !ok {
 		t.Fatalf("client transport is %T after a repeated Instrument; want the recorder", c.Transport)
@@ -125,7 +125,7 @@ func TestWraps_RejectsOtherTransports(t *testing.T) {
 		t.Error("Wraps reported a recorder on a bare transport")
 	}
 	c := &http.Client{Transport: http.DefaultTransport}
-	Instrument(c, "primary", m)
+	Instrument(c, "primary", m, nil)
 	if _, ok := Wraps(c, "secondary"); ok {
 		t.Error("Wraps matched a recorder bound to a different connection")
 	}
@@ -140,7 +140,7 @@ func TestTransport_TransportErrorClassified(t *testing.T) {
 
 	// errorTransport always returns a transport-level error so the
 	// recorder sees the "no response + non-nil err" branch.
-	client := &http.Client{Transport: New(&errorTransport{}, "primary", m)}
+	client := &http.Client{Transport: New(&errorTransport{}, "primary", m, nil)}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://unreachable.invalid/x", http.NoBody)
 	if err != nil {
 		t.Fatalf("new req: %v", err)
@@ -154,7 +154,7 @@ func TestTransport_TransportErrorClassified(t *testing.T) {
 	}
 
 	body := scrapeMetricsHandler(t, m.Handler())
-	want := `apigateway_outbound_total{connection="primary",http_status_class="other",persona="unknown",status_category="upstream_err"} 1`
+	want := `apigateway_outbound_total{connection="primary",http_status_class="other",identity="unknown",method="GET",operation_id="unknown",persona="unknown",status_category="upstream_err"} 1`
 	if !strings.Contains(body, want) {
 		t.Errorf("scrape missing %q\n--- body ---\n%s", want, body)
 	}
@@ -175,7 +175,7 @@ func TestTransport_LabelsPersonaFromContext(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	client := &http.Client{Transport: New(http.DefaultTransport, "shared", m)}
+	client := &http.Client{Transport: New(http.DefaultTransport, "shared", m, nil)}
 	for _, persona := range []string{"ingest-service", "ingest-service", "analyst"} {
 		ctx := mcpcontext.WithPersona(context.Background(), persona)
 		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL, http.NoBody)
@@ -191,8 +191,8 @@ func TestTransport_LabelsPersonaFromContext(t *testing.T) {
 
 	body := scrapeMetricsHandler(t, m.Handler())
 	wantSeries := []string{
-		`apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="ingest-service",status_category="ok"} 2`,
-		`apigateway_outbound_total{connection="shared",http_status_class="2xx",persona="analyst",status_category="ok"} 1`,
+		`apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="unknown",method="GET",operation_id="unknown",persona="ingest-service",status_category="ok"} 2`,
+		`apigateway_outbound_total{connection="shared",http_status_class="2xx",identity="unknown",method="GET",operation_id="unknown",persona="analyst",status_category="ok"} 1`,
 	}
 	for _, want := range wantSeries {
 		if !strings.Contains(body, want) {
@@ -251,11 +251,64 @@ func TestRecord_BodyVerdictOverridesTheStatusLine(t *testing.T) {
 
 	body := scrapeMetricsHandler(t, m.Handler())
 	for _, want := range []string{
-		`apigateway_outbound_total{connection="primary",http_status_class="2xx",persona="analyst",status_category="upstream_err"} 1`,
-		`apigateway_outbound_total{connection="primary",http_status_class="2xx",persona="analyst",status_category="ok"} 1`,
+		`apigateway_outbound_total{connection="primary",http_status_class="2xx",identity="unknown",method="unknown",operation_id="unknown",persona="analyst",status_category="upstream_err"} 1`,
+		`apigateway_outbound_total{connection="primary",http_status_class="2xx",identity="unknown",method="unknown",operation_id="unknown",persona="analyst",status_category="ok"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("scrape missing %q\n--- body ---\n%s", want, body)
+		}
+	}
+}
+
+// A request is counted under the operation of the API catalog, never under its
+// path, and under the name of the key that caused it, never under a person.
+func TestTransport_NamesTheOperationAndTheCaller(t *testing.T) {
+	m, err := observability.New(observability.Config{Enabled: true})
+	if err != nil {
+		t.Fatalf("observability.New: %v", err)
+	}
+	defer func() { _ = m.Shutdown(context.Background()) }()
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer upstream.Close()
+
+	client := &http.Client{Transport: New(http.DefaultTransport, "store", m, func(method, path string) string {
+		if method == http.MethodGet && path == "/v1/orders/4711" {
+			return "getOrder"
+		}
+		return ""
+	})}
+	send := func(ctx context.Context, path string) {
+		t.Helper()
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL+path, http.NoBody)
+		if reqErr != nil {
+			t.Fatalf("new req: %v", reqErr)
+		}
+		resp, doErr := client.Do(req)
+		if doErr != nil {
+			t.Fatalf("do %s: %v", path, doErr)
+		}
+		_ = resp.Body.Close()
+	}
+	as := func(id, auth string) context.Context {
+		return mcpcontext.WithCaller(context.Background(), mcpcontext.Caller{UserID: id, Email: id, AuthType: auth})
+	}
+	send(as("apikey:nightly-export", "apikey"), "/v1/orders/4711")
+	send(as("marcus.johnson@example.com", "oidc"), "/v1/orders/4711")
+	send(as("marcus.johnson@example.com", "script"), "/v1/secret-path/4711")
+
+	body := scrapeMetricsHandler(t, m.Handler())
+	for _, want := range []string{
+		`identity="nightly-export",method="GET",operation_id="getOrder"`,
+		`identity="oidc",method="GET",operation_id="getOrder"`,
+		`identity="script",method="GET",operation_id="unknown"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("scrape missing %q\n%s", want, body)
+		}
+	}
+	for _, never := range []string{"marcus.johnson", "secret-path"} {
+		if strings.Contains(body, never) {
+			t.Errorf("a label holds %q", never)
 		}
 	}
 }

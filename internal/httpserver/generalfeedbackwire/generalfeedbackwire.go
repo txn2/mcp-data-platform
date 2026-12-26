@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/settingsjson"
 	"github.com/txn2/mcp-data-platform/internal/portal/generalfeedback"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -31,6 +32,7 @@ func Service(p *platform.Platform, notify *notifydelivery.Handle, members func(c
 	d := generalfeedback.Deps{
 		Seed:     generalfeedback.Seed(p.Config().Portal.Feedback.StandaloneRecipients, admin),
 		Members:  members,
+		Left:     people.Left(p.BoundPrincipals()),
 		Personas: personas(p.PersonaRegistry()),
 		Channels: notify.Channels(),
 	}

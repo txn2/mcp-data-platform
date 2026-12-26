@@ -117,7 +117,7 @@ func (f *fakeVersionStore) ApproveVersion(_ context.Context, _ string, _ int, _ 
 	return &prompt.Prompt{}, nil
 }
 
-func (f *fakeVersionStore) RejectVersion(_ context.Context, _ string, _ int) error {
+func (f *fakeVersionStore) RejectVersion(context.Context, string, int, string, string) error {
 	return f.versionErr
 }
 

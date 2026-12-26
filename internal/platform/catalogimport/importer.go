@@ -44,17 +44,39 @@ type run struct {
 	mapped  map[string]string
 	report  *Report
 	records map[string]*DatasetRecord
+	step    func(Progress)
+}
+
+// The steps of an import.
+const (
+	stepDefinitions = "definitions"
+	stepDatasets    = "datasets"
+	stepReferences  = "references"
+	importSteps     = 3
+)
+
+// Progress is how far an import is.
+type Progress struct {
+	// Step is the number of the step under way, from 1 to Steps, and Detail
+	// what it does: definitions, datasets or references.
+	Step   int    `json:"step" example:"2"`
+	Steps  int    `json:"steps" example:"3"`
+	Detail string `json:"detail" example:"datasets"`
+	// Done and Total count the tables of the second step.
+	Done  int `json:"done" example:"12"`
+	Total int `json:"total" example:"31"`
 }
 
 // Run imports src into the catalog, then rewrites the DataHub URNs platform
 // tables hold into the catalog references the import recorded. A nil rw
-// imports only.
-func (im *Importer) Run(ctx context.Context, src Source, rw Rewrite) (*Report, error) {
-	r, err := im.importAll(ctx, src)
+// imports only. step is told how far it is.
+func (im *Importer) Run(ctx context.Context, src Source, rw Rewrite, step func(Progress)) (*Report, error) {
+	r, err := im.importAll(ctx, src, step)
 	if err != nil {
 		return nil, err
 	}
 	if rw != nil {
+		step(Progress{Step: 3, Steps: importSteps, Detail: stepReferences})
 		if err := rw.Rewrite(ctx, r.resolveRef, r.report); err != nil {
 			return r.report, fmt.Errorf("rewriting stored references: %w", err)
 		}
@@ -63,12 +85,13 @@ func (im *Importer) Run(ctx context.Context, src Source, rw Rewrite) (*Report, e
 }
 
 // importAll reads src and writes what it holds into the catalog.
-func (im *Importer) importAll(ctx context.Context, src Source) (*run, error) {
+func (im *Importer) importAll(ctx context.Context, src Source, step func(Progress)) (*run, error) {
 	mapped, err := im.mapping.Map(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading the import's mapping: %w", err)
 	}
-	r := &run{im: im, ctx: ctx, mapped: mapped, report: newReport(), records: map[string]*DatasetRecord{}}
+	r := &run{im: im, ctx: ctx, mapped: mapped, report: newReport(), records: map[string]*DatasetRecord{}, step: step}
+	step(Progress{Step: 1, Steps: importSteps, Detail: stepDefinitions})
 	defs, err := src.Definitions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading DataHub's definitions: %w", err)
@@ -76,6 +99,7 @@ func (im *Importer) importAll(ctx context.Context, src Source) (*run, error) {
 	if err := r.definitions(defs); err != nil {
 		return nil, err
 	}
+	step(Progress{Step: 2, Steps: importSteps, Detail: stepDatasets})
 	heads, err := src.DatasetHeads(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing DataHub's datasets: %w", err)
@@ -245,7 +269,8 @@ func (r *run) datasets(src Source, heads []DatasetHead) error {
 	r.report.Datasets.Read = len(heads)
 	groups, order := r.group(heads)
 	var edges []catalog.Edge
-	for _, ref := range order {
+	for i, ref := range order {
+		r.step(Progress{Step: 2, Steps: importSteps, Detail: stepDatasets, Done: i, Total: len(order)})
 		group := groups[ref]
 		merged, fromRemoved, ok := r.merge(src, group)
 		if !ok {
@@ -543,7 +568,7 @@ func (r *run) write(urn string, ref catalog.Ref, kind catalog.Kind, current, imp
 			r.report.skip(urn, ReasonKept, ref.String()+" "+string(name))
 			continue
 		}
-		edits = append(edits, catalog.AspectEdit{Ref: ref, Aspect: name, Value: normalized})
+		edits = append(edits, catalog.AspectEdit{Ref: ref, Aspect: name, Value: normalized, AnyLength: true})
 	}
 	if len(edits) == 0 {
 		return nil

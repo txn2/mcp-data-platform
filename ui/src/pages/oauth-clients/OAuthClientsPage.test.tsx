@@ -1,108 +1,154 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
-import { setupServer } from "msw/node";
+import { configure, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse, type HttpHandler } from "msw";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { hushToast, useToastState } from "@/lib/toast";
 import { oauthClientHandlers, resetOAuthClientsMock } from "@/mocks/handlers/oauthClients";
+import { sharedHandlers } from "@/mocks/handlers/shared";
+import { signIn } from "@/test/applicationHarness";
+import { renderAt, serve } from "@/test/serve";
 import { OAuthClientsPage } from "./OAuthClientsPage";
+import { wrongUri } from "./words";
 
-const server = setupServer(...oauthClientHandlers);
-beforeAll(() => server.listen());
-beforeEach(() => resetOAuthClientsMock());
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+// A page is loaded when it is opened, which takes longer while other tests run.
+configure({ asyncUtilTimeout: 4000 });
 
-function show() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={qc}>
-      <OAuthClientsPage />
-    </QueryClientProvider>,
-  );
-  return qc;
+const CLIENTS = "/api/v1/admin/oauth-clients";
+
+beforeEach(() => {
+  signIn("sarah.chen@example.com", true);
+  resetOAuthClientsMock();
+});
+afterEach(() => {
+  cleanup();
+  hushToast();
+  vi.unstubAllGlobals();
+  localStorage.removeItem("mock-persona");
+});
+
+function open(search = "", ...first: HttpHandler[]) {
+  const sent = serve(...first, ...oauthClientHandlers, ...sharedHandlers);
+  renderAt(`/admin/oauth-clients${search}`, (at) => <OAuthClientsPage {...at} />);
+  return sent;
 }
 
-describe("OAuthClientsPage (#2958)", () => {
-  it("lists clients, the configuration file's read-only and a revoked one with nothing to do", async () => {
-    show();
-    const gemini = await screen.findByTestId("oauth-client-mcp_7f3k2a9c");
-    expect(gemini).toHaveTextContent("and 1 more");
-    expect(within(gemini).getAllByRole("button").map((b) => b.textContent)).toEqual(["Edit", "New secret", "Revoke"]);
-    const file = screen.getByTestId("oauth-client-claude-desktop");
-    expect(file).toHaveTextContent("Configuration fileRead-only");
-    expect(within(file).queryByRole("button")).toBeNull();
-    const old = screen.getByTestId("oauth-client-mcp_1b8d44e0");
-    expect(old).toHaveTextContent("Revoked");
-    expect(within(old).queryByRole("button")).toBeNull();
-  });
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+const press = async (name: string | RegExp) => fireEvent.click(await button(name));
+const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const said = () => useToastState.getState().shown;
 
-  it("registers a client and shows its secret once", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    const qc = show();
-    fireEvent.click(await screen.findByRole("button", { name: "Register client" }));
-    const dialog = await screen.findByRole("dialog", { name: "Register a client" });
-    expect(within(dialog).getByRole("button", { name: "Register" })).toBeDisabled();
-    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Desk app" } });
-    fireEvent.change(within(dialog).getByLabelText("Redirect URI 1"), { target: { value: "https://*.example.com" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Register" }));
-    expect(await within(dialog).findByText(/cannot hold \*/)).toBeInTheDocument();
-    fireEvent.change(within(dialog).getByLabelText("Redirect URI 1"), { target: { value: "https://desk.example.com/cb" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add another" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Register" }));
+async function menu(name: string, item: string) {
+  fireEvent.keyDown(await button(`Actions for ${name}`), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
 
-    const shown = await screen.findByRole("dialog", { name: "Desk app is registered" });
-    expect(within(shown).getByLabelText("Client secret")).toHaveValue("example-secret-shown-once");
-    fireEvent.click(within(shown).getByRole("button", { name: "Copy secret" }));
-    await within(shown).findByRole("button", { name: "Copied" });
-    expect(writeText).toHaveBeenCalledWith("example-secret-shown-once");
-    fireEvent.keyDown(shown, { key: "Escape" });
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent.click(within(shown).getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByTestId("oauth-client-mcp_5d21c07be9f4a613")).toHaveTextContent("https://desk.example.com/cb");
-    await waitFor(() => expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state))).not.toContain("shown-once"));
-    vi.unstubAllGlobals();
-  });
-
-  it("edits a client", async () => {
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit Gemini" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Gemini" });
-    fireEvent.change(within(dialog).getByLabelText("Redirect URI 2"), { target: { value: "" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByTestId("oauth-client-mcp_7f3k2a9c")).not.toHaveTextContent("and 1 more"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("makes a new secret once it is confirmed", async () => {
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "New secret Gemini" }));
-    const ask = await screen.findByRole("dialog", { name: "Make a new secret for Gemini?" });
-    fireEvent.click(within(ask).getByRole("button", { name: "Make new secret" }));
-    const shown = await screen.findByRole("dialog", { name: "Gemini has a new secret" });
-    expect(within(shown).getByLabelText("Client secret")).toHaveValue("example-secret-made-again");
-  });
-
-  it("revokes a client once it is confirmed", async () => {
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke Gemini" }));
-    const ask = await screen.findByRole("dialog", { name: "Revoke Gemini?" });
-    expect(ask).toHaveTextContent("This cannot be undone.");
-    fireEvent.click(within(ask).getByRole("button", { name: "Revoke" }));
-    await waitFor(() => expect(screen.getByTestId("oauth-client-mcp_7f3k2a9c")).toHaveTextContent("Revoked"));
-  });
-
-  it("offers nothing while the OAuth server is off", async () => {
-    server.use(http.get("/api/v1/admin/oauth-clients", () => HttpResponse.json({ enabled: false, clients: [] })));
-    show();
-    expect(await screen.findByText("Sign-in through OAuth clients is off")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Register client" })).toBeNull();
-  });
-
-  it("says when the clients could not be read", async () => {
-    server.use(http.get("/api/v1/admin/oauth-clients", () => new HttpResponse(null, { status: 500 })));
-    show();
-    expect(await screen.findByText("The OAuth clients could not be read.")).toBeInTheDocument();
-  });
+it("says who is signed in through each program, and when it was last used", async () => {
+  open("?q=gemini");
+  const row = await screen.findByRole("row", { name: /^Gemini/ });
+  expect(row).toHaveTextContent("34");
+  expect(row).toHaveTextContent("mcp_7f3k2a9c41d0e6b8");
+  expect(row).toHaveTextContent("and 3 more");
+  fireEvent.click(within(row).getByRole("link", { name: "Gemini" }));
+  const sheet = await screen.findByRole("dialog", { name: /Gemini/ });
+  expect(await within(sheet).findByText("34 people are signed in through it")).toBeInTheDocument();
+  fireEvent.click(within(sheet).getByRole("button", { name: "Show all of them" }));
+  expect(within(sheet).getAllByText(/^https:\/\/gemini/)).toHaveLength(4);
 });
+
+it("offers on each client only what the server accepts, and says why", async () => {
+  open("?q=tablet");
+  fireEvent.keyDown(await button("Actions for Store tablet"), { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: /Change….*configuration file/ })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: /Revoke….*First remove it from the configuration file/ })).toHaveAttribute("aria-disabled", "true");
+});
+
+it("registers a client and shows its ID and secret once", async () => {
+  const sent = open();
+  await press("Register a client");
+  await press("Register");
+  expect(await screen.findByText("Paste at least one address.")).toBeInTheDocument();
+  type("Name", "Desk app");
+  type("Redirect URI 1", "http://desk.example.com/cb");
+  fireEvent.blur(screen.getByLabelText("Redirect URI 1"));
+  expect(await screen.findByText("Redirect URI 1 has to start with https://. Only localhost can have http://.")).toBeInTheDocument();
+  type("Redirect URI 1", "https://desk.example.com/cb");
+  await press("Add another");
+  await press("Register");
+  const once = await screen.findByRole("dialog", { name: "The client is registered" });
+  expect(sent.find((s) => s.path.endsWith("/oauth-clients") && s.method === "POST")?.body).toEqual({ name: "Desk app", redirect_uris: ["https://desk.example.com/cb"] });
+  expect(within(once).getByRole("group", { name: "Client secret" })).toHaveTextContent("example-secret-shown-once");
+  fireEvent.click(within(once).getByRole("button", { name: "Done" }));
+  expect(await screen.findByText("Close without copying?")).toBeInTheDocument();
+});
+
+it("says what the server refuses, and keeps what was typed", async () => {
+  open();
+  await press("Register a client");
+  type("Name", "Desk app");
+  type("Redirect URI 1", "https://desk..example.com/cb");
+  await press("Register");
+  expect(await screen.findByText(/The client was not registered: the server name of/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Redirect URI 1")).toHaveValue("https://desk..example.com/cb");
+});
+
+it("says which addresses go away, and takes a change back", async () => {
+  open("?q=gemini");
+  await menu("Gemini", "Change…");
+  await press("Remove redirect URI 4");
+  expect(await screen.findByText("One address goes away.")).toBeInTheDocument();
+  await press("Save");
+  await waitFor(() => expect(said()?.text).toBe("The client is changed. It counts from the next sign-in."));
+  expect(await screen.findByText("and 2 more")).toBeInTheDocument();
+  said()?.undo?.();
+  expect(await screen.findByText("and 3 more")).toBeInTheDocument();
+});
+
+it("asks before a new secret, and shows it once", async () => {
+  open("?q=gemini");
+  await menu("Gemini", "New secret…");
+  const ask = await screen.findByRole("dialog", { name: "Make a new secret for “Gemini”?" });
+  expect(ask).toHaveTextContent("The one in use stops working at once.");
+  fireEvent.click(within(ask).getByRole("button", { name: "Make a new secret" }));
+  expect(await screen.findByRole("dialog", { name: "The new secret" })).toHaveTextContent("example-secret-made-again");
+});
+
+it("says how many people a revoked client signs out", async () => {
+  open("?q=gemini");
+  await menu("Gemini", "Revoke…");
+  const ask = await screen.findByRole("dialog", { name: "Revoke “Gemini”?" });
+  expect(ask).toHaveTextContent("34 people are signed in through it. All of them are signed out at the next request");
+  fireEvent.click(within(ask).getByRole("button", { name: "Revoke" }));
+  await waitFor(() => expect(said()?.text).toBe("“Gemini” is revoked"));
+  await waitFor(() => expect(screen.getByRole("row", { name: /^Gemini/ })).toHaveTextContent("Revoked"));
+});
+
+it("does not say revoked when it was not", async () => {
+  open("?q=gemini", http.delete(`${CLIENTS}/:id`, () => HttpResponse.json({ detail: "the connection dropped" }, { status: 503 })));
+  await menu("Gemini", "Revoke…");
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke" }));
+  expect(await screen.findByText(/The client was not revoked: the connection dropped/)).toBeInTheDocument();
+  expect(said()).toBeNull();
+});
+
+it("offers nothing while sign-in through clients is turned off, and names the setting", async () => {
+  localStorage.setItem("mock-persona", "no-database");
+  open("?q=gemini");
+  expect(await screen.findByText("Sign-in through OAuth clients is turned off.")).toBeInTheDocument();
+  expect(screen.getByText("oauth.enabled")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Register a client" })).toBeNull();
+  fireEvent.keyDown(await button("Actions for Gemini"), { key: "Enter" });
+  expect(await screen.findByRole("menuitem", { name: "Copy the client ID" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", { name: /Revoke/ })).toBeNull();
+});
+
+it.each([
+  ["https://app.example.com/callback", ""],
+  ["http://localhost:33418/callback", ""],
+  ["cursor://example/callback", ""],
+  ["https://*.example.com/callback", "can have no *. It has to be one address."],
+  ["https://app.example.com/#here", "can have no spaces, backslashes or #."],
+  ["https://jane@app.example.com/", "can have no user name."],
+  ["http://app.example.com/callback", "has to start with https://. Only localhost can have http://."],
+  ["javascript:alert(1)", "cannot start with javascript:."],
+  ["app.example.com/callback", "has to be a whole address, such as https://app.example.com/callback."],
+])("checks the address %s", (uri, why) => expect(wrongUri(uri)).toBe(why));

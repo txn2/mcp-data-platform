@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -15,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
+	"github.com/txn2/mcp-data-platform/internal/site/siteundo"
 	"github.com/txn2/mcp-data-platform/pkg/blobserve"
 	"github.com/txn2/mcp-data-platform/pkg/textpatch"
 )
@@ -50,8 +52,9 @@ type FileSaveBody struct {
 	// Content is the whole file: text, or base64 with encoding "base64".
 	Content  string `json:"content"`
 	Encoding string `json:"encoding,omitempty" example:"utf-8"`
-	// Base is the release the editor read, which dev must still serve.
-	Base int    `json:"base" example:"14"`
+	// Base is the release the editor read, which dev must still serve; 0 for
+	// the first file of a dev that serves nothing.
+	Base *int   `json:"base" example:"14"`
 	Note string `json:"note,omitempty"`
 	// DryRun checks the save, renders a rendered site, and stores nothing.
 	DryRun bool `json:"dry_run,omitempty"`
@@ -106,7 +109,7 @@ func (a *portalAPI) files(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	out, err := a.svc().Tree(r.Context(), c.actor, devRef(r, q.Get(paramPath)), offset, limit)
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -134,7 +137,7 @@ func (a *portalAPI) fileText(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.svc().ReadFile(r.Context(), c.actor, devRef(r, r.URL.Query().Get(paramPath)))
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, FileTextView{Environment: out.Environment, Release: out.Release, Path: out.Path, ContentType: out.ContentType, Body: out.Body})
@@ -170,7 +173,7 @@ func (a *portalAPI) saveFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// A save names the release it read: without one, a publish would replace
 	// the whole file set with this one file.
-	if in.Base <= 0 {
+	if in.Base == nil || *in.Base < 0 {
 		httpjson.WriteError(w, http.StatusBadRequest, "base: the release dev serves, which the file was read from")
 		return
 	}
@@ -184,13 +187,13 @@ func (a *portalAPI) saveFile(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := a.svc().Publish(r.Context(), c.actor, sitesvc.PublishRequest{
 		Site: r.PathValue(paramSite), Environment: site.EnvDev, Source: "edit " + in.Path, Note: in.Note,
-		Base: in.Base, DryRun: in.DryRun, Files: []sitesvc.InputFile{{Path: in.Path, Body: body}},
+		Base: *in.Base, First: *in.Base == 0, DryRun: in.DryRun, Files: []sitesvc.InputFile{{Path: in.Path, Body: body}},
 	})
 	if !in.DryRun {
-		a.record(r.Context(), c, sitetool.CmdPublish, map[string]any{paramSite: r.PathValue(paramSite), paramPath: in.Path, paramBase: in.Base}, err)
+		a.record(r.Context(), c, sitetool.CmdPublish, map[string]any{paramSite: r.PathValue(paramSite), paramPath: in.Path, paramBase: *in.Base}, err)
 	}
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -234,7 +237,7 @@ func (a *portalAPI) deleteFile(w http.ResponseWriter, r *http.Request) {
 	})
 	a.record(r.Context(), c, sitetool.CmdPublish, map[string]any{paramSite: r.PathValue(paramSite), paramPath: name, paramBase: base, "delete": true}, err)
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -243,16 +246,16 @@ func (a *portalAPI) deleteFile(w http.ResponseWriter, r *http.Request) {
 // uploadFiles handles POST /api/v1/portal/sites/{site}/files.
 //
 // @Summary      Upload files
-// @Description  Writes the uploaded files into a folder of dev as one new release derived from base, which must be the release dev serves now; a file at a path that is taken replaces it. Multipart form: base, folder, note and one or more files. The people who manage the site only.
+// @Description  Writes the uploaded files into a folder of dev as one new release derived from base, which must be the release dev serves now; a file at a path that is taken replaces it. Multipart form: base, folder, note and one or more files. The people who manage the site only. undo takes the release back.
 // @Tags         Sites
 // @Accept       multipart/form-data
 // @Produce      json
 // @Param        site    path      string  true   "Site name or id"
-// @Param        base    formData  int     true   "The release dev serves"
+// @Param        base    formData  int     true   "The release dev serves, 0 for none yet"
 // @Param        folder  formData  string  false  "The folder, \"\" for the top"
 // @Param        note    formData  string  false  "What changed"
 // @Param        files   formData  file    true   "The files"
-// @Success      200     {object}  sitesvc.Published
+// @Success      200     {object}  Uploaded
 // @Failure      400     {object}  httpjson.ProblemDetail
 // @Failure      403     {object}  httpjson.ProblemDetail
 // @Failure      409     {object}  httpjson.ProblemDetail
@@ -275,7 +278,7 @@ func (a *portalAPI) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	base, err := strconv.Atoi(r.FormValue(paramBase))
-	if err != nil || base <= 0 {
+	if err != nil || base < 0 {
 		httpjson.WriteError(w, http.StatusBadRequest, "base: the release dev serves")
 		return
 	}
@@ -284,15 +287,16 @@ func (a *portalAPI) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	before := a.before(r)
 	out, err := a.svc().Publish(r.Context(), c.actor, sitesvc.PublishRequest{
-		Site: r.PathValue(paramSite), Environment: site.EnvDev, Source: "upload", Note: r.FormValue("note"), Base: base, Files: files,
+		Site: r.PathValue(paramSite), Environment: site.EnvDev, Source: "upload", Note: r.FormValue("note"), Base: base, First: base == 0, Files: files,
 	})
 	a.record(r.Context(), c, sitetool.CmdPublish, map[string]any{paramSite: r.PathValue(paramSite), paramBase: base, "files": len(files)}, err)
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, Uploaded{Published: out, Undo: a.wayBack(r.Context(), c, before, siteundo.Touched{Releases: []string{site.EnvDev}})})
 }
 
 // mayWrite refuses, before a byte of the body is read, a caller who could not
@@ -301,11 +305,14 @@ func (a *portalAPI) uploadFiles(w http.ResponseWriter, r *http.Request) {
 // who manage the site may make a replica do.
 func (a *portalAPI) mayWrite(w http.ResponseWriter, r *http.Request, c *caller) bool {
 	if err := a.svc().MayPublish(r.Context(), c.actor, r.PathValue(paramSite), site.EnvDev); err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return false
 	}
 	return true
 }
+
+// maxUploaded is how many files one upload into a folder can have (#3388).
+const maxUploaded = 500
 
 // uploaded reads the form's files into the folder, each at most maxFile bytes.
 func uploaded(r *http.Request, folder string, maxFile int64) ([]sitesvc.InputFile, error) {
@@ -313,10 +320,13 @@ func uploaded(r *http.Request, folder string, maxFile int64) ([]sitesvc.InputFil
 	if len(heads) == 0 {
 		return nil, errors.New("files: choose at least one file")
 	}
+	if len(heads) > maxUploaded {
+		return nil, fmt.Errorf("you chose %d files. Choose at most %d, or publish the whole folder", len(heads), maxUploaded)
+	}
 	out := make([]sitesvc.InputFile, 0, len(heads))
 	for _, h := range heads {
 		if h.Size > maxFile {
-			return nil, errors.New("file " + h.Filename + " is larger than sites.max_file_bytes allows")
+			return nil, fmt.Errorf("the file %s has more than %d MB, the most a file can have", h.Filename, maxFile>>20)
 		}
 		f, err := h.Open()
 		if err != nil {
@@ -364,25 +374,26 @@ func (a *portalAPI) fileDiff(w http.ResponseWriter, r *http.Request) {
 	name := q.Get(paramPath)
 	out, err := a.svc().Diff(r.Context(), c.actor, devRef(r, name), from, to)
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, FileDiffView{From: out.From, To: out.To, Path: name, Diff: out.Diff})
 }
 
-// failFile answers a stale base with 409, so the editor can tell a conflict
-// from a refusal, and a file that is not text with what it is; anything else
-// as fail does.
-func failFile(w http.ResponseWriter, r *http.Request, err error) {
+// failFile answers a stale base with 409 and who published first, so the
+// editor can tell a conflict from a refusal, and a file that is not text with
+// what it is; anything else as fail does.
+func (a *portalAPI) failFile(w http.ResponseWriter, r *http.Request, err error) {
+	if a.d.Runtime.Files != nil {
+		err = a.d.Runtime.Files.Newer(r.Context(), r.PathValue(paramSite), err)
+	}
 	if te, ok := errors.AsType[*textpatch.Error](err); ok {
-		switch te.Code {
-		case textpatch.CodeStaleBase:
-			httpjson.WriteError(w, http.StatusConflict, te.Error())
-			return
-		default:
-			httpjson.WriteError(w, http.StatusUnprocessableEntity, te.Error())
-			return
+		status := http.StatusUnprocessableEntity
+		if te.Code == textpatch.CodeStaleBase {
+			status = http.StatusConflict
 		}
+		httpjson.WriteError(w, status, te.Error())
+		return
 	}
 	fail(w, r, err)
 }
@@ -426,7 +437,7 @@ func (a *portalAPI) fileContent(w http.ResponseWriter, r *http.Request) {
 	svc := a.svc()
 	fb, err := a.ops().ContentOf(r.Context(), c.actor, r.PathValue(paramSite), r.URL.Query().Get(paramPath), release)
 	if err != nil {
-		failFile(w, r, err)
+		a.failFile(w, r, err)
 		return
 	}
 	opts := blobserve.Options{Name: path.Base(fb.Path), ContentType: fb.ContentType}

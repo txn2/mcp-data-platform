@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
-import { canonicalRoute, isAdminRoute, isInSection, isKnownRoute, KNOWN_ROUTES, PROJECT_TABS, redirectFor } from "./portalRoutes";
+import { isCollapsingRoute, canonicalRoute, isAdminRoute, isInSection, isKnownRoute, KNOWN_ROUTES, PROJECT_TABS, redirectFor } from "./portalRoutes";
 
 describe("isKnownRoute", () => {
   it("recognizes a section index and its detail alike", () => {
@@ -10,7 +10,7 @@ describe("isKnownRoute", () => {
     expect(isKnownRoute("/automations/script-001")).toBe(true);
     expect(isKnownRoute("/admin/calls/call-1")).toBe(true);
     expect(isKnownRoute("/collections/c-1/assets/a-1")).toBe(true);
-    expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/edit")).toBe(true);
+    expect(isKnownRoute("/projects/prj_1/knowledge/kp_1")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/timeline")).toBe(true);
     expect(isKnownRoute("/projects/prj_1/knowledge/kp_1/history")).toBe(false);
     expect(isKnownRoute("/attributes/client-project/billing-code/ACME-2041")).toBe(true);
@@ -62,9 +62,9 @@ describe("isKnownRoute", () => {
 describe("canonicalRoute", () => {
   it("sends a surface that moved to where it lives now", () => {
     expect(canonicalRoute("/shared")).toBe("/assets");
-    expect(canonicalRoute("/knowledge-pages")).toBe("/knowledge#knowledge");
-    expect(canonicalRoute("/my-knowledge")).toBe("/knowledge#insights");
-    expect(canonicalRoute("/admin/knowledge")).toBe("/knowledge#insights");
+    expect(canonicalRoute("/knowledge-pages")).toBe("/knowledge/pages");
+    expect(canonicalRoute("/my-knowledge")).toBe("/knowledge/insights");
+    expect(canonicalRoute("/admin/knowledge")).toBe("/knowledge/insights");
   });
 
   // The reported path (#1359). Assets have their own path since Home took the
@@ -137,17 +137,24 @@ describe("isAdminRoute", () => {
 // So the routes are read back out of the source that renders them. Every path
 // the shell or a section component matches on has to be one this module knows.
 describe("the routes the shell renders", () => {
+  // Users and Personas are left out: their patterns take any word for a tab, and
+  // the table names the tabs there are.
   const SOURCES = [
     "../components/layout/AppShell.tsx",
     "../components/layout/PortalPages.tsx",
     "../components/layout/AdminPages.tsx",
     "../pages/activity/ActivityRoutes.tsx",
     "../pages/activity/routes.ts",
+    "../pages/applications/ApplicationRoutes.tsx",
+    "../pages/attributes/valueAddress.ts",
+    "../pages/automations/AutomationRoutes.tsx",
     "../pages/calls/CallRoutes.tsx",
-    "../pages/collections/AdminCollectionRoutes.tsx",
-    "../pages/scripts/AdminScriptRoutes.tsx",
-    "../pages/scripts/ScriptRoutes.tsx",
+    "../pages/assets/admin/AdminCollectionRoutes.tsx",
+    "../pages/knowledge/KnowledgeRoutes.tsx",
+    "../pages/secrets/AdminSecretRoutes.tsx",
     "../pages/sessions/SessionRoutes.tsx",
+    "../pages/tools/ToolRoutes.tsx",
+    "../pages/webhooks/WebhookRoutes.tsx",
   ];
 
   // Comments are stripped before the scan: they discuss routes ("the matches
@@ -166,7 +173,9 @@ describe("the routes the shell renders", () => {
       .replace(/\$\/$/, "")
       .replace(/\\\//g, "/")
       .replace(/\(\?:([^()]*(?:\([^()]*\))?[^()]*)\)\?/g, "$1")
-      .replace(/\(\[\^\/\]\+\)|\(\.\+\)|\[\^\/\]\+|\.\+/g, "sample");
+      .replace(/\(\[\^\/\]\+\)|\(\.\+\)|\[\^\/\]\+|\.\+/g, "sample")
+      // Of the words a part can be, the first.
+      .replace(/\(([a-z]+)(?:\|[a-z|]+)?\)/g, "$1");
   }
 
   const literals = new Set<string>();
@@ -216,8 +225,76 @@ describe("redirectFor", () => {
     expect(redirectFor("/admin/scripts#runs")).toBe("/admin/automations#runs");
   });
 
-  it("lets a target that names its own tab keep it", () => {
-    expect(redirectFor("/my-knowledge?x=1")).toBe("/knowledge#insights");
+  // The email about insights that wait leads to #review (#803).
+  it.each([
+    ["/knowledge#review", "/knowledge/insights?of=review"],
+    ["/knowledge#insights", "/knowledge/insights"],
+    ["/knowledge#memory", "/knowledge/memory"],
+    ["/knowledge#changesets", "/knowledge/changes"],
+    ["/knowledge#knowledge", "/knowledge"],
+    ["/knowledge/catalog#tables", "/knowledge/catalog"],
+    ["/knowledge/catalog#glossary", "/knowledge/catalog/glossary"],
+    ["/knowledge/catalog#tags", "/knowledge/catalog/tags"],
+    ["/knowledge/catalog#domains", "/knowledge/catalog/domains"],
+    ["/knowledge/catalog#data-products", "/knowledge/catalog/data-products"],
+    ["/knowledge/catalog?ref=mcp%3Atag%3Apii#tags", "/knowledge/catalog?ref=mcp%3Atag%3Apii"],
+    ["/admin/catalog#scans", "/admin/catalog"],
+    ["/admin/catalog#settings", "/admin/catalog/settings"],
+    ["/admin/catalog#documents", "/admin/catalog/descriptions"],
+    ["/admin/catalog?tab=import", "/admin/catalog/import"],
+  ])("sends the old tab %s to %s", (from, to) => {
+    expect(redirectFor(from)).toBe(to);
+    expect(redirectFor(to)).toBeNull();
+    expect(isKnownRoute(to.split("?")[0]!)).toBe(true);
+  });
+
+  it.each([
+    ["/applications?show=attention", "/applications?f.attention=yes"],
+    ["/applications?project=prj-1&project=prj-2", "/applications?f.project=prj-1&f.project=prj-2"],
+    ["/applications?attr=client.region:is:North|South&q=shop", "/applications?q=shop&f.attr.client.region=North&f.attr.client.region=South"],
+    ["/applications?attr=client.region:set", "/applications?old=client.region"],
+  ])("keeps what an old address of the applications looked for: %s", (from, to) => {
+    expect(redirectFor(from)).toBe(to);
+    expect(redirectFor(to)).toBeNull();
+  });
+
+  it.each([
+    ["/projects/prj_1/knowledge/kp_1/edit", "/projects/prj_1/knowledge/kp_1?edit=1"],
+    ["/projects?attr=client-project.phase:set&q=shop", "/projects?q=shop&old=client-project.phase"],
+    ["/projects?attr=client-project.phase:not_set", "/projects?f.a%3Aclient-project.phase="],
+    ["/projects?attr=client-project.budget:between:100..200", "/projects?f.a%3Aclient-project.budget=100..200"],
+    ["/projects?attr=client-project.start:after:2026-01-01", "/projects?f.a%3Aclient-project.start=2026-01-01.."],
+    ["/projects?attr=client-project.phase:is:build|plan&q=shop", "/projects?q=shop&f.a%3Aclient-project.phase=build&f.a%3Aclient-project.phase=plan"],
+  ])("keeps what an old address of a project named: %s", (from, to) => {
+    expect(redirectFor(from)).toBe(to);
+    expect(redirectFor(to)).toBeNull();
+  });
+
+  it("keeps the library whose older versions an old address of the automations looked for (#3252)", () => {
+    expect(redirectFor("/automations?behind_on=dates")).toBe("/automations?f.behind_on=dates");
+    expect(redirectFor("/admin/scripts?behind_on=dates")).toBe("/admin/automations?f.behind_on=dates");
+    expect(redirectFor("/automations?f.behind_on=dates")).toBeNull();
+  });
+
+  it("keeps which project the old address of the sites named", () => {
+    expect(redirectFor("/sites?project=prj-1&sub=1&q=shop")).toBe("/sites?q=shop&f.project=prj-1");
+    expect(redirectFor("/sites?q=shop&f.project=prj-1")).toBeNull();
+  });
+
+  // The tabs of the Dashboard were named in the hash, and the emails about alerts lead to them.
+  it.each([
+    ["/admin#health", "/admin/audit/health"],
+    ["/admin/audit#apigateway", "/admin/audit/api"],
+    ["/admin/audit?tool=trino_query#events", "/admin/audit/events?f.tool=trino_query"],
+    ["/admin/audit?channel=ops-alerts#delivery", "/admin/audit/delivery?f.ch=ops-alerts"],
+    ["/admin/audit#notifications", "/admin/audit/delivery"],
+    ["/admin/tools?selected=trino_query", "/admin/tools/trino_query"],
+    ["/admin/tools?selected=trino_query&tab=tryit", "/admin/tools/trino_query/try"],
+    ["/admin/tools?selected=trino_query&tab=visibility", "/admin/tools/trino_query/visibility"],
+    ["/admin/tools?selected=trino_query&tab=gone", "/admin/tools/trino_query"],
+  ])("sends %s of the operations pages to %s", (from, to) => {
+    expect(redirectFor(from)).toBe(to);
+    expect(redirectFor(to)).toBeNull();
   });
 
   it("answers null for a path rendered where it is", () => {
@@ -242,5 +319,37 @@ describe("a project's tabs (#3558)", () => {
     for (const path of ["/projects/prj_1/works", "/projects/prj_1/work/", "/projects/prj_1/work/WEB-12/history", "/projects/prj_1/team/sam", "/projects/prj_1/overview"]) {
       expect(isKnownRoute(path), path).toBe(false);
     }
+  });
+});
+
+describe("isCollapsingRoute", () => {
+  it("gives Settings the width of the page, since it has a list of its own", () => {
+    for (const path of ["/admin/settings", "/admin/settings/email", "/admin/settings/maps?mock=off#x"]) expect(isCollapsingRoute(path)).toBe(true);
+  });
+
+  it("keeps the list of admin pages beside the others", () => {
+    for (const path of ["/admin/personas", "/admin/keys", "/admin/settingsomething", "/settings"]) expect(isCollapsingRoute(path)).toBe(false);
+  });
+});
+
+describe("the addresses of connections and webhooks", () => {
+  it("knows a connection, each of its parts and adding one, and nothing else under it", () => {
+    for (const path of ["/admin/connections/new", "/admin/connections/api/shop", "/admin/connections/appdb/store-app/health", "/admin/connections/api/a%20b/edit"]) expect(isKnownRoute(path), path).toBe(true);
+    for (const path of ["/admin/connections/api", "/admin/connections/api/shop/nonesuch", "/admin/connections/api/shop/edit/more"]) expect(isKnownRoute(path), path).toBe(false);
+  });
+
+  it.each([
+    ["/admin/connections?kind=api&name=shop", "/admin/connections/api/shop"],
+    ["/admin/connections?kind=mcp&name=a%20b&rules=open&type=mcp&q=a", "/admin/connections/mcp/a%20b/enrichment"],
+    ["/admin/connections?kind=api&name=shop&signed_in=1#x", "/admin/connections/api/shop?signed_in=1#x"],
+    ["/admin/connections?type=api&type=mcp&project=spring&q=shop", "/admin/connections?q=shop&f.kind=api&f.kind=mcp&f.project=spring"],
+  ])("sends the old address %s to %s", (old, now) => {
+    expect(redirectFor(old)).toBe(now);
+    expect(redirectFor(now)).toBeNull();
+  });
+
+  it("knows a source, its editor and a new one", () => {
+    for (const path of ["/admin/webhooks/new", "/admin/webhooks/new-orders", "/admin/webhooks/new-orders/edit"]) expect(isKnownRoute(path), path).toBe(true);
+    expect(isKnownRoute("/admin/webhooks/new-orders/more")).toBe(false);
   });
 });

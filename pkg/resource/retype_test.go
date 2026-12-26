@@ -143,11 +143,11 @@ func TestHandleUpdate_ContentType(t *testing.T) {
 
 func TestBuildUpdate_MIMEType(t *testing.T) {
 	mime := "image/svg+xml"
-	q, args := buildUpdate("r1", Update{MIMEType: &mime})
-	if !strings.Contains(q, "mime_type = $1") || !strings.Contains(q, "WHERE id = $2") {
+	q, args := buildUpdate("r1", "ann@example.com", Update{MIMEType: &mime})
+	if !strings.Contains(q, "mime_type = $2") || !strings.Contains(q, "WHERE id = $3") {
 		t.Errorf("query = %s", q)
 	}
-	if len(args) != 2 || args[0] != mime || args[1] != "r1" {
+	if len(args) != 3 || args[0] != "ann@example.com" || args[1] != mime || args[2] != "r1" {
 		t.Errorf("args = %v", args)
 	}
 	if !(Update{MIMEType: &mime}).Fields() {

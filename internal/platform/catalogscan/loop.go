@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ type Loop struct {
 	scanner  *Scanner
 	settings SettingsReader
 	db       *sql.DB
+	work     *Store
 	poll     time.Duration
 	trigger  chan struct{}
 	after    func(context.Context)
@@ -39,7 +41,7 @@ type Loop struct {
 
 // NewLoop builds the loop.
 func NewLoop(scanner *Scanner, settings SettingsReader, db *sql.DB) *Loop {
-	return &Loop{scanner: scanner, settings: settings, db: db, poll: pollInterval, trigger: make(chan struct{}, 1)}
+	return &Loop{scanner: scanner, settings: settings, db: db, work: NewStore(db), poll: pollInterval, trigger: make(chan struct{}, 1)}
 }
 
 // AfterScan names what runs after each scan this replica finishes without
@@ -99,10 +101,33 @@ func (l *Loop) ScanNow(ctx context.Context, by string) error {
 	if _, err := l.db.ExecContext(ctx, recordRequest, by); err != nil {
 		return fmt.Errorf("recording the scan request: %w", err)
 	}
+	l.wake()
+	return nil
+}
+
+// wake has this replica look for a scan to do at once.
+func (l *Loop) wake() {
 	select {
 	case l.trigger <- struct{}{}:
 	default:
 	}
+}
+
+// Connections are the connections that can be scanned.
+func (l *Loop) Connections() []ConnectionName { return l.scanner.Connections() }
+
+// ErrNoConnection reports a scan of a connection that cannot be scanned.
+var ErrNoConnection = errors.New("there is no such connection that can be scanned")
+
+// ScanOne asks for a scan of one connection, as ScanNow does for all of them.
+func (l *Loop) ScanOne(ctx context.Context, c ConnectionName, by string) error {
+	if !slices.Contains(l.Connections(), c) {
+		return ErrNoConnection
+	}
+	if err := l.work.request(ctx, c, by); err != nil {
+		return err
+	}
+	l.wake()
 	return nil
 }
 
@@ -139,10 +164,11 @@ func (l *Loop) runOnce(ctx context.Context) error {
 // requested; no row means neither has happened.
 const scanDue = `SELECT started_at, requested_at FROM catalog_scan_state WHERE id`
 
-// lockedScan takes the lock on the process's lock session and scans when
-// due; the scan's own queries run on the pool (#2169). It returns
-// bgloop.ErrSkipped when another replica holds the lock, and ran is false
-// when no scan was due.
+// lockedScan takes the lock on the process's lock session and scans what is
+// due: everything, or the connections somebody asked for and those a scan that
+// was cut short did not reach. The scan's own queries run on the pool (#2169).
+// It returns bgloop.ErrSkipped when another replica holds the lock, and ran is
+// false when no scan of everything was due.
 //
 // A request made during the scan is served before the lock is released: the
 // replica that asked was refused the lock, and would otherwise wait for its
@@ -158,17 +184,38 @@ func (l *Loop) lockedScan(ctx context.Context) (ran bool, err error) {
 	defer release()
 	for {
 		due, err := l.due(ctx)
-		if err != nil || !due {
+		if err != nil {
 			return ran, err
 		}
-		if _, err := l.db.ExecContext(ctx, recordStart); err != nil {
-			return ran, fmt.Errorf("recording the scan's start: %w", err)
+		if due {
+			if err := l.scanAll(ctx); err != nil {
+				return ran, err
+			}
+			ran = true
+			continue
 		}
-		if _, err := l.scanner.Scan(ctx); err != nil {
+		some, err := l.work.take(ctx)
+		if err != nil || len(some) == 0 {
 			return ran, err
 		}
-		ran = true
+		if _, err := l.scanner.Scan(ctx, some); err != nil {
+			return ran, err
+		}
 	}
+}
+
+// scanAll scans every connection and records when it began and ended.
+func (l *Loop) scanAll(ctx context.Context) error {
+	if _, err := l.db.ExecContext(ctx, recordStart); err != nil {
+		return fmt.Errorf("recording the scan's start: %w", err)
+	}
+	if err := l.work.planAll(ctx, l.Connections()); err != nil {
+		return err
+	}
+	if _, err := l.scanner.Scan(ctx, nil); err != nil {
+		return err
+	}
+	return l.work.endAll(ctx)
 }
 
 // due reports whether a scan is owed: none has run, the interval has passed

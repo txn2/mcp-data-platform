@@ -196,6 +196,29 @@ func (m *memory) AddPerson(_ context.Context, p NewPerson) (Seen, error) {
 	return Seen{}, m.fail
 }
 
+func (m *memory) AddPeople(ctx context.Context, all []NewPerson) (Adding, error) {
+	out := Adding{Known: map[string]Seen{}}
+	for _, p := range all {
+		if seen, _ := m.AddPerson(ctx, p); seen.Here() {
+			out.Known[p.Email] = seen
+			continue
+		}
+		out.Added = append(out.Added, p.Email)
+	}
+	return out, m.fail
+}
+
+func (m *memory) DropAdded(_ context.Context, was []Access) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	gone := make([]string, 0, len(was))
+	for _, a := range was {
+		delete(m.people, a.Email)
+		gone = append(gone, a.Email)
+	}
+	return gone, m.fail
+}
+
 func (m *memory) SetNotifyTo(_ context.Context, email, address string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -275,4 +298,35 @@ func (m *memory) RemoveRole(_ context.Context, email, role string) (bool, error)
 	before := len(m.roles[email])
 	m.roles[email] = slices.DeleteFunc(m.roles[email], func(r string) bool { return r == role })
 	return len(m.roles[email]) < before, nil
+}
+
+func (m *memory) Access(_ context.Context, emails []string) ([]Access, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Access{}
+	for _, email := range slices.Sorted(slices.Values(emails)) {
+		p, ok := m.people[email]
+		if !ok {
+			continue
+		}
+		a := Access{Email: email, NoAccess: p.NoAccess, NoAccessBy: p.NoAccessBy}
+		for _, name := range m.assigned[email] {
+			a.Personas = append(a.Personas, AssignedPersona{Persona: name})
+		}
+		for _, role := range m.roles[email] {
+			a.Roles = append(a.Roles, AssignedRole{Role: role})
+		}
+		out = append(out, a)
+	}
+	return out, m.fail
+}
+
+func (m *memory) PutAccess(_ context.Context, _, next []Access) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, a := range next {
+		m.assigned[a.Email], m.roles[a.Email] = a.personas(), a.roles()
+		m.people[a.Email].NoAccess, m.people[a.Email].NoAccessBy = a.NoAccess, a.NoAccessBy
+	}
+	return m.fail
 }

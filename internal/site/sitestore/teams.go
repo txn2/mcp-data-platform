@@ -4,63 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/lib/pq"
-
 	"github.com/txn2/mcp-data-platform/internal/site"
 	"github.com/txn2/mcp-data-platform/internal/site/teamgrant"
 )
-
-// TeamGrants lists the grants to project teams on a site (#2910).
-func (s *Store) TeamGrants(ctx context.Context, siteID string) ([]teamgrant.Grant, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT project_id, level, environments, granted_by, created_at
-		  FROM site_project_grants WHERE site_id = $1 ORDER BY created_at, project_id`, siteID)
-	if err != nil {
-		return nil, fmt.Errorf("list team grants: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := []teamgrant.Grant{}
-	for rows.Next() {
-		var g teamgrant.Grant
-		var envs pq.StringArray
-		if err := rows.Scan(&g.ProjectID, &g.Level, &envs, &g.GrantedBy, &g.CreatedAt); err != nil {
-			return nil, fmt.Errorf("read team grant: %w", err)
-		}
-		g.Environments = append([]string{}, envs...)
-		out = append(out, g)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list team grants: %w", err)
-	}
-	return out, nil
-}
-
-// SetTeamGrant adds a project team's grant or changes it, and fills in
-// g.CreatedAt from the row it wrote.
-func (s *Store) SetTeamGrant(ctx context.Context, siteID string, g *teamgrant.Grant) error {
-	envs := g.Environments
-	if envs == nil {
-		envs = []string{}
-	}
-	if err := s.db.QueryRowContext(ctx, `
-		INSERT INTO site_project_grants (site_id, project_id, level, environments, granted_by) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (site_id, project_id) DO UPDATE
-		   SET level = EXCLUDED.level, environments = EXCLUDED.environments, granted_by = EXCLUDED.granted_by, created_at = NOW()
-		RETURNING created_at`,
-		siteID, g.ProjectID, g.Level, pq.StringArray(envs), g.GrantedBy).Scan(&g.CreatedAt); err != nil {
-		return fmt.Errorf("set team grant: %w", err)
-	}
-	return nil
-}
-
-// RemoveTeamGrant removes a project team's grant on a site.
-func (s *Store) RemoveTeamGrant(ctx context.Context, siteID, projectID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM site_project_grants WHERE site_id = $1 AND project_id = $2`, siteID, projectID)
-	if err != nil {
-		return fmt.Errorf("remove team grant: %w", err)
-	}
-	return oneRow(res, site.ErrNoGrant)
-}
 
 // HeldLevel is the level a person holds on a site: manage through their own
 // grant or through a manage team grant whose team names them as a Lead or
@@ -75,22 +21,45 @@ func (s *Store) HeldLevel(ctx context.Context, siteID, email string) (string, er
 	if err != nil {
 		return "", fmt.Errorf("read team grants: %w", err)
 	}
-	for _, p := range projects {
-		if teamgrant.StandingOf(ctx, p, email, "").Manages {
-			return site.LevelManage, nil
+	return heldLevel(level, email, projects, standings(ctx, email, "")), nil
+}
+
+// heldLevel is HeldLevel from what was read: the person's own level, the
+// projects whose teams manage the site, and how the person stands on each.
+func heldLevel(level, email string, managing []string, on func(projectID string) teamgrant.Standing) string {
+	if level == site.LevelManage || email == "" {
+		return level
+	}
+	for _, p := range managing {
+		if on(p).Manages {
+			return site.LevelManage
 		}
 	}
-	return level, nil
+	return level
+}
+
+// standings is how one person stands on the projects asked about, each read
+// once.
+func standings(ctx context.Context, email, persona string) func(projectID string) teamgrant.Standing {
+	known := map[string]teamgrant.Standing{}
+	return func(p string) teamgrant.Standing {
+		st, ok := known[p]
+		if !ok {
+			st = teamgrant.StandingOf(ctx, p, email, persona)
+			known[p] = st
+		}
+		return st
+	}
 }
 
 // teamsOpen marks access granted through the team grants that open the
 // environment: by address when a team names the person, else by persona.
-func teamsOpen(ctx context.Context, a *site.Access, projects []string, email, persona string) {
+func teamsOpen(a *site.Access, projects []string, on func(projectID string) teamgrant.Standing) {
 	for _, p := range projects {
 		if a.ByEmail && a.ByPersona {
 			return
 		}
-		st := teamgrant.StandingOf(ctx, p, email, persona)
+		st := on(p)
 		a.ByEmail = a.ByEmail || st.ByEmail
 		a.ByPersona = a.ByPersona || st.ByPersona
 	}

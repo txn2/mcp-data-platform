@@ -23,7 +23,20 @@ type fakeRunner struct {
 	startErr       error
 	runs           []catalogimport.Run
 	runsErr        error
+	checkErr       error
 }
+
+func (f *fakeRunner) Check(context.Context, string, string) error {
+	return f.checkErr
+}
+
+func (f *fakeRunner) List(context.Context, string) ([]catalogimport.Run, error) {
+	return f.runs, f.runsErr
+}
+
+func (*fakeRunner) StopRun(context.Context, string, string) error { return nil }
+
+func (*fakeRunner) Imported(context.Context) (bool, error) { return false, nil }
 
 // StartConfigured starts from the configured DataHub, refusing as the runner
 // does when there is none.
@@ -96,17 +109,22 @@ func TestStartRefusals(t *testing.T) {
 	}{
 		"not json":         {body: `nope`, status: http.StatusBadRequest, want: "not an import request"},
 		"an unknown field": {body: `{"url":"http://d","token":"t","x":1}`, status: http.StatusBadRequest, want: "not an import request"},
-		"no url":           {body: `{"token":"t"}`, status: http.StatusBadRequest, want: "url must be"},
-		"not http":         {body: `{"url":"ftp://d","token":"t"}`, status: http.StatusBadRequest, want: "url must be"},
-		"no token":         {body: `{"url":"http://d"}`, status: http.StatusBadRequest, want: "token is required"},
+		"no url":           {body: `{"token":"t"}`, status: http.StatusBadRequest, want: "Type a full address"},
+		"not http":         {body: `{"url":"ftp://d","token":"t"}`, status: http.StatusBadRequest, want: "Type a full address"},
+		"no token":         {body: `{"url":"http://d"}`, status: http.StatusBadRequest, want: "Type a token."},
+		"a name in it":     {body: `{"url":"http://a:b@d","token":"t"}`, status: http.StatusBadRequest, want: "without a name and a password"},
+		"more behind it":   {body: `{"url":"http://d/?token=x","token":"t"}`, status: http.StatusBadRequest, want: "The token has its own field"},
+		"a long url":       {body: `{"url":"http://d/` + strings.Repeat("x", 2000) + `","token":"t"}`, status: http.StatusBadRequest, want: "at most 2000 characters"},
 		"one is running":   {body: `{"url":"http://d","token":"t"}`, err: catalogimport.ErrRunning, status: http.StatusConflict, want: "already running"},
-		"datahub fails":    {body: `{"url":"http://d","token":"t"}`, err: errors.New("opening DataHub at http://d: bad"), status: http.StatusBadRequest, want: "opening DataHub"},
+		"datahub fails":    {body: `{"url":"http://d","token":"t"}`, err: &catalogimport.OpenError{URL: "http://d", Err: errors.New("bad")}, status: http.StatusBadRequest, want: "opening DataHub at http://d: bad"},
+		"the database":     {body: `{"url":"http://d","token":"t"}`, err: errors.New("begin import: dial 10.0.0.1"), status: http.StatusInternalServerError, want: "The import did not start. Try again."},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			w := serve(t, &fakeRunner{startErr: tc.err}, http.MethodPost, tc.body)
 			assert.Equal(t, tc.status, w.Code)
 			assert.Contains(t, w.Body.String(), tc.want)
+			assert.NotContains(t, w.Body.String(), "10.0.0.1")
 		})
 	}
 }

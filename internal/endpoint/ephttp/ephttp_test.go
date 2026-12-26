@@ -125,13 +125,15 @@ func newFixture() *fixture {
 	h := &Handler{Runner: f.runner, Checker: f.checker, Authenticate: func(r *http.Request) (*eprun.Caller, error) {
 		switch r.Header.Get("Authorization") {
 		case "Bearer ann-key":
-			return &eprun.Caller{UserID: "ann", Email: "ann@example.com", AuthType: "apikey", Persona: "analyst", APIKey: "ann-key"}, nil
+			return &eprun.Caller{UserID: "ann", Email: "ann@example.com", AuthType: "apikey", Persona: "analyst", KeyName: "ann-key"}, nil
 		case "Bearer bo-key":
-			return &eprun.Caller{UserID: "bo", Email: "bo@example.com", AuthType: "apikey", Persona: "ops", APIKey: "bo-key"}, nil
+			return &eprun.Caller{UserID: "bo", Email: "bo@example.com", AuthType: "apikey", Persona: "ops", KeyName: "bo-key"}, nil
 		case "Bearer admin-key":
-			return &eprun.Caller{UserID: "apikey:admin", Email: "admin@example.com", AuthType: "apikey", Admin: true, Persona: "admin", APIKey: "admin"}, nil
+			return &eprun.Caller{UserID: "apikey:admin", Email: "admin@example.com", AuthType: "apikey", Admin: true, Persona: "admin", KeyName: "admin"}, nil
 		case "Bearer csrf":
 			return nil, ErrForbidden
+		case "Bearer unchecked":
+			return nil, ErrUnavailable
 		}
 		if c, err := r.Cookie("session"); err == nil && c.Value == "ann" {
 			return &eprun.Caller{UserID: "ann", Email: "ann@example.com", AuthType: "browser_session", Persona: "analyst"}, nil
@@ -256,6 +258,9 @@ func TestAuthenticated_AnswersAKeyAndASessionAndRefusesNobody(t *testing.T) {
 	assert.NotEmpty(t, rec.Header().Get("WWW-Authenticate"))
 
 	assert.Equal(t, http.StatusForbidden, f.do("POST", "/endpoints/orders/1", http.Header{"Authorization": {"Bearer csrf"}}, "").Code)
+	unchecked := f.do("POST", "/endpoints/orders/1", http.Header{"Authorization": {"Bearer unchecked"}}, "")
+	assert.Equal(t, http.StatusServiceUnavailable, unchecked.Code)
+	assert.Empty(t, unchecked.Header().Get("WWW-Authenticate"), "the caller keeps its credential")
 }
 
 // #2259: an authenticated endpoint admits the callers its list names: a

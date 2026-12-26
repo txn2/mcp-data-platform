@@ -68,6 +68,21 @@ func TestRealDB_WatchChangesWarningsAndCallers(t *testing.T) {
 	list, err := s.ListChanges(ctx, key, 50)
 	require.NoError(t, err)
 	assert.Len(t, list, 2)
+	no, err := s.TurnedDown(ctx, key, "v3")
+	require.NoError(t, err)
+	assert.False(t, no)
+	require.NoError(t, s.AddChange(ctx, Change{ID: "c3", CatalogID: key.CatalogID, SpecName: key.SpecName, Status: StatusPending, Trigger: TriggerManual, PendingContent: "v3"}))
+	require.NoError(t, s.Decide(ctx, key, "c3", StatusDiscarded, "a"))
+	no, err = s.TurnedDown(ctx, key, "v3")
+	require.NoError(t, err)
+	assert.True(t, no)
+	no, err = s.TurnedDown(ctx, key, "v4")
+	require.NoError(t, err)
+	assert.False(t, no)
+	require.NoError(t, s.AddChange(ctx, Change{ID: "c4", CatalogID: key.CatalogID, SpecName: key.SpecName, Status: StatusApplied, Trigger: TriggerManual}))
+	no, err = s.TurnedDown(ctx, key, "v3")
+	require.NoError(t, err)
+	assert.False(t, no, "after another text was used, the vendor going back to it is a change")
 
 	// Warnings: a sunset sent once, a removal only after a success.
 	sent := &warned{}
@@ -119,4 +134,21 @@ func TestRealDB_WatchChangesWarningsAndCallers(t *testing.T) {
 	assert.ElementsMatch(t, []string{"script:source"}, kinds["deletePet"])
 	assert.ElementsMatch(t, []string{"prompt:prompt", "script:run"}, kinds["getPet"])
 	require.NoError(t, PruneCallers(ctx, db))
+}
+
+// TestRealDB_WhatWasReplacedGoesWithItsUndo holds that a replaced description
+// is removed when it can no longer be put back, without another replacement.
+func TestRealDB_WhatWasReplacedGoesWithItsUndo(t *testing.T) {
+	db, ctx := testdb.New(t), context.Background()
+	_, err := db.ExecContext(ctx, `INSERT INTO api_catalogs (id, name, version, display_name) VALUES ('acme', 'acme', '1', 'Acme')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO api_catalog_specs (catalog_id, spec_name, content, source_kind) VALUES ('acme', 'pets', '{}', 'inline')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO api_catalog_spec_replaced (id, catalog_id, spec_name, spec, watch, replaced_at)
+		VALUES ('old', 'acme', 'pets', '{}', 'null', NOW() - INTERVAL '11 minutes'), ('new', 'acme', 'pets', '{}', 'null', NOW() - INTERVAL '9 minutes')`)
+	require.NoError(t, err)
+	require.NoError(t, (&Loop{DB: db, Refresher: &Refresher{Store: &Store{DB: db}}}).RunOnce(ctx))
+	var left string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT string_agg(id, ',') FROM api_catalog_spec_replaced`).Scan(&left))
+	assert.Equal(t, "new", left)
 }

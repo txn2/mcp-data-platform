@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/txn2/mcp-data-platform/pkg/memory"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 	knowledgekit "github.com/txn2/mcp-data-platform/pkg/toolkits/knowledge"
@@ -730,4 +733,35 @@ func TestInsightsProvider_MergedArmsRespectLimit(t *testing.T) {
 			break
 		}
 	}
+}
+
+// A note of the caller's own about a table that was marked as outdated is not
+// answered until they say it is still right, on either path, and one they
+// forgot is answered by neither and read by nobody (#3341). An applied one
+// stays: everybody finds it.
+func TestInsightsProvider_LeavesOutDoubtfulAndForgotten(t *testing.T) {
+	const urn = "mcp:dataset:(trino,warehouse,hive.sales.old)"
+	note := func(id, status string, doubtful, forgotten bool) knowledgekit.Insight {
+		return knowledgekit.Insight{
+			ID: id, CapturedBy: "ann@example.com", InsightText: id, Status: status, EntityURNs: []string{urn},
+			MayBeOutdated: doubtful, Withdrawn: forgotten,
+		}
+	}
+	store := &scopingInsightStore{all: []knowledgekit.Insight{
+		note("sure", knowledgekit.StatusPending, false, false), note("doubtful", knowledgekit.StatusPending, true, false),
+		note("forgotten", knowledgekit.StatusApplied, false, true), note("applied", knowledgekit.StatusApplied, true, false),
+	}}
+	p := NewInsightsProvider(store)
+	caller := Caller{Email: "ann@example.com"}
+	for name, q := range map[string]Query{"by text": {Intent: "old", Caller: caller, Limit: 10}, "by table": {EntityURNs: []string{urn}, Caller: caller, Limit: 10}} {
+		hits, err := p.Search(t.Context(), q)
+		require.NoError(t, err)
+		var got []string
+		for _, h := range hits {
+			got = append(got, h.Ref)
+		}
+		assert.ElementsMatch(t, []string{"sure", "applied"}, got, name)
+	}
+	assert.False(t, store.all[2].ReadableBy(memory.Reader{Email: caller.Email}))
+	assert.True(t, store.all[1].ReadableBy(memory.Reader{Email: caller.Email}), "the owner still reads a doubtful one by its reference")
 }

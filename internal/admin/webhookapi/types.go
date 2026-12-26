@@ -56,6 +56,8 @@ type SourceView struct {
 	CreatedBy string          `json:"created_by,omitempty"`
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	// Version goes in the If-Match header of a change made from this answer.
+	Version string `json:"version"`
 	// Warnings is what a create or change answers with besides the source,
 	// without refusing it: a slow read of its partitions, which an uncached
 	// file metastore causes (#2134). Absent from a list or a read.

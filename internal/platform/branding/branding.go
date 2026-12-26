@@ -29,6 +29,7 @@
 package branding
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -243,6 +244,27 @@ func (h *Handle) BrandLogoHTML() string {
 		return h.appLogoSVG
 	}
 	return imgMarkup(h.portalLogo, h.brandName)
+}
+
+// maxInlineLogo is the largest logo a page carries in itself.
+const maxInlineLogo = 64 << 10
+
+// InlineLogo is the brand logo as a data: address, for a page at an address
+// that loads nothing from the platform's (#3535): the one InjectPortalLogo
+// resolved during startup. It is "" for a deployment without one, for one that
+// could not be read, and for one too large to be sent with every page.
+func (h *Handle) InlineLogo() string {
+	if h == nil {
+		return ""
+	}
+	uri := h.portalLogoAsset.dataURI
+	if svg := cmp.Or(h.appLogoSVG, h.portalLogoAsset.svg); svg != "" {
+		uri = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
+	}
+	if len(uri) > maxInlineLogo {
+		return ""
+	}
+	return uri
 }
 
 // ImplementorLogoHTML returns the implementor logo as the markup a brand slot

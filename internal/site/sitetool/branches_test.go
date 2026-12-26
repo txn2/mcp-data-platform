@@ -43,8 +43,15 @@ func (m branchStore) ReleaseBranch(ctx context.Context, siteID string, released 
 	return nil
 }
 
-func (branchStore) LeftGone(context.Context, string) ([]string, error)          { return []string{}, nil }
-func (branchStore) SetLeftGone(context.Context, string, string, bool) error     { return nil }
+func (branchStore) LeftGone(context.Context, string) ([]string, error)      { return []string{}, nil }
+func (branchStore) SetLeftGone(context.Context, string, string, bool) error { return nil }
+func (branchStore) ChosenRedirects(context.Context, string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (branchStore) ChooseRedirects(_ context.Context, _ string, set map[string]string) (map[string]string, error) {
+	return set, nil
+}
 func (branchStore) HoldUpload(context.Context, string) (*sitestore.Hold, error) { return nil, nil } //nolint:nilnil // holds nothing
 
 func (branchStore) ServedMedia(context.Context, string, string) ([]site.Mount, error) {

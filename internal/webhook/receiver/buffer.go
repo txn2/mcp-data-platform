@@ -12,6 +12,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whlayout"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
 )
 
 // segmentContentType is the media type a raw segment is written with.
@@ -268,7 +269,7 @@ func (r *Receiver) writeWindow(ctx context.Context, seg segmentWrite, st *stages
 		return fmt.Errorf("encoding the segment: %w", err)
 	}
 	if r.needsMark(seg.source, seg.start) {
-		if err := r.mark(ctx, seg, 0, st); err != nil {
+		if err := r.mark(ctx, seg, 0, 0, st); err != nil {
 			return err
 		}
 		r.markedWindow(seg.source, seg.start)
@@ -284,18 +285,18 @@ func (r *Receiver) writeWindow(ctx context.Context, seg segmentWrite, st *stages
 	if r.cfg.Metrics != nil {
 		r.cfg.Metrics.WebhookWritten(ctx, seg.source, len(seg.events), len(data))
 	}
-	if err := r.mark(ctx, seg, int64(len(data)), st); err != nil {
+	if err := r.mark(ctx, seg, int64(len(data)), int64(len(seg.events)), st); err != nil {
 		return err
 	}
 	r.queueRawWindow(seg.source, seg.start)
 	return nil
 }
 
-// mark records bytes written for seg against its window, adding how long that
-// took to st.
-func (r *Receiver) mark(ctx context.Context, seg segmentWrite, bytes int64, st *stages) error {
+// mark records the bytes and events written for seg against its window, adding
+// how long that took to st.
+func (r *Receiver) mark(ctx context.Context, seg segmentWrite, bytes, events int64, st *stages) error {
 	began := r.now()
-	err := r.cfg.Recorder.MarkSegment(ctx, seg.source, seg.start, seg.length, bytes)
+	err := r.cfg.Recorder.MarkSegment(ctx, whstore.SegmentMark{Source: seg.source, Start: seg.start, Length: seg.length, Bytes: bytes, Events: events})
 	st.mark += r.now().Sub(began)
 	if err != nil {
 		return fmt.Errorf("recording segment: %w", err)

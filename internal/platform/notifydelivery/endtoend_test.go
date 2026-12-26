@@ -232,7 +232,7 @@ func awaitEmails(sink *smtpSink, want int) []notifyrender.Email {
 // honoring the claim contract).
 func TestShareToEmailEndToEnd(t *testing.T) {
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, notification.DailyAt{Hour: 13})
 	defer enq.Close()
 
 	owner := &portal.User{UserID: "u-owner", Email: "owner@example.com"}
@@ -307,7 +307,7 @@ func TestShareToEmailEndToEnd(t *testing.T) {
 // recipient produce one digest email covering both, once the window is due.
 func TestDigestEndToEnd(t *testing.T) {
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(&dailyPrefs{daily: "teammate@example.com"}, queue, 13)
+	enq := notification.NewEnqueuer(&dailyPrefs{daily: "teammate@example.com"}, queue, notification.DailyAt{Hour: 13})
 	defer enq.Close()
 
 	for _, title := range []string{"One", "Two"} {
@@ -362,7 +362,7 @@ func (threadStoreStub) CreateThread(_ context.Context, t portal.Thread, _ portal
 // else the asset is shared with still gets their notification.
 func TestOwnCommentDoesNotSelfNotifyEndToEnd(t *testing.T) {
 	queue := &memQueue{}
-	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(&dailyPrefs{}, queue, notification.DailyAt{Hour: 13})
 	defer enq.Close()
 
 	owner := &portal.User{UserID: "u-owner", Email: "owner@example.com"}

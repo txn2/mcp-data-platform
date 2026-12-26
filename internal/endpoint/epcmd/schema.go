@@ -52,7 +52,7 @@ func Properties() map[string]any {
 			"signs people in to that provider. Empty accepts only the session cookie the application's sign-in sets."),
 		"callers": strings("For an endpoint handler on an authenticated endpoint: who it admits. \"*\" admits every " +
 			"authenticated caller and is named alone; \"persona:<name>\" admits the callers whose persona it is; " +
-			"\"api_key:<name>\" admits that API key. Empty admits no one; a caller not admitted is answered 403. " +
+			"\"api_key:<name>\" admits that API key, which has to exist and whose access ends when it is deleted. Empty admits no one; a caller not admitted is answered 403. " +
 			"The administrator is admitted whatever the list says."),
 		"bot_check": str("For an endpoint handler on a bot_check endpoint: the name of the bot check it requires, one an " +
 			"administrator configured under Admin > Settings > Bot checks. A proof of work makes each request cost work " +

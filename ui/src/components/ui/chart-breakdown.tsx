@@ -12,6 +12,8 @@ export interface BreakdownRow {
   value: number;
   /** Beside the number, in place of its share of the whole. */
   note?: React.ReactNode;
+  /** Nothing in particular is behind it: "176 other tools". */
+  rest?: boolean;
 }
 
 export interface BreakdownProps extends ChartFrameProps {
@@ -26,6 +28,8 @@ export interface BreakdownProps extends ChartFrameProps {
   none: string;
   /** Goes to what is behind a row. */
   onOpen?: (row: BreakdownRow) => void;
+  /** Between the title and the rows: what they are counted by. */
+  by?: React.ReactNode;
 }
 
 function Row({ row, most, whole, format, onOpen }: Pick<BreakdownProps, "onOpen"> & { row: BreakdownRow; most: number; whole: number; format: (n: number) => string }) {
@@ -52,18 +56,18 @@ function Row({ row, most, whole, format, onOpen }: Pick<BreakdownProps, "onOpen"
 
 /** Which ones, the largest first: pages, people, reasons. Its rows are already
  * read as a table, so it offers no other. */
-export function Breakdown({ rows, whole, format = formatCount, first = 6, none, onOpen, ...frame }: BreakdownProps) {
+export function Breakdown({ rows, whole, format = formatCount, first = 6, none, onOpen, by, ...frame }: BreakdownProps) {
   const [all, setAll] = React.useState(false);
   const most = Math.max(1, ...rows.map((r) => r.value));
   const shown = all ? rows : rows.slice(0, first);
   return (
-    <ChartFrame {...frame} height={Math.min(first, 6) * 42}>
+    <ChartFrame {...frame} readout={by} height={Math.min(first, 6) * 42}>
       {rows.length === 0 ? (
         <p className="py-2.5 text-muted-foreground">{none}</p>
       ) : (
         <ul>
           {shown.map((r) => (
-            <li key={r.key ?? r.name}><Row row={r} most={most} whole={whole ?? total(rows.map((x) => x.value))} format={format} onOpen={onOpen} /></li>
+            <li key={r.key ?? r.name}><Row row={r} most={most} whole={whole ?? total(rows.map((x) => x.value))} format={format} onOpen={r.rest ? undefined : onOpen} /></li>
           ))}
         </ul>
       )}

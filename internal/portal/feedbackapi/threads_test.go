@@ -57,6 +57,12 @@ type mockThreadStore struct {
 	lastCreated       *threads.Thread
 	lastFirstEvent    *threads.ThreadEvent
 	lastAppended      *threads.ThreadEvent
+	reader            threads.Reader
+}
+
+func (m *mockThreadStore) ReadUpTo(r threads.Reader) threads.ThreadStore {
+	m.reader = r
+	return m
 }
 
 func (m *mockThreadStore) CreateThread(_ context.Context, t threads.Thread, first threads.ThreadEvent) (*threads.Thread, error) {

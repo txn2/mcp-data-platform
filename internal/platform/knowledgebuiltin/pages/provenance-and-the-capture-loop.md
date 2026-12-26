@@ -92,7 +92,9 @@ flowchart LR
    the section's `heading`, and the candidate's `version` as `base_version`.
    The list counts what an insight suggests; `insight_ids` returns the insights
    named with their `suggested_actions`, which `fetch` gives only for your own
-   and for applied ones.
+   and for applied ones. Send the insight's `version` with a decision on it: one
+   that was corrected or decided since you read it is then left as it is, and the
+   answer names who changed it.
 3. **Promote**: `apply_knowledge` applies approved insights — to the catalog as
    curation changes (recorded as changesets, so they can be rolled back), or to
    a knowledge page (find-or-create by slug, so a topic consolidates onto one
@@ -116,4 +118,6 @@ computed, who owns a dataset, a trap that cost a retry. What is not: a column
 name you just corrected in your own query, or anything the table's schema
 already says. When a memory you relied on turns out wrong or outdated, correct
 it with `memory_manage` command `update`, or retire it with `forget`, so the
-next session is not misled by it.
+next session is not misled by it. The text of an insight that is approved or
+applied is not changed that way: capture the correction, and it is reviewed as
+the first one was.

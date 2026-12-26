@@ -5,6 +5,7 @@ package acceptance
 import (
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,24 @@ import (
 // stress-ng took 122 seconds over seven rounds and the session's deadline,
 // not the comparison, failed it).
 const latencySession = 10 * time.Minute
+
+// connectLatency opens a session, as the person email is, for calls that are
+// measured. It uses a key the platform generates, as a real client does: a dev
+// key is a readable word, which the platform compares by bcrypt on every call:
+// most of the call's time on a CI runner, and of its noise.
+func connectLatency(t *testing.T, admin *client, email string) *client {
+	t.Helper()
+	name := "acc-latency-" + strings.ToLower(unique1579())
+	status, out := admin.rest(http.MethodPost, "/api/v1/admin/auth/keys", jsonBody(t, map[string]any{
+		"name": name, "user_email": email, "description": "Acceptance: measured calls",
+	}))
+	key, _ := out["key"].(string)
+	if key == "" {
+		t.Fatalf("making a key for %s: %d %v", email, status, out["detail"])
+	}
+	t.Cleanup(func() { admin.rest(http.MethodDelete, "/api/v1/admin/auth/keys/"+name, http.NoBody) })
+	return connectAtFor(t, baseURL(), key, latencySession)
+}
 
 // latencyCase is what compareLatency measures.
 type latencyCase struct {

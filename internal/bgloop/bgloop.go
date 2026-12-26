@@ -277,6 +277,19 @@ func Consume[T any](ctx context.Context, e Events[T]) {
 	}
 }
 
+// Sleep waits for d, and reports false when ctx ended before: the wait of
+// somebody who asks again and again for something another holds.
+func Sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
 // Stopped reports whether stop is closed or ctx has ended, without blocking:
 // the check a drain loop makes between units of work.
 func Stopped(ctx context.Context, stop <-chan struct{}) bool {

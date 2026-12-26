@@ -18,7 +18,8 @@
 //
 // A record is its length, its CRC-32C and its JSON. A record whose sync did
 // not finish was never acknowledged, so the torn tail a crash leaves is cut
-// off when the spool is opened.
+// off when the spool is opened. What is cut is reported and kept beside the
+// file for a week, since a file damaged on the disk is cut the same way.
 package whspool
 
 import (
@@ -27,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,6 +37,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whevent"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whlayout"
 )
@@ -161,6 +164,8 @@ type Spool struct {
 	closed bool
 	active map[string]*active
 	sealed map[string][]Segment
+	// peak is the most events held at one time since Peak was last asked.
+	peak int64
 }
 
 // Open opens the spool at o.Dir, taking this process's lock on it, and reads
@@ -225,13 +230,18 @@ func (s *Spool) recoverSource(source string) error {
 		return fmt.Errorf(errReading, dir, err)
 	}
 	for _, f := range files {
+		dropOldRest(dir, f, s.now())
 		writer, seq, ok := parseName(f.Name())
 		if f.IsDir() || !ok {
 			continue
 		}
 		seg := Segment{Source: source, Writer: writer, Seq: seq, path: filepath.Join(dir, f.Name())}
-		if err := scan(&seg); err != nil {
+		left, err := scan(&seg)
+		if err != nil {
 			return err
+		}
+		if seg.Events == 0 && left {
+			continue // the only copy of what is damaged
 		}
 		if seg.Events == 0 {
 			if err := os.Remove(seg.path); err != nil {
@@ -293,7 +303,8 @@ func (s *Spool) Append(source string, rec Record) (time.Duration, error) {
 		s.mu.Unlock()
 		return 0, ErrClosed
 	}
-	if err := s.roomFor(int64(len(data))); err != nil {
+	held, err := s.roomFor(int64(len(data)))
+	if err != nil {
 		s.mu.Unlock()
 		return 0, err
 	}
@@ -317,6 +328,7 @@ func (s *Spool) Append(source string, rec Record) (time.Duration, error) {
 	}
 	a.seg.Bytes += int64(len(data))
 	a.seg.Events += len(rec.Events)
+	s.peak = max(s.peak, held+int64(len(rec.Events)))
 	target := a.seg.Bytes
 	s.mu.Unlock()
 	if err := s.syncTo(a, target); err != nil {
@@ -334,16 +346,17 @@ func oldestOf(rec Record, at time.Time) time.Time {
 	return at
 }
 
-// roomFor refuses a record the spool has no room for. The caller holds mu.
-func (s *Spool) roomFor(n int64) error {
+// roomFor refuses a record the spool has no room for, and otherwise returns
+// how many events it holds. The caller holds mu.
+func (s *Spool) roomFor(n int64) (int64, error) {
 	st := s.statsLocked()
 	if st.Bytes+n > s.maxBytes {
-		return fmt.Errorf("whspool: %w: it holds %d bytes of a %d byte bound", ErrFull, st.Bytes, s.maxBytes)
+		return 0, fmt.Errorf("whspool: %w: it holds %d bytes of a %d byte bound", ErrFull, st.Bytes, s.maxBytes)
 	}
 	if !st.Oldest.IsZero() && s.now().Sub(st.Oldest) > s.maxAge {
-		return fmt.Errorf("whspool: %w: its oldest event is older than %s and has not been drained", ErrFull, s.maxAge)
+		return 0, fmt.Errorf("whspool: %w: its oldest event is older than %s and has not been drained", ErrFull, s.maxAge)
 	}
-	return nil
+	return st.Events, nil
 }
 
 // activeFor returns the source's active file, creating it -- and making its
@@ -452,7 +465,14 @@ func (s *Spool) retireLocked(a *active) {
 	}
 	_ = a.f.Close()
 	seg := a.seg
-	if err := scan(&seg); err != nil || seg.Events == 0 {
+	left, err := scan(&seg)
+	if a.synced > 0 && (left && seg.Events == 0 || err != nil) {
+		// It holds what was acknowledged: the next start reads it again.
+		slog.Error("whspool: a file that failed could not be read and stays until the next start",
+			"source", logsan.SanitizeForLog(seg.Source), "file", logsan.SanitizeForLog(filepath.Base(seg.path)), "error", logsan.SanitizeForLog(fmt.Sprint(err)))
+		return
+	}
+	if err != nil || seg.Events == 0 {
 		_ = os.Remove(seg.path)
 		return
 	}
@@ -543,9 +563,16 @@ func (*Spool) Read(seg Segment) ([]Record, error) {
 		return nil, fmt.Errorf("whspool: reading %s: %w", seg.path, err)
 	}
 	var out []Record
+	events := 0
 	for off := 0; ; {
 		payload, next, ok := nextRecord(data, off)
 		if !ok {
+			// A file is sealed whole, so what is missing was damaged since.
+			// The rest is stored, and that some is lost is not kept quiet.
+			if events < seg.Events {
+				slog.Error("whspool: a file is damaged and events in it are lost", "source", logsan.SanitizeForLog(seg.Source),
+					"file", logsan.SanitizeForLog(filepath.Base(seg.path)), "events", seg.Events, "readable", events)
+			}
 			return out, nil
 		}
 		var rec Record
@@ -553,6 +580,7 @@ func (*Spool) Read(seg Segment) ([]Record, error) {
 			return nil, fmt.Errorf("whspool: %s holds a record that does not decode: %w", seg.path, err)
 		}
 		out = append(out, rec)
+		events += len(rec.Events)
 		off = next
 	}
 }
@@ -583,6 +611,17 @@ func (s *Spool) Stats() Stats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.statsLocked()
+}
+
+// Peak is the most events the spool held at one time since it was last asked
+// (#3490), and starts over from what it holds now.
+func (s *Spool) Peak() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.statsLocked().Events
+	peak := max(s.peak, now)
+	s.peak = now
+	return peak
 }
 
 func (s *Spool) statsLocked() Stats {
@@ -674,11 +713,12 @@ func nextRecord(data []byte, off int) (payload []byte, next int, ok bool) {
 }
 
 // scan reads a file's whole records into seg -- its bytes, events and
-// oldest event -- and cuts off whatever follows the last of them.
-func scan(seg *Segment) error {
+// oldest event -- and cuts off whatever follows the last of them (cut). left
+// reports that it is still in the file.
+func scan(seg *Segment) (left bool, err error) {
 	data, err := os.ReadFile(seg.path) // #nosec G304 -- the path is the spool's own
 	if err != nil {
-		return fmt.Errorf(errReading, seg.path, err)
+		return false, fmt.Errorf(errReading, seg.path, err)
 	}
 	seg.Events, seg.Bytes, seg.Oldest = 0, 0, time.Time{}
 	off := 0
@@ -699,11 +739,9 @@ func scan(seg *Segment) error {
 	}
 	seg.Bytes = int64(off)
 	if off < len(data) {
-		if err := os.Truncate(seg.path, int64(off)); err != nil {
-			return fmt.Errorf("whspool: cutting the torn tail of %s: %w", seg.path, err)
-		}
+		return cut(*seg, data[off:])
 	}
-	return nil
+	return false, nil
 }
 
 // syncDir makes a directory's entries durable: a file created or removed in

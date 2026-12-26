@@ -2,6 +2,7 @@ package notifyhttp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -27,13 +28,13 @@ func asked(a persona.PortalAccess) *http.Request {
 // reply is posted to and who wrote it.
 func TestMentionSource_IsTheUnreadMentions(t *testing.T) {
 	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-	store := &fakeHistoryStore{rows: []notification.Notification{{
+	store := &fakeHistoryStore{total: 1, rows: []notification.Notification{{
 		ID: 41, Category: notification.CategoryMention, VisibleAt: at,
 		Payload: notification.Payload{Kind: notification.KindMention, Actor: "lee@example.com", ItemID: "thr_1", ItemTitle: "Q3 revenue", Message: "@you see row 4"},
 	}}}
 	api := &HistoryAPI{Store: store, UserEmail: func(*http.Request) string { return "Sam <SAM@example.com>" }}
 
-	got, err := api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"})
+	got, err := entriesOf(api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{Email: "sam@example.com"}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	e := got[0]
@@ -54,7 +55,7 @@ func TestMentionSource_IsTheUnreadMentions(t *testing.T) {
 	assert.Equal(t, notification.CategoryMention, f.Category)
 	assert.True(t, f.Unread)
 	assert.True(t, f.Inbox)
-	assert.Equal(t, waiting.PerSource, f.Limit)
+	assert.Equal(t, notification.MaxHistoryLimit, f.Limit)
 }
 
 // TestMentionSource_FollowsTheFeedbackArea shows no mention to a persona
@@ -64,24 +65,32 @@ func TestMentionSource_FollowsTheFeedbackArea(t *testing.T) {
 	off := false
 	noFeedback := persona.FullPortalAccess()
 	noFeedback.Feedback = &off
-	store := &fakeHistoryStore{rows: []notification.Notification{{ID: 1}}}
+	store := &fakeHistoryStore{total: 1, rows: []notification.Notification{{ID: 1}}}
 	api := &HistoryAPI{Store: store, UserEmail: func(*http.Request) string { return "sam@example.com" }}
-	got, err := api.MentionSource().Waiting(asked(noFeedback), &access.User{})
+	got, err := entriesOf(api.MentionSource().Waiting(asked(noFeedback), &access.User{}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.Empty(t, store.lastList.Recipient, "the store was not asked")
 
 	api.UserEmail = func(*http.Request) string { return "" }
-	got, err = api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{})
+	got, err = entriesOf(api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	got, err = (&HistoryAPI{Store: store}).MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{})
+	got, err = entriesOf((&HistoryAPI{Store: store}).MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{}, waiting.DefaultLimit))
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
 	store.listErr = assert.AnError
 	api.UserEmail = func(*http.Request) string { return "sam@example.com" }
-	_, err = api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{})
+	_, err = api.MentionSource().Waiting(asked(persona.FullPortalAccess()), &access.User{}, waiting.DefaultLimit)
 	require.Error(t, err)
+}
+
+// entriesOf is what a source lists, once its number was checked against it.
+func entriesOf(found waiting.Found, err error) ([]waiting.Entry, error) {
+	if err == nil && found.Total != len(found.Entries) {
+		return nil, fmt.Errorf("a source lists %d entries and counts %d", len(found.Entries), found.Total)
+	}
+	return found.Entries, err
 }

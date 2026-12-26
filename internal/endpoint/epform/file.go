@@ -58,14 +58,12 @@ func (s Spec) HasFiles() bool {
 }
 
 // UploadsWithin is s with each file field's max_bytes at most limit, the
-// upload limit in force (#3572). A field held to it refuses a file by the
-// limit rather than by its own number, which nobody but an administrator can
-// raise.
+// upload limit in force (#3572).
 func (s Spec) UploadsWithin(limit int64) Spec {
 	fields := slices.Clone(s.Fields)
 	for i := range fields {
 		if f := &fields[i]; f.Type == TypeFile && limit > 0 && f.MaxBytes > limit {
-			f.MaxBytes, f.uploadLimited = limit, true
+			f.MaxBytes = limit
 		}
 	}
 	s.Fields = fields
@@ -150,34 +148,77 @@ func (f Field) accepts(ct string) bool {
 // them, or the message that refuses them. A file field takes no text value.
 func (f Field) checkFiles(values []string, files []Upload) (value any, refusal string) {
 	if first(values) != "" {
-		return nil, "this field takes files"
+		return nil, "This takes files."
 	}
 	switch {
 	case len(files) == 0 && f.Required:
-		return nil, "this field is required"
+		return nil, f.missing()
 	case len(files) > f.MaxFiles:
-		return nil, fmt.Sprintf("this field takes at most %d %s", f.MaxFiles, plural(f.MaxFiles, "file", "files"))
+		return nil, fmt.Sprintf("Up to %d %s can be sent.", f.MaxFiles, plural(f.MaxFiles, "file", "files"))
 	}
 	out := make([]any, 0, len(files))
 	for _, u := range files {
 		ct := u.ContentType()
-		switch {
-		case int64(len(u.Data)) > f.MaxBytes:
-			return nil, f.tooLarge(u)
-		case !f.accepts(ct):
-			return nil, fmt.Sprintf("%s is %s, which this field does not take", u.Label(), ct)
+		switch f.fault(u, ct) {
+		case FaultSize:
+			return nil, fmt.Sprintf("%s is larger than %s.", u.Label(), resource.DescribeUploadLimit(f.MaxBytes))
+		case FaultType:
+			return nil, fmt.Sprintf("%s is %s, which cannot be sent here.", u.Label(), ct)
 		}
 		out = append(out, map[string]any{FileKeyName: u.Name, FileKeyContentType: ct, FileKeySize: int64(len(u.Data))})
 	}
 	return out, ""
 }
 
-// tooLarge is the refusal of a file past the field's limit.
-func (f Field) tooLarge(u Upload) string {
-	if f.uploadLimited {
-		return fmt.Sprintf("%s: %s", u.Label(), &resource.UploadLimitError{Max: f.MaxBytes})
+// Why a file of a submission cannot be sent: its size, its type, what the file
+// scanner found, a scanner that did not answer, or a file it does not take.
+const (
+	FaultSize      = "size"
+	FaultType      = "type"
+	FaultVirus     = "virus"
+	FaultUnchecked = "unchecked"
+	FaultUnscanned = "too_large_to_check"
+)
+
+// FileFault is a file that cannot be sent, by its place among the files of its
+// field.
+type FileFault struct {
+	Index  int    `json:"index"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// fault is why the field does not take u of content type ct, "" when it does.
+func (f Field) fault(u Upload, ct string) string {
+	switch {
+	case int64(len(u.Data)) > f.MaxBytes:
+		return FaultSize
+	case !f.accepts(ct):
+		return FaultType
 	}
-	return fmt.Sprintf("%s is larger than %d bytes", u.Label(), f.MaxBytes)
+	return ""
+}
+
+// FileFaults is every file that cannot be sent, by field, with refused saying
+// why the platform itself takes one no further, "" for one it does.
+func (s Spec) FileFaults(files []Upload, refused func(f Field, u Upload) string) map[string][]FileFault {
+	out, index := map[string][]FileFault{}, map[string]int{}
+	for _, u := range files {
+		i := index[u.Field]
+		index[u.Field]++
+		f, ok := s.field(u.Field)
+		if !ok || f.Type != TypeFile {
+			continue
+		}
+		why := f.fault(u, u.ContentType())
+		if why == "" && refused != nil {
+			why = refused(f, u)
+		}
+		if why != "" {
+			out[u.Field] = append(out[u.Field], FileFault{Index: i, Name: u.Name, Reason: why})
+		}
+	}
+	return out
 }
 
 // Label is how a message to the submitter names the file.

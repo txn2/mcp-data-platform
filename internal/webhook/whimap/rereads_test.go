@@ -15,7 +15,7 @@ import (
 func rereadCols() []string {
 	return []string{
 		"source", "folder", "since", "started_by", "started_at", "state", "updated_at", "finished_at", "read",
-		"filed", "already_filed", "not_allowed", "unauthenticated", "unreadable", "limited", "error",
+		"filed", "already_filed", "not_allowed", "unauthenticated", "unreadable", "limited", "error", "total", "continue_from",
 	}
 }
 
@@ -33,7 +33,7 @@ func TestRereadsStore(t *testing.T) {
 	s.now = func() time.Time { return now }
 	row := func() *sqlmock.Rows {
 		return sqlmock.NewRows(rereadCols()).AddRow("inbox", "INBOX", "2026-12-01", "admin@example.com", now, "waiting", now,
-			nil, 0, 0, 0, 0, 0, 0, false, "")
+			nil, 0, 0, 0, 0, 0, 0, false, "", 1140, "2026-12-09")
 	}
 	in := Reread{Source: "inbox", Folder: "INBOX", Since: "2026-12-01", StartedBy: "admin@example.com"}
 
@@ -43,6 +43,8 @@ func TestRereadsStore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, RereadWaiting, got.State)
 	assert.Equal(t, "2026-12-01", got.Since)
+	assert.EqualValues(t, 1140, got.Total)
+	assert.Equal(t, "2026-12-09", got.ContinueFrom)
 
 	mock.ExpectQuery("INSERT INTO webhook_imap_rereads").WillReturnError(sql.ErrNoRows)
 	_, err = s.Start(ctx, in)
@@ -77,14 +79,40 @@ func TestRereadsStore(t *testing.T) {
 	_, err = s.Owed(ctx)
 	assert.ErrorContains(t, err, "iterating the re-reads owed")
 
-	mock.ExpectExec("UPDATE webhook_imap_rereads").WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, s.Record(ctx, *latest))
-	mock.ExpectExec("UPDATE webhook_imap_rereads").WillReturnError(errors.New("db down"))
-	assert.ErrorContains(t, s.Record(ctx, *latest), "recording the re-read of inbox")
+	asked := func(v bool) *sqlmock.Rows { return sqlmock.NewRows([]string{"stop_asked"}).AddRow(v) }
+	for _, c := range []struct {
+		rows *sqlmock.Rows
+		stop bool
+		why  string
+	}{
+		{asked(false), false, "nobody asked"},
+		{asked(true), true, "somebody asked"},
+		{sqlmock.NewRows([]string{"stop_asked"}), true, "it is over, or another replaced it"},
+	} {
+		mock.ExpectQuery("UPDATE webhook_imap_rereads").WillReturnRows(c.rows)
+		stop, err := s.Record(ctx, *latest)
+		require.NoError(t, err)
+		assert.Equal(t, c.stop, stop, c.why)
+	}
+	mock.ExpectQuery("UPDATE webhook_imap_rereads").WillReturnError(errors.New("db down"))
+	_, err = s.Record(ctx, *latest)
+	assert.ErrorContains(t, err, "recording the re-read of inbox")
+
+	mock.ExpectQuery("SET stop_asked = true").WithArgs("inbox", now, now.Add(-rereadStale)).WillReturnRows(row())
+	_, err = s.Stop(ctx, "inbox")
+	require.NoError(t, err)
+	mock.ExpectQuery("SET stop_asked = true").WillReturnError(sql.ErrNoRows)
+	_, err = s.Stop(ctx, "inbox")
+	assert.ErrorIs(t, err, ErrNoReread)
+	mock.ExpectQuery("SET stop_asked = true").WillReturnError(errors.New("db down"))
+	_, err = s.Stop(ctx, "inbox")
+	assert.ErrorContains(t, err, "stopping the re-read of inbox")
 
 	mb := NewMailbox(nil, nil)
 	_, err = mb.StartReread(ctx, in)
 	assert.ErrorIs(t, err, ErrNoRereads)
+	_, err = mb.StopReread(ctx, "inbox")
+	assert.ErrorIs(t, err, ErrNoReread)
 	nothing, err := mb.LatestReread(ctx, "inbox")
 	require.NoError(t, err)
 	assert.Nil(t, nothing)

@@ -100,7 +100,7 @@ func parseURI(raw string) (string, Params, error) {
 	case "hotp":
 		return "", Params{}, fmt.Errorf("an hotp (counter-based) seed is not supported, only totp: the counter would have to be kept in step with the provider: %w", ErrInvalid)
 	default:
-		return "", Params{}, fmt.Errorf("the otpauth URI's type is %q, want totp: %w", u.Host, ErrInvalid)
+		return "", Params{}, fmt.Errorf("the otpauth URI is not for totp: %w", ErrInvalid)
 	}
 	q := u.Query()
 	seed, err := canonicalSeed(q.Get("secret"))
@@ -128,7 +128,7 @@ func intParam(q url.Values, key string, def int) (int, error) {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil {
-		return 0, fmt.Errorf("the otpauth URI's %s is %q, not a number: %w", key, raw, ErrInvalid)
+		return 0, fmt.Errorf("the otpauth URI's %s is not a number: %w", key, ErrInvalid)
 	}
 	return n, nil
 }
@@ -138,7 +138,7 @@ func (p Params) Validate() error {
 	switch p.Algorithm {
 	case AlgorithmSHA1, AlgorithmSHA256, AlgorithmSHA512:
 	default:
-		return fmt.Errorf("algorithm %q is not SHA1, SHA256 or SHA512: %w", p.Algorithm, ErrInvalid)
+		return fmt.Errorf("the algorithm is not SHA1, SHA256 or SHA512: %w", ErrInvalid)
 	}
 	if p.Digits != digitsSix && p.Digits != digitsEight {
 		return fmt.Errorf("digits is %d, want 6 or 8: %w", p.Digits, ErrInvalid)

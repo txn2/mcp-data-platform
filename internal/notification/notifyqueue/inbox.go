@@ -123,8 +123,9 @@ func (s *PostgresStore) DropPending(ctx context.Context, kind, itemID string) (i
 }
 
 // WithdrawStatus deletes the notice of a status change that was undone
-// (#2908): every row of kind thread_status naming the change that no one was
-// sent, so nobody is told of a change that did not happen. A row already
+// (#2908), of a request to validate or its answer (#3306), or of a decision
+// about an insight (#3339): every row of
+// those kinds naming the change that no one was sent, so nobody is told of a change that did not happen. A row already
 // sent, or being sent, is left alone; the undo window it waited out makes
 // that a row whose window an undo could not have been inside.
 func (s *PostgresStore) WithdrawStatus(ctx context.Context, eventID string) (int64, error) {
@@ -133,9 +134,10 @@ func (s *PostgresStore) WithdrawStatus(ctx context.Context, eventID string) (int
 	}
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM notifications
-		  WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1 AND payload ->> 'kind' = $2
+		  WHERE payload ? 'event_id' AND payload ->> 'event_id' = $1 AND payload ->> 'kind' = ANY($2)
 		    AND status IN ($3, $4)`,
-		eventID, notification.KindThreadStatus, notification.StatusPending, notification.StatusInbox)
+		eventID, pq.Array([]string{notification.KindThreadStatus, notification.KindValidationRequest, notification.KindValidationAnswer, notification.KindInsightDecision}),
+		notification.StatusPending, notification.StatusInbox)
 	if err != nil {
 		return 0, fmt.Errorf("withdrawing a status change's notice: %w", err)
 	}

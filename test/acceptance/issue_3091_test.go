@@ -27,14 +27,19 @@ const releases3091 = 300
 func site3091(t *testing.T) (*site2604, *client) {
 	t.Helper()
 	s := newSite2604(t, keyOwner2604, "rel3091-")
-	owner := connectAs(t, keyOwner2604)
+	var owner *client
 	for n := 1; n <= releases3091; n++ {
+		// A client has two minutes for all it does; the publishes are only the
+		// setting, so each fifty have a client of their own.
+		if n%50 == 1 {
+			owner = connectAs(t, keyOwner2604)
+		}
 		owner.call("manage_site", map[string]any{
 			"command": "publish", "site": s.name, "note": fmt.Sprintf("v%d", n),
 			"files": []map[string]any{{"path": "index.html", "content": fmt.Sprintf("<h1>v%d</h1>", n)}},
 		})
 	}
-	return s, owner
+	return s, connectAs(t, keyOwner2604)
 }
 
 // numbers3091 is each listed release's number, in the order answered.

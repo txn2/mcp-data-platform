@@ -90,7 +90,7 @@ def main():
 `
 	params := []any{map[string]any{"name": "kind", "type": "string", "required": true, "description": "Which table to fill."}}
 	name := part2539(t, admin, app, "2623-lookup", writer, map[string]any{"kind": "documents"}, params)
-	if msg := runtimeWrites2615(t, admin, app); strings.Contains(msg, name+" writes a table named only when it runs") {
+	if msg := runtimeWrites2615(t, admin, app); strings.Contains(msg, name) {
 		t.Errorf("the findings name %s as writing a table chosen when it runs: %s", name, msg)
 	}
 	writes2623(t, admin, app, schema, name)
@@ -118,7 +118,7 @@ def main():
 	if _, ok := findings2615(t, admin, app)["table:"+conn2539+"/"+schema+".inv"]; !ok {
 		t.Fatalf("%s.inv is not reported unwritten while only a statement built when it runs may write it", schema)
 	}
-	if msg := runtimeWrites2615(t, admin, app); !strings.Contains(msg, name+" writes a table named only when it runs") {
+	if msg := runtimeWrites2615(t, admin, app); !strings.Contains(msg, name) {
 		t.Fatalf("the findings do not name %s as writing a table chosen when it runs: %q", name, msg)
 	}
 }

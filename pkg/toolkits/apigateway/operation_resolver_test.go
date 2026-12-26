@@ -258,3 +258,18 @@ func TestMethodForOperation_NoCatalog(t *testing.T) {
 		t.Error("a connection with no catalog must resolve nothing")
 	}
 }
+
+// A request as it was sent has the path of the connection's address in front,
+// which the catalog's paths do not.
+func TestOperationSent_LeavesTheAddressOut(t *testing.T) {
+	tk := newResolverTestToolkit(t, "crm", "")
+	c := tk.connections["crm"]
+	c.cfg.BaseURL = "https://api.example.com/tenant-7/"
+	want := tk.ResolveOperationID(context.Background(), "crm", "GET", "/users/123")
+	if got := c.operationSent("GET", "/tenant-7/users/123"); want == "" || got != want {
+		t.Errorf("operation = %q; want %q", got, want)
+	}
+	if got := c.operationSent("GET", "/tenant-7/nothing/here"); got != "" {
+		t.Errorf("a path the catalog does not have is %q", got)
+	}
+}

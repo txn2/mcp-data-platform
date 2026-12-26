@@ -38,7 +38,7 @@ func TestAddSchema_GivesEveryEnvironmentButTheLastItsOwn(t *testing.T) {
 	a, err := fx.svc.AddPart(ctx, jane, "shop", application.KindSchema, "orders/orders")
 	require.NoError(t, err)
 	require.Equal(t, "orders_staging", a.Environments[0].Schema)
-	assert.Equal(t, "orders", envSchema(a, &a.Environments[1]))
+	assert.Equal(t, "orders", application.EnvironmentSchema(a, &a.Environments[1]))
 	assert.Equal(t, []string{"orders>orders_staging"}, fx.roles.cloned)
 	assert.Contains(t, fx.schema.calls, "baseline orders_staging 2")
 	rr, err := fx.store.RunRoleIn(ctx, a.ID, "staging")
@@ -126,7 +126,7 @@ func TestOwnSchema_MovesASharingEnvironment(t *testing.T) {
 	a, err := moveOwn(t, fx.svc, admin, "staging")
 	require.NoError(t, err)
 	assert.Equal(t, "orders_staging", a.Environments[0].Schema)
-	assert.Equal(t, "orders", envSchema(a, &a.Environments[1]), "prod stays where its rows are")
+	assert.Equal(t, "orders", application.EnvironmentSchema(a, &a.Environments[1]), "prod stays where its rows are")
 	assert.Equal(t, []string{"orders>orders_staging"}, fx.roles.cloned, "built from the shared schema, no rows")
 	assert.Contains(t, fx.schema.calls, "baseline orders_staging 2", "recorded at the shared schema's version")
 	for _, es := range fx.svc.SchemaOf(context.Background(), a, nil).Environments {

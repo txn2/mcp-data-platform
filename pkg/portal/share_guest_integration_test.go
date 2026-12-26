@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -12,7 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/txn2/mcp-data-platform/pkg/portal/shareaccess"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
+	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/portal/shareguest"
 )
 
@@ -30,11 +33,20 @@ type memGuestLinks struct {
 
 func newMemGuestLinks() *memGuestLinks { return &memGuestLinks{links: map[string]shareguest.Link{}} }
 
-func (m *memGuestLinks) Insert(_ context.Context, l shareguest.Link) error {
+func (m *memGuestLinks) Issue(_ context.Context, l shareguest.Link, since time.Time, most int) (asked int, issued bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before := 0
+	for _, o := range m.links {
+		if o.ShareID == l.ShareID && o.CreatedAt.After(since) {
+			before++
+		}
+	}
+	if before >= most {
+		return before, false, nil
+	}
 	m.links[l.TokenHash] = l
-	return nil
+	return before, true, nil
 }
 
 func (m *memGuestLinks) Claim(_ context.Context, tokenHash, shareID string, now time.Time) (bool, error) {
@@ -49,16 +61,16 @@ func (m *memGuestLinks) Claim(_ context.Context, tokenHash, shareID string, now 
 	return true, nil
 }
 
-func (m *memGuestLinks) CountSince(_ context.Context, shareID string, since time.Time) (int, error) {
+func (m *memGuestLinks) AskedSince(_ context.Context, shareID string, since time.Time) ([]time.Time, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := 0
+	var at []time.Time
 	for _, l := range m.links {
 		if l.ShareID == shareID && l.CreatedAt.After(since) {
-			n++
+			at = append(at, l.CreatedAt)
 		}
 	}
-	return n, nil
+	return at, nil
 }
 
 // guestMail records the one-time-link emails the journey sends.
@@ -68,11 +80,11 @@ type guestMail struct {
 	links []string
 }
 
-func (g *guestMail) send(_ context.Context, to, link string) error {
+func (g *guestMail) send(_ context.Context, link shareguest.GuestLink) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.to = append(g.to, to)
-	g.links = append(g.links, link)
+	g.to = append(g.to, link.Share.RecipientEmail)
+	g.links = append(g.links, link.URL)
 	return nil
 }
 
@@ -97,21 +109,14 @@ func newGuestJourneyHandler(share *Share) (*Handler, *mockShareStore, *guestMail
 			if err != nil || s == nil || s.Token != token {
 				return shareguest.ShareInfo{}, false
 			}
-			return shareguest.ShareInfo{
-				ID:             s.ID,
-				Token:          s.Token,
-				RecipientEmail: s.SharedWithEmail,
-				Public:         s.AccessMode == shareaccess.ModePublic,
-				Revoked:        s.Revoked,
-				Expired:        s.ExpiresAt != nil && s.ExpiresAt.Before(time.Now()),
-			}, true
+			return shareguest.InfoOf(s, time.Now()), true
 		},
 		Links:        newMemGuestLinks(),
 		SendLink:     mail.send,
 		SessionKey:   []byte("0123456789abcdef0123456789abcdef"),
 		BaseURL:      guestJourneyBase,
 		SecureCookie: true,
-		Brand:        shareguest.Brand{Name: "ACME Data"},
+		Site:         pageframe.Deployment{Brand: pageframe.Brand{Name: "ACME Data"}},
 	})
 
 	deps := Deps{
@@ -123,6 +128,65 @@ func newGuestJourneyHandler(share *Share) (*Handler, *mockShareStore, *guestMail
 		ShareGuest: svc,
 	}
 	return NewHandler(deps, nil), shares, mail
+}
+
+// askedFor records the requests for access the pages send.
+type askedFor struct{ by []string }
+
+func (a *askedFor) Pending(context.Context, shareguest.ShareInfo, *shareguest.Person) (shareguest.Asked, bool) {
+	return shareguest.Asked{At: time.Now(), Owner: "alice@example.com"}, len(a.by) > 0
+}
+
+func (a *askedFor) Ask(_ context.Context, share shareguest.ShareInfo, who *shareguest.Person, message string) error {
+	a.by = append(a.by, share.AssetID+" "+who.UserID+" "+message)
+	return nil
+}
+
+// TestSignedInWithAnotherAccount_AsksFromThePage is #3531 with a real sign-in
+// cookie: the form on the refusal carries the token a write by cookie needs,
+// and without it nothing is asked for.
+func TestSignedInWithAnotherAccount_AsksFromThePage(t *testing.T) {
+	cfg := browsersession.CookieConfig{Key: testSessionKey(), TTL: time.Hour}
+	session, err := browsersession.SignSession(browsersession.SessionClaims{UserID: "u-carol", Email: "carol@example.com", Roles: []string{"analyst"}}, &cfg)
+	require.NoError(t, err)
+	cookie := &http.Cookie{Name: browsersession.DefaultCookieName, Value: session, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
+	asked := &askedFor{}
+	h := NewHandler(Deps{
+		AssetStore: &mockAssetStore{getAsset: &Asset{ID: "a1"}}, ShareStore: &mockShareStore{getByTokenRes: emailShare()}, S3Client: &mockS3Client{}, S3Bucket: "b1",
+		RateLimit:       RateLimitConfig{RequestsPerMinute: 6000, BurstSize: 1000},
+		Authenticator:   NewAuthenticator(&mockAuthenticator{}, WithBrowserAuth(browsersession.NewAuthenticator(cfg))),
+		PortalAppAdmits: func([]string) bool { return true },
+		ShareGuest: shareguest.New(shareguest.Config{
+			Resolve: func(context.Context, string) (shareguest.ShareInfo, bool) {
+				return shareguest.InfoOf(emailShare(), time.Now()), true
+			},
+			Requests: asked,
+		}),
+	}, nil)
+	ask := func(form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/portal/view/tok1/ask", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", "text/html")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		require.Equal(t, http.StatusSeeOther, w.Code)
+		return w
+	}
+
+	page := browserGet(h, "/portal/view/tok1", []*http.Cookie{cookie}).Body.String()
+	assert.Contains(t, page, "This was shared with someone else")
+	field := regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]+)"`).FindStringSubmatch(page)
+	require.NotNil(t, field, "the form carries its token")
+
+	assert.Equal(t, "/portal/view/tok1", ask(url.Values{"message": {"no token"}}).Header().Get("Location"))
+	ask(url.Values{field[1]: {"another"}})
+	assert.Empty(t, asked.by, "a form without the token of this person asks for nothing")
+
+	assert.Equal(t, "/portal/view/tok1?link=asked", ask(url.Values{field[1]: {field[2]}, "message": {"For Monday."}}).Header().Get("Location"))
+	assert.Equal(t, []string{"a1 u-carol For Monday."}, asked.by)
+	assert.Contains(t, browserGet(h, "/portal/view/tok1?link=asked", []*http.Cookie{cookie}).Body.String(), "Your request was sent")
 }
 
 // emailShare is the restricted share the journey opens.
@@ -156,7 +220,7 @@ func TestGuestJourney(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, w.Code)
 	require.Contains(t, w.Header().Get("Content-Type"), "text/html")
 	body := w.Body.String()
-	assert.Contains(t, body, "This item was shared privately")
+	assert.Contains(t, body, "<h1>")
 	assert.Contains(t, body, "/portal/auth/login?return_to=%2Fportal%2Fview%2Ftok1")
 	assert.Contains(t, body, "/portal/view/tok1/request-link")
 	assert.NotContains(t, body, "bob@example.com")
@@ -192,9 +256,9 @@ func TestGuestJourney(t *testing.T) {
 	wv := browserGet(h, "/portal/view/tok1", cookies)
 	require.Equal(t, http.StatusOK, wv.Code)
 	viewer := wv.Body.String()
-	assert.Contains(t, viewer, "Viewing as guest")
-	assert.NotContains(t, viewer, "Sign in to leave feedback")
-	assert.NotContains(t, viewer, "Open this in your portal")
+	assert.Contains(t, viewer, `"guest":true`)
+	assert.NotContains(t, viewer, `"signIn":`)
+	assert.NotContains(t, viewer, `"open":`)
 	assert.Nil(t, shares.inserted, "a guest session must never auto-promote to a derived share")
 
 	// 5. Content downloads work for the guest.
@@ -217,7 +281,7 @@ func TestGuestJourney(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, wreplay.Code)
 	assert.Equal(t, "/portal/view/tok1?link=invalid", wreplay.Header().Get("Location"))
 	winvalid := browserGet(h, "/portal/view/tok1?link=invalid", nil)
-	assert.Contains(t, winvalid.Body.String(), "already used or has expired")
+	assert.Contains(t, winvalid.Body.String(), "This link has expired or was already used.")
 	assert.Contains(t, winvalid.Body.String(), "/portal/view/tok1/request-link")
 
 	// 7. The guest cookie is not a portal session: the portal API still
@@ -245,7 +309,7 @@ func TestGuestJourney(t *testing.T) {
 	shares.getByTokenRes = revoked
 	wrev := browserGet(h, "/portal/view/tok1", cookies)
 	assert.Equal(t, http.StatusGone, wrev.Code)
-	assert.Contains(t, wrev.Body.String(), "revoked")
+	assert.Contains(t, wrev.Body.String(), "the link was turned off")
 }
 
 func TestGuestLandingOmitsLinkOfferForLinkShares(t *testing.T) {

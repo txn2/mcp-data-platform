@@ -35,6 +35,35 @@ type Runner struct {
 	Assets portaldomain.AssetStore
 	// Embed turns a view's query into a vector, nil to rank lexically.
 	Embed func(ctx context.Context, query string) []float32
+	// Listed answers a view that asks for more than an AssetFilter holds
+	// (#3358) with the ids of its page, from the portal's asset list.
+	Listed func(ctx context.Context, v *View, reach *portaldomain.Reach, limit, offset int) (Listed, error)
+}
+
+// Listed is a page of a view the asset list answered.
+type Listed struct {
+	IDs    []string
+	Total  int
+	Groups portaldomain.AssetGroups
+}
+
+// listed runs a view through the asset list.
+func (rn *Runner) listed(ctx context.Context, v *View, reach *portaldomain.Reach, limit, offset int) (*Result, error) {
+	page, err := rn.Listed(ctx, v, reach, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("running the view: %w", err)
+	}
+	found, err := rn.Assets.GetByIDs(ctx, page.IDs)
+	if err != nil {
+		return nil, fmt.Errorf("running the view: %w", err)
+	}
+	out := &Result{Assets: []portaldomain.Asset{}, Total: page.Total, Limit: limit, Offset: offset, Groups: page.Groups}
+	for _, id := range page.IDs {
+		if a := found[id]; a != nil {
+			out.Assets = append(out.Assets, *a)
+		}
+	}
+	return out, nil
 }
 
 // ErrNoReach is returned for a run naming nobody: a view is always run for a
@@ -66,6 +95,9 @@ func (rn *Runner) Run(ctx context.Context, v *View, reach *portaldomain.Reach, l
 		return nil, errors.New("views cannot be run: the portal has no asset store")
 	}
 	limit, offset = clampRun(limit, offset)
+	if v.beyond() && rn.Listed != nil {
+		return rn.listed(ctx, v, reach, limit, offset)
+	}
 	filter := v.Filter(reach)
 	out := &Result{
 		Assets: []portaldomain.Asset{}, Limit: limit, Offset: offset,

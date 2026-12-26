@@ -20,6 +20,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/contentenc"
 	"github.com/txn2/mcp-data-platform/internal/site"
+	"github.com/txn2/mcp-data-platform/internal/site/releasefiles"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
 )
 
@@ -309,10 +310,10 @@ func TestPrepare_ManyFilesAreKeptInOrder(t *testing.T) {
 	for i := range 20 {
 		in = append(in, page(fmt.Sprintf("p%02d.html", i)))
 	}
-	b, err := svc.prepare(PublishRequest{Files: in}, newBasis(nil, nil))
+	b, err := svc.prepare(PublishRequest{Files: in}, releasefiles.NewBasis(nil, nil))
 	require.NoError(t, err)
-	require.Len(t, b.inputs, 20)
-	assert.Equal(t, "p07.html", b.inputs[7].Path)
+	require.Len(t, b.Inputs, 20)
+	assert.Equal(t, "p07.html", b.Inputs[7].Path)
 }
 
 func TestPublish_ReportsProgressAndThePhase(t *testing.T) {

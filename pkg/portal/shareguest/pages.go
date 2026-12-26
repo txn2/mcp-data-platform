@@ -1,35 +1,32 @@
 package shareguest
 
 import (
+	"cmp"
 	"context"
-	_ "embed"
-	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
+	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/pageframe"
+	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/refnumber"
+	"github.com/txn2/mcp-data-platform/internal/timewords"
 )
 
-//go:embed templates/landing.html
-var landingCard string
-
-var landingFrame = pageframe.New(landingCard)
-
-// Brand is the chrome the landing pages render with, mirroring the public
-// viewer's header so a denial reads as the same product as an admission.
-type Brand struct {
-	Name                string
-	LogoHTML            string
-	URL                 string
-	ImplementorName     string
-	ImplementorLogoHTML string
-	ImplementorURL      string
-	// ImageSources are the origins the page's Content-Security-Policy must
-	// admit for the brand markup to load: a logo the operator hosts elsewhere
-	// is an image request, not markup. Empty leaves the policy at its default,
-	// which loads no remote image at all.
-	ImageSources []string
+// Person is someone signed in to the platform. A share guest is none.
+type Person struct {
+	UserID, Email string
+	Roles         []string
+	// MayAsk is true for someone the portal admits, who may ask for access
+	// there too.
+	MayAsk bool
+	// Stated is the address the identity provider stated and has not verified.
+	// It is what the page calls them, and Email is then one nobody knows.
+	Stated string
+	// FormToken proves that a form of theirs came from a page made for them,
+	// as the portal's own calls do with a header; "" for someone who did not
+	// sign in with a browser.
+	FormToken string
 }
 
 // Denial describes one refused share request for rendering. The portal's
@@ -37,161 +34,373 @@ type Brand struct {
 type Denial struct {
 	// Status is the HTTP status of the refusal: 403 or 410.
 	Status int
-	// Message is the plain-text denial, used verbatim for non-HTML requests
-	// and as page copy.
+	// Message is what a program is answered.
 	Message string
-	// Token is the share's viewer token, used to build the sign-in return
-	// path and the one-time-link request path.
-	Token string
-	// RecipientEmail is the share's stored recipient address. It is only ever
-	// used as a boolean (does this share name someone a link could go to);
-	// the rendered page never displays it.
-	RecipientEmail string
-	// SignedInEmail, when non-empty, marks the wrong-account state: the
-	// caller is signed in as this address but the share names someone else.
-	// Naming it on the page makes the wrong-account case self-diagnosing.
-	SignedInEmail string
+	Share   ShareInfo
+	// Viewer is who is signed in, nil for nobody.
+	Viewer *Person
 }
 
-// landingCSPBase locks the landing page down to its own inline style and
-// script; the request-link button needs connect-src for its same-origin POST.
-// img-src holds the data: favicon, and landingCSP adds the origins the brand
-// logo is hosted at.
-const landingCSPBase = "default-src 'none'; style-src 'unsafe-inline'; " +
-	"script-src 'unsafe-inline'; img-src data:"
-
-// landingCSPTail carries the directives that follow img-src, so the brand's
-// image origins can be appended to that directive rather than to the policy.
-const landingCSPTail = "; connect-src 'self'"
-
-// landingCSP returns the page policy with the brand's own image origins
-// admitted under img-src. Each origin is named rather than opening the
-// directive to every host, and a deployment that configures no logo keeps a
-// policy that loads no remote image.
-func landingCSP(imageSources []string) string {
-	if len(imageSources) == 0 {
-		return landingCSPBase + landingCSPTail
+// InfoOf is the part of a share this package reads.
+func InfoOf(s *portaldomain.Share, now time.Time) ShareInfo {
+	return ShareInfo{
+		ID: s.ID, Token: s.Token, AssetID: s.AssetID, CollectionID: s.CollectionID,
+		SharedBy: s.CreatedBy, RecipientEmail: s.SharedWithEmail,
+		Public: s.AccessMode == portaldomain.AccessModePublic, Revoked: s.Revoked,
+		Expired: s.ExpiresAt != nil && s.ExpiresAt.Before(now), ExpiresAt: s.ExpiresAt, HideExpiration: s.HideExpiration,
 	}
-	return landingCSPBase + " " + strings.Join(imageSources, " ") + landingCSPTail
 }
 
-// linkStatusParam is the query parameter a failed one-time-link claim
-// redirects back with, so the landing page explains what happened and offers
-// a fresh request.
-const linkStatusParam = "link"
+// What just happened, in the query of the page a button leads back to. The
+// address decides only which words are shown: the counts and the requests are
+// read again.
+const (
+	stepParam = "link"
+	stepUsed  = "invalid"
+	stepSent  = "sent"
+	stepAgain = "again"
+	stepMany  = "many"
+	stepAsked = "asked"
+	stepOften = "often"
+)
 
-// linkStatusInvalid is the linkStatusParam value for a used or expired link.
-const linkStatusInvalid = "invalid"
-
-// Deny writes the refusal for a gated share request. Browser navigations get
-// a branded page; everything else (the content and thumbnail subresources the
-// pages fetch, API-style callers) keeps the plain-text status the gate always
-// sent. Nil-safe: without a service the caller falls back to plain text.
+// Deny writes the refusal for a gated share request: a page to a browser
+// window, and to everything else (the content and thumbnail subresources a
+// page fetches, a program) the plain text it always was.
 func (s *Service) Deny(w http.ResponseWriter, r *http.Request, d Denial) {
-	if !isHTMLNavigation(r) {
+	if !pageframe.WantsPage(r) {
 		http.Error(w, d.Message, d.Status)
 		return
 	}
-	data := s.landingData(r, d)
-	w.Header().Set("Content-Security-Policy", landingCSP(s.brand.ImageSources))
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(d.Status)
-	_ = landingFrame.Execute(w, s.landingPage(data))
+	pageframe.Show(w, d.Status, s.site, s.denial(r, d))
 }
 
-// isHTMLNavigation reports whether the request is a top-level browser
-// navigation that should receive a page rather than a bare status.
-func isHTMLNavigation(r *http.Request) bool {
-	return r.Method == http.MethodGet &&
-		strings.Contains(r.Header.Get("Accept"), "text/html")
+// Unknown answers a token that names no share, and never says whether one
+// was there.
+func (s *Service) Unknown(w http.ResponseWriter, r *http.Request) {
+	s.Nowhere(w, r, http.StatusNotFound, "404 page not found")
 }
 
-// landingView is what the landing card shows. An empty field is left out.
-type landingView struct {
-	Title, Message, LinkNotice             string
-	SignInURL, SignOutURL, RequestLinkPath string
-	OptOutNotice, ResubscribePath          string
-}
-
-// landingPage puts one denial's card in the deployment's frame.
-func (s *Service) landingPage(v landingView) pageframe.Page {
-	return pageframe.Page{
-		Title: v.Title + " - " + s.brandName(),
-		Brand: pageframe.Brand{
-			Name:      s.brandName(),
-			URL:       s.brand.URL,
-			Logo:      pageframe.Markup(s.brand.LogoHTML),
-			RunBy:     s.brand.ImplementorName,
-			RunByURL:  s.brand.ImplementorURL,
-			RunByLogo: pageframe.Markup(s.brand.ImplementorLogoHTML),
-		},
-		Body: v,
-	}
-}
-
-// landingData assembles the card for one denial.
-func (s *Service) landingData(r *http.Request, d Denial) landingView {
-	data := landingView{Title: "This item was shared privately", Message: d.Message}
-	viewPath := "/portal/view/" + url.PathEscape(d.Token)
-	switch {
-	case d.Status == http.StatusGone:
-		data.Title = "This link is no longer available"
-	case d.SignedInEmail != "":
-		data.Title = "This link was shared with someone else"
-		data.Message = "It is restricted to the person it was shared with, and you are signed in as " +
-			d.SignedInEmail + ". Ask the sender to share it with you, or switch accounts."
-		data.SignOutURL = "/portal/auth/logout"
-	default:
-		data.Message = "Sign in to view it with the access you were given."
-		data.SignInURL = "/portal/auth/login?return_to=" + url.QueryEscape(viewPath)
-		if d.RecipientEmail != "" && s.linksEnabled() {
-			data.RequestLinkPath = viewPath + "/request-link"
-		}
-		if r.URL.Query().Get(linkStatusParam) == linkStatusInvalid {
-			data.LinkNotice = "That one-time link was already used or has expired."
-		}
-		s.applyOptOutState(r.Context(), d, viewPath, &data)
-	}
-	return data
-}
-
-// applyOptOutState adds the opt-out notice and opt-back-in action for an
-// email share whose recipient has unsubscribed from notification emails
-// (#1022). The landing page is the recipient's natural re-engagement point:
-// it already knows the share's address, and an opted-out guest otherwise has
-// no path back in short of asking the sharer. The copy stays third-person
-// (like the one-time-link hint) because the page cannot know the viewer is
-// the recipient, and it never displays the address itself.
-func (s *Service) applyOptOutState(ctx context.Context, d Denial, viewPath string, data *landingView) {
-	if d.RecipientEmail == "" || !s.optedOut(ctx, d.RecipientEmail) {
+// Nowhere answers an address that leads to nothing, with status and message
+// for a program.
+func (s *Service) Nowhere(w http.ResponseWriter, r *http.Request, status int, message string) {
+	if s == nil || !pageframe.WantsPage(r) {
+		http.Error(w, message, status)
 		return
 	}
-	data.OptOutNotice = "The address this item was shared with has opted out of notification emails from this portal."
-	if s.resubscribe != nil {
-		data.ResubscribePath = viewPath + "/resubscribe"
+	pageframe.Show(w, status, s.site, pageframe.Card{Heading: "This link does not open anything", Lines: []pageframe.Line{
+		pageframe.Say("A part of the address may be missing."),
+		pageframe.Say("Copy the whole link from the message you got. If that does not help, ask the person who sent it."),
+	}})
+}
+
+// Site is who the pages are from.
+func (s *Service) Site() pageframe.Deployment {
+	if s == nil {
+		return pageframe.Deployment{}
+	}
+	return s.site
+}
+
+// NameOf is the name of whoever shared something, "" for someone without one.
+func (s *Service) NameOf(ctx context.Context, email string) string {
+	if s == nil || s.nameOf == nil {
+		return ""
+	}
+	return s.nameOf(ctx, email)
+}
+
+// Failed answers a fault of the platform's: message and status to a program,
+// and to a person a page with a number to quote, which the log carries too.
+func (s *Service) Failed(w http.ResponseWriter, r *http.Request, status int, message string, err error) {
+	if s == nil || !pageframe.WantsPage(r) {
+		http.Error(w, message, status)
+		return
+	}
+	c := pageframe.Card{
+		Heading: "This cannot be shown just now",
+		Lines:   []pageframe.Line{pageframe.Say("The fault is on our side. Your link is fine."), pageframe.Say("Try again in a few minutes.")},
+		Actions: []pageframe.Action{{Label: "Try again", Href: r.URL.RequestURI(), Primary: true}},
+		More:    []pageframe.Line{s.site.FaultLine(refnumber.Fault(r, message, err))},
+	}
+	pageframe.Show(w, status, s.site, c)
+}
+
+// Deleted answers a share whose item is certainly gone.
+func (s *Service) Deleted(w http.ResponseWriter, r *http.Request, status int, message, sharedBy string) {
+	if s == nil || !pageframe.WantsPage(r) {
+		http.Error(w, message, status)
+		return
+	}
+	by := s.sharer(r.Context(), sharedBy)
+	pageframe.Show(w, status, s.site, pageframe.Card{Heading: "This was deleted", Lines: []pageframe.Line{
+		pageframe.Say(by.start + " shared it with you, and it has been deleted since."),
+		pageframe.Say("Ask " + by.mid + " if you still need it."),
+	}})
+}
+
+// NotInCollection answers an item the shared collection does not hold.
+func (s *Service) NotInCollection(w http.ResponseWriter, r *http.Request, token, message string) {
+	if s == nil || !pageframe.WantsPage(r) {
+		http.Error(w, message, http.StatusForbidden)
+		return
+	}
+	pageframe.Show(w, http.StatusForbidden, s.site, pageframe.Card{
+		Heading: "This is not in the collection",
+		Lines:   []pageframe.Line{pageframe.Say("It was taken out, or the address has a mistake in it.")},
+		Actions: []pageframe.Action{{Label: "Open the collection", Href: viewPath(token), Primary: true}},
+	})
+}
+
+// viewPath is where a share opens.
+func viewPath(token string) string { return viewRoot + url.PathEscape(token) }
+
+const viewRoot = "/portal/view/"
+
+// sharerWords are how a page names whoever shared the item, at the start of a
+// sentence and in the middle: by name, and never by address.
+type sharerWords struct{ start, mid string }
+
+func (s *Service) sharer(ctx context.Context, email string) sharerWords {
+	if name := s.NameOf(ctx, email); name != "" {
+		return sharerWords{name, name}
+	}
+	return sharerWords{"Someone", "the person who sent you the link"}
+}
+
+// denied is what the cards of one refusal are written from.
+type denied struct {
+	Denial
+	by   sharerWords
+	path string
+	step string
+	name string
+	zone *time.Location
+	now  time.Time
+}
+
+func (d *denied) signIn(label string, primary bool) pageframe.Action {
+	return pageframe.Action{Label: label, Href: "/portal/auth/login?return_to=" + url.QueryEscape(d.path), Primary: primary}
+}
+
+// another starts a sign-in that offers a choice of accounts.
+func (d *denied) another() pageframe.Action {
+	return pageframe.Action{Label: "Use another account", Href: "/portal/auth/login?prompt=select_account&return_to=" + url.QueryEscape(d.path)}
+}
+
+func (d *denied) home() pageframe.Action {
+	return pageframe.Action{Label: "Go to " + d.name, Href: "/portal/"}
+}
+
+func (d *denied) send(label string, again, primary bool) pageframe.Action {
+	a := pageframe.Action{Label: label, Post: d.path + "/request-link", Primary: primary}
+	if again {
+		a.Fields = []pageframe.Field{{Name: "again", Value: "1"}}
+	}
+	return a
+}
+
+// denial is the card of one refusal.
+func (s *Service) denial(r *http.Request, d Denial) pageframe.Card {
+	v := &denied{
+		Denial: d, by: s.sharer(r.Context(), d.Share.SharedBy), path: viewPath(d.Share.Token),
+		step: r.URL.Query().Get(stepParam), name: s.site.Name(), zone: s.site.Zone, now: s.now(),
+	}
+	if d.Viewer != nil {
+		return s.signedInCard(r.Context(), v)
+	}
+	switch {
+	case d.Status == http.StatusGone:
+		c := v.endedCard()
+		c.Lines = append(c.Lines, pageframe.Say("Ask "+v.by.mid+" for a new link. Have an account? Sign in, and you can ask from here."))
+		c.Actions = []pageframe.Action{v.signIn(signInLabel, false)}
+		return c
+	case d.Share.RecipientEmail == "":
+		return s.accountOnlyCard(v)
+	case !s.linksEnabled():
+		return pageframe.Card{
+			Heading: v.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("It is private. Sign in to open it.")},
+			Actions: []pageframe.Action{v.signIn(signInLabel, true)},
+		}
+	}
+	return s.linkCard(r.Context(), v)
+}
+
+// endedCard says that a link was good once, and since when it is not. Only
+// somebody who holds the real link is told.
+func (d *denied) endedCard() pageframe.Card {
+	switch {
+	case d.Share.Revoked:
+		return pageframe.Card{Heading: "This link does not work any more", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + ", but the link was turned off.")}}
+	case d.Share.HideExpiration || d.Share.ExpiresAt == nil:
+		return pageframe.Card{Heading: "This link has ended", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + " for a limited time.")}}
+	}
+	return pageframe.Card{
+		Heading: "This link ended " + timewords.DayWord(*d.Share.ExpiresAt, d.now, d.zone),
+		Lines:   []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + " until that day.")},
 	}
 }
 
-// optedOut reports whether email has notification delivery turned off. A
-// missing callback or a lookup failure reads as not opted out: the notice is
-// informational and must never break the landing page.
-func (s *Service) optedOut(ctx context.Context, email string) bool {
-	if s.optOutStatus == nil {
-		return false
+// accountOnlyCard is a share for a persona, or for anyone with an account.
+func (s *Service) accountOnlyCard(d *denied) pageframe.Card {
+	c := pageframe.Card{
+		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Sign in to open it.")},
+		Actions: []pageframe.Action{d.signIn(signInLabel, true)},
 	}
-	out, err := s.optOutStatus(ctx, email)
-	if err != nil {
-		slog.WarnContext(ctx, "share guest landing: opt-out lookup failed", logKeyError, err)
-		return false
+	if s.linksEnabled() {
+		c.More = []pageframe.Line{pageframe.Say("No account? Ask " + d.by.mid + " to share it with your email address.")}
 	}
-	return out
+	return c
 }
 
-// brandName returns the configured brand, defaulting to the platform name the
-// public viewer uses.
-func (s *Service) brandName() string {
-	if s.brand.Name == "" {
-		return "MCP Data Platform"
+// The words more than one card says.
+const (
+	signInLabel   = "Sign in"
+	sharedWithYou = " shared something with you"
+
+	onItsWay = "If it was shared with your address and you have no account here, a link is on its way. It can take a few minutes. Look in the spam folder too."
+	worksFor = "The link works once, for 15 minutes. You can read until you close the browser, for 12 hours at most."
+)
+
+// linkCard is a share for an address, opened by nobody the platform knows. It
+// never says whether the address has an account, or what the address is.
+func (s *Service) linkCard(ctx context.Context, d *denied) pageframe.Card {
+	signIn := pageframe.Link("sign in", d.signIn("", false).Href)
+	switch d.step {
+	case stepSent:
+		return pageframe.Card{
+			Heading: "Look in your email", Lines: []pageframe.Line{pageframe.Say(onItsWay), pageframe.Say(worksFor)},
+			Actions: []pageframe.Action{d.send("Send it again", true, false)},
+			More:    []pageframe.Line{pageframe.Say("Nothing came? Then it was shared with another address, or you have an account: ", signIn, ". Or ask "+d.by.mid+".")},
+		}
+	case stepAgain:
+		return pageframe.Card{
+			News: pageframe.Say("We tried again. Use the newest email."), Heading: "Look in your email",
+			Lines:   []pageframe.Line{pageframe.Say(onItsWay), pageframe.Say(worksFor)},
+			Actions: []pageframe.Action{d.send("Send it again", true, false)},
+			More:    []pageframe.Line{pageframe.Say("Still nothing? Ask "+d.by.mid+" which address it was shared with, or ", signIn, ".")},
+		}
+	case stepMany:
+		if free, full := s.nextAsk(ctx, d.Share.ID); full {
+			return pageframe.Card{
+				Heading: "No more links for now",
+				Lines: []pageframe.Line{
+					pageframe.Say("Five links were asked for within an hour. That is the most."),
+					pageframe.Say("Use the newest email, or try again after " + timewords.ClockAt(free, d.zone) + "."),
+				},
+				Actions: []pageframe.Action{d.signIn(signInLabel, false), {Label: "Back", Href: d.path}},
+				More:    []pageframe.Line{pageframe.Say("In a hurry? Ask " + d.by.mid + ".")},
+			}
+		}
+	case stepUsed:
+		return pageframe.Card{
+			Warn:    pageframe.Say("This link has expired or was already used. Links work once, for 15 minutes. Some mail programs open a link to check it, and that counts too."),
+			Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Ask for a new link, or sign in.")},
+			Actions: []pageframe.Action{d.send("Email me a new link", false, true), d.signIn(signInLabel, false)},
+		}
 	}
-	return s.brand.Name
+	return pageframe.Card{
+		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("It is private, so we have to know that it is you.")},
+		Ways: []pageframe.Way{
+			{Heading: "If you have an account at " + d.name, Actions: []pageframe.Action{d.signIn(signInLabel, true)}},
+			{
+				Heading: "If you have no account",
+				Lines:   []pageframe.Line{pageframe.Say("We send a link to the address it was shared with. " + worksFor)},
+				Actions: []pageframe.Action{d.send("Email me a link", false, false)},
+			},
+		},
+	}
+}
+
+// signedInCard is for someone whose account the share does not admit.
+func (s *Service) signedInCard(ctx context.Context, d *denied) pageframe.Card {
+	me := pageframe.Bold(cmp.Or(d.Viewer.Stated, d.Viewer.Email))
+	if d.Viewer.Stated != "" && d.Status == http.StatusForbidden {
+		return s.unconfirmedCard(d)
+	}
+	may := s.mayAsk(d.Viewer, d.Share)
+	if may {
+		if asked, ok := s.requests.Pending(ctx, d.Share, d.Viewer); ok {
+			d.by = s.sharer(ctx, asked.Owner)
+			return d.pendingCard(me, asked.At)
+		}
+	}
+	if d.step == stepOften {
+		return pageframe.Card{
+			Heading: "You have asked three times today",
+			Lines:   []pageframe.Line{s.site.HelpLine("if you cannot wait. Or try again tomorrow.", "Try again tomorrow.")},
+			Actions: []pageframe.Action{d.home(), d.another()},
+		}
+	}
+	return d.withWays(d.refusedCard(me), me, may)
+}
+
+// withWays adds to c what somebody it refuses can do: ask, when they may, or use
+// another account.
+func (d *denied) withWays(c pageframe.Card, me pageframe.Span, may bool) pageframe.Card {
+	ask := pageframe.Action{Label: "Ask for access", Post: d.path + "/ask", Primary: true, Fields: []pageframe.Field{{Name: formTokenField, Value: d.Viewer.FormToken}}}
+	switch {
+	case d.Status == http.StatusGone && may:
+		ask.Label = "Ask for a new link"
+		c.Ask, c.Actions = true, []pageframe.Action{ask}
+	case d.Status == http.StatusGone:
+		c.Lines = append(c.Lines, pageframe.Say("Ask "+d.by.mid+" for a new link."))
+		c.Actions = []pageframe.Action{d.home()}
+	case may:
+		c.Ask, c.Actions = true, []pageframe.Action{ask, d.another()}
+	default:
+		c.Lines = append(c.Lines[:1], pageframe.Say("Is the other address yours too? Use that account. If not, ask "+d.by.mid+" to share it with ", me, "."))
+		c.Actions = []pageframe.Action{d.another(), d.home()}
+	}
+	return c
+}
+
+// unconfirmedCard is for somebody whose identity provider has not verified the
+// address they signed in with, in the words a site uses. It does not say
+// whether the item is shared with that address.
+func (s *Service) unconfirmedCard(d *denied) pageframe.Card {
+	return pageframe.Card{
+		Heading: "Your email address is not confirmed",
+		Lines: []pageframe.Line{
+			pageframe.Say("You signed in with ", pageframe.Bold(d.Viewer.Stated), ", but your organization has not confirmed that this address is yours. What is shared with it opens after that."),
+			s.site.HelpLine("and ask for that. Then sign in again.", "Ask the people who gave you your account to do that. Then sign in again."),
+		},
+		Actions: []pageframe.Action{d.signIn("Sign in again", true), d.another()},
+	}
+}
+
+// pendingCard is what someone sees who has asked: at once, and when they come
+// back before the answer.
+func (d *denied) pendingCard(me pageframe.Span, since time.Time) pageframe.Card {
+	if d.step == stepAsked {
+		return pageframe.Card{
+			Heading: "Your request was sent",
+			Lines: []pageframe.Line{
+				pageframe.Say(d.by.start+" gets it now. The answer comes to ", me, " and to your Inbox in "+d.name+"."),
+				pageframe.Say("You can close this page."),
+			},
+			Actions: []pageframe.Action{d.home()},
+		}
+	}
+	return pageframe.Card{
+		Heading: "You have asked for access",
+		Lines:   []pageframe.Line{pageframe.Say("You asked "+timewords.DayWord(since, d.now, d.zone)+" with ", me, ". "+d.by.start+" has not answered yet.")},
+		Actions: []pageframe.Action{d.home(), d.another()},
+	}
+}
+
+// refusedCard says why this account does not open the item.
+func (d *denied) refusedCard(me pageframe.Span) pageframe.Card {
+	switch {
+	case d.Status == http.StatusGone:
+		return d.endedCard()
+	case d.Share.RecipientEmail != "":
+		return pageframe.Card{Heading: "This was shared with someone else", Lines: []pageframe.Line{
+			pageframe.Say("You are signed in as ", me, ". "+d.by.start+" shared it with another address."),
+			pageframe.Say("Is the other address yours too? Use that account. If not, ask for access."),
+		}}
+	}
+	return pageframe.Card{Heading: "This was not shared with you", Lines: []pageframe.Line{
+		pageframe.Say("You are signed in as ", me, ". "+d.by.start+" did not share it with this account."),
+	}}
 }

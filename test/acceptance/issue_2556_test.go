@@ -74,6 +74,11 @@ sites:
   pages_domain: pages.localhost
 thumbnails:
   enabled: false
+# The database is the dev stack's: a worker here would take other runs and
+# execute them with this file's personas.
+scripts:
+  worker:
+    enabled: false
 `
 
 // app2556 is an application with one public endpoint answering its client's

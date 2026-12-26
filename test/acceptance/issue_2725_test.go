@@ -55,7 +55,7 @@ func issue2725Notices(t *testing.T, admin *client, name string) (map[string]int,
 		t.Fatalf("reading the notification history: %d %v", status, body)
 	}
 	rows, _ := body["data"].([]any)
-	want := fmt.Sprintf("asked for approval of version 1 of the form %s ", name)
+	want := fmt.Sprintf("needs your approval: Version 1 of the form %s", name)
 	got := map[string]int{}
 	var links []string
 	for _, r := range rows {
@@ -91,9 +91,9 @@ func TestIssue2725_AnAdministratorsOwnRequestAsksNobody(t *testing.T) {
 // request filed by a person who cannot decide it notifies the approvers, each
 // once and never the requester, and each notice links to that request.
 func TestIssue2725_ARequestFromSomeoneWhoCannotDecideItNotifiesEveryApprover(t *testing.T) {
-	owner := connectAs(t, devOwnerAPIKey)
 	admin := connect(t)
-	id, name := issue2725Submit(t, owner, "acc-2725-asked")
+	owner := newKeyed2907(t, admin, newPersona2290(t, admin, "2725", nil), "2725") // its own notice allowance
+	id, name := issue2725Submit(t, owner.c, "acc-2725-asked")
 	notices, links := issue2725Notices(t, admin, name)
 	if len(notices) == 0 {
 		t.Fatal("no approver was notified of a request its requester cannot decide")
@@ -102,7 +102,7 @@ func TestIssue2725_ARequestFromSomeoneWhoCannotDecideItNotifiesEveryApprover(t *
 		if n != 1 {
 			t.Errorf("%s was notified %d times of one request", recipient, n)
 		}
-		if strings.EqualFold(recipient, devOwnerEmail) {
+		if strings.EqualFold(recipient, owner.email) {
 			t.Errorf("the requester was notified of their own request")
 		}
 	}

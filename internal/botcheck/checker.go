@@ -113,6 +113,24 @@ func (c *Checker) Issue(ctx context.Context, check, endpoint string) (Challenge,
 	return Challenge{Check: chk.Name, Provider: ProviderPoW, Token: token, Difficulty: difficulty, ExpiresAt: expires}, nil
 }
 
+// Trial is a challenge at difficulty that no endpoint takes an answer to, for
+// an administrator's own browser to solve before a level is saved (#3521).
+// The error names a difficulty a check cannot have.
+func (c *Checker) Trial(difficulty int) (Challenge, error) {
+	if c.Key == nil {
+		return Challenge{}, ErrUnavailable
+	}
+	if difficulty < minDifficulty || difficulty > maxDifficulty {
+		return Challenge{}, fmt.Errorf("difficulty must be from %d to %d bits", minDifficulty, maxDifficulty)
+	}
+	expires := c.now().Add(DefaultChallengeTTL * time.Second).Truncate(time.Second)
+	token, err := issuePoW(c.Key, "", "", difficulty, expires)
+	if err != nil {
+		return Challenge{}, err
+	}
+	return Challenge{Provider: ProviderPoW, Token: token, Difficulty: difficulty, ExpiresAt: expires}, nil
+}
+
 // Verify accepts answer for endpoint under the check named check, or returns
 // why it is refused, and records an accepted answer as used.
 func (c *Checker) Verify(ctx context.Context, check, endpoint, answer string) error {

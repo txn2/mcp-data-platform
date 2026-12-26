@@ -69,18 +69,31 @@ func TestOrderTransforms(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld()
 	svc := w.service()
-	w.calls.byID = map[string]callhandler.Handler{"a": {ID: "a", Kind: KindTransform}, "b": {ID: "b", Kind: KindTransform}}
-	require.ErrorIs(t, svc.OrderTransforms(ctx, []string{"b", "a"}, jane), ErrNotAllowed)
-	require.NoError(t, svc.OrderTransforms(ctx, []string{"b", "a"}, admin))
+	w.calls.byID = map[string]callhandler.Handler{
+		"a": {ID: "a", Kind: KindTransform, Connection: "shop"}, "b": {ID: "b", Kind: KindTransform, Connection: "shop"},
+		"p": {ID: "p", Kind: KindPolicy, Connection: "shop"}, "c": {ID: "c", Kind: KindTransform, Connection: "crm"},
+	}
+	require.ErrorIs(t, svc.OrderTransforms(ctx, "shop", []string{"b", "a"}, jane), ErrNotAllowed)
+	require.NoError(t, svc.OrderTransforms(ctx, "shop", []string{"b", "a"}, admin))
 	assert.Equal(t, 0, w.calls.byID["b"].Order)
 	assert.Equal(t, 1, w.calls.byID["a"].Order)
 	assert.Equal(t, admin.Email, w.calls.byID["a"].UpdatedBy)
-	require.Error(t, svc.OrderTransforms(ctx, []string{"none"}, admin))
-	require.ErrorIs(t, (&Service{}).OrderTransforms(ctx, nil, admin), ErrInvalid)
+	for _, stale := range [][]string{{"none"}, {"b"}, {"a", "b", "c"}, {"a", "a"}} {
+		require.ErrorIs(t, svc.OrderTransforms(ctx, "shop", stale, admin), ErrInvalid, "an order made from another list is refused")
+	}
+	require.ErrorIs(t, (&Service{}).OrderTransforms(ctx, "shop", nil, admin), ErrInvalid)
 }
 
 // apprStore is an approval.Store in memory, enough for handler versions.
-type apprStore struct{ rows []*approval.Request }
+type apprStore struct {
+	rows       []*approval.Request
+	unapproved []approval.Lines
+	fail       error
+}
+
+func (s *apprStore) Unapproved(context.Context, string, int, string) ([]approval.Lines, error) {
+	return s.unapproved, s.fail
+}
 
 func (s *apprStore) Insert(_ context.Context, r *approval.Request) error {
 	for _, x := range s.rows {
@@ -179,11 +192,11 @@ func TestVersionSaved(t *testing.T) {
 	svc := w.service()
 	svc.Approvals, svc.Versions = appr, ApprovalVersions{Approvals: appr}
 
-	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: admin.Email, Admin: true, Roles: []string{"admin"}})
+	assert.Nil(t, svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: admin.Email, Admin: true, Roles: []string{"admin"}}, 0))
 	assert.Empty(t, st.rows, "a script holding no handler records nothing")
 
 	w.calls.byID = map[string]callhandler.Handler{"p1": {ID: "p1", ScriptID: sc.ID, Kind: KindPolicy, Connection: "*"}}
-	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: admin.Email, Admin: true, Roles: []string{"admin", "finance"}})
+	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: admin.Email, Admin: true, Roles: []string{"admin", "finance"}}, 0)
 	running, approver, waiting := svc.Versions.State(ctx, sc)
 	assert.Equal(t, 1, running)
 	assert.Equal(t, admin.Email, approver)
@@ -193,7 +206,7 @@ func TestVersionSaved(t *testing.T) {
 	assert.Equal(t, []string{"admin", "finance"}, run.Roles, "it runs with the roles of the administrator who saved it")
 
 	sc.Version = 2
-	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: jane.Email, Roles: []string{"analyst"}})
+	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: jane.Email, Roles: []string{"analyst"}}, 0)
 	running, _, waiting = svc.Versions.State(ctx, sc)
 	assert.Equal(t, 1, running, "the approved version keeps running")
 	assert.Equal(t, 2, waiting)
@@ -203,10 +216,27 @@ func TestVersionSaved(t *testing.T) {
 	assert.Equal(t, 2, running)
 
 	sc.Version = 3
+	boss := scriptsave.Caller{Email: admin.Email, Admin: true, Roles: []string{"admin"}}
+	st.unapproved = []approval.Lines{{Version: 2, By: jane.Email}}
+	did := svc.VersionSaved(ctx, sc, boss, 0)
+	require.NotNil(t, did)
+	assert.False(t, did.Approved)
+	assert.Equal(t, []scriptsave.UnapprovedCode{{Version: 2, By: jane.Email}}, did.Unapproved)
+	assert.Equal(t, 2, did.RunningVersion)
+	assert.NotEmpty(t, did.Request)
+	st.fail = errors.New("down")
+	did = svc.VersionSaved(ctx, sc, boss, 0)
+	require.NotNil(t, did, "a save whose version could not be recorded says so")
+	assert.False(t, did.Approved)
+	assert.Contains(t, did.Message, "not approved")
+	did = svc.VersionSaved(ctx, sc, boss, 2)
+	assert.True(t, did.Approved, "the whole code, sent as the one after version 2")
+
+	sc.Version = 4
 	w.calls.err = errors.New("down")
-	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: jane.Email})
+	svc.VersionSaved(ctx, sc, scriptsave.Caller{Email: jane.Email}, 0)
 	_, _, waiting = svc.Versions.State(ctx, sc)
 	assert.Zero(t, waiting, "handlers that cannot be read record nothing")
 	var none *Service
-	none.VersionSaved(ctx, sc, scriptsave.Caller{})
+	assert.Nil(t, none.VersionSaved(ctx, sc, scriptsave.Caller{}, 0))
 }

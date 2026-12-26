@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -48,10 +49,10 @@ const (
 
 // adminPromptCreateRequest is the request body for creating a prompt.
 type adminPromptCreateRequest struct {
-	Name        string            `json:"name" example:"daily-sales-report"`
+	Name        string            `json:"name" example:"daily-sales-report" validate:"required"`
 	DisplayName string            `json:"display_name" example:"Daily Sales Report"`
 	Description string            `json:"description" example:"Generate a daily sales summary by region"`
-	Content     string            `json:"content" example:"Analyze sales data for {date} grouped by region."`
+	Content     string            `json:"content" example:"Analyze sales data for {date} grouped by region." validate:"required"`
 	Arguments   []prompt.Argument `json:"arguments"`
 	Category    string            `json:"category" example:"analysis"`
 	Scope       string            `json:"scope" example:"persona"`
@@ -247,7 +248,7 @@ func (h *Handler) createPrompt(w http.ResponseWriter, r *http.Request) {
 	p.ApproveOnAdminCreate(adminUserEmail(r), time.Now().UTC())
 
 	if err := h.deps.PromptStore.Create(r.Context(), p); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create prompt")
+		writePromptWriteError(w, err, "failed to create prompt")
 		return
 	}
 
@@ -314,12 +315,13 @@ func buildPromptFromCreateRequest(req adminPromptCreateRequest) (result *prompt.
 // updatePrompt updates an existing prompt.
 //
 // @Summary      Update prompt
-// @Description  Updates an existing prompt by ID and re-registers it with the live MCP server. A content or arguments edit to an approved global or persona prompt is deferred as a pending draft version (202): the approved snapshot keeps being served until the draft is approved via the version approval endpoint.
+// @Description  Updates an existing prompt by ID and re-registers it with the live MCP server. A content or arguments edit to an approved global or persona prompt is deferred as a pending draft version (202): the approved snapshot keeps being served until the draft is approved via the version approval endpoint. If-Match takes the prompt's base_version: 409 changed-since (basedon.Conflict) when somebody changed the prompt since. A scope that gives a personal prompt with a waiting request to others needs it, 409 newer-version (basedon.Newer) without it.
 // @Tags         Prompts
 // @Accept       json
 // @Produce      json
-// @Param        id    path  string                    true  "Prompt ID"
-// @Param        body  body  adminPromptUpdateRequest  true  "Prompt fields to update"
+// @Param        id        path    string                    true   "Prompt ID"
+// @Param        If-Match  header  string                    false  "The prompt's base_version"
+// @Param        body      body    adminPromptUpdateRequest  true   "Prompt fields to update"
 // @Success      200  {object}  prompt.Prompt
 // @Success      202  {object}  prompt.EditOutcome
 // @Failure      400  {object}  problemDetail
@@ -361,64 +363,75 @@ func (h *Handler) updatePrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !h.applyPromptEdit(w, r, &before, existing) {
+	outcome, ok := h.applyPromptEdit(w, r, &before, existing)
+	if !ok {
 		return
 	}
+	if !outcome.Applied {
+		if outcome.RestApplied {
+			h.servePrompt(r.Context(), oldName, oldScope, existing)
+		}
+		writeJSON(w, http.StatusAccepted, outcome)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.servePrompt(r.Context(), oldName, oldScope, existing))
+}
 
+// servePrompt gives assistants a changed prompt as it is stored now, and
+// returns it.
+func (h *Handler) servePrompt(ctx context.Context, oldName, oldScope string, changed *prompt.Prompt) *prompt.Prompt {
 	// Re-read to get DB-refreshed updated_at.
-	refreshed, _ := h.deps.PromptStore.GetByID(r.Context(), existing.ID)
+	refreshed, _ := h.deps.PromptStore.GetByID(ctx, changed.ID)
 	if refreshed != nil {
-		existing = refreshed
+		changed = refreshed
 	}
-
-	// Re-register the name-keyed runtime metadata. Personal prompts are not
-	// tracked there (their names collide across owners), so unregister the old
-	// name only for shared scopes; RegisterRuntimePrompt self-skips personal.
-	if h.deps.PromptRegistrar != nil {
-		if oldScope != prompt.ScopePersonal {
-			h.deps.PromptRegistrar.UnregisterRuntimePrompt(oldName)
-		}
-		if existing.Enabled {
-			h.deps.PromptRegistrar.RegisterRuntimePrompt(existing)
-		}
+	if h.deps.PromptRegistrar == nil {
+		return changed
 	}
-
-	writeJSON(w, http.StatusOK, existing)
+	// Personal prompts are not in the name-keyed runtime metadata (their names
+	// collide across owners), so the old name is only unregistered for shared
+	// scopes; RegisterRuntimePrompt self-skips personal.
+	if oldScope != prompt.ScopePersonal {
+		h.deps.PromptRegistrar.UnregisterRuntimePrompt(oldName)
+	}
+	if changed.Enabled {
+		h.deps.PromptRegistrar.RegisterRuntimePrompt(changed)
+	}
+	return changed
 }
 
 // applyPromptEdit lands the edited prompt through the shared review gate
 // (prompt.ApplyEdit): a content edit to an approved shared prompt defers to a
 // pending draft version (202 with the pending version number; it is served
-// only after POST /admin/prompts/{id}/versions/{version}/approve), a gated
-// edit mixed with non-versioned changes conflicts, and everything else
-// applies. Returns true when the edit applied and the handler should continue.
-func (h *Handler) applyPromptEdit(w http.ResponseWriter, r *http.Request, before, existing *prompt.Prompt) bool {
+// only after POST /admin/prompts/{id}/versions/{version}/approve), what else
+// the edit changed applies at once, and so does every other edit. Returns
+// false when the edit failed and was answered.
+func (h *Handler) applyPromptEdit(w http.ResponseWriter, r *http.Request, before, existing *prompt.Prompt) (prompt.EditOutcome, bool) {
 	outcome, err := prompt.ApplyEdit(r.Context(), h.deps.PromptStore, before, existing, adminUserEmail(r))
-	if errors.Is(err, prompt.ErrReviewRequiredMixedEdit) {
-		writeError(w, http.StatusConflict, err.Error())
-		return false
-	}
 	if err != nil {
-		writePromptUpdateError(w, err)
-		return false
+		writePromptWriteError(w, err, "failed to update prompt")
+		return outcome, false
 	}
-	if !outcome.Applied {
-		writeJSON(w, http.StatusAccepted, outcome)
-		return false
-	}
-	return true
+	return outcome, true
 }
 
-// writePromptUpdateError maps a failed prompt write to a response. The store
+// writePromptWriteError maps a failed prompt write to a response. The store
 // refuses an edit whose attached materials would be unreachable at the prompt's
 // new scope (#1013); that message names the resource and belongs to the author,
 // so it surfaces as a conflict rather than as an opaque failure.
-func writePromptUpdateError(w http.ResponseWriter, err error) {
-	if errors.Is(err, prompt.ErrAttachmentScope) {
+func writePromptWriteError(w http.ResponseWriter, err error, failure string) {
+	if basedon.Write(w, err) {
+		return
+	}
+	if errors.Is(err, prompt.ErrAttachmentScope) || errors.Is(err, prompt.ErrNameTaken) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeError(w, http.StatusInternalServerError, "failed to update prompt")
+	if errors.Is(err, prompt.ErrLimit) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeError(w, http.StatusInternalServerError, failure)
 }
 
 // applyAdminPromptUpdate validates name rename and applies field updates.
@@ -434,8 +447,12 @@ func (h *Handler) applyAdminPromptUpdate(ctx context.Context, existing *prompt.P
 	if status, errMsg := h.applyAdminPromptScopeChange(ctx, existing, oldScope); status != 0 {
 		return status, errMsg
 	}
+	was := *existing
 	if errMsg := applyAdminPromptStatus(existing, req, actorEmail); errMsg != "" {
 		return http.StatusBadRequest, errMsg
+	}
+	if err := prompt.LinkSuccessor(ctx, h.deps.PromptStore, &was, existing); err != nil {
+		return http.StatusBadRequest, err.Error()
 	}
 	return 0, ""
 }
@@ -611,14 +628,15 @@ func (h *Handler) deletePrompt(w http.ResponseWriter, r *http.Request) {
 // request. The promoted name must be free in the shared namespace.
 //
 // @Summary      Approve prompt promotion
-// @Description  Approves a personal prompt's pending promotion request, moving it to the requested persona/global scope and marking it approved.
+// @Description  Approves a personal prompt's pending promotion request, moving it to the requested persona/global scope and marking it approved. If-Match takes the prompt's base_version, so that a text saved since it was read is not approved: 409 changed-since, and nothing is changed. It is needed: 409 newer-version (basedon.Newer) without it.
 // @Tags         Prompts
 // @Produce      json
-// @Param        id  path  string  true  "Prompt ID"
+// @Param        id        path    string  true   "Prompt ID"
+// @Param        If-Match  header  string  false  "The prompt's base_version"
 // @Success      200  {object}  prompt.Prompt
 // @Failure      400  {object}  problemDetail
 // @Failure      404  {object}  problemDetail
-// @Failure      409  {object}  problemDetail
+// @Failure      409  {object}  basedon.Conflict
 // @Failure      500  {object}  problemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -658,12 +676,9 @@ func (h *Handler) approvePromptPromotion(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := existing.ApprovePromotion(adminUserEmail(r), time.Now().UTC()); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := h.deps.PromptStore.Update(r.Context(), existing); err != nil {
-		writePromptUpdateError(w, err)
+	if !h.answerPromotion(w, r, id, func(p *prompt.Prompt) error {
+		return p.ApprovePromotion(adminUserEmail(r), time.Now().UTC())
+	}) {
 		return
 	}
 	if refreshed, _ := h.deps.PromptStore.GetByID(r.Context(), id); refreshed != nil {
@@ -676,6 +691,27 @@ func (h *Handler) approvePromptPromotion(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, existing)
+}
+
+var errNoRequest = errors.New("prompt has no pending promotion request")
+
+// answerPromotion writes the answer to a promotion request and nothing else of
+// the prompt. It reports false when it has answered the request with an error.
+func (h *Handler) answerPromotion(w http.ResponseWriter, r *http.Request, id string, answer func(*prompt.Prompt) error) bool {
+	var refused error
+	err := prompt.ChangeRequest(r.Context(), h.deps.PromptStore, id, func(p *prompt.Prompt) error {
+		refused = answer(p)
+		return refused
+	})
+	switch {
+	case err == nil:
+		return true
+	case refused != nil:
+		writeError(w, http.StatusBadRequest, refused.Error())
+	default:
+		writePromptWriteError(w, err, "failed to update prompt")
+	}
+	return false
 }
 
 // rejectPromptPromotion clears a pending promotion request, leaving the prompt
@@ -708,9 +744,13 @@ func (h *Handler) rejectPromptPromotion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	existing.RejectPromotion()
-	if err := h.deps.PromptStore.Update(r.Context(), existing); err != nil {
-		writePromptUpdateError(w, err)
+	if !h.answerPromotion(w, r, id, func(p *prompt.Prompt) error {
+		if !p.ReviewRequested {
+			return errNoRequest
+		}
+		p.RefusePromotion(adminUserEmail(r), "", time.Now().UTC())
+		return nil
+	}) {
 		return
 	}
 	if refreshed, _ := h.deps.PromptStore.GetByID(r.Context(), id); refreshed != nil {

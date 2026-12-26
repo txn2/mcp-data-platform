@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprlist"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprtool"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
@@ -44,6 +45,9 @@ type Config struct {
 	// As is a request's context carrying who made it, as the reader of stored
 	// files judges them (#2439); nil leaves the context as it is.
 	As func(r *http.Request) context.Context
+	// Lists reads the queue for the portal's pages; nil mounts none of their
+	// routes.
+	Lists *apprlist.Lists
 }
 
 // RecentCall is one of a requester's calls of a held call's operation in the
@@ -75,6 +79,9 @@ func Register(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Conf
 	mux.Handle("POST "+Prefix+"/{id}/decide", wrap(http.HandlerFunc(h.decide)))
 	mux.Handle("GET "+Prefix+"/{id}/calls", wrap(http.HandlerFunc(h.calls)))
 	mux.Handle("GET "+Prefix+"/{id}/plan/{n}", wrap(http.HandlerFunc(h.planCall)))
+	if cfg.Lists != nil {
+		h.registerPages(mux, wrap)
+	}
 }
 
 // submitRequest and decideRequest are the documented request bodies.
@@ -86,7 +93,7 @@ type (
 		Reason  string `json:"reason,omitempty"`
 	}
 	decideRequest struct {
-		Decision string `json:"decision" example:"approve"`
+		Decision string `json:"decision" example:"approve" validate:"required"`
 		Comment  string `json:"comment,omitempty"`
 		// Calls and Until are what approving a call request grants: that
 		// many calls (at most what was asked; 0 is what was asked) until a
@@ -311,7 +318,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 // @Failure      401  {object}  httpjson.ProblemDetail
 // @Failure      403  {object}  httpjson.ProblemDetail
 // @Failure      404  {object}  httpjson.ProblemDetail
-// @Failure      409  {object}  httpjson.ProblemDetail
+// @Failure      409  {object}  Decided
 // @Failure      422  {object}  httpjson.ProblemDetail
 // @Security     ApiKeyAuth
 // @Security     BearerAuth
@@ -327,7 +334,11 @@ func (h *handler) decide(w http.ResponseWriter, r *http.Request) {
 		Decision: in.Decision, Comment: in.Comment, Allowance: approval.Allowance{Calls: in.Calls, Until: in.Until},
 	})
 	h.record(r, actor, apprtool.CmdDecide, map[string]any{"id": id, "decision": in.Decision, "calls": in.Calls}, err)
-	answer(w, req, err)
+	if err != nil {
+		h.refuse(w, r, actor, err)
+		return
+	}
+	answer(w, req, nil)
 }
 
 func (h *handler) actor(w http.ResponseWriter, r *http.Request) (approval.Actor, bool) {

@@ -112,7 +112,7 @@ func TestCopy_WhoMayCopy(t *testing.T) {
 	f, b := changedSince(t)
 	ctx := context.Background()
 	_, err := f.svc.Copy(ctx, viewer, CopyRequest{Branch: b.Name, AllUnchanged: true})
-	require.ErrorIs(t, err, site.ErrNotAllowed, "the branch is its managers'")
+	require.ErrorIs(t, err, site.ErrNotFound, "someone who can open none of the branch does not learn of it")
 
 	f.store.grants[b.ID+"/"+viewer.Email] = site.LevelManage
 	_, err = f.svc.Copy(ctx, viewer, CopyRequest{Branch: b.Name, AllUnchanged: true})

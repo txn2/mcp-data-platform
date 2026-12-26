@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/savedat"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/toolrun"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -43,6 +45,9 @@ func GetUser(ctx context.Context) *User {
 // reads. A route served outside RequirePersona that calls an admin handler
 // (the portal's changesets, #2337) names its caller with it.
 func ContextWithUser(ctx context.Context, user *User) context.Context {
+	if user != nil {
+		ctx = savedat.ActingAs(ctx, user.Email)
+	}
 	return context.WithValue(ctx, adminUserKey, user)
 }
 
@@ -94,7 +99,7 @@ func RequireAdmin(auth Authenticator) func(http.Handler) http.Handler {
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), adminUserKey, user)
+			ctx := ContextWithUser(r.Context(), user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -224,6 +229,10 @@ func (pa *PlatformAuthenticator) authenticateViaToken(r *http.Request) (*User, e
 		// errors — treat them as "no valid credentials" so the middleware
 		// returns 401 instead of 500.
 		slog.Debug("admin auth rejected", "error", logsan.SanitizeForLog(err.Error()))
+		if errors.Is(err, middleware.ErrValidationUnavailable) {
+			// Not a verdict on the credential: 503, so a client keeps it.
+			return nil, fmt.Errorf("admin sign-in: %w", err)
+		}
 		return nil, nil //nolint:nilnil // auth failure → unauthenticated
 	}
 	if info == nil {
@@ -242,16 +251,7 @@ func (pa *PlatformAuthenticator) authenticateViaToken(r *http.Request) (*User, e
 }
 
 // extractToken extracts an authentication token from X-API-Key or Authorization headers.
-func extractToken(r *http.Request) string {
-	if key := r.Header.Get("X-API-Key"); key != "" {
-		return key
-	}
-	auth := r.Header.Get("Authorization")
-	if token, ok := strings.CutPrefix(auth, "Bearer "); ok {
-		return token
-	}
-	return ""
-}
+func extractToken(r *http.Request) string { return toolrun.Token(r) }
 
 // RequirePersona creates middleware that enforces authentication via an
 // Authenticator (which already includes persona validation).
@@ -268,6 +268,10 @@ func RequirePersona(auth Authenticator) func(http.Handler) http.Handler {
 					writeError(w, http.StatusForbidden, ErrNotAdmin.Error())
 					return
 				}
+				if errors.Is(err, middleware.ErrValidationUnavailable) {
+					writeError(w, http.StatusServiceUnavailable, "your sign-in could not be checked just now; try again in a moment")
+					return
+				}
 				// A caller authenticated in process whose roles miss the persona (#2086).
 				if refusal := (*selfcall.PersonaError)(nil); errors.As(err, &refusal) {
 					writeError(w, http.StatusForbidden, refusal.Error())
@@ -281,7 +285,7 @@ func RequirePersona(auth Authenticator) func(http.Handler) http.Handler {
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), adminUserKey, user)
+			ctx := ContextWithUser(r.Context(), user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

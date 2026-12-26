@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" style="height: 500px">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Platform Info</title>
+    <title>The platform</title>
     <script id="app-config" type="application/json">{"brand_name":"","logo_svg":"","logo_url":"","brand_url":""}</script>
     <script>/* marked v15.0.12 | MIT | https://github.com/markedjs/marked */
 (function(g,f){if(typeof exports=="object"&&typeof module<"u"){module.exports=f()}else if("function"==typeof define && define.amd){define("marked",f)}else {g["marked"]=f()}}(typeof globalThis < "u" ? globalThis : typeof self < "u" ? self : this,function(){var exports={};var __exports=exports;var module={exports};
@@ -66,598 +66,455 @@ Please report this to https://github.com/markedjs/marked.`,e){let s="<p>An error
 if(__exports != exports)module.exports = exports;return module.exports}));
 </script>
     <style>
+        /* shared-css: the same lines are in every tile; apps_test.go holds them together. */
+        /* The portal's colors, as ui/src/theme.css writes them. The program around
+           the tile overrides the ones it names itself: --color-*, --font-*. */
         :root {
-            --bg: #0d1117;
-            --surface-2: #21262d;
-            --border: #30363d;
-            --text: #e6edf3;
-            --text-secondary: #c9d1d9;
-            --muted: #8b949e;
-            --accent: #58a6ff;
-            --accent-bg: rgba(88,166,255,0.08);
-            --accent-border: rgba(88,166,255,0.18);
-            --success: #3fb950;
-            --success-bg: rgba(63,185,80,0.1);
-            --font-mono: 'SFMono-Regular','Cascadia Code','Fira Code',Consolas,monospace;
+            color-scheme: light;
+            --foreground: 215.0 18.8% 12.5%;
+            --muted-foreground: 211.4 10.8% 38.2%;
+            --card: 0.0 0.0% 100.0%;
+            --muted: 210.0 22.2% 92.9%;
+            --border: 212.7 16.4% 86.9%;
+            --input: 211.3 9.7% 53.5%;
+            --ring: 189.9 86.4% 28.8%;
+            --primary: 189.9 86.4% 28.8%;
+            --primary-foreground: 0.0 0.0% 100.0%;
+            --link: 188.0 87.6% 25.3%;
+            --selected: 189.5 48.7% 92.4%;
+            --warn-surface: 41.8 89.2% 92.7%;
+            --warn: 39.0 100.0% 26.3%;
+            --chart-1: 191.2 100.0% 31.4%;
         }
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --foreground: 213.3 20.0% 91.2%;
+            --muted-foreground: 212.7 13.1% 67.1%;
+            --card: 216.0 15.6% 12.5%;
+            --muted: 213.8 16.0% 19.6%;
+            --border: 214.7 15.4% 24.1%;
+            --input: 212.5 9.5% 50.6%;
+            --ring: 188.1 56.5% 51.4%;
+            --primary: 188.1 56.5% 51.4%;
+            --primary-foreground: 214.3 17.9% 7.6%;
+            --link: 187.6 61.8% 65.1%;
+            --selected: 191.7 43.9% 16.1%;
+            --warn-surface: 41.8 45.2% 14.3%;
+            --warn: 40.9 71.8% 59.6%;
+            --chart-1: 188.8 61.3% 43.5%;
+        }
+        :root {
+            --fg: var(--color-text-primary, hsl(var(--foreground)));
+            --mute: var(--color-text-secondary, hsl(var(--muted-foreground)));
+            --panel: var(--color-background-primary, hsl(var(--card)));
+            --chip: var(--color-background-secondary, hsl(var(--muted)));
+            --line: var(--color-border-tertiary, hsl(var(--border)));
+            --ctl: var(--color-border-primary, hsl(var(--input)));
+            --sans: var(--font-sans, "IBM Plex Sans Variable", system-ui, -apple-system, sans-serif);
+            --mono: var(--font-mono, "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; background: transparent; color: var(--fg); font: 14px/1.5 var(--sans); -webkit-text-size-adjust: 100%; }
+        .tile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+        .tile p { margin: 0; }
+        [data-frame="host"] .tile { border: 0; }
+        [data-mode="fullscreen"] .tile { min-height: 100vh; border: 0; border-radius: 0; padding: 20px 24px; }
+        a, .text { color: hsl(var(--link)); }
+        :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+        [tabindex="-1"]:focus { outline: none; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--ctl); border-radius: 4px; background: var(--panel); color: var(--fg); font: 500 14px/1.4 var(--sans); text-decoration: none; cursor: pointer; }
+        .btn:hover { background: var(--chip); }
+        .btn.primary { border-color: hsl(var(--primary)); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+        .text { min-height: 28px; padding: 2px 8px; border: 0; border-radius: 4px; background: none; font: 500 14px/1.4 var(--sans); text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+        .text:hover { text-decoration: underline; }
+        .quiet { color: var(--mute); font-size: 13px; }
+        .mono { font-family: var(--mono); font-size: 13px; }
+        .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .state { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+        .state h2 { margin: 0; font-size: 16px; line-height: 1.4; }
+        .state > .icon { color: var(--mute); }
+        .bone { height: 14px; border-radius: 4px; background: var(--chip); animation: bone 1.4s ease-in-out infinite alternate; }
+        .bones { display: grid; gap: 12px; }
+        .bone:nth-child(odd) { width: 70%; }
+        .bone:first-of-type { width: 40%; height: 18px; }
+        @keyframes bone { to { opacity: .45; } }
+        details > summary { width: max-content; max-width: 100%; padding: 4px 0; color: hsl(var(--link)); cursor: pointer; }
+        .toast { position: absolute; z-index: 9; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 6px; background: var(--fg); color: var(--panel); font-size: 14px; overflow-wrap: anywhere; pointer-events: none; }
+        .toast:empty { display: none; }
+        @media (max-width: 599px) {
+            .tile { padding: 14px 12px; }
+            [data-mode="fullscreen"] .tile { padding: 14px 12px; }
+            .btn, .text { min-height: 44px; }
+            details > summary { padding: 12px 0; }
+            .quiet, .mono { font-size: 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
+        /* end shared-css */
 
-        @media (prefers-color-scheme: light) {
-            :root {
-                --bg: #f6f8fa;
-                --surface-2: #f6f8fa;
-                --border: #d0d7de;
-                --text: #1f2328;
-                --text-secondary: #24292f;
-                --muted: #636c76;
-                --accent: #0969da;
-                --accent-bg: rgba(9,105,218,0.07);
-                --accent-border: rgba(9,105,218,0.18);
-                --success: #1a7f37;
-                --success-bg: rgba(26,127,55,0.07);
-            }
+        .head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+        .brand { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 28px; color: inherit; font-weight: 600; font-size: 16px; text-decoration: none; overflow-wrap: anywhere; }
+        .brand svg, .brand img { display: block; width: auto; height: auto; max-width: min(220px, 100%); max-height: 40px; }
+        .brand svg:not([width]) { height: 28px; }
+        .head .about { order: 3; flex: 1 0 100%; overflow-wrap: anywhere; }
+        .title { margin: 0; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+        .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+        .part h3 { margin: 0; font-size: 14px; }
+        .part > div > .text, .waits .text { margin-left: -8px; }
+        .waits { display: grid; justify-items: start; margin: 0; padding: 0; list-style: none; }
+        .waits .text { display: inline-flex; align-items: center; }
+        .waits span { padding: 2px 0; overflow-wrap: anywhere; }
+        .asks { display: flex; flex-wrap: wrap; gap: 8px; }
+        .asks .btn { min-height: 36px; padding: 7px 14px; border-radius: 18px; text-align: left; overflow-wrap: anywhere; }
+        .md { overflow-wrap: anywhere; }
+        .tile .md > * { margin: 0 0 8px; }
+        .tile .md > :last-child { margin-bottom: 0; }
+        .md h4 { margin: 10px 0 4px; font-size: 14px; color: var(--mute); }
+        .md ul, .md ol { padding-left: 20px; }
+        .md pre { padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--chip); white-space: pre-wrap; }
+        .md code { font: 13px var(--mono); }
+        .md table { display: block; overflow-x: auto; border-collapse: collapse; }
+        .md th, .md td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; }
+        .md.cut { max-height: 7.6em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+        .names .text { display: inline; min-height: 0; padding: 0 4px; }
+        .tile .told > p { margin: 4px 0; }
+        .foot { padding-top: 10px; border-top: 1px solid var(--line); }
+        @media (max-width: 599px) {
+            .brand, .head .btn { flex: 1 0 100%; }
+            .head .btn { order: 4; }
+            .asks .btn { min-height: 44px; border-radius: 22px; }
+            .names .text { padding: 12px 4px; }
         }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        /* Fixed 500px app shell. Claude sizes the iframe by reading
-           documentElement's height directly and ignores ui/notifications/size-changed
-           (anthropics/claude-ai-mcp #69), so the height is declared as an INLINE
-           style on <html> (present at first paint, which is what Claude snapshots)
-           in addition to this rule and the size-changed message the app still
-           sends for spec-compliant hosts. The hero header is pinned and the
-           content scrolls inside the shell. Keep this value in sync with the
-           inline style="height:..." on the <html> element above. */
-        html, body { height: 500px; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans',
-                         Helvetica, Arial, sans-serif;
-            font-size: 14px;
-            line-height: 1.5;
-            color: var(--text);
-            background: var(--bg);
-            margin: 0;
-            width: 100%;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-
-        #content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-        #content .hero { flex-shrink: 0; }
-        .content-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-
-        /* Loading */
-        .loading {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 36px 20px;
-            color: var(--muted);
-            font-size: 13px;
-        }
-
-        .dot {
-            width: 5px; height: 5px;
-            border-radius: 50%;
-            background: var(--muted);
-            animation: bounce 1.2s ease-in-out infinite;
-        }
-        .dot:nth-child(2) { animation-delay: .18s; }
-        .dot:nth-child(3) { animation-delay: .36s; }
-
-        @keyframes bounce {
-            0%,80%,100% { transform: translateY(0); opacity: 0.4; }
-            40%          { transform: translateY(-4px); opacity: 1; }
-        }
-
-        /* Hero */
-        .hero {
-            position: relative;
-            padding: 22px 20px 20px;
-            border-bottom: 1px solid var(--border);
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background-image: radial-gradient(circle, rgba(88,166,255,0.07) 1px, transparent 1px);
-            background-size: 22px 22px;
-            mask-image: radial-gradient(ellipse 80% 80% at 100% 0%, black 20%, transparent 70%);
-            -webkit-mask-image: radial-gradient(ellipse 80% 80% at 100% 0%, black 20%, transparent 70%);
-            pointer-events: none;
-        }
-
-        @media (prefers-color-scheme: light) {
-            .hero::before {
-                background-image: radial-gradient(circle, rgba(9,105,218,0.06) 1px, transparent 1px);
-            }
-        }
-
-        .hero-row {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 12px;
-            position: relative;
-        }
-
-        .hero-id {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-            min-width: 0;
-        }
-
-        .logo {
-            width: 53px; height: 53px;
-            flex-shrink: 0;
-            color: var(--accent);
-            display: flex; align-items: center; justify-content: center;
-        }
-        .logo svg { width: 53px; height: 53px; display: block; }
-        .logo img { width: 53px; height: 53px; display: block; object-fit: contain; }
-        .logo a {
-            display: flex; align-items: center; justify-content: center;
-            color: inherit; text-decoration: none;
-        }
-
-        .names { min-width: 0; }
-
-        .brand {
-            font-size: 20px;
-            font-weight: 650;
-            color: var(--text);
-            line-height: 1.25;
-            letter-spacing: -0.01em;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .brand a {
-            color: inherit;
-            text-decoration: none;
-        }
-        .brand a:hover {
-            text-decoration: underline;
-            text-underline-offset: 3px;
-        }
-
-        .impl-name {
-            font-family: var(--font-mono);
-            font-size: 14px;
-            color: var(--muted);
-            margin-top: 3px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .hero-actions {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-shrink: 0;
-            align-self: flex-start;
-            margin-top: 2px;
-        }
-
-        .vpill {
-            font-family: var(--font-mono);
-            font-size: 11px;
-            line-height: 1;
-            color: var(--muted);
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: 5px;
-            padding: 4px 8px;
-            white-space: nowrap;
-        }
-
-        .portal-btn {
-            font-family: var(--font-mono);
-            font-size: 11px;
-            line-height: 1;
-            color: var(--accent);
-            background: var(--accent-bg);
-            border: 1px solid var(--accent-border);
-            border-radius: 5px;
-            padding: 4px 8px;
-            white-space: nowrap;
-            cursor: pointer;
-            text-decoration: none;
-            transition: background .15s, border-color .15s;
-        }
-        .portal-btn:hover {
-            background: var(--accent-border);
-            border-color: var(--accent);
-        }
-
-        .sec {
-            padding: 20px 20px;
-            border-bottom: 1px solid var(--border);
-            width: 100%;
-        }
-        .sec:last-child { border-bottom: none; padding-bottom: 40px; }
-
-        /* Tabs */
-        .tab-bar {
-            display: flex;
-            border-bottom: 1px solid var(--border);
-            margin-bottom: 14px;
-        }
-
-        .tab-btn {
-            padding: 7px 14px;
-            font-size: 12.5px;
-            font-weight: 500;
-            color: var(--muted);
-            border: none;
-            background: transparent;
-            border-bottom: 2px solid transparent;
-            cursor: pointer;
-            margin-bottom: -1px;
-            transition: color .15s, border-color .15s;
-        }
-        .tab-btn.active {
-            color: var(--text);
-            border-bottom-color: var(--accent);
-        }
-        .tab-btn:hover:not(.active) { color: var(--text-secondary); }
-
-        .tab-pane { display: none; }
-        .tab-pane.active { display: block; }
-
-        .sec-label {
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            color: var(--muted);
-            margin-bottom: 11px;
-        }
-
-        .desc-text {
-            font-size: 13.5px;
-            color: var(--text-secondary);
-            line-height: 1.72;
-            max-width: 640px;
-        }
-
-        .info-banner {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            padding: 10px 14px;
-            margin-bottom: 16px;
-            background: var(--accent-bg);
-            border: 1px solid var(--accent-border);
-            border-radius: 8px;
-            font-size: 12px;
-            color: var(--text-secondary);
-            line-height: 1.6;
-            max-width: 640px;
-        }
-
-        .info-banner-icon {
-            flex-shrink: 0;
-            width: 16px; height: 16px;
-            color: var(--accent);
-            margin-top: 1px;
-        }
-
-        .persona-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 7px;
-        }
-
-        .persona {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            padding: 5px 12px 5px 9px;
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: 20px;
-            font-size: 12.5px;
-            color: var(--text-secondary);
-        }
-
-        .persona-icon {
-            width: 15px; height: 15px;
-            color: var(--muted);
-            flex-shrink: 0;
-        }
-
-        .hidden { display: none !important; }
     </style>
 </head>
 <body>
-    <div id="loading" class="loading">
-        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
-        <span>Loading platform info…</span>
-    </div>
-
-    <div id="content" class="hidden">
-        <!-- Hero: three-tier identity -->
-        <div class="hero">
-            <div class="hero-row">
-                <div class="hero-id">
-                    <div id="logo" class="logo"></div>
-                    <div class="names">
-                        <div id="brand" class="brand"></div>
-                        <div id="impl-name" class="impl-name"></div>
-                    </div>
-                </div>
-                <div class="hero-actions">
-                    <a id="portal-btn" class="portal-btn hidden">Open Portal</a>
-                    <div id="vpill" class="vpill">—</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="content-scroll">
-        <!-- Tabs: Overview / Agent Instructions -->
-        <div class="sec">
-            <div id="tab-bar" class="tab-bar">
-                <button class="tab-btn active" data-tab="overview" onclick="showTab('overview')">Overview</button>
-                <button class="tab-btn hidden" id="tab-btn-agent-instructions" data-tab="agent-instructions" onclick="showTab('agent-instructions')">Agent Instructions</button>
-            </div>
-            <div id="tab-overview" class="tab-pane active">
-                <div id="desc" class="desc-text"></div>
-            </div>
-            <div id="tab-agent-instructions" class="tab-pane">
-                <div class="info-banner">
-                    <svg class="info-banner-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.3"/>
-                        <line x1="8" y1="7" x2="8" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                        <circle cx="8" cy="4.5" r="0.9" fill="currentColor"/>
-                    </svg>
-                    <span>These instructions guide the AI agent at the start of each session. General semantic data for enrichment comes from the platform catalog automatically; these instructions provide additional operator-specific guidance and may be tuned over time.</span>
-                </div>
-                <div id="agent-instructions" class="desc-text"></div>
-            </div>
-        </div>
-
-        <!-- The caller's persona -->
-        <div id="personas-sec" class="sec hidden">
-            <div class="sec-label">Your Persona</div>
-            <div id="persona-row" class="persona-row"></div>
-        </div>
-        </div>
-    </div>
-
+<section class="tile" aria-label="The platform"></section>
+<div class="toast" role="status" data-over></div>
 <script>
-    // Config injected server-side (or dev defaults)
-    var CFG = (function() {
-        try { return JSON.parse(document.getElementById('app-config').textContent); }
-        catch (e) { return {}; }
-    }());
+    /* shared-js: the same lines are in every tile; apps_test.go holds them together. */
+    const FACTS = 'mcp-data-platform/tile';
+    const root = document.documentElement;
+    const host = { context: {}, caps: null };
+    const waiting = new Map();
+    let calls = 0;
 
-    // Default logo SVG: abstract data-graph mark
-    var DEFAULT_LOGO = '<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">'
-        + '<circle cx="20" cy="20" r="4.5" fill="currentColor" opacity=".95"/>'
-        + '<circle cx="6"  cy="11" r="3"   fill="currentColor" opacity=".65"/>'
-        + '<circle cx="34" cy="11" r="3"   fill="currentColor" opacity=".65"/>'
-        + '<circle cx="6"  cy="29" r="3"   fill="currentColor" opacity=".45"/>'
-        + '<circle cx="34" cy="29" r="3"   fill="currentColor" opacity=".45"/>'
-        + '<circle cx="20" cy="4"  r="2.2" fill="currentColor" opacity=".55"/>'
-        + '<circle cx="20" cy="36" r="2.2" fill="currentColor" opacity=".35"/>'
-        + '<line x1="20" y1="20" x2="6"  y2="11" stroke="currentColor" stroke-width="1.4" opacity=".3"/>'
-        + '<line x1="20" y1="20" x2="34" y2="11" stroke="currentColor" stroke-width="1.4" opacity=".3"/>'
-        + '<line x1="20" y1="20" x2="6"  y2="29" stroke="currentColor" stroke-width="1.4" opacity=".22"/>'
-        + '<line x1="20" y1="20" x2="34" y2="29" stroke="currentColor" stroke-width="1.4" opacity=".22"/>'
-        + '<line x1="20" y1="20" x2="20" y2="4"  stroke="currentColor" stroke-width="1.4" opacity=".28"/>'
-        + '<line x1="20" y1="20" x2="20" y2="36" stroke="currentColor" stroke-width="1.4" opacity=".18"/>'
-        + '</svg>';
+    const CFG = (() => {
+        try { return JSON.parse(document.getElementById('app-config').textContent) || {}; } catch { return {}; }
+    })();
 
-    // Toolkit icons (18×18)
-    // Default toolkit descriptions — dry technical facts.
-    // Override per-toolkit via config: toolkits.<name>.description
-    var PERSON_ICON = '<svg viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">'
-        + '<circle cx="7.5" cy="4.5" r="2.5" stroke="currentColor" stroke-width="1.2"/>'
-        + '<path d="M1.5 13c0-3.31 2.69-6 6-6s6 2.69 6 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'
-        + '</svg>';
+    const post = (message) => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
 
-    // MCP Protocol
-    var rid = 1;
-    var ready = false;
+    // ask sends a request and answers whether the program did it: false when it
+    // said no, null when it has said nothing after `wait`.
+    const ask = (method, params, wait = 3000) => new Promise((done) => {
+        const id = ++calls;
+        const late = wait && setTimeout(() => { waiting.delete(id); done(null); }, wait);
+        waiting.set(id, (reply) => { clearTimeout(late); done(reply); });
+        post({ id, method, params });
+    });
+    const refused = (reply) => !!reply && (!!reply.error || !!reply.result?.isError);
 
-    function send(msg) { window.parent.postMessage(msg, '*'); }
+    const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const count = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+    const webLink = (u) => /^https?:\/\//i.test(String(u || '')) ? String(u) : '';
+    const icon = (paths, size = 16) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+    const WARN = '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>';
+    const bones = (n, says) => `<div class="bones" role="status"><span class="sr">${says}</span>${'<div class="bone"></div>'.repeat(n)}</div>`;
+    const problem = (title, text, more = '') => `<div class="state">${icon(WARN, 22)}<h2 data-k="title" tabindex="-1">${esc(title)}</h2><p>${text}</p>${more}</div>`;
 
-    // ---------------------------------------------------------------------
-    // MCP Apps height contract (#1043). The host sizes the iframe from the
-    // last ui/notifications/size-changed the view sends; without one the app
-    // renders in the host's default cramped window. The view declares a fixed
-    // 500px viewport (its shell height) and re-reports on any reflow via a
-    // ResizeObserver, mirroring the SDK's useAutoResize pattern.
-    // ---------------------------------------------------------------------
-    var APP_HEIGHT = 500;
-    function sendSize() {
-        // Report height only. These apps are laid out at the host's conversation
-        // width, so width stays host-controlled (fluid); we own only the height.
-        send({ jsonrpc: '2.0', method: 'ui/notifications/size-changed',
-               params: { height: APP_HEIGHT } });
-    }
-    function watchSize() {
-        sendSize();
-        if (typeof ResizeObserver === 'function') {
-            new ResizeObserver(function() { sendSize(); }).observe(document.documentElement);
+    // draw replaces what the tile shows and keeps the focus and the scrolling
+    // where they were, by the data-k of the element.
+    const tile = document.querySelector('.tile');
+    const draw = (html, focus) => {
+        const at = focus || document.activeElement?.dataset?.k;
+        const scrolled = [...tile.querySelectorAll('[data-scroll]')].map((e) => [e.dataset.scroll, e.scrollLeft, e.scrollTop]);
+        tile.innerHTML = html;
+        for (const [k, left, top] of scrolled) {
+            const e = tile.querySelector(`[data-scroll="${k}"]`);
+            if (e) { e.scrollLeft = left; e.scrollTop = top; }
         }
-    }
+        if (at) { tile.querySelector(`[data-k="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); }
+        fit();
+    };
 
-    window.addEventListener('message', function(e) {
-        var m = e.data;
-        if (!m || typeof m !== 'object') { return; }
-        if (m.id === 1 && m.result !== undefined) {
-            send({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
-            watchSize();
-            if (!ready) { ready = true; callTool(); }
+    // The tile is as high as what is in it. A program sizes the frame from the
+    // message (MCP Apps, ui/notifications/size-changed); one that reads the height
+    // of the document instead gets the same number, and not before there is
+    // something in it, because such a program keeps the first one it reads
+    // (#1043, #3539).
+    let sent = 0, filled = false, started = false;
+    const fit = () => {
+        if (!started) { return; }
+        if (host.context.displayMode === 'fullscreen') { root.style.height = ''; sent = 0; return; }
+        const base = tile.getBoundingClientRect().top + window.scrollY;
+        const low = [...document.querySelectorAll('[data-over]')].map((e) => e.getBoundingClientRect().bottom + window.scrollY + 8);
+        const pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+        const height = Math.ceil(Math.max(base + tile.offsetHeight + pad, ...low));
+        if (filled) { root.style.height = height + 'px'; }
+        if (height !== sent) { sent = height; post({ method: 'ui/notifications/size-changed', params: { height } }); }
+    };
+
+    // take reads what the program says about itself: its colors and type, light
+    // or dark, how it shows the tile and what it lays over it.
+    const take = (context) => {
+        Object.assign(host.context, context);
+        const c = host.context;
+        const dark = c.theme ? c.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.dataset.mode = c.displayMode || 'inline';
+        root.dataset.frame = c.platform === 'mobile' ? 'host' : 'own';
+        for (const [name, value] of Object.entries(c.styles?.variables || {})) {
+            if (/^--(color|font)-[a-z0-9-]+$/.test(name) && value) { root.style.setProperty(name, value); }
+        }
+        for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+            document.body.style['padding' + side] = (Number(c.safeAreaInsets?.[side.toLowerCase()]) || 0) + 'px';
+        }
+        fit();
+    };
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => take({}));
+
+    const offers = (mode) => (host.context.availableDisplayModes || []).includes(mode);
+
+    // body is what a result holds, for a program that passes only its text on too.
+    const body = (result) => {
+        if (result.structuredContent) { return result.structuredContent; }
+        const text = (result.content || []).find((c) => c.type === 'text')?.text;
+        try { return JSON.parse(text); } catch { return null; }
+    };
+    const facts = (result) => result._meta?.[FACTS] || {};
+
+    // say shows one line below the element that was pressed.
+    const toast = document.querySelector('.toast');
+    let quiet;
+    const say = (text, by) => {
+        const to = by?.isConnected ? by : tile;
+        const box = to.getBoundingClientRect();
+        toast.textContent = text;
+        const room = root.clientWidth - toast.offsetWidth - 12;
+        toast.style.left = Math.max(12, Math.min(box.left, room)) + 'px';
+        toast.style.top = (to === tile ? box.top + 12 : box.bottom + 6) + window.scrollY + 'px';
+        fit();
+        clearTimeout(quiet);
+        quiet = setTimeout(() => { toast.textContent = ''; fit(); }, 6000);
+    };
+
+    // copy needs no permission in the older way, and the newer one may be shut
+    // off in a frame.
+    const copy = async (text) => {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.className = 'sr';
+        document.body.append(area);
+        const back = document.activeElement;
+        area.select();
+        let done = false;
+        try { done = document.execCommand('copy'); } catch { done = false; }
+        area.remove();
+        back?.focus?.({ preventScroll: true });
+        if (done) { return true; }
+        try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+    };
+
+    // write puts text into the person's message, or copies it where the program
+    // does not.
+    const write = async (text, by, what) => {
+        const reply = await ask('ui/message', { role: 'user', content: [{ type: 'text', text }] });
+        if (reply && !refused(reply)) { say(`${what} is in your message. Press Send there`, by); return; }
+        say(await copy(text) ? `${what} is copied. Paste it into your message` : `Write this to the assistant: ${text}`, by);
+    };
+
+    // Every link opens through the program, which may ask the person first. One
+    // that does not say it opens links gets a moment to answer.
+    document.addEventListener('click', async (e) => {
+        const link = e.target.closest?.('a[href]');
+        if (!link) { return; }
+        e.preventDefault();
+        const url = link.href;
+        if (host.caps?.openLinks) { await ask('ui/open-link', { url }, 0); return; }
+        const reply = await ask('ui/open-link', { url }, 300);
+        if (reply === null || refused(reply)) { window.open(url, '_blank', 'noopener'); }
+    });
+
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (e.source !== window.parent || !m || typeof m !== 'object') { return; }
+        if (m.id !== undefined && !m.method) {
+            const done = waiting.get(m.id);
+            waiting.delete(m.id);
+            done?.(m);
             return;
         }
-        if (m.method === 'ui/notifications/tool-result' && m.params) {
-            onResult(m.params);
-        }
+        const p = m.params || {};
+        if (m.method === 'ui/notifications/tool-result') { filled = true; onResult(p); }
+        if (m.method === 'ui/notifications/tool-input') { onInput(p.arguments || {}); }
+        if (m.method === 'ui/notifications/tool-cancelled') { filled = true; onStopped(); }
+        if (m.method === 'ui/notifications/host-context-changed') { take(p); onContext(); }
+        if (m.method === 'ui/resource-teardown' || m.method === 'ping') { post({ id: m.id, result: {} }); }
     });
 
-    send({
-        jsonrpc: '2.0', id: rid++, method: 'ui/initialize',
-        params: {
-            protocolVersion: '2025-01-09',
-            appInfo: { name: 'Platform Info', version: '2.0.0' },
-            appCapabilities: { availableDisplayModes: ['inline', 'pip'] }
+    const start = async (name) => {
+        take({});
+        const reply = await ask('ui/initialize', {
+            protocolVersion: '2026-01-26',
+            appInfo: { name, version: '3.0.0' },
+            appCapabilities: { availableDisplayModes: MODES },
+        }, 0);
+        host.caps = reply.result?.hostCapabilities || null;
+        post({ method: 'ui/notifications/initialized', params: {} });
+        started = true;
+        take(reply.result?.hostContext || {});
+        onContext();
+        new ResizeObserver(fit).observe(tile);
+    };
+    /* end shared-js */
+
+    /* The platform (#3539): what a person is connected to, as whom, what waits
+       for them and what they can ask. It shows the answer it is given and asks
+       for no second one, because new comments and shares are reported once. */
+    const MODES = ['inline'];
+    const LONG = 420, FEW = 8, SHARES = 3;
+    const seen = { info: null, more: {}, all: false, names: false, told: false };
+
+    const md = new marked.Marked({ gfm: true, breaks: false, renderer: {
+        // What an administrator wrote is text: no markup of its own, no picture
+        // from another host, and a link only to a page or an address.
+        html: (t) => esc(t.text),
+        image: (t) => esc(t.text),
+        heading(t) { return `<h4>${this.parser.parseInline(t.tokens)}</h4>`; },
+        link(t) {
+            const words = this.parser.parseInline(t.tokens);
+            return /^(https?:|mailto:)/i.test(t.href) ? `<a href="${esc(t.href)}">${words}</a>` : words;
+        },
+    } });
+
+    const portal = (path) => {
+        const base = webLink(seen.info.portal_url).replace(/\/+$/, '');
+        return base && base + '/portal' + path;
+    };
+    const line = (text, path) => {
+        const url = portal(path);
+        return `<li>${url ? `<a class="text" href="${esc(url)}">${esc(text)}</a>` : `<span>${esc(text)}</span>`}</li>`;
+    };
+    const lastOf = (reference) => encodeURIComponent(String(reference || '').split(':').pop());
+
+    // waits are what is waiting for the person, each with the page it is on.
+    const waits = (d) => {
+        const out = [];
+        const failing = d.failing_automations || [], fails = d.failing_automations_total || failing.length;
+        if (fails) {
+            const one = fails === 1 && failing[0];
+            out.push(line(`${fails.toLocaleString('en-US')} of your automations ${fails === 1 ? 'fails' : 'fail'}`,
+                one ? `/automations/${lastOf(one.reference)}/runs/${encodeURIComponent(one.run_id)}` : '/automations'));
         }
+        const said = d.notices?.feedback || [], comments = d.notices?.feedback_total || said.length;
+        if (comments) {
+            const items = new Set(said.map((f) => f.asset_id));
+            out.push(line(`${count(comments, 'new comment')} on your assets`,
+                items.size === 1 && said.length === comments ? `/assets/${encodeURIComponent(said[0].asset_id)}` : '/feedback'));
+        }
+        const shares = d.notices?.new_shares || [];
+        for (const s of shares.slice(0, SHARES)) {
+            const who = seen.more.people?.[s.shared_by] || s.shared_by || 'Someone';
+            const at = { asset: '/assets/', collection: '/collections/', resource: '/resources/' }[s.kind];
+            out.push(line(`${who} shared “${s.name || s.kind}” with you`, at ? at + encodeURIComponent(s.id) : '/prompts'));
+        }
+        const rest = shares.length - SHARES;
+        if (rest > 0) {
+            out.push(line(`${rest}${d.notices.new_shares_truncated ? ' or more' : ''} other ${rest === 1 ? 'thing was' : 'things were'} shared with you`, '/assets'));
+        }
+        return out;
+    };
+
+    const header = (d, brand) => {
+        const site = webLink(CFG.brand_url), about = d.name && d.name !== brand ? d.name : '';
+        // The logo is the operator's own configuration, an SVG or a picture.
+        const logo = CFG.logo_svg || (CFG.logo_url ? `<img src="${esc(CFG.logo_url)}" alt="${esc(brand)}">` : esc(brand));
+        const mark = site ? `<a class="brand" href="${esc(site)}" title="The website of ${esc(brand)}" aria-label="${esc(brand)}">${logo}</a>` : `<span class="brand">${logo}</span>`;
+        const url = portal('/');
+        return `<header class="head">${mark}${url ? `<a class="btn primary" href="${esc(url)}">Open the portal</a>` : ''}${about ? `<span class="quiet about">${esc(about)}</span>` : ''}</header>`;
+    };
+
+    const noPersona = () => `<p>Your account has no persona here, so the assistant cannot use anything for you. ${seen.more.help
+        ? `Write to <b>${esc(seen.more.help)}</b> and ask for one.` : 'Ask an administrator for one.'}</p>`;
+
+    const persona = (p) => {
+        const name = p.display_name || p.name, text = String(p.description || '').trim();
+        return `<p>Your persona is <b>${esc(name)}</b>.${text ? ' ' + esc(text) : ''}</p>`;
+    };
+
+    const asks = () => {
+        const own = Array.isArray(CFG.questions) ? CFG.questions.filter((q) => typeof q === 'string' && q.trim()) : [];
+        const list = (own.length ? own : seen.more.questions || []).slice(0, 3);
+        return list.length ? `<div class="part"><h3>Try asking</h3><div class="asks">${list.map((q, i) =>
+            `<button type="button" class="btn" data-act="ask" data-v="${esc(q)}" data-k="ask${i}">${esc(q)}</button>`).join('')}</div></div>` : '';
+    };
+
+    const about = (d) => {
+        const text = String(d.description || '').trim(), long = text.length > LONG;
+        const words = text
+            ? `<div class="md${long && !seen.all ? ' cut' : ''}">${md.parse(text)}</div>${long ? `<div><button type="button" class="text" data-act="all" data-k="all" aria-expanded="${seen.all}">${seen.all ? 'Show less' : 'Show all of it'}</button></div>` : ''}`
+            : '<p class="quiet">The administrators have not written a description yet.</p>';
+        const names = seen.more.connections || [];
+        const more = names.length > FEW ? ` <button type="button" class="text" data-act="names" data-k="names" aria-expanded="${seen.names}">${seen.names ? 'Show fewer' : `and ${names.length - FEW} more`}</button>` : '';
+        const list = names.length ? `<p class="names"><b>${count(names.length, 'connection')}:</b> ${(seen.names ? names : names.slice(0, FEW)).map(esc).join(', ')}${more}</p>` : '';
+        return `<div class="part"><h3>What you can ask about</h3>${words}${list}</div>`;
+    };
+
+    // The first paragraph holds the number of the session, which is for the
+    // assistant only.
+    const told = (d) => {
+        const text = String(d.agent_instructions || '').replace(/^SESSION HANDLE:[\s\S]*?\n\n/, '').trim();
+        return text ? `<details class="told"${seen.told ? ' open' : ''}><summary data-k="told">What the assistant was told</summary><p class="quiet">The platform and its administrators wrote this for the assistant. You do not have to do anything.</p><div class="md">${md.parse(text)}</div></details>` : '';
+    };
+
+    const show = (focus) => {
+        const d = seen.info, brand = CFG.brand_name || d.name || 'the platform';
+        const who = d.persona && (d.persona.display_name || d.persona.name) ? d.persona : null;
+        const list = who ? waits(d) : [];
+        draw(`${header(d, brand)}
+            <h2 class="title" data-k="title" tabindex="-1">You are connected to ${esc(brand)}${who ? '' : ', but you cannot do anything yet'}</h2>
+            ${who ? persona(who) : noPersona()}
+            ${list.length ? `<div class="part"><h3>Waiting for you</h3><ul class="waits">${list.join('')}</ul></div>` : ''}
+            ${who ? asks() + about(d) : ''}
+            ${told(d)}
+            ${d.version ? `<p class="quiet foot">Version ${esc(d.version)}</p>` : ''}`, focus);
+    };
+
+    const failed = () => {
+        const again = !host.caps || host.caps.serverTools;
+        draw(problem('This could not be shown', 'You are connected, and the assistant can go on. Only this overview is missing.',
+            again ? '<button type="button" class="btn" data-act="again" data-k="again">Try again</button>' : ''));
+    };
+
+    const onResult = (result, focus) => {
+        const d = result.isError ? null : body(result);
+        if (!d || typeof d !== 'object' || !('config_version' in d || 'version' in d || 'name' in d)) { failed(); return; }
+        seen.info = d;
+        seen.more = facts(result);
+        show(focus);
+    };
+    const onInput = () => {};
+    const onStopped = failed;
+    const onContext = () => { if (seen.info) { show(); } };
+
+    const acts = {
+        ask: (by) => write(by.dataset.v, by, 'The question'),
+        all: () => { seen.all = !seen.all; show(); },
+        names: () => { seen.names = !seen.names; show(); },
+        again: async () => {
+            draw(bones(4, 'Loading'));
+            const reply = await ask('tools/call', { name: 'platform_info', arguments: {} }, 30000);
+            if (reply && !reply.error && reply.result) { onResult(reply.result, 'title'); } else { failed(); }
+        },
+    };
+    tile.addEventListener('click', (e) => {
+        const by = e.target.closest('[data-act]');
+        if (by) { acts[by.dataset.act](by); }
     });
+    tile.addEventListener('toggle', (e) => { if (e.target.matches('.told')) { seen.told = e.target.open; fit(); } }, true);
 
-    function callTool() {
-        send({ jsonrpc: '2.0', id: rid++, method: 'ui/call-tool',
-               params: { name: 'platform_info', arguments: {} } });
-    }
-
-    function onResult(result) {
-        try {
-            var text = result.content && result.content[0] && result.content[0].text;
-            if (!text) { showErr('No data received'); return; }
-            renderInfo(JSON.parse(text));
-        } catch (e) {
-            console.error('[MCP-APP] parse error:', e);
-            showErr('Failed to parse platform info');
-        }
-    }
-
-    // Markdown renderer — explicit Marked instance bypasses the UMD
-    // lazy-getter chain that misresolves in sandboxed-iframe / Blob-URL
-    // contexts (block elements not rendered).
-    var md = new marked.Marked({ gfm: true, breaks: false });
-    function renderMd(text) {
-        if (!text) { return ''; }
-        return md.parse(text);
-    }
-
-    // Shared helper: open any external link via MCP Apps ui/open-link,
-    // falling back to window.open if the host does not respond.
-    function openLink(url) {
-        var openId = rid++;
-        var fallbackTimer = setTimeout(function() {
-            window.open(url, '_blank');
-            window.removeEventListener('message', onResp);
-        }, 300);
-        function onResp(ev) {
-            if (ev.data && ev.data.id === openId) {
-                clearTimeout(fallbackTimer);
-                window.removeEventListener('message', onResp);
-            }
-        }
-        window.addEventListener('message', onResp);
-        send({ jsonrpc: '2.0', id: openId, method: 'ui/open-link',
-               params: { url: url } });
-    }
-
-    // Intercept all <a> clicks inside #content so every link uses ui/open-link.
-    document.getElementById('content').addEventListener('click', function(e) {
-        var anchor = e.target.closest ? e.target.closest('a[href]') : null;
-        if (!anchor) { return; }
-        var href = anchor.getAttribute('href');
-        if (!href || href === '#') { return; }
-        e.preventDefault();
-        openLink(href);
-    });
-
-    // Tab switching
-    function showTab(name) {
-        document.querySelectorAll('.tab-pane').forEach(function(p) { p.classList.remove('active'); });
-        document.querySelectorAll('.tab-btn').forEach(function(t) { t.classList.remove('active'); });
-        var pane = document.getElementById('tab-' + name);
-        if (pane) { pane.classList.add('active'); }
-        var btn = document.querySelector('[data-tab="' + name + '"]');
-        if (btn) { btn.classList.add('active'); }
-    }
-
-    function renderInfo(d) {
-        var brandUrl  = CFG.brand_url  || '';
-        var brandName = CFG.brand_name || 'MCP Data Platform';
-        var logoSvg   = CFG.logo_svg   || '';
-        var logoUrl   = CFG.logo_url   || '';
-
-        // Build logo markup: prefer inline SVG, fall back to URL image, then default icon.
-        var logoMarkup;
-        if (logoSvg) {
-            logoMarkup = logoSvg;
-        } else if (logoUrl) {
-            logoMarkup = '<img src="' + esc(logoUrl) + '" alt="' + esc(brandName)
-                + '" onerror="this.parentElement.innerHTML=DEFAULT_LOGO;this.remove();">';
-        } else {
-            logoMarkup = DEFAULT_LOGO;
-        }
-
-        // Logo — wrapped in link if brand_url is set
-        var logoEl = document.getElementById('logo');
-        if (brandUrl) {
-            logoEl.innerHTML = '<a href="' + esc(brandUrl) + '">'
-                + logoMarkup + '</a>';
-        } else {
-            logoEl.innerHTML = logoMarkup;
-        }
-
-        // Brand name — wrapped in link if brand_url is set
-        var brandEl = document.getElementById('brand');
-        if (brandUrl) {
-            brandEl.innerHTML = '<a href="' + esc(brandUrl) + '">'
-                + esc(brandName) + '</a>';
-        } else {
-            brandEl.textContent = brandName;
-        }
-
-        // Implementation name: operator's server.name, always shown
-        document.getElementById('impl-name').textContent = d.name || '';
-
-        // Version pill
-        document.getElementById('vpill').textContent = d.version ? ('v' + d.version) : '—';
-
-        // Portal button — handled by the delegated #content click handler via openLink()
-        if (d.portal_url) {
-            var portalBtn = document.getElementById('portal-btn');
-            portalBtn.href = d.portal_url;
-            portalBtn.classList.remove('hidden');
-        }
-
-        // Description rendered as Markdown
-        document.getElementById('desc').innerHTML = renderMd(d.description || '');
-
-        // Agent Instructions tab — only shown when field is present
-        if (d.agent_instructions) {
-            document.getElementById('agent-instructions').innerHTML = renderMd(d.agent_instructions);
-            document.getElementById('tab-btn-agent-instructions').classList.remove('hidden');
-        }
-
-        // The caller's persona. platform_info reports the one persona the
-        // caller's roles mapped to, not the deployment's roster, so the section
-        // says whose view this is; a caller whose roles mapped to none has no
-        // persona to name and the section stays hidden.
-        if (d.persona && (d.persona.display_name || d.persona.name)) {
-            document.getElementById('persona-row').innerHTML =
-                '<div class="persona">'
-                + '<span class="persona-icon">' + PERSON_ICON + '</span>'
-                + '<span>' + esc(d.persona.display_name || d.persona.name) + '</span>'
-                + '</div>';
-            document.getElementById('personas-sec').classList.remove('hidden');
-        }
-
-        document.getElementById('loading').classList.add('hidden');
-        document.getElementById('content').classList.remove('hidden');
-    }
-
-    function showErr(msg) {
-        document.getElementById('loading').innerHTML =
-            '<span style="color:var(--muted)">' + esc(msg) + '</span>';
-    }
-
-    function esc(s) {
-        var d = document.createElement('div');
-        d.textContent = s;
-        return d.innerHTML;
-    }
+    draw(bones(4, 'Loading'));
+    start('Platform');
 </script>
 </body>
 </html>

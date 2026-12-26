@@ -14,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/apikeyissue"
+	"github.com/txn2/mcp-data-platform/internal/selfcall"
 	"github.com/txn2/mcp-data-platform/pkg/auth"
+	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 )
 
@@ -98,6 +100,28 @@ func serveKeyRequest(h http.Handler, method, name, body string) *httptest.Respon
 }
 
 func TestCreateAuthKey(t *testing.T) {
+	t.Run("a tool call gets no key", func(t *testing.T) {
+		mgr := &mockAPIKeyManager{}
+		h := NewHandler(Deps{APIKeyManager: mgr, APIKeyStore: &mockAPIKeyStore{}, PersonaRegistry: &mockPersonaRegistry{}, ConfigStore: &mockConfigStore{mode: "database"}}, nil)
+		req := httptest.NewRequestWithContext(selfcall.MarkTool(context.Background()), http.MethodPost, "/api/v1/admin/auth/keys", strings.NewReader(`{"name":"new-key","roles":["admin"]}`))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.NotContains(t, w.Body.String(), "generated-key-value")
+	})
+
+	// The caller of each request is the one the tool-call middleware found.
+	t.Run("an automation makes a key, a person's assistant does not", func(t *testing.T) {
+		for authType, want := range map[string]int{"script": http.StatusCreated, "oidc": http.StatusForbidden, "apikey": http.StatusForbidden} {
+			h := NewHandler(Deps{APIKeyManager: &mockAPIKeyManager{}, APIKeyStore: &mockAPIKeyStore{}, PersonaRegistry: &mockPersonaRegistry{}, ConfigStore: &mockConfigStore{mode: "database"}}, nil)
+			ctx := selfcall.With(context.Background(), mcpcontext.Caller{UserID: "script:shop-admin", AuthType: authType, Roles: []string{"admin"}})
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/admin/auth/keys", strings.NewReader(`{"name":"shop-1","roles":["customer"],"email":"shop-1@keys.example.com"}`))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			assert.Equal(t, want, w.Code, authType)
+		}
+	})
+
 	t.Run("creates key successfully", func(t *testing.T) {
 		mgr := &mockAPIKeyManager{}
 		cs := &mockConfigStore{mode: "database"}

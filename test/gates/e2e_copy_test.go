@@ -48,6 +48,36 @@ test("owner", async ({ page }) => {
   return <p>Each address needs a rule. A site needs a sign-in.</p>;
 }
 `
+	trashSpec = `await expect(page.getByRole("button", { name: "Move it to Trash" })).toBeVisible();
+`
+	codeWords = `export function Tabs({ n }) {
+  go("/portal/admin/sites");
+  return <div role="tabpanel" id="site-traffic" title="Nothing is ever lost here">Old heading</div>;
+}
+export const answer = "Upstream is away";
+export const typed = "Quarterly note";
+export const label = "Move it to Trash";
+export const boot = "Load again";
+export const what = "The files could not be read";
+`
+	codeSpec = `import { test, expect } from "@playwright/test";
+
+const ROUTES = [{ id: "site-traffic", path: "/portal/admin/sites" }];
+test.describe("Old heading", () => {
+  test("reads", async ({ page }) => {
+    await page.goto("/portal/admin/sites"); // Old heading
+    await expect(page).toHaveURL(/portal.admin.sites$/);
+    await expect(page.getByRole("tabpanel")).toHaveAttribute("role", "tabpanel");
+    await expect(page.locator("main")).not.toContainText(/ever lost/);
+    await page.route("**", (r) => r.fulfill({ status: 503, body: JSON.stringify({ title: "Upstream is away" }) }));
+    await expect(page.getByText("Upstream is away")).toBeVisible();
+    await page.getByRole("textbox").fill("<p>Quarterly note</p>");
+    await expect(page.getByText("Quarterly note")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load again" })).toBeVisible();
+    await expect(page.getByText("The files could not be read")).toBeVisible();
+  });
+});
+`
 )
 
 func TestE2ECopyCheck(t *testing.T) {
@@ -133,6 +163,36 @@ func TestE2ECopyCheck(t *testing.T) {
 			expect: expect{want: []string{fail, `ui/e2e/interactive/owner.spec.ts:9: /Open/ matches`}},
 		},
 		{
+			name: "an address, an attribute, a route id, a title, an absent text and what the spec gives itself are no copy",
+			files: map[string]string{
+				"ui/src/pages/Tabs.tsx": "export function Failed({ what }) {\n  return <p>{what} could not be read</p>;\n}\n",
+				"ui/boot-recovery.js":   "button.textContent = \"Load again\";\n",
+			},
+			pass: true, want: []string{"no e2e spec asserts one"}, mustNot: []string{fail, "tabpanel", "portal/admin", "site-traffic", "Old heading", "ever lost", "Upstream", "Quarterly"},
+		},
+		{
+			name: "a text only the component gallery still shows is gone for a spec of the portal",
+			files: map[string]string{
+				"ui/src/pages/Tabs.tsx":          strings.Replace(codeWords, "Move it to Trash", "Delete", 1),
+				"ui/src/gallery/confirm.tsx":     "export const label = \"Move it to Trash\";\n",
+				"ui/e2e/gallery/confirm.spec.ts": trashSpec,
+				"ui/e2e/parts/confirm.spec.ts":   trashSpec,
+			},
+			// The gallery's own spec would come first in the list.
+			want: []string{
+				fail, "update it to the new copy:\n" + `  ui/e2e/parts/confirm.spec.ts:1: "Move it to Trash" matches`,
+			},
+		},
+		{
+			name: "a name removed from the mock data is nothing to a spec that runs against a platform",
+			files: map[string]string{
+				"ui/src/mocks/data/owners.ts":      "export const owners = [{ name: \"Dana Reyes\" }];\n",
+				"ui/e2e/interactive/owner.spec.ts": "",
+				"ui/e2e/live/owner.spec.ts":        ownerSpec,
+			},
+			pass: true, want: []string{"no e2e spec asserts one"}, mustNot: []string{fail},
+		},
+		{
 			name:   "a base branch that cannot be resolved fails rather than skipping",
 			env:    []string{"BASE_BRANCH=no-such-branch"},
 			expect: expect{want: []string{"FAIL e2e-copy-check: cannot resolve base branch 'no-such-branch'"}},
@@ -151,6 +211,8 @@ func TestE2ECopyCheck(t *testing.T) {
 				"ui/src/pages/Inspector.tsx":         "export const open = <Button label=\"Open\" />;\n",
 				"ui/e2e/interactive/owner.spec.ts":   ownerSpec,
 				"ui/src/mocks/data/owners.ts":        "export const owners = [{ name: \"Alex Morgan\" }];\n",
+				"ui/src/pages/Tabs.tsx":              codeWords,
+				"ui/e2e/live/code.spec.ts":           codeSpec,
 				"ui/e2e/interactive/NOTES_x.spec.ts": ownerSpec,
 			})
 			for rel, body := range tc.files {

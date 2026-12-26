@@ -3,6 +3,7 @@ package migrate
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -67,10 +68,13 @@ func TestNewMigratorHoldsOneConnectionUntilReleased(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	mock.ExpectQuery("SELECT CURRENT_DATABASE").WillReturnRows(sqlmock.NewRows([]string{"d"}).AddRow("platform"))
-	mock.ExpectQuery("SELECT CURRENT_SCHEMA").WillReturnRows(sqlmock.NewRows([]string{"s"}).AddRow("public"))
+	mock.ExpectQuery("SELECT current_database").WillReturnRows(sqlmock.NewRows([]string{"d", "s"}).AddRow("platform", "public"))
+	mock.ExpectExec("tcp_keepalives_idle").WillReturnResult(sqlmock.NewResult(0, 4))
+	mock.ExpectQuery("SELECT pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"mine"}).AddRow(false))
+	mock.ExpectQuery("SELECT pg_try_advisory_lock").WillReturnRows(sqlmock.NewRows([]string{"mine"}).AddRow(true))
 	mock.ExpectExec("SELECT pg_advisory_lock").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(1))
+	mock.ExpectExec("SELECT pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec("SELECT pg_advisory_unlock").WillReturnResult(sqlmock.NewResult(0, 0))
 
 	m, err := newMigrator(db)
@@ -78,4 +82,14 @@ func TestNewMigratorHoldsOneConnectionUntilReleased(t *testing.T) {
 	assert.Equal(t, 1, db.Stats().InUse, "the migrator holds its connection")
 	release(m)
 	assert.Equal(t, 0, db.Stats().InUse, "release gives it back")
+}
+
+// The gate asks about every tenth released file where an upgrade goes on that
+// was cut off in it. After a change of the list ask about each once,
+// MIGRATE_CUTOFF_EVERY_FILE=1 make migrate-check, and store the list that passed.
+func TestDataOnlyWasAsked(t *testing.T) {
+	assert.Equal(t, "map[9:true 50:true 56:true 78:true 87:true 109:true 111:true 124:true 138:true 139:true 141:true 162:true 172:true 182:true 199:true 264:true 289:true 298:true 302:true]", fmt.Sprint(dataOnly))
+	for version := range dataOnly {
+		assert.LessOrEqual(t, version, uint(lastWithoutNote), "a later file runs with a note")
+	}
 }

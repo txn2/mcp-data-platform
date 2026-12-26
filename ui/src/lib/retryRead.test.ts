@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { retryRead } from "./retryRead";
 
 describe("retryRead", () => {
-  it.each([401, 403, 404, 410])("takes %i as the answer", (status) => {
+  it.each([400, 401, 403, 404, 410])("takes %i as the answer", (status) => {
     expect(retryRead(0, { status })).toBe(false);
   });
 

@@ -1,194 +1,156 @@
-import fs from "fs";
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { strToU8, zipSync } from "fflate";
+
 import { authenticate } from "../screenshots/helpers/auth";
 
-// The portal's Sites section (#2559, #2604), against MSW's sites: each state
-// the tickets name, and that a release is never rendered on the portal's origin.
+// The list of sites and a new one (#3378, #3379), and a site's own pages
+// (#3380 to #3398), against the mock portal's "marketing".
 
-test.describe("Sites", () => {
-  test.beforeEach(async ({ page }) => {
-    await authenticate(page);
-  });
+const SITE = "/portal/sites/marketing";
 
-  test("every page of the section is a page the shell knows", async ({ page }) => {
-    for (const path of [
-      "/portal/sites",
-      "/portal/sites/marketing",
-      "/portal/sites/marketing/access",
-      "/portal/sites/marketing/releases/12",
-      "/portal/admin/domains",
-      // #2622: the Files and Media tabs and the file editor drew the
-      // not-found card above the working page.
-      "/portal/sites/marketing/files",
-      "/portal/sites/marketing/media",
-      "/portal/sites/marketing/file/index.html",
-      "/portal/sites/marketing/newfile/about.html",
-    ]) {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { level: 1 }).first()).not.toHaveText("Not found");
-      await expect(page.getByText("There is no page at this address")).toHaveCount(0);
-    }
-  });
+async function open(page: Page, path: string) {
+  await authenticate(page);
+  await page.goto(path);
+}
 
-  test("a tab the section has no page for is the not-found page alone (#2622)", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/nope");
-    await expect(page.getByText("There is no page at this address")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Environments" })).toHaveCount(0);
-  });
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-  test("lists a site's address and environments, and leaves its domains to the site's page", async ({ page }) => {
-    await page.goto("/portal/sites");
-    // #2658: the production address is prod's public domain when it has one.
-    const marketing = page.getByTestId("site-row-marketing");
-    await expect(marketing.getByTestId("site-address")).toHaveAttribute("href", "https://example.com");
-    await expect(marketing.getByText("1 more domain")).toBeVisible();
-    await expect(page.getByText("dev 12")).toBeVisible();
-    // #2612: the other domains are listed on the environments page, not in the list.
-    await expect(page.getByRole("link", { name: "go.example.com" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "www.example.com" })).toHaveCount(0);
-    // The row's name, not its middle: the middle is the address, which opens
-    // the live site in a new tab (#2587).
-    await page.getByTestId("site-row-marketing").getByText("Company website").click();
-    await expect(page.getByRole("link", { name: "go.example.com" })).toBeVisible();
-  });
+test("every page of the section is a page the portal knows, and one it has not is only that", async ({ page }) => {
+  await open(page, "/portal/sites");
+  for (const path of ["", "/marketing", "/marketing/access", "/marketing/releases/12", "/marketing/files", "/marketing/media", "/marketing/file/index.html", "/marketing/newfile/about-us.html"]) {
+    await page.goto(`/portal/sites${path}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
+  }
+  await page.goto(`${SITE}/nope`);
+  await expect(page.getByText("There is no page at this address")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Environments" })).toHaveCount(0);
+});
 
-  test("says how to start when there are no sites", async ({ page }) => {
-    await page.goto("/portal/sites?state=empty");
-    await expect(page.getByText("No sites")).toBeVisible();
-    await expect(page.getByRole("button", { name: "New site" }).first()).toBeVisible();
-  });
+test("the list says what needs attention, opens a site from the keyboard, and keeps the choice in its address", async ({ page }) => {
+  await open(page, "/portal/sites");
+  await page.getByRole("button", { name: /^Needs attention \d+$/ }).click();
+  await expect(page).toHaveURL(/f\.attention=yes/);
+  await page.reload();
+  const marketing = page.getByRole("link", { name: "marketing", exact: true });
+  await expect(marketing).toBeVisible();
+  await expect(page.getByRole("link", { name: "careers", exact: true })).toHaveCount(0);
+  await marketing.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/portal\/sites\/marketing$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/f\.attention=yes/);
+});
 
-  test("says previews are off with no pages domain and links an administrator to the setting", async ({ page }) => {
-    await page.goto("/portal/sites?state=previews-off");
-    const alert = page.getByTestId("previews-off");
-    await expect(alert).toContainText("Previews are off");
-    await alert.getByRole("button", { name: "Set a pages domain" }).click();
-    await expect(page).toHaveURL(/\/admin\/settings\/sites/);
-  });
+test("an address of a project from before still opens its sites", async ({ page }) => {
+  await open(page, "/portal/sites?project=prj_acme");
+  await expect(page).toHaveURL(/sites\?f\.project=prj_acme$/);
+});
 
-  test("a new site has dev and prod, prod on its main address, and creating one opens it", async ({ page }) => {
-    await page.goto("/portal/sites");
-    await page.getByRole("button", { name: "New site" }).click();
-    const dialog = page.getByRole("dialog", { name: "New site" });
-    await dialog.getByLabel("Name").fill("careers");
-    await expect(dialog.getByText("careers--dev.pages.example.net")).toBeVisible();
-    await expect(dialog.getByText("careers.pages.example.net")).toBeVisible();
-    await dialog.getByRole("button", { name: "Create site" }).click();
-    await expect(page).toHaveURL(/\/sites\/careers/);
-    await expect(page.getByTestId("env-dev")).toContainText("Where changes are made and checked before they are promoted");
-    await expect(page.getByTestId("env-prod")).toContainText("Main address");
-  });
+test("the web address of a site opens beside the portal", async ({ page }) => {
+  await open(page, "/portal/sites?q=store-finder");
+  const address = page.getByRole("link", { name: /^stores\.example\.com/ }).first();
+  await expect(address).toHaveAttribute("href", /^https:\/\/stores\.example\.com/);
+  await expect(address).toHaveAttribute("target", "_blank");
+  await expect(address).toHaveAttribute("rel", /noopener/);
+});
 
-  test("the tab in view is the one marked", async ({ page }) => {
-    await page.goto("/portal/sites/marketing");
-    await page.getByRole("tab", { name: "Access" }).click();
-    await expect(page.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tab", { name: "Releases" })).toHaveAttribute("aria-selected", "false");
-  });
+test("a new site shows its address before it is made, refuses a name of two characters, and opens", async ({ page }) => {
+  await open(page, "/portal/sites");
+  await page.getByRole("button", { name: "New site" }).click();
+  const window = page.getByRole("dialog", { name: "New site" });
+  const name = window.getByLabel(/^Name/);
+  await name.fill("ab");
+  await window.getByRole("button", { name: "Create site" }).click();
+  await expect(window.getByText("A name cannot have two characters. Use one, or three and more.")).toBeVisible();
+  await name.fill("Harbor events");
+  await expect(window.getByText(/^harbor-events\./).first()).toBeVisible();
+  await window.getByRole("button", { name: "Create site" }).click();
+  await expect(page).toHaveURL(/\/portal\/sites\/harbor-events$/);
+  await expect(page.getByText("Publish files from your computer")).toBeVisible();
+});
 
-  test("every environment says who can open it, in the stored order, with Share on each", async ({ page }) => {
-    await page.goto("/portal/sites/marketing");
-    await expect(page.getByText("How this site works")).toBeVisible();
-    await expect(page.getByTestId("env-dev")).toContainText("Where changes are made and checked before they are promoted");
-    await expect(page.getByTestId("env-dev")).toContainText("Always first");
-    await expect(page.getByTestId("env-prod")).toContainText("Anyone at example.com, with no sign-in.");
-    await expect(page.getByTestId("env-prod")).toContainText("Always last");
-    await expect(page.getByRole("button", { name: "Share" })).toHaveCount(3);
-  });
+test("files from a computer go to dev, then to the next environment, and prod goes back", async ({ page }) => {
+  await open(page, SITE);
+  await page.getByRole("button", { name: "Publish files…" }).click();
+  const publish = page.getByRole("dialog", { name: "Publish files to dev" });
+  const zip = Buffer.from(zipSync({ "site/index.html": strToU8("<h1>New</h1>") }));
+  const chooser = page.waitForEvent("filechooser");
+  await publish.getByRole("button", { name: "Choose a .zip file" }).click();
+  await (await chooser).setFiles({ name: "site.zip", mimeType: "application/zip", buffer: zip });
+  await expect(publish.getByText(/^Compared with release 42: 1 file changed/)).toBeVisible();
+  await publish.getByRole("button", { name: "Publish to dev" }).click();
+  await expect(publish.getByText("Release 43 is in dev")).toBeVisible({ timeout: 20_000 });
+  await publish.getByRole("button", { name: "Promote to stage…" }).click();
+  const promote = page.getByRole("dialog", { name: "Promote release 43 to stage?" });
+  await expect(promote.getByRole("img", { name: "The start page afterwards" })).toBeVisible();
+  await promote.getByRole("button", { name: "Promote to stage" }).click();
+  await expect(page.getByText("stage has release 43")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Promote release 43 to stage…" })).toBeVisible();
+});
 
-  test("making a domain public names it and waits for the owner to confirm", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/domains");
-    await page.getByRole("row", { name: /www\.example\.com/ }).getByRole("button", { name: "Make public" }).click();
-    const confirm = page.getByRole("dialog", { name: "Make www.example.com public?" });
-    await expect(confirm).toContainText("Every release promoted to prod is public there");
-    await expect(confirm.getByRole("button", { name: "Make public" })).toBeDisabled();
-  });
+test("a release that waits for approval says so, and is not online", async ({ page }) => {
+  await open(page, "/portal/sites/supplier-portal");
+  await expect(page.getByText(/waits for approval before it goes to prod/)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "prod", exact: true }) })).toContainText("Release 8");
+});
 
-  test("a domain is added with a new environment", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/domains");
-    await page.getByRole("button", { name: "Add domain" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add domain" });
-    await dialog.getByLabel("Domain").fill("qa.example.com");
-    await dialog.getByRole("combobox", { name: "Environment" }).click();
-    await page.getByRole("option", { name: "New environment" }).click();
-    await dialog.getByLabel("Name").fill("qa");
-    await expect(dialog.getByRole("radio", { name: "Private" })).toBeChecked();
-    await dialog.getByRole("button", { name: "Add domain" }).click();
-    await expect(page.getByRole("link", { name: "qa.example.com" })).toBeVisible();
-  });
+test("a file is changed as text, and leaving with unsaved words is asked about", async ({ page }) => {
+  await open(page, `${SITE}/file/index.html`);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("\n<!-- one more line -->");
+  await page.getByRole("button", { name: "Back to marketing" }).or(page.getByRole("button", { name: "Files" })).first().click();
+  await page.getByRole("dialog", { name: "Leave without saving?" }).getByRole("button", { name: "Stay here" }).click();
+  await expect(page.locator(".cm-content")).toContainText("one more line");
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Release 43 is saved. dev shows the change.")).toBeVisible();
+});
 
-  test("a refused domain says why", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/domains");
-    await page.getByRole("button", { name: "Add domain" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add domain" });
-    await dialog.getByLabel("Domain").fill("go.example.com");
-    await dialog.getByRole("button", { name: "Add domain" }).click();
-    await expect(dialog.getByTestId("domain-refused")).toContainText("already in use");
-  });
+test("a release never shows its pages as pages of the portal", async ({ page }) => {
+  await open(page, `${SITE}/releases/42`);
+  await expect(page.getByText("3 files are different")).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page.goto(`${SITE}/releases/42/file/index.html`);
+  await expect(page.locator(".cm-content")).toContainText("<!doctype html>", { ignoreCase: true });
+  for (const frame of await page.locator("iframe").all()) await expect(frame).toHaveAttribute("sandbox", "");
+});
 
-  test("access lists who manages and who each environment is shared with", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/access");
-    await expect(page.getByText("Who manages")).toBeVisible();
-    await expect(page.getByRole("row", { name: /web-team/ })).toContainText("dev");
-    await expect(page.getByRole("row", { name: /Everyone internal/ })).toContainText("stage");
-    await page.getByRole("button", { name: "Share", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Share marketing" });
-    await expect(dialog.getByRole("checkbox", { name: "stage" })).toBeChecked();
-    await expect(dialog.getByRole("checkbox", { name: "dev" })).not.toBeChecked();
-  });
+test("access is given to one environment, and taken away after a question", async ({ page }) => {
+  await open(page, `${SITE}/access`);
+  await page.getByRole("button", { name: "Share…" }).click();
+  const share = page.getByRole("dialog");
+  await share.getByRole("combobox", { name: /^People and personas/ }).fill("marcus");
+  await page.getByRole("option", { name: /Marcus Johnson/ }).click();
+  await share.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(page.getByText("Shared with Marcus Johnson. An email was sent")).toBeVisible();
+  await page.getByRole("button", { name: "More for Marcus Johnson" }).click();
+  await page.getByRole("menuitem", { name: "Remove access…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove access" }).click();
+  await expect(page.getByRole("button", { name: "More for Marcus Johnson" })).toHaveCount(0);
+});
 
-  test("promote shows what changes before confirming", async ({ page }) => {
-    await page.goto("/portal/sites/marketing");
-    await page.getByTestId("env-prod").getByRole("button", { name: "Promote" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByText("What changes on prod")).toBeVisible();
-    await expect(dialog.getByText("2 files changed")).toBeVisible();
-    await expect(dialog.getByText("Who sees it")).toBeVisible();
-  });
+test("a branch is brought up to date and released into dev", async ({ page }) => {
+  await open(page, "/portal/sites/marketing-new-look/release");
+  await page.getByRole("button", { name: /^Copy 2 files here/ }).click();
+  await expect(page.getByRole("heading", { name: /2 files changed in marketing/ })).toBeVisible();
+  await page.getByRole("button", { name: "Release into marketing…" }).click();
+  const asked = page.getByRole("dialog", { name: "Release into marketing" });
+  await expect(asked).toContainText("Still open: 2 files from step 1 and 2 pages from step 2.");
+  await asked.getByRole("button", { name: "Release", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Release 43 is in dev of marketing" })).toBeVisible();
+});
 
-  test("a release lists its files and renders none of them", async ({ page }) => {
-    await page.goto("/portal/sites/marketing/releases/12");
-    await expect(page.getByRole("cell", { name: "index.html", exact: true })).toBeVisible();
-    await expect(page.locator("iframe")).toHaveCount(0);
-  });
-
-  test("a publish over a limit names the file and the limit before uploading", async ({ page }, testInfo) => {
-    const film = testInfo.outputPath("film.mp4");
-    fs.writeFileSync(film, Buffer.alloc(68 * 1024 * 1024));
-    await page.goto("/portal/sites/marketing");
-    await page.getByTestId("env-dev").getByRole("button", { name: "Publish" }).click();
-    const dialog = page.getByRole("dialog", { name: "Publish to dev" });
-    await dialog.getByLabel("Choose .zip").setInputFiles(film);
-    await expect(dialog.getByTestId("publish-refused")).toContainText("One file can be at most");
-    await expect(dialog.getByRole("button", { name: "Publish" })).toBeDisabled();
-  });
-
-  test("the pages domain refuses the portal's own and saves another", async ({ page }) => {
-    await page.goto("/portal/admin/settings/sites");
-    const field = page.getByLabel("Pages domain");
-    await field.fill("pages.portal.example.com");
-    await page.getByRole("button", { name: /Save/ }).click();
-    await expect(page.getByText(/holds the portal's host/)).toBeVisible();
-  });
-
-  test("every address is listed for the ingress", async ({ page }) => {
-    await page.goto("/portal/admin/domains");
-    await expect(page.getByText("Each of these needs an ingress rule")).toBeVisible();
-    await expect(page.getByRole("link", { name: "marketing.pages.example.net" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "shop.example.com" })).toBeVisible();
-  });
-
-  test("at 375px the environments, access and share pages fit the screen", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    for (const path of ["/portal/sites/marketing", "/portal/sites/marketing/access", "/portal/sites/marketing/domains"]) {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      await expect.poll(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
-    }
-    await page.goto("/portal/sites/marketing");
-    await page.getByTestId("env-stage").getByRole("button", { name: "Share" }).click();
-    await expect(page.getByRole("dialog", { name: "Share marketing" })).toBeVisible();
-    await expect.poll(overflow, "the share dialog scrolls sideways").toBeLessThanOrEqual(0);
-  });
+test("nothing scrolls sideways on a phone", async ({ page }) => {
+  await authenticate(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["", "/marketing", "/marketing/files", "/marketing/releases", "/marketing/releases/42", "/marketing/access", "/marketing/domains", "/marketing/traffic", "/marketing/history", "/marketing-new-look/release"]) {
+    await page.goto(`/portal/sites${path}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByLabel(/^Loading/)).toHaveCount(0);
+    expect(await sideways(page), `${path || "the list"} scrolls sideways`).toBeLessThanOrEqual(0);
+  }
 });

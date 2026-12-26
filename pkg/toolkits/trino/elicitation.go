@@ -127,6 +127,8 @@ type ElicitationMiddleware struct {
 	// limits is trino_query's row limits, the default connection's as the
 	// query tool is built with them.
 	limits rowLimits
+	// limitsFor is a connection's own row limits; nil gives every one limits.
+	limitsFor func(connection string) rowLimits
 
 	mu               sync.RWMutex
 	configs          map[string]ElicitationConfig
@@ -320,10 +322,14 @@ func (em *ElicitationMiddleware) callFor(req *mcp.CallToolRequest) (call *connEl
 	if !cfg.Enabled {
 		return nil, ""
 	}
+	limits := em.limits
+	if em.limitsFor != nil {
+		limits = em.limitsFor(conn)
+	}
 	call = &connElicitation{
 		conn: conn, config: cfg, telemetry: em.telemetry,
 		semanticProvider: em.getSemanticProvider(),
-		rowLimit:         em.limits.effective(in.Limit),
+		rowLimit:         limits.effective(in.Limit),
 	}
 	if em.explainer != nil {
 		explainer, err := em.explainer(conn)

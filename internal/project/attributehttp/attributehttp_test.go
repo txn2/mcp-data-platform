@@ -16,6 +16,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/attribute/attributetest"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projecttest"
 	"github.com/txn2/mcp-data-platform/internal/project/work"
 )
 
@@ -73,7 +74,7 @@ type server struct {
 
 func newServer(t *testing.T) server {
 	t.Helper()
-	svc := &project.Service{Repo: oneProject{}}
+	svc := &project.Service{Repo: oneProject{}, Items: projecttest.Items{Open: map[string][]string{member: {"site/acme-web"}}}}
 	attributes, held := attributetest.Service(t, byRole{svc})
 	svc.Attributes = attributes
 	api := &API{
@@ -168,10 +169,16 @@ func TestLists(t *testing.T) {
 
 	var found Matches
 	at := portal + "attribute-matches?kind=site&attr=" + url.QueryEscape("client-project.billing-code:is:acme-2041")
-	s.read(viewer, http.MethodGet, at, "", &found)
+	s.read(member, http.MethodGet, at, "", &found)
 	require.Len(t, found.Items["acme-web"], 1)
 	assert.Equal(t, "Acme website", found.Items["acme-web"][0].ProjectName)
-	s.read(stranger, http.MethodGet, at, "", &found)
+	assert.Zero(t, found.Hidden)
+	code, seen := s.do(viewer, http.MethodGet, at, "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.JSONEq(t, `{"items": {}, "hidden": 1}`, seen, "a site they cannot open is counted and not named")
+	code, seen = s.do(stranger, http.MethodGet, at, "")
+	assert.Equal(t, http.StatusOK, code)
+	assert.JSONEq(t, `{"items": {}, "hidden": 0}`, seen)
 
 	rate := portal + "attribute-matches?kind=project&attr=" + url.QueryEscape("client-project.rate:set:")
 	code, text := s.do(member, http.MethodGet, rate, "")

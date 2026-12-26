@@ -3,7 +3,7 @@
 // These shapes mirror internal/platform/callrecord.
 
 /** Which kind of data access the call was. */
-export type CallKind = "sql" | "api";
+export type CallKind = "sql" | "api" | "graphql";
 
 /**
  * What became of the call. Derived on every read from the call's own result,
@@ -68,58 +68,4 @@ export interface CallRecord {
   rejected_by?: string;
   rejection_note?: string;
   created_at: string;
-}
-
-export interface CallListResponse {
-  data: CallRecord[];
-  total: number;
-  page: number;
-  per_page: number;
-}
-
-/** The facets both call lists accept. The caller is never one of them. */
-export interface CallListParams {
-  page?: number;
-  perPage?: number;
-  kind?: CallKind | "";
-  connection?: string;
-  outcome?: CallOutcome | "";
-  target?: string;
-  sessionId?: string;
-  q?: string;
-  /** Only the records a reviewer can act on, most reused first. */
-  promotable?: boolean;
-  /** Operator surface only: narrow to one caller's records. */
-  userId?: string;
-}
-
-/**
- * The wire name of each facet. Written as a table rather than a run of ifs so
- * the two surfaces cannot disagree about what a facet is called, and so adding
- * one is a line here.
- */
-const FACET_PARAM: Record<string, string> = {
-  page: "page",
-  perPage: "per_page",
-  kind: "kind",
-  connection: "connection",
-  outcome: "outcome",
-  target: "target",
-  sessionId: "session_id",
-  q: "q",
-  userId: "user_id",
-};
-
-/** Builds the query string both call list endpoints accept. */
-export function callListQuery(params: CallListParams): string {
-  const search = new URLSearchParams();
-  for (const [key, param] of Object.entries(FACET_PARAM)) {
-    const value = params[key as keyof CallListParams];
-    if (value) search.set(param, String(value));
-  }
-  // The review queue is a named view rather than a boolean facet: the server
-  // decides what "awaiting review" means, and the client only asks for it.
-  if (params.promotable) search.set("queue", "promotable");
-  const qs = search.toString();
-  return qs ? `?${qs}` : "";
 }

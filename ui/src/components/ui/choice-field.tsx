@@ -10,6 +10,8 @@ export interface Option<V extends string = string> {
   help?: React.ReactNode;
   /** Why this one cannot be chosen now. */
   reason?: string;
+  /** Of choices that are ticked: at the end of its line, such as how many there are of it. */
+  end?: React.ReactNode;
 }
 
 const tick = "mt-0.5 size-4 shrink-0 cursor-pointer accent-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default";
@@ -26,11 +28,13 @@ function Words({ label, help, strong }: { label: React.ReactNode; help?: React.R
 }
 
 /** One thing to say yes to, saved with the rest of its form. */
-export function CheckField({ label, help, reason, error, value, onChange, className }: Omit<FieldProps, "required"> & {
+export function CheckField({ label, help, reason, error, needed, value, onChange, className }: Omit<FieldProps, "required"> & {
   value: boolean;
   onChange: (value: boolean) => void;
+  /** Where nothing goes on without it: what to say while it is not ticked. */
+  needed?: string;
 }) {
-  const { control, message, id } = useField({ label, help, reason, error, blank: false, missing: "", check: none });
+  const { control, message, id } = useField({ label, help, reason, error, required: Boolean(needed), blank: !value, missing: needed ?? "", check: none });
   return (
     <div data-slot="field" className={className}>
       <label className={line}>
@@ -70,6 +74,7 @@ export function ChecksField<V extends string>({ value, onChange, options, ...fie
               onChange={(e) => flip(o.value, e.target.checked)}
             />
             <Words label={o.label} help={o.reason ?? o.help} />
+            {o.end !== undefined && <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{o.end}</span>}
           </label>
         ))}
       </div>
@@ -79,18 +84,23 @@ export function ChecksField<V extends string>({ value, onChange, options, ...fie
 
 /** One of a few choices, each with what it means. A choice may open fields of
  * its own under it. */
-export function RadioField<V extends string>({ value, onChange, options, under, ...field }: FieldProps & {
+export function RadioField<V extends string>({ value, onChange, options, under, check, beside, ...field }: FieldProps & {
   value: V | null;
   onChange: (value: V) => void;
   options: Option<V>[];
   under?: Partial<Record<V, React.ReactNode>>;
+  /** What is wrong with the choice beside the rest of the form, or "". Said at once. */
+  check?: (value: V) => string;
+  /** The options stand beside each other where their card has room for two. */
+  beside?: boolean;
 }) {
-  const { id, message, control } = useField({ ...field, blank: value === null, missing: "Choose one.", check: none });
+  const wrong = value === null || !check ? "" : check(value);
+  const { id, message, control } = useField({ ...field, error: wrong || field.error, blank: value === null, missing: "Choose one.", check: () => wrong });
   const name = React.useId();
   const at = options.findIndex((o) => o.value === value);
   return (
     <Field {...field} id={id} message={message} group>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} aria-required={control["aria-required"]} className="grid gap-1">
+      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} aria-required={control["aria-required"]} className={cn("grid grid-cols-[minmax(0,1fr)] gap-1", beside && "items-start @xl:grid-cols-2 @xl:gap-2")}>
         {options.map((o, i) => {
           const on = o.value === value;
           return (
@@ -116,6 +126,23 @@ export function RadioField<V extends string>({ value, onChange, options, under, 
   );
 }
 
+/** One choice without its words, for a cell of a table whose row and column say what it is. */
+export function RadioMark({ label, name, checked, disabled, onChoose }: {
+  /** The row and the column: "Shares: Once a day". */
+  label: string;
+  /** The same for every choice of the row. */
+  name: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <label className="grid min-h-11 cursor-pointer place-items-center has-disabled:cursor-default md:min-h-9">
+      <input type="radio" name={name} aria-label={label} className={cn(tick, "mt-0")} checked={checked} disabled={disabled} onChange={onChoose} />
+    </label>
+  );
+}
+
 /** One of two or three short choices, side by side. */
 export function SegmentField<V extends string>({ value, onChange, options, ...field }: FieldProps & {
   value: V;
@@ -126,11 +153,34 @@ export function SegmentField<V extends string>({ value, onChange, options, ...fi
   const name = React.useId();
   return (
     <Field {...field} id={id} message={message} group>
-      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} className="flex w-fit max-w-full flex-wrap overflow-hidden rounded-md border border-input">
+      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} className="relative flex w-fit max-w-full overflow-x-auto overflow-y-hidden rounded-md border border-input">
         {options.map((o) => (
-          <label key={o.value} className="flex h-control min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-3 first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default has-disabled:opacity-55">
+          <label key={o.value} className="flex min-h-control min-w-11 cursor-pointer items-center justify-center border-l border-l-border bg-card px-3 py-0.5 text-center leading-tight max-md:px-2 first:border-l-0 has-checked:bg-selected has-checked:font-medium has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-default has-disabled:opacity-55">
             <input type="radio" name={name} id={o.value === value ? id : undefined} className="sr-only" disabled={control.disabled} checked={o.value === value} onChange={() => onChange(o.value)} />
             {o.label}
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+/** One of a few choices that are told apart by how they look, each with a small drawing of it. */
+export function TilesField<V extends string>({ value, onChange, options, ...field }: FieldProps & {
+  value: V;
+  onChange: (value: V) => void;
+  options: { value: V; label: string; drawing: React.ReactNode }[];
+}) {
+  const { id, message, control } = useField({ ...field, blank: false, missing: "", check: none });
+  const name = React.useId();
+  return (
+    <Field {...field} id={id} message={message} group>
+      <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={control["aria-describedby"]} className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label key={o.value} className="grid min-w-22 cursor-pointer justify-items-center gap-1 rounded-md border border-input bg-card px-2.5 py-2 text-muted-foreground has-checked:border-primary has-checked:bg-selected has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring has-focus-visible:outline-solid max-md:min-w-0 max-md:flex-1 max-md:px-1">
+            <input type="radio" name={name} id={o.value === value ? id : undefined} className="sr-only" disabled={control.disabled} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <span aria-hidden>{o.drawing}</span>
+            <span className="text-foreground">{o.label}</span>
           </label>
         ))}
       </div>
@@ -163,18 +213,20 @@ export function ListField<V extends string>({ value, onChange, options, placehol
 
 /** Something that is on or off and takes effect at once. In a form with a Save
  * button, use CheckField. */
-export function SwitchField({ label, help, reason, error, value, onChange, busy, className }: Omit<FieldProps, "required"> & {
+export function SwitchField({ label, help, reason, error, value, onChange, busy, alone, className }: Omit<FieldProps, "required"> & {
   value: boolean;
   onChange: (value: boolean) => void;
   /** The change is on its way. `value` is what was asked for. */
   busy?: boolean;
+  /** Only the switch is drawn: it stands in a row that already names it. */
+  alone?: boolean;
 }) {
   const { id, message, control } = useField({ label, help, reason, error, blank: false, missing: "", check: none });
   const word = busy ? (value ? "Turning on…" : "Turning off…") : value ? "On" : "Off";
   return (
     <div data-slot="field" className={cn("grid gap-1", className)}>
       <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+        <div className={alone ? "sr-only" : "min-w-0 flex-1"}>
           <span id={`${id}-label`} className="font-semibold">{label}</span>
           {help && <div id={`${id}-help`} className="text-xs text-muted-foreground">{help}</div>}
           {reason && <div id={`${id}-reason`} className="text-xs text-muted-foreground">{reason}</div>}
@@ -197,5 +249,14 @@ export function SwitchField({ label, help, reason, error, value, onChange, busy,
       </div>
       {message && <div id={`${id}-error`} role="alert" className="text-xs text-destructive">{message}</div>}
     </div>
+  );
+}
+
+/** The mark that chooses one row of several, where the row itself says what it is. Its name is for screen readers. */
+export function RowRadio({ name, label, checked, disabled, onChoose }: { /** The same for every row of the choice. */ name: string; /** "Keep “Store map”" */ label: string; checked: boolean; disabled?: boolean; onChoose: () => void }) {
+  return (
+    <label className="grid size-11 shrink-0 cursor-pointer place-items-center has-disabled:cursor-default md:size-8">
+      <input type="radio" name={name} aria-label={label} className={cn(tick, "mt-0")} checked={checked} disabled={disabled} onChange={onChoose} />
+    </label>
   );
 }

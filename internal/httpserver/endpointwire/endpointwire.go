@@ -6,6 +6,7 @@
 package endpointwire
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,16 +15,22 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/admin/botcheckapi"
 	"github.com/txn2/mcp-data-platform/internal/admin/endpointapi"
+	"github.com/txn2/mcp-data-platform/internal/adminchange"
+	"github.com/txn2/mcp-data-platform/internal/botcheck"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epcall"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epform"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epformpage"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/ephttp"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eprun"
+	"github.com/txn2/mcp-data-platform/internal/endpoint/epsent"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/epwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/savegatewire"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/pageframe"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
+	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 	"github.com/txn2/mcp-data-platform/pkg/ratelimit"
@@ -61,9 +68,10 @@ func Mount(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 	}
 	// An authenticated form opened directly sends a browser to sign in
 	// (#2331), where the deployment has a browser sign-in.
-	var signIn func(string) string
+	var signIn, otherAccount func(string) string
 	if p.BrowserSessionFlow() != nil {
 		signIn = epform.LoginURL
+		otherAccount = func(returnTo string) string { return epform.LoginAs(returnTo, true) }
 	}
 	clients, err := ratelimit.NewResolver(p.Config().Server.TrustedProxies)
 	if err != nil {
@@ -71,7 +79,11 @@ func Mount(mux *http.ServeMux, p *platform.Platform, adminAuth func() func(http.
 		clients, _ = ratelimit.NewResolver(nil)
 	}
 	e.Commands.NoTrustedProxies = len(p.Config().Server.TrustedProxies) == 0
-	mountOver(mux, e, identity{auth: Authenticator(portal.NewAuthenticator(p.Authenticator(), opts...), personas), person: personas.Caller, signIn: signIn, clients: clients}, settings, author)
+	mountOver(mux, e, identity{
+		auth: Authenticator(portal.NewAuthenticator(p.Authenticator(), opts...), personas), person: personas.Caller,
+		signIn: signIn, otherAccount: otherAccount, clients: clients, trail: adminchange.Trail{Audit: p.Audit().Logger()},
+		titles: epsent.New(p.DB()).Title, from: func() pageframe.Deployment { return outsidebrand.Of(p, outsidebrand.Name(p)) },
+	}, settings, author)
 	mountPreviews(mux, p, e)
 	if settings != nil && p.DB() != nil {
 		scripts := scriptstore.New(p.DB())
@@ -102,8 +114,16 @@ type identity struct {
 	// person is who a tool call's person is to an endpoint (#3171).
 	person func(epcall.Person) (*eprun.Caller, error)
 	signIn func(string) string
+	// otherAccount is signIn asking which account to use.
+	otherAccount func(string) string
+	// titles is the name a form last gave itself, and from who the pages of
+	// forms are from (#3534); nil for neither.
+	titles func(ctx context.Context, endpoint string) (string, error)
+	from   func() pageframe.Deployment
 	// clients reads a request's client address with server.trusted_proxies (#2556).
 	clients *ratelimit.Resolver
+	// trail records what an administrator tries (#3521).
+	trail adminchange.Trail
 }
 
 // mountOver registers the routes over the assembled feature; the settings
@@ -127,7 +147,7 @@ func mountOver(mux *http.ServeMux, e *epwire.Endpoints, id identity, settings fu
 	}
 	// The page a form is rendered on (#2177, #2331). It reads the session only
 	// to sign a viewer token for an authenticated form opened directly.
-	page := &epformpage.Handler{Runner: e.Runner, BaseURL: e.Commands.BaseURL, ViewerKey: viewerKey, Session: id.auth, SignIn: id.signIn, SiteOrigins: h.SiteOrigins}
+	page := &epformpage.Handler{Runner: e.Runner, BaseURL: e.Commands.BaseURL, ViewerKey: viewerKey, Session: id.auth, SignIn: id.signIn, OtherAccount: id.otherAccount, SiteOrigins: h.SiteOrigins, Title: id.titles, From: id.from}
 	if e.Previews != nil {
 		page.Previews = previewOwners{e.Previews.Store}
 	}
@@ -137,6 +157,7 @@ func mountOver(mux *http.ServeMux, e *epwire.Endpoints, id identity, settings fu
 	}
 	botcheckapi.Register(mux, settings, botcheckapi.Config{
 		Checks: e.Checker.Checks, KeyAvailable: e.Checker.Key != nil, Secret: e.Checker.Secret, Author: author,
+		Trier: botcheckapi.Trier{Trial: e.Checker.Trial, Try: botcheck.NewVerifier().Try}, Trail: id.trail,
 	})
 	slog.Info("Endpoints on /endpoints/ and the bot checks admin API on /api/v1/admin/bot-checks enabled")
 }
@@ -154,13 +175,16 @@ func Raw(p *platform.Platform, next http.Handler) http.Handler {
 // previewOwners reads who opened a preview, for its page.
 type previewOwners struct{ store *eppreview.Store }
 
-// Owner is the address of the person who opened the preview.
-func (o previewOwners) Owner(ctx context.Context, id string) (string, error) {
-	owner, err := o.store.Owner(ctx, id)
-	if errors.Is(err, eppreview.ErrNotFound) {
-		return "", epformpage.ErrNoPreview
+// Owner is the person who opened the preview, and the automation it is of.
+func (o previewOwners) Owner(ctx context.Context, id string) (epformpage.Opened, error) {
+	rec, err := o.store.Get(ctx, id)
+	switch {
+	case errors.Is(err, eppreview.ErrNotFound):
+		return epformpage.Opened{}, epformpage.ErrNoPreview
+	case err != nil:
+		return epformpage.Opened{}, fmt.Errorf("reading a preview: %w", err)
 	}
-	return owner, err
+	return epformpage.Opened{Email: rec.CreatedBy, Script: rec.ScriptID}, nil
 }
 
 // portalAuth is the portal's authentication of a request.
@@ -189,13 +213,16 @@ type Personas struct {
 func Authenticator(a portalAuth, personas Personas) func(r *http.Request) (*eprun.Caller, error) {
 	return func(r *http.Request) (*eprun.Caller, error) {
 		u, err := a.Authenticate(r)
+		if errors.Is(err, middleware.ErrValidationUnavailable) {
+			return nil, errors.Join(ephttp.ErrUnavailable, err)
+		}
 		if err != nil {
 			return nil, errors.Join(ephttp.ErrForbidden, err)
 		}
 		if u == nil {
 			return nil, nil
 		}
-		return personas.Caller(epcall.Person{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName, Roles: u.Roles})
+		return personas.Caller(epcall.Person{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKeyName, APIKeyID: u.APIKeyID, KeyEmail: u.EndpointEmail, Roles: u.Roles, Stated: u.UnverifiedEmail})
 	}
 }
 
@@ -203,9 +230,9 @@ func Authenticator(a portalAuth, personas Personas) func(r *http.Request) (*epru
 // they send and a tool call they make (#3171).
 func (p Personas) Caller(u epcall.Person) (*eprun.Caller, error) {
 	if p.External != nil && p.External(u.Roles) {
-		return nil, fmt.Errorf("an external persona reaches no endpoint: %w", ephttp.ErrForbidden)
+		return nil, ephttp.PersonRefusedError{Email: cmp.Or(u.Stated, u.Email), Why: "an external persona reaches no endpoint"}
 	}
-	caller := &eprun.Caller{UserID: u.UserID, Email: u.Email, AuthType: u.AuthType, APIKey: u.APIKey}
+	caller := &eprun.Caller{UserID: u.UserID, Email: cmp.Or(u.KeyEmail, u.Email), AuthType: u.AuthType, KeyName: u.APIKey, APIKeyID: u.APIKeyID}
 	if p.Name != nil {
 		caller.Persona = p.Name(u.Roles)
 	}

@@ -25,6 +25,7 @@ func (t *Toolkit) ProbeConnection(ctx context.Context, name string) connprobe.Re
 		return connprobe.Failure(fmt.Sprintf("connection %q could not be opened", name), err)
 	}
 	buckets, err := client.ListBuckets(ctx)
+	seen(ctx, name, err)
 	if err != nil {
 		return connprobe.Failure(
 			fmt.Sprintf("connection %q is configured but the endpoint refused a bucket listing", name), err)

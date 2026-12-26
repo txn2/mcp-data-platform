@@ -62,9 +62,6 @@ type Deps struct {
 		Create(ctx context.Context, sc *script.Script, author script.Author) error
 		UpdateWithVersion(ctx context.Context, sc *script.Script, author script.Author) error
 	}
-	Assets interface {
-		Insert(ctx context.Context, asset portaldomain.Asset) error
-	}
 	AssetVersions interface {
 		CreateVersion(ctx context.Context, version portaldomain.AssetVersion) (int, error)
 	}
@@ -158,6 +155,9 @@ func (b *Bundler) Export(ctx context.Context, actor application.Actor, ref strin
 			out.Notes = append(out.Notes, "script "+s.Name+" names a connection a static read cannot see; map it by hand on import")
 		}
 	}
+	for _, id := range bundle.Sites {
+		out.Notes = append(out.Notes, "site "+id+" is not in the bundle; publish it on the other deployment after the import")
+	}
 	return out, nil
 }
 
@@ -181,7 +181,7 @@ func (b *Bundler) Build(ctx context.Context, ref string, release int) (*Bundle, 
 		release = a.CurrentRelease
 	}
 	if release == 0 {
-		return nil, refused("application %q has no release to export; release it first", a.Name)
+		return nil, noRelease(a)
 	}
 	rel, err := svc.Store.Release(ctx, a.ID, release)
 	if err != nil {
@@ -212,6 +212,15 @@ func (b *Bundler) Build(ctx context.Context, ref string, release int) (*Bundle, 
 	return out, nil
 }
 
+// noRelease refuses an export of what runs nowhere. A release goes to the
+// first environment, so there may be one that the last does not run yet.
+func noRelease(a *application.Application) error {
+	if last := a.Last(); last != nil {
+		return refused("%s of application %q runs no release yet; promote one to it, or name the release to export", last.Name, a.Name)
+	}
+	return refused("application %q has no release to export; release it first", a.Name)
+}
+
 // buildPins adds each pinned script and asset version to the bundle.
 func (b *Bundler) buildPins(ctx context.Context, pins []application.Pin, out *Bundle, names collected) error {
 	for _, p := range pins {
@@ -223,7 +232,9 @@ func (b *Bundler) buildPins(ctx context.Context, pins []application.Pin, out *Bu
 			}
 			out.Scripts = append(out.Scripts, *s)
 		case application.KindSite:
-			return refused("a bundle cannot carry a site's files: take site part %s out of the application to export it, and publish the site on the other deployment", p.PartID)
+			// A bundle carries no site's files: it names the site, so an import
+			// says which one to publish (#3368).
+			out.Sites = append(out.Sites, p.PartID)
 		case application.KindAsset:
 			as, err := b.buildAsset(ctx, p)
 			if err != nil {
@@ -357,7 +368,7 @@ func (b *Bundler) handlersOf(ctx context.Context, scriptID string, names collect
 		}
 		for _, sched := range schedules {
 			h.Schedules = append(h.Schedules, Schedule{
-				Environment: sched.Environment, CronSpec: sched.CronSpec, Timezone: sched.Timezone, Params: sched.Params, Enabled: sched.Enabled,
+				Environment: sched.Environment, CronSpec: sched.CronSpec, Timezone: sched.Timezone, Params: sched.Params, Enabled: sched.Enabled, EndsOn: sched.EndsOn,
 			})
 		}
 	}

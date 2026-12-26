@@ -32,6 +32,9 @@ func (f *fakeStore) Set(_ context.Context, s catalogscan.Settings, author string
 	if f.setErr != nil {
 		return f.setErr
 	}
+	if err := s.Validate(); err != nil {
+		return err
+	}
 	f.saved, f.author, f.set = &s, author, s
 	return nil
 }
@@ -39,6 +42,20 @@ func (f *fakeStore) Set(_ context.Context, s catalogscan.Settings, author string
 func (f *fakeStore) Outcomes(context.Context) ([]catalogscan.Outcome, error) {
 	return f.outcomes, f.oErr
 }
+
+func (*fakeStore) State(context.Context, time.Duration) (catalogscan.State, error) {
+	return catalogscan.State{}, nil
+}
+
+func (*fakeStore) Kept(context.Context, []catalogscan.ConnectionName) (map[catalogscan.ConnectionName]int, error) {
+	return map[catalogscan.ConnectionName]int{}, nil
+}
+
+func (*fakeStore) Parts(context.Context, catalogscan.ConnectionName, []string) ([]catalogscan.Part, int, error) {
+	return nil, 0, nil
+}
+
+func noConnections(context.Context) ([]catalogscan.ConnectionName, error) { return nil, nil }
 
 type fakeScanner struct {
 	asked int
@@ -51,6 +68,10 @@ func (f *fakeScanner) ScanNow(_ context.Context, by string) error {
 	f.by = by
 	return f.err
 }
+
+func (*fakeScanner) ScanOne(context.Context, catalogscan.ConnectionName, string) error { return nil }
+
+func (*fakeScanner) Connections() []catalogscan.ConnectionName { return nil }
 
 func passthrough(h http.Handler) http.Handler { return h }
 
@@ -65,11 +86,11 @@ func serve(t *testing.T, cfg Config, method, path, body string) *httptest.Respon
 
 func TestSettingsRoutes(t *testing.T) {
 	st := &fakeStore{set: catalogscan.Defaults()}
-	cfg := Config{Store: st, Author: func(*http.Request) string { return "admin@example.com" }}
+	cfg := Config{Store: st, Known: noConnections, Author: func(*http.Request) string { return "admin@example.com" }}
 
 	rec := serve(t, cfg, http.MethodGet, settingsPath, "")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"scan_interval":"6h0m0s","exclusions":[]}`, rec.Body.String())
+	assert.JSONEq(t, `{"scan_interval":"6h0m0s","exclusions":[],"next_at":"0001-01-01T00:00:00Z","deleted_connections":[]}`, rec.Body.String())
 
 	rec = serve(t, cfg, http.MethodPut, settingsPath,
 		`{"scan_interval":"2h","exclusions":[{"connection_kind":"trino","connection":"w","entries":["hive.tmp"]}]}`)

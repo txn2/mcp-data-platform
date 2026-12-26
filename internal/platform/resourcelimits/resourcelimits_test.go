@@ -153,6 +153,26 @@ func TestRoutes(t *testing.T) {
 	assert.Equal(t, SourceConfig, limitOf(out, "max_upload_bytes")["source"], "a cleared limit is the file's again")
 }
 
+// TestRoutes_OneOfTheArchivesLimits: a caller that sets one limit alone, as
+// before #3520, is not held to the other; naming both holds them together with
+// what a cleared one goes back to.
+func TestRoutes_OneOfTheArchivesLimits(t *testing.T) {
+	do := routes(t, Deps{Limits: &Limits{store: &memStore{}}})
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"extract_max_total_bytes":2097152}`, http.StatusOK},
+		{`{"extract_max_total_bytes":0}`, http.StatusOK},
+		{`{"extract_max_member_bytes":10737418240}`, http.StatusOK},
+		{`{"extract_max_member_bytes":0,"extract_max_total_bytes":2097152}`, http.StatusBadRequest},
+		{`{"extract_max_member_bytes":2097152,"extract_max_total_bytes":2097152}`, http.StatusOK},
+	} {
+		code, out := do(http.MethodPut, tc.body)
+		assert.Equal(t, tc.want, code, "%s: %v", tc.body, out)
+	}
+}
+
 // TestRoutes_Refusals: a limit out of range is refused with the range and
 // saves nothing; so is a field that is not one of the limits.
 func TestRoutes_Refusals(t *testing.T) {
@@ -160,14 +180,15 @@ func TestRoutes_Refusals(t *testing.T) {
 	log := &events{}
 	do := routes(t, Deps{Limits: &Limits{store: mem}, Audit: log})
 	for body, want := range map[string]string{
-		`{"zip_max_bytes":10}`:                      "zip_max_bytes is 0 (not set here) or from 1 MB to 1 TB",
-		`{"max_upload_bytes":-1}`:                   "from 1 MB to 50 GB",
-		`{"max_upload_bytes":53687091201}`:          "from 1 MB to 50 GB",
-		`{"extract_max_members":500001}`:            "from 1 to 500,000",
-		`{"extract_max_total_bytes":2199023255552}`: "from 1 MB to 1 TB",
-		`{"extract_max_ratio":1000000}`:             "not a JSON object of the Resources limits",
-		`{"max_upload_bytes":"20 MB"}`:              "each a whole number",
-		`nonsense`:                                  "not a JSON object",
+		`{"zip_max_bytes":10}`:                                                   "zip_max_bytes is 0 (not set here) or from 1 MB to 1 TB",
+		`{"max_upload_bytes":-1}`:                                                "from 1 MB to 50 GB",
+		`{"max_upload_bytes":53687091201}`:                                       "from 1 MB to 50 GB",
+		`{"extract_max_members":500001}`:                                         "from 1 to 500,000",
+		`{"extract_max_total_bytes":2199023255552}`:                              "from 1 MB to 1 TB",
+		`{"extract_max_member_bytes":2097152,"extract_max_total_bytes":1048576}`: "all files together have to be at least as large as the largest file",
+		`{"extract_max_ratio":1000000}`:                                          "not a JSON object of the Resources limits",
+		`{"max_upload_bytes":"20 MB"}`:                                           "each a whole number",
+		`nonsense`:                                                               "not a JSON object",
 	} {
 		code, out := do(http.MethodPut, body)
 		assert.Equal(t, http.StatusBadRequest, code, body)

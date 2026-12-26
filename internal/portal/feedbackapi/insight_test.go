@@ -290,7 +290,7 @@ func TestCaptureThreadInsight_DefaultOverTheLimitIsRefusedAndNotCut(t *testing.T
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (body %s)", w.Code, w.Body.String())
 	}
-	want := "content must be at most 4000 bytes (got 4011)"
+	want := "content must be at most 4000 characters (got 4011)"
 	if !strings.Contains(w.Body.String(), want) {
 		t.Errorf("the refusal does not say why: %s", w.Body.String())
 	}
@@ -330,7 +330,7 @@ func TestCaptureThreadInsight_TextOverTheLimitIsRefused(t *testing.T) {
 	writer := &mockMemoryWriter{}
 	w := doThreadReq(t, newCaptureHandler(&mockThreadStore{getResult: standaloneThread()}, writer, kpAdmin),
 		"POST", "/api/v1/portal/threads/thr_1/insight",
-		map[string]any{"content": strings.Repeat("é", memory.MaxContentLen/2+1)})
+		map[string]any{"content": strings.Repeat("é", memory.MaxContentLen+1)})
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", w.Code)
 	}

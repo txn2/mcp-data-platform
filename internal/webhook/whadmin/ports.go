@@ -6,6 +6,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whimap"
+	"github.com/txn2/mcp-data-platform/internal/webhook/whoutbox"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whpgstate"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whsource"
 	"github.com/txn2/mcp-data-platform/internal/webhook/whstore"
@@ -22,6 +23,11 @@ type Sources interface {
 	// Update writes src and returns the updated_at it stamped.
 	Update(ctx context.Context, src whsource.Source) (time.Time, error)
 	Delete(ctx context.Context, name string) error
+	SetEnabled(ctx context.Context, name string, on bool) (time.Time, error)
+	// Reminded records a reminder unless one went out within gap.
+	Reminded(ctx context.Context, name string, now time.Time, gap time.Duration) (bool, error)
+	NotReminded(ctx context.Context, name string) error
+	LastReminded(ctx context.Context, name string) (time.Time, error)
 }
 
 // Tables is the query-engine side. whtable.Tables satisfies it.
@@ -65,7 +71,14 @@ type Windows interface {
 type Database interface {
 	Check(ctx context.Context, src whsource.Source) error
 	Listener(ctx context.Context, source string) (whpgstate.State, error)
+	// Tables lists a database's tables and which are an outbox (#3493).
+	Tables(ctx context.Context, connection string) (tables []whoutbox.Table, more bool, err error)
+	// Waiting counts the rows in the outbox src reads.
+	Waiting(ctx context.Context, src whsource.Source) (OutboxWaiting, error)
 }
+
+// OutboxWaiting is what an outbox holds that is not an event yet.
+type OutboxWaiting = whoutbox.Waiting
 
 // Mailbox is the imap input's admin side (#2247): the check a source's
 // mailbox passes when it is saved, and its folders' polls.
@@ -77,4 +90,9 @@ type Mailbox interface {
 	// and LatestReread is the source's latest one (#3096).
 	StartReread(ctx context.Context, r whimap.Reread) (whimap.Reread, error)
 	LatestReread(ctx context.Context, source string) (*whimap.Reread, error)
+	StopReread(ctx context.Context, source string) (whimap.Reread, error)
+	// Look signs in and lists what is there, and CountSince counts a
+	// folder's messages from a day on (#3492, #3495).
+	Look(ctx context.Context, src whsource.Source) (whimap.Look, error)
+	CountSince(ctx context.Context, src whsource.Source, folder string, day time.Time) (int, error)
 }

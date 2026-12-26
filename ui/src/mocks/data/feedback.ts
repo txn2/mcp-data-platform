@@ -1,173 +1,149 @@
-import type { ThreadWithMeta, ThreadEvent } from "@/api/portal/types";
+import type { Thread, ThreadEvent, ThreadChainChangeset } from "@/api/portal/types";
 
-const ME = "sarah.chen@example.com";
-const SME = "dana.sme@example.com";
+// The conversations of the mock portal: on assets, collections, a prompt and
+// knowledge pages, and the general ones. The reader is Sarah Chen.
 
-// Seeded feedback threads. ast-001 / col-001 match the assets/collections mock
-// data so the per-object panels and list badges render in dev + screenshots.
-// Threads opened before #2513 keep their stored title; the rest carry none and
-// are listed by their first message, as every new thread is.
-export const mockThreads: ThreadWithMeta[] = [
+export const ME = "sarah.chen@example.com";
+const DAVID = "david.park@example.com";
+const LISA = "lisa.chang@example.com";
+const PRIYA = "priya.patel@example.com";
+const MARCUS = "marcus.johnson@example.com";
+const EMILY = "emily.watson@example.com";
+const CARLOS = "carlos.rodriguez@example.com";
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+/** What a conversation is about, as the lists name it. */
+export interface MockAbout {
+  type: Thread["target_type"];
+  id?: string;
+  name?: string;
+  gone?: boolean;
+}
+
+export interface MockThread extends Thread {
+  about: MockAbout;
+  /** Somebody else wrote since the reader last opened it. */
+  unread: boolean;
+}
+
+type Line = Omit<Partial<ThreadEvent>, "created_at"> & { who: string; ago: number };
+type Start = Partial<Thread> & Pick<Thread, "id" | "kind"> & { about?: MockAbout; unread?: boolean; lines: Line[] };
+
+const Q4: MockAbout = { type: "asset", id: "ast-001", name: "Q4 Revenue Dashboard" };
+const Q3: MockAbout = { type: "asset", id: "ast-002", name: "Q3 Regional Review" };
+const REVIEW: MockAbout = { type: "collection", id: "col-001", name: "Q4 Performance Review" };
+const PAGE: MockAbout = { type: "knowledge_page", id: "kp-seed-2", name: "Revenue Definition" };
+const GONE: MockAbout = { type: "asset", id: "ast-gone", name: "Returns by region", gone: true };
+const GENERAL: MockAbout = { type: "standalone" };
+
+const FIELD = { asset: "asset_id", collection: "collection_id", prompt: "prompt_id", knowledge_page: "knowledge_page_id" } as const;
+
+const starts: Start[] = [
   {
-    id: "thr-asset-1",
-    kind: "correction",
-    target_type: "asset",
-    asset_id: "ast-001",
+    id: "thr-asset-1", kind: "correction", about: Q4, requires_resolution: true, unread: true, title: "We don't use that term", target_version: 2,
     anchor: { type: "text_quote", exact: "monthly active users", prefix: "the ", suffix: " metric" },
-    target_version: 2,
-    title: "We don't use that term",
-    first_message: "We call these 'active practitioners', not 'monthly active users'.",
-    author_id: SME,
-    author_email: SME,
-    status: "open",
-    requires_resolution: true,
-    validation_state: "none",
-    created_at: "2026-06-08T15:04:00Z",
-    updated_at: "2026-06-09T09:12:00Z",
-    event_count: 3,
-    last_event_at: "2026-06-09T09:12:00Z",
-    last_event_type: "comment",
+    lines: [
+      { who: DAVID, ago: 2 * DAY, body: "We call these 'active practitioners', not 'monthly active users'." },
+      { who: ME, ago: 2 * DAY - 140, body: "Good catch, updating the dashboard copy." },
+      { who: DAVID, ago: 9 * HOUR, body: "Thanks — section 2 still has the old term." },
+      { who: DAVID, ago: 5 * HOUR, body: "@sarah.chen(example.com) can you confirm the wording before we publish?", metadata: { mentions: [ME] } },
+    ],
   },
   {
-    id: "thr-asset-2",
-    kind: "question",
-    target_type: "asset",
-    asset_id: "ast-001",
-    first_message: "Which source feeds the revenue column?",
-    author_id: ME,
-    author_email: ME,
-    status: "answered",
-    requires_resolution: false,
-    validation_state: "none",
-    created_at: "2026-06-07T11:00:00Z",
-    updated_at: "2026-06-07T16:30:00Z",
-    event_count: 2,
-    last_event_at: "2026-06-07T16:30:00Z",
-    last_event_type: "comment",
+    id: "thr-week", kind: "question", about: Q3, requires_resolution: true, unread: true,
+    lines: [
+      { who: LISA, ago: 7 * HOUR, body: "Which week does this start with? The managers in the North will ask on Monday." },
+      { who: PRIYA, ago: 6 * HOUR, body: "I think it is Monday." },
+    ],
   },
   {
-    id: "thr-coll-1",
-    kind: "suggestion",
-    target_type: "collection",
-    collection_id: "col-001",
-    first_message: "A glossary up front would help new readers.",
-    author_id: SME,
-    author_email: SME,
-    status: "open",
-    requires_resolution: false,
-    validation_state: "none",
-    created_at: "2026-06-06T10:00:00Z",
-    updated_at: "2026-06-06T10:00:00Z",
-    event_count: 1,
-    last_event_at: "2026-06-06T10:00:00Z",
-    last_event_type: "comment",
+    id: "thr-asset-2", kind: "question", about: Q4, status: "answered",
+    lines: [
+      { who: ME, ago: 4 * DAY, body: "Which source feeds the revenue column?" },
+      { who: DAVID, ago: 4 * DAY - 330, body: "It's the finance mart, refreshed nightly." },
+    ],
   },
   {
-    id: "thr-standalone-1",
-    kind: "comment",
-    target_type: "standalone",
-    first_message: "The Monday refresh landed Tuesday again this week.",
-    author_id: SME,
-    author_email: SME,
-    status: "open",
-    requires_resolution: false,
-    validation_state: "none",
-    created_at: "2026-06-05T08:30:00Z",
-    updated_at: "2026-06-05T08:30:00Z",
-    event_count: 1,
-    last_event_at: "2026-06-05T08:30:00Z",
-    last_event_type: "comment",
+    id: "thr-fixed", kind: "correction", about: REVIEW, status: "answered", validation_state: "pending",
+    lines: [
+      { who: ME, ago: 3 * DAY, body: "The returns report is missing here." },
+      { who: MARCUS, ago: 2 * DAY, body: "I put it in, after the sales." },
+      { who: MARCUS, ago: 2 * DAY - 1, event_type: "validation_request" },
+    ],
   },
-  // Resolved by a captured insight: demonstrates the thread -> insight ->
-  // changeset knowledge chain (#602). Resolved, so it does not add to open counts.
+  { id: "thr-coll-1", kind: "suggestion", about: REVIEW, unread: true, lines: [{ who: DAVID, ago: 6 * DAY, body: "A glossary up front would help new readers." }] },
   {
-    id: "thr-asset-3",
-    kind: "correction",
-    target_type: "asset",
-    asset_id: "ast-001",
-    title: "Churn is actually retention",
-    first_message: "The 'churn' column measures monthly active retention, not churn.",
-    author_id: SME,
-    author_email: SME,
-    status: "resolved",
-    requires_resolution: true,
-    validation_state: "none",
-    insight_id: "ins_7f3a9b2c1d4e",
-    created_at: "2026-06-04T13:00:00Z",
-    updated_at: "2026-06-04T18:45:00Z",
-    event_count: 2,
-    last_event_at: "2026-06-04T18:45:00Z",
-    last_event_type: "insight_linked",
+    // Settled by an insight, which became a change of the catalog.
+    id: "thr-asset-3", kind: "correction", about: Q4, status: "resolved", requires_resolution: true, insight_id: "ins_7f3a9b2c1d4e", title: "Churn is actually retention",
+    lines: [
+      { who: DAVID, ago: 8 * DAY, body: "The 'churn' column measures monthly active retention, not churn." },
+      { who: ME, ago: 8 * DAY - 345, event_type: "insight_linked" },
+    ],
   },
-  // Open correction on a knowledge page (#662): drives the page-card badge and
-  // the "Capture as insight" reviewer affordance.
   {
-    id: "thr-kp-1",
-    kind: "correction",
-    target_type: "knowledge_page",
-    knowledge_page_id: "kp-seed-2",
-    title: "Fiscal year start is wrong",
-    first_message: "This page says the fiscal year starts in January, but it starts in February.",
-    author_id: SME,
-    author_email: SME,
-    status: "open",
-    requires_resolution: false,
-    validation_state: "none",
-    created_at: "2026-06-20T10:15:00Z",
-    updated_at: "2026-06-20T10:15:00Z",
-    event_count: 1,
-    last_event_at: "2026-06-20T10:15:00Z",
-    last_event_type: "comment",
+    id: "thr-kp-1", kind: "correction", about: PAGE, title: "Fiscal year start is wrong",
+    lines: [{ who: DAVID, ago: 9 * DAY, body: "This page says the fiscal year starts in January, but it starts in February." }],
   },
+  {
+    id: "thr-kp-2", kind: "question", about: { type: "knowledge_page", id: "kp-seed-5", name: "Returns and Refunds Logic" }, unread: true,
+    lines: [{ who: EMILY, ago: 26 * HOUR, body: "@sarah.chen(example.com), is a gift card a sale on the day it is bought?", metadata: { mentions: [ME] } }],
+  },
+  {
+    id: "thr-work-1", kind: "comment", about: { type: "knowledge_page", id: "kp_wi_23", name: "Pick which locations take bookings" }, status: "answered",
+    lines: [
+      { who: MARCUS, ago: 5 * DAY, body: "The Pier has nobody at the desk on Sundays. Shall we leave it out for now?" },
+      { who: ME, ago: 5 * DAY - 40, body: "Yes. It can come in **January**." },
+    ],
+  },
+  { id: "thr-rating", kind: "rating", about: Q3, status: "resolved", lines: [{ who: CARLOS, ago: 10 * DAY, event_type: "rating", rating: 4, body: "Clear, and quick to read." }] },
+  { id: "thr-gone", kind: "correction", about: GONE, status: "wont_fix", lines: [{ who: MARCUS, ago: 12 * DAY, body: "East is missing a store." }, { who: ME, ago: 11 * DAY, body: "That store closed in spring." }] },
+  { id: "thr-standalone-1", kind: "comment", about: GENERAL, unread: true, lines: [{ who: DAVID, ago: 3 * HOUR, body: "The Monday refresh landed Tuesday again this week." }] },
+  {
+    id: "thr-gen-2", kind: "question", about: GENERAL, requires_resolution: true, status: "answered",
+    lines: [
+      { who: ME, ago: DAY, body: "Which numbers do we use for the week of a holiday?" },
+      { who: LISA, ago: 20 * HOUR, body: "The same as in any other week. The page “How we count sales” says so." },
+    ],
+  },
+  { id: "thr-gen-3", kind: "suggestion", about: GENERAL, requires_resolution: true, lines: [{ who: PRIYA, ago: 2 * DAY, body: "The weekly report should start with what changed, not with the totals." }] },
+  { id: "thr-gen-4", kind: "correction", about: GENERAL, status: "resolved", lines: [{ who: CARLOS, ago: 5 * DAY, body: "Two stores have the same number in the store list." }, { who: LISA, ago: 4 * DAY, body: "Fixed. The older one was closed." }] },
 ];
 
-export const mockThreadEvents: Record<string, ThreadEvent[]> = {
-  "thr-asset-1": [
-    { id: "evt-a1-1", thread_id: "thr-asset-1", event_type: "comment", author_id: SME, author_email: SME, body: "We call these 'active practitioners', not 'monthly active users'.", created_at: "2026-06-08T15:04:00Z" },
-    { id: "evt-a1-2", thread_id: "thr-asset-1", event_type: "comment", author_id: ME, author_email: ME, body: "Good catch, updating the dashboard copy.", created_at: "2026-06-08T17:20:00Z" },
-    { id: "evt-a1-3", thread_id: "thr-asset-1", event_type: "comment", author_id: SME, author_email: SME, body: "Thanks — section 2 still has the old term.", created_at: "2026-06-09T09:12:00Z" },
-    { id: "evt-a1-4", thread_id: "thr-asset-1", event_type: "comment", author_id: SME, author_email: SME, body: "@sarah.chen(example.com) can you confirm the wording before we publish?", metadata: { mentions: [ME] }, created_at: "2026-06-09T11:40:00Z" },
-  ],
-  "thr-asset-2": [
-    { id: "evt-a2-1", thread_id: "thr-asset-2", event_type: "comment", author_id: ME, author_email: ME, body: "Which source feeds the revenue column?", created_at: "2026-06-07T11:00:00Z" },
-    { id: "evt-a2-2", thread_id: "thr-asset-2", event_type: "comment", author_id: SME, author_email: SME, body: "It's the finance mart, refreshed nightly.", created_at: "2026-06-07T16:30:00Z" },
-  ],
-  "thr-coll-1": [
-    { id: "evt-c1-1", thread_id: "thr-coll-1", event_type: "comment", author_id: SME, author_email: SME, body: "A glossary up front would help new readers.", created_at: "2026-06-06T10:00:00Z" },
-  ],
-  "thr-standalone-1": [
-    { id: "evt-s1-1", thread_id: "thr-standalone-1", event_type: "comment", author_id: SME, author_email: SME, body: "The Monday refresh landed Tuesday again this week.", created_at: "2026-06-05T08:30:00Z" },
-  ],
-  "thr-asset-3": [
-    { id: "evt-a3-1", thread_id: "thr-asset-3", event_type: "comment", author_id: SME, author_email: SME, body: "The 'churn' column measures monthly active retention, not churn.", created_at: "2026-06-04T13:00:00Z" },
-    { id: "evt-a3-2", thread_id: "thr-asset-3", event_type: "insight_linked", author_id: ME, author_email: ME, created_at: "2026-06-04T18:45:00Z" },
-  ],
-  "thr-kp-1": [
-    { id: "evt-kp1-1", thread_id: "thr-kp-1", event_type: "comment", author_id: SME, author_email: SME, body: "This page says the fiscal year starts in January, but it starts in February.", created_at: "2026-06-20T10:15:00Z" },
-  ],
-};
+const FIRST = ["Do these numbers include online orders?", "The chart is cut off on my phone.", "Could this also show last year?", "The totals are the same as last week. Is that right?", "This is what I needed. Thank you."];
+const KINDS: Thread["kind"][] = ["question", "correction", "suggestion", "question", "comment"];
+const WHO = [LISA, MARCUS, EMILY, CARLOS, PRIYA];
 
-// Resolved knowledge chains keyed by thread id (#602). Returned by
-// GET /threads/:id/chain; threads without an entry resolve to an empty chain.
-export const mockThreadChains: Record<
-  string,
-  { thread_id: string; insight_id?: string; changesets: { id: string; target_urn: string; change_type: string; created_at: string; rolled_back: boolean }[] }
-> = {
+/** Older ones, so that the lists have a second page. */
+function older(i: number): Start {
+  const general = i % 3 === 0;
+  return {
+    id: `thr-old-${i}`, kind: KINDS[i % KINDS.length]!, about: general ? GENERAL : [Q4, REVIEW, Q3, PAGE][i % 4], status: i % 2 ? "resolved" : "answered",
+    lines: [{ who: WHO[(i * 2) % WHO.length]!, ago: (14 + i) * DAY, body: FIRST[i % FIRST.length] }, { who: i % 4 ? DAVID : ME, ago: (14 + i) * DAY - 200, body: "I looked at it. Tell me when something is still open." }],
+  };
+}
+
+const all: Start[] = [...starts, ...Array.from({ length: 80 }, (_, i) => older(i))];
+
+/** Every message and change of a conversation, by its number, the oldest first. */
+export const mockThreadEvents = (): Record<string, ThreadEvent[]> =>
+  Object.fromEntries(all.map(({ id, lines }) => [id, lines.map(({ who, ago: minutes, ...e }, i) => ({ id: `${id}-e${i + 1}`, thread_id: id, event_type: "comment", author_id: who, author_email: who, created_at: ago(minutes), ...e }) as ThreadEvent)]));
+
+export const mockThreads = (): MockThread[] =>
+  all.map(({ lines, about = Q4, unread = false, ...rest }) => ({
+    target_type: about.type,
+    ...(about.type !== "standalone" && { [FIELD[about.type]]: about.id }),
+    author_id: lines[0]!.who, author_email: lines[0]!.who, status: "open", requires_resolution: false, validation_state: "none",
+    created_at: ago(lines[0]!.ago), updated_at: ago(lines[lines.length - 1]!.ago), about, unread, ...rest,
+  }) as MockThread);
+
+/** What became of a conversation that went on as an insight. */
+export const mockThreadChains: Record<string, { thread_id: string; insight_id?: string; changesets: ThreadChainChangeset[] }> = {
   "thr-asset-3": {
     thread_id: "thr-asset-3",
     insight_id: "ins_7f3a9b2c1d4e",
-    changesets: [
-      {
-        id: "cs_9a8b7c6d5e4f",
-        target_urn: "urn:li:dataset:(urn:li:dataPlatform:trino,hive.sales.churn,PROD)",
-        change_type: "update_description",
-        created_at: "2026-06-04T18:45:00Z",
-        rolled_back: false,
-      },
-    ],
+    changesets: [{ id: "cs_9a8b7c6d5e4f", target_urn: "urn:li:dataset:(urn:li:dataPlatform:trino,hive.sales.churn,PROD)", change_type: "update_description", created_at: ago(8 * DAY - 345), rolled_back: false }],
   },
 };
-
-// mentionedThreadIDs are the threads whose timeline names the signed-in user,
-// which is what the mentions inbox lists (#627).
-export const mentionedThreadIDs = new Set(["thr-asset-1"]);

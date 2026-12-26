@@ -117,7 +117,9 @@ func (m *mockVersionStore) ApproveVersion(ctx context.Context, promptID string, 
 	return p, nil
 }
 
-func (*mockVersionStore) RejectVersion(context.Context, string, int) error { return nil }
+func (*mockVersionStore) RejectVersion(context.Context, string, int, string, string) error {
+	return nil
+}
 
 var _ prompt.VersionStore = (*mockVersionStore)(nil)
 
@@ -158,8 +160,8 @@ func TestManagePrompt_Update_ApprovedSharedContentEditPends(t *testing.T) {
 	assert.Equal(t, "admin@example.com", store.drafts["p1"][0].Author)
 }
 
-// A gated content edit combined with a non-versioned change is rejected whole.
-func TestManagePrompt_Update_MixedGatedEditRejected(t *testing.T) {
+// The text of a mixed edit waits for approval and the rest applies at once.
+func TestManagePrompt_Update_MixedGatedEditAppliesTheRest(t *testing.T) {
 	h, store := newVersionedTestHandle()
 	store.prompts["report"] = &prompt.Prompt{
 		ID: "p1", Name: "report", Scope: prompt.ScopeGlobal, Content: "approved body",
@@ -170,10 +172,12 @@ func TestManagePrompt_Update_MixedGatedEditRejected(t *testing.T) {
 		Command: "update", Name: "report", Content: "proposed body", Status: prompt.StatusDeprecated,
 	})
 	require.NoError(t, err)
-	assert.True(t, res.IsError)
-	assert.Contains(t, resultText(res), "separate updates")
+	assert.False(t, res.IsError, resultText(res))
+	assert.Contains(t, resultText(res), "pending_approval")
 	assert.Equal(t, "approved body", store.prompts["report"].Content)
-	assert.Empty(t, store.drafts["p1"], "no draft is created for a rejected mixed edit")
+	assert.Equal(t, prompt.StatusDeprecated, store.prompts["report"].Status)
+	require.Len(t, store.drafts["p1"], 1)
+	assert.Equal(t, "proposed body", store.drafts["p1"][0].Content)
 }
 
 // A metadata-only edit to an approved shared prompt applies directly through

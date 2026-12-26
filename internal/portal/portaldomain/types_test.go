@@ -359,3 +359,12 @@ func TestAssetUpdateFieldsAreClassified(t *testing.T) {
 				"hasThumbnailField or hasAuthoredField (and in this test's maps)", f.Name)
 	}
 }
+
+// A header holds no letters beyond Latin-1, so a page sends the text encoded.
+func TestChangeSummaryOf(t *testing.T) {
+	assert.Equal(t, "Updated", ChangeSummaryOf("  ", "Updated"))
+	assert.Equal(t, "new prices", ChangeSummaryOf(" new prices ", ""))
+	assert.Equal(t, "Preis: 5 € – März", ChangeSummaryOf("UTF-8''Preis%3A%205%20%E2%82%AC%20%E2%80%93%20M%C3%A4rz", ""))
+	assert.Equal(t, "UTF-8''%zz", ChangeSummaryOf("UTF-8''%zz", ""), "text that is not encoded stays as it is")
+	assert.Len(t, []rune(ChangeSummaryOf(strings.Repeat("ä", MaxChangeSummaryLength+9), "")), MaxChangeSummaryLength)
+}

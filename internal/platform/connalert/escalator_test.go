@@ -1,6 +1,7 @@
 package connalert
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ func escalatorHarness(t *testing.T, settings Settings, due ...Alert) (*Escalator
 	alerts := newFakeAlerts()
 	alerts.claimed = due
 	queue := &recordingQueue{}
-	enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	e := NewEscalator(Config{
 		Settings: stubSettings{settings: &settings},
@@ -98,7 +99,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 		alerts := newFakeAlerts()
 		alerts.claimErr = errors.New("boom")
 		queue := &recordingQueue{}
-		enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+		enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		e := NewEscalator(Config{
 			Settings: stubSettings{settings: &Settings{
@@ -113,7 +114,7 @@ func TestEscalator_QuietPaths(t *testing.T) {
 
 	t.Run("an unreadable configuration is reported", func(t *testing.T) {
 		queue := &recordingQueue{}
-		enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+		enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 		t.Cleanup(enq.Close)
 		e := NewEscalator(Config{
 			Settings: stubSettings{err: errors.New("boom")},
@@ -145,7 +146,7 @@ func TestEscalator_StartSweepsOnItsTicker(t *testing.T) {
 	alerts := newFakeAlerts()
 	alerts.claimed = []Alert{dueAlert()}
 	queue := &recordingQueue{}
-	enq := notification.NewEnqueuer(openPrefs{}, queue, 13)
+	enq := notification.NewEnqueuer(openPrefs{}, queue, notification.DailyAt{Hour: 13})
 	t.Cleanup(enq.Close)
 	e := NewEscalator(Config{
 		Settings: stubSettings{settings: &Settings{
@@ -162,4 +163,27 @@ func TestEscalator_StartSweepsOnItsTicker(t *testing.T) {
 
 	assert.Eventually(t, func() bool { return len(queue.all()) > 0 },
 		2*time.Second, 10*time.Millisecond)
+}
+
+// A sign-in that ends in some days is told to the person who signed in and to
+// the operator's recipients, and looked for once an hour (#3462).
+func TestEscalator_TellsBeforeASignInEnds(t *testing.T) {
+	e, queue := escalatorHarness(t, Settings{Enabled: true, Recipients: notification.Routing{People: []string{"dana@example.com", "oncall@example.com"}}})
+	ends := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	asked := 0
+	e.alerter.cfg.Ending = func(context.Context) ([]Alert, error) {
+		asked++
+		return []Alert{{Kind: "mcp", Name: "chat", AuthorizedBy: "Dana@example.com", EndsAt: ends}, {Kind: "api", Name: "maps", AuthorizedBy: "sam@example.com", EndsAt: ends}}, nil
+	}
+	require.NoError(t, e.Sweep(t.Context()))
+	require.NoError(t, e.Sweep(t.Context()))
+	assert.Equal(t, 1, asked)
+	rows := queue.all()
+	told := make([]string, 0, len(rows))
+	for _, row := range rows {
+		told = append(told, row.payload.Connection.Name+" "+row.recipient)
+		assert.Equal(t, ends, row.payload.Connection.EndsAt)
+	}
+	assert.Equal(t, []string{"chat dana@example.com", "chat oncall@example.com", "maps dana@example.com", "maps oncall@example.com", "maps sam@example.com"}, told)
+	assert.NotEqual(t, channelKey(Alert{Name: "chat"}), channelKey(Alert{Name: "chat", EndsAt: ends}))
 }

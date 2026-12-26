@@ -3,13 +3,16 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/browserauth"
 	"github.com/txn2/mcp-data-platform/pkg/browsersession"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
+	"github.com/txn2/mcp-data-platform/pkg/observability/proxy"
 )
 
 // errNoToken simulates token authentication failing, proving the decision
@@ -28,17 +31,6 @@ func (s stubAuthorizer) IsAuthorized(_ context.Context, _ string, _ []string, _,
 	return s.allowed, s.persona, ""
 }
 
-// fakeCookieResolver stands in for *browsersession.Authenticator so the
-// browser-auth middleware can be exercised without minting a signed cookie.
-type fakeCookieResolver struct {
-	info *middleware.UserInfo
-	err  error
-}
-
-func (f fakeCookieResolver) AuthenticateHTTP(_ *http.Request) (*middleware.UserInfo, error) {
-	return f.info, f.err
-}
-
 // TestObservabilityAuthorizer_HonorsBrowserSessionUser is the regression
 // guard for the v1.69.0 bug where the portal's API Gateway and Health tabs
 // (which call /api/v1/observability/*) bounced cookie-authenticated admins
@@ -51,7 +43,7 @@ func TestObservabilityAuthorizer_HonorsBrowserSessionUser(t *testing.T) {
 		authz: stubAuthorizer{allowed: true, persona: "admin"},
 	}
 
-	// Simulate observabilityBrowserAuth having resolved a session cookie.
+	// Simulate browserauth.Lift having resolved a session cookie.
 	ctx := middleware.WithPreAuthenticatedUser(context.Background(), &middleware.UserInfo{
 		UserID: "u-1",
 		Email:  "admin@example.com",
@@ -100,49 +92,33 @@ func TestObservabilityAuthorizer_NoCredentials(t *testing.T) {
 	}
 }
 
+// TestObservabilityAuthorizer_CannotBeChecked: a credential that could not be
+// checked is answered 503, so a dashboard keeps it and asks again.
+func TestObservabilityAuthorizer_CannotBeChecked(t *testing.T) {
+	for want, err := range map[int]error{
+		http.StatusServiceUnavailable: fmt.Errorf("the key store: %w", middleware.ErrValidationUnavailable),
+		http.StatusUnauthorized:       errNoToken,
+	} {
+		h, newErr := proxy.New(proxy.Config{}, observabilityAuthorizer{authn: stubAuthenticator{err: err}, authz: stubAuthorizer{allowed: true}})
+		if newErr != nil {
+			t.Fatal(newErr)
+		}
+		mux := http.NewServeMux()
+		h.Register(mux)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/observability/query?query=up", http.NoBody))
+		if w.Code != want || (want == http.StatusServiceUnavailable) != strings.Contains(w.Body.String(), "could not be checked") {
+			t.Errorf("%v: %d %s; want %d", err, w.Code, w.Body.String(), want)
+		}
+	}
+}
+
 // TestObservabilityAuthorizer_NilAuthnNoCookie covers the branch where no
 // token authenticator is wired and there is no cookie user.
 func TestObservabilityAuthorizer_NilAuthnNoCookie(t *testing.T) {
 	authz := observabilityAuthorizer{authn: nil, authz: stubAuthorizer{allowed: true}}
 	if dec := authz.Authorize(context.Background()); dec.Authenticated {
 		t.Fatal("Authenticated=true with nil authenticator and no cookie; want false")
-	}
-}
-
-// TestObservabilityBrowserAuth verifies the middleware lifts a resolved
-// cookie user onto the context and otherwise leaves it untouched.
-func TestObservabilityBrowserAuth(t *testing.T) {
-	cases := []struct {
-		name     string
-		resolver browserCookieResolver
-		wantUser bool
-	}{
-		{"cookie resolves user", fakeCookieResolver{info: &middleware.UserInfo{UserID: "u1"}}, true},
-		{"no cookie", fakeCookieResolver{}, false},
-		{"resolver error", fakeCookieResolver{err: errNoToken}, false},
-		{"nil resolver", nil, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var got *middleware.UserInfo
-			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				got = middleware.GetPreAuthenticatedUser(r.Context())
-				w.WriteHeader(http.StatusOK)
-			})
-			h := observabilityBrowserAuth(tc.resolver)(next)
-			rr := httptest.NewRecorder()
-			h.ServeHTTP(rr, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/observability/query", http.NoBody))
-
-			if tc.wantUser && got == nil {
-				t.Fatal("expected pre-authenticated user on context, got none")
-			}
-			if !tc.wantUser && got != nil {
-				t.Fatalf("expected no pre-authenticated user, got %+v", got)
-			}
-			if rr.Code != http.StatusOK {
-				t.Fatalf("next handler not reached: status %d", rr.Code)
-			}
-		})
 	}
 }
 

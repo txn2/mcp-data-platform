@@ -321,12 +321,7 @@ func (t *Toolkit) SetSchema(ctx context.Context, name string, payload []byte) er
 		return notFound(name)
 	}
 	if c.cfg.CatalogID != "" {
-		// An upload here would be replaced by the catalog on the next
-		// read, and would differ from what every other connection on the
-		// catalog serves. The edit belongs where the schema lives.
-		return fmt.Errorf(
-			"graphql: %s takes its schema from catalog %s; edit the schema there, or clear the connection's catalog_id to hand it one directly",
-			name, c.cfg.CatalogID)
+		return takesFromCatalog(name, c.cfg.CatalogID)
 	}
 	parsed, err := gqlschema.LoadAny(payload)
 	if err != nil {
@@ -685,4 +680,14 @@ func (t *Toolkit) SchemaSDL(name string) (string, bool) {
 		return "", false
 	}
 	return c.schema.SDL(), true
+}
+
+// SchemaCatalog is the API catalog a connection takes its schema from, empty
+// when it reads the schema from the service.
+func (t *Toolkit) SchemaCatalog(name string) string {
+	c, _, found := t.lookup(name)
+	if !found {
+		return ""
+	}
+	return c.cfg.CatalogID
 }

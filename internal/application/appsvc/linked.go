@@ -57,52 +57,9 @@ func (s *Service) ReleaseWith(ctx context.Context, actor application.Actor, ref 
 	return s.makeRelease(ctx, actor, ref, o)
 }
 
-// moving is the set of site parts a release moves besides the coupled ones,
-// refusing a name that is not one of the application's site parts.
-func moving(a *application.Application, names []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(names))
-	for _, n := range names {
-		if !slices.ContainsFunc(a.Parts, func(p application.Part) bool { return p.Kind == application.KindSite && p.ID == n }) {
-			return nil, refused("move_sites names %q, which is not a site part of %s", n, a.Name)
-		}
-		out[n] = true
-	}
-	return out, nil
-}
-
-// moves reports whether a release moves a part: every part but a linked site
-// environment the release does not name.
-func moves(p application.Part, named map[string]bool) bool {
-	return p.Kind != application.KindSite || p.ReleaseMode != application.ModeLinked || named[p.ID]
-}
-
-// unmoved is the site parts a release leaves alone, by id.
-func unmoved(a *application.Application, named map[string]bool) map[string]bool {
-	out := map[string]bool{}
-	for _, p := range a.Parts {
-		if !moves(p, named) {
-			out[p.ID] = true
-		}
-	}
-	return out
-}
-
-// withoutSites is pins without the site parts in skip: what a diff compares,
-// so a linked part the release leaves alone is not read as unpinned.
-func withoutSites(pins []application.Pin, skip map[string]bool) []application.Pin {
-	out := make([]application.Pin, 0, len(pins))
-	for _, p := range pins {
-		if p.Kind == application.KindSite && skip[p.PartID] {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
 // contractProblems is each site part that would serve, after the release, a
 // release declaring a range that excludes version.
-func (s *Service) contractProblems(ctx context.Context, a *application.Application, pins []application.Pin) []string {
+func (s *Service) contractProblems(ctx context.Context, a *application.Application, pins []application.Pin) []application.RefusedSite {
 	cs := s.Contracts
 	if cs == nil || a.ContractVersion == 0 {
 		return nil
@@ -113,28 +70,40 @@ func (s *Service) contractProblems(ctx context.Context, a *application.Applicati
 			pinned[p.PartID] = p.Version
 		}
 	}
-	var out []string
+	var out []application.RefusedSite
 	for _, p := range a.Parts {
-		if problem := partContractProblem(ctx, cs, a, p, pinned[p.ID]); problem != "" {
-			out = append(out, problem)
+		if broken, breaks := partContractProblem(ctx, cs, a, p, pinned[p.ID]); breaks {
+			out = append(out, broken)
 		}
 	}
 	return out
 }
 
-// partContractProblem is why one part breaks the contract, "" when it does
+// contractTexts is each site as a sentence and a release's record say it.
+func contractTexts(sites []application.RefusedSite) []string {
+	if len(sites) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sites))
+	for _, r := range sites {
+		out = append(out, fmt.Sprintf("%s would serve release %d, which works with contract %s, not %d", r.PartID, r.Release, r.Works, r.Contract))
+	}
+	return out
+}
+
+// partContractProblem is one part that breaks the contract, false when it does
 // not: a site part whose release after the release excludes version.
-func partContractProblem(ctx context.Context, cs ContractSites, a *application.Application, p application.Part, pinned int) string {
+func partContractProblem(ctx context.Context, cs ContractSites, a *application.Application, p application.Part, pinned int) (application.RefusedSite, bool) {
 	app, version := a.Name, a.ContractVersion
 	name, env, ok := application.ParseSitePartID(p.ID)
 	if p.Kind != application.KindSite || !ok {
-		return ""
+		return application.RefusedSite{}, false
 	}
 	number, c, err := contractAfter(ctx, cs, name, env, pinned)
 	if err != nil || number == 0 || !c.For(app) || c.Accepts(version) {
-		return ""
+		return application.RefusedSite{}, false
 	}
-	return fmt.Sprintf("%s would serve release %d, which works with contract %s, not %d", p.ID, number, c.Range, version)
+	return application.RefusedSite{PartID: p.ID, Release: number, Works: c.Range, Contract: version}, true
 }
 
 // contractAfter is the release a site part serves after a release and its
@@ -145,32 +114,6 @@ func contractAfter(ctx context.Context, cs ContractSites, name, env string, pinn
 	}
 	c, err := cs.ReleaseContract(ctx, name, pinned)
 	return pinned, c, err
-}
-
-// rollbackSitePins is the site pins a rollback applies: a coupled part's pin
-// in the target release, and a linked part the rolled-back release moved,
-// returned to the release it served before that move. A linked part the
-// rolled-back release left alone stays where the site put it.
-func rollbackSitePins(a *application.Application, current, target *application.Release) []application.Pin {
-	mode := map[string]string{}
-	for _, p := range a.Parts {
-		if p.Kind == application.KindSite {
-			mode[p.ID] = p.ReleaseMode
-		}
-	}
-	out := []application.Pin{}
-	for _, p := range target.Pins {
-		if p.Kind == application.KindSite && mode[p.PartID] == application.ModeLinked {
-			continue
-		}
-		out = append(out, p)
-	}
-	for _, c := range current.Changes.Parts {
-		if c.Kind == application.KindSite && mode[c.PartID] == application.ModeLinked && c.From > 0 {
-			out = append(out, application.Pin{Kind: application.KindSite, PartID: c.PartID, Version: c.From})
-		}
-	}
-	return out
 }
 
 // SetPartMode changes a site environment part's release mode (#2679): the
@@ -200,36 +143,13 @@ func (s *Service) SetContract(ctx context.Context, actor application.Actor, ref 
 	if err != nil {
 		return nil, err
 	}
-	if version < 0 {
-		return nil, refused("contract_version is a whole number, 0 for none")
-	}
-	a.ContractVersion = version
-	if err := s.Store.Update(ctx, a); err != nil {
+	if err := application.CheckContract(version); err != nil {
 		return nil, err
 	}
-	return a, nil
-}
-
-// partMode is the release mode a part of kind is added with: what the caller
-// asked for, linked when nothing (#2679), refusing a kind that is none.
-func partMode(kind, mode string) (string, error) {
-	if !application.ValidKind(kind) {
-		return "", refused("kind %q: one of script, asset, source, schema, site", kind)
+	if err := s.Store.SetContract(ctx, a.ID, version, actor.Email); err != nil {
+		return nil, err
 	}
-	if kind != application.KindSite {
-		if mode != "" {
-			return "", refused("release_mode is a site part's; a %s part has none", kind)
-		}
-		return "", nil
-	}
-	mode = strings.TrimSpace(mode)
-	if mode == "" {
-		return application.ModeLinked, nil
-	}
-	if !application.ValidMode(mode) {
-		return "", refused("release_mode %q: linked or coupled", mode)
-	}
-	return mode, nil
+	return s.Store.Get(ctx, a.ID)
 }
 
 // SitePartView is one site part as the Parts card and the release dialog read
@@ -298,40 +218,64 @@ func (s *Service) servedBefore(ctx context.Context, changes []application.PinCha
 	}
 }
 
-// currentSitePart reads a site part named by dev's old name (#2604) as dev,
-// for one release; every other part is as given.
-func currentSitePart(kind, id string) string {
-	if name, env, ok := application.ParseSitePartID(id); ok && kind == application.KindSite && env == "default" {
-		return name + "/dev"
-	}
-	return id
-}
-
 // releasePins is what a release moves (#2679): the parts it pins, the linked
 // site parts named in o.MoveSites, and the site parts an administrator's
 // force releases over the contract; the contract o declares is set on a.
 func (s *Service) releasePins(ctx context.Context, a *application.Application, o ReleaseOptions) (*releasePlan, error) {
-	named, err := moving(a, o.MoveSites)
+	named, err := application.Moving(a, o.MoveSites)
 	if err != nil {
 		return nil, err
 	}
 	pins, problems := s.newestPins(ctx, a, named)
 	if len(problems) > 0 {
-		return nil, refused("nothing was released: %s", strings.Join(problems, "; "))
+		return nil, unpinnedRefusal(problems)
 	}
 	if o.Contract != nil {
-		if *o.Contract < 0 {
-			return nil, refused("contract is a whole number, 0 for none")
+		if err := application.CheckContract(*o.Contract); err != nil {
+			return nil, err
 		}
 		a.ContractVersion = *o.Contract
 	}
-	forced := s.contractProblems(ctx, a, pins)
-	if len(forced) > 0 && !o.Force {
-		return nil, refused("nothing was released: contract %d breaks a site part: %s. Publish and promote a release "+
-			"whose _application file accepts it, move the part in this release, or release with force",
-			a.ContractVersion, strings.Join(forced, "; "))
+	broken := s.contractProblems(ctx, a, pins)
+	forced := contractTexts(broken)
+	if len(broken) > 0 && !o.Force {
+		return nil, &application.SiteRefusedError{
+			Code: application.SiteContract, CanForce: true, Sites: broken,
+			Msg: fmt.Sprintf("nothing was released: contract %d breaks a site part: %s. Publish and promote a release "+
+				"whose _application file accepts it, move the part in this release, or release with force",
+				a.ContractVersion, strings.Join(forced, "; ")),
+		}
 	}
 	return &releasePlan{named: named, pins: pins, forced: forced}, nil
+}
+
+// pinProblem is a part a release cannot pin, and why.
+type pinProblem struct {
+	part application.Part
+	text string
+}
+
+func problemTexts(problems []pinProblem) []string {
+	out := make([]string, 0, len(problems))
+	for _, p := range problems {
+		out = append(out, p.text)
+	}
+	return out
+}
+
+// unpinnedRefusal refuses a release whose parts cannot all be pinned. It
+// carries the code of a site refusal when nothing but sites is in the way, so
+// that a page never hides another part's problem behind it.
+func unpinnedRefusal(problems []pinProblem) error {
+	text := "nothing was released: " + strings.Join(problemTexts(problems), "; ")
+	sites := make([]application.RefusedSite, 0, len(problems))
+	for _, p := range problems {
+		if p.part.Kind != application.KindSite {
+			return refused("%s", text)
+		}
+		sites = append(sites, application.RefusedSite{PartID: p.part.ID})
+	}
+	return &application.SiteRefusedError{Msg: text, Code: application.SiteNotReady, Sites: sites}
 }
 
 // releasePlan is what a release moves: the linked parts it names, every pin,

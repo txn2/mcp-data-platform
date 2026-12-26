@@ -10,7 +10,7 @@ export interface SegmentedOption<T extends string> {
   label: string;
   /** The option's icon, shown before `text` or on its own. */
   icon?: LucideIcon;
-  /** The option's visible words, e.g. "L" for "Large". */
+  /** The option's visible words, e.g. "L" for "Large". Its label, where there is no icon either. */
   text?: string;
 }
 
@@ -50,7 +50,7 @@ export function SegmentedControl<T extends string>({
             className={cn(SEGMENT, "aria-pressed:bg-selected aria-pressed:text-link")}
           >
             {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
-            {opt.text}
+            {opt.text ?? (!Icon && opt.label)}
           </Button>
         );
       })}

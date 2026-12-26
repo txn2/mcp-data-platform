@@ -4,55 +4,53 @@ description: "Home in the portal: what you opened, what you starred, your drafts
 
 # Home
 
-Home is the portal's landing page, at `/`. It brings back what you were working on: the assets and collections you opened recently, the ones you starred, your drafts, and what is waiting on you. The Assets gallery is at `/assets`.
+Home is the portal's landing page, at `/`. It shows what waits for you, and brings back what you were working on: the assets and collections you opened last, the ones you starred, and your drafts. The Assets gallery is at `/assets`.
 
-Home has up to five sections, one column on a phone:
+Home has up to five parts, one column on a phone. Each is read on its own: one that could not be loaded says so and offers **Try again**, and the others stay.
 
 - **Sites shared with you** — The site environments shared with you, by your address or your persona, each with its address and an **Open** link that opens it in a new tab, where the site signs you in. An environment its managers took offline is marked **Offline** with their message and no link. Only what a share opens for you is listed: not a site's other environments and not who else it is shared with. With nothing shared, the section is not shown. It is how an external person, who has no Sites area, finds a site they were given (#2718).
-- **Recent** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
+- **Opened last** — The assets and collections you opened in the portal, newest first. Opening an asset or collection page records it; an open is counted once even if the page reports it twice while it loads.
 - **Favorites** — What you starred. The same list opens from **Favorites** in the bar, and from **More** on a phone.
 - **My drafts** — Your assets whose status is Draft, with a link to all of them in Assets. A person who owns no assets (an external person, whose assets are the ones shared with them) does not get this section (#2724).
-- **Waiting on you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the Inbox's Waiting on you tab (#2907). Each opens where it lives (a thread in the Inbox) and **Inbox** opens the rest.
+- **Waiting for you** — The newest of what needs you to act (approval and access requests, feedback, mentions, validations, insights to review), with the Inbox's count, read from the same list as the Inbox's Waiting for you tab (#2907). Each says why it waits for you and since when, and opens where it can be answered; the link beside the title opens the rest in the Inbox.
 
-Each section says what belongs in it when it is empty.
+Each part says what belongs in it when it is empty. A person with nothing in any of them is told how the page fills, with a way to Assets and to Projects.
 
-In **Recent** and **Favorites**, a line under each name says whose the item is and when it last changed (#2734): **Shared by** and the owner's address for another person's item, **Yours** for your own, and **Changed** with the time, as "3m ago" within a day and as a date ("Nov 19") after that, with the year when it is not this one. A collection's line starts with **Collection**. The right-hand column keeps when you opened the item (Recent) or what it is (Favorites).
+In **Opened last** and **Favorites**, a line under each name says whose the item is, by name (#2734), and in Opened last when you opened it.
 
 ## Favorites
 
 The star is the same control everywhere an asset or collection is shown: the round button on an asset card, **Star** in the asset viewer's action row, and **Star** in a collection's header. A filled amber star means the item is in your favorites; select it again to remove it. The Assets table has the star as its first column, and **Starred** in the Assets filters keeps only your starred assets (#3073).
 
-Favorites and Recent are yours alone and grant nothing, and an external person has both for what is shared with them (#2724). Every read is made under your own access, so an item you can no longer open, because its share was revoked or it was deleted, is simply left out: no title, no placeholder, no count. If the share comes back, so does the entry. You cannot star or record an item you cannot open; the portal answers as if it did not exist.
+Favorites and Opened last are yours alone and grant nothing, and an external person has both for what is shared with them (#2724). Every read is made under your own access, so an item you can no longer open, because its share was revoked or it was deleted, is simply left out: no title, no placeholder, no count. If the share comes back, so does the entry. You cannot star or record an item you cannot open; the portal answers as if it did not exist.
 
 ## Unused, Possible duplicates and Trash
 
-Three tabs sit beside Assets and Collections for tidying your library. Each lists only your own assets; an administrator also gets an **Everyone's** switch, which spans every owner and adds an Owner column. Anyone else who asks for everyone's is refused.
-
-On a phone (below 768 pixels) each of these lists is a column of rows or cards rather than a table, with every action a full-width button (#2723).
+These three pages stand beside Assets, Collections and Views and help you tidy what you made. Each lists only your own things; an administrator can switch from **Mine** to **Everyone's**, which adds the owner. Anyone else who asks for everyone's is refused.
 
 ### Unused
 
-Your assets nobody has opened in the portal in the last 30, 90 or 180 days (90 by default), never opened first. The table shows each asset's status, how many times it was opened and when last, never who opened it. Opening an asset takes it off the list. Select assets to **Deprecate** them or **Delete** them to the trash. Opens are counted from the release that started recording them, so an older asset reads "Never" until someone opens it. Low use can also mean an asset is hard to find.
+Your assets nobody has opened in the portal in the last 30, 90 or 180 days (90 at first), or never. The list shows when each was opened last, how often, its size and its status, never who opened it. Opening an asset takes it off the list. Tick assets to mark them as outdated or to move them to Trash. Opens are counted from the day the list names, so an asset that reads "Never" has not been opened since then. Low use can also mean an asset is hard to find.
 
 ### Possible duplicates
 
-Groups of your assets whose name, description and tags are nearly the same, read from the embedding search already stores for each asset, by the same closeness `save_asset` reports as `similar_assets`. Each group shows how alike its closest pair is, and each asset its last update, version and opens.
+Groups of your assets whose name, description and tags are nearly the same, read from the embedding search already stores for each asset, by the same closeness `save_asset` reports as `similar_assets`. Each group says how alike its assets are, and each asset when it changed and how often it was opened. Choose the one to keep; choosing changes nothing yet.
 
-- **Keep** marks the one to keep and changes nothing.
-- **Deprecate** sets an asset's status to Deprecated with the note "Duplicate of" the kept asset.
-- **Delete** sends an asset to the trash.
-- **Dismiss group** hides the group until one of its assets gets a new version, or the group gains or loses a member. **Undo** brings it back.
+- **Compare** shows two of them side by side.
+- **Mark the others as outdated** gives them the status Outdated with a note that names the one you keep.
+- **Move the others to Trash…** says first who can open them and not the one you keep.
+- **Not duplicates** hides the group until one of its assets gets a new version, or the group gains or loses a member. A hidden group can be shown again.
 
 A group with one asset left disappears.
 
 ### Trash
 
-The assets and collections you deleted, most recently deleted first, each with the day it is purged for good: its deletion plus `portal.deleted_retention_days` (30 by default). A date within a week is marked.
+The assets, collections, files and views you deleted, with how much time each has left: its deletion plus `portal.deleted_retention_days` (30 by default). What has 7 days or less is marked.
 
-- **Restore** brings an item back with its versions, shares and collection memberships, so the people it was shared with open it again.
-- **Delete permanently** asks first, then removes the item now, with its versions, stored files, shares and comments, as the retention sweep would after the grace period. It cannot be undone.
+- **Restore** brings a thing back as it was, with its versions, shares and collection memberships, so the people it was shared with open it again.
+- **Delete permanently…** asks first and names what is lost, then removes the thing now, with its versions, stored files, shares and comments, as happens after the time is over. It cannot be undone. **Empty Trash…** does the same for everything of yours in it.
 
-Only the item's owner or an administrator can restore it or delete it for good; to anyone else it does not exist. A deleted collection is in the trash on its own: the assets it held stay in Assets.
+Only the owner or an administrator can restore a thing or delete it for good; to anyone else it does not exist. A deleted collection is in Trash on its own: the assets it held stay in Assets.
 
 ## For agents
 

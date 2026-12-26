@@ -17,7 +17,7 @@ import (
 // webhook stores assemble kept, and a deployment without webhooks builds none.
 func TestEnableAlertsBuildsTheEvaluation(t *testing.T) {
 	var none *Webhooks
-	none.EnableAlerts(nil, "https://p") // no webhooks, nothing to build
+	none.EnableAlerts(nil, "https://p", nil) // no webhooks, nothing to build
 
 	db, _, err := sqlmock.New()
 	require.NoError(t, err)
@@ -25,11 +25,11 @@ func TestEnableAlertsBuildsTheEvaluation(t *testing.T) {
 	w := &Webhooks{alertDeps: whalert.Deps{
 		DB: db, Settings: whalert.NewSettingsStore(db), Reader: whstore.New(db), Sources: whsource.NewStore(db, nil),
 	}}
-	w.EnableAlerts(nil, "https://p/")
+	w.EnableAlerts(nil, "https://p/", nil)
 	assert.NotNil(t, w.alerts)
 
 	empty := &Webhooks{}
-	empty.EnableAlerts(nil, "")
+	empty.EnableAlerts(nil, "", nil)
 	assert.Nil(t, empty.alerts, "with nothing to read there is no evaluation")
 }
 

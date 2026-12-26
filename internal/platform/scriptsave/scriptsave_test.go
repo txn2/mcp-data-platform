@@ -72,7 +72,7 @@ func (s *store) Recent(_ context.Context, scriptID string, _ int) ([]scriptrec.S
 
 func (s *store) Keep(_ context.Context, _, author string, ids []string) error {
 	s.kept, s.keptBy = ids, author
-	return nil
+	return s.err
 }
 
 func (*store) Purge(context.Context, time.Duration) (int64, error) { return 0, nil }

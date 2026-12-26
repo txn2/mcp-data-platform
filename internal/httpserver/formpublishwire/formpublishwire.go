@@ -13,10 +13,12 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/approval"
 	"github.com/txn2/mcp-data-platform/internal/approval/apprhttp"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprlist"
 	"github.com/txn2/mcp-data-platform/internal/endpoint/eppreview"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/internal/platform/callrun"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/waiting"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -45,20 +47,28 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	}
 	if bridge := d.Notify.PortalNotifier(notifydelivery.PortalStores{}, p.Config().Portal.PublicBaseURL); bridge != nil {
 		users := user.NewPostgresStore(p.DB())
-		wireNotices(e.Approvals, bridge, users, d.IsAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, d.IsAdmin))
-		e.Approvals.Members = func(ctx context.Context, name string) []string { return p.PersonaRegistry().Members(ctx, users, name) }
+		wireNotices(e.Approvals, bridge, Administrators(p, d.IsAdmin))
+		e.Approvals.Members = func(ctx context.Context, name string) []string {
+			return p.PersonaRegistry().Members(ctx, people.Directory(users, p.BoundPrincipals()), name)
+		}
 	}
+	e.Approvals.Connections = connections(p.ToolkitRegistry().All, platform.StoredConnections(p))
 	register(mux, d, routes{
 		approvals: e.Approvals, previews: e.Previews, db: p.DB(), personaOf: personaName(p.PersonaRegistry()),
 		audit: p.Audit().Logger(), recent: recentCalls(e.CallHandlers, p.DB()),
 	})
 }
 
+// Administrators lists whom a request that administrators answer is told to.
+func Administrators(p *platform.Platform, isAdmin func([]string) bool) func(ctx context.Context) []string {
+	return Approvers(user.NewPostgresStore(p.DB()), isAdmin, keyAdmins(p.Config().Auth.APIKeys.Keys, isAdmin)...)
+}
+
 // wireNotices points the queue's emails at bridge, telling the
-// administrators users names.
-func wireNotices(svc *approval.Service, bridge Bridge, users Users, isAdmin func([]string) bool, configured []string) {
+// administrators.
+func wireNotices(svc *approval.Service, bridge Bridge, administrators func(ctx context.Context) []string) {
 	svc.Notifier = Notifier{Bridge: bridge}
-	svc.Approvers = Approvers(users, isAdmin, configured...)
+	svc.Approvers = administrators
 }
 
 // keyAdmins are the addresses of the configured API keys whose roles make
@@ -119,7 +129,7 @@ func recentCalls(rt *callrun.Runtime, db *sql.DB) func(ctx context.Context, r *a
 // register mounts the preview route and the Approvals routes behind d.Wrap.
 func register(mux *http.ServeMux, d Deps, r routes) {
 	(&eppreview.Portal{Previews: r.previews, Scripts: scriptstore.New(r.db), Opener: Opener(d.IsAdmin)}).Register(mux, d.Wrap)
-	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf)}
+	cfg := apprhttp.Config{Service: r.approvals, Actor: Actor(d.IsAdmin, r.personaOf), Audit: r.audit, Recent: r.recent, As: as(d.IsAdmin, r.personaOf), Lists: &apprlist.Lists{DB: r.db, Disconnected: r.approvals.Disconnected}}
 	apprhttp.Register(mux, d.Wrap, cfg)
 	d.Waiting.Add(apprhttp.WaitingSource(cfg))
 }
@@ -208,9 +218,11 @@ type Notifier struct{ Bridge Bridge }
 
 // Requested tells each approver a request waits.
 func (n Notifier) Requested(ctx context.Context, r *approval.Request, approvers []string) {
-	n.Bridge.NotifyApprovalRequest(ctx, approvers, notifydelivery.AccessNotice{
-		Actor: r.RequesterEmail, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: r.Reason,
-	})
+	a := notifydelivery.AccessNotice{Actor: r.RequesterEmail, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: r.Reason}
+	if r.ExpiresAt != nil {
+		a.Until = *r.ExpiresAt
+	}
+	n.Bridge.NotifyApprovalRequest(ctx, approvers, a)
 }
 
 // Withdraw drops the approvers' notices of a decided request not sent yet
@@ -221,7 +233,12 @@ func (n Notifier) Withdraw(ctx context.Context, r *approval.Request) {
 
 // Decided tells the requester how their request was decided.
 func (n Notifier) Decided(ctx context.Context, r *approval.Request) {
+	// The email says yes or no itself, and quotes what the approver wrote.
+	message := approval.Decided(r)
+	if r.Status == approval.StatusApproved || r.Status == approval.StatusDenied {
+		message = r.DecisionComment
+	}
 	n.Bridge.NotifyApprovalDecision(ctx, notifydelivery.AccessNotice{
-		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: approval.Decided(r),
+		To: r.RequesterEmail, Actor: r.DecidedBy, ItemID: r.ID, ItemTitle: approval.Describe(r), Message: message, Status: r.Status,
 	})
 }

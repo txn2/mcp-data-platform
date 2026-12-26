@@ -93,7 +93,7 @@ func TestEnqueue_WritesAPendingRowAndWakesAWorker(t *testing.T) {
 	s, mock := newMock(t)
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO script_runs")).
 		WithArgs("dpx_1", "script_1", "sver_1", 3, script.TriggerTool,
-			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "", "").
+			script.RunStatusPending, sqlmock.AnyArg(), "jane@example.com", nil, nil, "", "", nil, nil).
 		WillReturnRows(sqlmock.NewRows(enqueueReturning).
 			AddRow(rowTime, rowTime, int64(0), []byte("{}"), rowTime, rowTime))
 	mock.ExpectExec(regexp.QuoteMeta("SELECT pg_notify")).

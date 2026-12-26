@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/txn2/mcp-data-platform/internal/apibasepath"
+	"github.com/txn2/mcp-data-platform/internal/pathtemplate"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
@@ -264,4 +265,106 @@ func parseSpecForBrowse(content, basePathOverride string) (doc *openapi3.T, base
 		sources = apibasepath.Servers(parsed)
 	}
 	return parsed, apibasepath.Effective("", sources), nil
+}
+
+// BrowsedOperation is an operation as a list for a person shows it (#3424).
+type BrowsedOperation struct {
+	OperationSummary
+	Description string
+	Deprecated  bool
+}
+
+// BrowsedConnection is a connection with the operations the caller reaches.
+type BrowsedConnection struct {
+	BrowseConnection
+	Operations []BrowsedOperation
+	// More reports operations the caller's persona does not allow. It never
+	// says how many.
+	More bool
+	// Unread names the parts of the description that could not be read.
+	Unread []string
+}
+
+// Browse reads one connection with its operations for the caller of ctx.
+func (t *Toolkit) Browse(ctx context.Context, name string) (*BrowsedConnection, error) {
+	about, err := t.BrowseConnection(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	ops, err := t.BrowseOperations(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := t.serving(ctx, name)
+	if !ok {
+		return nil, ErrConnectionNotFound
+	}
+	return &BrowsedConnection{
+		BrowseConnection: *about, Operations: described(ops, c.specs), More: len(ops) < len(c.operations), Unread: c.unread,
+	}, nil
+}
+
+// described puts what the documents say of each operation beside it.
+func described(ops []OperationSummary, specs map[string]*specState) []BrowsedOperation {
+	type key struct{ spec, id string }
+	found := map[key]*openapi3.Operation{}
+	for name, st := range specs {
+		pathtemplate.Walk(st.doc, func(method, path string, op *openapi3.Operation) {
+			found[key{name, pathtemplate.OperationID(op, method, path)}] = op
+		})
+	}
+	out := make([]BrowsedOperation, len(ops))
+	for i, op := range ops {
+		out[i].OperationSummary = op
+		if doc := found[key{op.Spec, op.OperationID}]; doc != nil {
+			out[i].Description, out[i].Deprecated = doc.Description, doc.Deprecated
+		}
+	}
+	return out
+}
+
+// OperationSource is one operation with the part of the document it is
+// described in, for a page that opens its shapes to any depth (#3425).
+type OperationSource struct {
+	BrowsedOperation
+	Document *openapi3.Operation
+}
+
+func sourceOf(m *operationMatch) *OperationSource {
+	return &OperationSource{
+		Document:    m.op,
+		OperationID: pathtemplate.OperationID(m.op, m.method, m.rawPath), Method: m.method, Path: m.path,
+		Summary: m.op.Summary, Tags: m.op.Tags, Spec: m.specName,
+		Description: m.op.Description, Deprecated: m.op.Deprecated,
+	}
+}
+
+// BrowseSource is BrowseOperation with the document in place of its flattened
+// shapes: the same operations, refused by the same rules.
+func (t *Toolkit) BrowseSource(ctx context.Context, connection, operationID, spec string) (*OperationSource, error) {
+	if _, err := t.BrowseOperation(ctx, connection, operationID, spec); err != nil {
+		return nil, err
+	}
+	c, ok := t.serving(ctx, connection)
+	if !ok {
+		return nil, ErrConnectionNotFound
+	}
+	match, _ := resolveOperation(c.specs, operationID, spec)
+	if match == nil {
+		return nil, ErrOperationNotFound
+	}
+	return sourceOf(match), nil
+}
+
+// SpecSources is SpecOperations with the document of each operation.
+func SpecSources(content, specName, basePathOverride string) ([]OperationSource, error) {
+	doc, basePath, err := parseSpecForBrowse(content, basePathOverride)
+	if err != nil {
+		return nil, err
+	}
+	out := []OperationSource{}
+	pathtemplate.Walk(doc, func(method, path string, op *openapi3.Operation) {
+		out = append(out, *sourceOf(&operationMatch{specName: specName, method: method, path: apibasepath.Join(basePath, path), rawPath: path, op: op}))
+	})
+	return out, nil
 }

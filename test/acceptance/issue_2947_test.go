@@ -92,7 +92,10 @@ func TestIssue2947_SharingAgainChangesTheShare(t *testing.T) {
 }
 
 func TestIssue2947_TheSameShareAgainNotifiesNobody(t *testing.T) {
-	owner := connectAs(t, devOwnerAPIKey)
+	// An owner of its own: one person's changes send 30 notices at once and
+	// then 6 a minute, and other criteria use up the shared owner's.
+	admin := connect(t)
+	owner := newPerson2906(t, admin, newPersona2290(t, admin, "2947", nil), "2947own").mcp
 	id, marker := saveReport(t, owner, "2947n")
 	owner.share2947(id, devPeerEmailAddr, "viewer")
 	issue1904Await(t, "the first share's notice", func() bool { return len(issue2876History(t, devPeerEmailAddr, marker)) > 0 })
@@ -168,8 +171,9 @@ func TestIssue2947_TheirGroupStillHasIt(t *testing.T) {
 		t.Fatalf("sharing with %s: %d %v", personaAnalyst2604, status, got)
 	}
 	for email, want := range map[string]string{
-		emailKCAnalyst:   "They can still open it: the " + personaAnalyst2604 + " group has access.",
-		devPeerEmailAddr: "could not be checked", // a key's person, whose groups the directory does not hold
+		emailKCAnalyst: "They can still open it: the " + personaAnalyst2604 + " group has access.",
+		// Somebody who never signed in, whose groups the directory does not hold.
+		"acc-2947-" + strings.ToLower(unique1579()) + "@example.com": "could not be checked",
 	} {
 		owner.share2947(id, email, "viewer")
 		held := with2947(t, owner, id, email)

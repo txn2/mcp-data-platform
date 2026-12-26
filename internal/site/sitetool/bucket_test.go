@@ -69,7 +69,7 @@ func TestPublish_NothingIsReadForACallerWhoMayNotPublish(t *testing.T) {
 		"folder":  {Folder: "web/build", Scope: "global"},
 	} {
 		in.Command, in.Site = CmdPublish, siteName
-		assert.Contains(t, refusal(t, f, stranger, in), "is changed by its owner", name)
+		assert.Contains(t, refusal(t, f, stranger, in), "no such site", name)
 	}
 	assert.Empty(t, src.asked, "no bucket was read")
 	assert.Empty(t, f.sources.archive, "no archive was read")

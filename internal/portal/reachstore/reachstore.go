@@ -129,6 +129,23 @@ func CollectionPredicate(r *portaldomain.Reach) sq.Sqlizer {
 	return narrow(r, owned, shared)
 }
 
+// PromptPredicate matches the prompts (prompts in the outer statement) that
+// are the reach's own: its personal ones, and the ones an active share
+// addressed to it names. A prompt everyone has is nobody's own (#617).
+func PromptPredicate(r *portaldomain.Reach) sq.Sqlizer {
+	if !r.Identified() {
+		return sq.Expr(matchNothing)
+	}
+	owned := sq.Expr(matchNothing)
+	if r.Owner.Email != "" {
+		owned = sq.Expr("(prompts.scope = 'personal' AND LOWER(prompts.owner_email) = LOWER(?))", r.Owner.Email)
+	}
+	addressed, args := shareAddressedTo(r)
+	shared := sq.Expr("EXISTS (SELECT 1 FROM portal_shares ps WHERE ps.prompt_id = prompts.id AND "+
+		activeShare+" AND ("+addressed+"))", args...)
+	return narrow(r, owned, shared)
+}
+
 // OwnersPredicate matches a row whose owner address (column) is one of owners:
 // the author filter.
 func OwnersPredicate(column string, owners []string) sq.Sqlizer {
@@ -210,17 +227,38 @@ func BuildPermissions(ids []string, r *portaldomain.Reach) (query string, args [
 	return query, args, nil
 }
 
+// CollectionPermissions is Permissions for collections, whose shares name them
+// directly.
+func CollectionPermissions(ctx context.Context, db *sql.DB, ids []string, r *portaldomain.Reach) (map[string]portaldomain.SharePermission, error) {
+	if len(ids) == 0 || !r.Identified() {
+		return map[string]portaldomain.SharePermission{}, nil
+	}
+	addressed, args := shareAddressedTo(r)
+	query, args, err := sq.StatementBuilder.PlaceholderFormat(sq.Dollar).
+		Select("ps.collection_id", "BOOL_OR(ps.permission = '"+string(portaldomain.PermissionEditor)+"')").From("portal_shares ps").
+		Where(sq.Expr("ps.collection_id = ANY(?)", pq.Array(ids))).Where(activeShare).Where(sq.Expr(addressed, args...)).
+		GroupBy("ps.collection_id").ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("building reach permissions: %w", err)
+	}
+	return readPermissions(ctx, db, query, args)
+}
+
 // Permissions reports the highest share permission the reach holds on each
 // asset id a share grants at all. Owned rows are not a share's to answer.
 func Permissions(ctx context.Context, db *sql.DB, ids []string, r *portaldomain.Reach) (map[string]portaldomain.SharePermission, error) {
-	out := map[string]portaldomain.SharePermission{}
 	if len(ids) == 0 || !r.Identified() {
-		return out, nil
+		return map[string]portaldomain.SharePermission{}, nil
 	}
 	query, args, err := BuildPermissions(ids, r)
 	if err != nil {
 		return nil, err
 	}
+	return readPermissions(ctx, db, query, args)
+}
+
+func readPermissions(ctx context.Context, db *sql.DB, query string, args []any) (map[string]portaldomain.SharePermission, error) {
+	out := map[string]portaldomain.SharePermission{}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("reading reach permissions: %w", err)

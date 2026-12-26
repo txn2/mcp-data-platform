@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/tableregister"
+	"github.com/txn2/mcp-data-platform/internal/platform/tableregister/regrecord"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
 )
 
@@ -101,7 +102,7 @@ func hitTable(reg tableregister.Registration, subject knowledge.TableSubject) kn
 		names = append(names, c.Name)
 		typed = append(typed, knowledge.HitColumn{Name: c.Name, Type: c.Type})
 	}
-	sample := tableregister.SampleJoinSQL(reg)
+	sample := regrecord.SampleJoin(reg)
 	if !reg.Created() {
 		sample = "" // waiting on its first conversion, there is no table yet
 	}

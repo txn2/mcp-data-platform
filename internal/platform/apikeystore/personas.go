@@ -56,6 +56,13 @@ func (k withPersonas) unanswered(keys []auth.APIKey) bool {
 	return false
 }
 
+// RecordKeyUse passes a use to a store that keeps when a key was last used.
+func (k withPersonas) RecordKeyUse(ctx context.Context, name string, stored bool) {
+	if rec, ok := k.Store.(auth.UseRecorder); ok {
+		rec.RecordKeyUse(ctx, name, stored)
+	}
+}
+
 // RecordKeyDigest passes a digest to a store that keeps them.
 func (k withPersonas) RecordKeyDigest(ctx context.Context, name, keyHash, digest string) error {
 	if rec, ok := k.Store.(auth.DigestRecorder); ok {

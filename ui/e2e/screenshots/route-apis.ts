@@ -1,52 +1,60 @@
+import type { Page } from "@playwright/test";
+
+import { unfold } from "./helpers/opens";
 import { type ScreenshotRoute } from "./route-types";
 
-// The operation browser (#1478), captured on both of its mounts. They live
-// beside the manifest for the same reason the asset-viewer and scratch-table
-// routes do: a page's captures kept together, so one added for a new state sits
-// next to the others of the same page.
-//
-// Every one is deep-linked to an operation rather than left on the index. An
-// empty pane says nothing about what the page is for, and the operation chosen
-// carries parameters, a request body and several responses so the capture shows
-// the shape a reader actually comes here to read.
+// APIs (#3424, #3425) and API catalogs (#3457 to #3459): each page, tab and
+// sheet, in the states a reader meets most.
+
+const press = (name: string | RegExp) => async (page: Page) => {
+  await page.getByRole("button", { name }).first().click();
+};
+const inSheet = (name: string | RegExp) => async (page: Page) => {
+  await press(name)(page);
+  await page.getByRole("dialog").waitFor();
+};
+const fromMenu = (item: string) => async (page: Page) => {
+  await press("More for this catalog")(page);
+  await page.getByRole("menuitem", { name: item }).click();
+  await page.getByRole("dialog").waitFor();
+};
 
 export const apiBrowserUserRoutes: ScreenshotRoute[] = [
-  // The caller's operation browser (#1478): the api connections their persona
-  // reaches and what each one exposes. Deep-linked to an operation carrying
-  // parameters and a response shape so the pane shows what it is for, and to
-  // the call snippet a non-MCP client copies.
+  { slug: "apis-topics", path: "/portal/apis?connection=shop", category: "user" },
+  { slug: "apis-search", path: "/portal/apis?connection=shop&q=return", category: "user" },
+  { slug: "apis", path: "/portal/apis?connection=acme-billing-api&spec=core&op=listCustomers", category: "user" },
   {
-    slug: "apis",
-    path: "/portal/apis?connection=acme-billing&spec=core&op=listCustomers",
-    category: "user",
-  },
-  // The same page scrolled to what a non-MCP client comes here for: the curl
-  // against the gateway route, with the operation's method, path and body
-  // already filled in.
-  {
+    // The end of the command that a program copies, with the method, the path and the body in it.
     slug: "apis-call-snippet",
-    path: "/portal/apis?connection=acme-billing&spec=core&op=createCustomer",
+    path: "/portal/apis?connection=acme-billing-api&spec=core&op=createCustomer",
     category: "user",
     beforeCapture: async (page) => {
-      // The pane scrolls, and the snippet is the last thing in it: bring its
-      // END into view, so the capture shows the whole command rather than its
-      // first line.
-      const snippet = page.locator("pre", { hasText: "curl -sS" }).first();
-      await snippet.waitFor();
-      await snippet.evaluate((el) => el.scrollIntoView({ block: "end" }));
-      await page.waitForTimeout(300);
+      const command = page.locator("pre", { hasText: "curl -sS" }).first();
+      await command.waitFor();
+      await command.evaluate((el) => el.scrollIntoView({ block: "end" }));
     },
   },
+  { slug: "apis-try", path: "/portal/apis?connection=shop&op=delete_customer", category: "user", beforeCapture: inSheet("Try it…") },
 ];
 
+const CATALOGS = "/portal/admin/api-catalogs";
+
 export const apiBrowserAdminRoutes: ScreenshotRoute[] = [
-  // The operator's operation browser (#1478): every catalog and spec, including
-  // the ones no connection references yet. Deep-linked to an operation with a
-  // request body and several responses, because an empty pane would say nothing
-  // about what the page is for.
-  {
-    slug: "admin-apis",
-    path: "/portal/admin/apis?catalog=stripe-api-2025-01&spec=core&op=createCustomer",
-    category: "admin",
-  },
+  { slug: "admin-apis", path: "/portal/admin/apis?catalog=stripe-api-2025-01&spec=core&op=createCustomer", category: "admin" },
+  { slug: "admin-api-catalogs", path: CATALOGS, category: "admin" },
+  { slug: "admin-catalog-create", path: CATALOGS, category: "admin", beforeCapture: inSheet("Add an API") },
+  { slug: "admin-api-catalog", path: `${CATALOGS}/shop-3`, category: "admin" },
+  { slug: "admin-api-catalog-edit", path: `${CATALOGS}/shop-3`, category: "admin", beforeCapture: inSheet("Edit") },
+  { slug: "admin-api-catalog-move", path: `${CATALOGS}/shop-3`, category: "admin", beforeCapture: inSheet("Move to another version…") },
+  { slug: "admin-api-catalog-delete", path: `${CATALOGS}/shop-3`, category: "admin", beforeCapture: fromMenu("Delete…") },
+  { slug: "admin-api-descriptions", path: `${CATALOGS}/shop-3/descriptions`, category: "admin" },
+  { slug: "admin-api-descriptions-several", path: `${CATALOGS}/salesforce-rest-2025-01/descriptions`, category: "admin" },
+  { slug: "admin-api-description", path: `${CATALOGS}/salesforce-rest-2025-01/descriptions/query`, category: "admin" },
+  { slug: "catalog-spec-modal", path: `${CATALOGS}/shop-3/descriptions`, category: "admin", beforeCapture: inSheet("Add an API description") },
+  { slug: "admin-api-knowledge", path: `${CATALOGS}/stripe-api-2025-01/knowledge`, category: "admin" },
+  { slug: "admin-api-knowledge-edit", path: `${CATALOGS}/stripe-api-2025-01/knowledge`, category: "admin", beforeCapture: async (page) => { await unfold(page); await inSheet("Edit where the knowledge comes from")(page); } },
+  { slug: "admin-api-reference", path: "/portal/admin/api-reference", category: "admin" },
+  { slug: "admin-api-reference-start", path: "/portal/admin/api-reference?start=", category: "admin" },
+  { slug: "admin-api-reference-operation", path: "/portal/admin/api-reference/post.admin.auth.keys", category: "admin" },
+  { slug: "admin-api-reference-try", path: "/portal/admin/api-reference/delete.portal.api-keys._name", category: "admin", beforeCapture: inSheet("Try it…") },
 ];

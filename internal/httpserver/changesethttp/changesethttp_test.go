@@ -1,6 +1,7 @@
 package changesethttp
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/pkg/admin"
 	"github.com/txn2/mcp-data-platform/pkg/portal"
 )
@@ -17,6 +19,7 @@ import (
 type recordingChangesets struct {
 	served []string
 	user   *admin.User
+	among  []string
 }
 
 func (c *recordingChangesets) record(name string, w http.ResponseWriter, r *http.Request) {
@@ -25,7 +28,8 @@ func (c *recordingChangesets) record(name string, w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusOK)
 }
 
-func (c *recordingChangesets) ListChangesets(w http.ResponseWriter, r *http.Request) {
+func (c *recordingChangesets) ListChangesetsAmong(w http.ResponseWriter, r *http.Request, ids []string) {
+	c.among = ids
 	c.record("list", w, r)
 }
 
@@ -55,6 +59,7 @@ func newMux(cs Changesets) *http.ServeMux {
 			return &Caller{UserID: "u-" + role, Email: role + "@example.com", Roles: []string{role}}
 		},
 		CanApply: func(c *Caller) bool { return c.Roles[0] == reviewer },
+		Shown:    func(context.Context, *Caller, string) ([]string, error) { return []string{"cs-1"}, nil },
 	})
 	return mux
 }
@@ -68,6 +73,8 @@ func TestRoutes(t *testing.T) {
 		{"list for an apply_knowledge holder", http.MethodGet, listPath, reviewer, http.StatusOK, "list "},
 		{"one changeset", http.MethodGet, "/api/v1/portal/knowledge/changesets/cs-1", reviewer, http.StatusOK, "get cs-1"},
 		{"rollback", http.MethodPost, "/api/v1/portal/knowledge/changesets/cs-1/rollback", reviewer, http.StatusOK, "rollback cs-1"},
+		{"one they may not open", http.MethodGet, "/api/v1/portal/knowledge/changesets/cs-2", reviewer, http.StatusNotFound, ""},
+		{"rollback of one they may not open", http.MethodPost, "/api/v1/portal/knowledge/changesets/cs-2/rollback", reviewer, http.StatusNotFound, ""},
 		{"no caller", http.MethodGet, listPath, "", http.StatusUnauthorized, ""},
 		{"caller without apply_knowledge", http.MethodGet, listPath, "analyst", http.StatusForbidden, ""},
 		{"rollback without apply_knowledge", http.MethodPost, "/api/v1/portal/knowledge/changesets/cs-1/rollback", "analyst", http.StatusForbidden, ""},
@@ -88,6 +95,9 @@ func TestRoutes(t *testing.T) {
 				return
 			}
 			require.Equal(t, []string{tt.served}, cs.served)
+			if tt.name == "list for an apply_knowledge holder" {
+				assert.Equal(t, []string{"cs-1"}, cs.among, "the list holds what they may open")
+			}
 			require.NotNil(t, cs.user, "the admin handler is handed the portal caller")
 			assert.Equal(t, "u-reviewer", cs.user.UserID)
 			assert.Equal(t, "reviewer@example.com", cs.user.Email)
@@ -113,6 +123,7 @@ func TestMount(t *testing.T) {
 		}
 		return nil
 	}
+	nobody := func(context.Context, *access.User, string) ([]string, error) { return []string{}, nil }
 	isAdmin := func(roles []string) bool { return roles[0] == "admin" }
 	as := func(roles ...string) func(http.Handler) http.Handler {
 		return func(h http.Handler) http.Handler {
@@ -129,16 +140,16 @@ func TestMount(t *testing.T) {
 		want  int
 	}{{nil, http.StatusUnauthorized}, {[]string{"analyst"}, http.StatusForbidden}} {
 		mux := http.NewServeMux()
-		Mount(mux, as(tc.roles...), kh, resolver, isAdmin)
+		Mount(mux, as(tc.roles...), kh, Audience{Shown: nobody, Resolver: resolver, IsAdmin: isAdmin})
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/portal/knowledge/changesets/cs-1/rollback", http.NoBody))
 		assert.Equal(t, tc.want, w.Code, "%v", tc.roles)
 	}
 
 	none := http.NewServeMux()
-	Mount(none, as(), nil, resolver, isAdmin)
+	Mount(none, as(), nil, Audience{Shown: nobody, Resolver: resolver, IsAdmin: isAdmin})
 	w := httptest.NewRecorder()
 	none.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, listPath, http.NoBody))
 	assert.Equal(t, http.StatusNotFound, w.Code, "no knowledge handler, no routes")
-	Mount(http.NewServeMux(), as(), kh, nil, isAdmin)
+	Mount(http.NewServeMux(), as(), kh, Audience{Shown: nobody, IsAdmin: isAdmin})
 }

@@ -103,7 +103,7 @@ func fixture() (*fakeAssets, *fakeStatus, *http.ServeMux) {
 	}}
 	store := &fakeStatus{assets: assets}
 	mux := http.NewServeMux()
-	Mount(store, assets)(mux, access.New(access.Config{Assets: assets, Shares: shares}))
+	Mount(store, assets)(mux, access.New(access.Config{Assets: assets, Shares: shares, AdminRoles: []string{"admin"}}))
 	return assets, store, mux
 }
 
@@ -152,6 +152,25 @@ func TestOwnerAndEditorSetTheStatus(t *testing.T) {
 			require.Len(t, store.events, 1)
 		})
 	}
+}
+
+// An administrator reads and changes the status of an asset nobody shared with
+// them, under their own name.
+func TestAdministratorSetsAndReadsTheStatus(t *testing.T) {
+	assets, store, mux := fixture()
+	do := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(access.ContextWithUser(context.Background(), &access.User{UserID: "u-root", Email: "root@example.com", Roles: []string{"admin"}}),
+			method, "/api/v1/portal/assets/"+path, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	require.Equal(t, http.StatusOK, do(http.MethodPut, "a1/status", `{"status":"draft"}`).Code)
+	assert.Equal(t, "root@example.com", assets.rows["a1"].Status.SetBy)
+	assert.Equal(t, http.StatusOK, do(http.MethodGet, "a1/status/history", "").Code)
+	require.Equal(t, http.StatusOK, do(http.MethodDelete, "a1/status", "").Code)
+	assert.Equal(t, "root@example.com", store.events[1].Actor)
+	assert.Equal(t, http.StatusNotFound, do(http.MethodPut, "gone/status", `{"status":"draft"}`).Code)
 }
 
 func TestSetStatusRefusesABadBodyAndAnUnknownStatus(t *testing.T) {

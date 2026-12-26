@@ -1,11 +1,13 @@
 package trino
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -208,7 +210,7 @@ func TestAWaitingDefaultDoesNotStopTheRest(t *testing.T) {
 	}
 	assert.Equal(t, []string{"svc:entered-pw", "svc:entered-pw", "mart:entered-pw"}, co.passwords())
 	assert.NotContains(t, call("main", "SELECT 1"), "was not called")
-	assert.Contains(t, call("", "SELECT 1"), "name the connection")
+	assert.NotContains(t, call("", "SELECT 1"), "was not called")
 	infos := tk.ConnectionInfos()
 	require.Len(t, infos, 4)
 	for _, info := range infos {
@@ -284,4 +286,88 @@ func TestNoPlaceholderIsHeldAsAPassword(t *testing.T) {
 	_, err = NewMulti(missing)
 	require.ErrorContains(t, err, "not found in instances")
 	assert.True(t, strings.Contains(inheritedError("a", "b", errors.New("down")).Error(), "down"))
+}
+
+// A connection without a password takes the default one's at that one's address
+// alone, and a save elsewhere is told so (#3470).
+func TestLentPassword(t *testing.T) {
+	yes := true
+	start := func(password string) *Toolkit {
+		tk, err := NewMulti(MultiConfig{DefaultConnection: "main", Instances: map[string]Config{
+			"main": {Host: "trino.example.com", Port: 443, User: "svc", Password: password, SSL: &yes},
+		}})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tk.Close() })
+		return tk
+	}
+	tk := start("p")
+	for name, tc := range map[string]struct {
+		config map[string]any
+		lent   string
+	}{
+		"nothing of its own": {map[string]any{}, ""},
+		"another catalog":    {map[string]any{"host": "TRINO.example.com", "catalog": "lake"}, ""},
+		"another host":       {map[string]any{"host": "trino2.example.com"}, "main"},
+		"another port":       {map[string]any{"port": 8443}, "main"},
+		"no TLS":             {map[string]any{"ssl": false}, "main"},
+		"unchecked TLS":      {map[string]any{"ssl_verify": false}, "main"},
+		"its own password":   {map[string]any{"host": "trino2.example.com", "password": "own"}, ""},
+		"standalone":         {map[string]any{"host": "trino2.example.com", "standalone": true}, ""},
+	} {
+		assert.Equal(t, tc.lent, tk.LentPassword("lake", tc.config), name)
+	}
+	assert.Empty(t, tk.LentPassword("main", map[string]any{"host": "trino2.example.com"}), "the default one itself")
+	assert.Empty(t, start("").LentPassword("lake", map[string]any{"host": "trino2.example.com"}), "there is none to lend")
+}
+
+// Which connections the default one's password would newly reach elsewhere.
+func TestWouldLend(t *testing.T) {
+	yes := true
+	start := func(password string) *Toolkit {
+		tk, err := NewMulti(MultiConfig{DefaultConnection: "main", Instances: map[string]Config{
+			"main":  {Host: "a.example.com", Port: 443, User: "svc", Password: password, SSL: &yes},
+			"older": {Host: "b.example.com", SSL: &yes, User: "svc"},
+			"own":   {Host: "b.example.com", SSL: &yes, User: "svc", Password: "own"},
+			"alone": {Host: "b.example.com", SSL: &yes, User: "svc", Standalone: true},
+		}})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tk.Close() })
+		return tk
+	}
+	stored := func() map[string]map[string]any {
+		return map[string]map[string]any{"lake": {"host": "a.example.com", "ssl": true, "port": 443}, "older": {}, "main": {"host": "z.example.com"}}
+	}
+	would := func(tk *Toolkit, name, host, password string, moved bool) []string {
+		out, err := tk.WouldLend(name, map[string]any{"host": host, "port": 443, "user": "svc", "password": password, "ssl": true}, moved, stored)
+		require.NoError(t, err)
+		return out
+	}
+	tk := start("p")
+	assert.Empty(t, would(tk, "main", "a.example.com", "p2", false), "an older one that has it already is left as it is")
+	assert.Equal(t, []string{"lake"}, would(tk, "main", "b.example.com", "p2", true))
+	assert.Equal(t, []string{"lake", "older"}, would(tk, "main", "c.example.com", "p2", true))
+	assert.Empty(t, would(tk, "main", "c.example.com", "", true), "there is none to lend")
+	assert.Empty(t, would(tk, "lake", "c.example.com", "p2", true), "another one lends nothing")
+	assert.Equal(t, []string{"older"}, would(start(""), "main", "a.example.com", "p2", false), "the first password reaches it anew")
+	_, err := tk.WouldLend("main", map[string]any{}, true, stored)
+	require.Error(t, err)
+}
+
+// A stored connection without a password of its own whose address is not the
+// default one's is named when the platform starts.
+func TestAStartNamesWhoBorrowsElsewhere(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	yes := true
+	tk, err := NewMulti(MultiConfig{DefaultConnection: "main", Instances: map[string]Config{
+		"main": {Host: "a.example.com", User: "svc", Password: "hidden-1", SSL: &yes},
+		"same": {Host: "a.example.com", User: "svc", SSL: &yes}, "older": {Host: "b.example.com", User: "svc", SSL: &yes},
+	}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tk.Close() })
+	assert.Contains(t, log.String(), "connection=older default=main")
+	assert.NotContains(t, log.String(), "connection=same")
+	assert.NotContains(t, log.String(), "hidden-1")
 }

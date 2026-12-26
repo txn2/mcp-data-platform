@@ -73,6 +73,10 @@ func (*blockingStore) Set(_ context.Context, _ connoauth.PersistedToken) error {
 
 func (*blockingStore) Delete(_ context.Context, _ connoauth.Key) error { return nil }
 
+func (*blockingStore) Replace(context.Context, connoauth.PersistedToken, *connoauth.PersistedToken) (bool, error) {
+	return true, nil
+}
+
 func (*blockingStore) Lock(_ context.Context, _ connoauth.Key) (func(), error) {
 	return func() {}, nil
 }

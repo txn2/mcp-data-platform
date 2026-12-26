@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -43,6 +44,12 @@ const (
 // connect3565 registers a Trino connection with a two second timeout whose
 // marked statements take five.
 func connect3565(t *testing.T, c *client) string {
+	t.Helper()
+	return connectWith3565(t, c, map[string]any{"timeout": "2s"})
+}
+
+// connectWith3565 is connect3565 with other settings than the timeout.
+func connectWith3565(t *testing.T, c *client, settings map[string]any) string {
 	t.Helper()
 	target, err := url.Parse(trino3565)
 	if err != nil {
@@ -82,11 +89,10 @@ func connect3565(t *testing.T, c *client) string {
 	}
 	conn := "acc-3565-" + unique1579()
 	route := "/api/v1/admin/connection-instances/trino/" + conn
+	config := map[string]any{"host": at.Hostname(), "port": port, "user": "dev", "ssl": false, "catalog": "memory", "schema": "default"}
+	maps.Copy(config, settings)
 	if status := c.restJSON(http.MethodPut, route, map[string]any{
-		"config": map[string]any{
-			"host": at.Hostname(), "port": port, "user": "dev", "ssl": false, "catalog": "memory", "schema": "default", "timeout": "2s",
-		},
-		"description": "Acceptance #3565: a connection whose own timeout is two seconds.",
+		"config": config, "description": "Acceptance #3565: a connection whose statements take five seconds.",
 	}); !succeeded(status) {
 		t.Fatalf("registering the connection: HTTP %d", status)
 	}
@@ -209,10 +215,19 @@ func TestIssue3565_TheAuditLogShowsTheSameMessage(t *testing.T) {
 }
 
 // TestIssue3565_AQueryKeepsItsOwnTimeout: trino_query runs under the timeout
-// it always had, the call's or 120 seconds, and is stopped at the call's.
+// it always had, the call's or 120 seconds, and is stopped at the call's. On a
+// connection that sets a timeout, that is the most a query gets, whatever the
+// call asks for (#3472); an export is not held to it.
 func TestIssue3565_AQueryKeepsItsOwnTimeout(t *testing.T) {
 	c := connectFor(t, 3*time.Minute)
-	conn := connect3565(t, c)
+	held := connect3565(t, c)
+	for _, args := range []map[string]any{{}, {"timeout_seconds": 30}} {
+		maps.Copy(args, map[string]any{"connection": held, "sql": sql3565, "purpose": purpose3565})
+		if res, text, err := c.callRaw("trino_query", args); err != nil || !res.IsError {
+			t.Errorf("trino_query with timeout_seconds %v on a connection of two seconds: %v %s; want it stopped", args["timeout_seconds"], err, text)
+		}
+	}
+	conn := connectWith3565(t, c, nil)
 	args := map[string]any{"connection": conn, "sql": sql3565, "purpose": purpose3565, "timeout_seconds": 3}
 	if res, text, err := c.callRaw("trino_query", args); err != nil || !res.IsError {
 		t.Errorf("trino_query with timeout_seconds 3: %v %s; want it stopped", err, text)

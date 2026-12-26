@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/channelhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/generalfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/notifyhttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/scripthttp/postshttp"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyalert"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyattach"
@@ -28,6 +29,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/branding"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifywiring"
+	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/generalfeedback"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -72,8 +74,10 @@ func BuildNotifications(p *platform.Platform, brand Brand) *notifydelivery.Handl
 			SupportContact:  p.Config().Portal.SupportContact,
 			ReplyTo:         emailReplyTo(p.Config().Portal.ReplyTo),
 			LogoPNG:         emailLogo(p.Config().Portal.LogoEmail),
+			Zone:            outsidebrand.Zone(p),
+			Daily:           p.Config().Notifications.Daily(p.Config().Portal.Timezone),
 		},
-		DigestHourUTC:   p.Config().Notifications.DigestHour(),
+		Daily:           p.Config().Notifications.Daily(p.Config().Portal.Timezone),
 		InboxRetention:  notifydelivery.InboxRetention(p.Config().Notifications.InboxRetentionDays),
 		UnsubscribeURL:  brand.UnsubscribeURL,
 		ChannelUpstream: notifywiring.ChannelUpstream(p.ToolkitRegistry()),
@@ -89,12 +93,13 @@ func BuildNotifications(p *platform.Platform, brand Brand) *notifydelivery.Handl
 		slog.Info("Email notifications enabled (queue + send worker)")
 		// An alert routed to a persona tells its members as the directory
 		// holds them when it is sent (#2909).
-		if pr, users := p.PersonaRegistry(), p.UserStore(); pr != nil && users != nil {
+		if pr, users := p.PersonaRegistry(), people.Directory(p.UserStore(), p.BoundPrincipals()); pr != nil && users != nil {
 			handle.SetPersonas(notifyalert.Personas{
 				Known: func(name string) bool { _, ok := pr.Get(name); return ok },
 				Members: func(ctx context.Context, name string) []string {
 					return pr.Members(ctx, users, name)
 				},
+				Left: people.Left(p.BoundPrincipals()),
 			})
 		}
 	}
@@ -234,6 +239,7 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 		Settings:       notify.Settings(),
 		UserEmail:      callerEmail,
 		InboxRetention: notifydelivery.InboxRetention(p.Config().Notifications.InboxRetentionDays),
+		Daily:          p.Config().Notifications.Daily(p.Config().Portal.Timezone),
 	}
 	historyAPI := &notifyhttp.HistoryAPI{
 		Store:     notify.History(),
