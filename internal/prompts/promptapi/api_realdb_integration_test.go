@@ -128,7 +128,7 @@ func TestWritingAndChangingOnesOwnPrompt_RealDB(t *testing.T) {
 	assert.Equal(t, "name", out["field"])
 
 	id := s.write(sam, "weekly")
-	assert.Equal(t, obj{"available": false, "reason": "You have a prompt with this name. Choose another one."}, s.ok(sam, "GET", portal+"/name-available?name=weekly", ""))
+	assert.Equal(t, obj{"available": false, "reason": "You already have a prompt with this name. Enter another name."}, s.ok(sam, "GET", portal+"/name-available?name=weekly", ""))
 	assert.Equal(t, obj{"available": true}, s.ok(sam, "GET", portal+"/name-available?name=weekly&id="+id, ""))
 	assert.Equal(t, obj{"available": true}, s.ok(jordan, "GET", portal+"/name-available?name=weekly", ""), "another person's name is not told")
 
@@ -265,9 +265,9 @@ func TestChangingSeveralPrompts_RealDB(t *testing.T) {
 		reasons[v.(obj)["id"].(string)] = v.(obj)["reason"].(string)
 	}
 	assert.Equal(t, map[string]string{
-		two:    "This person has a prompt with the same name. Change one of the names first.",
-		taken:  "It already has this owner.",
-		system: "This prompt belongs to the setup of the portal and cannot be changed here.",
+		two:    "This person already has a prompt with the same name. Rename one of them first.",
+		taken:  "This person is already the owner.",
+		system: "This prompt is defined in the server configuration and cannot be edited here.",
 	}, reasons)
 	assert.Equal(t, true, s.ok(jordan, "GET", portal+"/"+one+"/detail", "")["mine"])
 	assert.Equal(t, false, s.ok(sam, "GET", portal+"/"+one+"/detail", "")["mine"], "shared with the owner it had")
@@ -411,11 +411,11 @@ func TestEveryWayToApproveNeedsWhatWasRead_RealDB(t *testing.T) {
 	}
 	exec(t, s.db, `UPDATE prompts SET status = 'deprecated' WHERE name IN ('weekly', 'stock')`)
 	why := reasons(s.ok(alex, "POST", admin+"/bulk", `{"action":"again","ids":["`+id+`","`+other+`"],"args":{"versions":{"`+id+`":"`+opened+`"}}}`))
-	assert.Contains(t, why[id], "since you read it. Read it again first.")
-	assert.Equal(t, "Read it first.", why[other])
+	assert.Contains(t, why[id], "since you opened it. Reload and review it first.")
+	assert.Equal(t, "Review it first.", why[other])
 	// A list shows no text, so one that only its owner has goes to others alone.
 	exec(t, s.db, `UPDATE prompts SET status = 'approved' WHERE name IN ('weekly', 'stock')`)
-	const alone = "Only its owner has it. Read it first."
+	const alone = "Only the owner has access. Review it first."
 	assert.Equal(t, map[any]any{id: alone, other: alone}, reasons(s.bulk(alex, admin, "people", `{`+toStore+`}`, id, other)))
 
 	// Read as it is now, each way approves.

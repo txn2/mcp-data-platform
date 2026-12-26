@@ -182,15 +182,15 @@ func refusal(now Rules, tool string, hide bool) string {
 	is := now.Of(tool)
 	switch {
 	case hide && is != nil:
-		return "It is hidden already."
+		return "The tool is already hidden."
 	case hide:
 		return ""
 	case is == nil:
-		return "It is shown already."
+		return "The tool is already visible."
 	case is.Why == ByRule:
-		return "The rule " + is.Rule + " hides it."
+		return "The rule " + is.Rule + " hides this tool."
 	case is.Why == ByFile:
-		return "The server's configuration file does not list it among the tools that are shown."
+		return "The tool is not in the list of visible tools in the configuration file of the server."
 	default:
 		return ""
 	}

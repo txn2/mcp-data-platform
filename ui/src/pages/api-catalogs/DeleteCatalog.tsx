@@ -17,7 +17,7 @@ export function DeleteCatalog({ catalog, onClose, onDeleted, first }: {
   const name = fullName(catalog);
   const users = catalog.connections;
   const run = async () => {
-    await remove.mutateAsync(catalog.id).catch((e: Error) => { throw new Error(`The catalog was not deleted: ${e.message}`); });
+    await remove.mutateAsync(catalog.id).catch((e: Error) => { throw new Error(`The catalog could not be deleted: ${e.message}`); });
     toast({ text: `${nameInTitle(name, "catalog")} was deleted` });
     onDeleted();
   };
@@ -29,7 +29,7 @@ export function DeleteCatalog({ catalog, onClose, onDeleted, first }: {
         onOpenChange={onClose}
         title={`${nameInTitle(name, "catalog")} is in use`}
         name={name}
-        description={<p>{sayNames(users.map((c) => c.name))} {uses(users.length)} it. {first.say[users.length === 1 ? 0 : 1]} first, then you can delete it.</p>}
+        description={<p>{sayNames(users.map((c) => c.name))} {uses(users.length)} it. {first.say[users.length === 1 ? 0 : 1]}, then delete the catalog.</p>}
         other={first}
       />
     );
@@ -40,9 +40,9 @@ export function DeleteCatalog({ catalog, onClose, onDeleted, first }: {
       onOpenChange={onClose}
       title={`Delete ${nameInTitle(name, "catalog")}?`}
       name={name}
-      description={<p>It is deleted{catalog.descriptions > 0 && `, with ${plural(catalog.descriptions, "API description")} and the knowledge about it`}. No connection uses it. This cannot be undone.</p>}
+      description={<p>The catalog is deleted{catalog.descriptions > 0 && `, with ${plural(catalog.descriptions, "API description")} and its knowledge`}. It is not used by any connection. This cannot be undone.</p>}
       confirmLabel="Delete"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

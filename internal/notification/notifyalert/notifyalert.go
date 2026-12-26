@@ -280,23 +280,23 @@ func refuse(cause error, format string, args ...any) error {
 // nothing would reach (#3503).
 func Validate(ctx context.Context, store notification.ChannelStore, names []string) error {
 	if len(names) > MaxChannels {
-		return refuse(errTooManyChannels, "An alert names at most %d channels, not %d.", MaxChannels, len(names))
+		return refuse(errTooManyChannels, "An alert can have at most %d channels. This has %d.", MaxChannels, len(names))
 	}
 	if len(names) == 0 {
 		return nil
 	}
 	if store == nil {
-		return refuse(ErrNoChannelStore, "This platform has no notification channels to name.")
+		return refuse(ErrNoChannelStore, "No notification channels have been set up.")
 	}
 	for _, name := range names {
 		ch, err := store.Get(ctx, name)
 		switch {
 		case errors.Is(err, notifychannel.ErrChannelNotFound):
-			return refuse(ErrUnknownChannel, "The channel %s was removed. Take it out and save again.", name)
+			return refuse(ErrUnknownChannel, "The channel %s no longer exists. Remove it from the list and save again.", name)
 		case err != nil:
 			return fmt.Errorf("reading channel %q: %w", name, err)
 		case !ch.Enabled:
-			return refuse(ErrChannelOff, "The channel %s is turned off, so nothing would reach it. Take it out, or turn it on first.", name)
+			return refuse(ErrChannelOff, "The channel %s is turned off. Turn it on or remove it from the list.", name)
 		}
 	}
 	return nil
@@ -308,7 +308,7 @@ func Validate(ctx context.Context, store notification.ChannelStore, names []stri
 func ValidateRouting(ctx context.Context, store notification.ChannelStore, known func(persona string) bool, r notification.Routing) error {
 	for _, name := range r.Personas {
 		if known == nil || !known(name) {
-			return refuse(ErrUnknownPersona, "The persona %s was deleted, so nobody is told through it. Take it out and save again.", name)
+			return refuse(ErrUnknownPersona, "The persona %s no longer exists. Remove it from the list and save again.", name)
 		}
 	}
 	return Validate(ctx, store, r.Channels)

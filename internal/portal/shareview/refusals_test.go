@@ -29,12 +29,12 @@ func TestALinkThatIsNotTheirsOpensNothing(t *testing.T) {
 		status int
 		says   string
 	}{
-		"turned off": {func(w *world) { w.share.Revoked = true }, http.StatusGone, "This link does not work any more"},
-		"ended":      {func(w *world) { w.share.ExpiresAt = &past }, http.StatusGone, "This link ended"},
+		"turned off": {func(w *world) { w.share.Revoked = true }, http.StatusGone, "This link is no longer active"},
+		"ended":      {func(w *world) { w.share.ExpiresAt = &past }, http.StatusGone, "This link expired"},
 		"for an address, nobody signed in": {func(w *world) {
 			private(w)
 			w.share.SharedWithEmail = "dana@example.com"
-		}, http.StatusForbidden, "Priya Shah shared something with you"},
+		}, http.StatusForbidden, "Priya Shah shared an item with you"},
 		"for another person": {func(w *world) {
 			private(w)
 			w.share.SharedWithEmail, w.viewer = "dana@example.com", marcus
@@ -126,7 +126,7 @@ func TestWhatCannotBeShown(t *testing.T) {
 	without := func(change func(*shareview.Deps)) func(*world) {
 		return func(w *world) { w.deps = change }
 	}
-	const ours, gone = "This cannot be shown just now", "This was deleted"
+	const ours, gone = "This page is temporarily unavailable", "This item was deleted"
 	for name, c := range map[string]struct {
 		set    func(*world)
 		path   string

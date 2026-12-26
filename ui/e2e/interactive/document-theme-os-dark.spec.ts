@@ -27,6 +27,6 @@ test("the document follows the look chosen in the account menu", async ({ page }
   await chooseLook(page, "Light");
   await expect.poll(() => documentSeesDark(frame)).toBe(false);
 
-  await chooseLook(page, "As on this device");
+  await chooseLook(page, "System");
   await expect.poll(() => documentSeesDark(frame)).toBe(true);
 });

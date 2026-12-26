@@ -11,7 +11,7 @@ import { mockList, mockPlace, type MockList } from "../serverList";
 const CONFIG = "/api/v1/admin/config";
 const ME = "sarah.chen@example.com";
 
-const ACTIONS: Record<string, string> = { created: "Created", changed: "Changed", deleted: "Deleted", original: "Back to the original" };
+const ACTIONS: Record<string, string> = { created: "Created", changed: "Changed", deleted: "Deleted", original: "Original restored" };
 const problem = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", title: detail, status, detail, ...more }, { status });
 
 const list = (changes: Change[]): MockList<Change> => ({
@@ -41,7 +41,7 @@ export const changeHandlers = [
   }),
   http.get(`${CONFIG}/changes/:id`, ({ params, request }) => {
     const one = mockChange(Number(params.id));
-    if (!one) return problem(404, "There is no change with this address.");
+    if (!one) return problem(404, "This change was not found.");
     const changes = mockChanges();
     return HttpResponse.json({ ...one, place: mockPlace(request, changes, list(changes), String(one.id)) });
   }),

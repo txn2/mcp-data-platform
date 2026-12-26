@@ -267,7 +267,7 @@ func TestOneOperation(t *testing.T) {
 	} {
 		code, out := call(t, h, "GET", path, "")
 		assert.Equal(t, http.StatusNotFound, code, path)
-		assert.Equal(t, "This operation is not here any more.", out["detail"], path)
+		assert.Equal(t, "This operation no longer exists.", out["detail"], path)
 	}
 
 	_, list := call(t, h, "GET", "/api/v1/admin/api-catalogs/shop/operations/list", "")

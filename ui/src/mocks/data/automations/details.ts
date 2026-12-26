@@ -36,7 +36,7 @@ interface Kind {
 
 const NEXT = "The code needs no change. The next run will probably work.";
 const failed = (id: string, cause: string, reason: string, advice: string, message: string, detail: Partial<RunDetail> = {}, more: Partial<MockRun> = {}): Kind => ({ id, result: "failed", failure: { cause, reason, advice, message }, detail, more: { files: 0, ...more } });
-const UP = ["upstream", "A service did not answer.", NEXT, "platform.query: the connection “warehouse” did not answer within 30 seconds"] as const;
+const UP = ["upstream", "A service did not respond.", NEXT, "platform.query: the connection “warehouse” did not answer within 30 seconds"] as const;
 const TRACE = "Traceback (most recent call last):\n  sales-by-region:1:1: in <toplevel>\n  sales-by-region:29:44: in main\nError: key \"region\" is missing";
 
 const KINDS: Kind[] = [

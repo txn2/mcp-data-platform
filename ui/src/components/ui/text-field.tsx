@@ -25,9 +25,9 @@ interface TextProps extends FieldProps {
 function useText({ value, max, example, missing, check, ...field }: TextProps, kind?: "email") {
   const over = max === undefined ? 0 : length(value) - max;
   const problem = () => {
-    if (over > 0) return `${field.label} can have up to ${showNumber(max!)} characters. Take out ${showNumber(over)}.`;
+    if (over > 0) return `${field.label} can have up to ${showNumber(max!)} characters. Remove ${showNumber(over)}.`;
     if (kind === "email" && !MAIL.test(value.trim())) {
-      return `“${value.slice(0, 60)}” is not a whole address. It should look like ${example ?? "name@example.com"}.`;
+      return `“${value.slice(0, 60)}” is not a complete address. Use the format ${example ?? "name@example.com"}.`;
     }
     return check?.(value) ?? "";
   };

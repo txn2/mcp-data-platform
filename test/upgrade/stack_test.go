@@ -136,6 +136,22 @@ func (s *stack) docker(args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// restoresFromADump puts a dump of the database into an empty one and fails on
+// the first statement that is refused, as a restore after a loss would.
+func (s *stack) restoresFromADump() {
+	s.t.Helper()
+	in := func(command string) string {
+		return s.docker("exec", s.name+"-postgres", "bash", "-c", "set -e; "+command)
+	}
+	in(`psql -U platform -d platform -Xqc "CREATE DATABASE restored TEMPLATE template0"
+		pg_dump -U platform -Fc -f /tmp/platform.dump platform
+		pg_restore -U platform -d restored --exit-on-error /tmp/platform.dump`)
+	const version = `psql -U platform -XAtc "SELECT version FROM schema_migrations" -d `
+	if was, is := in(version+"platform"), in(version+"restored"); was == "" || was != is {
+		s.t.Errorf("the restored database is at migration %q, the dumped one at %q", is, was)
+	}
+}
+
 // published is the loopback address a container's port is reached at.
 func (s *stack) published(container, port string) string {
 	s.t.Helper()

@@ -10,8 +10,8 @@ export type CheckStatus = "queued" | "running" | "clean" | "errors" | "over_limi
 
 export interface ScriptMistake {
   /** Empty where it is about the whole site. */
-  file: string;
-  line: number;
+  file?: string;
+  line?: number;
   message: string;
 }
 export interface ScriptCheck {

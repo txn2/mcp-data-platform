@@ -45,7 +45,7 @@ func (h *handler) waiting(ctx context.Context, src whsource.Source, out *Page) {
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "webhooks: counting the waiting rows", "source", src.Name, "error", logsan.SanitizeForLog(err.Error()))
-		out.WaitingError = "The database did not say how many rows wait."
+		out.WaitingError = "The number of waiting rows could not be loaded."
 	case ok:
 		out.Waiting = &rows
 	}
@@ -105,7 +105,8 @@ func (h *handler) again(w http.ResponseWriter, r *http.Request, name string) (It
 		err = whadmin.ErrNotFound
 	}
 	if err != nil {
-		failed(w, r, "it is saved, but the source could not be read again", err)
+		reqlog.Failed(r, "webhooks: a source could not be read after a change", err)
+		httpjson.WriteError(w, http.StatusInternalServerError, "The change was saved, but the source could not be loaded. Reload the page.")
 		return Item{}, false
 	}
 	return items[0], true
@@ -147,7 +148,7 @@ func (h *handler) silence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m := in.Minutes; m != nil && *m != 0 && (*m < minSilence || *m > maxSilence) {
-		httpjson.WriteError(w, http.StatusBadRequest, "Choose 5 minutes to 90 days, or 0 to tell nobody.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Choose 5 minutes to 90 days, or 0 to turn the alert off.")
 		return
 	}
 	name := r.PathValue(paramName)

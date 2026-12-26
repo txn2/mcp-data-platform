@@ -32,7 +32,7 @@ const count = (n: number) => plural(n, "address", "addresses");
 function titleOf(items: CheckedAddress[], added: Added): string {
   const missing = items.filter((a) => isOpen(a, added)).length;
   if (missing > 0) return `${sayCount(missing)} of ${count(items.length)} ${missing === 1 ? "is" : "are"} not found`;
-  if (items.every((a) => a.result === "page")) return items.length === 1 ? "The address leads to a page" : `All ${sayCount(items.length)} addresses lead to a page`;
+  if (items.every((a) => a.result === "page")) return items.length === 1 ? "The address was found" : `All ${sayCount(items.length)} addresses were found`;
   return `${count(items.length)} checked`;
 }
 
@@ -70,7 +70,7 @@ export function AddressResults({ site, check, onClose, onAgain }: { site: Site; 
   );
 }
 
-const Repeated = ({ n }: { n: number }) => n > 0 && <p className="text-muted-foreground">{plural(n, "line was", "lines were")} in the list twice and {n === 1 ? "was" : "were"} checked once.</p>;
+const Repeated = ({ n }: { n: number }) => n > 0 && <p className="text-muted-foreground">{plural(n, "line was", "lines were")} duplicates and were {n === 1 ? "was" : "were"} checked once.</p>;
 
 function Kinds({ kinds, kind, onKind }: { kinds: { result: AddressResult; word: string; n: number }[]; kind: AddressResult; onKind: (kind: AddressResult) => void }) {
   return (
@@ -90,7 +90,7 @@ function Ask({ asking, site, environment, items, redirects, onClose }: { asking:
 /** The pages with a similar name, shown before one press uses them all. */
 function SimilarForm({ site, environment, pairs, redirects, onClose }: { site: Site; environment: string; pairs: Pair[]; redirects: ReturnType<typeof useRedirects>; onClose: () => void }) {
   return (
-    <AskSheet title={`Add ${plural(pairs.length, "redirect")}?`} act={pairs.length === 1 ? "Add redirect" : "Add redirects"} no="Cancel" busy={redirects.busy && "Adding…"} failure={redirects.error && `No redirect was added. ${wordsOf(redirects.error)}`} onClose={onClose} onAct={() => redirects.add(pairs, onClose)}>
+    <AskSheet title={`Add ${plural(pairs.length, "redirect")}?`} act={pairs.length === 1 ? "Add redirect" : "Add redirects"} no="Cancel" busy={redirects.busy && "Adding…"} failure={redirects.error && `The redirects could not be added. ${wordsOf(redirects.error)}`} onClose={onClose} onAct={() => redirects.add(pairs, onClose)}>
       <ul>{pairs.slice(0, 8).map((p) => <li key={p.address} className="border-b py-1.5 wrap-anywhere last:border-b-0"><span className="font-mono text-code">{p.address}</span><span className="block text-muted-foreground">to <span className="font-mono text-code">{p.to}</span></span></li>)}</ul>
       {pairs.length > 8 && <p className="text-muted-foreground">And {sayCount(pairs.length - 8)} more.</p>}
       <p>{where(site, environment)}</p>
@@ -100,7 +100,7 @@ function SimilarForm({ site, environment, pairs, redirects, onClose }: { site: S
 
 function where(site: Site, environment: string): string {
   const next = sayCount((environmentOf(site, DEV)?.release ?? 0) + 1);
-  return environment === DEV ? `This makes release ${next} in dev.` : `This makes release ${next} in dev. The redirect works in ${environment} after you promote that release.`;
+  return environment === DEV ? `This creates release ${next} in dev.` : `This creates release ${next} in dev. The redirect works in ${environment} after you promote that release.`;
 }
 
 function useRedirects(site: Site, setAdded: (change: (was: Added) => Added) => void) {
@@ -143,7 +143,7 @@ function Again({ site, environment, items, onItems }: { site: Site; environment:
   });
   return (
     <div className="grid justify-items-start gap-1">
-      <p>{unread.length === 1 ? "This address" : "These addresses"} could not be checked just now.</p>
+      <p>{unread.length === 1 ? "This address" : "These addresses"} could not be checked.</p>
       <Button type="button" variant="outline" busy={(check.isPending || job !== null) && "Checking…"} onClick={() => check.mutate(unread.join("\n"), { onSuccess: (j) => setJob(j.id) })}>Check again</Button>
       {check.isError && <p role="alert">{wordsOf(check.error)}</p>}
     </div>
@@ -168,7 +168,7 @@ function Addresses({ items, added, may, onAsk, onSimilar }: { items: CheckedAddr
         {shown.map((a) => <Line key={a.address} item={a} to={added[a.address]} may={may} chosen={selected.includes(a.address)} onChoose={(on) => setChosen(on ? [...selected, a.address] : selected.filter((x) => x !== a.address))} onAsk={() => onAsk([a.address])} />)}
         {found.length === 0 && <li className="py-1.5 text-muted-foreground">No address has {quoted(q.trim())}.</li>}
       </ul>
-      {left > 0 && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setMost(most + PAGE)}>Show {Math.min(PAGE, left)} more{left > PAGE && `. ${sayCount(left)} are left`}</Button>}
+      {left > 0 && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setMost(most + PAGE)}>Show {Math.min(PAGE, left)} more{left > PAGE && ` (${sayCount(left)} remaining)`}</Button>}
     </section>
   );
 }
@@ -190,7 +190,7 @@ function Together({ found, shown, added, selected, onChosen, onAsk, onSimilar }:
 function Near({ pairs, onSimilar }: { pairs: Pair[]; onSimilar: (pairs: Pair[]) => void }) {
   if (pairs.length === 0) return null;
   const n = sayCount(pairs.length);
-  const [words, act] = pairs.length === 1 ? ["For 1 address, there is a page with a similar name.", "Add this redirect…"] : [`For ${n} addresses, there is a page with a similar name.`, `Add ${n} redirects…`];
+  const [words, act] = pairs.length === 1 ? ["A similar page was found for 1 address.", "Add this redirect…"] : [`Similar pages were found for ${n} addresses.`, `Add ${n} redirects…`];
   return <Bar words={words}><Button type="button" variant="outline" onClick={() => onSimilar(pairs)}>{act}</Button></Bar>;
 }
 
@@ -219,9 +219,9 @@ function RedirectForm({ site, environment, addresses, first, redirects, onClose 
   const [to, setTo] = useState(first);
   const words = addresses.length === 1 ? { title: "Add a redirect", about: addresses[0], act: "Add redirect" } : { title: `Add a redirect for ${count(addresses.length)}`, act: "Add redirects" };
   return (
-    <FormSheet {...words} acting="Adding…" fault="No redirect was added" dirty={to?.id !== first?.id} busy={redirects.busy} error={redirects.error} onSubmit={() => to && redirects.add(addresses.map((address) => ({ address, to: to.id })), onClose)} onClose={onClose}>
+    <FormSheet {...words} acting="Adding…" fault="The redirect could not be added" dirty={to?.id !== first?.id} busy={redirects.busy} error={redirects.error} onSubmit={() => to && redirects.add(addresses.map((address) => ({ address, to: to.id })), onClose)} onClose={onClose}>
       <p>{where(site, environment)}</p>
-      <PickOneField label="Redirect to" required missing="Choose a page, or type an address." help="Visitors and search engines are sent there." value={to?.id ?? null} known={to ? [to] : []} onChange={(_, item) => setTo(item)} source={{ word: ["page", "pages"], placeholder: "Search pages, or type an address", search: pageSource(site.name, DEV), accept: typedTarget }} />
+      <PickOneField label="Redirect to" required missing="Select a page or enter an address." help="Visitors and search engines are redirected to this page." value={to?.id ?? null} known={to ? [to] : []} onChange={(_, item) => setTo(item)} source={{ word: ["page", "pages"], placeholder: "Search pages or enter an address", search: pageSource(site.name, DEV), accept: typedTarget }} />
     </FormSheet>
   );
 }

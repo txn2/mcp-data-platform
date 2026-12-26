@@ -37,7 +37,7 @@ export function findMistake(text: string, language: SourceLanguage): Mistake | n
 
 /** What the check covers, where it is not everything. */
 export function checkedFor({ mode }: SourceLanguage): string {
-  if (mode === "css") return "Checked for brackets and quotes only";
-  if (mode === "python" || mode === "yaml") return "Checked for brackets, quotes and colons only";
+  if (mode === "css") return "Only brackets and quotes are checked";
+  if (mode === "python" || mode === "yaml") return "Only brackets, quotes and colons are checked";
   return "";
 }

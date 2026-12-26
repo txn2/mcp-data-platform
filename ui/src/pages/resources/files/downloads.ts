@@ -29,10 +29,10 @@ const sizeOf = (items: Kept[]) => items.reduce((n, i) => n + i.row.size_bytes, 0
 /** Why these cannot come as one ZIP file, or "". */
 export function whyNoZip(items: Kept[]): string {
   const [files, folders] = [filesOf(items), foldersIn(items)];
-  if (files.length > MOST_FILES) return `At most ${sayCount(MOST_FILES)} files at once. Choose fewer, or download their folder.`;
-  if (sizeOf(items) > MOST_BYTES) return `They are ${formatBytes(sizeOf(items))} together. At most ${formatBytes(MOST_BYTES)} can be downloaded at once.`;
-  if (new Set(folders.map((f) => f.library)).size > 1) return "Download folders of one library at a time.";
-  return files.length + folders.reduce((n, f) => n + f.files, 0) === 0 ? "There are no files in it." : "";
+  if (files.length > MOST_FILES) return `The limit is ${sayCount(MOST_FILES)} files at once. Select fewer files, or download the folder.`;
+  if (sizeOf(items) > MOST_BYTES) return `The selected files are ${formatBytes(sizeOf(items))} in total. The limit is ${formatBytes(MOST_BYTES)} at once.`;
+  if (new Set(folders.map((f) => f.library)).size > 1) return "Select folders from one library only.";
+  return files.length + folders.reduce((n, f) => n + f.files, 0) === 0 ? "The folder is empty." : "";
 }
 
 /** Whether these are one file, which goes out as it is. */
@@ -76,7 +76,7 @@ export const downloadZip = (items: Kept[], from: ZipFrom, onLeftOut: (names: str
   if (!got.ok) return failedWith(got);
   signal?.throwIfAborted();
   saveBlob(got.blob, link.name);
-  onLeftOut(link.left_out.map((l) => filesOf(items).find((f) => f.id === l.id)?.name ?? "one that is not there any more"));
+  onLeftOut(link.left_out.map((l) => filesOf(items).find((f) => f.id === l.id)?.name ?? "a file that no longer exists"));
   return null;
 };
 

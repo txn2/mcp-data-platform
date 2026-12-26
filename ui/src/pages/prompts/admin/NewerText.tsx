@@ -37,8 +37,8 @@ export function useRead(now: PromptDetail | undefined, other: Differ = otherRequ
 
 function Since({ by, at, what }: ChangedSince & { what: string }) {
   const name = useName(by) ?? by;
-  if (!name) return `There is ${what}.`;
-  return <><bdi>{name}</bdi> saved {what}{at && <> <When at={at} className={IN_LINE} /></>}.</>;
+  if (!name) return `${what} is available.`;
+  return <><bdi>{name}</bdi> saved {what.charAt(0).toLowerCase() + what.slice(1)}{at && <> <When at={at} className={IN_LINE} /></>}.</>;
 }
 
 /** Says that the request or the prompt changed while it was read, and shows what is new. */
@@ -48,17 +48,17 @@ export function NewerText({ about = "request", before, now, since, onGoOn }: { a
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div role="alert">
-        <Note tone="warn" title={<Since by={now.waiting?.author} {...since} what={newText ? "a newer text" : `a change of this ${about}`} />}>
-          {about === "request" ? "Nothing was decided." : "Nothing was changed."} {newText ? "Read what is new, then decide again." : "Read it again, then decide."}
+        <Note tone="warn" title={<Since by={now.waiting?.author} {...since} what={newText ? "A newer version" : `A newer version of this ${about}`} />}>
+          {about === "request" ? "Your decision was not saved." : "Your change was not saved."} {newText ? "Review the changes, then decide again." : "Review it, then decide again."}
         </Note>
       </div>
       {newText && (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-          <h3 className="font-semibold">What is new since you read it</h3>
-          <CompareText label="What is new since you read it" before={was.content} after={is.content} />
+          <h3 className="font-semibold">Changes since you opened it</h3>
+          <CompareText label="Changes since you opened it" before={was.content} after={is.content} />
         </section>
       )}
-      <Button type="button" className="justify-self-start" onClick={onGoOn}>{newText ? "Go on with the newer text" : `Read the ${about} again`}</Button>
+      <Button type="button" className="justify-self-start" onClick={onGoOn}>{newText ? "Continue with the new version" : `Reload the ${about}`}</Button>
     </div>
   );
 }

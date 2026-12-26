@@ -18,7 +18,7 @@ const paste = (page: Page, text: string) =>
 
 test("a list is typed without the mouse", async ({ page }) => {
   const list = specimen(page, "Nothing yet");
-  await expect(list).toContainText("No variables yet. Add the first one, or paste a list.");
+  await expect(list).toContainText("No variables yet. Add one or paste a list.");
   await list.getByRole("button", { name: "Add a variable" }).focus();
   await page.keyboard.press("Enter");
   await expect(list.getByLabel("Name, row 1")).toBeFocused();
@@ -66,8 +66,8 @@ test("typed lines are not lost without a question", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: "Add several variables" });
   await sheet.getByRole("textbox").fill("A=1");
   await page.keyboard.press("Escape");
-  const question = page.getByRole("alertdialog", { name: "Close without adding these?" });
-  await question.getByRole("button", { name: "Keep typing" }).click();
+  const question = page.getByRole("alertdialog", { name: "Discard these values?" });
+  await question.getByRole("button", { name: "Keep editing" }).click();
   await expect(sheet.getByRole("textbox")).toHaveValue("A=1");
 });
 
@@ -84,7 +84,7 @@ test("the same name twice is marked on both rows, each naming the other", async 
   const list = specimen(page, "A name and a value");
   await list.getByLabel("Name, row 4").fill("store region");
   await list.getByLabel("Name, row 4").press("Tab");
-  await expect(rows(page, "A name and a value").nth(0)).toContainText("Row 4 has the same name. Change one of them, or remove one.");
+  await expect(rows(page, "A name and a value").nth(0)).toContainText("Row 4 has the same name. Change or remove one of them.");
   await expect(rows(page, "A name and a value").nth(3)).toContainText("Row 1 has the same name.");
   await list.getByRole("button", { name: "Remove STORE_REGION" }).last().click();
   await expect(rows(page, "A name and a value").nth(0)).not.toContainText("has the same name");
@@ -94,9 +94,9 @@ test("saving stops at what is wrong and goes to the first of it", async ({ page 
   const list = specimen(page, "Rows that are not right");
   await expect(list.getByRole("alert")).toHaveCount(0);
   await list.getByRole("button", { name: "Save" }).click();
-  await expect(list.getByText("3 rows need a change before you can save")).toBeVisible();
+  await expect(list.getByText("3 rows need attention before you can save")).toBeVisible();
   await expect(list.getByLabel("Question, row 1")).toBeFocused();
-  await expect(rows(page, "Rows that are not right").nth(4)).toContainText("Up to 120 characters. Take out 6.");
+  await expect(rows(page, "Rows that are not right").nth(4)).toContainText("Up to 120 characters. Remove 6.");
   await expect(list.getByText(/^Saved/)).toHaveCount(0);
   await list.getByRole("button", { name: "Go to the first" }).click();
   await expect(list.getByLabel("Question, row 1")).toBeFocused();
@@ -106,7 +106,7 @@ test("the order changes with buttons and with Alt and an arrow, and the cursor s
   const list = specimen(page, "Several settings, in order");
   await list.getByRole("button", { name: "Move down: Which store?" }).click();
   await expect(list.getByLabel("Question, row 2")).toHaveValue("Which store?");
-  await expect(list.getByText("Moved to place 2 of 3")).toBeAttached();
+  await expect(list.getByText("Moved to position 2 of 3")).toBeAttached();
   await expect(list.getByRole("button", { name: "Move down: Which store?" })).toBeFocused();
   await list.getByLabel("Question, row 2").focus();
   await page.keyboard.press("Alt+ArrowUp");
@@ -117,7 +117,7 @@ test("the order changes with buttons and with Alt and an arrow, and the cursor s
 test("a long list is filtered and shown in steps", async ({ page }) => {
   const list = specimen(page, "120 variables");
   await expect(rows(page, "120 variables")).toHaveCount(50);
-  await list.getByRole("button", { name: "Show 50 more of 70" }).click();
+  await list.getByRole("button", { name: "Show 50 more (70 remaining)" }).click();
   await expect(rows(page, "120 variables")).toHaveCount(100);
   await expect(list.getByLabel("Name, row 51")).toBeFocused();
   await list.getByRole("searchbox").fill("_11");
@@ -125,13 +125,13 @@ test("a long list is filtered and shown in steps", async ({ page }) => {
   await expect(rows(page, "120 variables")).toHaveCount(10);
   await expect(list.getByLabel("Name, row 110")).toHaveValue("STORE_110_REGION");
   await list.getByRole("searchbox").fill("zzyx");
-  await expect(list.getByText("No variable has “zzyx”.")).toBeVisible();
+  await expect(list.getByText("No variables match “zzyx”.")).toBeVisible();
   await list.getByRole("button", { name: "Show all" }).click();
   await expect(list.getByRole("searchbox")).toBeFocused();
 });
 
 test("a full list says so before anyone adds to it", async ({ page }) => {
   const list = specimen(page, "The list is full");
-  await expect(list).toContainText("The list is full: it holds up to 3.");
+  await expect(list).toContainText("The list is full. The limit is 3.");
   await expect(list.getByRole("button", { name: "Add a question" })).toHaveAttribute("aria-disabled", "true");
 });

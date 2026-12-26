@@ -31,15 +31,15 @@ function useDoing(connection: string) {
     setBusy(r.id);
     let after = r;
     change.mutate(async () => { after = await changeRule(connection, r, { ...inputOf(r), enabled: on }); }, {
-      onSuccess: () => toastWithUndo(on ? "The rule is on. It works from the next answer on." : "The rule is off. Nothing is added from the next answer on.", undo(() => changeRule(connection, after, { ...inputOf(r), enabled: !on })), nothing),
+      onSuccess: () => toastWithUndo(on ? "The rule was turned on. It applies from the next response." : "The rule was turned off. It no longer applies from the next response.", undo(() => changeRule(connection, after, { ...inputOf(r), enabled: !on })), nothing),
       // A rule whose query does more than read says so here.
-      onError: (e) => toast({ text: `It is still ${on ? "off" : "on"}: ${e.message}` }),
+      onError: (e) => toast({ text: `The rule could not be turned ${on ? "on" : "off"}: ${e.message}` }),
       onSettled: () => setBusy(""),
     });
   };
   const remove = async (r: EnrichmentRule) => {
     await change.mutateAsync(() => deleteRule(connection, r.id));
-    toastWithUndo("The rule is deleted", undo(() => addRule(connection, inputOf(r))), nothing, "The rule is back. It runs after the others.");
+    toastWithUndo("The rule was deleted", undo(() => addRule(connection, inputOf(r))), nothing, "The rule was restored. It runs after the other rules.");
   };
   return { busy, turn, remove };
 }
@@ -55,12 +55,12 @@ function Rules({ connection: c, currentPath, go, rules }: Props & { rules: Enric
   if (id && (rule || id === "new")) return <RuleForm key={`${id}/${query.get("from") ?? ""}`} connection={c.name} rules={rules} rule={rule} copy={rules.find((r) => r.id === query.get("from"))} back={list} go={go} />;
   return (
     <>
-      {id && <p role="status" className="mb-3">This rule is not there any more. Someone deleted it, or the link is wrong.</p>}
+      {id && <p role="status" className="mb-3">This rule was deleted, or the link is incorrect.</p>}
       <RuleList rules={rules} connection={c.name} hrefOf={(one) => at(one)} go={go} busy={busy} onTurn={turn} onAdd={() => go(at("new"))} onCopy={(r) => go(at("new", { from: r.id }))} onDelete={setDeleting} />
       {deleting && (
         <ConfirmDialog
-          open onOpenChange={() => setDeleting(null)} title={`Delete ${nameInTitle(nameOf(deleting), "rule")}?`} name={nameOf(deleting)} confirmLabel="Delete the rule"
-          description={<>Answers of {bareTool(c.name, deleting.tool_name)} come without “{deleting.merge_strategy.path}” from then on. The data itself stays where it is.</>}
+          open onOpenChange={() => setDeleting(null)} title={`Delete ${nameInTitle(nameOf(deleting), "rule")}?`} name={nameOf(deleting)} confirmLabel="Delete rule"
+          description={<>Responses of {bareTool(c.name, deleting.tool_name)} will no longer contain “{deleting.merge_strategy.path}”. The source data is not deleted.</>}
           onConfirm={async () => { await remove(deleting); setDeleting(null); }}
         />
       )}
@@ -73,6 +73,6 @@ export function EnrichmentTab(props: Props) {
   const { data, error, refetch } = useRules(props.connection.name);
   if (data) return <Rules {...props} rules={data} />;
   // A server without a database has no such route.
-  if ((error as { status?: number } | null)?.status === 404) return <Say icon={Database} title="There are no rules on this server">Rules are stored in the database, and this server has none. Assistants get the answers as the connection sends them.</Say>;
+  if ((error as { status?: number } | null)?.status === 404) return <Say icon={Database} title="Rules are not available on this server">Rules require a database, and this server has none.</Say>;
   return <SectionCard title="Rules">{error ? <NotLoaded small what="The rules" still="The rules still work." onRetry={() => void refetch()} /> : <Loading label="Loading the rules"><LoadingRows rows={5} /></Loading>}</SectionCard>;
 }

@@ -252,7 +252,7 @@ func TestBuild_Findings(t *testing.T) {
 	require.Contains(t, kinds, FindingLibraryVersion)
 	assert.True(t, kinds[FindingLibraryVersion].Blocks)
 	assert.Contains(t, kinds[FindingLibraryVersion].Message,
-		"uses version 3 of the library “helpers”. This application has version 4. Change the number in the automation to 4.")
+		"uses version 3 of the library “helpers”. This application has version 4. Update the version in the automation to 4.")
 	wrong := kinds[FindingLibraryVersion].Parts
 	require.Len(t, wrong, 2)
 	assert.Equal(t, "script:"+refresh, wrong[0].Node)

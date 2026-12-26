@@ -525,7 +525,7 @@ func TestKnowledgePage_TheRefusalSaysWhoChangedTheOther(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &exists); err != nil || rec.Code != http.StatusConflict {
 		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
 	}
-	if exists.Page != nil || exists.Detail != `the slug "returns" is taken; choose another one` {
+	if exists.Page != nil || exists.Detail != `the slug "returns" is already in use; enter another one` {
 		t.Errorf("it says more than that the slug is taken: %s", rec.Body.String())
 	}
 	hidden.updateErr = knowledgepage.ErrSlugTaken

@@ -78,7 +78,7 @@ func (s *Store) Search(ctx context.Context, q prompt.SearchQuery) ([]prompt.Scor
 	return s.searchLexical(ctx, q)
 }
 
-// buildHybridSearch renders the two-arm hybrid statement and its arguments. It
+// buildHybridSearch renders the hybrid statement and its arguments. It
 // is a function rather than inline SQL so a test can hand the statement to a
 // real PostgreSQL to parse and plan (#1512).
 func buildHybridSearch(q prompt.SearchQuery) (query string, args []any) {
@@ -103,18 +103,24 @@ func buildHybridSearch(q prompt.SearchQuery) (query string, args []any) {
 			"FROM prompts WHERE %s @@ %s AND %s "+
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
 		promptColumns, promptFTSExpr, promptFTSQueryHybrid, base, promptFTSExpr, promptFTSQueryHybrid, limit)
-	// #nosec G202 -- both arms are assembled from constant column/expression
+	waiting := ftsquery.Waiting{Param: "$2", Name: "coalesce(nullif(display_name, ''), name)"}
+	waitArm := fmt.Sprintf(
+		"SELECT %s, %s AS vec_score, TRUE AS lex_match FROM prompts "+
+			"WHERE embedding IS NULL AND %s @@ %s AND %s AND %s ORDER BY vec_score DESC, id LIMIT %d",
+		promptColumns, waiting.Cosine(), promptFTSExpr, promptFTSQueryHybrid, waiting.Named(), base, limit)
+	// #nosec G202 -- the arms are assembled from constant column/expression
 	// strings with parameterized placeholders; no user input is concatenated.
-	return "(" + vecArm + ") UNION ALL (" + lexArm + ")", args
+	return "(" + vecArm + ") UNION ALL (" + lexArm + ") UNION ALL (" + waitArm + ")", args
 }
 
-// searchHybrid runs two index-backed arms and fuses in Go rather than ordering
+// searchHybrid runs index-backed arms and fuses in Go rather than ordering
 // by a blended SQL expression, mirroring memory.HybridSearch: the hnsw ANN
 // index only accelerates a pure `ORDER BY embedding <=> $1 LIMIT k` and the GIN
 // index only accelerates the tsquery match, so a single blended ORDER BY would
 // forfeit both. The vector arm returns the cosine top-k; the lexical arm
 // returns the full-text top-k (including NULL-embedding rows the vector arm
-// cannot see). Their union is deduped by id (keeping the higher fused score)
+// cannot see), and a third arm the NULL-embedding rows named for the query,
+// ranked by ftsquery.Waiting (#3616). Their union is deduped by id (keeping the higher fused score)
 // and sorted.
 func (s *Store) searchHybrid(ctx context.Context, q prompt.SearchQuery) ([]prompt.ScoredPrompt, error) {
 	limit := q.EffectiveLimit()
@@ -133,9 +139,9 @@ func (s *Store) searchHybrid(ctx context.Context, q prompt.SearchQuery) ([]promp
 	return truncate(fused, limit), nil
 }
 
-// collectHybridScored scans both arms' rows, fuses each into a single score, and
-// dedups by prompt id keeping the higher score (a row matched by both arms
-// appears twice). The result is sorted by descending score.
+// collectHybridScored scans the arms' rows, fuses each into a single score, and
+// dedups by prompt id keeping the higher score (a row matched by several arms
+// appears in each). The result is sorted by descending score.
 func collectHybridScored(rows *sql.Rows) ([]prompt.ScoredPrompt, error) {
 	byID := make(map[string]prompt.ScoredPrompt)
 	for rows.Next() {
@@ -249,12 +255,12 @@ func promptVisibilityClause(q prompt.SearchQuery, startIdx int) (clause string, 
 	}
 
 	if !q.IsAdmin {
-		conds = append(conds, fmt.Sprintf("(status = 'approved' OR owner_email = $%d)", idx))
+		conds = append(conds, fmt.Sprintf("(status = 'approved' OR LOWER(owner_email) = LOWER($%d))", idx))
 		args = append(args, q.OwnerEmail)
 		idx++
 
 		or := []string{"scope = 'global'"}
-		or = append(or, fmt.Sprintf("owner_email = $%d", idx))
+		or = append(or, fmt.Sprintf("LOWER(owner_email) = LOWER($%d)", idx))
 		args = append(args, q.OwnerEmail)
 		idx++
 		if q.Persona != "" {

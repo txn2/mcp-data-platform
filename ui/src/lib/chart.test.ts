@@ -62,11 +62,11 @@ describe("a figure against the time before", () => {
   });
 
   it("does not make a percentage of nothing or of very little", () => {
-    expect(than(5, null)).toEqual({ text: "Nothing earlier to compare with" });
+    expect(than(5, null)).toEqual({ text: "No earlier data" });
     expect(than(5, 0)).toEqual({ text: "None before" });
-    expect(than(0, 0)).toEqual({ text: "The same as before" });
-    expect(than(1001, 1000)).toEqual({ text: "The same as before" });
-    expect(than(9, 2).text).toBe("It was 2 before");
+    expect(than(0, 0)).toEqual({ text: "No change" });
+    expect(than(1001, 1000)).toEqual({ text: "No change" });
+    expect(than(9, 2).text).toBe("Previously 2");
     expect(than(90_000, 100).text).toBe("much more");
   });
 });

@@ -17,9 +17,9 @@ import { chooseService, portFor, type MailService } from "./mailbox";
 import { Card } from "./parts";
 
 const SERVICES: Option<MailService>[] = [
-  { value: "gmail", label: "Gmail or Google Workspace", help: "Needs an app password. The Google account makes it when sign-in in two steps is on." },
-  { value: "microsoft", label: "Microsoft 365", reason: "Not possible. It takes no password from other programs, and the portal can only sign in with one." },
-  { value: "other", label: "Another one", help: "You need the address of its mail server (IMAP)." },
+  { value: "gmail", label: "Gmail or Google Workspace", help: "Requires an app password. You can create one in the Google account if 2-Step Verification is turned on." },
+  { value: "microsoft", label: "Microsoft 365", reason: "Not supported. Microsoft 365 does not allow other programs to sign in with a password." },
+  { value: "other", label: "Other", help: "You need the address of the mail server (IMAP)." },
 ];
 
 function ServerFields() {
@@ -32,14 +32,14 @@ function ServerFields() {
         <TextField label="Mail server" required max={253} example="imap.example.com" value={m?.host ?? ""} onChange={(host) => imap({ host })} check={(v) => wrongMailHost(tidyHost(v))} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-2">
-        <ListField label="Encryption" required options={[{ value: "tls", label: "TLS from the start" }, { value: "starttls", label: "STARTTLS" }]} value={tls} onChange={(v) => imap({ tls: v as typeof tls, port: portFor(v as typeof tls, m?.port) })} />
-        <NumberField label="Port" required plain min={1} max={65535} example="993" help="Usually 993, or 143 with STARTTLS." value={m?.port === undefined ? fallback : m.port} onChange={(port) => imap({ port })} />
+        <ListField label="Encryption" required options={[{ value: "tls", label: "TLS" }, { value: "starttls", label: "STARTTLS" }]} value={tls} onChange={(v) => imap({ tls: v as typeof tls, port: portFor(v as typeof tls, m?.port) })} />
+        <NumberField label="Port" required plain min={1} max={65535} example="993" help="Usually 993 for TLS or 143 for STARTTLS." value={m?.port === undefined ? fallback : m.port} onChange={(port) => imap({ port })} />
       </div>
     </>
   );
 }
 
-const MOVED = "The mail server or the user changed. The stored password is only used with the server and the user it was entered for, so enter it again.";
+const MOVED = "The mail server or the username was changed. Enter the password again. The stored password is used only with the server and username it was entered for.";
 
 function PasswordField({ gmail }: { gmail: boolean }) {
   const { draft, start, set } = useSourceEditor();
@@ -48,7 +48,7 @@ function PasswordField({ gmail }: { gmail: boolean }) {
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       {moved && <Note tone="warn">{MOVED}</Note>}
       <SecretField
-        label={gmail ? "App password" : "Password"} required missing="Enter the password." help="After saving, nobody can read it here."
+        label={gmail ? "App password" : "Password"} required missing="Enter the password." help="It cannot be viewed after you save the source."
         stored={start.secret === null && !moved && "Saved with this source"} value={moved ? (draft.secret ?? "") : draft.secret} onChange={(secret) => set({ secret })}
       />
     </div>
@@ -65,11 +65,11 @@ function WhoseField() {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
       <PickOneField
-        label="Who has the password" required missing="Choose the person who has the password." source={source} value={setter ? setter.toLowerCase() : null}
+        label="Person with the password" required missing="Choose a person." source={source} value={setter ? setter.toLowerCase() : null}
         known={setter ? [{ id: setter.toLowerCase(), name: name ?? setter, email: setter, icon: Mail }] : []} onChange={(v, item) => auth({ secret_setter: item?.email ?? v ?? "" })}
       />
       <p className="text-xs text-muted-foreground">
-        {usable ? `${by ? `${by} entered the stored password. ` : ""}It is used until ${name ?? "this person"} enters a new one.` : "The source stays off until the password is there and you turn it on."}
+        {usable ? `${by ? `The stored password was entered by ${by}. ` : ""}It is used until ${name ?? "this person"} enters a new one.` : "The source stays off until the password is entered and you turn it on."}
       </p>
     </div>
   );
@@ -79,10 +79,10 @@ function CertificateField() {
   const { draft, imap } = useSourceEditor();
   const text = draft.config.imap?.tls_ca_bundle_pem ?? "";
   return (
-    <FormFold label="The mail server has a certificate of your own company" open={text !== ""}>
+    <FormFold label="The mail server uses a private certificate" open={text !== ""}>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
-        <TextAreaField className="w-full" label="Own certificate authority" rows={4} max={65_536} code example="-----BEGIN CERTIFICATE-----" help="Only if your company signs the certificate of the mail server itself." check={wrongCertificate} value={text} onChange={(v) => imap({ tls_ca_bundle_pem: v })} />
-        <TextFileButton accept=".pem,.crt,.cer,.txt" onText={(v) => imap({ tls_ca_bundle_pem: v })}>Choose a file</TextFileButton>
+        <TextAreaField className="w-full" label="Certificate authority" rows={4} max={65_536} code example="-----BEGIN CERTIFICATE-----" help="Required only if the certificate of the mail server was issued by your own organization." check={wrongCertificate} value={text} onChange={(v) => imap({ tls_ca_bundle_pem: v })} />
+        <TextFileButton accept=".pem,.crt,.cer,.txt" onText={(v) => imap({ tls_ca_bundle_pem: v })}>Choose file</TextFileButton>
       </div>
     </FormFold>
   );
@@ -98,11 +98,11 @@ export function MailboxCard({ service, onService }: { service: MailService; onSe
   };
   return (
     <Card title="Mailbox">
-      <RadioField label="Mail service" required options={SERVICES} value={service} onChange={choose} />
+      <RadioField label="Mail provider" required options={SERVICES} value={service} onChange={choose} />
       {service === "other" && <ServerFields />}
-      <TextField label="User" required max={254} example="invoices@example.com" help="Usually the whole address." value={draft.auth.username ?? ""} onChange={(username) => auth({ username })} />
+      <TextField label="Username" required max={254} example="invoices@example.com" help="Usually the full email address." value={draft.auth.username ?? ""} onChange={(username) => auth({ username })} />
       <SegmentField
-        label="Who enters the password?" help="Another person gets a field for it on their Profile page. You do not see it." required value={person ? "person" : "me"} options={[{ value: "me", label: "I do, now" }, { value: "person", label: "Another person" }]}
+        label="Password entered by?" help="Another person can enter the password on the Profile page. It is not shown to you." required value={person ? "person" : "me"} options={[{ value: "me", label: "Me, now" }, { value: "person", label: "Another person" }]}
         onChange={(v) => auth({ secret_setter: v === "person" ? (start.auth.secret_setter ?? "") : undefined })}
       />
       <div data-part="password" className="min-w-0">{person ? <WhoseField /> : <PasswordField gmail={service === "gmail"} />}</div>

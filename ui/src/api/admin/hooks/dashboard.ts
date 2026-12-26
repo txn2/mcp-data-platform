@@ -129,7 +129,7 @@ export interface Answers {
 
 export interface ApiConnection extends Answers {
   name: string;
-  kind: string;
+  kind?: string;
   description?: string;
   gone: boolean;
   gone_at?: string;

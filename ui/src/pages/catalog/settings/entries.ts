@@ -11,17 +11,17 @@ export function entryWord(kind: string, entry: string): string {
   if (kind === "trino") return ["Catalog", "Schema", "Table"][Math.min(parts.length, 3) - 1] ?? "Catalog";
   if (kind === "api") return "Operation";
   const root = parts[0];
-  if (parts.length === 1) return root === "mutation" ? "All mutations" : root === "query" ? "All queries" : "Part";
+  if (parts.length === 1) return root === "mutation" ? "All mutations" : root === "query" ? "All queries" : "Item";
   return root === "mutation" ? "Mutation" : "Query";
 }
 
 const LEVELS: Record<string, string> = {
-  catalog: "Catalog", schema: "Schema", table: "Table or view", operation: "Operation", description: "Whole description",
+  catalog: "Catalog", schema: "Schema", table: "Table or view", operation: "Operation", description: "Full description",
   queries: "All queries", mutations: "All mutations", query: "Query", mutation: "Mutation", group: "Group",
 };
 const ONE = new Set(["table", "operation", "query", "mutation"]);
 
-export const levelWord = (level: string) => LEVELS[level] ?? "Part";
+export const levelWord = (level: string) => LEVELS[level] ?? "Item";
 /** Whether it holds others, so that their number says something. */
 export const holdsMany = ({ level }: CatalogPart) => !ONE.has(level);
 

@@ -128,10 +128,10 @@ func (v *View) Validate() error {
 		return ErrNameRequired
 	}
 	if utf8.RuneCountInString(v.Name) > MaxNameLen {
-		return invalidf("a view's name is at most %d characters", MaxNameLen)
+		return invalidf("the name can have up to %d characters", MaxNameLen)
 	}
 	if utf8.RuneCountInString(v.Description) > MaxDescriptionLen {
-		return invalidf("a view's description is at most %d characters", MaxDescriptionLen)
+		return invalidf("the description can have up to %d characters", MaxDescriptionLen)
 	}
 	if v.Layout == "" {
 		v.Layout = LayoutGrid
@@ -155,7 +155,7 @@ func (f *Filters) validate() error {
 	f.Scope = portaldomain.ParseScope(string(f.Scope), portaldomain.ScopeAll)
 	f.Query = strings.TrimSpace(f.Query)
 	if utf8.RuneCountInString(f.Query) > MaxQueryLen {
-		return invalidf("a view's query is at most %d characters", MaxQueryLen)
+		return invalidf("the search text can have up to %d characters", MaxQueryLen)
 	}
 	f.Status = strings.ToLower(strings.TrimSpace(f.Status))
 	if f.Status != "" && !portaldomain.ValidStatusFilter(f.Status) {

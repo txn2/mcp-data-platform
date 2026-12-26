@@ -42,8 +42,8 @@ function Owner({ identity }: { identity: Identity }) {
   return (
     <Facts className="w-full">
       <Fact label="Account">{identity.client_email}</Fact>
-      <Fact label="Project">{identity.project_id || "Not said"}</Fact>
-      <Fact label="Key">{identity.private_key_id || "Not said"}</Fact>
+      <Fact label="Project">{identity.project_id || "Not specified"}</Fact>
+      <Fact label="Key">{identity.private_key_id || "Not specified"}</Fact>
     </Facts>
   );
 }
@@ -59,8 +59,8 @@ function KeyText({ text }: { text: string }) {
   const { set } = useEditor();
   return (
     <TextAreaField
-      className="w-full" label="Key file" required missing="Choose the key file, or paste its text." rows={5} code value={text} onChange={(v) => set({ [FILE]: v })}
-      help="Choose the .json file that Google gave you, or paste its text. After saving, nobody can read it here." check={(v) => { const r = readKeyFile(v); return typeof r === "string" ? r : ""; }}
+      className="w-full" label="Service account key file" required missing="Choose the key file, or paste its content." rows={5} code value={text} onChange={(v) => set({ [FILE]: v })}
+      help="Choose the .json file from Google, or paste its content. It cannot be viewed after you save the connection." check={(v) => { const r = readKeyFile(v); return typeof r === "string" ? r : ""; }}
     />
   );
 }
@@ -76,10 +76,10 @@ function KeyFile() {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
       {why && <div className="w-full"><Note tone="warn">{why}</Note></div>}
-      {kept ? <span className="font-semibold">Key file</span> : <KeyText text={text} />}
+      {kept ? <span className="font-semibold">Service account key file</span> : <KeyText text={text} />}
       <div className="flex flex-wrap gap-2">
-        <TextFileButton accept=".json,application/json" onText={(v) => set({ [FILE]: v })}>{kept ? "Replace" : "Choose a file"}<span className="sr-only">: Key file</span></TextFileButton>
-        {canKeep && <Button type="button" variant="link" onClick={() => set({ [FILE]: HIDDEN })}>Keep the stored one</Button>}
+        <TextFileButton accept=".json,application/json" onText={(v) => set({ [FILE]: v })}>{kept ? "Replace" : "Choose file"}<span className="sr-only">: Key file</span></TextFileButton>
+        {canKeep && <Button type="button" variant="link" onClick={() => set({ [FILE]: HIDDEN })}>Keep the stored file</Button>}
       </div>
       {identity && <Owner identity={identity} />}
     </div>
@@ -88,14 +88,14 @@ function KeyFile() {
 
 const right = (name: string, what: string, does: string): PickItem => ({ id: `https://www.googleapis.com/auth/${name}`, name: `${what}: ${does}`, detail: `https://www.googleapis.com/auth/${name}`, group: what, icon: Check });
 const RIGHTS = [
-  right("spreadsheets", "Sheets", "read and change"), right("spreadsheets.readonly", "Sheets", "read"),
-  right("drive.readonly", "Drive", "read"), right("drive", "Drive", "read and change"),
-  right("calendar", "Calendar", "read and change"), right("calendar.readonly", "Calendar", "read"),
+  right("spreadsheets", "Sheets", "read and write"), right("spreadsheets.readonly", "Sheets", "read"),
+  right("drive.readonly", "Drive", "read"), right("drive", "Drive", "read and write"),
+  right("calendar", "Calendar", "read and write"), right("calendar.readonly", "Calendar", "read"),
   right("gmail.send", "Gmail", "send"), right("bigquery.readonly", "BigQuery", "read"),
   right("analytics.readonly", "Analytics", "read"), right("cloud-platform", "Google Cloud", "everything"),
 ];
 const RIGHT = /^https:\/\/(www\.googleapis\.com\/auth\/\S+|mail\.google\.com\/|www\.google\.com\/\S+)$/;
-const typedRight = (text: string): PickItem | null => (RIGHT.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Typed", icon: Check } : null);
+const typedRight = (text: string): PickItem | null => (RIGHT.test(text.trim()) ? { id: text.trim(), name: text.trim(), detail: "Entered", icon: Check } : null);
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -107,18 +107,18 @@ export function GoogleFields() {
   return (
     <>
       <SegmentField
-        label="Key file from" value={picking ? "pick" : "file"} options={[{ value: "file", label: "A file" }, { value: "pick", label: "A stored secret" }]}
+        label="Source of the key file" value={picking ? "pick" : "file"} options={[{ value: "file", label: "Upload" }, { value: "pick", label: "From Secrets" }]}
         onChange={(how) => { setPicking(how === "pick"); replace(withValues(config, how === "pick" ? { [FILE]: undefined } : { [SECRET]: undefined, [FILE]: start[FILE] })); }}
       />
-      {picking ? <StoredSecretField label="Stored secret" help="Its value is the text of the key file." value={textOf(config, SECRET)} onChange={(name) => set({ [SECRET]: name })} /> : <KeyFile />}
+      {picking ? <StoredSecretField label="Secret" help="The value of the secret must be the content of the key file." value={textOf(config, SECRET)} onChange={(name) => set({ [SECRET]: name })} /> : <KeyFile />}
       <PickManyField
-        label="Rights" required missing="Choose at least one right." help="What the portal may do. The account needs these rights in Google too." value={rights} onChange={(ids) => set({ oauth_scope: ids.join(" ") })}
+        label="Scopes" required missing="Choose at least one scope." help="The permissions of the portal. The account also needs these permissions in Google." value={rights} onChange={(ids) => set({ oauth_scope: ids.join(" ") })}
         known={rights.map((id) => RIGHTS.find((r) => r.id === id) ?? { id, name: id, icon: Check })}
-        source={{ word: ["right", "rights"], placeholder: "Search rights, for example Sheets", items: RIGHTS, accept: typedRight, oneWord: true, hint: "Or paste the address of a right from Google’s own list" }}
+        source={{ word: ["scope", "scopes"], placeholder: "Search scopes, for example Sheets", items: RIGHTS, accept: typedRight, oneWord: true, hint: "Or paste the URL of a Google scope" }}
       />
       <TextOf
-        k="jwt_subject" label="Act as this person" max={254} help="Only in Google Workspace, when an administrator there allowed it. Leave empty to act as the account itself."
-        check={(v) => (MAIL.test(v.trim()) ? "" : "This is not a whole address. It should look like name@example.com.")}
+        k="jwt_subject" label="Act as user" max={254} help="Google Workspace only. Requires domain-wide delegation, which an administrator sets up in Google. Leave empty to use the account itself."
+        check={(v) => (MAIL.test(v.trim()) ? "" : "Enter a full email address, such as name@example.com.")}
       />
     </>
   );

@@ -7,9 +7,9 @@ import { roleName } from "../words";
 // What the team of a project says in the same words.
 
 export const ROLES: { value: ProjectRole; label: string; help: string }[] = [
-  { value: "lead", label: "Lead", help: "Changes everything: the details, the team, the work" },
-  { value: "member", label: "Member", help: "Adds and changes work, pages, files and links" },
-  { value: "viewer", label: "Viewer", help: "Reads everything and comments" },
+  { value: "lead", label: "Lead", help: "Full access, including the team and project settings" },
+  { value: "member", label: "Member", help: "Can add and edit work items, pages, files and links" },
+  { value: "viewer", label: "Viewer", help: "Can view and comment" },
 ];
 const RANK: Record<string, number> = { viewer: 1, member: 2, lead: 3 };
 export const rankOf = (role = "") => RANK[role] ?? 0;
@@ -31,8 +31,8 @@ export function sayTeam(own: TeamLine[]): { people: string; roles: string } {
 
 /** Names what a role comes from: "through “Store openings”". */
 export function sayFrom(s: Standing, here: string, personaName: (p: string) => string): string {
-  const place = s.hidden_above ? "a project above" : s.project_id && s.project_id !== here ? `“${s.project_name}”` : "";
-  if (s.persona) return `because everyone in ${personaName(s.persona)} is one${place && ` in ${place}`}`;
+  const place = s.hidden_above ? "a parent project" : s.project_id && s.project_id !== here ? `“${s.project_name}”` : "";
+  if (s.persona) return `through the persona ${personaName(s.persona)}${place && ` in ${place}`}`;
   return place && `through ${place}`;
 }
 

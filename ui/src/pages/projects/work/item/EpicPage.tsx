@@ -36,7 +36,7 @@ export function EpicPage({ epic: e, board, whole, onWhole, may, onNavigate }: { 
   const menu = [actions(
     { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(toWork(e.project, e.reference)) },
     { id: "number", label: `Copy ${e.reference}`, icon: Copy, onSelect: () => copyText(e.reference, "The number", `${e.reference} copied`) },
-    { id: "board", label: "Its work on the board", icon: SquareKanban, onSelect: () => onNavigate(toProject(e.project, `/work?epic=${encodeURIComponent(e.id)}`)) },
+    { id: "board", label: "Show on board", icon: SquareKanban, onSelect: () => onNavigate(toProject(e.project, `/work?epic=${encodeURIComponent(e.id)}`)) },
     can && { id: "edit", label: "Edit name and description", icon: Pencil, onSelect: () => setEditing(true) },
   )];
   return (
@@ -47,7 +47,7 @@ export function EpicPage({ epic: e, board, whole, onWhole, may, onNavigate }: { 
         title={e.title}
         tags={<Tags epic={e} />}
         onNavigate={onNavigate}
-        actions={<>{can && <End epic={e} onEnd={() => setOpened("end")} />}<ActionMenu label="More for this epic" groups={menu} /></>}
+        actions={<>{can && <End epic={e} onEnd={() => setOpened("end")} />}<ActionMenu label="More actions for this epic" groups={menu} /></>}
       />
       <News told={{ id: e.id, epic: true, epics: board.epics }} history={e.history} />
       {isShut(e) && e.counts.open > 0 && <StillOpen epic={e} />}
@@ -68,7 +68,7 @@ function Sheets({ opened, epic: e, board, onOpen }: { opened: NonNullable<Opened
   const close = () => onOpen(null);
   switch (opened) {
     case "end": return <EndEpicSheet epic={e} epics={board.epics} onNew={() => onOpen("ongoing")} onClose={close} />;
-    case "ongoing": return <NewEpicSheet project={e.project} ongoing said=". You can archive the other one now" onClose={close} />;
+    case "ongoing": return <NewEpicSheet project={e.project} ongoing said=". You can now archive the other epic" onClose={close} />;
     case "item": return <NewItemSheet project={e.project} epics={board.epics} start={{ epic: e.id }} onClose={close} />;
     default: return <FactSheet what={opened} epic={e} board={board} onClose={close} />;
   }
@@ -79,13 +79,13 @@ const Tags = ({ epic: e }: { epic: Epic }) => <><Tag>Epic</Tag>{isShut(e) && <Ta
 /** Ends an epic, or opens it again. */
 function End({ epic: e, onEnd }: { epic: Epic; onEnd: () => void }) {
   const change = useEpicChange(e);
-  const words = e.perpetual ? { end: "Archive…", again: "Make it active again", status: "active" as const, said: "It is active again" } : { end: "Close…", again: "Open it again", status: "open" as const, said: "It is open again" };
+  const words = e.perpetual ? { end: "Archive…", again: "Reactivate", status: "active" as const, said: "Epic reactivated" } : { end: "Close…", again: "Reopen", status: "open" as const, said: "Epic reopened" };
   if (!isShut(e)) return <Button type="button" variant="outline" onClick={onEnd}>{words.end}</Button>;
-  const again = () => void change.setStatus(words.status, words.said).catch((error: unknown) => toast({ text: `It was not opened again. ${change.why(error)}` }));
+  const again = () => void change.setStatus(words.status, words.said).catch((error: unknown) => toast({ text: `The epic could not be reopened. ${change.why(error)}` }));
   return <Button type="button" variant="outline" busy={change.busy && "Saving…"} onClick={again}>{words.again}</Button>;
 }
 
 function StillOpen({ epic: { perpetual, counts: { open } } }: { epic: Epic }) {
-  if (perpetual) return <Note>Its {plural(open, "open item")} {open === 1 ? "stays" : "stay"} on the board. No new work can be put in it.</Note>;
-  return <Note>{plural(open, "item")} in it {open === 1 ? "is" : "are"} open again. Open the epic again, or move them to another one.</Note>;
+  if (perpetual) return <Note>Its {plural(open, "open item")} {open === 1 ? "stays" : "stay"} on the board. New work items cannot be added.</Note>;
+  return <Note>{plural(open, "item")} {open === 1 ? "is" : "are"} open in this closed epic. Reopen the epic, or move {open === 1 ? "the item" : "the items"} to another epic.</Note>;
 }

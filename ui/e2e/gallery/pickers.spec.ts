@@ -19,10 +19,10 @@ const paste = (page: Page, text: string) =>
 test("it opens on arrival with what was used recently, and any word finds it", async ({ page }) => {
   await page.getByRole("button", { name: "Remove Priya Shah" }).focus();
   await page.keyboard.press("Tab");
-  const who = box(page, "Who is told");
+  const who = box(page, "Recipients");
   await expect(who).toBeFocused();
   await expect(who).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("group", { name: "Used recently" }).getByRole("option")).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "Recently used" }).getByRole("option")).toHaveCount(3);
 
   await page.keyboard.type("an");
   await expect(page.getByRole("option").first()).toHaveText(/Analyst/);
@@ -33,11 +33,11 @@ test("it opens on arrival with what was used recently, and any word finds it", a
   await expect(page.getByRole("button", { name: "Remove Analyst" })).toBeVisible();
   await expect(who).toBeFocused();
   await expect(who).toHaveValue("");
-  await expect(field(page, "Who is told")).toContainText("Tells 1 person, everyone with 2 personas and 1 channel.");
+  await expect(field(page, "Recipients")).toContainText("Tells 1 person, everyone with 2 personas and 1 channel.");
 });
 
 test("Enter in the list never sends the form, and Escape never chooses", async ({ page }) => {
-  const who = box(page, "Who is told");
+  const who = box(page, "Recipients");
   await who.click();
   await page.keyboard.press("Enter");
   await page.keyboard.type("fina");
@@ -45,44 +45,44 @@ test("Enter in the list never sends the form, and Escape never chooses", async (
   await expect(who).toBeFocused();
   await expect(who).toHaveAttribute("aria-expanded", "false");
   await expect(who).toHaveValue("fina");
-  await expect(who).toHaveAccessibleDescription(/“fina” was not selected\. Choose from the list, or clear it\./);
-  await expect(field(page, "Who is told").getByRole("button", { name: "Remove Finance" })).toHaveCount(0);
+  await expect(who).toHaveAccessibleDescription(/“fina” is not in the list\. Select an item from the list or clear the field\./);
+  await expect(field(page, "Recipients").getByRole("button", { name: "Remove Finance" })).toHaveCount(0);
 
   // What was typed and not chosen stops the form, so it is never lost unseen.
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toHaveCount(0);
-  await field(page, "Who is told").getByRole("button", { name: "Clear" }).click();
+  await field(page, "Recipients").getByRole("button", { name: "Clear" }).click();
   await expect(who).toBeFocused();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
 });
 
 test("leaving takes a whole address, marks it as new, and can be undone", async ({ page }) => {
-  const who = box(page, "Who is told");
+  const who = box(page, "Recipients");
   await who.click();
   await page.keyboard.type("casey@supplier.example");
   await expect(page.getByRole("option", { name: /Add casey@supplier.example/ })).toBeVisible();
   // The first press works although leaving the field moves what is below it.
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
-  await expect(field(page, "Who is told")).toContainText("Outside the portal");
-  await field(page, "Who is told").getByRole("button", { name: "Undo" }).click();
+  await expect(field(page, "Recipients")).toContainText("Outside the portal");
+  await field(page, "Recipients").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Remove casey@supplier.example" })).toHaveCount(0);
   await expect(who).toBeFocused();
 });
 
 test("a pasted list adds what it knows and says why the rest was left out", async ({ page }) => {
-  await box(page, "Who is told").click();
+  await box(page, "Recipients").click();
   await paste(page, "Jordan Lee, Priya Shah\nLena Fisher; old-workspace\nops@");
-  const f = field(page, "Who is told");
-  await expect(f.getByText("1 was added, 1 was there already, 3 were not added").first()).toBeVisible();
+  const f = field(page, "Recipients");
+  await expect(f.getByText("1 was added, 1 was already added, 3 were not added").first()).toBeVisible();
   await expect(f.getByRole("listitem").filter({ hasText: "old-workspace" })).toContainText("Disconnected");
   await expect(f.getByRole("button", { name: "Close" })).toBeFocused();
   await f.getByRole("button", { name: "Add Lena Fischer instead" }).click();
   await expect(page.getByRole("button", { name: "Remove Lena Fischer" })).toBeVisible();
-  await f.getByRole("button", { name: "Look for it" }).click();
-  await expect(box(page, "Who is told")).toHaveValue("ops@");
-  await expect(f.getByText("That is not a whole email address yet.")).toBeVisible();
+  await f.getByRole("button", { name: "Search" }).click();
+  await expect(box(page, "Recipients")).toHaveValue("ops@");
+  await expect(f.getByText("Enter a full email address, such as name@example.com.")).toBeVisible();
 });
 
 test("one that cannot be chosen says why, and a press does nothing", async ({ page }) => {
@@ -104,12 +104,12 @@ test("one that cannot be chosen says why, and a press does nothing", async ({ pa
 });
 
 test("removing keeps the cursor beside what was removed, and Backspace takes the last", async ({ page }) => {
-  await field(page, "Who is told").getByRole("button", { name: "Remove Administrator" }).click();
+  await field(page, "Recipients").getByRole("button", { name: "Remove Administrator" }).click();
   await expect(page.getByRole("button", { name: "Remove store-ops" })).toBeFocused();
-  await box(page, "Who is told").click();
+  await box(page, "Recipients").click();
   await page.keyboard.press("Backspace");
   await expect(page.getByRole("button", { name: "Remove Priya Shah" })).toHaveCount(0);
-  await expect(box(page, "Who is told")).toBeFocused();
+  await expect(box(page, "Recipients")).toBeFocused();
 });
 
 test("one value: a press opens it, choosing closes it and keeps the cursor", async ({ page }) => {
@@ -128,30 +128,30 @@ test("one value: a press opens it, choosing closes it and keeps the cursor", asy
 test("a new tag is offered by its name, and the limit is said", async ({ page }) => {
   await box(page, "Tags").click();
   await page.keyboard.type("spring opening");
-  await page.getByRole("option", { name: "Create the tag “spring opening”" }).click();
+  await page.getByRole("option", { name: "Create tag “spring opening”" }).click();
   await expect(field(page, "Tags")).toContainText("spring opening· New");
   for (const t of ["stores", "returns", "campaign-0009"]) {
     await page.keyboard.type(t);
     await page.keyboard.press("Enter");
   }
-  await expect(field(page, "Tags").getByRole("alert")).toHaveText("Up to 5 tags. Remove one to go on.");
+  await expect(field(page, "Tags").getByRole("alert")).toHaveText("Up to 5 tags. Remove one to continue.");
   await expect(page.getByRole("button", { name: "Remove campaign-0009" })).toHaveCount(0);
 });
 
 test("the whole list: nothing is chosen until Done, and closing asks first", async ({ page }) => {
-  await box(page, "Who is told").click();
+  await box(page, "Recipients").click();
   await page.getByRole("button", { name: /Browse all/ }).click();
-  const all = page.getByRole("dialog", { name: "Who is told" });
+  const all = page.getByRole("dialog", { name: "Recipients" });
   await all.getByRole("checkbox", { name: /Jordan Lee/ }).check();
   await expect(all.getByText("4 selected")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("alertdialog", { name: "Close without using these?" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep choosing" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Discard your selection?" })).toBeVisible();
+  await page.getByRole("button", { name: "Keep selecting" }).click();
   await all.getByRole("searchbox").fill("finance");
   await all.getByRole("checkbox", { name: /^Finance/ }).check();
   await all.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Remove Jordan Lee" })).toBeVisible();
-  await expect(box(page, "Who is told")).toBeFocused();
+  await expect(box(page, "Recipients")).toBeFocused();
   await expect(page.getByRole("listbox")).toHaveCount(0);
 });
 

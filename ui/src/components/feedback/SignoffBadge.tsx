@@ -7,10 +7,10 @@ import { Note } from "@/components/ui/say";
 export function signoffNote(stakeholders: number): string {
   const shared = stakeholders - 1;
   const people = shared === 1 ? "the person" : `the ${shared} people`;
-  return `The owner and ${people} it is shared with. An Approval counts once per person.`;
+  return `Counts one approval per person, from the owner and ${people} it is shared with.`;
 }
 
-// SignoffBadge reads "Signed off by N of M" for an asset or collection (#603,
+// SignoffBadge reads "Approved by N of M" for an asset or collection (#603,
 // #2908), where its threads are listed: M is its owner and the people it is
 // shared with, N the ones among them who left an Approval. An item shared with
 // nobody has no badge: its owner alone is not a sign-off.
@@ -29,7 +29,7 @@ export function SignoffBadge({
   const note = signoffNote(data.stakeholders);
   return (
     <Badge variant={complete ? "success" : "muted"} className="font-normal" title={note}>
-      <CheckCircle2 /> Signed off by {data.signed_off} of {data.stakeholders}
+      <CheckCircle2 /> Approved by {data.signed_off} of {data.stakeholders}
     </Badge>
   );
 }

@@ -122,7 +122,7 @@ func (s *Service) AddRegion(ctx context.Context, in RegionInput, author string) 
 		r.Name = r.ID
 	}
 	if len([]rune(r.Name)) > maxName {
-		return nil, inputErr("The name is at most %d characters.", maxName)
+		return nil, inputErr("The name can have up to %d characters.", maxName)
 	}
 	settings, err := s.d.Settings.Get(ctx)
 	if err != nil {

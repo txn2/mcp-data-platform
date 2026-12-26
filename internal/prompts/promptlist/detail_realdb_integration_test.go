@@ -211,7 +211,7 @@ func TestTheOrdersOfTheList_RealDB(t *testing.T) {
 		"within a collection the order that was chosen holds")
 	assert.Equal(t, []string{"stock"}, names(ask(t, s, jordan, false, "f.status=waiting")))
 	assert.Equal(t, []string{"monthly"}, names(ask(t, s, priya, false, "f.use=old")))
-	assert.Equal(t, "In no collection", ask(t, s, alex, true, "").Filters["collection"][0].Label)
+	assert.Equal(t, "Not in a collection", ask(t, s, alex, true, "").Filters["collection"][0].Label)
 }
 
 func TestTheListIsNarrowedByProjectsAndAttributes_RealDB(t *testing.T) {

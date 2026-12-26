@@ -61,7 +61,7 @@ function Whole({ name = "weekly_report.py", contentType = "text/x-python", start
       whenBroken={BROKEN}
       newer={newer ? {
         title: "Lena Fischer saved a newer version 4 minutes ago.",
-        kept: "The version by Lena Fischer stays in the list of versions.",
+        kept: "The version by Lena Fischer stays in the version history.",
         onCompare: none,
         onKeep: async (mine) => { await wait(); setText(mine); setNewer(false); },
         onUse: () => { setText(`${start}\n# from Lena`); setNewer(false); },
@@ -89,7 +89,7 @@ export const codeEditor: GalleryEntry = {
     { name: "Style sheet", show: () => <Part start={CSS_TEXT} contentType="text/plain" fileName="styles.css" /> },
     { name: "Settings", show: () => <Part start={YAML_TEXT} contentType="application/yaml" fileName="store-list.yaml" /> },
     { name: "Saving fails", show: () => <Whole name="weekly-sales.json" contentType="application/json" start={JSON_TEXT} fails /> },
-    { name: "Someone else saved first", show: () => <Whole clash /> },
+    { name: "This project was changed", show: () => <Whole clash /> },
     { name: "To read only", show: () => <CodeFile className={HIGH} name="weekly_report.py" contentType="text/x-python" text={PYTHON} onBack={none} whenBroken={BROKEN} /> },
     { name: "The longest", show: () => <Whole name={`${LONG_WORD}.py`} start={`${PYTHON}\n# ${"x".repeat(6000)}`} /> },
     { name: "20,000 lines", show: () => <Whole name="rows.py" start={ROWS} /> },

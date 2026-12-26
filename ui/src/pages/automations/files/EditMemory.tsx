@@ -66,7 +66,7 @@ function Clash({ theirs, mine, busy, onMine, onTheirs }: { theirs: MemoryValues;
   );
 }
 
-const RUNNING = "That run has read the memory already. If it saves its memory at the end, it fails, because you changed it in between. The files that it wrote stay.";
+const RUNNING = "That run has read the memory already. If it saves its memory at the end, it fails, because you changed it in between. The files that it wrote are kept.";
 
 function useSaving({ one: { id }, memory, onClose }: Props, values: MemoryValues | null) {
   const qc = useQueryClient();
@@ -115,7 +115,7 @@ function Fields({ draft }: { draft: ReturnType<typeof useDraft> }) {
   const { how, values } = draft;
   return (
     <>
-      <SegmentField label="How to edit it" options={HOW} value={how} onChange={draft.turn} error={draft.stuck ? "Put right what is marked first." : undefined} />
+      <SegmentField label="How to edit it" options={HOW} value={how} onChange={draft.turn} error={draft.stuck ? "Fix the marked lines first." : undefined} />
       {how === "list" ? <ValueFields rows={draft.rows} onChange={draft.setRows} onText={() => draft.turn("text")} /> : (
         <TextAreaField label="Memory" code required rows={16} help="Names and values between { and }. The next run reads exactly this." value={draft.text} onChange={draft.setText} check={wrongText} missing="Type at least { and }." />
       )}

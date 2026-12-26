@@ -15,11 +15,11 @@ const rowOf = async (name: string) => (await screen.findByRole("link", { name })
 describe("the list of connections", () => {
   it("shows the ones with a problem first, in words, and says how many need somebody", async () => {
     open("");
-    expect(within(await rowOf("maps")).getByText("Refused the key or password")).toBeInTheDocument();
+    expect(within(await rowOf("maps")).getByText("Key or password rejected")).toBeInTheDocument();
     const names = screen.getAllByRole("link").map((a) => a.textContent);
     expect(names.indexOf("maps")).toBeLessThan(names.indexOf("shop"));
     expect(screen.queryByText("http_401")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Need attention/ }));
+    fireEvent.click(screen.getByTitle("Only connections that need attention"));
     await waitFor(() => expect(window.location.search).toContain("f.attention=yes"));
     await waitFor(() => expect(screen.queryByRole("link", { name: "shop" })).toBeNull());
   });
@@ -28,7 +28,7 @@ describe("the list of connections", () => {
     open("");
     await rowOf("old-chat");
     await chooseIn("Actions for old-chat", "Test");
-    await waitFor(() => expect(said()).toMatch(/^“old-chat” did not answer: /));
+    await waitFor(() => expect(said()).toMatch(/^“old-chat” did not respond: /));
   });
 
   it("leads to what puts a state right", async () => {
@@ -61,15 +61,15 @@ describe("the list of connections", () => {
   it("says so when there is no database, no answer, or no sign-in state", async () => {
     const answer = (more: object) => http.get(LIST, () => HttpResponse.json({ items: [], total: 0, all: 0, page: 1, per_page: 25, filters: {}, need_attention: 0, sign_ins_known: true, has_database: true, ...more }));
     open("", answer({ has_database: false }));
-    expect(await screen.findByText(/set in the configuration file of the server\. Add the first one there/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add a connection" })).toBeNull();
+    expect(await screen.findByText(/Add the first connection in the configuration file of the server/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add connection" })).toBeNull();
   });
 
   it("offers the first one, and the way there", async () => {
     open("", http.get(LIST, () => HttpResponse.json({ items: [], total: 0, all: 0, page: 1, per_page: 25, filters: {}, need_attention: 0, sign_ins_known: false, has_database: true })));
-    expect(await screen.findByText("The state of the sign-ins could not be loaded.")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Add a connection" })[0]!);
-    expect(await screen.findByText("What do you want to connect?")).toBeInTheDocument();
+    expect(await screen.findByText("The sign-in status could not be loaded.")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Add connection" })[0]!);
+    expect(await screen.findByText("Connection type")).toBeInTheDocument();
   });
 
   it("can be tried again when it did not load", async () => {
@@ -86,7 +86,7 @@ describe("the list of connections", () => {
     await rowOf("chat");
     fireEvent.click(screen.getByRole("checkbox", { name: /old-chat/ }));
     await press("Test");
-    await waitFor(() => expect(said()).toMatch(/1 connection did not/));
+    await waitFor(() => expect(said()).toMatch(/^1 connection not working/));
     expect(sentTo(sent, "POST", /bulk$/)[0]?.body).toEqual({ action: "test", ids: ["mcp/old-chat"] });
   });
 });

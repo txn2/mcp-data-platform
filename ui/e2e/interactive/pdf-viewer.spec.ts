@@ -98,7 +98,7 @@ test.describe("A PDF cannot act on its reader", () => {
     await page.getByRole("button", { name: "Previous page" }).click();
     await expect(page.getByLabel("Page", { exact: true })).toHaveValue("1");
 
-    await page.getByLabel("Find in this PDF").fill(NEEDLE);
+    await page.getByLabel("Search this PDF").fill(NEEDLE);
     await expect(page.getByTestId("pdf-find-count")).toHaveText("1 of 1");
 
     expect(await printCount(page)).toBe(0);

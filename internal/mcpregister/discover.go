@@ -143,7 +143,7 @@ func (f *fetcher) resource(ctx context.Context, endpoint string, places []place)
 			continue
 		}
 		if !slices.ContainsFunc(p.names, func(name string) bool { return sameResource(meta.Resource, name) }) {
-			return nil, notTrusted("%s describes itself as another server, %s.", hostOf(endpoint), hostOf(meta.Resource))
+			return nil, notTrusted("%s identifies itself as another server, %s.", hostOf(endpoint), hostOf(meta.Resource))
 		}
 		if len(meta.AuthorizationServers) == 0 {
 			return nil, notOffered(hostOf(endpoint))
@@ -196,7 +196,7 @@ func (f *fetcher) server(ctx context.Context, endpoint, issuer string) (*server,
 		return nil, err
 	}
 	if at.RawQuery != "" {
-		return nil, notTrusted("The %s of %s is not named by a plain address.", what, hostOf(endpoint))
+		return nil, notTrusted("The URL of the %s of %s is not valid.", what, hostOf(endpoint))
 	}
 	for _, address := range serverPlaces(at) {
 		var s server
@@ -208,11 +208,11 @@ func (f *fetcher) server(ctx context.Context, endpoint, issuer string) (*server,
 			continue
 		}
 		if s.Issuer != issuer {
-			return nil, notTrusted("%s names the sign-in service %s, whose own details name a different one.", hostOf(endpoint), hostOf(issuer))
+			return nil, notTrusted("%s refers to the sign-in service %s, but its details refer to a different one.", hostOf(endpoint), hostOf(issuer))
 		}
 		return &s, f.check(ctx, &s)
 	}
-	return nil, failed("The %s of %s, on %s, publishes no details of itself.", what, hostOf(endpoint), hostOf(issuer))
+	return nil, failed("The %s of %s on %s does not publish its configuration.", what, hostOf(endpoint), hostOf(issuer))
 }
 
 func serverPlaces(at *url.URL) []string {
@@ -231,8 +231,8 @@ func (f *fetcher) check(ctx context.Context, s *server) error {
 		return notTrusted("The sign-in service on %s does not say it supports PKCE with S256, which MCP requires.", hostOf(s.Issuer))
 	}
 	for _, a := range []struct{ what, address string }{
-		{"sign-in address", s.AuthorizationEndpoint},
-		{"token address", s.TokenEndpoint},
+		{"authorization URL", s.AuthorizationEndpoint},
+		{"token URL", s.TokenEndpoint},
 	} {
 		if _, err := f.vet(ctx, a.what, a.address); err != nil {
 			return err
@@ -241,6 +241,6 @@ func (f *fetcher) check(ctx context.Context, s *server) error {
 	if s.RegistrationEndpoint == "" {
 		return nil
 	}
-	_, err := f.vet(ctx, "registration address", s.RegistrationEndpoint)
+	_, err := f.vet(ctx, "registration URL", s.RegistrationEndpoint)
 	return err
 }

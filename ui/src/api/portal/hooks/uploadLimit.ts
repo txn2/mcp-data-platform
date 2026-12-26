@@ -26,4 +26,4 @@ export function useUploadLimit(): number {
 }
 
 /** Why a file over the limit is refused, and who can change that. */
-export const UPLOAD_LIMIT_OWNER = "which an administrator changes in Admin > Settings > Resources";
+export const UPLOAD_LIMIT_OWNER = "which an administrator can change in Admin > Settings > Resources";

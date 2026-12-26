@@ -42,10 +42,10 @@ const noPassword = (start: Draft, { secret, ...draft }: Draft): boolean => secre
 
 /** Why the portal cannot sign in yet, or "". */
 export function whyNoLook(start: Draft, draft: Draft, person: string): string {
-  if (waitsForPerson(start, draft)) return `Not possible before ${person || "the other person"} has entered the password.`;
+  if (waitsForPerson(start, draft)) return `Available after ${person || "the other person"} enters the password.`;
   const missing = [
     wrongMailHost(draft.config.imap?.host ?? "") && "mail server",
-    draft.auth.username?.trim() ? "" : "user",
+    draft.auth.username?.trim() ? "" : "username",
     noPassword(start, draft) && "password",
   ].filter(Boolean);
   return missing.length ? `Still needed: ${missing.join(", ")}.` : "";

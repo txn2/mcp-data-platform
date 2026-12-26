@@ -18,16 +18,19 @@ const isAdmin = () => globalThis.localStorage?.getItem("mock-persona") !== "anal
 const nameOf = (email: string) => { const p = mockPersonOf(email); return (p && mockFullName(p)) || email; };
 const mayChange = (t: MockTable) => t.source.kind !== "webhook" && (isAdmin() || t.made_by === ME);
 const find = (id: unknown) => store.tables.find((t) => t.id === id);
-const notThere = () => problem(404, "This table was not found. It was removed, the link is wrong, or you do not have its connection.");
+const notThere = () => problem(404, "Table not found. It may have been removed, or you do not have access to its connection.");
 const REPAIR = "urn:mcp-data-platform:problem:csv-needs-repair";
 const TORN = "3 rows have a line break inside a value (in the column “store”).";
 
+/** The one asset among them is a colleague's, and not shared. */
+const sourceOf = ({ source }: MockTable) => ({ ...source, may_open: !source.missing && (isAdmin() || source.kind === "resource") });
+
 const rowOf = ({ id, name, full_name, connection, source, state, version, newest_version, follows, percent, reason, may_correct, columns, made_by, made_at, ...t }: MockTable): ScratchRow =>
-  ({ id, name, full_name, connection, source, state, version, newest_version, follows, percent, reason, may_correct, columns, made_by, made_at, may_change: mayChange({ ...t, source, made_by } as MockTable) });
+  ({ id, name, full_name, connection, source: sourceOf({ ...t, source } as MockTable), state, version, newest_version, follows, percent, reason, may_correct, columns, made_by, made_at, may_change: mayChange({ ...t, source, made_by } as MockTable) });
 
-const detailOf = ({ first: _first, total: _total, ...t }: MockTable): ScratchDetail => ({ ...t, may_change: mayChange(t as MockTable), sql: mockQueryOf(t as MockTable) });
+const detailOf = ({ first: _first, total: _total, ...t }: MockTable): ScratchDetail => ({ ...t, source: sourceOf(t as MockTable), may_change: mayChange(t as MockTable), sql: mockQueryOf(t as MockTable) });
 
-const STATES: Record<string, string> = { ok: "Newest version", live: "Live", pinned: "Kept at one version", older: "Older than its file", stuck: "Could not be updated", making: "Being made", updating: "Being updated", failed: "Could not be made", file_gone: "Its file was deleted" };
+const STATES: Record<string, string> = { ok: "Newest version", live: "Live", pinned: "Fixed version", older: "Outdated", stuck: "Update failed", making: "Being made", updating: "Being updated", failed: "Creation failed", file_gone: "Source file deleted" };
 const by = (of: (r: ScratchRow) => string) => (a: ScratchRow, b: ScratchRow) => compareNames(of(a), of(b));
 
 const LIST: MockList<ScratchRow> = {
@@ -44,7 +47,7 @@ const LIST: MockList<ScratchRow> = {
 async function onTable(id: unknown, request: Request, change: (t: MockTable) => Promise<Response | void> | Response | void) {
   const t = find(id);
   if (!t) return notThere();
-  if (!mayChange(t)) return problem(403, "Only the person who made this table and administrators can change it.");
+  if (!mayChange(t)) return problem(403, "Only the person who created this table and administrators can edit it.");
   const refused = stale(request, t.base_version, "marcus.johnson@example.com") ?? (await change(t));
   if (refused) return refused;
   t.base_version = String(Number(t.base_version) + 1);
@@ -84,7 +87,7 @@ async function make(id: unknown, request: Request) {
   const wanted = (await request.json()) as { connection: string; table_name?: string; repair?: boolean; follow?: boolean };
   if (id === "res-torn" && !wanted.repair) return problem(409, `${TORN} The file cannot be read as a table.`, { type: REPAIR });
   const name = `analyst_${(wanted.table_name ?? "table_1").replace(/^analyst_/, "")}`;
-  const made: MockTable = { ...find("reg_2f1c8a") ?? store.tables[0]!, id: `reg_${name}`, name, full_name: `scratch.uploads.${name}`, connection: wanted.connection, source: { kind: file.kind, id: file.id, name: file.name, missing: false }, state: wanted.follow === false ? "pinned" : "ok", version: 1, newest_version: 1, follows: wanted.follow !== false, made_by: ME, made_at: new Date().toISOString(), base_version: "1", used_by: MOCK_NO_USES, description: undefined };
+  const made: MockTable = { ...find("reg_2f1c8a") ?? store.tables[0]!, id: `reg_${name}`, name, full_name: `scratch.uploads.${name}`, connection: wanted.connection, source: { kind: file.kind, id: file.id, name: file.name, missing: false, may_open: true }, state: wanted.follow === false ? "pinned" : "ok", version: 1, newest_version: 1, follows: wanted.follow !== false, made_by: ME, made_at: new Date().toISOString(), base_version: "1", used_by: MOCK_NO_USES, description: undefined };
   store.tables = [made, ...store.tables.filter((t) => t.id !== made.id)];
   return HttpResponse.json({ id: made.id, table: made.name, query_table: made.full_name, columns: made.declared_columns, state: undefined }, { status: 201 });
 }
@@ -104,7 +107,7 @@ const onlyAdministrators = () => (isAdmin() ? undefined : problem(403, "Only adm
 
 export const scratchTableHandlers = [
   http.get(`${BASE}/list`, ({ request }) => mockList(request, store.tables.map(rowOf), LIST)),
-  http.get(`${BASE}/connections`, () => HttpResponse.json({ connections: [{ name: "Reports", catalog: "reports", schema: "uploads" }, { name: "Salesforce", reason: "It cannot hold tables" }, { name: "Warehouse", catalog: "scratch", schema: "uploads" }] })),
+  http.get(`${BASE}/connections`, () => HttpResponse.json({ connections: [{ name: "Reports", catalog: "reports", schema: "uploads" }, { name: "Salesforce", reason: "Scratch tables are not supported" }, { name: "Warehouse", catalog: "scratch", schema: "uploads" }] })),
   http.get(`${BASE}/name-available`, ({ request }) => {
     const name = `analyst_${(new URL(request.url).searchParams.get("name") ?? "").replace(/^analyst_/, "")}`;
     const taken = store.tables.find((t) => t.name === name);

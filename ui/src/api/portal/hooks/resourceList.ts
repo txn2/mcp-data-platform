@@ -54,7 +54,7 @@ export interface FileRow {
 
 export interface LibraryRow {
   library: string;
-  name: string;
+  name?: string;
   files: number;
   size_bytes: number;
   newest_at?: string | null;
@@ -68,7 +68,7 @@ export interface LibraryRow {
 
 export interface FolderRow {
   library: string;
-  library_name: string;
+  library_name?: string;
   path: string;
   name: string;
   description?: string;
@@ -126,7 +126,7 @@ const pathOf = ({ library, path, direct }: FilesIn, base = "/resources/list") =>
 };
 
 export function useFileList(state: ListState, where: FilesIn, enabled = true) {
-  return useServerList<FileRow, { removed_filters?: string[] }>({ queryKey: [...FILES, "list"], people: ["person", "shared_by"], enabled, ...askTerms(pathOf(where), state) });
+  return useServerList<FileRow, { removed_filters?: string[] }>({ queryKey: [...FILES, "list"], people: ["person", "shared_by"], enabled, countsApart: true, ...askTerms(pathOf(where), state) });
 }
 
 /** The files whose words fit, for a picker. */

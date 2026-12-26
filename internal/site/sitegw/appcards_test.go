@@ -41,14 +41,14 @@ func TestAppDoors_ABrowserGetsAPage(t *testing.T) {
 	ph := newPageHarness()
 	unfinished := ph.open("/_auth?path=%2Fcart")
 	assert.Equal(t, http.StatusBadRequest, unfinished.Code)
-	assert.Contains(t, unfinished.Body.String(), "Open the page once more")
+	assert.Contains(t, unfinished.Body.String(), "The sign-in was not completed")
 	assert.Contains(t, unfinished.Body.String(), `href="/cart"`)
 	assert.Contains(t, unfinished.Body.String(), appShop)
-	assert.Contains(t, ph.open("/_static/nope.css").Body.String(), "This page does not exist")
+	assert.Contains(t, ph.open("/_static/nope.css").Body.String(), "Page not found")
 
 	bad := ph.openHandoff(handoffQuery(appShop, "evil.example", "/", stateValue))
 	assert.Equal(t, http.StatusBadRequest, bad.Code)
-	assert.Contains(t, bad.Body.String(), "This link does not work")
+	assert.Contains(t, bad.Body.String(), "This link is not valid")
 	assert.NotContains(t, bad.Body.String(), "evil.example", "anyone can write an address into a link")
 
 	ph.caller, ph.authErr = nil, ephttp.PersonRefusedError{Email: "sam@example.com", Why: "an external persona reaches no endpoint"}
@@ -64,7 +64,7 @@ func TestAppDoors_ABrowserGetsAPage(t *testing.T) {
 	req.Header.Set("Accept", htmlFirst)
 	ph.pages.signIn(rec, req, appShop, signInAsk{target: "/"})
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Nobody can sign in here")
+	assert.Contains(t, rec.Body.String(), "Sign-in is not available")
 }
 
 // TestAppDoors_AnotherAccount: the button starts a new sign-in here, and the
@@ -103,8 +103,8 @@ func TestRefusePage(t *testing.T) {
 	}
 	secret := errors.New("sql: secret detail")
 	for status, want := range map[int]string{
-		http.StatusNotFound: "This page does not exist", http.StatusForbidden: "You cannot use this application",
-		http.StatusTooManyRequests: "very busy", http.StatusInternalServerError: "This application cannot be opened just now",
+		http.StatusNotFound: "Page not found", http.StatusForbidden: "You do not have access to this application",
+		http.StatusTooManyRequests: "is busy", http.StatusInternalServerError: "This application is temporarily unavailable",
 	} {
 		done, body := refuse("/cart", htmlFirst, status, secret)
 		assert.True(t, done, status)
@@ -117,7 +117,7 @@ func TestRefusePage(t *testing.T) {
 		assert.False(t, done, "an API path answers as it did")
 	}
 	_, body := refuse("/", htmlFirst, http.StatusServiceUnavailable, errors.Join(ephttp.ErrNoApplicationIdentity, secret))
-	assert.Contains(t, body, "Signing in to "+appShop+" is not set up.")
+	assert.Contains(t, body, "Sign-in has not been set up for "+appShop+".")
 	done, _ := refuse("/", htmlFirst, http.StatusMethodNotAllowed, secret)
 	assert.False(t, done)
 }

@@ -12,11 +12,18 @@ import { renderAt, serve } from "@/test/serve";
 import { SessionRoutes } from "./SessionRoutes";
 import { SessionPage } from "./page/SessionPage";
 
+// Nothing is measured here, so a test says how wide the page is.
+const page = vi.hoisted(() => ({ width: 1000 }));
+vi.mock("@/hooks/useElementWidth", () => ({ useElementWidth: () => page.width }));
+
 const ME = "sarah.chen@example.com";
 const mine = mockSessions.filter((s) => s.person === ME);
 const theirs = mockSessions.find((s) => s.person !== ME && s.kind === "agent")!;
 
-beforeEach(() => signIn(ME, true));
+beforeEach(() => {
+  page.width = 1000;
+  signIn(ME, true);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -37,8 +44,14 @@ function openMine(id: string, search = "", ...first: HttpHandler[]) {
 describe("The list of sessions (#3311)", () => {
   it("says who, what kind, how many calls and what was saved, and opens one", async () => {
     const saved = mockSessions.find((s) => s.person === ME && s.assets > 0)!;
+    page.width = 1400; // Every column has its place.
     open("/admin/sessions?f.saved=yes");
-    const row = (await screen.findAllByRole("row")).find((r) => within(r).queryByRole("link", { name: saved.title }) && r.textContent?.includes("asset"))!;
+    await screen.findAllByRole("link", { name: saved.title });
+    const row = await waitFor(() => {
+      const found = screen.getAllByRole("row").find((r) => within(r).queryByRole("link", { name: saved.title }) && /\d assets?/.test(r.textContent ?? ""));
+      expect(found).toBeDefined();
+      return found!;
+    });
     await waitFor(() => expect(row).toHaveTextContent("Sarah Chen"));
     expect(row).toHaveTextContent(/2 assets, \d+ insights/);
     expect(screen.getByText(/Sessions are kept for 90 days/)).toBeInTheDocument();
@@ -61,7 +74,7 @@ describe("The list of sessions (#3311)", () => {
   it("asks the server for the sessions that failed", async () => {
     const sent = open("/admin/sessions");
     fireEvent.click(await screen.findByRole("button", { name: "More filters" }));
-    fireEvent.click(within(await screen.findByRole("group", { name: "With failures" })).getByRole("checkbox"));
+    fireEvent.click(within(await screen.findByRole("group", { name: "With failed calls" })).getByRole("checkbox"));
     await waitFor(() => expect(sent.some((s) => s.path.includes("f.failed=yes"))).toBe(true));
   });
 });
@@ -83,10 +96,10 @@ describe("One session (#3312)", () => {
     const [link] = await screen.findAllByRole("link", { name: first!.purpose ?? [first!.tool_title, first!.connection].filter(Boolean).join(", ") });
     fireEvent.click(link!);
     const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText("Why it failed")).toBeInTheDocument();
+    expect(await within(drawer).findByText("Error")).toBeInTheDocument();
     expect(drawer).toHaveTextContent(first!.error!.split("\n")[0]!);
     // Running it again is for an administrator.
-    expect(within(drawer).queryByRole("link", { name: /Run again/ })).toBeNull();
+    expect(within(drawer).queryByRole("link", { name: /Open in “Try it”/ })).toBeNull();
     fireEvent.click(within(drawer).getByRole("button", { name: /Next/ }));
     await waitFor(() => expect(within(drawer).getByText(/2 of/)).toBeInTheDocument());
   });
@@ -103,7 +116,7 @@ describe("One session (#3312)", () => {
     const drawer = await screen.findByRole("dialog");
     expect(await within(drawer).findByText("External")).toBeInTheDocument();
     expect(within(drawer).getByText("Signed in as dr@example.com")).toBeInTheDocument();
-    expect(await within(drawer).findByRole("link", { name: /Run again/ })).toHaveAttribute("href", expect.stringContaining("/admin/tools/"));
+    expect(await within(drawer).findByRole("link", { name: /Open in “Try it”/ })).toHaveAttribute("href", expect.stringContaining("/admin/tools/"));
     fireEvent.click(within(drawer).getByRole("button", { name: /technical details/i }));
     expect(within(drawer).getByText("client-a, support")).toBeInTheDocument();
     expect(within(drawer).getByText("Allowed by support")).toBeInTheDocument();
@@ -117,12 +130,12 @@ describe("One session (#3312)", () => {
       http.get("/api/v1/portal/sessions/:id/page", () => HttpResponse.json(page)),
       http.get("/api/v1/portal/sessions/:id/steps", () => HttpResponse.json({ items: steps, total: 1, all: 1, page: 1, per_page: 50, filters: {}, names: {} })),
     );
-    expect((await screen.findAllByText(/Running now/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Running/)).length).toBeGreaterThan(0);
   });
 
   it("does not say whose a session is that is not the reader's", async () => {
     openMine(theirs.id);
-    expect(await screen.findByText("This session is not here")).toBeInTheDocument();
+    expect(await screen.findByText("Session not found")).toBeInTheDocument();
     expect(screen.queryByText(theirs.title)).toBeNull();
   });
 

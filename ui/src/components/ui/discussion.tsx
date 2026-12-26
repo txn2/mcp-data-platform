@@ -229,7 +229,7 @@ export function FormatBar({ area, value, onChange, names = false }: { area: Reac
   return (
     <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center">
       {FORMATS.map((f) => <IconButton key={f.label} label={f.label} size="icon-sm" onClick={() => put(f)}><f.icon aria-hidden /></IconButton>)}
-      {names && <IconButton label="Name a colleague" size="icon-sm" onClick={name}><AtSign aria-hidden /></IconButton>}
+      {names && <IconButton label="Mention a person" size="icon-sm" onClick={name}><AtSign aria-hidden /></IconButton>}
     </div>
   );
 }
@@ -323,12 +323,12 @@ export function WriteMessage(props: WriteMessageProps) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <MessageBox areaRef={area} label={label} placeholder={label} value={draft} max={MOST} naming={nearFirst(naming, near)} onSend={post} onEscape={started ? giveUp : undefined} onChange={write} />
       <Result>{posted}</Result>
-      {state === "failed" && <p role="alert" className="text-destructive">It was not posted: {why} Your text is still here.</p>}
+      {state === "failed" && <p role="alert" className="text-destructive">Your comment could not be posted: {why} Your text is kept.</p>}
       {started && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" busy={busy && "Posting…"} disabled={!draft.trim()} onClick={post}>{postWords(kind, state === "failed")}</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={giveUp}>Cancel</Button>
-          {naming && <span className="text-xs text-muted-foreground">Type @ to name a colleague. They are told.</span>}
+          {naming && <span className="text-xs text-muted-foreground">Type @ to mention and notify someone.</span>}
         </div>
       )}
       <AskToDrop open={state === "asking"} onKeep={keep} onDrop={leave} />
@@ -342,12 +342,12 @@ function AskToDrop({ open, onKeep, onDrop }: { open: boolean; onKeep: () => void
     <Sheet
       open={open}
       kind="small"
-      title="Leave without posting?"
+      title="Discard your comment?"
       dirty={false}
       onClose={onKeep}
-      footer={<><Button type="button" variant="outline" onClick={onDrop}>Leave without posting</Button><Button type="button" onClick={onKeep}>Keep writing</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onDrop}>Discard</Button><Button type="button" onClick={onKeep}>Keep editing</Button></>}
     >
-      <p>What you wrote is not kept.</p>
+      <p>Your text will be lost.</p>
     </Sheet>
   );
 }
@@ -357,7 +357,7 @@ function told(text: string, naming: Naming | undefined, names: Record<string, st
   const who = naming ? [...new Set(scanMentions(text).map((m) => names[m.email] ?? m.email))] : [];
   if (who.length === 0) return "Posted";
   const last = who[who.length - 1]!;
-  return who.length > 1 ? `Posted. ${who.slice(0, -1).join(", ")} and ${last} are told` : `Posted. ${last} is told`;
+  return who.length > 1 ? `Posted. ${who.slice(0, -1).join(", ")} and ${last} will be notified` : `Posted. ${last} will be notified`;
 }
 
 const postWords = (kind: "new" | "reply", again: boolean) => (again ? "Try again" : kind === "new" ? "Post" : "Reply");
@@ -451,10 +451,10 @@ function Answer({ entry, talk, settled, draft, onDraft, onSettling }: { entry: H
   };
   return (
     <div className="flex flex-wrap items-center gap-1 pb-1 md:pl-4">
-      <Button ref={reply} type="button" variant="ghost" className="text-link" onClick={() => setAnswering(true)}>{settled ? "Reply and open it again" : "Reply"}</Button>
+      <Button ref={reply} type="button" variant="ghost" className="text-link" onClick={() => setAnswering(true)}>{settled ? "Reply and reopen" : "Reply"}</Button>
       {!settled && talk.mayResolve(entry) && <Button type="button" variant="ghost" className="text-link" busy={state === "busy" && "Resolving…"} onClick={settle}>Resolve</Button>}
       {draft && <span className="text-xs text-muted-foreground">You started a reply</span>}
-      {failed && <p role="alert" className="w-full text-destructive">It was not resolved: {failed} It is still open.</p>}
+      {failed && <p role="alert" className="w-full text-destructive">The discussion could not be resolved: {failed} It is still open.</p>}
     </div>
   );
 }

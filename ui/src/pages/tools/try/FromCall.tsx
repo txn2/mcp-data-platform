@@ -31,26 +31,26 @@ export function FromCall({ id, trying, onHide, go }: { id: string; trying: Tryin
   useEffect(() => {
     if (!values || filled.current) return;
     filled.current = true;
-    trying.fill(values, null, had ? "The values of the call are filled in" : undefined);
+    trying.fill(values, null, had ? "The values of the call were filled in" : undefined);
   });
   const name = useName(data?.person);
-  const hide = <Button type="button" variant="link" size="text" onClick={onHide}>Hide this</Button>;
-  if (isMissing(error)) return <Note tone="warn" title="The recorded call was not found.">It may have been deleted, or the link is not complete. Fill in the values yourself. {hide}</Note>;
+  const hide = <Button type="button" variant="link" size="text" onClick={onHide}>Dismiss</Button>;
+  if (isMissing(error)) return <Note tone="warn" title="Call not found.">It may have been deleted, or the link is not complete. Enter the values yourself. {hide}</Note>;
   if (isError) {
     return (
-      <Note tone="error" title="The recorded call could not be loaded.">
+      <Note tone="error" title="The call could not be loaded.">
         <span className={LINKS}><Button type="button" variant="link" size="text" onClick={() => void refetch()}>Try again</Button>{hide}</span>
       </Note>
     );
   }
-  if (!data) return <Note title="Reading the values of the call…">They are filled in when they are here.</Note>;
-  const who = name || formatUser(data.person) || "somebody";
+  if (!data) return <Note title="Loading the values of the call…">The values are filled in when they are loaded.</Note>;
+  const who = name || formatUser(data.person) || "someone";
   const at = sayMomentInFull(new Date(data.at));
-  if (!values) return <Note tone="warn" title="The values of this call were not kept.">{who} made it on {at}. Fill in the values yourself. {hide}</Note>;
+  if (!values) return <Note tone="warn" title="The values of this call were not stored.">{who} ran this call on {at}. Enter the values yourself. {hide}</Note>;
   return (
-    <Note title={`The values come from the call that ${who} made on ${at}.`}>
-      It is not run again until you press “Run”.
-      <span className={LINKS}><InnerLink inText to={`${callsPath("30d", { event: CALLS })}&open=${encodeURIComponent(id)}`} go={go}>See the call</InnerLink>{hide}</span>
+    <Note title={`Values from the call by ${who} on ${at}.`}>
+      To run the call again, select “Run”.
+      <span className={LINKS}><InnerLink inText to={`${callsPath("30d", { event: CALLS })}&open=${encodeURIComponent(id)}`} go={go}>View call</InnerLink>{hide}</span>
     </Note>
   );
 }

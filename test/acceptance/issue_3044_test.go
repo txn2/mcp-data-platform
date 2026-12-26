@@ -519,7 +519,7 @@ func TestIssue3044_TheHourlyCapHoldsAcrossReplicas(t *testing.T) {
 		t.Errorf("%d people were reached and %d sends refused, want %d and 2", n, len(refused), limit)
 	}
 	for _, text := range refused {
-		if !strings.Contains(text, fmt.Sprintf("%d people", limit)) || !strings.Contains(text, "nobody was sent it") {
+		if !strings.Contains(text, fmt.Sprintf("%d people", limit)) || !strings.Contains(text, "no message was sent") {
 			t.Errorf("the refusal does not say why: %s", text)
 		}
 	}
@@ -537,7 +537,7 @@ func TestIssue3044_ThePersonaDecides(t *testing.T) {
 		return map[string]any{"action": "send", "title": title, "people": reader.email}
 	}
 	title := message3044("persona")
-	if text := refused3044(t, sender.mcp, send(title)); !strings.Contains(text, "Messages to people") {
+	if text := refused3044(t, sender.mcp, send(title)); !strings.Contains(text, "Message people") {
 		t.Errorf("the refusal does not name the setting: %s", text)
 	}
 	if out := sender.mcp.call("notify", map[string]any{"action": "list"}); out["message_people"] != false {

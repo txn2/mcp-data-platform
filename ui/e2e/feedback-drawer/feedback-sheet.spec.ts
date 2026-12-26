@@ -23,7 +23,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("FEEDBACK_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -32,7 +32,7 @@ async function openLongThread(page: Page): Promise<void> {
   await page.goto(`/portal/assets/${env("FEEDBACK_ASSET")}`);
   await openFeedback(page);
   await page.getByRole("button", { name: new RegExp(env("FEEDBACK_LONG_MARKER")) }).first().click();
-  await expect(page.getByRole("button", { name: "Back to the list" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
   await expect(page.getByTestId("thread-timeline")).toBeVisible();
 }
 
@@ -83,10 +83,10 @@ for (const [label, viewport] of PHONES) {
     await expect(page.locator("[data-item-panel]")).toHaveAttribute("data-sheet-size", "full");
     const full = (await measure(page)).sheet;
     expect(full).toBeGreaterThan(before);
-    await page.getByRole("button", { name: "Back to the list" }).click();
+    await page.getByRole("button", { name: "Back to list" }).click();
     await page.getByRole("button", { name: new RegExp(env("FEEDBACK_LONG_MARKER")) }).first().click();
     await expect(page.locator("[data-item-panel]")).toHaveAttribute("data-sheet-size", "full");
-    await page.getByRole("button", { name: "Make the feedback sheet smaller" }).first().click();
+    await page.getByRole("button", { name: "Collapse feedback" }).first().click();
     await expect(page.locator("[data-item-panel]")).toHaveAttribute("data-sheet-size", "default");
   });
 

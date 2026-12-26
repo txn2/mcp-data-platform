@@ -28,14 +28,14 @@ interface Draft {
 function useFree({ name, code }: Draft) {
   const asked = code.trim() || name.trim();
   const { data } = useNameCheck("/scripts/name-available", { name: asked });
-  return { inCode: data?.name ?? slugOf(asked), taken: data?.available === false ? (data.reason ?? "This name is taken. Choose another name.") : "" };
+  return { inCode: data?.name ?? slugOf(asked), taken: data?.available === false ? (data.reason ?? "This name is taken. Enter another name.") : "" };
 }
 
 function Connection({ template: { vendor, choices = [], connections }, value, onChange }: { template: Template; value: string | null; onChange: (name: string | null) => void }) {
   const label = `Connection to ${vendor}`;
   if (choices.length > 1) {
     const items = choices.map((c) => ({ id: c.name, name: c.name, detail: c.description || "No description", icon: Plug }));
-    return <PickOneField label={label} required missing="Choose a connection." help="You can choose another one at each run." source={{ word: ["connection", "connections"], placeholder: "Search connections", items }} value={value} onChange={onChange} />;
+    return <PickOneField label={label} required missing="Select a connection." help="You can select another one at each run." source={{ word: ["connection", "connections"], placeholder: "Search connections", items }} value={value} onChange={onChange} />;
   }
   const only = choices[0]?.name ?? connections[0];
   return only ? <Facts><Fact label={label}>{only}<span className="block text-xs text-muted-foreground">This is your only connection to {vendor}.</span></Fact></Facts> : null;
@@ -55,7 +55,7 @@ function NameField({ d, set, free: { inCode, taken } }: FieldProps) {
   const own = ownCode(d);
   return (
     <div className="grid gap-1.5">
-      <TextField label="Name" required missing="Type a name." max={NAME_MAX} help="People see this name in the portal." value={d.name} onChange={(name) => set({ name })} check={hasLetters} error={own ? undefined : taken} />
+      <TextField label="Name" required missing="Enter a name." max={NAME_MAX} help="People see this name in the portal." value={d.name} onChange={(name) => set({ name })} check={hasLetters} error={own ? undefined : taken} />
       {!own && !taken && inCode && <p className="text-xs text-muted-foreground wrap-anywhere">In code and links the name is <code className="font-mono text-code">{inCode}</code>.</p>}
     </div>
   );

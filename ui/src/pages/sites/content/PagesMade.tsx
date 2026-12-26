@@ -25,12 +25,12 @@ export function PagesMade({ site, pages, onNavigate }: { site: Site; pages: Made
     ? (
       <Select value={here.environment} onValueChange={setPicked}>
         <SelectTrigger aria-label="Environment"><SelectValue /></SelectTrigger>
-        <SelectContent>{pages.map((p) => <SelectItem key={p.environment} value={p.environment}>{p.environment}{p.failures.length > 0 && `, ${plural(p.failures.length, "mistake")}`}</SelectItem>)}</SelectContent>
+        <SelectContent>{pages.map((p) => <SelectItem key={p.environment} value={p.environment}>{p.environment}{p.failures.length > 0 && `, ${plural(p.failures.length, "error")}`}</SelectItem>)}</SelectContent>
       </Select>
     )
-    : <SegmentedControl label="Environment" value={here.environment} onChange={setPicked} options={pages.map((p) => ({ value: p.environment, label: p.failures.length > 0 ? `${p.environment} has ${plural(p.failures.length, "mistake")}` : p.environment, text: p.environment, icon: p.failures.length > 0 ? TriangleAlert : undefined }))} />;
+    : <SegmentedControl label="Environment" value={here.environment} onChange={setPicked} options={pages.map((p) => ({ value: p.environment, label: p.failures.length > 0 ? `${p.environment} has ${plural(p.failures.length, "error")}` : p.environment, text: p.environment, icon: p.failures.length > 0 ? TriangleAlert : undefined }))} />;
   return (
-    <SectionCard title="Pages made from folders" action={pages.length > 1 ? choose : <Quiet>{here.environment}</Quiet>}>
+    <SectionCard title="Pages from folders" action={pages.length > 1 ? choose : <Quiet>{here.environment}</Quiet>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5"><State made={here} /><Failures key={`${site.id}/${here.environment}`} failures={here.failures} onNavigate={onNavigate} /></div>
     </SectionCard>
   );
@@ -38,14 +38,14 @@ export function PagesMade({ site, pages, onNavigate }: { site: Site; pages: Made
 
 function State({ made }: { made: Made }) {
   if (made.updating) {
-    return <p role="status" className="flex items-start gap-2"><LoaderCircle aria-hidden className="mt-0.75 size-3.75 shrink-0 animate-spin motion-reduce:animate-none" /><span>Making the pages again.{made.made_at && <> Visitors see the pages from <When at={made.made_at} /> until this is finished.</>}</span></p>;
+    return <p role="status" className="flex items-start gap-2"><LoaderCircle aria-hidden className="mt-0.75 size-3.75 shrink-0 animate-spin motion-reduce:animate-none" /><span>Updating the pages.{made.made_at && <> Visitors see the version from <When at={made.made_at} /> until this is finished.</>}</span></p>;
   }
-  if (!made.made_at) return <p>The pages have not been made yet. This starts within a minute.</p>;
-  if (made.files === 0) return <p>The folder is empty. Add a file to make the first page.</p>;
+  if (!made.made_at) return <p>The pages have not been created yet. This starts within a minute.</p>;
+  if (made.files === 0) return <p>The folder is empty. Add a file to create the first page.</p>;
   return (
     <>
-      <p><b className="font-semibold">{plural(made.files, "file makes", "files make")} {plural(made.pages, "page")}.</b> Last updated <When at={made.made_at} />.</p>
-      {made.failures.length === 0 && <p className="flex items-center gap-1.5 text-muted-foreground"><CircleCheck aria-hidden className="size-3.75 shrink-0 text-ok" />All files are correct.</p>}
+      <p><b className="font-semibold">{plural(made.files, "file creates", "files create")} {plural(made.pages, "page")}.</b> Last updated <When at={made.made_at} />.</p>
+      {made.failures.length === 0 && <p className="flex items-center gap-1.5 text-muted-foreground"><CircleCheck aria-hidden className="size-3.75 shrink-0 text-ok" />No errors.</p>}
     </>
   );
 }
@@ -57,14 +57,14 @@ function Failures({ failures, onNavigate }: { failures: PageFailure[]; onNavigat
   const one = failures.length === 1;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <h3 className="font-semibold">{plural(failures.length, "file has", "files have")} a mistake</h3>
-      <p className="text-muted-foreground">Visitors see the last version of {one ? "this page" : "these pages"} that worked. {one ? "The page is" : "The pages are"} made again after you correct the {one ? "file" : "files"}.</p>
+      <h3 className="font-semibold">{plural(failures.length, "file has", "files have")} errors</h3>
+      <p className="text-muted-foreground">Visitors see the last working version of {one ? "this page" : "these pages"}. {one ? "The page is" : "The pages are"} updated after you correct the {one ? "file" : "files"}.</p>
       <ul>
         {(all ? failures : failures.slice(0, FEW)).map((f) => (
           <li key={f.record} className="flex items-start gap-2.5 border-b py-2.5 last:border-b-0">
             <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" />
-            <span className="min-w-0 flex-1 wrap-anywhere"><b className="font-semibold">{f.record}</b><span className="block">{f.line ? `Line ${sayCount(f.line)}: ` : ""}{f.line ? f.message : asSentence(f.message)}</span><Quiet>Since <When at={f.since} /></Quiet></span>
-            {f.resource && <Button type="button" variant="outline" aria-label={`Open ${f.record}`} onClick={() => onNavigate(`/resources/${encodeURIComponent(f.resource!)}`)}>Open file</Button>}
+            <span className="min-w-0 flex-1 wrap-anywhere"><b className="font-semibold">{f.record}</b><span className="block">{f.line ? `Line ${sayCount(f.line)}: ` : ""}{f.line ? f.message : asSentence(f.message)}</span>{f.since && <Quiet>Since <When at={f.since} /></Quiet>}</span>
+            {f.resource && <Button type="button" variant="outline" aria-label={`Open file ${f.record}`} onClick={() => onNavigate(`/resources/${encodeURIComponent(f.resource!)}`)}>Open file</Button>}
           </li>
         ))}
       </ul>

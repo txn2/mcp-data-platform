@@ -3,6 +3,7 @@ import { ArrowLeft, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useOwnHeading } from "@/lib/pageHeading";
+import { PaneButton } from "./PaneButton";
 
 /** A page above this one. */
 export interface Crumb {
@@ -44,18 +45,17 @@ export function PageHeader({
   /** Inside another page, which has the main heading itself. */
   within?: boolean;
 }) {
-  const named = typeof title === "string" ? title : undefined;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
       {onBack && <BackButton label={backLabel} onBack={onBack} />}
-      {crumbs.length > 0 && <Crumbs crumbs={crumbs} label={named ? `Where ${named} is` : "Where this is"} />}
+      {crumbs.length > 0 && <Crumbs crumbs={crumbs} label={typeof title === "string" ? `Where ${title} is` : "Where this is"} />}
       {breadcrumb}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-50">
           <Name icon={icon} within={within} marks={marks}>{title}</Name>
-          {urn && <p className="font-mono text-code break-all text-muted-foreground">{urn}</p>}
-          {subtitle && <div className="mt-0.5 text-muted-foreground wrap-anywhere">{subtitle}</div>}
+          <UnderName urn={urn} subtitle={subtitle} />
         </div>
+        {!within && <PaneButton />}
         {/* They go to a line of their own rather than off the screen (#1693). On
             a phone the main one fills it, and a menu alone stays by the name. */}
         {actions && <div data-testid="page-header-actions" className="flex min-w-0 flex-wrap items-center gap-2 max-md:not-has-[>:only-child[aria-haspopup=menu]]:w-full max-md:*:[span]:flex-1 max-md:*:data-[variant=default]:flex-1 max-md:[&>span>button:first-child]:flex-1">{actions}</div>}
@@ -63,6 +63,13 @@ export function PageHeader({
     </div>
   );
 }
+
+const UnderName = ({ urn, subtitle }: { urn?: string; subtitle?: React.ReactNode }) => (
+  <>
+    {urn && <p className="font-mono text-code break-all text-muted-foreground">{urn}</p>}
+    {subtitle && <div className="mt-0.5 text-muted-foreground wrap-anywhere">{subtitle}</div>}
+  </>
+);
 
 function Name({ icon: Icon, within, marks, children }: { icon?: LucideIcon; within: boolean; marks?: React.ReactNode; children: React.ReactNode }) {
   const Heading = within ? "h2" : PageTitle;
@@ -92,7 +99,7 @@ export function Crumbs({ crumbs, label }: { crumbs: Crumb[]; label: string }) {
       {crumbs.map((c, i) => (
         <React.Fragment key={c.label}>
           {i > 0 && <span aria-hidden className="px-1">/</span>}
-          <Button type="button" variant="link" wrap className="-ml-1 min-w-control justify-start px-1 py-0 md:min-w-0 font-normal text-muted-foreground no-underline hover:underline md:min-h-6.5" onClick={c.onOpen}>{c.label}</Button>
+          <Button type="button" variant="link" wrap className="-ml-1 min-w-control justify-start px-1 py-0 md:min-w-0 font-normal text-muted-foreground no-underline hover:underline md:min-h-6.5" onClick={c.onOpen}>{crumbs.length === 1 && <ArrowLeft aria-hidden />}{c.label}</Button>
         </React.Fragment>
       ))}
     </nav>

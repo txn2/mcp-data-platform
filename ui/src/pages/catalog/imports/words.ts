@@ -5,13 +5,13 @@ import { catalogHref } from "@/lib/entityRefs";
 
 export const STATUS: Record<ImportStatus, { word: string; tone: Tone; help?: string }> = {
   running: { word: "Running", tone: "go" },
-  finished: { word: "Finished", tone: "ok" },
+  finished: { word: "Completed", tone: "ok" },
   failed: { word: "Failed", tone: "bad" },
   stopped: { word: "Stopped", tone: "off" },
-  interrupted: { word: "Interrupted", tone: "warn", help: "The portal was restarted before the import ended" },
+  interrupted: { word: "Interrupted", tone: "warn", help: "The portal was restarted during the import" },
 };
 
-export const PORTAL = "The portal";
+export const PORTAL = "Portal";
 const BY_ITSELF = "platform (upgrade from DataHub)";
 /** An import that the portal started by itself has no person. */
 export const byPortal = (email: string) => email === "" || email === BY_ITSELF;
@@ -19,7 +19,7 @@ export const byPortal = (email: string) => email === "" || email === BY_ITSELF;
 /** "datahub.example.com:8080" */
 export const bare = (address: string) => address.replace(/^https?:\/\//, "");
 
-export const STEPS = ["Reading the glossary, tags and domains", "Reading the tables", "Updating links in pages and memories"];
+export const STEPS = ["Importing glossary, tags and domains", "Importing tables", "Updating links in pages and memories"];
 
 /** Which step it is on, from 0, and how many tables are done. */
 export function progressOf({ progress }: DataHubImport) {
@@ -28,15 +28,15 @@ export function progressOf({ progress }: DataHubImport) {
 }
 
 export const WHY: Record<SkipCode, { what: string; help?: string }> = {
-  not_cataloged: { what: "The table is not in the catalog of this portal", help: "Scan the connection that has it, then import again." },
-  not_scanned: { what: "It comes from a system that is not scanned", help: "The catalog knows only Trino, APIs and GraphQL services." },
+  not_cataloged: { what: "The table is not in the catalog", help: "Scan its connection, then import again." },
+  not_scanned: { what: "The source system is not supported", help: "The catalog supports only Trino, APIs and GraphQL services." },
   tableau: { what: "Tableau content is not imported" },
-  not_imported: { what: "It refers to something that was not imported", help: "A link in a text stays as it was. A term or a domain is left out." },
-  unsupported: { what: "The catalog has nothing of this kind" },
-  kept: { what: "Someone changed it in this portal", help: "What this portal has was kept." },
+  not_imported: { what: "It refers to an item that was not imported", help: "Links in texts are not changed. Glossary terms and domains are skipped." },
+  unsupported: { what: "This type is not supported by the catalog" },
+  kept: { what: "The item was changed in this portal", help: "The version of this portal was kept." },
   no_column: { what: "The table has no column with this name" },
-  unreadable: { what: "DataHub could not read it", help: "Import again later." },
-  invalid: { what: "What DataHub has for it could not be used" },
+  unreadable: { what: "DataHub could not load this item", help: "Import again later." },
+  invalid: { what: "The DataHub data for this item is not valid" },
 };
 
 /** The reasons of one import, the most frequent first. */
@@ -78,23 +78,23 @@ export function broughtBy(report: ImportReport): [label: string, value: string][
   const { datasets, aspects_written: written, aspects_unchanged: same, lineage_edges: links, rewrite } = report;
   const corrected = Object.values(rewrite?.rewritten ?? {}).reduce((sum, n) => sum + n, 0);
   return [
-    ["Tables read in DataHub", sayNumber(datasets.read)],
-    ["Tables here with details", sayNumber(datasets.imported)],
-    ["Details written", numberOr(written, ", such as descriptions, tags and owners")],
+    ["Tables found in DataHub", sayNumber(datasets.read)],
+    ["Tables updated here", sayNumber(datasets.imported)],
+    ["Details imported", numberOr(written, ", such as descriptions, tags and owners")],
     ["Glossary and tags", sayDefined(report)],
-    ["Links between tables", numberOr(links)],
-    ["Links corrected", numberOr(corrected, " in pages, memories, insights and calls now lead to this catalog")],
-    ...(datasets.from_removed > 0 ? [["From removed tables", `${plural(datasets.from_removed, "table")} took details that DataHub had marked as removed`] as [string, string]] : []),
-    ["Already the same", numberOr(same)],
+    ["Table lineage", numberOr(links)],
+    ["Links updated", numberOr(corrected, " in pages, memories, insights and calls now point to this catalog")],
+    ...(datasets.from_removed > 0 ? [["From removed tables", `${plural(datasets.from_removed, "table")} received details that were marked as removed in DataHub`] as [string, string]] : []),
+    ["Already up to date", numberOr(same)],
   ];
 }
 
 /** What most likely went wrong, in plain words. The technical details stand below it. */
 export function sayFailure({ error = "", source_url: address }: DataHubImport): string {
   const server = bare(address).replace(/[:/].*$/, "");
-  if (/no such host/.test(error)) return `The portal did not find the server ${server}. Check the address, or ask the person who manages your network.`;
-  if (/\b50[234]\b|timeout|timed out|connection re/.test(error)) return "DataHub stopped answering. Try again later.";
-  return "The import could not be completed. The technical details say why.";
+  if (/no such host/.test(error)) return `The server ${server} was not found. Check the address or contact your network administrator.`;
+  if (/\b50[234]\b|timeout|timed out|connection re/.test(error)) return "DataHub stopped responding. Try again later.";
+  return "The import could not be completed. See the technical details.";
 }
 
 /** What the file with everything that an import left out is called. */

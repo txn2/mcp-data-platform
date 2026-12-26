@@ -46,12 +46,12 @@ function OwnDates({ start, limits, onDone, onCancel }: {
         onCancel();
       }}
     >
-      <Form aria-label="Own dates" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to })}>
+      <Form aria-label="Custom range" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to })}>
         <DateField label="From" required className="w-40 max-md:flex-1" value={from} onChange={setFrom} check={(v) => checkFrom(v, limits)} />
         <DateField label="To" required className="w-40 max-md:flex-1" value={to} onChange={setTo} check={(v) => checkTo(from, v, limits)} />
         {/* In line with the boxes, which stand under their names. */}
         <div className="flex gap-2 max-md:basis-full md:pt-6">
-          <Button type="submit">Show these days</Button>
+          <Button type="submit">Apply</Button>
           <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
         </div>
       </Form>
@@ -85,7 +85,7 @@ export function TimeRangeControl({ ranges, value, onChange, compared, longest = 
           ))}
           {longest > 0 && (
             <button type="button" data-range="own" aria-pressed={pressed === "own"} className={choice} onClick={() => setAsking(true)}>
-              Own<span className="max-md:sr-only">&nbsp;dates</span>
+              Custom<span className="max-md:sr-only">&nbsp;range</span>
             </button>
           )}
         </div>

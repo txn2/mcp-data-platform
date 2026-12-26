@@ -7,6 +7,7 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/scriptdefs"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stmtlookup"
 	"github.com/txn2/mcp-data-platform/internal/scriptconst"
 )
@@ -121,8 +122,8 @@ func (a *analyzer) scanBody(d *syntax.DefStmt) bodyCalls {
 	scope := a.keyOf[d]
 	called := map[*syntax.Ident]bool{}
 	for _, st := range d.Body {
-		walkCalls(st, func(c *syntax.CallExpr) {
-			if member, ok := platformMember(c); ok && !nonStep(member) {
+		starcalls.Each(st, func(c *syntax.CallExpr) {
+			if member, ok := starcalls.Member(c); ok && !starcalls.NoStep(member) {
 				out.platform++
 			}
 			if name, ok := a.userCall(scope, c); ok {
@@ -147,19 +148,6 @@ func (a *analyzer) scanBody(d *syntax.DefStmt) bodyCalls {
 		})
 	}
 	return out
-}
-
-// walkCalls visits every call in a statement, not entering nested defs.
-func walkCalls(st syntax.Node, visit func(*syntax.CallExpr)) {
-	syntax.Walk(st, func(n syntax.Node) bool {
-		if _, ok := n.(*syntax.DefStmt); ok {
-			return false
-		}
-		if c, ok := n.(*syntax.CallExpr); ok {
-			visit(c)
-		}
-		return true
-	})
 }
 
 // userCall is the key of the user function a call written in the function
@@ -233,8 +221,8 @@ func (a *analyzer) wholeScript() string {
 	var found []string
 	topPlatform := false
 	for _, s := range a.module {
-		walkCalls(s, func(c *syntax.CallExpr) {
-			if _, ok := platformMember(c); ok {
+		starcalls.Each(s, func(c *syntax.CallExpr) {
+			if _, ok := starcalls.Member(c); ok {
 				topPlatform = true
 			}
 			if name, ok := a.userCall("", c); ok && a.hasSteps[name] {
@@ -246,32 +234,4 @@ func (a *analyzer) wholeScript() string {
 		return found[0]
 	}
 	return ""
-}
-
-// The platform members that are not steps, because they reach nothing:
-// progress reports how far a run has got, and remaining_ms and sleep pace it
-// (#2004, #2112). A wait in a polling loop is the loop's, not a card of its own.
-const (
-	memberProgress  = "progress"
-	memberRemaining = "remaining_ms"
-	memberSleep     = "sleep"
-)
-
-// nonStep reports whether a platform member draws no step.
-func nonStep(member string) bool {
-	return member == memberProgress || member == memberRemaining || member == memberSleep
-}
-
-// platformMember recognizes a call on the platform module and names the
-// member.
-func platformMember(c *syntax.CallExpr) (string, bool) {
-	dot, ok := c.Fn.(*syntax.DotExpr)
-	if !ok {
-		return "", false
-	}
-	id, ok := dot.X.(*syntax.Ident)
-	if !ok || id.Name != "platform" {
-		return "", false
-	}
-	return dot.Name.Name, true
 }

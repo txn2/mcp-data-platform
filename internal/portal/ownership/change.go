@@ -150,7 +150,7 @@ func (s *Service) Change(ctx context.Context, kind Kind, in Request, to Person, 
 			return out, nil, fmt.Errorf("changing the owner: %w", ctx.Err())
 		case err != nil:
 			slog.ErrorContext(ctx, "changing an owner failed", "error", logsan.SanitizeForLog(err.Error()))
-			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: "it could not be changed; try again"})
+			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: "the owner could not be changed; try again"})
 		case refused != "":
 			out.Skipped = append(out.Skipped, bulkroute.Skipped{ID: id, Reason: refused})
 		default:
@@ -191,7 +191,7 @@ func (g giving) give(ctx context.Context, id string) (m moved, refused string, e
 	m = moved{ID: id, To: g.to.Email, NewID: g.to.Subject}
 	err = g.tx.QueryRowContext(ctx, fmt.Sprintf(perKind[g.kind].hold, State("a")), id).Scan(&m.OwnerID, &m.Email, &m.state)
 	if errors.Is(err, sql.ErrNoRows) {
-		return m, "it is not there any more", nil
+		return m, "the item no longer exists", nil
 	}
 	if err != nil {
 		return m, "", fmt.Errorf("reading an owner: %w", err)
@@ -204,7 +204,7 @@ func (g giving) give(ctx context.Context, id string) (m moved, refused string, e
 	}
 	if _, err := g.tx.ExecContext(ctx, perKind[g.kind].give, id, m.NewID, g.to.Email, g.by); err != nil {
 		if clashes(err) {
-			return m, "the new owner has an asset saved under the same key", nil
+			return m, "the new owner already has an asset with the same key", nil
 		}
 		return m, "", fmt.Errorf("changing an owner: %w", err)
 	}

@@ -35,7 +35,7 @@ function Totals({ numbers: { now, before, running, queued }, at, toRuns }: Props
     <Figures>
       <Figure label="Runs" value={now.runs} before={before.runs} onOpen={now.runs ? () => toRuns({ when: at }) : undefined} />
       <Figure label="Failed" value={now.failed} before={before.failed} good="down" of={share} onOpen={now.failed ? () => toRuns({ when: at, result: "failed" }) : undefined} />
-      <Figure label="Usual time" value={now.usual_ms ?? null} before={before.usual_ms ?? null} good="down" words={["slower", "faster"]} format={sayDuration} none="Nothing to time" of={now.most_ms && `19 of 20 took less than ${sayDuration(now.most_ms)}`} onOpen={now.usual_ms ? () => toRuns({ when: at }, "-took") : undefined} />
+      <Figure label="Typical duration" value={now.usual_ms ?? null} before={before.usual_ms ?? null} good="down" words={["slower", "faster"]} format={sayDuration} none="No finished runs" of={now.most_ms && `19 of 20 took less than ${sayDuration(now.most_ms)}`} onOpen={now.usual_ms ? () => toRuns({ when: at }, "-took") : undefined} />
       <FigureCard label="Running now" shown={sayCount(running)} of={`${sayCount(queued)} waiting to start`} onOpen={running + queued ? () => toRuns({ show: "running" }) : undefined} />
     </Figures>
   );
@@ -72,7 +72,7 @@ function Parts({ numbers: n, at, period, toRuns, onNavigate, schedules }: Props 
     <>
       <div className={PAIR}>
         <Breakdown title="Failed most often" sub={period} first={5} none={none} rows={rowsOf(n.failed_most, (p) => p.failed, (p) => `of ${sayCount(p.runs ?? 0)} runs`)} onOpen={(r) => toRuns({ when: at, automation: r.key!, result: "failed" })} />
-        <Breakdown title="Missed runs" sub="After an interruption, only the latest planned run starts. The earlier ones are counted here." first={5} none="No planned run was left out." rows={rowsOf(n.missed, (p) => p.missed, (p) => `of ${sayCount(p.planned ?? 0)} planned`)} onOpen={(r) => onNavigate(`${schedules}?as=list&f.automation=${encodeURIComponent(r.key!)}`)} />
+        <Breakdown title="Missed runs" sub="After an interruption, only the latest planned run starts. The earlier ones are counted here." first={5} none="No planned run was missed." rows={rowsOf(n.missed, (p) => p.missed, (p) => `of ${sayCount(p.planned ?? 0)} planned`)} onOpen={(r) => onNavigate(`${schedules}?as=list&f.automation=${encodeURIComponent(r.key!)}`)} />
       </div>
       <div className={PAIR}>
         <Breakdown title="Most runs" sub={period} first={5} none={NOTHING} rows={rowsOf(n.most_runs, (p) => p.runs, () => "")} onOpen={(r) => toRuns({ when: at, automation: r.key! })} />

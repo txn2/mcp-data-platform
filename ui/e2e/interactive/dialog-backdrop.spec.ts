@@ -7,13 +7,13 @@ import { authenticate } from "../screenshots/helpers/auth";
 test("a press beside the sheet asks before what was typed is lost", async ({ page }) => {
   await authenticate(page);
   await page.goto("/portal/admin/api-catalogs");
-  await page.getByRole("button", { name: "Add an API" }).click();
-  const sheet = page.getByRole("dialog", { name: /Add an API/ });
-  const address = sheet.getByRole("textbox", { name: /Web address/ });
+  await page.getByRole("button", { name: "Add API" }).click();
+  const sheet = page.getByRole("dialog", { name: /Add API/ });
+  const address = sheet.getByRole("textbox", { name: /^URL/ });
   await address.fill("https://api.example.com/openapi.yaml");
   // The top-left corner of the page, well outside the sheet.
   await page.mouse.click(5, 5);
-  await expect(page.getByText("Your text will be lost.")).toBeVisible();
+  await expect(page.getByText("Your changes will be lost.")).toBeVisible();
   await page.getByRole("button", { name: "Keep editing" }).click();
   await expect(address).toHaveValue("https://api.example.com/openapi.yaml");
 });

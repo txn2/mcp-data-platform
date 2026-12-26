@@ -65,9 +65,9 @@ export function DateField({ value, onChange, check, ...field }: DateProps & { ch
   const { id, message, control, leave } = useField({
     ...field,
     blank: value === "" && !half,
-    missing: "Choose a day.",
+    missing: "Select a date.",
     check: () => {
-      if (half) return `Finish the date${field.required ? "" : ", or clear it"}.`;
+      if (half) return `Complete the date${field.required ? "" : ", or clear it"}.`;
       return goodYear(value) ? (check?.(value) ?? "") : `${field.label} ${YEAR}`;
     },
   });
@@ -80,9 +80,9 @@ export function DateField({ value, onChange, check, ...field }: DateProps & { ch
 
 function checkMoment(label: string, moment: Moment, zone: string, when: "past" | "future" | undefined, now: Date): string {
   const time = `${now.toLocaleString("en-US", { timeZone: zone, weekday: "short", hour: "numeric", minute: "2-digit" })} in ${zoneName(zone)}`;
-  if (moment.skipped) return `The clocks go forward that night, so this time does not exist in ${zoneName(zone)}. Choose a time one hour later.`;
-  if (when === "past" && moment.at > now) return `${label} has to be in the past. It is now ${time}.`;
-  if (when === "future" && moment.at < now) return `${label} has to be later than now, ${time}.`;
+  if (moment.skipped) return `This time does not exist in ${zoneName(zone)}, because of daylight saving time. Select a time one hour later.`;
+  if (when === "past" && moment.at > now) return `${label} has to be in the past. The current time is ${time}.`;
+  if (when === "future" && moment.at < now) return `${label} has to be in the future. The current time is ${time}.`;
   return "";
 }
 
@@ -97,10 +97,10 @@ export function DateTimeField({ value, onChange, zone = homeZone(), when, now = 
   const moment = momentOf(value, zone);
   const right = moment !== null && goodYear(value);
   const check = () => {
-    if (half) return `Finish the date and time${field.required ? "" : ", or clear it"}.`;
+    if (half) return `Complete the date and time${field.required ? "" : ", or clear it"}.`;
     return right ? checkMoment(field.label, moment, zone, when, now()) : `${field.label} ${YEAR}`;
   };
-  const { id, message, control, leave } = useField({ ...field, blank: value === "" && !half, missing: "Choose a date and a time.", check });
+  const { id, message, control, leave } = useField({ ...field, blank: value === "" && !half, missing: "Select a date and time.", check });
   const note = right && !moment.skipped ? sayMoment(moment, zone) : undefined;
   return (
     <Field {...field} id={id} message={message} note={note}>

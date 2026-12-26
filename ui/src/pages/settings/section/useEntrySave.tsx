@@ -37,7 +37,7 @@ export function useEntrySave() {
       else if (version === undefined) setFailure(taken);
       else {
         newer.current = (await readSection(section).catch(() => undefined))?.versions?.[entry]?.version;
-        setFailure(<>{since.by ? <Named email={since.by} /> : "Somebody else"} changed it while you were editing. Save again to put your values over theirs, or close this and open it again to see them.</>);
+        setFailure(<>{since.by ? <Named email={since.by} /> : "Someone else"} changed this while you were editing. Save again to replace their changes, or close and reopen to see them.</>);
       }
       return undefined;
     } finally {

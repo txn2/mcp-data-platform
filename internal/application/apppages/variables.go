@@ -130,7 +130,7 @@ func (p *pages) deleteVariable(w http.ResponseWriter, r *http.Request) {
 // takenError refuses a new variable whose name is in use.
 type takenError struct{ name string }
 
-func (e *takenError) Error() string { return "A variable called " + e.name + " exists already." }
+func (e *takenError) Error() string { return "A variable called " + e.name + " already exists." }
 
 // Unwrap makes it a conflict like any other name in use.
 func (*takenError) Unwrap() error { return application.ErrNameTaken }

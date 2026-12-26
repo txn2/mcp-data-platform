@@ -18,8 +18,8 @@ function whenOf(item: Item, shared: boolean): { at?: string | null; by?: string 
 /** "2 days ago, You" */
 export function WhenAndWho({ item, nameOf, shared }: { item: Item; nameOf: NameOf; shared: boolean }) {
   const { at, by } = whenOf(item, shared);
-  if (!at) return <Quiet>{item.kind === "file" ? "Not known" : "Nothing yet"}</Quiet>;
-  return <>{item.kind === "person" || item.kind === "library" ? "Newest " : ""}<When at={at} />{by ? `, ${nameOf(by)}` : ""}</>;
+  if (!at) return <Quiet>{item.kind === "file" ? "Unknown" : "No files"}</Quiet>;
+  return <>{item.kind === "person" || item.kind === "library" ? "Latest: " : ""}<When at={at} />{by ? `, ${nameOf(by)}` : ""}</>;
 }
 
 const listed = (names: string[] = []) => names.join(", ") || "None";
@@ -34,7 +34,7 @@ export function fileColumns({ nameOf, shared, admin }: { nameOf: NameOf; /** The
   return [
     { id: shared ? "shared" : "changed", label: shared ? "Shared" : "Changed", text: words, cell: (i) => <WhenAndWho item={i} nameOf={nameOf} shared={shared} />, width: 190, order: "time" },
     { id: "size", label: "Size", text: sizeOf, width: 84, order: "amount", number: true },
-    { id: "kind", label: "Kind", text: (i) => (i.kind === "file" ? kindOfFile(i.row) : ""), width: 110, ...FILES_ONLY },
+    { id: "kind", label: "Type", text: (i) => (i.kind === "file" ? kindOfFile(i.row) : ""), width: 110, ...FILES_ONLY },
     { id: "person", label: "Uploaded by", text: (i) => nameOf(fileOf(i)?.uploader_email ?? ""), width: 140, ...FILES_ONLY },
     { id: "tags", label: "Tags", text: (i) => listed(fileOf(i)?.tags), cell: (i) => <TagChips tags={fileOf(i)?.tags ?? []} />, width: 150, ...FILES_ONLY },
     { id: "project", label: "Project", text: (i) => listed(fileOf(i)?.projects.map((p) => p.name)), width: 150, ...FILES_ONLY },
@@ -43,7 +43,7 @@ export function fileColumns({ nameOf, shared, admin }: { nameOf: NameOf; /** The
 }
 
 export const libraryColumns: ListColumn<Item>[] = [
-  { id: "changed", label: "Newest", text: (i) => day(changedAt(i)), cell: (i) => <WhenAndWho item={i} nameOf={String} shared={false} />, width: 150 },
+  { id: "changed", label: "Latest file", text: (i) => day(changedAt(i)), cell: (i) => <WhenAndWho item={i} nameOf={String} shared={false} />, width: 150 },
   { id: "size", label: "Size", text: sizeOf, width: 84, number: true },
 ];
 
@@ -54,23 +54,23 @@ export const peopleColumns: ListColumn<Item>[] = [
 
 type Choices = (filter: string, name?: (value: string) => string | undefined) => FilterChoice[];
 
-const GROUPS: Record<string, string> = { pictures: "Pictures", documents: "Documents", tables: "Tables", media: "Video and sound", other: "Other" };
-const MAY: Record<string, string> = { read: "You can only read it", change: "You can change it" };
+const GROUPS: Record<string, string> = { pictures: "Images", documents: "Documents", tables: "Tables", media: "Video and audio", other: "Other" };
+const MAY: Record<string, string> = { read: "Can view", change: "Can edit" };
 
 /** The ways to narrow a list of files. */
 export function fileFilters(choices: Choices, { known, shared, admin, project }: { known: boolean; shared: boolean; admin: boolean; /** The files are those of one project. */ project: boolean }): ListFilter[] {
   const several = (id: string, label: string, name?: (value: string) => string | undefined): ListFilter => ({ id, label, options: choices(id, name) });
   const only = (id: string, label: string): ListFilter => ({ id, label, kind: "only", options: choices(id) });
   const all: ListFilter[] = [
-    several("group", "Kind", (v) => GROUPS[v]),
+    several("group", "Type", (v) => GROUPS[v]),
     several("tag", "Tag"),
-    ...(shared ? [several("shared_by", "Shared by"), several("may", "What you can do", (v) => MAY[v])] : [several("person", "Uploaded by")]),
+    ...(shared ? [several("shared_by", "Shared by"), several("may", "Your permission", (v) => MAY[v])] : [several("person", "Uploaded by")]),
     { id: "changed", label: "Changed", kind: "days", options: choices("changed") },
-    ...(project ? [] : [{ ...several("project", "Project"), options: choices("project").map((c) => ({ ...c, help: c.value.startsWith("only:") ? "Without the projects inside it" : undefined })) }]),
+    ...(project ? [] : [{ ...several("project", "Project"), options: choices("project").map((c) => ({ ...c, help: c.value.startsWith("only:") ? "Exclude sub-projects" : undefined })) }]),
     only("new", "New"),
     ...(admin ? [only("unopened", "Not opened for 30 days")] : []),
     // Older links name the kind alone.
-    { ...several("kind", "File type", (v) => KIND_WORD[v]), elsewhere: true },
+    { ...several("kind", "File format", (v) => KIND_WORD[v]), elsewhere: true },
   ];
   return all.filter((f) => !known || f.elsewhere || f.kind === "days" || f.options.some((o) => o.value !== "none"));
 }

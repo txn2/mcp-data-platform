@@ -23,7 +23,7 @@ const yes = (detail?: string) => detail === "true";
 const Strong = ({ children }: { children: ReactNode }) => <b className="font-semibold">{children}</b>;
 
 function keeps(detail = ""): string {
-  if (detail === "default") return "the usual number of releases";
+  if (detail === "default") return "the default number of releases";
   return Number(detail) > 0 ? `the last ${plural(Number(detail), "release")}` : "all releases";
 }
 
@@ -43,7 +43,7 @@ const ONLINE: Record<string, Tell> = {
 
 const ACCESS: Record<string, Tell> = {
   shared: ({ event: e, where, subject }) => <>shared {where} with {subject}{e.detail === "manage" && ", who can manage it"}</>,
-  unshared: ({ subject, where }) => <>took the access to {where} away from {subject}</>,
+  unshared: ({ subject, where }) => <>removed access to {where} for {subject}</>,
   owner: ({ subject }) => <>made {subject} the owner</>,
   internal_view: ({ event: e, where }) => (yes(e.detail) ? <>opened {where} to everyone in the organization</> : <>closed {where} to the organization. Only people it is shared with can open it</>),
 };
@@ -53,9 +53,9 @@ const DOMAINS: Record<string, Tell> = {
   domain_removed: ({ subject, where }) => <>removed the domain {subject} from {where}</>,
   domain_moved: ({ event: e, subject }) => <>moved the domain {subject} from {e.environments[0]} to {e.environments[1]}</>,
   domain_public: ({ subject }) => <>made {subject} public</>,
-  domain_sign_in: ({ subject }) => <>made people sign in at {subject}</>,
+  domain_sign_in: ({ subject }) => <>required sign-in at {subject}</>,
   domain_main: ({ subject, where }) => <>made {subject} the main domain of {where}</>,
-  domain_mode: ({ event: e, subject }) => (e.detail === "redirect" ? <>made {subject} lead to the main domain</> : <>made {subject} show the website itself</>),
+  domain_mode: ({ event: e, subject }) => (e.detail === "redirect" ? <>redirected {subject} to the main domain</> : <>set {subject} to show the website</>),
 };
 
 const SETTINGS: Record<string, Tell> = {
@@ -63,11 +63,11 @@ const SETTINGS: Record<string, Tell> = {
   description: () => "changed the description",
   environment_added: ({ where }) => <>added the environment {where}</>,
   environment_removed: ({ where }) => <>removed the environment {where}</>,
-  main_address: ({ event: e }) => <>gave the main address of the site to <Strong>{e.detail || "another environment"}</Strong></>,
+  main_address: ({ event: e }) => <>set the main address of the site to <Strong>{e.detail || "another environment"}</Strong></>,
   folders: ({ where }) => <>changed the folders shown in {where}</>,
   keep_releases: ({ event: e, where }) => <>changed {where} to keep {keeps(e.detail)}</>,
-  who_may_release: ({ event: e, where }) => (e.detail === "people" ? <>allowed only people to release to {where}</> : <>allowed assistants to release to {where}</>),
-  requires_approval: ({ event: e, where }) => (yes(e.detail) ? <>made releases to {where} need an approval</> : <>removed the approval of releases to {where}</>),
+  who_may_release: ({ event: e, where }) => (e.detail === "people" ? <>restricted releases by assistants to {where}</> : <>allowed assistants to release to {where}</>),
+  requires_approval: ({ event: e, where }) => (yes(e.detail) ? <>made releases to {where} require approval</> : <>removed the approval requirement for {where}</>),
   shared_cache_seconds: ({ event: e, where }) => (Number(e.detail) > 0 ? <>let delivery networks keep copies of {where} for up to {sayDelay(Number(e.detail))}</> : <>stopped delivery networks from keeping copies of {where}</>),
   access: ({ event: e, where }) => (e.detail === "application" ? <>let the application sign people in to {where}</> : <>let the portal sign people in to {where}</>),
   place: ({ event: e, where }) => (e.detail ? <>moved {where} after {e.detail}</> : <>moved {where} to the beginning</>),
@@ -77,9 +77,9 @@ const TELLS: Record<string, Record<string, Tell>> = { releases: RELEASES, online
 
 function subjectOf(e: SiteEvent): ReactNode {
   if (e.subject_kind === "person" && e.subject) return <Strong><PersonName email={e.subject} /></Strong>;
-  if (e.subject_kind === "team") return e.subject_name ? <>the team of <Strong>{e.subject_name}</Strong></> : "the team of a project that you cannot open";
+  if (e.subject_kind === "team") return e.subject_name ? <>the team of <Strong>{e.subject_name}</Strong></> : "the team of a project you do not have access to";
   if (e.subject_kind === "persona") return <>the persona <Strong>{e.subject}</Strong></>;
-  return <Strong>{e.subject || "somebody"}</Strong>;
+  return <Strong>{e.subject || "someone"}</Strong>;
 }
 
 /** "promoted release 18 to prod", after the name of who did it. */

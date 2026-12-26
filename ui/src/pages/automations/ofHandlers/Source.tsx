@@ -15,7 +15,7 @@ function Standing({ handler: { source } }: { handler: OfHandler }) {
   const form = source.kind === "form";
   if (!source.enabled) return <Note tone="warn" title="The source is turned off.">{form ? "People cannot send the form" : "It takes no events"}, so nothing starts the automation.</Note>;
   if ((source.waiting ?? 0) < MOST_WAITING) return null;
-  return <Note tone="warn" title={`${MOST_WAITING} events wait, and that is the most.`}>New events do not start the automation until fewer wait. They stay in {form ? "the submissions" : "the source"}.</Note>;
+  return <Note tone="warn" title={`${MOST_WAITING} events are waiting, which is the limit.`}>New events do not start the automation until some are done. They are kept in {form ? "the submissions" : "the source"}.</Note>;
 }
 
 /** The newest event is for administrators, and for the owner of the form that it came from. */

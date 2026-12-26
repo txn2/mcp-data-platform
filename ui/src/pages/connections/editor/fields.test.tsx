@@ -10,13 +10,13 @@ import { NumberOf } from "./fields";
 function Depth({ over }: { over: boolean }) {
   const start: Config = { max_query_depth: 5000 };
   const [config, setConfig] = useState(start);
-  const connection = { over_limit: over ? [{ key: "max_query_depth", label: "Most levels in a query", most: "1,000" }] : [] } as unknown as OneConnection;
+  const connection = { over_limit: over ? [{ key: "max_query_depth", label: "Maximum query depth", most: "1,000" }] : [] } as unknown as OneConnection;
   const editor = { connection, start, config, set: (part: Config) => setConfig({ ...config, ...part }) } as unknown as Editor;
-  return <EditorContext value={editor}><NumberOf k="max_query_depth" label="Most levels in a query" min={1} max={1000} /></EditorContext>;
+  return <EditorContext value={editor}><NumberOf k="max_query_depth" label="Maximum query depth" min={1} max={1000} /></EditorContext>;
 }
 
-const SAID = /over the limit of 1,000. It works, and can stay/;
-const NO_WAY_BACK = /you cannot go back to the earlier value/;
+const SAID = /above the limit of 1,000\. It still works and is kept/;
+const NO_WAY_BACK = /After you save, you cannot return to it/;
 
 it("keeps a saved value over the limit until it is changed", async () => {
   render(<Depth over />);

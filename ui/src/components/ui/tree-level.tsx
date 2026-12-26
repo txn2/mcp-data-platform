@@ -56,7 +56,7 @@ export function TreeLevel({ tree, level, onLevel }: { tree: TreeShared; level: s
             </Row>
           );
         })}
-        {beside.length === 0 && <li className="py-2 text-muted-foreground">Nothing under it.</li>}
+        {beside.length === 0 && <li className="py-2 text-muted-foreground">No sub-items.</li>}
       </ul>
     </div>
   );
@@ -71,7 +71,7 @@ export function TreeFound({ tree, rows, text }: { tree: TreeShared; rows: TreeRo
       {rows.slice(0, FOUND).map(({ node }) => (
         <li key={node.id} className={cn("border-t py-1 first:border-t-0")}>
           <button type="button" data-focus={`open-${node.id}`} className={cn(NAME, "w-full")} onClick={() => tree.onOpen(node.id)}><Marked text={node.title} typed={text} /></button>
-          <div className="text-xs text-muted-foreground wrap-anywhere">{pathOf(tree.moves.items, node.id).map((x) => x.title).join(" › ") || "At the top"}</div>
+          <div className="text-xs text-muted-foreground wrap-anywhere">{pathOf(tree.moves.items, node.id).map((x) => x.title).join(" › ") || "Top level"}</div>
         </li>
       ))}
     </ul>

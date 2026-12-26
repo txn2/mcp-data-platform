@@ -35,7 +35,7 @@ function Others({ draft, except }: { draft: Draft; except?: string }) {
   const more = total - also.length;
   const at = new Date(first).getTime();
   const when = `${dayText(dayNumber(at, here.zone), here).split(",")[0]} at ${timeOf(at, here.zone)}`;
-  return <Note>{plural(total, "other automation")} also {total === 1 ? "starts" : "start"} on {when}: {listed([...also.map((a) => quoted(a, 40)), ...(more > 0 ? [`${sayCount(more)} more`] : [])])}. Choose another minute if they slow each other down.</Note>;
+  return <Note>{plural(total, "other automation")} also {total === 1 ? "starts" : "start"} on {when}: {listed([...also.map((a) => quoted(a, 40)), ...(more > 0 ? [`${sayCount(more)} more`] : [])])}. Select another minute if they slow each other down.</Note>;
 }
 
 interface FieldsProps {
@@ -202,7 +202,7 @@ export function ScheduleSheet({ automation: given, schedule, onClose }: SheetPro
   const id = given?.id ?? picked?.id ?? "";
   const { about, now, failed, again } = useAbout(id, schedule);
   const picker = given ? undefined : (
-    <PickOneField label="Automation" required missing="Choose an automation." source={candidates} known={picked ? [picked] : []} value={picked?.id ?? null} onChange={(_, item) => setPicked(item)} />
+    <PickOneField label="Automation" required missing="Select an automation." source={candidates} known={picked ? [picked] : []} value={picked?.id ?? null} onChange={(_, item) => setPicked(item)} />
   );
   if (!about) return <Waiting title={wordsOf(Boolean(schedule), false).title} onClose={onClose} picker={picker} failed={failed} onRetry={again} />;
   return <ScheduleForm key={id} about={about} now={now} picker={picker} onClose={onClose} />;

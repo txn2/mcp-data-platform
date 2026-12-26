@@ -47,7 +47,7 @@ function useOrder<T extends Placed>(start: T[], refuses?: string) {
   return { items, setItems, save, onMove: (m: Move) => save((all) => put(all, m.id, m.to)) };
 }
 
-const BUSY = "Jordan Lee changed its day a moment ago, so look at it first.";
+const BUSY = "Jordan Lee changed the due date a moment ago. Check it and try again.";
 const TITLES = ["Count the till at the back door once", "Ask the stores for their Christmas hours", "Show returns beside sales", "Add the web shop to the weekly numbers", "Explain how gift cards are counted", "Find out why Old Mill is always late", "New column for the channel", "Send the report before eight", "Replace the old store list", "Check the numbers of Station Square"];
 const PEOPLE = ["Priya Shah", "Jordan Lee", "Lena Fischer", "Marcus Webb", "", "Sam Ortiz"];
 const WORK: BoardColumn[] = [{ id: "backlog", title: "Backlog" }, { id: "todo", title: "To Do" }, { id: "blocked", title: "Blocked" }, { id: "closed", title: "Closed" }];
@@ -88,13 +88,13 @@ function useBlockedQuestion() {
     <Sheet
       open={asked !== null}
       kind="small"
-      title="Reason it is blocked"
+      title="Reason for blocking"
       dirty={reason !== ""}
       onClose={() => settle(null)}
       onSubmit={() => settle(reason)}
-      footer={<><Button type="button" variant="outline" onClick={() => settle(null)}>Leave it where it was</Button><Button type="submit">Move to Blocked</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={() => settle(null)}>Cancel</Button><Button type="submit">Move to Blocked</Button></>}
     >
-      <TextAreaField label="What it waits for" required max={500} value={reason} onChange={setReason} />
+      <TextAreaField label="Blocked by" required max={500} value={reason} onChange={setReason} />
     </Sheet>
   );
   return { ask, question };
@@ -107,8 +107,8 @@ function OwnActions() {
   const cards = cardsOf(4).map((c, i): BoardCard => ({
     ...c,
     actions: [
-      { id: "day", label: "Set a day…", icon: CalendarDays, onSelect: () => open("the day") },
-      { id: "archive", label: "Archive…", icon: Archive, reason: c.in === "todo" ? "Only from Closed or Backlog" : undefined, onSelect: () => open("the archive") },
+      { id: "day", label: "Set due date…", icon: CalendarDays, onSelect: () => open("the day") },
+      { id: "archive", label: "Archive…", icon: Archive, reason: c.in === "todo" ? "Available only in Closed or Backlog" : undefined, onSelect: () => open("the archive") },
     ],
     remark: wrong && i === 0 ? { text: "It is closed, but your note was not saved.", onOk: () => setWrong(false) } : undefined,
   }));
@@ -188,7 +188,7 @@ const THINGS: [string, string, string, SectionItem["icon"]][] = [
 ];
 
 function Collection({ refuses, readOnly }: { refuses?: boolean; readOnly?: boolean }) {
-  const { items, setItems, save, onMove } = useOrder<SectionItem>(THINGS.map(([where, title, kind, icon], i) => ({ id: `i${i}`, in: where, title, kind, icon })), refuses ? "Jordan Lee changed the collection a moment ago, so look at it first." : undefined);
+  const { items, setItems, save, onMove } = useOrder<SectionItem>(THINGS.map(([where, title, kind, icon], i) => ({ id: `i${i}`, in: where, title, kind, icon })), refuses ? "Jordan Lee changed the collection a moment ago. Check it and try again." : undefined);
   const [sections, setSections] = useState(SECTIONS);
   const { notify, notice, open } = useNotice();
   return (
@@ -251,6 +251,6 @@ export const boardsAndTrees: GalleryEntry = {
     { name: "Sections that refuse", show: () => <Collection refuses /> },
     { name: "Sections to read", show: () => <Collection readOnly /> },
     { name: "Loading", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><LoadingRows rows={5} /></div> },
-    { name: "Did not load", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><NotLoaded small what="This board" still="Nothing has changed." onRetry={() => {}} /></div> },
+    { name: "Did not load", show: () => <div className="w-full rounded-lg border bg-card p-3.5"><NotLoaded small what="This board" onRetry={() => {}} /></div> },
   ],
 };

@@ -91,7 +91,7 @@ export function sayLast(a: ListedAutomation): Said {
   if (a.cannot_run) return { text: "Cannot run", more: a.cannot_run, tone: "bad" };
   if (!run) return { text: a.starts.length > 0 && a.starts.every((s) => DIRECT.includes(s.type)) ? "Answers directly, without runs" : "Has not run yet" };
   if (a.state === "waiting") return { text: "Waiting for approval", tone: "warn" };
-  if (a.state === "not_responding") return { text: "Not responding", more: "Another attempt starts later by itself.", tone: "warn" };
+  if (a.state === "not_responding") return { text: "Not responding", more: "It is tried again automatically.", tone: "warn" };
   return sayRun(run);
 }
 

@@ -12,7 +12,7 @@ import { fullName, inQuotes } from "./words";
 const EMPTY: Names = { name: "", version: "", id: null };
 const FIELDS = ["name", "version", "id"];
 
-const said = (c: OneCatalog) => `${inQuotes(fullName(c))} was added. ${c.descriptions === 0 ? "Add its description next." : "Now choose it in a connection."}`;
+const said = (c: OneCatalog) => `${inQuotes(fullName(c))} was added. ${c.descriptions === 0 ? "Next, add an API description." : "You can now choose it in a connection."}`;
 
 /** Which field the server refused, and the sentence for the rest. */
 export function refusalOf(error: Error | null, what: string) {
@@ -28,11 +28,11 @@ export function AddCatalog({ onClose, onAdded }: { onClose: () => void; onAdded:
   const [description, setDescription] = React.useState("");
   const add = useAddCatalog(said);
   const read = isRead(reading);
-  const { refused, failure } = refusalOf(add.error, "It was not added");
+  const { refused, failure } = refusalOf(add.error, "The API could not be added");
 
   const fillIn = () => reading.start((told) => setNames((n) => ({
     ...n,
-    name: n.name || told.title.replace(/ API$/, "").slice(0, 200),
+    name: n.name || (told.title ?? "").replace(/ API$/, "").slice(0, 200),
     version: n.version || (told.version ?? "").slice(0, 100),
   })));
   const save = () => {
@@ -43,7 +43,7 @@ export function AddCatalog({ onClose, onAdded }: { onClose: () => void; onAdded:
   return (
     <Sheet
       open
-      title="Add an API"
+      title="Add API"
       onClose={onClose}
       dirty={typed}
       busy={add.isPending}
@@ -55,7 +55,7 @@ export function AddCatalog({ onClose, onAdded }: { onClose: () => void; onAdded:
       {read && (
         <>
           <NameFields value={names} refused={refused} onChange={(next) => { setNames(next); if (add.isError) add.reset(); }} />
-          <TextAreaField label="Description" max={2000} help="What it is for." value={description} onChange={setDescription} />
+          <TextAreaField label="Description" max={2000} help="What the API is used for." value={description} onChange={setDescription} />
         </>
       )}
     </Sheet>

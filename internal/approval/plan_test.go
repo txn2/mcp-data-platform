@@ -167,7 +167,7 @@ func TestAPlanNobodyDecidedExpires(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StatusExpired, got.Status)
 	assert.Equal(t, []string{r.ID}, w.settled)
-	assert.Equal(t, []string{"Nobody decided it in 7 days. Nothing was sent."}, n.decided)
+	assert.Equal(t, []string{"The request expired after 7 days. No calls were made."}, n.decided)
 }
 
 func TestExpireLeavesAStoreThatFailsOrCannot(t *testing.T) {
@@ -195,9 +195,9 @@ func TestAWithdrawnPlanIsWithdrawnOnce(t *testing.T) {
 
 func TestDecidedSaysWhatCameOfAPlan(t *testing.T) {
 	r := &Request{SubjectKind: SubjectPlan, DecidedBy: "dana@example.com", Status: StatusApproved}
-	assert.Equal(t, "dana@example.com approved it. Its calls are being sent now.", Decided(r))
+	assert.Equal(t, "dana@example.com approved it. Its calls are being made now.", Decided(r))
 	r.Status, r.DecisionComment = StatusDenied, "Use the test list first."
-	assert.Equal(t, "dana@example.com declined it. Nothing was sent. Use the test list first.", Decided(r))
+	assert.Equal(t, "dana@example.com declined it. No calls were made. Use the test list first.", Decided(r))
 	r.SubjectKind = SubjectCall
 	assert.Equal(t, "dana@example.com declined it. Use the test list first.", Decided(r))
 }

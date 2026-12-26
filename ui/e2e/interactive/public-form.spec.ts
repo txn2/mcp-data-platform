@@ -11,7 +11,7 @@ const read = (name: string) => readFileSync(path.join(SOURCE, name), "utf8");
 
 const CHOICES = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `c${i}`, label: `Choice ${i}` }));
 const FIELDS = [
-  { name: "email", label: "Your email address", type: "email", required: true, max_length: 254 },
+  { name: "email", label: "Email for our reply", type: "email", required: true, max_length: 254 },
   { name: "secret", label: "Account number", type: "text", sensitive: true, max_length: 1000 },
   { name: "n", label: "Packages", type: "number", min: 1, max: 500 },
   { name: "how", label: "Who brought it?", type: "single_choice", required: true, choices: CHOICES(3) },
@@ -48,7 +48,7 @@ async function open(page: Page, { config = {}, spec = {}, answers = [OK] }: Setu
 }
 
 async function fill(page: Page) {
-  await page.getByLabel("Your email address").fill("Ann <ann@example.com>");
+  await page.getByLabel("Email for our reply").fill("Ann <ann@example.com>");
   await page.getByRole("radio", { name: "Choice 1" }).check();
   await page.getByLabel("I agree").check();
 }
@@ -63,10 +63,10 @@ test("a form is filled in, sent and confirmed with its number", async ({ page })
   await page.keyboard.press("Enter");
   await page.getByLabel("Packages").fill("1");
   await submit(page);
-  const done = page.getByRole("heading", { name: "Your answers were sent" });
+  const done = page.getByRole("heading", { name: "Form submitted" });
   await expect(done).toBeFocused();
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
-  await page.getByText("What you sent").click();
+  await page.getByText("Your answers").click();
   await expect(page.locator("dl")).toContainText("Choice 12");
   await expect(page.locator("dl"), "a sensitive answer is not shown again").not.toContainText("Account number");
   expect(JSON.parse(sent[0]?.body ?? "{}")).toMatchObject({ email: "ann@example.com", how: "c1", store: "c12", n: "1", agree: "true", form_token: "tok", website: "" });
@@ -77,12 +77,12 @@ test("what is missing is said beside each question and leads there", async ({ pa
   await page.getByLabel("Packages").fill("900");
   await submit(page);
   await expect(page.getByText("4 answers need a change")).toBeVisible();
-  await expect(page.getByText("Type a number: 1 to 500.")).toBeVisible();
-  await expect(page.locator("#f-agree-error")).toHaveText("Tick this box to send the form.");
+  await expect(page.getByText("Enter a number: 1 to 500.")).toBeVisible();
+  await expect(page.locator("#f-agree-error")).toHaveText("Select this box to submit the form.");
   await page.getByRole("button", { name: "Packages" }).click();
   await expect(page.getByLabel("Packages")).toBeFocused();
   await page.getByLabel("Packages").fill("12");
-  await expect(page.getByText("Type a number: 1 to 500.")).toBeHidden();
+  await expect(page.getByText("Enter a number: 1 to 500.")).toBeHidden();
   expect(sent).toHaveLength(0);
 });
 
@@ -90,9 +90,9 @@ test("answers sent again carry the same name until they arrived", async ({ page 
   const sent = await open(page, { answers: [{ status: 0, body: {}, abort: true }, { status: 409, body: { error: "", reason: "arriving" } }, { status: 500, body: {} }, OK] });
   await fill(page);
   await submit(page);
-  await expect(page.getByText("We do not know if your answers arrived.")).toBeVisible();
+  await expect(page.getByText("The connection was lost.")).toBeVisible();
   await submit(page);
-  await expect(page.getByText("This form does not work just now.")).toBeVisible();
+  await expect(page.getByText("Your answers could not be sent.")).toBeVisible();
   await page.getByLabel("Packages").fill("4");
   await submit(page);
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
@@ -100,7 +100,7 @@ test("answers sent again carry the same name until they arrived", async ({ page 
   expect(broke).toMatch(/^[0-9a-f]{32}$/);
   // The server tells changed answers from the ones sent before by themselves.
   expect([arriving, fault, changed]).toEqual([broke, broke, broke]);
-  await page.getByRole("button", { name: "Send another" }).click();
+  await page.getByRole("button", { name: "Submit another response" }).click();
   await fill(page);
   await submit(page);
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
@@ -113,11 +113,11 @@ test("a cleared form is sent under a new name, one that was put back under its o
   const sent = await open(page, { answers: [broken, broken, OK] });
   await fill(page);
   await submit(page);
-  await expect(page.getByText("We do not know if your answers arrived.")).toBeVisible();
+  await expect(page.getByText("The connection was lost.")).toBeVisible();
   await page.getByRole("button", { name: "Clear the form" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   await submit(page);
-  await expect(page.getByText("We do not know if your answers arrived.")).toBeVisible();
+  await expect(page.getByText("The connection was lost.")).toBeVisible();
   // The next person at the same computer gives the same answers.
   await page.getByRole("button", { name: "Clear the form" }).click();
   await fill(page);
@@ -136,8 +136,8 @@ test("answers that are still being received for longer are not said to be lost",
   const sent = await open(page, { answers: [...Array.from({ length: 16 }, () => arriving), OK] });
   await fill(page);
   await submit(page);
-  await expect(page.getByText("Your answers are still being received.")).toBeVisible();
-  await expect(page.getByText("This form does not work just now.")).toBeHidden();
+  await expect(page.getByText("Your answers are still being processed.")).toBeVisible();
+  await expect(page.getByText("Your answers could not be sent.")).toBeHidden();
   await submit(page);
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
   expect(new Set(sent.map((s) => s.send)).size).toBe(1);
@@ -148,14 +148,14 @@ test("what was typed is there again after a reload, sensitive answers are not", 
   await fill(page);
   await page.getByLabel("Account number").fill("12-3456");
   await page.reload();
-  await expect(page.getByLabel("Your email address")).toHaveValue("ann@example.com");
+  await expect(page.getByLabel("Email for our reply")).toHaveValue("ann@example.com");
   await expect(page.getByRole("radio", { name: "Choice 1" })).toBeChecked();
   await expect(page.getByLabel("Account number")).toHaveValue("");
-  await expect(page.getByText("Some answers are filled in already. Check them.")).toBeVisible();
+  await expect(page.getByText("Some answers have been filled in for you. Please check them.")).toBeVisible();
   await page.getByRole("button", { name: "Clear the form" }).click();
-  await expect(page.getByLabel("Your email address")).toHaveValue("");
+  await expect(page.getByLabel("Email for our reply")).toHaveValue("");
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByLabel("Your email address")).toHaveValue("ann@example.com");
+  await expect(page.getByLabel("Email for our reply")).toHaveValue("ann@example.com");
 });
 
 test("a form that was open too long is loaded again with its answers", async ({ page }) => {
@@ -163,7 +163,7 @@ test("a form that was open too long is loaded again with its answers", async ({ 
   await fill(page);
   await page.getByLabel("Account number").fill("12-3456");
   await submit(page);
-  await expect(page.getByText("This form was open for more than a day,")).toBeVisible();
+  await expect(page.getByText("The form was reloaded because it was open for more than a day.")).toBeVisible();
   await expect(page.getByLabel("Account number")).toHaveValue("12-3456");
   await submit(page);
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
@@ -174,9 +174,9 @@ test("a form that was open too long is loaded again with its answers", async ({ 
 test("the check for a person is made while the form is filled in, anew for each sending", async ({ page }) => {
   const sent = await open(page, { config: { bot_check: true, checked_methods: ["POST"] }, answers: [{ status: 400, body: { reason: "early", wait_seconds: 40 } }, OK], spec: { min_fill_seconds: 60 } });
   await fill(page);
-  await expect(page.getByText("Checked: you are a person")).toBeVisible();
+  await expect(page.getByText("Bot check passed")).toBeVisible();
   await submit(page);
-  await expect(page.getByText("The form can be sent 1 minute after it was opened. Press Submit again in 40 seconds.")).toBeVisible();
+  await expect(page.getByText("The form was submitted too quickly. Please wait 40 seconds, then submit it again.")).toBeVisible();
   await submit(page);
   await expect(page.getByText("7F3A-21C9")).toBeVisible();
   expect(sent.map((s) => s.person)).toEqual(["person-1", "person-2"]);
@@ -195,14 +195,14 @@ test("a form leads on to a web page only", async ({ page }) => {
   await open(page, { answers: [{ status: 200, body: { redirect: "javascript:document.title='ran'" } }] });
   await fill(page);
   await submit(page);
-  await expect(page.getByRole("heading", { name: "Your answers were sent" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Form submitted" })).toBeVisible();
   await expect(page).not.toHaveTitle("ran");
 });
 
 test("a preview says so, shows the error of the code and keeps nothing", async ({ page }) => {
   await open(page, { config: { preview: true, automation: "/portal/automations/s1" }, answers: [{ status: 500, body: { error: "line 14: no store" } }, { status: 200, body: { redirect: "https://example.com/thanks" } }] });
-  await expect(page.getByRole("note")).toContainText("Preview. Your code runs, but nothing is saved.");
-  await expect(page.getByRole("link", { name: "Back to the automation" })).toHaveAttribute("href", "/portal/automations/s1");
+  await expect(page.getByRole("note")).toContainText("Preview. Your code runs, but answers are not saved.");
+  await expect(page.getByRole("link", { name: "Back to automation" })).toHaveAttribute("href", "/portal/automations/s1");
   await fill(page);
   await submit(page);
   await expect(page.getByRole("region", { name: "Error in the code" })).toHaveText("line 14: no store");

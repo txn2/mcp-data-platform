@@ -126,7 +126,7 @@ func TestPosts_RealDB(t *testing.T) {
 	r.ask("GET", "/week", "", &week)
 	assert.Equal(t, Week{
 		Enabled: true, Recorded: true, Open: ByKind{2, 1}, Undelivered: ByKind{1, 0}, Reports: ByKind{18, 5}, NotAccepted: 3,
-		Reasons: []Reason{{"closed", "The same thing is already shipped or declined", 2}, {"limit", "The limit of reports was reached", 1}},
+		Reasons: []Reason{{"closed", "Already shipped or declined", 2}, {"limit", "Report limit reached", 1}},
 	}, week)
 
 	var page Page
@@ -174,7 +174,7 @@ func TestMark_RealDB(t *testing.T) {
 
 	got := mark(`{"action":"done","ids":["b1","b2","b9","b1"],"args":{"release":"v1.199.0"}}`)
 	assert.Equal(t, []string{"b1", "b2"}, got.Applied)
-	assert.Equal(t, "There is no such post.", got.Skipped[0].Reason)
+	assert.Equal(t, "This post was not found.", got.Skipped[0].Reason)
 	require.Len(t, got.Posts, 2)
 	assert.Equal(t, "v1.199.0", got.Posts[0].StatusRelease)
 	assert.Empty(t, got.Posts[1].StatusReason)
@@ -188,7 +188,7 @@ func TestMark_RealDB(t *testing.T) {
 	assert.Equal(t, "Too rare", list.Items[1].StatusReason, "each has what it had")
 	assert.Equal(t, "ben@example.com", list.Items[1].StatusChangedBy)
 
-	assert.Equal(t, "It is open already.", mark(`{"action":"open","ids":["b1"]}`).Skipped[0].Reason)
+	assert.Equal(t, "The status is already Open.", mark(`{"action":"open","ids":["b1"]}`).Skipped[0].Reason)
 	first := mark(`{"action":"planned","ids":["b1","b2"]}`)
 	mark(`{"action":"declined","ids":["b2"],"args":{"reason":"It is a setting."}}`)
 	require.ErrorIs(t, undotest.Take(r.steps, first.Undo.ID, "dana@example.com"), undo.ErrChanged)

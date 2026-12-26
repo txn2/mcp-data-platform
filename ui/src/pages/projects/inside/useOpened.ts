@@ -28,7 +28,7 @@ export interface Thing {
   by: string;
   at: string;
   /** What `by` has to do with it. An asset names its owner, not who changed it last. */
-  did: "changed it" | "uploaded it" | "owns it, changed";
+  did: "changed it" | "uploaded it" | "is the owner, changed";
   page?: KnowledgePage;
   asset?: AssetResponse;
   resource?: Resource;
@@ -53,7 +53,7 @@ const READ: Record<OpenKind, { key: string; read: (id: string) => Promise<unknow
     say: (found, id) => {
       const asset = found as AssetResponse;
       if (asset.deleted_at) return null;
-      return { name: asset.name, about: about(asset.content_type, asset.name, asset.size_bytes), by: asset.owner_email, at: asset.updated_at, did: "owns it, changed", asset, file: () => apiFetchRaw(`/assets/${encodeURIComponent(id)}/content`) };
+      return { name: asset.name, about: about(asset.content_type, asset.name, asset.size_bytes), by: asset.owner_email, at: asset.updated_at, did: "is the owner, changed", asset, file: () => apiFetchRaw(`/assets/${encodeURIComponent(id)}/content`) };
     },
   },
   resource: {

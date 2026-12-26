@@ -33,7 +33,7 @@ connection and catalog have is on one page:
 
 ## Registering
 
-**In the portal.** Open a CSV, JSON-lines or Parquet resource or asset. The *As a table*
+**In the portal.** Open a CSV, JSON-lines or Parquet resource or asset. The *Tables*
 card offers the connections you can reach that can hold one, and shows what
 is already registered with the columns each table has.
 
@@ -137,11 +137,9 @@ form's connection list, which narrows further to connections that can hold a
 drop that table out of the list for the person who made it, while the engine
 went on answering queries against it.
 
-The state says whether a table keeps to its file. **Newest version** is the
-ordinary registration: each new version written over the file moves the table
-onto it. **Kept at one version** is a registration made with follow off. **Older
-than its file** and **Could not be updated** show an older version than the file
-has, the second with the reason. **Its file was deleted** is a registration
+The state says whether a table keeps to its file. **Up to date** is the ordinary registration: each new version written over the file moves the table
+onto it. **Fixed version** is a registration made with follow off. **Outdated** and **Update failed** show an older version than the file
+has, the second with the reason. **Source file deleted** is a registration
 whose file is no longer on the platform; deleting a file unregisters its tables,
 so this is the residue of a cleanup that did not complete. The whole list is in
 [Scratch tables](../portal/scratch-tables.md).
@@ -154,7 +152,7 @@ it came from.
 
 Removing a table is offered here on the tables you may drop, which is the rule
 the per-file panel applies: authority over the file, and having registered the
-table yourself or being an administrator. **Make a table** asks for
+table yourself or being an administrator. **New table** asks for
 a file from Resources or Assets, or starts on the file's own page.
 
 ![A table behind its file](../images/screenshots/light/user-scratch-table-stale-light.webp#only-light)![A table behind its file](../images/screenshots/dark/user-scratch-table-stale-dark.webp#only-dark)
@@ -180,7 +178,7 @@ exist.
 ## The lifecycle
 
 Registration is a pointer and a name, not an import. Six things can happen to
-one, and the portal's *As a table* card is where four of them are done.
+one, and the portal's *Tables* card is where four of them are done.
 
 **Register.** Pick a connection and, optionally, a name. The platform reads the
 file's header for column names, creates the external table over the directory
@@ -716,11 +714,11 @@ person's file only where the registration was made asking for exactly that:
 see [Correcting the file as it follows](#correcting-the-file-as-it-follows).
 
 **Pinning is the choice.** `follow=false` on the tool, `"follow": false` in
-the REST body, or **The table keeps this version** in the portal registers a
+the REST body, or **Stay on this version** in the portal registers a
 table that stays on the version of the file it was registered over. That is
 the right shape for a report that must keep returning the same rows until
 somebody decides otherwise. The choice is stored on the registration, shown
-as **Kept at one version** in Scratch tables, and can be changed on the page of
+as **Fixed version** in Scratch tables, and can be changed on the page of
 the table or by registering the same name again.
 
 **Changing the file, then, is four cases:**
@@ -974,9 +972,9 @@ lists:
   file that location belongs to. A table over a file the platform stores is
   offered for removal; any other is marked as made outside the portal and is
   not touched.
-- **Entries without a table**: a registration whose table is gone, offered for
+- **Missing tables**: a registration whose table is gone, offered for
   removal. A webhook source's is not: it goes with the source.
-- **Tables that read from another place**: a registration whose table reads
+- **Tables with a wrong source**: a registration whose table reads
   another location. Shown, never changed.
 
 **Remove …** asks first, naming each table it drops and each registration it

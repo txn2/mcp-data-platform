@@ -101,7 +101,7 @@ func TestAHiddenPageWhosePlaceIsTaken_RealDB(t *testing.T) {
 	s.page("mine", "Our own start", "Read this first.", `[]`, "ann@example.com", "1 day")
 	s.exec(`UPDATE portal_knowledge_pages SET slug = 'built' WHERE id = 'mine'`)
 	assert.Equal(t, http.StatusForbidden, s.ask("ben", http.MethodPost, base+"/built/restore", "", nil))
-	assert.Equal(t, "somebody wrote a page of their own in place of this one, so this one cannot be brought back",
+	assert.Equal(t, "this page cannot be restored because another page has replaced it",
 		s.refused(http.StatusConflict, "ann", http.MethodPost, base+"/built/restore", ""))
 	assert.Zero(t, s.refreshed, "the release does not write a page that stays hidden")
 	_, f := s.facts("ann", "built")

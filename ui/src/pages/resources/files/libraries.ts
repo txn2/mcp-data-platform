@@ -9,11 +9,11 @@ import { DEEPEST, depthOf, isGroup, isUnder, type FilePlace } from "./place";
 const FIXED: Record<string, { name: string; icon: LucideIcon; about: string }> = {
   "": { name: "Resources", icon: Folder, about: "" },
   mine: { name: "My Resources", icon: User, about: "Your own files" },
-  shared: { name: "Shared with me", icon: Users, about: "Files that others have shared with you" },
-  global: { name: "Global", icon: Globe, about: "For everyone in the company" },
-  projects: { name: "Projects", icon: FolderKanban, about: "The files of each project you are on" },
-  outside: { name: "From people outside", icon: IdCard, about: "Files uploaded by suppliers and partners, in one folder per person" },
-  colleagues: { name: "Files of colleagues", icon: Users, about: "Files in each colleague’s My Resources. Only administrators see this" },
+  shared: { name: "Shared with me", icon: Users, about: "Files other people shared with you" },
+  global: { name: "Global", icon: Globe, about: "Available to everyone in the organization" },
+  projects: { name: "Projects", icon: FolderKanban, about: "Files of your projects" },
+  outside: { name: "External uploads", icon: IdCard, about: "Files uploaded by suppliers and partners, one folder per person" },
+  colleagues: { name: "Personal libraries", icon: Users, about: "Personal files of each person. Visible only to administrators" },
 };
 
 const restOf = (library: string) => library.slice(library.indexOf(":") + 1);
@@ -35,26 +35,26 @@ export function libraryIcon(library: string): LucideIcon {
 
 export function libraryAbout(library: string, name = ""): string {
   if (FIXED[library]) return FIXED[library].about;
-  if (isPersona(library)) return `For people with the persona ${libraryName(library, name)}`;
+  if (isPersona(library)) return `Available to people with the persona ${libraryName(library, name)}`;
   return "";
 }
 
-const ADMINS_TOO = "People here who may see files from outside, and administrators, can open them too.";
+const ADMINS_TOO = "Administrators and people with permission for external files also have access.";
 
 const OPENS: Record<string, string> = {
   "": "",
-  mine: "Only you and administrators can open these files. Share a file to let others open it.",
-  shared: "You, the person who shared the file, and everyone else it is shared with can open them.",
-  global: "Everyone in the company can open them.",
+  mine: "Visible only to you and administrators. Share a file to give other people access.",
+  shared: "Visible to you, the owner and other people each file is shared with.",
+  global: "Visible to everyone in the organization.",
 };
 
 /** Who can open the files of a library, in a sentence about "them". */
 export function whoOpensLibrary(library: string, name: string, { outside = false }: { /** The reader is from another company. */ outside?: boolean } = {}): string {
   const fixed = OPENS[library];
-  if (fixed !== undefined) return library === "mine" && outside ? "You, administrators, and people here who may see files from outside can open them." : fixed;
-  if (isProject(library)) return "The team of this project can open them.";
-  if (isPersona(library)) return `People with the persona ${name} can open them.`;
-  return isPerson(library) ? `${name} can open these files. ${ADMINS_TOO}` : "";
+  if (fixed !== undefined) return library === "mine" && outside ? "Visible to you, administrators and people with permission for external files." : fixed;
+  if (isProject(library)) return "Visible to the project team.";
+  if (isPersona(library)) return `Visible to people with the persona ${name}.`;
+  return isPerson(library) ? `Visible to ${name}. ${ADMINS_TOO}` : "";
 }
 
 /** The part of a library's list that the top of the tree shows: the projects stand under one name. */
@@ -71,7 +71,7 @@ export function mayAddAt(libraries: LibraryRow[] | undefined, { library, path }:
 /** Whether there is any place the reader may add files to. */
 export const mayAddSomewhere = (libraries: LibraryRow[] = []) => libraries.some((l) => l.may_add || l.may_add_folders?.length);
 
-export const NO_DEEPER = "Folders go 8 deep at most";
+export const NO_DEEPER = "Folders can be up to 8 levels deep";
 export const isDeepest = (path: string) => depthOf(path) >= DEEPEST;
 
 /** "Global › stores › maps" */

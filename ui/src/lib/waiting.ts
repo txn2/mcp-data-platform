@@ -8,10 +8,10 @@ import type { WaitingEntry, WaitingKind } from "@/api/portal/hooks/waiting";
 
 export const WAITING_KINDS: Record<WaitingKind, { one: string; many: string; icon: LucideIcon }> = {
   approval: { one: "Approval", many: "Approvals", icon: BadgeCheck },
-  access_request: { one: "Request for access", many: "Requests for access", icon: Lock },
+  access_request: { one: "Access request", many: "Access requests", icon: Lock },
   feedback: { one: "Feedback", many: "Feedback", icon: MessageSquare },
   mention: { one: "Mention", many: "Mentions", icon: AtSign },
-  validation: { one: "To confirm", many: "To confirm", icon: CircleCheck },
+  validation: { one: "Confirm fix", many: "Fixes to confirm", icon: CircleCheck },
   insight: { one: "Insight", many: "Insights", icon: Lightbulb },
 };
 
@@ -36,17 +36,17 @@ export function waitingName(e: WaitingEntry): string {
 export const waitingFrom = (e: WaitingEntry): string => (e.kind === "validation" ? e.conversation?.asked?.by : e.asked_by) ?? "";
 
 function sayAccess(r: AccessRequest, who: string): string {
-  if (asksPortal(r)) return `${who} asks for it`;
-  return `${who} wants to ${r.wanted === "editor" ? "change" : "open"} it`;
+  if (asksPortal(r)) return `Requested by ${who}`;
+  return `${who} wants to ${r.wanted === "editor" ? "edit" : "view"} it`;
 }
 
 const WHY: Record<WaitingKind, (e: WaitingEntry, who: string) => string> = {
-  approval: (_, who) => `${who} asks you to approve it`,
+  approval: (_, who) => `${who} requests your approval`,
   access_request: (e, who) => sayAccess(e.record as AccessRequest, who),
-  feedback: ({ conversation }, who) => (conversation?.said ? `${who}: “${conversation.said.split("\n")[0]}”` : `${who} wrote about it`),
-  mention: (_, who) => `${who} wrote to you`,
-  validation: (_, who) => `${who} says it is fixed. Is it?`,
-  insight: (_, who) => `${who} proposes it for Knowledge`,
+  feedback: ({ conversation }, who) => (conversation?.said ? `${who}: “${conversation.said.split("\n")[0]}”` : `${who} commented on it`),
+  mention: (_, who) => `${who} mentioned you`,
+  validation: (_, who) => `${who} asks you to confirm the fix`,
+  insight: (_, who) => `Suggested by ${who}`,
 };
 
 /** "Sam Ortiz wants to change it" */

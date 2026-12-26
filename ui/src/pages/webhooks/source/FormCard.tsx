@@ -14,8 +14,8 @@ const whole = (path: string) => `${window.location.origin}${path}`;
 const NONE = { title: "", script_id: "", endpoint: "", gone: false, decrypt_personas: [] as string[] };
 
 function Owner({ gone, name, to, go }: { gone?: boolean; name?: string; to: string; go: (path: string) => void }) {
-  if (gone) return <>An automation that was deleted. Nobody can send the form any more</>;
-  return <InnerLink to={to} go={go}>{name ?? "Its automation"}</InnerLink>;
+  if (gone) return <>The automation was deleted. The form can no longer be submitted</>;
+  return <InnerLink to={to} go={go}>{name ?? "Automation"}</InnerLink>;
 }
 
 /** The form whose answers are kept here, and where it is changed. */
@@ -26,18 +26,18 @@ export function FormCard({ source, detail, go }: { source: SourcePage; detail: W
   const facts: FactOf[] = [
     ["Form", title || endpoint],
     ["Page", <code className="text-code wrap-anywhere">{page}</code>],
-    ["Address for programs", <code className="text-code wrap-anywhere">{whole(`/endpoints/${endpoint}`)}</code>],
-    ["Belongs to", <Owner gone={gone} name={source.automations.find((a) => a.id === script)?.name} to={automation} go={go} />],
-    ["Who can read protected answers", readers.length ? readers.join(", ") : "Nobody. No persona is set in the automation"],
+    ["API URL", <code className="text-code wrap-anywhere">{whole(`/endpoints/${endpoint}`)}</code>],
+    ["Owner", <Owner gone={gone} name={source.automations.find((a) => a.id === script)?.name} to={automation} go={go} />],
+    ["Access to protected answers", readers.length ? readers.join(", ") : "No one. No persona is set in the automation"],
   ];
   return (
     <Part title="Form">
       <Known facts={facts} />
       {!gone && (
         <Row>
-          <Button asChild variant="outline"><a href={page} target="_blank" rel="noreferrer">Open the form<ExternalLink aria-hidden /></a></Button>
-          <Button type="button" variant="outline" onClick={() => copyText(page, "The address of the form")}><Copy aria-hidden />Copy its address</Button>
-          <Button type="button" variant="link" onClick={() => go(automation)}>Change it in the automation</Button>
+          <Button asChild variant="outline"><a href={page} target="_blank" rel="noreferrer">Open form<ExternalLink aria-hidden /></a></Button>
+          <Button type="button" variant="outline" onClick={() => copyText(page, "The URL of the form")}><Copy aria-hidden />Copy URL</Button>
+          <Button type="button" variant="link" onClick={() => go(automation)}>Edit automation</Button>
         </Row>
       )}
     </Part>

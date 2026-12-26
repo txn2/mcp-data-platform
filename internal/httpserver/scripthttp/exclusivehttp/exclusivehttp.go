@@ -52,14 +52,14 @@ type exclusiveRequest struct {
 // exclusiveResponse reports the saved setting.
 type exclusiveResponse struct {
 	Exclusive runexclusive.Mode `json:"exclusive" swaggertype:"string" enums:"off,refuse,queue" example:"queue"`
-	Message   string            `json:"message" example:"Saved. A run started while another run of this script is running waits its turn."`
+	Message   string            `json:"message" example:"Saved. New runs wait until the current run is finished."`
 }
 
 // savedMessages say what each mode does, as the route reports it saved.
 var savedMessages = map[runexclusive.Mode]string{
-	runexclusive.Off:    "Saved. Runs of this script may overlap.",
-	runexclusive.Refuse: "Saved. A run cannot start while another run of this script is pending or running.",
-	runexclusive.Queue:  "Saved. A run started while another run of this script is running waits its turn.",
+	runexclusive.Off:    "Saved. Runs of this automation can overlap.",
+	runexclusive.Refuse: "Saved. A run cannot start while another run is pending or running.",
+	runexclusive.Queue:  "Saved. New runs wait until the current run is finished.",
 }
 
 // setExclusive sets whether a script's runs may overlap.

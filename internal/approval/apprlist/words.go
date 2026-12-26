@@ -13,12 +13,12 @@ type Words struct {
 	// Approve is what happens on a yes, and Warning what about it cannot be
 	// taken back.
 	Approve []string `json:"approve"`
-	Warning string   `json:"warning,omitempty" example:"Calls that were sent cannot be undone."`
-	Decline string   `json:"decline" example:"The run stops, and nothing is sent."`
+	Warning string   `json:"warning,omitempty" example:"Calls cannot be undone after they are made."`
+	Decline string   `json:"decline" example:"The run stops and no calls are made."`
 	// Blocked is why the request can only be declined.
 	Blocked string `json:"blocked,omitempty"`
 	// Outcome is what became of a request that no longer waits.
-	Outcome string `json:"outcome,omitempty" example:"It is not done yet. Sam Ortiz can do it now."`
+	Outcome string `json:"outcome,omitempty" example:"Not completed yet. Sam Ortiz can do this now."`
 }
 
 // speech is a page, the names on it, and who reads it.
@@ -91,16 +91,16 @@ func before(with, none string) func(speech) string {
 }
 
 func callYes(s speech) []string {
-	n, until := s.p.Request.CallsAsked, "the time the person who approves it chooses"
+	n, until := s.p.Request.CallsAsked, "the time set by the approver"
 	if s.p.CanDecide {
-		until = "the time you choose"
+		until = "the time you set"
 	}
 	if n == 1 {
-		return []string{fmt.Sprintf("%s can make this call once, until %s.", s.who(true), until), "After that " + s.checked() + " stops such calls again."}
+		return []string{fmt.Sprintf("%s can make this call once until %s.", s.who(true), until), "After that, " + s.checked() + " will block these calls again."}
 	}
 	return []string{
-		fmt.Sprintf("%s can make up to %s like this one, until %s.", s.who(true), calls(n), until),
-		"After that, or when they are used up, " + s.checked() + " stops such calls again.",
+		fmt.Sprintf("%s can make up to %s of this kind until %s.", s.who(true), calls(n), until),
+		"After that, or once all are used, " + s.checked() + " will block these calls again.",
 	}
 }
 
@@ -108,50 +108,50 @@ func callDone(s speech) string {
 	r := s.p.Request
 	allowed, tail := calls(r.CallsApproved)+" allowed.", ""
 	if s.mine() && r.CallsUsed == 0 {
-		tail = " Make the call again to use it."
+		tail = " Repeat the call to use the approval."
 	}
 	switch {
 	case r.CallsUsed == 0:
-		return allowed + " None is used so far." + tail
+		return allowed + " None used yet." + tail
 	case r.CallsUsed >= r.CallsApproved:
-		return allowed + " All are used, so the next one is stopped again."
+		return allowed + " All used. Further calls need a new approval."
 	case r.CallsUsed == 1:
-		return allowed + " 1 is used."
+		return allowed + " 1 used."
 	}
-	return fmt.Sprintf("%s %d are used.", allowed, r.CallsUsed)
+	return fmt.Sprintf("%s %d used.", allowed, r.CallsUsed)
 }
 
 func planYes(s speech) []string {
 	plan := s.p.Request.Plan
 	if plan == nil {
-		return []string{"The automation sends what it planned."}
+		return []string{"The automation will make the planned calls."}
 	}
 	if plan.Mode == approval.PlanRerun {
 		return []string{
-			fmt.Sprintf("The automation runs again, and may make up to %s with %s.", calls(plan.MaxCalls), approval.Count(plan.MaxItems, "item")),
-			"When it reaches that, it stops and asks again.",
+			fmt.Sprintf("The automation will run again and can make up to %s with %s.", calls(plan.MaxCalls), approval.Count(plan.MaxItems, "item")),
+			"If it needs more, it stops and requests approval again.",
 		}
 	}
 	if plan.Calls == 1 {
-		return []string{"The automation makes exactly this call, for " + s.who(false) + ". It starts at once.", "The call cannot be changed after this point."}
+		return []string{"The automation will make this call for " + s.who(false) + ". It starts immediately.", "The call cannot be changed after approval."}
 	}
 	return []string{
-		fmt.Sprintf("The automation makes exactly these %s, in this order, for %s. It starts at once.", calls(plan.Calls), s.who(false)),
-		"The calls cannot be changed after this point.",
+		fmt.Sprintf("The automation will make these %s in this order for %s. It starts immediately.", calls(plan.Calls), s.who(false)),
+		"The calls cannot be changed after approval.",
 	}
 }
 
 func planDone(s speech) string {
 	plan := s.p.Request.Plan
 	if plan == nil || plan.Result == nil {
-		return "It is being sent now."
+		return "The calls are in progress."
 	}
 	res := plan.Result
 	switch {
 	case res.NextRequestID != "":
-		return fmt.Sprintf("It stopped after %s, which is what was approved, and asked again for the rest.", calls(res.Sent))
+		return fmt.Sprintf("It stopped after the approved %s and requested approval for the rest.", calls(res.Sent))
 	case res.Error != "":
-		return fmt.Sprintf("%d of %s were made. Then the run stopped. The rest is not sent on its own.", res.Sent, calls(res.Of))
+		return fmt.Sprintf("%d of %s were made before the run stopped. The remaining calls will not be made automatically.", res.Sent, calls(res.Of))
 	case res.Sent == 1:
 		return "The call was made."
 	}
@@ -168,14 +168,11 @@ func (s speech) waits() (runs int) {
 	return runs
 }
 
-func waiting(runs int, one, many string) string {
-	switch runs {
-	case 0:
+func waiting(runs int, what string) string {
+	if runs == 0 {
 		return ""
-	case 1:
-		return "1 run that waits for it " + one + fullStop
 	}
-	return approval.Count(runs, "run") + " that wait for it " + many + fullStop
+	return approval.Count(runs, "waiting run") + " " + what + fullStop
 }
 
 func fileYes(s speech) []string {
@@ -188,7 +185,7 @@ func fileYes(s speech) []string {
 			who = approval.Count(n, "automation")
 		}
 	}
-	first := fmt.Sprintf("%s can read version %d. %s", who, s.version(), waiting(s.waits(), "goes on at once", "go on at once"))
+	first := fmt.Sprintf("%s can read version %d. %s", who, s.version(), waiting(s.waits(), "will continue immediately"))
 	return []string{strings.TrimSpace(first), "Approval covers this version only. The next version needs a new approval."}
 }
 
@@ -200,11 +197,11 @@ func (s speech) olderFile(with, none string) string {
 }
 
 func fileNo(s speech) string {
-	said := []string{fmt.Sprintf("Version %d is not used.", s.version())}
-	if w := waiting(s.waits(), "stops", "stop"); w != "" {
+	said := []string{fmt.Sprintf("Version %d will not be used.", s.version())}
+	if w := waiting(s.waits(), "will stop"); w != "" {
 		said = append(said, w)
 	}
-	return strings.Join(append(said, s.olderFile("Later runs go on with version %d.", "No version is approved, so the automation cannot read the file.")), " ")
+	return strings.Join(append(said, s.olderFile("Later runs continue to use version %d.", "The automation cannot read the file until a version is approved.")), " ")
 }
 
 func fileStays(s speech) string {
@@ -215,18 +212,18 @@ func fileStays(s speech) string {
 func inUse(done func(speech) string) func(speech) string {
 	return func(s speech) string {
 		if s.now() > s.version() {
-			return fmt.Sprintf("It was approved. Version %d is in use now.", s.now())
+			return fmt.Sprintf("Approved. Version %d is now in use.", s.now())
 		}
 		return done(s)
 	}
 }
 
 func handlerYes(s speech) []string {
-	out := []string{fmt.Sprintf("Version %d starts checking calls immediately.", s.version())}
+	out := []string{fmt.Sprintf("Version %d will start checking calls immediately.", s.version())}
 	if s.p.CanDecide {
-		return append(out, "The script runs with your permissions. Review the changes before you approve it.")
+		return append(out, "The script will run with your permissions. Review the changes before you approve it.")
 	}
-	return append(out, "The script runs with the permissions of the person who approves it.")
+	return append(out, "The script will run with the permissions of the approver.")
 }
 
 func releaseYes(s speech) []string {
@@ -235,16 +232,16 @@ func releaseYes(s speech) []string {
 		visitors += " of " + strings.Join(h, " and ")
 	}
 	if s.now() == 0 {
-		return []string{fmt.Sprintf("Then %s see release %d. Nothing is on %s now.", visitors, s.version(), s.env())}
+		return []string{fmt.Sprintf("Release %[2]d will be shown to %[1]s. %[3]s currently has no release.", visitors, s.version(), s.env())}
 	}
-	return []string{fmt.Sprintf("Then %s see release %d instead of release %d. The site can go back to release %d.", visitors, s.version(), s.now(), s.now())}
+	return []string{fmt.Sprintf("Release %[2]d will be shown to %[1]s instead of release %[3]d. You can roll back to release %[4]d.", visitors, s.version(), s.now(), s.now())}
 }
 
 func redirectYes(s speech) []string {
 	if s.p.Facts.KeepsPath {
-		return []string{"Then everyone who opens the site lands on the other website and no longer sees this site. Page paths are kept: /bags opens /bags on the other website."}
+		return []string{"Visitors will be redirected to the other website. The page path is kept: /bags opens /bags on the other website."}
 	}
-	return []string{"Then everyone who opens the site lands on the other website and no longer sees this site. Every page leads to the same address there."}
+	return []string{"Visitors will be redirected to the other website. All pages redirect to the same address."}
 }
 
 var asksVersion = regexp.MustCompile(`version \d+`)
@@ -259,22 +256,22 @@ func (s speech) moved() string {
 
 func moveYes(s speech) []string {
 	if s.now() == 0 {
-		return []string{"Then people see " + s.moved() + ". If something else is released first, it has to ask again."}
+		return []string{"This releases " + s.moved() + ". If another version is released first, a new request is needed."}
 	}
-	return []string{fmt.Sprintf("Then people see %s instead of version %d. If something else is released first, it has to ask again.", s.moved(), s.now())}
+	return []string{fmt.Sprintf("This releases %s and replaces version %d. If another version is released first, a new request is needed.", s.moved(), s.now())}
 }
 
 func (s speech) renamesScript() bool { return s.p.Request.Purpose == approval.PurposeScriptRename }
 
 func renameYes(s speech) []string {
-	what := "Its own address changes too. The old one stops working at once, anyone here can take that name, and people sign in again. The data in the application is kept."
+	what := "The address of the application changes as well. The old address stops working immediately, the old name becomes available to others, and users have to sign in again. The data is kept."
 	if s.renamesScript() {
-		what = "It keeps its versions, its runs and its addresses. Anything that starts it by the old name will stop working."
+		what = "Versions, runs and addresses are kept. Anything that starts the automation by its old name will stop working."
 	}
 	if s.mine() {
-		return []string{what, "You can also rename it yourself, without asking."}
+		return []string{what, "You can also rename it yourself without a request."}
 	}
-	return []string{what, "The owner can also rename it on its page, without asking."}
+	return []string{what, "The owner can also rename it without a request."}
 }
 
 func one(text string) func(speech) []string { return func(speech) []string { return []string{text} } }
@@ -286,95 +283,94 @@ const (
 
 var says = map[string]sentences{
 	TypeCall: {
-		yes: callYes, warning: "What a call did cannot be taken back.", no: always("The call that was stopped stays stopped."),
+		yes: callYes, warning: "The effect of a call cannot be undone.", no: always("The call remains blocked."),
 		done: callDone, stays: always("The call was not made."),
 	},
 	TypePlan: {
-		yes: planYes, warning: "Calls that were sent cannot be undone.", no: always("The run stops, and nothing is sent."),
-		done: planDone, stays: always("Nothing was sent."),
+		yes: planYes, warning: "Calls cannot be undone after they are made.", no: always("The run stops and no calls are made."),
+		done: planDone, stays: always("No calls were made."),
 	},
 	TypeFile: {
 		yes: fileYes, no: fileNo, stays: fileStays,
 		done: func(s speech) string { return fmt.Sprintf("The automations can use version %d.", s.version()) },
 	},
 	TypeHandler: {
-		yes: handlerYes, no: before("Version %d goes on checking calls.", "The script goes on checking nothing."),
+		yes: handlerYes, no: before("Version %d continues to check calls.", "The script will not check calls."),
 		done: inUse(func(s speech) string {
 			if strings.EqualFold(s.p.DecidedBy, s.reader.Email) {
-				return fmt.Sprintf("Version %d checks calls now, with your rights.", s.version())
+				return fmt.Sprintf("Version %d now checks calls with your permissions.", s.version())
 			}
-			return fmt.Sprintf("Version %d checks calls now, with the rights of %s.", s.version(), s.by)
+			return fmt.Sprintf("Version %d now checks calls with the permissions of %s.", s.version(), s.by)
 		}),
-		stays: before("Version %d goes on checking calls.", "The script checks nothing."),
+		stays: before("Version %d continues to check calls.", "The script does not check calls."),
 	},
 	TypeForm: {
 		yes: func(s speech) []string {
 			return []string{
-				"Anyone with its address can open this form and send it at once, without signing in.",
+				"Anyone with the address will be able to open and submit this form without signing in.",
 				fmt.Sprintf("Version %d sends the submitted form data to the automation.", s.version()),
 			}
 		},
-		no:    before("Version %d stays open to everyone.", "The form stays closed to people who are not signed in."),
-		done:  inUse(func(s speech) string { return fmt.Sprintf("Version %d is open to everyone.", s.version()) }),
-		stays: before("Version %d stays open.", "The form is not open to everyone."),
+		no:    before("Version %d remains public.", "The form continues to require sign-in."),
+		done:  inUse(func(s speech) string { return fmt.Sprintf("Version %d is public.", s.version()) }),
+		stays: before("Version %d remains public.", "The form requires sign-in."),
 	},
 	TypeRelease: {
-		allows: "put it there", where: ofSite, again: true, yes: releaseYes,
+		allows: "publish this release", where: ofSite, again: true, yes: releaseYes,
 		no: func(s speech) string {
 			if s.now() == 0 {
-				return "Nothing is put on " + s.env() + fullStop
+				return "No release will be published to " + s.env() + fullStop
 			}
-			return fmt.Sprintf("Visitors go on seeing release %d.", s.now())
+			return fmt.Sprintf("Visitors continue to see release %d.", s.now())
 		},
-		done:  func(s speech) string { return fmt.Sprintf("Release %d was put on %s.", s.version(), s.env()) },
-		stays: func(s speech) string { return fmt.Sprintf("Release %d was not put on %s.", s.version(), s.env()) },
+		done:  func(s speech) string { return fmt.Sprintf("Release %d was published to %s.", s.version(), s.env()) },
+		stays: func(s speech) string { return fmt.Sprintf("Release %d was not published to %s.", s.version(), s.env()) },
 	},
 	TypePublic: {
 		allows: "make it public", where: ofSite,
 		yes: func(s speech) []string {
-			return []string{"Then anyone can open " + s.p.Request.Target + " without signing in, and search engines can find it."}
+			return []string{"Anyone will be able to open " + s.p.Request.Target + " without signing in, and search engines can index it."}
 		},
-		no:   always("Only people with access can open the site, as today."),
-		done: always("The site was made public."), stays: always("The site stays closed to people without access."),
+		no:   always("The site remains available only to people with access."),
+		done: always("The site is public."), stays: always("The site remains available only to people with access."),
 	},
 	TypeRedirect: {
-		allows: "switch it on", where: ofSite, again: true, yes: redirectYes, no: always("Visitors go on seeing the site."),
-		done: always("The redirect was switched on."), stays: always("Visitors still see the site."),
+		allows: "turn on the redirect", where: ofSite, again: true, yes: redirectYes, no: always("Visitors continue to see the site."),
+		done: always("The redirect was turned on."), stays: always("Visitors continue to see the site."),
 	},
 	TypeFolder: {
 		allows: "change the folder", where: ofSite,
-		yes: one("Visitors will then see the files in the new folder, including files added later."), no: always("Visitors go on seeing the folder of today."),
-		done: always("The folder was changed."), stays: always("Visitors still see the folder from before."),
+		yes: one("Visitors will then see the files in the new folder, including files added later."), no: always("Visitors continue to see the current folder."),
+		done: always("The folder was changed."), stays: always("Visitors continue to see the previous folder."),
 	},
 	TypeApplication: {
-		allows: "open it to them", where: ofSite, again: true,
+		allows: "give these users access", where: ofSite, again: true,
 		yes: func(s speech) []string {
-			return []string{"Then everyone whom the provider of “" + s.p.Request.ApplicationName + "” signs in can open this site, also without an account here."}
+			return []string{"Everyone who can sign in to “" + s.p.Request.ApplicationName + "” will be able to open this site, including people without an account in this portal."}
 		},
-		no: always("Only people with access here can open the site, as today."), done: always("It was opened to them."),
-		stays: always("Only people with access here can open the site."),
+		no: always("The site remains available only to people with access."), done: always("The users of the application now have access."),
+		stays: always("The site remains available only to people with access."),
 	},
 	TypeIdentity: {
-		allows: "switch it over", where: ofApp, again: true,
+		allows: "change the sign-in service", where: ofApp, again: true,
 		yes: func(s speech) []string {
-			return []string{"Then " + host(s.p.Facts.To) + " decides who gets in to " + s.env() + " of this application."}
+			return []string{"Users of " + s.env() + " will sign in through " + host(s.p.Facts.To) + "."}
 		},
-		no: always("Sign-in stays as it is."), stays: always("Sign-in stays as it was."),
-		done: func(s speech) string { return host(s.p.Facts.To) + " signs people in now." },
+		no: always("The sign-in service is not changed."), stays: always("The sign-in service was not changed."),
+		done: func(s speech) string { return "Users now sign in through " + host(s.p.Facts.To) + "." },
 	},
 	TypeMove: {
-		allows: "make this one release", where: ofApp, yes: moveYes,
+		allows: "make this release", where: ofApp, yes: moveYes,
 		no: func(s speech) string {
 			if s.now() == 0 {
-				return "Nothing is released to " + s.env() + fullStop
+				return "No release will be made to " + s.env() + fullStop
 			}
-			return fmt.Sprintf("People go on using version %d.", s.now())
+			return fmt.Sprintf("Version %d remains in use.", s.now())
 		},
-		done: always("The application was released."), stays: always("It was not released."),
+		done: always("The application was released."), stays: always("The application was not released."),
 	},
 	TypeRename: {
-		allows: "change the name", where: ofApp, yes: renameYes, no: always("It keeps its name."),
-		done: always("It has its new name."), stays: always("It keeps its name."),
+		allows: "change the name", where: ofApp, yes: renameYes, no: always("The name is not changed."), done: always("The name was changed."), stays: always("The name was not changed."),
 	},
 }
 
@@ -397,10 +393,10 @@ func say(s speech) Words {
 		out.Approve = append([]string{s.allowed(w)}, out.Approve...)
 	}
 	if f := s.p.Request.File; f != nil && !f.Kept {
-		out.Blocked = fmt.Sprintf("Version %d was deleted. It can no longer be approved. Decline the request, so that the automations stop waiting.", s.version())
+		out.Blocked = fmt.Sprintf("Version %d was deleted and can no longer be approved. Decline the request to release the waiting automations.", s.version())
 	}
 	if s.p.Facts.disconnected {
-		out.Blocked = "The connection was deleted since."
+		out.Blocked = "The connection has been deleted."
 	}
 	out.Outcome = s.outcome(w)
 	return out
@@ -430,9 +426,9 @@ func (s speech) allowed(w sentences) string {
 	}
 	how := ", once"
 	if w.again {
-		how = ", now or later, without another approval"
+		how = " without another approval"
 	}
-	return "This allows " + whom + " to " + w.allows + how + ". This does not start automatically."
+	return "This allows " + whom + " to " + w.allows + how + ". It is not done automatically."
 }
 
 func (s speech) toDo(w sentences) string {
@@ -442,11 +438,11 @@ func (s speech) toDo(w sentences) string {
 	}
 	switch {
 	case !s.mine():
-		return "It is not done yet. " + s.asker + " can do it now."
+		return "Not completed yet. " + s.asker + " can do this now."
 	case s.p.ByAgent:
-		return "It is not done yet. Ask your assistant to do it now, or do it yourself on " + where + fullStop
+		return "Not completed yet. Ask your assistant to do this, or do it yourself on " + where + fullStop
 	}
-	return "It is not done yet. You can do it now, on " + where + fullStop
+	return "Not completed yet. You can do this now on " + where + fullStop
 }
 
 // folderChange reads one line of a folder request (siteenv's folderAfter).

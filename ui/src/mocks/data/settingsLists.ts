@@ -26,12 +26,12 @@ export const channels: Channel[] = [
   channel("ops-alerts", { kind: "mattermost", description: "The room of whoever is on duty", connection: "team-chat", target: "ops-alerts", max_per_hour: 20 }),
   channel("ops-email", { kind: "email", description: "The mailing list of operations", recipients: ["ops@example.com", "david.park@example.com"], mode: "daily", repeat_after: "24h0m0s", max_per_hour: 5 }),
   channel("store-ops", { description: "News of the stores", connection: "slack-bot", target: "store-ops" }),
-  channel("old-chat", { kind: "mattermost", connection: "old-chat", target: "town-square", enabled: false, warnings: ["its connection does not exist any more"] }),
+  channel("old-chat", { kind: "mattermost", connection: "old-chat", target: "town-square", enabled: false, warnings: ["its connection no longer exists"] }),
 ];
 
 const state = (name: string, more: object) => ({ name, sent_last_hour: 0, waiting: 0, held_back: 0, used_by: [], ...more });
 const channelStates = () => [
-  state("ops-alerts", { last_delivered_at: hoursAgo(0.4), sent_last_hour: 7, held_back: 3, used_by: [{ kind: "setting", id: "script_run_alert", name: "Run failures" }, { kind: "setting", id: "storage", name: "Storage" }, { kind: "script", id: "script-002", name: "Dormant Accounts" }] }),
+  state("ops-alerts", { last_delivered_at: hoursAgo(0.4), sent_last_hour: 7, held_back: 3, used_by: [{ kind: "setting", id: "script_run_alert", name: "Failed runs" }, { kind: "setting", id: "storage", name: "Storage" }, { kind: "script", id: "script-002", name: "Dormant Accounts" }] }),
   state("ops-email", { last_delivered_at: hoursAgo(9), waiting: 2 }),
   state("store-ops", { last_delivered_at: daysAgo(3), not_delivered: { at: hoursAgo(2), reason: "upstream answered HTTP 200: not_in_channel" } }),
   state("old-chat", {}),
@@ -72,7 +72,7 @@ export const botCheckList = () => ({ checks: mockSays("none") ? [] : botChecks.m
 
 mockSection({
   id: "bot-checks",
-  name: "Bot checks",
+  name: "Bot protection",
   saved: {},
   more: botCheckList,
   facts: () => Object.fromEntries(botChecks.map(checkView).map((c) => [c.name, c.used_by.map((name) => ({ kind: "form", id: name, name: name === "contact" ? "Contact form" : name }))])),
@@ -143,13 +143,13 @@ mockSection({
 
 // --- What cannot be changed here ---
 
-mockSection({ id: "references", name: "References", saved: {}, version: 0, why_not: () => FIXED, facts: () => (mockSays("canonical") ? { scheme: "mcp", canonical: "mcp" } : { scheme: "acme", canonical: "mcp" }) });
+mockSection({ id: "references", name: "Link format", saved: {}, version: 0, why_not: () => FIXED, facts: () => (mockSays("canonical") ? { scheme: "mcp", canonical: "mcp" } : { scheme: "acme", canonical: "mcp" }) });
 
 const kind = (reason: string, ranges: string[], names: string[] = []) => ({ reason, ranges, names });
 
 mockSection({
   id: "refused-addresses",
-  name: "Refused addresses",
+  name: "Blocked addresses",
   saved: {},
   version: 0,
   why_not: () => FIXED,

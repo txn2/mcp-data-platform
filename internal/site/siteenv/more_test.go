@@ -86,7 +86,7 @@ func TestCheckName(t *testing.T) {
 		"!!!":                   "at least one letter",
 		"Marketing":             "exists",
 		"Shop":                  "name of an application",
-		strings.Repeat("a", 58): "at most 57",
+		strings.Repeat("a", 58): "up to 57",
 		"ab":                    "two characters",
 	} {
 		got, err := ops.CheckName(ctx, typed)
@@ -150,7 +150,7 @@ func TestAgentRollback(t *testing.T) {
 	wait, ok := IsPersonDecision(err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, MoveRollback, wait.Move.Kind)
-	assert.Contains(t, wait.Move.Question(), "roll stage of site marketing back to release 1")
+	assert.Contains(t, wait.Move.Question(), "roll back stage of site marketing to release 1")
 
 	_, err = ops.Rollback(ctx, sitesvc.Actor{Email: stranger.Email, Agent: true}, "marketing", "stage", 0)
 	require.ErrorIs(t, err, site.ErrNotFound)
@@ -174,7 +174,7 @@ func TestQuestionNamesTheFiles(t *testing.T) {
 		Changed: &sitesvc.Comparison{Changed: []string{"a", "b", "c", "d", "e", "f"}, Added: []string{"g", "h", "i", "j", "k"}},
 	}
 	q := m.Question()
-	assert.Contains(t, q, "promote release 4 of site marketing to prod, where it replaces release 3")
+	assert.Contains(t, q, "publish release 4 of site marketing to prod, replacing release 3")
 	assert.Contains(t, q, "https://marketing--dev.example")
 	assert.Contains(t, q, "and 1 more")
 	assert.Contains(t, (&PersonDecisionError{Move: m}).Error(), "APPROVAL_REQUIRED")

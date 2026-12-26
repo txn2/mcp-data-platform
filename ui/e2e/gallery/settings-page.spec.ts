@@ -29,7 +29,7 @@ test("a setting is found by another word for it, and opened with the cursor in i
 
 test("nothing found says so, and leads back to all of them", async ({ page }) => {
   await nav(page).getByRole("searchbox").fill("zebra");
-  await expect(nav(page).getByRole("status")).toHaveText("Nothing is called “zebra”.");
+  await expect(nav(page).getByRole("status")).toHaveText("No settings match “zebra”.");
   await nav(page).getByRole("button", { name: "Show all" }).click();
   await expect(nav(page).getByRole("link", { name: "Approvals" })).toBeVisible();
 });
@@ -54,7 +54,7 @@ test("a mistake stops the save and takes the cursor", async ({ page }) => {
 
 test("the usual value is one press away", async ({ page }) => {
   const changed = specimen(page, "Changed, not saved");
-  await changed.getByRole("button", { name: "Use that for Port" }).click();
+  await changed.getByRole("button", { name: "Reset Port" }).click();
   await expect(changed.getByRole("textbox", { name: "Port" })).toHaveValue("587");
   await expect(changed.getByRole("textbox", { name: "Port" })).toBeFocused();
 });
@@ -69,7 +69,7 @@ test("leaving with changes lists them, and saves them, drops them or stays", asy
   await question.getByRole("button", { name: "Keep editing" }).click();
   await expect(field(page, "Port")).toHaveValue("2,525");
   await nav(page).getByRole("link", { name: "Approvals" }).click();
-  await question.getByRole("button", { name: "Save and go on" }).click();
+  await question.getByRole("button", { name: "Save and continue" }).click();
   await expect(all(page).getByRole("heading", { name: "Approvals" })).toBeFocused();
   await expect(page.getByText("Email saved")).toBeVisible();
   await field(page, "Largest file").fill("80");
@@ -81,7 +81,7 @@ test("leaving with changes lists them, and saves them, drops them or stays", asy
 test("leaving with a mistake stays, with the cursor on it", async ({ page }) => {
   await field(page, "Server").fill("");
   await nav(page).getByRole("link", { name: "Approvals" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save and go on" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save and continue" }).click();
   await expect(field(page, "Server")).toBeFocused();
   await expect(all(page).getByRole("heading", { name: "Email" })).toBeVisible();
 });
@@ -90,7 +90,7 @@ test("a section chosen while another is being saved opens after it", async ({ pa
   await field(page, "Port").fill("2525");
   await bar(page).getByRole("button", { name: "Save" }).click();
   await nav(page).getByRole("link", { name: "Approvals" }).click();
-  await expect(page.getByText("Saving first. Approvals opens after that.")).toBeVisible();
+  await expect(page.getByText("Saving. Approvals opens next.")).toBeVisible();
   await expect(all(page).getByRole("heading", { name: "Approvals" })).toBeVisible();
 });
 
@@ -101,14 +101,14 @@ test("two changes that affect many people make one question", async ({ page }) =
   await expect(question).toContainText("Turn off email");
   await expect(question).toContainText("Send the password without protection");
   await shot(page, "risk-1440");
-  await question.getByRole("button", { name: "Save them all" }).click();
+  await question.getByRole("button", { name: "Save all" }).click();
   await expect(risky.locator("[data-slot=save-bar]").getByRole("status")).toHaveText("Saved: Send email, Connection");
 });
 
 test("a failed save keeps everything and says why", async ({ page }) => {
   const fails = specimen(page, "A save that fails");
   await fails.getByRole("button", { name: "Save" }).click();
-  await expect(fails.getByRole("alert")).toContainText("It was not saved: the connection dropped.");
+  await expect(fails.getByRole("alert")).toContainText("Your changes could not be saved: the connection was lost.");
   await expect(fails.getByRole("button", { name: "Try again" })).toBeFocused();
   await expect(fails.getByRole("textbox", { name: "Sender name" })).toHaveValue("Store reports");
 });
@@ -125,7 +125,7 @@ test("discarding lists what is dropped, and can be undone", async ({ page }) => 
 test("values that cannot be changed are text, with who can change them", async ({ page }) => {
   const file = specimen(page, "Something is wrong, and some values come from the configuration file");
   await expect(file.getByRole("textbox", { name: "Server" })).toHaveCount(0);
-  await expect(file.locator("[data-setting=host]")).toContainText("Only someone who installs this platform can change it.");
+  await expect(file.locator("[data-setting=host]")).toContainText("It cannot be changed here.");
   const look = specimen(page, "Only to look at");
   await expect(look.getByRole("textbox")).toHaveCount(0);
   await expect(look.getByRole("button", { name: "Save" })).toHaveCount(0);

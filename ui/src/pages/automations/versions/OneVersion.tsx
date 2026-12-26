@@ -71,7 +71,7 @@ function Top({ one, v, onBack }: { one: One; v: Saved; onBack: Props["onBack"] }
     <section className="grid gap-2 rounded-lg border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">Version {sayCount(v.version)} <Marks of={v} library={one.row.library} /></h2>
-        {one.writes && older && <Button type="button" variant="outline" onClick={() => onBack(v.version)}><Undo2 aria-hidden />Go back to this version…</Button>}
+        {one.writes && older && <Button type="button" variant="outline" onClick={() => onBack(v.version)}><Undo2 aria-hidden />Restore this version…</Button>}
       </div>
       <p className={v.change_summary ? "whitespace-pre-wrap wrap-anywhere" : "text-muted-foreground"}>{v.change_summary || (v.previous === 0 ? "The first version" : "No description")}</p>
       <p className="text-muted-foreground wrap-anywhere">{saySavedBy(v, nameOf)}, {sayMomentInFull(new Date(v.saved_at))}</p>

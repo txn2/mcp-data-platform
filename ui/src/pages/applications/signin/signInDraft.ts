@@ -44,8 +44,8 @@ export function serviceOf({ scopes, session, idle, secret, out, outPath, ...rest
   };
 }
 
-export const checkIssuer = (text: string) => (/^https:\/\/[^\s/]+\.[^\s/]+/.test(text.trim()) ? "" : "Type an address that starts with https://");
-export const checkPath = (text: string) => (/^\/(?!\/)\S*$/.test(text.trim()) ? "" : "Type a path that starts with one /, such as /goodbye.");
+export const checkIssuer = (text: string) => (/^https:\/\/[^\s/]+\.[^\s/]+/.test(text.trim()) ? "" : "Enter an address that starts with https://");
+export const checkPath = (text: string) => (/^\/(?!\/)\S*$/.test(text.trim()) ? "" : "Enter a path that starts with one /, such as /goodbye.");
 
 /** Which settings a person has to look at before an administrator allows them. */
 export const needsApproval = (old: SignInService | undefined, now: SignInService) =>
@@ -60,14 +60,14 @@ export function differentIn(was: SignInService = NEW_SERVICE, theirs: SignInServ
   return [
     ...SHOWN.filter(([k]) => was[k] !== theirs[k]).map(([k, label]) => ({ label, theirs: String(theirs[k]) || "None" })),
     ...TIMES.filter(([k]) => was[k] !== theirs[k]).map(([k, label]) => ({ label, theirs: sayDuration(Number(theirs[k]) * 1000) })),
-    ...(other(was) === other(theirs) ? [] : [{ label: "Other settings", theirs: "Changed. To see them, take theirs." }]),
+    ...(other(was) === other(theirs) ? [] : [{ label: "Other settings", theirs: "Changed. Select “Use their values” to see them." }]),
   ];
 }
 
 /** The same of a secret that was typed for the test. */
 const OF_TYPED: Partial<Record<CheckResult["outcome"], { ok: boolean; text: string }>> = {
   works: { ok: true, text: "The connection works. The sign-in service accepts the client ID and the secret you typed. Make sure that the stored secret above has the same value." },
-  refused: { ok: false, text: "The sign-in service refused the secret you typed. Type it again, or create a new one in the sign-in service." },
+  refused: { ok: false, text: "The sign-in service refused the secret you typed. Enter it again, or create a new one in the sign-in service." },
 };
 
 export const sayTest = (result: CheckResult, typed: boolean) => (typed && OF_TYPED[result.outcome]) || sayCheck(result);
@@ -79,8 +79,8 @@ export function sayCheck({ outcome, host, detail }: CheckResult): { ok: boolean;
     case "works": return { ok: true, text: "The connection works. The sign-in service accepts the client ID and the secret." };
     case "no_answer": return { ok: false, text: "No sign-in service answers at this address. Copy the address again from the settings of the sign-in service." };
     case "private_address": return { ok: false, text: "This address is inside a private network, so the portal does not ask it." };
-    case "not_saved": return { ok: false, text: "This sign-in service is not saved for the application, so the stored secret was not sent to it. Type the secret to test it." };
-    case "refused": return { ok: false, text: "The sign-in service refused the client secret. Choose another secret, or create a new one in the sign-in service." };
+    case "not_saved": return { ok: false, text: "This sign-in service is not saved for the application, so the stored secret was not sent to it. Enter the secret to test it." };
+    case "refused": return { ok: false, text: "The sign-in service refused the client secret. Select another secret, or create a new one in the sign-in service." };
     default: return { ok: false, text: `The sign-in service gave no clear answer${detail ? `: ${detail}` : "."} Try to sign in after you save.` };
   }
 }

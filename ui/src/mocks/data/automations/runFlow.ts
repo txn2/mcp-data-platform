@@ -20,6 +20,7 @@ function stopOf(run: MockRun, { nodes, structure }: MockGraph): Pick<RunFlow, "f
     return step ? { failed_node: step.id } : { structure_failed: place?.id };
   }
   if (cause === "upstream") return { failed_node: nodes.find((n) => n.role === "reads")?.id };
+  if (cause === "connection") return { failed_node: nodes.find((n) => n.role === "reads" && n.kind === "query" && n.line > (structure!.functions?.[1]?.line ?? 0))?.id };
   if (cause === "transient") return { structure_failed: structure!.nodes.find((p) => p.kind === "stop")?.id };
   return {};
 }

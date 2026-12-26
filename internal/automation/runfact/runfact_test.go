@@ -20,7 +20,7 @@ func TestOf(t *testing.T) {
 
 	up := Of(runstate.CauseUpstream, trace)
 	assert.Zero(t, up.Line, "the code did not fail")
-	assert.Equal(t, "A service did not answer.", up.Reason)
+	assert.Equal(t, "A service did not respond.", up.Reason)
 
 	assert.Equal(t, "It did not run: the script was disabled after this run was queued",
 		Of(runstate.CauseRefused, "the script was disabled after this run was queued").Reason)

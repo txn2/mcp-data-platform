@@ -63,7 +63,9 @@ const (
 	folders = "resource_folders"
 	fileID  = "resources.id"
 	// live is a file that is not in Trash.
-	live = "resources.deleted_at IS NULL"
+	live      = "resources.deleted_at IS NULL"
+	updatedAt = "resources.updated_at"
+	mimeType  = "resources.mime_type"
 )
 
 // statement is where every statement of this package starts.
@@ -151,7 +153,7 @@ func (c Caller) shares() sq.Sqlizer {
 	}
 	return sq.Expr(`(SELECT DISTINCT ON (ps.resource_id) ps.resource_id, ps.created_by AS shared_by, ps.created_at AS shared_at, `+may+` AS may,
 		CASE WHEN ps.shared_with_persona = ANY(string_to_array(?, '+')) THEN ps.shared_with_persona ELSE '' END AS persona
-		FROM portal_shares ps WHERE ps.resource_id IS NOT NULL AND NOT ps.revoked AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
+		FROM portal_shares ps WHERE `+openShare+`
 		AND ? ORDER BY ps.resource_id, (ps.permission = 'editor') DESC, ps.created_at DESC)`, c.Persona, c.addressed())
 }
 
@@ -171,8 +173,9 @@ const (
 	seenPath = "CASE WHEN seen.library THEN resources.path ELSE '' END"
 	// seenText is the index of a file's words, without those of its folder when
 	// that is not told.
-	seenText = `CASE WHEN seen.library THEN resources.search_fts ELSE
-		resource_fts(resources.display_name, resources.description, '', resources.filename, resources.tags, resources.content_text) END`
+	seenText = "CASE WHEN seen.library THEN resources.search_fts ELSE " + sharedText + " END"
+	// sharedText is the words of a file without those of its folder.
+	sharedText = "resource_fts(resources.display_name, resources.description, '', resources.filename, resources.tags, resources.content_text)"
 )
 
 // at is the condition that a row of table is at the place, among what the
@@ -195,12 +198,20 @@ const isShared = "sh.resource_id IS NOT NULL"
 
 // sharedIn is the condition that a row was shared with the caller. Files are,
 // folders are not.
-func sharedIn(table string) sq.Sqlizer {
+func (c Caller) sharedIn(table string) sq.Sqlizer {
 	if table != files {
 		return sq.Or{}
 	}
-	return sq.Expr(isShared)
+	return c.sharedWith()
 }
+
+// sharedWith is the condition that a file was shared with the caller.
+func (c Caller) sharedWith() sq.Sqlizer {
+	return sq.Expr("resources.id IN (SELECT ps.resource_id FROM portal_shares ps WHERE "+openShare+" AND ?)", c.addressed())
+}
+
+// openShare is a share ps of a file that holds.
+const openShare = "ps.resource_id IS NOT NULL AND NOT ps.revoked AND (ps.expires_at IS NULL OR ps.expires_at > NOW())"
 
 func (c Caller) library(ctx context.Context, db *sql.DB, name, table string) (sq.Sqlizer, error) {
 	kind, id, named := strings.Cut(name, ":")
@@ -209,11 +220,11 @@ func (c Caller) library(ctx context.Context, db *sql.DB, name, table string) (sq
 	}
 	switch name {
 	case "":
-		return sq.Or{c.libraries(table), sharedIn(table)}, nil
+		return sq.Or{c.libraries(table), c.sharedIn(table)}, nil
 	case Mine:
 		return in(table, users(c.own())), nil
 	case SharedWith:
-		return sharedIn(table), nil
+		return c.sharedIn(table), nil
 	case Global:
 		if !resource.CanSeeLibrary(c.Claims, resource.ScopeFilter{Scope: resource.ScopeGlobal}) {
 			return nil, ErrNoLibrary

@@ -25,7 +25,7 @@ export interface Definition {
 }
 
 const PAUSE = 300;
-const labelOf = (kind: DefinitionKind) => (kind === "glossary_node" ? "What belongs in it" : "What it means");
+const labelOf = (kind: DefinitionKind) => (kind === "glossary_node" ? "Description" : "Definition");
 
 function Beside({ like }: { like: Like }) {
   const href = inBase(thingPath(like.reference));
@@ -69,7 +69,7 @@ function NameField({ change, ...props }: FieldsProps) {
   const { one, example } = WORDS[kind];
   return (
     <div className="grid gap-1">
-      <TextField label="Name" required missing={`Give the ${one} a name.`} max={nameMax(kind)} example={example} value={value.name} onChange={(v) => change({ name: v })} check={() => taken} />
+      <TextField label="Name" required missing={`Enter a name for the ${one}.`} max={nameMax(kind)} example={example} value={value.name} onChange={(v) => change({ name: v })} check={() => taken} />
       <div role="status"><Already found={answer?.same_name ?? []} /></div>
     </div>
   );
@@ -146,18 +146,18 @@ function NewText({ kind, group, onSend, onDone }: NewTextProps) {
   return (
     <Writing<Definition>
       {...shared}
-      title={<span className="sr-only">Write the new {one}</span>}
+      title={<span className="sr-only">Create a new {one}</span>}
       label={labelOf(kind)}
       word={one}
       draftKey={`new-${kind}`}
       start={start}
       fresh
-      save={`Create the ${one}`}
+      save={`Create ${one}`}
       onSend={onSend}
       onDone={onDone}
       before={(value, change) => (
         <>
-          {group && <p className="text-muted-foreground">It goes into the group {quoted(group.name)}. You can change that at the end.</p>}
+          {group && <p className="text-muted-foreground">It will be added to the group {quoted(group.name)}. You can change this below.</p>}
           <NameField kind={kind} value={value} change={change} />
         </>
       )}

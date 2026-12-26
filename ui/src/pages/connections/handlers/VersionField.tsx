@@ -19,9 +19,9 @@ export function VersionField({ kind, d, set, versions: { runs, newest }, newer =
       <CheckField
         label={`Approve version ${sayCount(newest)}`}
         value={d.approve}
-        reason={shown ? undefined : "Its code has not been read yet."}
+        reason={shown ? undefined : "You have not viewed its code yet."}
         onChange={(approve) => set({ approve })}
-        help={<>It then runs with your rights, for this and for all handlers of the automation that work on calls. <InnerLink inText to={toAutomation(automation, runs ? "versions" : "source")} go={go}>{runs ? "Show what changed" : "Show the code"}</InnerLink></>}
+        help={<>The version then runs with your permissions in all handlers that use this automation. <InnerLink inText to={toAutomation(automation, runs ? "versions" : "source")} go={go}>{runs ? "View changes" : "View code"}</InnerLink></>}
       />
       {!d.approve && <Note tone={runs ? "plain" : "warn"}>{until}</Note>}
     </div>

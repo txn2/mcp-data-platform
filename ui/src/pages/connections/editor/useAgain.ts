@@ -6,7 +6,7 @@ import { placeText, WHY_AGAIN } from "./elsewhere";
 import type { Draft } from "./useDraft";
 
 const ASKED = "The stored value cannot be used with these settings. Enter it again.";
-const BORROWED = "This connection has no password of its own. The one of the default Trino connection is only sent to the address of that connection. Enter a password, or choose “Take nothing from it”.";
+const BORROWED = "This connection has no password. The password of the default Trino connection is sent only to that server. Enter a password, or choose “Do not use its settings”.";
 
 /** Which secrets have to be entered again: after another address, and where the server asks for one (#3470). */
 export function useAgain({ start, config, movedBy }: Draft) {

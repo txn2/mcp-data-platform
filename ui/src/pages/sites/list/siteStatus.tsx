@@ -19,7 +19,7 @@ interface Said {
 const ENVIRONMENTS = { to: "/environments", where: "the environments" };
 
 const WORDS: Record<SiteNote["kind"], (note: SiteNote, site: SiteRow) => Said> = {
-  domain: (_, s) => ({ text: s.more_addresses > 0 ? "A domain does not work" : "The domain does not work", icon: TriangleAlert, bad: true, to: "/domains", where: "the domains" }),
+  domain: () => ({ text: "Domain problem", icon: TriangleAlert, bad: true, to: "/domains", where: "the domains" }),
   offline: (n) => ({ text: `${n.environment} is offline`, icon: Ban, bad: true, ...ENVIRONMENTS }),
   redirect: (n) => ({ text: `${n.environment} redirects`, icon: ArrowRight, ...ENVIRONMENTS }),
   behind: (n) => ({ text: `${n.environment} is ${plural(n.behind ?? 1, "release")} behind`, icon: Package, ...ENVIRONMENTS }),
@@ -33,7 +33,7 @@ export const UP_TO_DATE = "Up to date";
 export const sayStatus = (site: SiteRow) => saidOf(site).map((s) => s.text).join(", ") || UP_TO_DATE;
 
 export const FILTER_WORDS: Record<string, string> = {
-  domain: "A domain does not work", offline: "Offline", redirect: "Redirects", new: "Nothing published yet", branch: "Branch of another site", not_live: "Not in prod yet", behind: "prod is behind", up_to_date: UP_TO_DATE,
+  domain: "Domain problem", offline: "Offline", redirect: "Redirects", new: "Nothing published yet", branch: "Branch of another site", not_live: "Not in prod yet", behind: "prod is behind", up_to_date: UP_TO_DATE,
 };
 
 /** One of them, with its sign. */

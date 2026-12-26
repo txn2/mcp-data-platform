@@ -19,7 +19,7 @@ const (
 	errNoEdit       = "only the owner or an editor can change this asset's status"
 	errBadBody      = "invalid request body"
 	errStore        = "the status could not be saved"
-	errReplacement  = "The asset to use instead was not found. Choose another asset."
+	errReplacement  = "The replacement asset was not found. Select another asset."
 	errHistory      = "the history could not be read"
 )
 

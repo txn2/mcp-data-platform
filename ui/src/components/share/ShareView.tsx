@@ -39,7 +39,7 @@ function People({ share, links }: { share: ShareState; links: LinkChanges }) {
       by={{ owner: owner.email, editor: role !== "owner" }}
       busy={busy}
       failure={failure}
-      alone={shut ? "Nobody else can open this yet." : "Nobody is added by name."}
+      alone={shut ? "Not shared yet." : "No people added."}
       loading={data.isLoading || role === undefined}
       failed={data.failed}
       onRetry={data.retry}

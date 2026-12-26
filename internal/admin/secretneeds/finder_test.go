@@ -3,6 +3,7 @@ package secretneeds
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/graphcache"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
 )
@@ -143,4 +145,16 @@ func TestAStepThatWorksItsConnectionOut(t *testing.T) {
 `, one)
 	require.Len(t, got["shop-key"], 1)
 	assert.Empty(t, got["shop-key"][0].Through(), "it may go anywhere, so nothing is said of one connection")
+}
+
+// What a source asks for is kept by its text, so a source that changed is read
+// again and the same one is not.
+func TestWhatASourceAsksForIsKeptByItsText(t *testing.T) {
+	first := asksOf(nightlySource)
+	assert.Equal(t, asks{names: []string{"shop-key"}, through: []string{"shop"}}, first)
+	assert.Equal(t, first, asksOf(nightlySource))
+	changed := strings.ReplaceAll(nightlySource, "shop-key", "till-key")
+	assert.Equal(t, []string{"till-key"}, asksOf(changed).names)
+	_, kept := inSources.Get(graphcache.KeyOf(changed, nil))
+	assert.True(t, kept)
 }

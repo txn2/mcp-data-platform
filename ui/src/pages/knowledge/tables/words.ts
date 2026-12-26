@@ -3,9 +3,9 @@ import type { CatalogTable } from "@/api/portal/hooks/catalogTables";
 import type { Option } from "@/components/ui/choice-field";
 import { lastName } from "../parts/catalogPlaces";
 
-export const NOTHING = "Nothing written yet";
-export const WHO_READS = "Shown to everyone who can use this connection, and to assistants.";
-export const REFUSED = "You no longer have permission to edit the catalog. Copy your text before you leave, and ask an administrator to let you write.";
+export const NOTHING = "No description yet";
+export const WHO_READS = "Visible to everyone with access to this connection and to assistants.";
+export const REFUSED = "You no longer have permission to edit the catalog. Copy your text before you leave, and contact an administrator for access.";
 
 /** The most characters of a description in a column's own row, and of a longer text. */
 export const ROW_MAX = 2_000;
@@ -13,9 +13,9 @@ export const ROW_MAX = 2_000;
 export const TEXT_MAX = 250_000;
 
 export const ROLES: Option[] = [
-  { value: "technical_owner", label: "Technical owner", help: "Maintains the table and knows how it is loaded" },
-  { value: "business_owner", label: "Business owner", help: "Decides how the table is used and who can use it" },
-  { value: "data_steward", label: "Data steward", help: "Keeps the description and notes correct" },
+  { value: "technical_owner", label: "Technical owner", help: "Maintains the table" },
+  { value: "business_owner", label: "Business owner", help: "Decides how the table is used" },
+  { value: "data_steward", label: "Data steward", help: "Maintains the description and notes" },
 ];
 
 /** What somebody who looks after it does. An assistant may have written another word. */
@@ -27,13 +27,13 @@ const PARTS: Record<AspectName, string> = {
   description: "Description",
   tags: "Tags",
   glossary_terms: "Terms",
-  owners: "Who looks after it",
+  owners: "Owners",
   domain: "Domain",
-  custom_properties: "More facts",
-  structured_properties: "More facts",
+  custom_properties: "Additional information",
+  structured_properties: "Additional information",
   documentation_links: "Links",
   curated_queries: "Example queries",
-  incidents: "Known problems",
+  incidents: "Known issues",
   context_documents: "Notes for assistants",
 };
 
@@ -65,9 +65,9 @@ export const sayPart = (aspect: AspectName, value: unknown, nameOf: NameOf): str
 /** "Description changed", "Tags written" */
 export function sayChange({ aspect, previous, value, reverts }: Change): string {
   const word = partWord(aspect);
-  if (reverts) return `${word} put back`;
+  if (reverts) return `${word} restored`;
   if (value === undefined || value === null) return `${word} deleted`;
-  return `${word} ${previous === undefined || previous === null ? "written" : "changed"}`;
+  return `${word} ${previous === undefined || previous === null ? "added" : "changed"}`;
 }
 
 /** The name behind each reference and address that a table's parts hold. */

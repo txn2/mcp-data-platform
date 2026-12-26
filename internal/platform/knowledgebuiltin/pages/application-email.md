@@ -110,7 +110,7 @@ become a way to send mail to strangers:
   domain.
 - **A bot check and a limit for each visitor's address.** Bind the form with
   `manage_script handler_set kind=endpoint`, `auth_mode: "bot_check"`,
-  `bot_check` naming a check from Admin > Settings > Bot checks,
+  `bot_check` naming a check from Admin > Settings > Bot protection,
   `checked_methods: ["POST"]`, and a low `ip_rate_limit`, such as 5 a minute.
   An administrator approves the first version with it: they read its code and
   send its number as `version`.

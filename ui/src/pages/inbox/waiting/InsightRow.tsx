@@ -17,10 +17,10 @@ export function InsightRow({ entry, who, onNavigate }: RowProps) {
   const page = useInsightPages(entry.id, seen).data?.items[0];
   return (
     <div ref={row} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-      <Why who={who} agent={source !== "user"}>proposes this for Knowledge.</Why>
+      <Why who={who} agent={source !== "user"}>suggested an insight for review.</Why>
       {rest && <Words text={rest} />}
-      {page && <p className="wrap-anywhere">It would be added to “<bdi>{page.title}</bdi>”.</p>}
-      <Actions><Button asChild><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>Read it and decide</a></Button></Actions>
+      {page && <p className="wrap-anywhere">If approved, it is added to “<bdi>{page.title}</bdi>”.</p>}
+      <Actions><Button asChild><a href={inBase(at)} onClick={openHere(() => onNavigate(at))}>Review insight</a></Button></Actions>
     </div>
   );
 }

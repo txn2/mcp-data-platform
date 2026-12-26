@@ -29,16 +29,16 @@ function Waits({ source, who, go }: { source: SourcePage; who: string; go: Props
   const remind = useRemind(source.name);
   const done = source.reminded_at !== null && Date.now() - Date.parse(source.reminded_at) < HOUR;
   const run = () => remind.mutate(undefined, {
-    onSuccess: () => toast({ text: `${name} gets a message in the portal and by email` }),
-    onError: (e) => toast({ text: `The reminder was not sent: ${e.message}` }),
+    onSuccess: () => toast({ text: `${name} was notified in the portal and by email` }),
+    onError: (e) => toast({ text: `The reminder could not be sent: ${e.message}` }),
   });
   return (
-    <Note tone="warn" title={`${name} has to enter the password of the mailbox.`}>
-      <p>{name} finds the field on their Profile page. You can turn the source on after that.</p>
+    <Note tone="warn" title={`${name} must enter the password of the mailbox.`}>
+      <p>{name} can enter it on the Profile page. After that, you can turn the source on.</p>
       {source.reminded_at && <p>Last reminded {sayWhen(new Date(source.reminded_at))}.</p>}
       <Row>
-        <Button type="button" variant="outline" disabled={done} busy={remind.isPending && "Sending…"} onClick={run}>{done ? "Reminded" : `Remind ${name}`}</Button>
-        <Button type="button" variant="link" onClick={() => go(`${sourceAt(source.name, "edit")}?at=password`)}>Choose someone else</Button>
+        <Button type="button" variant="outline" disabled={done} busy={remind.isPending && "Sending…"} onClick={run}>{done ? "Reminder sent" : `Remind ${name}`}</Button>
+        <Button type="button" variant="link" onClick={() => go(`${sourceAt(source.name, "edit")}?at=password`)}>Choose another person</Button>
       </Row>
     </Note>
   );
@@ -46,7 +46,7 @@ function Waits({ source, who, go }: { source: SourcePage; who: string; go: Props
 
 function PasswordThere({ by, at, children }: { by?: string; at?: string; children: ReactNode }) {
   const name = useName(by) ?? by;
-  return <Note title="The password is there."><p>{name ? `${name} entered it` : "It was entered"}{at ? ` ${sayWhen(new Date(at))}` : ""}. Now you can turn the source on.</p>{children}</Note>;
+  return <Note title="The password was entered."><p>{name ? `Entered by ${name}` : "Entered"}{at ? ` ${sayWhen(new Date(at))}` : ""}. You can now turn on the source.</p>{children}</Note>;
 }
 
 function Off({ source, detail, turningOn, onTurnOn }: Props) {
@@ -54,13 +54,13 @@ function Off({ source, detail, turningOn, onTurnOn }: Props) {
   const on = <Button type="button" variant="outline" className="mt-1.5" busy={turningOn && "Turning on…"} onClick={onTurnOn}>Turn on</Button>;
   // It was never on: the one who has the password was waited for.
   if (auth?.secret_setter && auth.secret_set && !source.last_event_at) return <PasswordThere by={auth.secret_set_by} at={auth.secret_set_at}>{on}</PasswordThere>;
-  return <Note title="It is turned off."><p>{whileOff(source)}</p>{on}</Note>;
+  return <Note title="This source is turned off."><p>{whileOff(source)}</p>{on}</Note>;
 }
 
 /** What is lost while the database or the mailbox cannot be read. */
 function sayMeanwhile({ kind, what }: SourcePage): string {
-  if (kind === "imap") return "The messages stay in the mailbox. Nothing is lost.";
-  return isOutbox(what) ? "New events wait in the table. Nothing is lost." : "Notifications that are sent now are lost.";
+  if (kind === "imap") return "The messages stay in the mailbox. No messages are lost.";
+  return isOutbox(what) ? "New events stay in the table. No events are lost." : "Notifications sent now are lost.";
 }
 
 function CannotRead({ source, detail, go }: Pick<Props, "source" | "detail" | "go">) {
@@ -68,11 +68,11 @@ function CannotRead({ source, detail, go }: Pick<Props, "source" | "detail" | "g
   const error = source.problem?.note;
   return (
     <Note tone="error" title={source.kind === "imap" ? "The mailbox cannot be read." : "Not connected to the database."}>
-      <p>{sayMeanwhile(source)} The portal tries again by itself.{connection && ` Test the connection ${connection} to see what is wrong.`}</p>
+      <p>{sayMeanwhile(source)} The portal tries again automatically.{connection && ` Test the connection ${connection} for details.`}</p>
       {error && <p className="text-code wrap-anywhere">{error}</p>}
       {connection
-        ? <Button type="button" variant="outline" className="mt-1.5" onClick={() => go(`/admin/connections/appdb/${encodeURIComponent(connection)}`)}>Open the connection</Button>
-        : <Button type="button" variant="outline" className="mt-1.5" onClick={() => go(`${sourceAt(source.name, "edit")}?at=password`)}>Check the mailbox in Edit</Button>}
+        ? <Button type="button" variant="outline" className="mt-1.5" onClick={() => go(`/admin/connections/appdb/${encodeURIComponent(connection)}`)}>Open connection</Button>
+        : <Button type="button" variant="outline" className="mt-1.5" onClick={() => go(`${sourceAt(source.name, "edit")}?at=password`)}>Edit mailbox settings</Button>}
     </Note>
   );
 }
@@ -82,8 +82,8 @@ function AllRefused({ source }: { source: SourcePage }) {
   const words = most && outcomeWords(most, source.kind);
   const n = source.refused_24h;
   return (
-    <Note tone="warn" title={`Nothing arrives: ${n === 1 ? "the only request of the last 24 hours was" : `all ${sayCount(n)} requests of the last 24 hours were`} refused.`}>
-      {words && <p>{words.title} is the most frequent reason. {words.todo}</p>}
+    <Note tone="warn" title={`No events are received: ${n === 1 ? "the only request in the last 24 hours was" : `all ${sayCount(n)} requests in the last 24 hours were`} rejected.`}>
+      {words && <p>Most frequent reason: {words.title}. {words.todo}</p>}
     </Note>
   );
 }
@@ -94,16 +94,16 @@ function Problem({ source, detail, go }: Pick<Props, "source" | "detail" | "go">
     case "files_not_made": {
       const n = source.problem.count ?? 1;
       return (
-        <Note tone="warn" title={`${plural(n, "file")} of events ${n === 1 ? "is" : "are"} not made yet.`}>
-          <p>Nothing is lost: the events can be queried, and the portal tries again by itself.</p>
-          {source.problem.note && <Folded show="Show the error" hide="Hide the error" label="The error">{source.problem.note}</Folded>}
+        <Note tone="warn" title={`${plural(n, "event file")} could not be created yet.`}>
+          <p>No events are lost. They can be queried, and the portal tries again automatically.</p>
+          {source.problem.note && <Folded show="Show error" hide="Hide error" label="Error">{source.problem.note}</Folded>}
         </Note>
       );
     }
     case "all_refused": return <AllRefused source={source} />;
     case "silent_too_long": return (
-      <Note tone="warn" title={`No event for ${since(source.last_event_at ?? source.created_at)}.`}>
-        <p>People were told, because it is longer than {sayMinutes(source.silent_after_minutes)}. If a sender stops, the portal gets no error.</p>
+      <Note tone="warn" title={`No events for ${since(source.last_event_at ?? source.created_at)}.`}>
+        <p>An alert was sent because the source was inactive for more than {sayMinutes(source.silent_after_minutes)}. Check whether the sender still sends events.</p>
       </Note>
     );
     default: return null;
@@ -117,10 +117,10 @@ export function Trouble(props: Props) {
   const old = until && Date.parse(until) > Date.now();
   return (
     <>
-      {refused && <Note tone="error" title="It was not turned on.">{refused}</Note>}
+      {refused && <Note tone="error" title="The source could not be turned on.">{refused}</Note>}
       {!source.enabled && source.waits_for ? <Waits source={source} who={source.waits_for} go={go} /> : !source.enabled && <Off {...props} />}
       <Problem source={source} detail={detail} go={go} />
-      {old && <Note title={`The old secret works until ${sayDateAndHour(new Date(until))}.`}>Change it at the sender before then.</Note>}
+      {old && <Note title={`The old secret works until ${sayDateAndHour(new Date(until))}.`}>Change the secret at the sender before then.</Note>}
     </>
   );
 }

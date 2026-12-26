@@ -43,7 +43,7 @@ func (p *pages) nameAvailable(w http.ResponseWriter, r *http.Request) {
 	case app:
 		apphttp.Answer(w, available{Reason: "An application with this name exists. Choose another name."}, nil)
 	case site:
-		apphttp.Answer(w, available{Reason: "This name cannot be used. Choose another name."}, nil)
+		apphttp.Answer(w, available{Reason: "This name is not allowed. Enter another name."}, nil)
 	default:
 		apphttp.Answer(w, available{Available: true}, nil)
 	}
@@ -56,11 +56,11 @@ const maxName = 63
 func nameRule(name string) string {
 	switch {
 	case name == "":
-		return "Type a name."
+		return "Enter a name."
 	case len([]rune(name)) > maxName:
 		return "The name has " + strconv.Itoa(len([]rune(name))) + " characters. Up to " + strconv.Itoa(maxName) + " are allowed."
 	case strings.Contains(name, "--"):
-		return "Use one dash at a time: two dashes are kept for the addresses of sites."
+		return "Names cannot contain two dashes in a row."
 	}
-	return "Use small letters, numbers and dashes, and start with a letter."
+	return "Use lowercase letters, numbers and dashes. Start with a letter."
 }

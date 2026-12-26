@@ -6,7 +6,7 @@ import { Emails } from "./Emails";
 import { Keys } from "./Keys";
 import { goToPart } from "./Part";
 
-const PARTS = [["emails", "Emails"], ["addresses", "Your email addresses"], ["keys", "API keys"]] as const;
+const PARTS = [["emails", "Email notifications"], ["addresses", "Email addresses"], ["keys", "API keys"]] as const;
 
 /** What a person sets for themselves (#3433): their emails, the address these go to, and their API keys. */
 export function YourSettingsPage({ onNavigate }: { onNavigate: (path: string) => void }) {
@@ -15,7 +15,7 @@ export function YourSettingsPage({ onNavigate }: { onNavigate: (path: string) =>
   const parts = PARTS.filter(([id]) => id !== "keys" || !external);
   return (
     <div className="@container grid grid-cols-[minmax(0,1fr)] gap-4">
-      <PageHeader title="Settings" subtitle="Changes are saved at once." />
+      <PageHeader title="Settings" subtitle="Changes are saved automatically." />
       <nav aria-label="On this page" className="flex flex-wrap gap-x-2 @5xl:hidden">
         {parts.map(([id, name]) => <Button key={id} type="button" variant="link" className="px-1.5" onClick={() => goToPart(id)}>{name}</Button>)}
       </nav>

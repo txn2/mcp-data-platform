@@ -59,13 +59,13 @@ test("criterion 3: someone with no access sees the page, can ask for access, and
   await signInToPortal(page);
 
   await page.goto(env("SITE_SIGNIN_CLOSED_URL"));
-  await expect(page.getByRole("heading", { name: "You cannot open this site" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You do not have access to this site" })).toBeVisible();
 
   await page.getByRole("textbox", { name: /Message/ }).fill("For the launch.");
-  await page.getByRole("button", { name: "Ask for access" }).click();
-  await expect(page.getByRole("heading", { name: "Your request was sent" })).toBeVisible();
+  await page.getByRole("button", { name: "Request access" }).click();
+  await expect(page.getByRole("heading", { name: "Request sent" })).toBeVisible();
   await page.goto(env("SITE_SIGNIN_CLOSED_URL"));
-  await expect(page.getByRole("heading", { name: "You have asked for access" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your request is pending" })).toBeVisible();
 
   // The session at the provider is not enough: it asks who signs in. The
   // provider counts whole seconds since the sign-in, so one has to pass.
@@ -92,7 +92,7 @@ test("criterion 4: the Sign in link on the page a form post gets signs in", asyn
     document.body.appendChild(f);
     f.submit();
   });
-  await expect(page.getByRole("heading", { name: "Sign in to go on" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
 
   await page.getByRole("link", { name: "Sign in" }).click();
 
@@ -109,7 +109,7 @@ test("access panel: the portal grants and revokes with the email out of the path
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("SITE_ACCESS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   // The key is kept for this tab only once it has been validated.
   await expect(key).toHaveCount(0);
   await page.goto(`/portal/sites/${site}/access`);
@@ -135,7 +135,7 @@ test("access panel: the portal grants and revokes with the email out of the path
   await expect(row).toBeVisible();
 
   const remove = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === `${accessPath}/remove`);
-  await row.getByRole("button", { name: /^More for/ }).click();
+  await row.getByRole("button", { name: /^More actions for/ }).click();
   await page.getByRole("menuitem", { name: /^Remove access/ }).click();
   // Removing someone asks first, naming them (#3550).
   const question = page.getByRole("dialog");

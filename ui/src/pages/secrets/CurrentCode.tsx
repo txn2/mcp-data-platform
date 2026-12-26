@@ -31,16 +31,16 @@ export function CurrentCode({ s }: { s: SecretDetails }) {
   const show = () => read.mutate(s.name, { onSuccess: () => setAt(Date.now()) });
   return (
     <>
-      {s.totp && <SideFact label="Codes">{sayCodes({ ...s.totp, seconds: s.totp.period })}</SideFact>}
+      {s.totp && <SideFact label="One-time code">{sayCodes({ ...s.totp, seconds: s.totp.period })}</SideFact>}
       {read.data && (
         <div>
-          <b role="status" className="text-lg tabular-nums">{left > 0 ? inHalves(read.data.code) : "This code is over"}</b>
-          {left > 0 && <span className="ml-2 text-muted-foreground">for {plural(left, "more second")}</span>}
+          <b role="status" className="text-lg tabular-nums">{left > 0 ? inHalves(read.data.code) : "This code has expired"}</b>
+          {left > 0 && <span className="ml-2 text-muted-foreground">valid for {plural(left, "more second")}</span>}
         </div>
       )}
-      {read.isError && <p role="alert" className="text-destructive">The code could not be read: {read.error.message}.</p>}
-      <Button type="button" variant="outline" className="justify-self-start" busy={read.isPending && "Reading…"} onClick={show}>{read.data ? "Show the code again" : "Show the current code"}</Button>
-      <p className="text-xs text-muted-foreground">Compare it with your authenticator app. Showing it does not use it up, and it is recorded.</p>
+      {read.isError && <p role="alert" className="text-destructive">The code could not be loaded: {read.error.message}.</p>}
+      <Button type="button" variant="outline" className="justify-self-start" busy={read.isPending && "Loading…"} onClick={show}>{read.data ? "Show code again" : "Show current code"}</Button>
+      <p className="text-xs text-muted-foreground">Compare it with the code in your authenticator app. Showing the code does not use it up. Each view is recorded.</p>
     </>
   );
 }

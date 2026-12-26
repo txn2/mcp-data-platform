@@ -19,7 +19,7 @@ interface Fixture {
 }
 
 const f = (): Fixture => JSON.parse(env("USES")) as Fixture;
-const TITLE = "Used here but not added";
+const TITLE = "Suggested items";
 
 async function openSection(page: Page): Promise<Locator> {
   await page.goto(`/portal/projects/${f().project}`);
@@ -58,6 +58,6 @@ test("on a phone the page does not scroll sideways", async ({ page }) => {
 test("what the reader cannot open is counted and not named", async ({ page }) => {
   const x = f();
   const section = await openSection(page);
-  await expect(section.getByText(new RegExp(`^${x.hidden} (more )?that you cannot open\\.$`))).toBeVisible();
+  await expect(section.getByText(new RegExp(`^${x.hidden} items? not shown because you do not have access\\.$`))).toBeVisible();
   expect(await page.locator("main").first().innerHTML()).not.toContain(x.source);
 });

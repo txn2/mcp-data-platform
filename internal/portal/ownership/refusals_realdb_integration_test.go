@@ -63,8 +63,8 @@ func TestRealDB_OneItemThatCannotBeGiven(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, []string{"a", "z"}, out.Applied)
 	assert.Equal(t, []bulkroute.Skipped{
-		{ID: "clash", Reason: "the new owner has an asset saved under the same key"},
-		{ID: "stuck", Reason: "it could not be changed; try again"},
+		{ID: "clash", Reason: "the new owner already has an asset with the same key"},
+		{ID: "stuck", Reason: "the owner could not be changed; try again"},
 	}, out.Skipped)
 	for _, id := range []string{"clash", "stuck"} {
 		assert.Equal(t, "sub-ann ann@example.com", w.owner(t, "portal_assets", id))
@@ -93,7 +93,7 @@ func TestRealDB_WhoTheNewOwnerIsCannotBeRead(t *testing.T) {
 	w.run(t, `ALTER TABLE identity_subjects RENAME TO subjects_gone`)
 	code, said := w.say(ownerPath, `{"ids":["a"],"email":"lena@example.com"}`)
 	assert.Equal(t, http.StatusInternalServerError, code)
-	assert.Contains(t, said, "not every owner was changed; look at the list again")
+	assert.Contains(t, said, "some owners could not be changed; check the list")
 	assert.NotContains(t, said, "identity_subjects")
 	assert.Equal(t, "sub-ann ann@example.com", w.owner(t, "portal_assets", "a"))
 }
@@ -144,7 +144,7 @@ func TestRealDB_WhatAnOwnerIs(t *testing.T) {
 	w.asset(t, "alias", "sub-gone", "g.one@example.com")
 	w.asset(t, "key", "apikey:etl", "gone@example.com")
 	for id, want := range map[string]string{
-		"stays": "Owner can sign in", "unknown": "Owner can sign in", "left": "Owner has left", "alias": "Owner has left", "key": "Owned by an API key",
+		"stays": "Owner is active", "unknown": "Owner is active", "left": "Owner is no longer active", "alias": "Owner is no longer active", "key": "Owned by an API key",
 	} {
 		v := make([]listquery.Value, 1)
 		require.NoError(t, w.db.QueryRowContext(context.Background(), `SELECT `+State("a")+` FROM portal_assets a WHERE a.id = $1`, id).Scan(&v[0].Value))
@@ -169,7 +169,7 @@ func TestRealDB_AnOwnerAndTheSharesChangeTogether(t *testing.T) {
 		for _, keep := range []string{"true", "false"} {
 			code, out := w.post(t, "/api/v1/admin/collections/owner", `{"ids":["c"],"email":"lena@example.com","keep_access":`+keep+`}`)
 			require.Equal(t, http.StatusOK, code)
-			assert.Equal(t, []bulkroute.Skipped{{ID: "c", Reason: "it could not be changed; try again"}}, out.Skipped, op)
+			assert.Equal(t, []bulkroute.Skipped{{ID: "c", Reason: "the owner could not be changed; try again"}}, out.Skipped, op)
 			assert.Nil(t, out.Undo, op)
 			assert.Equal(t, "sub-ann ann@example.com", w.owner(t, "portal_collections", "c"), op)
 			assert.Equal(t, []string{"lena@example.com editor"}, w.shares(t, "c"), op)

@@ -78,15 +78,15 @@ function tablesOf(text: string): string[] {
 
 /** A whole row of losses at once, by the words of the query. */
 function structural(text: string): string {
-  if (/^truncate\b/i.test(text)) return `Every row of ${listed(tablesOf(text))} is deleted.`;
+  if (/^truncate\b/i.test(text)) return `Deletes every row of ${listed(tablesOf(text))}.`;
   if (/^drop\s+table\b/i.test(text)) {
     const tables = tablesOf(text);
-    return tables.length === 1 ? `The table ${tables[0]} is deleted with all its rows.` : `The tables ${listed(tables)} are deleted with all their rows.`;
+    return tables.length === 1 ? `Deletes the table ${tables[0]} with all rows.` : `Deletes the tables ${listed(tables)} with all rows.`;
   }
   const schema = new RegExp(`^drop\\s+schema\\s+(?:if\\s+exists\\s+)?${NAME}`, "i").exec(text)?.[1];
-  if (schema) return `All tables in ${nameOf(schema)} are deleted.`;
+  if (schema) return `Deletes all tables in ${nameOf(schema)}.`;
   const column = new RegExp(`^alter\\s+table\\b.*\\bdrop\\s+column\\s+(?:if\\s+exists\\s+)?${NAME}`, "i").exec(text)?.[1];
-  return column ? `The column ${nameOf(column)} is deleted with its values.` : "";
+  return column ? `Deletes the column ${nameOf(column)} with its values.` : "";
 }
 
 const DELETES = new RegExp(`\\bdelete\\s+from\\s+(?:only\\s+)?${NAME}`, "i");
@@ -95,9 +95,9 @@ const UPDATES = new RegExp(`\\bupdate\\s+(?:only\\s+)?${NAME}(?:\\s+(?:as\\s+)?\
 function withoutWhere(text: string): string {
   if (/\bwhere\b/i.test(text)) return "";
   const deleted = DELETES.exec(text)?.[1];
-  if (deleted) return `No WHERE: every row of ${nameOf(deleted)} is deleted.`;
+  if (deleted) return `No WHERE clause: deletes every row of ${nameOf(deleted)}.`;
   const updated = UPDATES.exec(text)?.[1];
-  return updated ? `No WHERE: every row of ${nameOf(updated)} is changed.` : "";
+  return updated ? `No WHERE clause: changes every row of ${nameOf(updated)}.` : "";
 }
 
 /** What a query takes away at once, or "". A part in parentheses is looked at too. */
@@ -110,8 +110,8 @@ export function sayLoss(query: string): string {
 /** A query the portal does not run, and what to do instead. */
 export function notHere(query: string): string {
   const verb = verbOf(bare(query));
-  if (/^(BEGIN|START|COMMIT|ROLLBACK|END|SAVEPOINT)$/.test(verb)) return "The portal starts and ends the transaction itself. Leave out BEGIN and COMMIT.";
-  return verb === "COPY" ? "COPY cannot be used here. Use INSERT to add rows, or an automation to load a file." : "";
+  if (/^(BEGIN|START|COMMIT|ROLLBACK|END|SAVEPOINT)$/.test(verb)) return "Remove BEGIN and COMMIT. The portal starts and ends the transaction automatically.";
+  return verb === "COPY" ? "COPY is not supported here. Use INSERT to add rows, or an automation to load a file." : "";
 }
 
 const MOST_QUERIES = 50;
@@ -119,10 +119,10 @@ const MOST_BYTES = 1_048_576;
 
 /** What is wrong with the text before it is sent, or "". */
 export function sqlProblem(text: string): string {
-  if (new Blob([text]).size > MOST_BYTES) return "This is more than 1 MB. Run it in parts, or use an automation.";
+  if (new Blob([text]).size > MOST_BYTES) return "The text is larger than 1 MB. Run it in parts, or use an automation.";
   const queries = splitSql(text);
-  if (text.trim() && queries.length === 0) return "Write a query.";
-  if (queries.length > MOST_QUERIES) return `These are ${queries.length} queries. At most ${MOST_QUERIES} can run together.`;
+  if (text.trim() && queries.length === 0) return "Enter a query.";
+  if (queries.length > MOST_QUERIES) return `The text contains ${queries.length} queries. The maximum is ${MOST_QUERIES}.`;
   return queries.map(notHere).find(Boolean) ?? "";
 }
 

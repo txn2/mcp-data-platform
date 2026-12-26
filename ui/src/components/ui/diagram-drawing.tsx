@@ -109,7 +109,7 @@ function GroupBox({ box, state, faint, tab }: { box: DiagramBox; state: DiagramS
       onClick={() => state.openGroup(key)}
     >
       <Folder aria-hidden className="size-4 shrink-0 text-soft-foreground" />
-      <BoxWords name={name} line={line}>{count}, press to open{wrong}</BoxWords>
+      <BoxWords name={name} line={line}>{count}, select to expand{wrong}</BoxWords>
     </button>}</WholeName>
   );
 }
@@ -281,7 +281,7 @@ function useWheelZoom(canvas: React.RefObject<HTMLDivElement | null>, state: Dia
 }
 
 function sizeNote(zoom: number) {
-  if (zoom < 0.12) return "Too much to see at once. Close some groups";
+  if (zoom < 0.12) return "Too many items to show. Collapse some groups";
   return zoom < 0.5 ? "Names are too small to read" : "";
 }
 
@@ -296,12 +296,12 @@ function SizeBar({ canvas, state }: { canvas: React.RefObject<HTMLDivElement | n
   };
   const note = sizeNote(zoom);
   return (
-    <div role="group" aria-label="Size" className="flex flex-wrap items-center gap-1.5 border-t bg-card px-2 py-1">
-      <IconButton label="Smaller" data-spot="smaller" disabled={zoom <= SMALLEST} onClick={() => by(-0.15)}><Minus aria-hidden /></IconButton>
+    <div role="group" aria-label="Zoom" className="flex flex-wrap items-center gap-1.5 border-t bg-card px-2 py-1">
+      <IconButton label="Zoom out" data-spot="smaller" disabled={zoom <= SMALLEST} onClick={() => by(-0.15)}><Minus aria-hidden /></IconButton>
       <span role="status" className="text-xs text-muted-foreground tabular-nums">{Math.round(zoom * 100)}%{note && <span className="block">{note}</span>}</span>
-      <IconButton label="Larger" data-spot="larger" disabled={zoom >= LARGEST} onClick={() => by(0.15)}><Plus aria-hidden /></IconButton>
-      <Button variant="ghost" data-spot="show-all" onClick={state.showAll}>Show all</Button>
-      {zoom !== 1 && <Button variant="ghost" onClick={() => { focusOn("show-all"); zoomTo(1, middleOf(canvas.current, zoom)); }}>Normal size</Button>}
+      <IconButton label="Zoom in" data-spot="larger" disabled={zoom >= LARGEST} onClick={() => by(0.15)}><Plus aria-hidden /></IconButton>
+      <Button variant="ghost" data-spot="show-all" onClick={state.showAll}>Fit to view</Button>
+      {zoom !== 1 && <Button variant="ghost" onClick={() => { focusOn("show-all"); zoomTo(1, middleOf(canvas.current, zoom)); }}>Actual size</Button>}
     </div>
   );
 }
@@ -343,7 +343,7 @@ export function DiagramDrawing({ title, heads, state, words, legend }: {
         ref={canvas}
         data-slot="diagram-canvas"
         role="group"
-        aria-label={`${title}, as a drawing. Arrow keys go from one to the next.`}
+        aria-label={`${title}, diagram. Use the arrow keys to move between items.`}
         className={cn("relative max-h-[min(64vh,520px)] overflow-auto bg-background max-md:max-h-100", drag.dragging ? "cursor-grabbing select-none" : "cursor-grab", state.chosen && "@max-5xl:max-h-80")}
         style={{ height: Math.min(TALLEST, Math.max(170, Math.round(layout.height * zoom) + 16)) }}
         onKeyDown={onKeyDown}

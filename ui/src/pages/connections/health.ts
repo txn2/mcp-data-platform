@@ -10,7 +10,7 @@ const isNewer = (report: Report, than?: string) => !than || Date.parse(report.ge
 /** The connection as the newer of two checks has it: the one the server keeps, or what the Health part just read. */
 export function withHealth(c: OneConnection, report?: Report): OneConnection {
   if (!report || !isNewer(report, c.database?.checked_at)) return c;
-  const { status, generated_at: since } = report;
+  const { status = "healthy", generated_at: since } = report;
   const others = c.problems.filter((p) => !["trouble", "unknown", "works"].includes(p.state));
   const found: ConnectionProblem[] = status === "healthy" ? [] : [{ state: "trouble", reason: status, since }];
   const problems = [...others, ...found].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));

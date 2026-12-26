@@ -1,22 +1,22 @@
 // What a value for signing in may look like, said in the words of the page.
 
-export const wrongHeader = (name: string): string => (/^[\w-]*$/.test(name.trim()) ? "" : "The name of a header has only letters, numbers and dashes.");
+export const wrongHeader = (name: string): string => (/^[\w-]*$/.test(name.trim()) ? "" : "A header name can contain only letters, numbers and hyphens.");
 
 /** The headers that the portal writes at each request. */
 export const SET_AT_EACH_REQUEST = /^(connection|host|content-length|transfer-encoding|upgrade|keep-alive|te|trailer|proxy-.*)$/i;
 
 /** An address of the web, without anything that has to stay out of it. */
-export function wrongAddress(text: string, where = "under “Signs in with”"): string {
+export function wrongAddress(text: string, where = "under “Authentication”"): string {
   const address = text.trim();
-  if (!/^https?:\/\//i.test(address)) return "Start with http:// or https://, such as https://api.example.com.";
+  if (!/^https?:\/\//i.test(address)) return "Enter a URL that starts with http:// or https://, such as https://api.example.com.";
   let url: URL;
   try {
     url = new URL(address);
   } catch {
-    return "This is not a whole address, such as https://api.example.com.";
+    return "Enter a full URL, such as https://api.example.com.";
   }
-  if (url.username || url.password) return `This address has a user or password in it. Take it out, and enter it ${where}.`;
-  if (/[?#]/.test(address)) return "Take out the part from the question mark on. An address is readable for every administrator.";
+  if (url.username || url.password) return `This URL contains a username or password. Remove it and enter it ${where}.`;
+  if (/[?#]/.test(address)) return "Remove everything from the question mark. All administrators can see this URL.";
   return "";
 }
 

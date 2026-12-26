@@ -11,7 +11,7 @@ export function Waiting({ check }: { check: BranchCheck }) {
   if (!check.dev_release || !w) return null;
   return (
     <Note tone="warn" title={`dev of ${check.original} has a release that is not in prod yet.`}>
-      <p><PersonName email={w.created_by} /> published release {sayCount(check.dev_release)} <When at={w.created_at} />{w.note.trim() ? <>: <span className="wrap-anywhere">{quoted(w.note.trim())}</span></> : "."} If you release this branch, it replaces that release in dev.</p>
+      <p><PersonName email={w.created_by} /> published release {sayCount(check.dev_release)} <When at={w.created_at} />{w.note?.trim() ? <>: <span className="wrap-anywhere">{quoted(w.note.trim())}</span></> : "."} If you release this branch, it replaces that release in dev.</p>
     </Note>
   );
 }

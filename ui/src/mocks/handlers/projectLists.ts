@@ -173,7 +173,7 @@ export const projectListHandlers = [
     return mockList(new Request(url), rows, listOf(rows, attributes, url.searchParams), { attributes, removed_filters: gone.map((k) => k.slice(2)) });
   }),
   http.get(`${PORTAL}/projects/:id/header`, ({ params }) => {
-    if (params.id === "prj_deleted") return problem(410, "This project was deleted. The sites, assets and tables that were linked to it stay where they are.", { type: "urn:mcp-data-platform:problem:project-deleted", name: "Harbor Street", deleted_by: "marcus.johnson@example.com", deleted_at: "2026-12-20T10:00:00Z" });
+    if (params.id === "prj_deleted") return problem(410, "This project was deleted. The sites, assets and tables that were linked to it are not affected.", { type: "urn:mcp-data-platform:problem:project-deleted", name: "Harbor Street", deleted_by: "marcus.johnson@example.com", deleted_at: "2026-12-20T10:00:00Z" });
     const s = get(params.id);
     return s ? HttpResponse.json(headerOf(s)) : noProject();
   }),

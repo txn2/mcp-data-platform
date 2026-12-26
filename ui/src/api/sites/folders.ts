@@ -17,7 +17,7 @@ export interface FolderHere extends FolderPlace {
 export interface SiteFolder extends FolderHere {
   /** The start of the addresses, such as "/photos/". */
   prefix: string;
-  added_by: string;
+  added_by?: string;
   added_at: string;
   /** The environments that show another folder here. */
   own: (FolderHere & { environment: string })[];
@@ -28,7 +28,7 @@ export interface PageFailure {
   record: string;
   line?: number;
   message: string;
-  since: string;
+  since?: string;
   /** Missing when the reader cannot open the file. */
   resource?: string;
 }

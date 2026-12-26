@@ -41,8 +41,8 @@ func TestEveryPageNeedsASignInAndAnApplication(t *testing.T) {
 func TestNameAvailable(t *testing.T) {
 	w := newWorld(t)
 	for name, reason := range map[string]string{
-		"orders": "", "shop": "An application with this name exists.", "web": "This name cannot be used.",
-		"": "Type a name.", "two--dashes": "one dash at a time", "Shop": "small letters", strings.Repeat("a", 64): "The name has 64 characters. Up to 63",
+		"orders": "", "shop": "An application with this name exists.", "web": "This name is not allowed. Enter another name.",
+		"": "Enter a name.", "two--dashes": "two dashes in a row", "Shop": "lowercase letters", strings.Repeat("a", 64): "The name has 64 characters. Up to 63",
 	} {
 		var got available
 		w.ask(t, stranger, "GET /api/v1/portal/application-name-available?name="+name, "", &got)
@@ -201,7 +201,7 @@ func TestReleases(t *testing.T) {
 	w.mock.ExpectQuery(`^SELECT r\.number.*ORDER BY r\.number ASC.*LIMIT 1 OFFSET 1`).WithArgs("app_1", sqlmock.AnyArg()).
 		WillReturnRows(sqlmock.NewRows([]string{"number", "action", "restored", "note", "by", "at", "agent", "mv", "changes", "envs"}).
 			AddRow(2, "rollback", 1, "Back", owner, time.Now(), true, 5, `{"decided_by":"portal"}`, `["prod"]`))
-	w.counted(5, 3, 3)
+	w.counted(3, 3, 3)
 	var got releasePage
 	w.ask(t, stranger, "GET "+shopPath+"/releases/list?sort=number&page=2&per_page=1&f.assistant=yes", "", &got)
 	require.Len(t, got.Items, 1)
@@ -224,7 +224,7 @@ func TestCandidates(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"kind", "id", "name", "description", "owner", "at", "app", "env"}).
 			AddRow("site", "web/test", "web/test", "", owner, time.Now(), "", "test").
 			AddRow("site", "web/prod", "web/prod", "", owner, time.Now(), "billing", "prod"))
-	w.counted(2, 2)
+	w.counted(2)
 	var got candidatePage
 	w.ask(t, owner, "GET "+shopPath+"/candidates/list", "", &got)
 	require.Len(t, got.Items, 2)

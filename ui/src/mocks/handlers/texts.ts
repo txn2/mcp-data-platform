@@ -67,7 +67,7 @@ function versions(name: TextName): { items: TextVersion[]; total: number } {
 }
 
 const isText = (name: unknown): name is TextName => name === "description" || name === "instructions";
-const missing = () => problem(404, "There is no such text.");
+const missing = () => problem(404, "This text was not found.");
 
 export const textHandlers = [
   http.get(`${TEXTS}/:text`, ({ params }) => (isText(params.text) ? HttpResponse.json(answer(params.text)) : missing())),

@@ -27,13 +27,13 @@ export function BudgetForm({ thing, others, onClose, onDone, buckets }: ThingFor
   const start = { bucket: null, bytes: null, ...thing };
   const [bucket, setBucket] = useState<string | null>(start.bucket);
   const [bytes, setBytes] = useState<number | null>(start.bytes);
-  const [title, act] = thing ? ["Change the budget", "Change"] : ["Add a budget", "Add"];
+  const [title, act] = thing ? ["Change size limit", "Change"] : ["Add size limit", "Add"];
   return (
     <Sheet
       open
       onClose={onClose}
       title={title}
-      about="It works once you save the section."
+      about="Applies after you save this section."
       dirty={bucket !== start.bucket || bytes !== start.bytes}
       onSubmit={() => onDone({ bucket: bucket!, bytes: bytes! })}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">{act}</Button></>}
@@ -42,9 +42,9 @@ export function BudgetForm({ thing, others, onClose, onDone, buckets }: ThingFor
         {thing ? (
           <div className="grid gap-0.5"><span className="font-semibold">Bucket</span><span className="wrap-anywhere">{thing.bucket}</span></div>
         ) : (
-          <PickOneField label="Bucket" required missing="Choose the bucket." source={bucketsOf(buckets, others)} value={bucket} onChange={setBucket} />
+          <PickOneField label="Bucket" required missing="Choose a bucket." source={bucketsOf(buckets, others)} value={bucket} onChange={setBucket} />
         )}
-        <SizeField label="The most it may hold" required min={MB} max={MAX_BYTES} units={["MB", "GB", "TB"]} example="500 GB" value={bytes} onChange={setBytes} help="The levels under “When to tell people” are measured against this. The bucket still takes files when it is over." />
+        <SizeField label="Size limit" required min={MB} max={MAX_BYTES} units={["MB", "GB", "TB"]} example="500 GB" value={bytes} onChange={setBytes} help="Used to calculate the alert thresholds. It does not block uploads." />
       </div>
     </Sheet>
   );
@@ -52,7 +52,7 @@ export function BudgetForm({ thing, others, onClose, onDone, buckets }: ThingFor
 
 const bucketsOf = (buckets: Seen[] | undefined, others: Budget[]): PickSource => ({
   word: ["bucket", "buckets"],
-  placeholder: "Search the buckets",
+  placeholder: "Search buckets",
   loading: !buckets,
-  items: buckets?.map((b) => ({ id: b.bucket, name: b.bucket, icon: Archive, detail: `${formatBytes(b.bytes)} now`, reason: others.some((o) => o.bucket === b.bucket) ? "Has a budget already" : undefined })),
+  items: buckets?.map((b) => ({ id: b.bucket, name: b.bucket, icon: Archive, detail: `${formatBytes(b.bytes)} now`, reason: others.some((o) => o.bucket === b.bucket) ? "Already has a size limit" : undefined })),
 });

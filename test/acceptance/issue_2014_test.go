@@ -62,6 +62,15 @@ var (
 	builtPlatformErr  error
 )
 
+// TestMain removes the platform the run built, which is over 250 MB.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if builtPlatform != "" {
+		_ = os.RemoveAll(filepath.Dir(builtPlatform))
+	}
+	os.Exit(code)
+}
+
 // platformBinary builds cmd/mcp-data-platform from this tree once per run.
 func platformBinary(t *testing.T) string {
 	t.Helper()

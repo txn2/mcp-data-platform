@@ -34,12 +34,12 @@ const Said = ({ text }: { text: string }) => <pre className="mt-1.5 max-h-40 ove
 function SearchFailed({ catalog, description: d, canChange }: One) {
   const prepare = usePrepareSearch(catalog.id);
   const again = () => prepare.mutate(d.name, {
-    onSuccess: () => toast({ text: "The search is being prepared again" }),
-    onError: (e) => toast({ text: `It was not started: ${e.message}` }),
+    onSuccess: () => toast({ text: "The search index is being built again" }),
+    onError: (e) => toast({ text: `The indexing could not be started: ${e.message}` }),
   });
   return (
-    <Note tone="error" title="Its operations cannot be found by meaning yet.">
-      People and assistants find them by exact words.{d.search.tries ? ` The portal tried ${plural(d.search.tries, "time")}.` : ""} {canChange && <Button type="button" variant="link" size="text" busy={prepare.isPending && "Starting…"} onClick={again}>Try again</Button>}
+    <Note tone="error" title="Search by meaning is not available for its operations.">
+      They can be found only by exact words.{d.search.tries ? ` Indexing failed ${plural(d.search.tries, "time")}.` : ""} {canChange && <Button type="button" variant="link" size="text" busy={prepare.isPending && "Starting…"} onClick={again}>Try again</Button>}
       {d.search.error && <Said text={d.search.error} />}
     </Note>
   );
@@ -48,17 +48,17 @@ function SearchFailed({ catalog, description: d, canChange }: One) {
 function LookFailed({ catalog, description: d, canChange }: One) {
   const look = useLook(catalog, d);
   return (
-    <Note tone="warn" title="The last look for changes failed.">
-      Connections keep the description they have. {canChange && <Button type="button" variant="link" size="text" busy={look.looking && "Looking…"} onClick={look.start}>Look again</Button>}
+    <Note tone="warn" title="The last check for changes failed.">
+      Connections keep using the current description. {canChange && <Button type="button" variant="link" size="text" busy={look.looking && "Checking…"} onClick={look.start}>Check again</Button>}
       {d.looks?.error && <Said text={d.looks.error} />}
     </Note>
   );
 }
 
 function Preparing({ description: { search, operations } }: { description: ApiDescription }) {
-  if (search.tries) return <Note tone="warn" title="The search is being prepared.">{plural(search.tries, "try", "tries")} failed. The portal tries again by itself.{search.error && <Said text={search.error} />}</Note>;
-  if (search.state === "waiting") return <Note title="It waits to be made searchable.">Until then people and assistants find its operations by exact words.</Note>;
-  return <Note title={<>The search is being prepared: {sayCount(search.done)} of {plural(operations, "operation")}.</>}>Until then people and assistants find the others by exact words.</Note>;
+  if (search.tries) return <Note tone="warn" title="The search index is being built.">{plural(search.tries, "attempt")} failed. It is retried automatically.{search.error && <Said text={search.error} />}</Note>;
+  if (search.state === "waiting") return <Note title="Waiting to be indexed for search.">Until then, its operations can be found only by exact words.</Note>;
+  return <Note title={<>Building the search index: {sayCount(search.done)} of {plural(operations, "operation")}.</>}>Until then, the others can be found only by exact words.</Note>;
 }
 
 function Trouble(props: One) {
@@ -67,7 +67,7 @@ function Trouble(props: One) {
     <>
       {d.search.state === "failed" && <SearchFailed {...props} />}
       {d.looks?.error && <LookFailed {...props} />}
-      {d.operations === 0 && <Note tone="warn" title="This description has no operations.">Its connections offer nothing from it. Replace it with a complete one.</Note>}
+      {d.operations === 0 && <Note tone="warn" title="This description has no operations.">Its connections offer no operations from it. Replace it with a complete description.</Note>}
       {d.operations > 0 && (d.search.state === "waiting" || d.search.state === "preparing") && <Preparing description={d} />}
     </>
   );
@@ -83,16 +83,16 @@ function Menu({ catalog, description: d, canChange, go, onDo, several }: One & {
   const act = (what: NonNullable<Doing>["what"]) => () => onDo({ what, description: d });
   const change: Action[] = [
     ...(settable(d) ? [{ id: "edit", label: "Edit…", icon: Pencil, onSelect: act("edit") }] : []),
-    { id: "replace", label: "Replace it…", hint: "With a file, a text or an address", icon: Upload, onSelect: act("replace") },
+    { id: "replace", label: "Replace…", hint: "From a file, pasted text or a URL", icon: Upload, onSelect: act("replace") },
   ];
   return (
     <ActionMenu
-      label={`More for ${d.title}`}
+      label={`More actions for ${d.title}`}
       groups={[
         [
           ...(several ? [{ id: "open", label: "Open", icon: FileCode, onSelect: () => go(descriptionPage(catalog.id, d.name)) }] : []),
-          { id: "text", label: "Read its text", icon: TextSearch, onSelect: act("text") },
-          { id: "operations", label: "See its operations", hint: "In APIs", icon: List, onSelect: () => go(operationsPage(catalog.id)) },
+          { id: "text", label: "View source", icon: TextSearch, onSelect: act("text") },
+          { id: "operations", label: "View operations", hint: "Opens the APIs page", icon: List, onSelect: () => go(operationsPage(catalog.id)) },
         ],
         canChange ? change : [],
       ]}
@@ -133,7 +133,7 @@ function Row({ description: d, menu, ...props }: One & { menu: React.ReactNode }
       <StateOf description={d} />
       <span>{sayCount(d.operations)}<span className="md:hidden"> {d.operations === 1 ? "operation" : "operations"}</span></span>
       <span>{SOURCES[d.source]}<span className="block text-muted-foreground">{FORMATS[d.format]}</span></span>
-      <span className="max-md:hidden">{looks ? sayEvery(d.looks?.every_seconds ?? 0) : "No"}</span>
+      <span className="max-md:hidden">{looks ? sayEvery(d.looks?.every_seconds ?? 0) : "Off"}</span>
       <span className="max-md:absolute max-md:top-1 max-md:right-0">{menu}</span>
     </li>
   );
@@ -145,11 +145,11 @@ function Several({ catalog, canChange, go, add, onDo }: Props & { add: React.Rea
   const found = all.filter((d) => `${d.name} ${d.title} ${FORMATS[d.format]}`.toLowerCase().includes(text.trim().toLowerCase())).sort(byNeed);
   const work = all.filter((d) => d.state !== "ready").length;
   return (
-    <SectionCard title={<>{plural(all.length, "description")}{work > 0 && <span className="font-normal text-muted-foreground">, {work === 1 ? "1 needs work" : `${sayCount(work)} need work`}</span>}</>} action={add}>
+    <SectionCard title={<>{plural(all.length, "description")}{work > 0 && <span className="font-normal text-muted-foreground">, {work === 1 ? "1 needs attention" : `${sayCount(work)} need attention`}</span>}</>} action={add}>
       <div className="grid gap-2">
         {all.length > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search descriptions" aria-label="Search descriptions" />}
-        <div aria-hidden className={`${ROW} py-1 text-xs text-muted-foreground max-md:hidden`}><span>Description</span><span>State</span><span>Operations</span><span>Source</span><span>Looks for changes</span><span /></div>
-        {found.length === 0 && <p>Nothing matches.</p>}
+        <div aria-hidden className={`${ROW} py-1 text-xs text-muted-foreground max-md:hidden`}><span>Description</span><span>Status</span><span>Operations</span><span>Source</span><span>Checks for changes</span><span /></div>
+        {found.length === 0 && <p>No results.</p>}
         <ul aria-label="API descriptions">{found.map((d) => <Row key={d.name} catalog={catalog} canChange={canChange} go={go} description={d} menu={<Menu catalog={catalog} description={d} canChange={canChange} go={go} onDo={onDo} several />} />)}</ul>
       </div>
     </SectionCard>
@@ -160,7 +160,7 @@ function None({ catalog, add }: { catalog: OneCatalog; add: React.ReactNode }) {
   const users = catalog.connections;
   return (
     <Say icon={FileCode} title="No API description yet" actions={add}>
-      An API description lists the operations of an API: OpenAPI, Swagger, WSDL or GraphQL.{users.length > 0 && ` ${sayNames(users.map((c) => c.name))} ${users.length === 1 ? "offers" : "offer"} no operations until there is one.`}
+      An API description lists the operations of an API: OpenAPI, Swagger, WSDL or GraphQL.{users.length > 0 && ` ${sayNames(users.map((c) => c.name))} ${users.length === 1 ? "offers" : "offer"} no operations until you add one.`}
     </Say>
   );
 }
@@ -171,7 +171,7 @@ export function DescriptionsTab({ open, ...props }: Props & { /** The one that i
   const [adding, setAdding] = useState(false);
   const [doing, setDoing] = useState<Doing>(null);
   const all = catalog.api_descriptions;
-  const add = canChange && <Button type="button" variant={all.length ? "outline" : "default"} onClick={() => setAdding(true)}><Plus aria-hidden />Add an API description</Button>;
+  const add = canChange && <Button type="button" variant={all.length ? "outline" : "default"} onClick={() => setAdding(true)}><Plus aria-hidden />Add API description</Button>;
   const only = all.length === 1 ? all[0] : undefined;
   const beside = !only && all.find((d) => d.name === open);
   return (

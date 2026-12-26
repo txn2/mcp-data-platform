@@ -105,7 +105,7 @@ test.describe("what starts it", () => {
     await expect(page.getByText(/^Schedule added to “Sales by region”/)).toBeVisible();
     await expect(page.getByRole("switch", { name: /, on or off$/ })).toHaveCount(1);
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(page.getByText("Nothing starts it by itself")).toBeVisible();
+    await expect(page.getByText("Nothing starts it automatically")).toBeVisible();
   });
 
   test("a policy says what goes through before it is turned off", async ({ page }) => {
@@ -126,13 +126,23 @@ test.describe("its code", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Version 10 is saved").first()).toBeVisible();
     await page.goto("/portal/automations/au-region/versions?version=2");
-    await expect(page.getByRole("button", { name: "Go back to this version…" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restore this version…" })).toBeVisible();
   });
 
   test("shows its steps, and reads one of them", async ({ page }) => {
-    await open(page, "/script-001/flow", "Daily Sales Report");
-    await page.getByRole("button", { name: /Reads weekly_store_sales/ }).first().click();
+    await open(page, "/script-001", "Daily Sales Report");
+    await page.getByRole("button", { name: /The sales of every store/ }).click();
     await expect(page.getByRole("button", { name: "Close the step" })).toBeVisible();
+    // The code is there on request, and not before.
+    await expect(page.getByText("Code of this step")).toHaveCount(0);
+    await page.getByRole("button", { name: "Show the code" }).click();
+    await page.getByRole("button", { name: /^Open line \d+ in Code$/ }).click();
+    await expect(page).toHaveURL(/\/source\?line=\d+$/);
+  });
+
+  test("an older address of the steps still opens them", async ({ page }) => {
+    await open(page, "/script-001/flow", "Daily Sales Report");
+    await expect(page.getByRole("tab", { name: "Flow" })).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -147,7 +157,7 @@ test("an administrator gives it to somebody else, and takes that back", async ({
   await page.getByRole("button", { name: "Change…" }).click();
   await page.getByRole("combobox", { name: /^New owner/ }).fill("david");
   await page.getByRole("option", { name: /David Park/ }).click();
-  await page.getByRole("button", { name: "Change the owner" }).click();
+  await page.getByRole("button", { name: "Change owner" }).click();
   await expect(page.getByText("David Park is the owner now")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("By you")).toBeVisible();

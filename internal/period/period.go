@@ -128,7 +128,7 @@ func ofChosen(name string, zone *time.Location, now time.Time) (Period, error) {
 		return Period{}, err
 	}
 	if asked.From.IsZero() {
-		return Period{}, &listquery.RefusedError{Msg: "Choose the first day."}
+		return Period{}, &listquery.RefusedError{Msg: "Select a start date."}
 	}
 	last := midnight(now)
 	if !asked.To.IsZero() && asked.To.Before(now) {
@@ -136,9 +136,9 @@ func ofChosen(name string, zone *time.Location, now time.Time) (Period, error) {
 	}
 	switch {
 	case asked.From.After(now):
-		return Period{}, &listquery.RefusedError{Msg: "The first day has not come yet."}
+		return Period{}, &listquery.RefusedError{Msg: "The start date is in the future."}
 	case asked.From.AddDate(0, 0, maxDays).Before(last):
-		return Period{}, &listquery.RefusedError{Msg: "Choose at most " + strconv.Itoa(maxDays) + " days."}
+		return Period{}, &listquery.RefusedError{Msg: "Select up to " + strconv.Itoa(maxDays) + " days."}
 	}
 	return ofDays(asked.From, last, now), nil
 }

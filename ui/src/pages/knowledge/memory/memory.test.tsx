@@ -41,19 +41,19 @@ it("forgets several, and undoes it", async () => {
   await waitFor(() => expect(mockMemoryRecords().filter((m) => m.status === "forgotten")).toHaveLength(2));
 });
 
-it("says why one may be out of date, and takes that it is still right", async () => {
+it("says why one may be out of date, and takes as up to date", async () => {
   open("/memory-5");
   expect(await screen.findByText(/is marked as Outdated\. Your assistant will not use this memory until you confirm or correct it\./)).toBeInTheDocument();
-  expect(screen.getByText("Not only for you.")).toBeInTheDocument();
-  await press("It is still right");
-  await waitFor(() => expect(said()?.text).toBe("Noted as still right"));
+  expect(screen.getByText("Shared with your persona.")).toBeInTheDocument();
+  await press("Confirm");
+  await waitFor(() => expect(said()?.text).toBe("Memory confirmed"));
   expect(await screen.findByText(/when it is relevant to your question/)).toBeInTheDocument();
 });
 
 it("corrects one, and offers only the kinds that the server takes", async () => {
   const sent = open("/memory-1");
-  await press("Correct it");
-  const dialog = await screen.findByRole("dialog", { name: "Correct this memory" });
+  await press("Edit");
+  const dialog = await screen.findByRole("dialog", { name: "Edit memory" });
   expect(within(dialog).getAllByRole("radio")).toHaveLength(2);
   const text = within(dialog).getByRole("textbox");
   fireEvent.change(text, { target: { value: "Short" } });
@@ -67,37 +67,37 @@ it("corrects one, and offers only the kinds that the server takes", async () => 
 
 it("keeps the text when the assistant changed it meanwhile", async () => {
   open("/memory-2", http.put(`${PATH}/:id`, () => HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", detail: "changed" }, { status: 409 })));
-  await press("Correct it");
+  await press("Edit");
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Answer in one sentence." } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Your assistant changed this memory while you were writing.");
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("Your assistant changed this memory in the meantime.");
   expect(within(dialog).getByRole("textbox")).toHaveValue("Answer in one sentence.");
 });
 
 it("forgets, remembers again, and deletes for good only after asking", async () => {
   open("/memory-3");
-  await press("Forget it");
-  expect(await screen.findByText(/It stays in this list for 90 more days/)).toBeInTheDocument();
-  await press("Remember it again");
-  await press("Forget it");
+  await press("Forget");
+  expect(await screen.findByText(/It will be deleted in 90 days/)).toBeInTheDocument();
+  await press("Restore");
+  await press("Forget");
   await press("Delete permanently…");
   const dialog = await screen.findByRole("dialog", { name: "Delete this memory permanently?" });
-  expect(dialog).toHaveTextContent("It cannot be brought back.");
+  expect(dialog).toHaveTextContent("This cannot be undone.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
   await waitFor(() => expect(find("memory-3")).toBeUndefined());
   await waitFor(() => expect(window.location.pathname).toBe("/knowledge/memory"));
 });
 
 it.each([
-  ["insight-7", "A reviewer may approve it for everyone to use. You correct it there."],
-  ["insight-10", /change the page or table it is written into/],
-  ["insight-12", /A reviewer did not agree/],
+  ["insight-7", "It is waiting for review. Edit it on the insight page."],
+  ["insight-10", /edit the page or table it was added to/],
+  ["insight-12", /A reviewer declined it/],
 ])("%s says that it is also an insight", async (id, text) => {
   open(`/${id}`);
   expect(await screen.findByText(text)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Correct it" })).toBeNull();
-  await press("Open the insight");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  await press("Open insight");
   expect(window.location.pathname).toBe(`/knowledge/insights/${id}`);
 });
 
@@ -108,13 +108,13 @@ it("names what replaced one", async () => {
 
 it("says when it is not here", async () => {
   open("/nope");
-  expect(await screen.findByText("This memory was deleted, or it belongs to someone else.")).toBeInTheDocument();
+  expect(await screen.findByText("This memory was deleted or belongs to someone else.")).toBeInTheDocument();
 });
 
 it("says what forgetting does to its insight, and how long it is kept", () => {
-  expect(sayForgotten({ insight: "waiting" })).toContain("taken out of the review");
-  expect(sayForgotten({ insight: "applied" })).toContain("Other people no longer find");
-  expect(sayForgotten({})).toBe("Forgotten. Your assistant no longer uses it");
-  expect(sayKept(undefined)).toBe("It stays in this list until you delete it.");
-  expect(sayKept(new Date(Date.UTC(2026, 11, 25)).toISOString(), Date.UTC(2026, 11, 24))).toContain("for 1 more day, until");
+  expect(sayForgotten({ insight: "waiting" })).toContain("removed from review");
+  expect(sayForgotten({ insight: "applied" })).toContain("Memory forgotten. Its insight is no longer visible to others");
+  expect(sayForgotten({})).toBe("Memory forgotten");
+  expect(sayKept(undefined)).toBe("It is kept in this list until you delete it.");
+  expect(sayKept(new Date(Date.UTC(2026, 11, 25)).toISOString(), Date.UTC(2026, 11, 24))).toContain("in 1 day, on");
 });

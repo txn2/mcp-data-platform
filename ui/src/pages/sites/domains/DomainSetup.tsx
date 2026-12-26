@@ -44,13 +44,13 @@ function Step({ n, at, title, children }: { n: number; at: At; title: string; ch
 function RecordFound({ state: s }: { state: DomainState }) {
   const where = s.addresses?.length ? listed(s.addresses) : "";
   if (s.kind === "other_server") return <Note tone="warn" title="The domain points to another server.">{where && `It points to ${where}. `}Change the record to the values below, and remove other records with the same name.</Note>;
-  if (s.kind === "private_address") return <Note tone="warn" title="The domain points to a private address.">{where && `It points to ${where}. `}Browsers outside your network cannot open it. Change the record to the values below. If people open the website only inside your network, this can be right, but the portal cannot check its certificate.</Note>;
-  return <p>Create this record where your organization manages its domains, for example at the company that sold it.{s.kind === "no_record" && " No record was found yet. A new record can take a few hours to work."}</p>;
+  if (s.kind === "private_address") return <Note tone="warn" title="The domain points to a private address.">{where && `It points to ${where}. `}Browsers outside your network cannot open it. Change the record to the values below. If the website is only for your internal network, you can keep the record, but the certificate cannot be verified.</Note>;
+  return <p>Create this record at your domain provider.{s.kind === "no_record" && " No record found yet. A new record can take a few hours to take effect."}</p>;
 }
 
 /** A record that names an address is only written where the portal knows its own. */
 function sayFound(d: Domain, known?: boolean): string {
-  if (known === false) return "A DNS record exists. The portal cannot tell whether it is the right one, because its own addresses are not in the settings.";
+  if (known === false) return "A DNS record exists, but it cannot be verified, because the portal addresses are missing in the settings.";
   return known || d.records?.some((r) => r.type !== "CNAME") ? "The record is correct." : "A DNS record exists.";
 }
 
@@ -59,9 +59,9 @@ function Certificate({ domain: d, admin, addressesKnown }: Pick<DomainHelpProps,
   return (
     <>
       <p>
-        {sayFound(d, addressesKnown)} {routing ? "The portal now connects the domain and its certificate by itself. This can take a few minutes." : admin ? "Now connect the domain and its certificate in your network. If something does this automatically, wait a few minutes." : "An administrator of this portal now has to connect the domain and its certificate. Ask one, or wait a few minutes if your portal does this automatically."}
+        {sayFound(d, addressesKnown)} {routing ? "The domain and its certificate are being set up. This can take a few minutes." : admin ? "Set up the domain and its certificate in your network. If this is automated, wait a few minutes." : "An administrator has to set up the domain and its certificate. If this is automated, wait a few minutes."}
       </p>
-      {admin && state.detail && <p className="wrap-anywhere"><b className="font-semibold">What the last check found:</b> {state.detail}</p>}
+      {admin && state.detail && <p className="wrap-anywhere"><b className="font-semibold">Last check:</b> {state.detail}</p>}
     </>
   );
 }
@@ -85,7 +85,7 @@ function Steps({ domain: d, site, manage, admin, addressesKnown, onNavigate, aft
       <Step n={2} at={record ? "later" : "now"} title="Wait for the certificate">
         {!record && <><Certificate domain={d} admin={admin} addressesKnown={addressesKnown} />{again}</>}
       </Step>
-      <Step n={3} at="later" title={d.environment ? "Open the website at this domain" : "Open the application at this domain"}><Quiet>{after}</Quiet></Step>
+      <Step n={3} at="later" title={d.environment ? "Open the website" : "Open the application"}><Quiet>{after}</Quiet></Step>
     </ol>
   );
 }
@@ -99,8 +99,8 @@ export function DomainHelp(props: DomainHelpProps) {
   if (kind === "ok") return null;
   return (
     <div className="grid gap-1.5">
-      <p>The certificate should have been renewed by now. {admin ? "Check the certificate service of this portal." : "Tell an administrator of this portal."}</p>
-      {admin && d.state.detail && <p className="wrap-anywhere"><b className="font-semibold">What the last check found:</b> {d.state.detail}</p>}
+      <p>The certificate was not renewed on time. {admin ? "Check the certificate service of this portal." : "Contact an administrator."}</p>
+      {admin && d.state.detail && <p className="wrap-anywhere"><b className="font-semibold">Last check:</b> {d.state.detail}</p>}
       <CheckAgain domain={d} site={site} manage={manage} />
     </div>
   );

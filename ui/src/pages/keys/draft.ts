@@ -78,9 +78,9 @@ export function changesOf(k: ApiKey, d: KeyDraft): Partial<KeyWishes> {
 /** What somebody else changed meanwhile. */
 export function differences(was: ApiKey, now: ApiKey): Difference[] {
   return [
-    was.description !== now.description && { label: "What it is for", theirs: now.description || "Nothing" },
-    was.contact !== now.contact && { label: "Who to ask", theirs: now.contact || "Not set" },
+    was.description !== now.description && { label: "Description", theirs: now.description || "None" },
+    was.contact !== now.contact && { label: "Contact", theirs: now.contact || "Not set" },
     !same(was.roles, now.roles) && { label: "Roles", theirs: rolesText(now) },
-    was.expires_at !== now.expires_at && { label: "Ends", theirs: endsText(now) },
+    was.expires_at !== now.expires_at && { label: "Expires", theirs: endsText(now) },
   ].filter((d) => d !== false);
 }

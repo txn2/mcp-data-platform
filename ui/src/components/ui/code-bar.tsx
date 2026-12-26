@@ -52,11 +52,11 @@ export function FindRow({ search, onLook, onStep, onClose, onReplace }: FindRowP
   const field = cn(boxClass, "min-w-0 flex-[1_1_8rem] md:max-w-52.5 [&::-webkit-search-cancel-button]:hidden");
   return (
     <div role="search" onKeyDown={key} className="flex flex-none flex-wrap items-center gap-1.5 border-b bg-background px-3.5 py-2">
-      <input autoFocus type="search" className={field} aria-label="Find in this file" placeholder="Find in this file" onChange={(e) => onLook(e.target.value)} onKeyDown={enter} />
+      <input autoFocus type="search" className={field} aria-label="Search this file" placeholder="Search this file" onChange={(e) => onLook(e.target.value)} onKeyDown={enter} />
       <span role="status" className="text-muted-foreground">{sayFound(search)}</span>
       <IconButton label="Previous match" disabled={none} onClick={() => onStep(-1)}><ArrowUp aria-hidden /></IconButton>
       <IconButton label="Next match" disabled={none} onClick={() => onStep(1)}><ArrowDown aria-hidden /></IconButton>
-      <IconButton label="Close find" onClick={onClose}><X aria-hidden /></IconButton>
+      <IconButton label="Close search" onClick={onClose}><X aria-hidden /></IconButton>
       {onReplace && (
         <>
           <input className={field} aria-label="Replace with" placeholder="Replace with" value={text} onChange={(e) => setText(e.target.value)} />
@@ -92,7 +92,7 @@ export function EditorStrip({ mistake, onGo, goRef, saying, about, keys }: Strip
       <span role="status" className="min-w-0 wrap-anywhere">
         {mistake ? <span className="text-destructive"><TriangleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Line {sayCount(mistake.line)}: {mistake.why}</span> : !saying?.failed && saying?.text}
       </span>
-      {mistake && <Button ref={goRef} type="button" variant="link" className="px-0" onClick={() => onGo(mistake.line)}>Go to it</Button>}
+      {mistake && <Button ref={goRef} type="button" variant="link" className="px-0" onClick={() => onGo(mistake.line)}>Go</Button>}
       {saying?.failed && <span role="alert" className="text-destructive">{saying.text}</span>}
       <span className="flex-1" />
       {keys && <span className="max-md:hidden">{keys}</span>}

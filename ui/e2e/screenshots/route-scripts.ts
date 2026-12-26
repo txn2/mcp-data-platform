@@ -13,7 +13,7 @@ const REPORT = "/script-001";
 const REGION = "/au-region";
 const HOURS = "/au-hours";
 const REFUNDS = "/au-refunds";
-const MENU = "More for this automation";
+const MENU = "More actions for this automation";
 
 type Before = (page: Page) => Promise<void>;
 const of = (category: ScreenshotRoute["category"], root: string) => (slug: string, path: string, ...steps: Before[]): ScreenshotRoute => ({
@@ -38,7 +38,8 @@ export const userScriptRoutes: ScreenshotRoute[] = [
   at("scripts-runs-charts", "/runs?as=charts"),
   // One automation: what it does and how it stands.
   at("script-detail", REPORT),
-  at("script-changes", REPORT, from("What changed")),
+  at("script-overview", `${REPORT}/overview`),
+  at("script-changes", `${REPORT}/overview`, from("What changed")),
   at("script-documentation", `${REPORT}?edit=about`),
   at("script-run-values", REPORT, pressing("Run…")),
   at("script-rename", REGION, fromMenu(MENU, "Rename…")),
@@ -60,11 +61,10 @@ export const userScriptRoutes: ScreenshotRoute[] = [
   at("script-source", `${REPORT}/source`),
   at("script-dry-run", `${REGION}/source`, pressing("Try…", "Try"), async (page) => page.getByRole("region", { name: "Result" }).getByText(/It takes 60 seconds at most/).waitFor({ state: "hidden" })),
   at("script-tests", `${REPORT}/tests`),
-  at("script-flow", `${REPORT}/flow`),
-  at("script-flow-run", `${REGION}/flow?run=au-region-mistake`),
+  at("script-flow-run", `${REGION}?run=au-region-mistake`),
   at("script-versions", `${REPORT}/versions`),
   at("script-compare", `${REPORT}/versions?version=7`),
-  at("script-go-back", `${REPORT}/versions?version=7`, pressing("Go back to this version…")),
+  at("script-go-back", `${REPORT}/versions?version=7`, pressing("Restore this version…")),
   at("script-libraries", `${REPORT}/libraries`),
   at("script-library-newer", `${REPORT}/libraries`, pressing("Use a newer version…")),
   at("script-library", "/script-006/used-by"),

@@ -93,7 +93,7 @@ export function EnvironmentField({ environments, value, onChange, taken = [] }: 
       value={value || null}
       onChange={onChange}
       options={environments.map((e) => ({ value: e, label: taken.includes(e) ? `${e}, has a webhook for this source` : e }))}
-      error={taken.includes(value) ? `${value} already has a webhook for this source. Choose another environment, or delete that webhook first.` : undefined}
+      error={taken.includes(value) ? `${value} already has a webhook for this source. Select another environment, or delete that webhook first.` : undefined}
     />
   );
 }

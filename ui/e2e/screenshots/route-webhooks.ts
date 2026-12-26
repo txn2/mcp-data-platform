@@ -8,7 +8,7 @@ import { type ScreenshotRoute } from "./route-types";
 
 const LIST = "/portal/admin/webhooks";
 const at = (slug: string, path: string, beforeCapture?: (page: Page) => Promise<void>): ScreenshotRoute => ({ slug, path: LIST + path, category: "admin", beforeCapture });
-const MORE = /^More for/;
+const MORE = /^More actions$/;
 
 export const adminWebhookRoutes: ScreenshotRoute[] = [
   at("admin-webhooks", ""),
@@ -20,11 +20,11 @@ export const adminWebhookRoutes: ScreenshotRoute[] = [
   at("admin-webhook-mailbox", "/invoice-inbox"),
   at("admin-webhook-database", "/store-database-orders"),
   at("admin-webhook-form", "/form-store-visit"),
-  at("admin-webhook-silence", "/email-events", fromMenu(MORE, /^When it is silent/)),
+  at("admin-webhook-silence", "/email-events", fromMenu(MORE, /^Inactivity alert/)),
   at("admin-webhook-turn-off", "/email-events", fromMenu(MORE, /^Turn off/)),
-  at("admin-webhook-find-missing", "/supplier-prices", fromMenu(MORE, /^Find missing events/)),
+  at("admin-webhook-find-missing", "/supplier-prices", fromMenu(MORE, /^Restore missing events/)),
   at("admin-webhook-delete", "/new-orders", fromMenu(MORE, /^Delete/)),
-  at("admin-webhook-mailbox-reread", "/invoice-inbox", pressing("Read a folder again")),
+  at("admin-webhook-mailbox-reread", "/invoice-inbox", pressing("Import from a folder again")),
   // The editor.
   at("admin-webhook-new", "/new"),
   ...(["http", "imap", "postgres"] as const).map((kind) => at(`admin-webhook-new-${kind}`, `/new?kind=${kind}`)),

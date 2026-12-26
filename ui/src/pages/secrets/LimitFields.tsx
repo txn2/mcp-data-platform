@@ -22,13 +22,13 @@ export function LimitFields({ value, onChange, connections, s }: {
   s?: SecretDetails;
 }) {
   const personas = usePersonaSource();
-  if (connections.includes("bot_check")) return <p className="text-muted-foreground">It cannot be limited to some personas, because the portal needs it for every visitor.</p>;
+  if (connections.includes("bot_check")) return <p className="text-muted-foreground">Access cannot be limited to personas, because bot checks run for every visitor.</p>;
   return (
     <RadioField
-      label="Who can use it"
+      label="Access"
       value={value.who}
       onChange={(who) => onChange({ ...value, who })}
-      options={[{ value: "all", label: "Everyone who can use one of these connections" }, { value: "some", label: "Only some personas", help: "Administrators can always use it." }]}
+      options={[{ value: "all", label: "Everyone who can use one of these connections" }, { value: "some", label: "Selected personas", help: "Administrators always have access." }]}
       under={{
         some: (
           <div className="grid gap-3">
@@ -49,8 +49,8 @@ function WhoLoses({ s }: { s: SecretDetails }) {
   const automations = named(s, "automation");
   return (
     <>
-      {signIn.length > 0 && <Note tone="warn" title={`${firstOf(signIn)} ${signIn.length === 1 ? "signs" : "sign"} in with it.`}>A connection serves everybody, so it cannot use a secret that is only for some personas. Every call of {signIn.length === 1 ? "it" : "them"} is refused.</Note>}
-      {automations.length > 0 && <Note title={`${firstOf(automations)} ${automations.length === 1 ? "uses" : "use"} it.`}>An automation that acts as another persona is refused. After saving, the page of the secret names each one.</Note>}
+      {signIn.length > 0 && <Note tone="warn" title={`${firstOf(signIn)} ${signIn.length === 1 ? "signs" : "sign"} in with it.`}>Connections are shared, so they cannot use a secret that is limited to personas. All calls of {signIn.length === 1 ? "this connection" : "these connections"} are rejected.</Note>}
+      {automations.length > 0 && <Note title={`${firstOf(automations)} ${automations.length === 1 ? "uses" : "use"} it.`}>Automations with a different persona are rejected. After you save, the secret’s page lists them.</Note>}
     </>
   );
 }

@@ -157,7 +157,7 @@ test("criterion preview: the owner sees an unbound form's preview at phone width
     await expect(page.getByText("I agree to be contacted")).toBeVisible();
     await expect(page.getByRole("radio", { name: "Team" })).toHaveCount(1);
     await expect(page.locator("input[name=customer]")).toHaveValue("c-2494");
-    await expect(page.getByText("If you turn on the check for a person, it stands here in the real form.")).toBeVisible();
+    await expect(page.getByText("If the bot check is turned on, it appears here in the published form.")).toBeVisible();
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(scroll).toBeLessThanOrEqual(0);
 

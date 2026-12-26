@@ -28,7 +28,7 @@ interface PartSheetProps {
   parts: PersonaParts | null;
   /** What to ask the server about, where not every change needs an answer. */
   asks?: PersonaParts | null;
-  /** "The roles were not saved" */
+  /** "The roles could not be saved" */
   failed: string;
   said: (now: PersonaPage) => string;
   differ: (was: PersonaPage, theirs: PersonaPage) => Difference[];
@@ -52,7 +52,7 @@ export function PartSheet({ title, small, children, effect, failed, ...change }:
       busy={busy}
       onSubmit={send}
       failure={clash ?? (error && `${failed}: ${error}`)}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash ? "Choose first which values to keep." : refused} busy={busy && "Saving…"}>{error ? "Try again" : "Save"}</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash ? "Choose which values to keep first." : refused} busy={busy && "Saving…"}>{error ? "Try again" : "Save"}</Button></>}
     >
       {children}
       {asks && effect && <Effect check={check} current={current}>{effect}</Effect>}
@@ -74,8 +74,8 @@ function usePart({ p, parts, asks = parts, said, differ, onTheirs, onClose }: Om
 }
 
 function Effect({ check, current, children }: { check: UseQueryResult<PersonaEffect>; current: boolean; children: (effect: PersonaEffect) => React.ReactNode }) {
-  if (check.isError) return <Note title="What this changes is not known.">The server did not answer. <Button type="button" variant="link" size="text" onClick={() => void check.refetch()}>Try again</Button></Note>;
-  if (!current || !check.data) return <p role="status" className="text-muted-foreground">Working out what changes…</p>;
+  if (check.isError) return <Note title="The effect of this change could not be checked.">The server did not respond. <Button type="button" variant="link" size="text" onClick={() => void check.refetch()}>Try again</Button></Note>;
+  if (!current || !check.data) return <p role="status" className="text-muted-foreground">Checking the effect…</p>;
   if (check.data.refused) return <Note tone="warn" title="This cannot be saved.">{check.data.refused}</Note>;
   return <div role="status" className="grid gap-2.5">{children(check.data)}</div>;
 }

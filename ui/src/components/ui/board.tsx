@@ -126,7 +126,7 @@ function Card({ card, ...shared }: Shared & { card: BoardCard }) {
 const nothing = (column: BoardColumn, filtered: boolean, canDrop: boolean) => {
   if (column.lock) return column.lock;
   if (filtered) return "No matching items.";
-  return canDrop ? "Nothing here yet. Drop one here." : "Nothing here yet.";
+  return canDrop ? "No items. Drop an item here." : "No items.";
 };
 
 type Shown = ReturnType<typeof useShown>;
@@ -242,7 +242,7 @@ export function Board<A = unknown>({ label, columns, cards, onOpen, onMove, ask,
           {columns.map((column) => <Column key={column.id} column={column} {...shared} />)}
         </div>
       )}
-      {canMove && !phone && <p className="text-xs text-muted-foreground">Drag a card, use its menu, or press Space on its handle and then the arrow keys.</p>}
+      {canMove && !phone && <p className="text-xs text-muted-foreground">Drag a card to move it, or use its menu.</p>}
     </section>
   );
 }

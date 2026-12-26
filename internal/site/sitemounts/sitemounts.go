@@ -256,13 +256,13 @@ func (s *Service) Set(ctx context.Context, actor sitesvc.Actor, st *site.Site, i
 	mounts := slices.Clone(st.Media)
 	switch {
 	case i < 0 && there:
-		return refused("The site has no folder at %s any more. Nothing was changed.", prefix)
+		return refused("The folder at %s no longer exists. No changes were made.", prefix)
 	case i < 0 && len(mounts) >= site.MaxMounts:
-		return refused("A site can have %d folders. Remove one first.", site.MaxMounts)
+		return refused("A site can have up to %d folders. Remove one first.", site.MaxMounts)
 	case i < 0:
 		mounts = append(mounts, want)
 	case !there:
-		return refused("The site already has a folder at %s. Choose another address, or change that folder.", prefix)
+		return refused("The site already has a folder at %s. Enter another address or edit the existing folder.", prefix)
 	default:
 		mounts[i] = want
 	}
@@ -276,7 +276,7 @@ func (s *Service) Remove(ctx context.Context, actor sitesvc.Actor, st *site.Site
 	}
 	mounts := slices.DeleteFunc(slices.Clone(st.Media), func(m site.Mount) bool { return m.Prefix == strings.TrimSpace(prefix) })
 	if len(mounts) == len(st.Media) {
-		return refused("The site has no folder at %s any more. Nothing was changed.", prefix)
+		return refused("The folder at %s no longer exists. No changes were made.", prefix)
 	}
 	return s.save(ctx, actor, st, mounts)
 }

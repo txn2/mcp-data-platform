@@ -32,14 +32,14 @@ function Projects({ one: { row, can, go, ask } }: { one: One }) {
 const keeps = ({ state }: Contract) => Boolean(state?.reads_state || state?.saves_state || state?.revision);
 
 function Owner({ one: { row, nameOf }, overview }: { one: One; overview?: Overview }) {
-  if (!row.owner) return <span className="font-medium text-destructive">Nobody</span>;
+  if (!row.owner) return <span className="font-medium text-destructive">No owner</span>;
   const gone = overview?.owner_known === false;
-  return <>{nameOf(row.owner)}{gone && <span className="block text-xs text-warn">Nobody with this address has signed in</span>}</>;
+  return <>{nameOf(row.owner)}{gone && <span className="block text-xs text-warn">No one with this address has signed in</span>}</>;
 }
 
 function Memory({ one: { full, can, open } }: { one: One }) {
-  if (!keeps(full.contract)) return "It remembers nothing from one run to the next.";
-  return <>It keeps data from one run to the next. {can && <Button type="button" variant="link" aria-label="Show what it remembers" className="h-auto min-h-0 px-0" onClick={() => open("files")}>Show</Button>}</>;
+  if (!keeps(full.contract)) return "It does not keep data between runs.";
+  return <>It keeps data between runs. {can && <Button type="button" variant="link" aria-label="Show the memory" className="h-auto min-h-0 px-0" onClick={() => open("files")}>Show</Button>}</>;
 }
 
 /** Whose it is, where it belongs, and what others call it. */

@@ -165,7 +165,7 @@ func TestAddressPage_RealDB(t *testing.T) {
 	for i := range 5001 {
 		many.WriteString("/p" + url.QueryEscape(time.Duration(i).String()) + "\n")
 	}
-	assert.Contains(t, p.refused(userOwner, http.StatusUnprocessableEntity, http.MethodPost, check, map[string]any{"text": many.String()}), "at most 5000")
+	assert.Contains(t, p.refused(userOwner, http.StatusUnprocessableEntity, http.MethodPost, check, map[string]any{"text": many.String()}), "The limit is 5000")
 
 	run := func(text string) sitepaths.List {
 		job := decodeBody[site.Job](t, p.status(http.StatusAccepted, userOwner, http.MethodPost, check, map[string]any{"text": text}))

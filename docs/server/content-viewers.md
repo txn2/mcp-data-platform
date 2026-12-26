@@ -562,7 +562,7 @@ an item in one carry the same policy.
 the https video players and media hosts an HTML asset or slide deck may frame
 or play from. The list is `portal.embeds.hosts` in the configuration file
 (unset, the Wistia player and the YouTube and Vimeo hosts; empty, embeds off),
-replaced by an administrator's list under **Admin > Settings > Embed hosts**
+replaced by an administrator's list under **Admin > Settings > Embedded content**
 (`GET`/`PUT /api/v1/admin/settings/embed-hosts`, read again by each replica
 within fifteen seconds). Each entry is held to a policy host source (https, a
 host or a leading `*.` label, an optional port) and anything else is refused

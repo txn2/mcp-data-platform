@@ -10,15 +10,15 @@ import { Loading, NotLoaded } from "./say";
 
 const FOLD = 8;
 
-const NAME = "This is a name. The portal looks up its address each time and checks that one. Type the address to try it.";
-const INCOMPLETE = "This is not a whole address yet. Write it like 203.0.113.7 or 2001:db8::7.";
+const NAME = "This is a host name. Enter its IP address to check it.";
+const INCOMPLETE = "Enter a complete address, such as 203.0.113.7 or 2001:db8::7.";
 
 function Words({ answer }: { answer: AddressAnswer }) {
   if ("unknown" in answer) return answer.unknown === "name" ? NAME : INCOMPLETE;
-  if (!answer.refused) return <b>Not refused.</b>;
-  if ("range" in answer) return <><b>Refused.</b> It is in <code className="font-mono">{answer.range}</code>, added for this portal.</>;
-  if ("always" in answer) return <><b>Refused.</b> {answer.always}, always refused. A feature’s own list can let it through.</>;
-  return <><b>Refused.</b> Names inside this network are refused by name. A feature’s own list can let one through when it holds its address.</>;
+  if (!answer.refused) return <b>Allowed.</b>;
+  if ("range" in answer) return <><b>Blocked.</b> The address is in <code className="font-mono">{answer.range}</code>, added for this portal.</>;
+  if ("always" in answer) return <><b>Blocked.</b> The address is in “{answer.always}”, which is always blocked. A feature can allow it in its own list.</>;
+  return <><b>Blocked.</b> Host names in this network are blocked. A feature can allow the address in its own list.</>;
 }
 
 function Answer({ answer }: { answer: AddressAnswer }) {
@@ -37,8 +37,8 @@ function Try({ added }: { added: string[] }) {
   const id = React.useId();
   return (
     <section className="grid gap-2">
-      <RuleHeading>Try an address</RuleHeading>
-      <input className={cn(boxClass, "font-mono")} aria-label="Address to try" aria-describedby={id} placeholder="203.0.113.7" autoComplete="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+      <RuleHeading>Check an address</RuleHeading>
+      <input className={cn(boxClass, "font-mono")} aria-label="Address to check" aria-describedby={id} placeholder="203.0.113.7" autoComplete="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
       <div id={id} role="status" className="empty:hidden">{text.trim() && <Answer answer={tryAddress(text, added)} />}</div>
     </section>
   );
@@ -60,7 +60,7 @@ function Added({ added }: { added: string[] }) {
         )}
         {added.length > FOLD && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${added.length.toLocaleString("en-US")}`}</Button>}
       </div>
-      {added.length > 0 && <p className="text-muted-foreground">No feature can let these through.</p>}
+      {added.length > 0 && <p className="text-muted-foreground">These cannot be allowed by any feature.</p>}
     </section>
   );
 }
@@ -74,16 +74,16 @@ export function RefusedAddresses({ added, still, load, onAgain }: {
   load?: "loading" | "failed";
   onAgain?: () => void;
 }) {
-  if (load === "failed") return <NotLoaded what="The addresses" still="They still apply." onRetry={onAgain} />;
+  if (load === "failed") return <NotLoaded what="The addresses" still="The rules still apply." onRetry={onAgain} />;
   if (load) return <Loading />;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <p className="text-muted-foreground">When the portal fetches something that a person, an automation, a document or a site asked for, it never connects to these addresses.</p>
+      <p className="text-muted-foreground">The portal never connects to these addresses when it loads content for people, automations, documents or sites.</p>
       <Try added={added} />
       <Added added={added} />
       <section className="grid gap-2">
-        <RuleHeading>Always refused</RuleHeading>
-        <ul aria-label="Always refused" className={cn(CARD, "divide-y")}>
+        <RuleHeading>Always blocked</RuleHeading>
+        <ul aria-label="Always blocked" className={cn(CARD, "divide-y")}>
           {ALWAYS_REFUSED.map(({ name, ranges }) => (
             <li key={name} className="py-2 wrap-anywhere">
               {name}
@@ -93,9 +93,9 @@ export function RefusedAddresses({ added, still, load, onAgain }: {
         </ul>
       </section>
       <section className="grid gap-1">
-        <RuleHeading>Changing this</RuleHeading>
-        <p>{still ? "Someone who runs this portal can change it:" : "Change"} <code className="font-mono">egress.deny_cidrs</code> in the configuration file, then restart.</p>
-        <p>Connections an administrator sets up are not checked against this list.</p>
+        <RuleHeading>How to change this</RuleHeading>
+        <p>{still ? "Set this in the configuration file:" : "Change"} <code className="font-mono">egress.deny_cidrs</code> in the configuration file, then restart the portal.</p>
+        <p>Connections set up by administrators are not checked against this list.</p>
       </section>
     </div>
   );

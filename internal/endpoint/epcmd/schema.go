@@ -55,7 +55,7 @@ func Properties() map[string]any {
 			"\"api_key:<name>\" admits that API key, which has to exist and whose access ends when it is deleted. Empty admits no one; a caller not admitted is answered 403. " +
 			"The administrator is admitted whatever the list says."),
 		"bot_check": str("For an endpoint handler on a bot_check endpoint: the name of the bot check it requires, one an " +
-			"administrator configured under Admin > Settings > Bot checks. A proof of work makes each request cost work " +
+			"administrator configured under Admin > Settings > Bot protection. A proof of work makes each request cost work " +
 			"any program can pay; Turnstile and hCaptcha need a browser."),
 		"checked_methods": strings("For an endpoint handler on a bot_check endpoint: the methods the check applies to, " +
 			"empty for every method it answers. [\"POST\"] serves a form's page on GET without a check and checks " +

@@ -24,7 +24,7 @@ export function PageVersions({ project, page, write, onClose }: { project: strin
   if (at !== null) return <OneVersion project={project} page={page} version={at} write={write} onBack={() => setAt(null)} onClose={onClose} />;
   return (
     <Sheet open wide title="Versions" about={page.title} dirty={false} onClose={onClose}>
-      {list.isError && <NotLoaded small what="The versions" still="The page itself is fine." onRetry={() => void list.refetch()} />}
+      {list.isError && <NotLoaded small what="The versions" onRetry={() => void list.refetch()} />}
       {list.isPending && <LoadingRows rows={4} />}
       <ul className="divide-y" aria-busy={list.isPlaceholderData}>
         {versions.map((v) => (
@@ -54,12 +54,12 @@ const Made = ({ version: v }: { version: PageVersion }) => <span className="text
 function OneVersion({ project, page, version, write, onBack, onClose }: { project: string; page: OwnPage; version: number; write: boolean; onBack: () => void; onClose: () => void }) {
   const it = usePageVersion(project, page.id, version);
   const before = usePageVersion(project, page.id, version > 1 ? version - 1 : null);
-  const back = useChangePages(project, (old: OldPage) => savePage(project, page.id, page.version, { ...writeOf(old), change_summary: `Back to version ${version}` }));
+  const back = useChangePages(project, (old: OldPage) => savePage(project, page.id, page.version, { ...writeOf(old), change_summary: `Restore version ${version}` }));
   const refresh = usePagesRefresh(project);
   const go = () => back.mutate(it.data!, {
     onSuccess: (now) => {
       onClose();
-      toastWithUndo(`It is version ${version} again`, () => savePage(project, page.id, now.version, writeOf(page)), () => void refresh());
+      toastWithUndo(`Version ${version} restored`, () => savePage(project, page.id, now.version, writeOf(page)), () => void refresh());
     },
   });
   const again = write && version !== page.version;
@@ -72,14 +72,14 @@ function OneVersion({ project, page, version, write, onBack, onClose }: { projec
       dirty={false}
       busy={back.isPending}
       onClose={onClose}
-      failure={back.isError && <Note tone="error" title="Nothing was changed">{changedSince(back.error) ? "Somebody changed the page meanwhile. Close this and look at it again." : back.error.message}</Note>}
+      failure={back.isError && <Note tone="error" title="The version could not be restored">{changedSince(back.error) ? "Someone else changed the page. Close this window to see the latest version." : back.error.message}</Note>}
       footer={<>
         <Button type="button" variant="outline" disabled={back.isPending} onClick={onBack}><ArrowLeft aria-hidden />All versions</Button>
-        {again && it.data && <Button type="button" busy={back.isPending && "Going back…"} onClick={go}><Undo2 aria-hidden />Go back to this version</Button>}
+        {again && it.data && <Button type="button" busy={back.isPending && "Restoring…"} onClick={go}><Undo2 aria-hidden />Restore this version</Button>}
       </>}
     >
       <WhatChanged it={it} before={before} version={version} />
-      {again && <p className="text-muted-foreground">Going back makes a new version from this one. Every version in between is kept.</p>}
+      {again && <p className="text-muted-foreground">Restoring creates a new version. All other versions are kept.</p>}
     </Sheet>
   );
 }
@@ -92,7 +92,7 @@ function WhatChanged({ it, before, version }: { it: OldPageRead; before: OldPage
     void it.refetch();
     if (!first) void before.refetch();
   };
-  if (it.isError || before.isError) return <NotLoaded small what="This version" still="The page itself is fine." onRetry={again} />;
+  if (it.isError || before.isError) return <NotLoaded small what="This version" onRetry={again} />;
   if (!it.data || !(first || before.data)) return <LoadingRows rows={5} />;
   return (
     <>

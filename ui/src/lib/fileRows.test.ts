@@ -76,9 +76,9 @@ describe("the order of rows", () => {
 
 describe("rows that do not have every value", () => {
   it("names them", () => {
-    expect(unevenRows([5], [{ row: 9, extra: 1 }])).toBe("Row 5 has too few values and row 9 has one too many. The extra value is shown when you open the row.");
+    expect(unevenRows([5], [{ row: 9, extra: 1 }])).toBe("Row 5 has too few values and row 9 has one too many. The extra value is shown in the row details.");
     expect(unevenRows([5, 7], [])).toBe("Rows 5 and 7 have too few values.");
-    expect(unevenRows([], [{ row: 2, extra: 3 }])).toBe("Row 2 has too many values. The extra values are shown when you open the row.");
+    expect(unevenRows([], [{ row: 2, extra: 3 }])).toBe("Row 2 has too many values. The extra values are shown in the row details.");
     expect(unevenRows([1, 2, 3, 4], [])).toBe("4 rows have too few values.");
     expect(unevenRows([], [])).toBe("");
     expect(listed(["a", "b", "c"])).toBe("a, b and c");

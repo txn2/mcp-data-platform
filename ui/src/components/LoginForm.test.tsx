@@ -89,7 +89,7 @@ describe("LoginForm login redirect", () => {
     branding.value = { oidc_enabled: true, login_redirect: false, portal_tagline: "Acme data" };
     visit("/portal/approvals/apr_7f2c");
     render(<LoginForm />);
-    expect(screen.getByText("After that the approval request opens.")).toBeInTheDocument();
+    expect(screen.getByText("The approval request opens after you sign in.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: ACCOUNT }));
     expect(window.location.href).toBe("/portal/auth/login?return_to=" + encodeURIComponent("/portal/approvals/apr_7f2c"));
   });
@@ -106,7 +106,7 @@ describe("LoginForm login redirect", () => {
     visit("/portal/", "?error=access_denied");
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("You were not signed in. Your organization’s sign-in stopped before the end.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Sign-in failed. The sign-in was canceled, or this account does not have access.");
     expect(keyField()).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -137,7 +137,7 @@ describe("LoginForm login redirect", () => {
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByText(ACCOUNT)).toBeInTheDocument();
-    expect(screen.getByText("I have an access key")).toBeInTheDocument();
+    expect(screen.getByText("Sign in with an access key")).toBeInTheDocument();
     expect(keyField()).toBeInTheDocument();
   });
 
@@ -154,7 +154,7 @@ describe("LoginForm login redirect", () => {
     branding.value = { oidc_enabled: true };
     visit("/portal/", "?error=constructor");
     render(<LoginForm />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong on the way back from your organization.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Sign-in failed. Something went wrong while signing in.");
     expect(document.body).not.toHaveTextContent("constructor");
     expect(window.location.search).toBe("");
   });
@@ -165,7 +165,7 @@ describe("LoginForm login redirect", () => {
     useAuthStore.setState({ problem: "down" });
     render(<LoginForm />);
     expect(replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading")).toHaveTextContent("cannot be reached just now");
+    expect(screen.getByRole("heading")).toHaveTextContent("is currently unavailable");
     expect(screen.queryByText(ACCOUNT)).not.toBeInTheDocument();
     useAuthStore.setState({ problem: "" });
   });
@@ -178,7 +178,7 @@ describe("LoginForm login redirect", () => {
     useAuthStore.setState({ problem: "failed", checkSession });
     render(<LoginForm />);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Still not. Try again in a few minutes.")).toBeInTheDocument();
+    expect(await screen.findByText("Still unavailable. Try again in a few minutes.")).toBeInTheDocument();
     expect(checkSession).toHaveBeenCalledWith({ quiet: true });
     useAuthStore.setState({ problem: "", checkSession: before });
   });
@@ -193,7 +193,7 @@ describe("LoginForm access key", () => {
   afterEach(() => useAuthStore.setState({ loginApiKey: before }));
 
   const type = (text: string) => fireEvent.change(keyField()!, { target: { value: text } });
-  const send = () => fireEvent.click(screen.getByRole("button", { name: "Sign in with the key" }));
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
   it("asks for a key before it sends anything", () => {
     const loginApiKey = vi.fn();
@@ -202,7 +202,7 @@ describe("LoginForm access key", () => {
     type("   ");
     send();
     expect(loginApiKey).not.toHaveBeenCalled();
-    expect(screen.getAllByText("Type or paste the key first.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Enter an access key.").length).toBeGreaterThan(0);
   });
 
   it("keeps a refused key, says why, and takes the reason away when the key changes", async () => {

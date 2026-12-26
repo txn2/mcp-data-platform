@@ -2,10 +2,11 @@ import * as React from "react";
 import { LayoutGrid, Link, List as ListIcon, ListFilter as ListFilterIcon, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { Pager } from "@/components/patterns/Pager";
+import { PaneButton } from "@/components/patterns/PaneButton";
 import { SearchInput } from "@/components/patterns/SearchInput";
 import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { useElementWidth } from "@/hooks/useElementWidth";
-import { useFolded } from "@/hooks/useFolded";
+import { useFoldedBar } from "@/hooks/useFolded";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { copyLink } from "@/lib/copyLink";
 import { chosenFilters, EMPTY_LIST, isNarrowed, pick, pickPage, sayFound, sayTotal, startsAt, type ListState, type Nouns, type SortDir } from "@/lib/list";
@@ -16,13 +17,14 @@ import { plural } from "@/lib/values";
 import { ActionMenu, type Action } from "./action-menu";
 import { Button } from "./button";
 import { ProgressBar } from "./job";
+import { COUNT_ROOM, layoutOf, underTabs } from "./list-place";
 import { ChosenBar, type ListSelection } from "./list-chosen";
-import { ColumnsButton, SortFields, useColumns, type FittedColumns, type ListColumn } from "./list-columns";
+import { ColumnsButton, SortFields, useColumns, type ListColumn } from "./list-columns";
 import { inDays } from "./list-days";
 import { FilterButton, FilterChoices, FiltersInUse, sayInUse, type InUse, type ListFilter } from "./list-filters";
-import { PhoneRows, PictureRows, sayOrder, TableRows, type ListRow, type RowsProps } from "./list-rows";
+import { PhoneRows, PictureRows, sayOrder, TableRows, WaitingRows, type ListRow, type RowsProps } from "./list-rows";
 import { findView, ViewChanged, ViewsMenu, type ListViews } from "./list-views";
-import { Loading, LoadingRows, NotLoaded, Say } from "./say";
+import { Loading, NotLoaded, Say } from "./say";
 import { Sheet } from "./sheet";
 
 type Sort = { key: string; dir: SortDir };
@@ -39,6 +41,8 @@ export interface ListPageProps<R> {
   folds?: boolean;
   /** What the list is for, when its title does not say it. */
   intro?: React.ReactNode;
+  /** What needs attention in the list. It is known with the rows, so it stands in the line of the count, which has its place from the start. */
+  heed?: React.ReactNode;
   icon: LucideIcon;
 
   state: ListState;
@@ -81,7 +85,7 @@ export interface ListPageProps<R> {
   searchLabel: string;
   /** Rows can also be shown as pictures. */
   pictures?: boolean;
-  /** The page's own ways to show the rows, in place of "Rows" and "Pictures". */
+  /** The page's own ways to show the rows, in place of "List" and "Grid". */
   layouts?: React.ReactNode;
   /** On a phone the line of facts under a name is not cut. */
   wraps?: boolean;
@@ -96,7 +100,7 @@ export interface ListPageProps<R> {
   parts?: React.ReactNode;
   /** The filter that `parts` sets. It says which list this is, so it narrows nothing, and clearing leaves it. */
   partFilter?: string;
-  /** What else is done with the whole list, after "Copy link to this list": download it. */
+  /** What else is done with the whole list, after "Copy link": download it. */
   more?: Action[][];
   selection?: ListSelection;
   /** Something about the whole list, above its rows. */
@@ -130,7 +134,7 @@ function withoutPart({ state, partFilter = "" }: { state: ListState; partFilter?
   return { filters, cleared: part?.length ? { [partFilter]: part } : {} };
 }
 
-/** Whether something keeps rows out of the list: the search, a filter, the page's own filter or "only what you selected". */
+/** Whether something keeps rows out of the list: the search, a filter, the page's own filter or "selected items only". */
 const showsPart = (props: Pick<ListPageProps<never>, "state" | "partFilter" | "selection" | "narrowedBy">) =>
   isNarrowed({ q: props.state.q, filters: withoutPart(props).filters }) || Boolean(props.selection?.only || props.narrowedBy);
 
@@ -139,7 +143,7 @@ const sayYes = (f: ListFilter): ListFilter => (f.kind === "only" ? { ...f, optio
 
 /** What the page and its parts work from, worked out once. */
 function useList<R>({ filters = [], nameLabel = "Name", nameSorts = true, perPage = 50, ...props }: ListPageProps<R>, box: React.RefObject<HTMLElement | null>) {
-  const { state, onState, rows, selection, total, load } = props;
+  const { state, onState, selection, total, load } = props;
   const sort = sortNow(props);
   const { columns, rowOf } = inDays(props.columns, props.rowOf, sort?.key);
   const phone = useIsMobile();
@@ -148,8 +152,9 @@ function useList<R>({ filters = [], nameLabel = "Name", nameSorts = true, perPag
   const [picking, setPicking] = React.useState(() => anyChosen(selection));
   const heading = React.useRef<HTMLHeadingElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
-  const fitted = useColumns(box, { columns, rows, nameOf: (r) => rowOf(r).name, state, asked, ticks: selection !== undefined });
+  const fitted = useColumns(box, { columns, state, asked, ticks: selection !== undefined });
   const narrowed = showsPart(props);
+  const none = !load && total === 0 && !narrowed;
   const change = (part: Partial<ListState>) => onState({ ...state, page: 1, ...part });
   return {
     ...props,
@@ -157,7 +162,8 @@ function useList<R>({ filters = [], nameLabel = "Name", nameSorts = true, perPag
     phone, width, asked, setAsked, picking, setPicking, heading, search, fitted, narrowed, best: sort === null, change,
     filters: filters.map(sayYes), nameLabel, nameSorts, perPage,
     picturesShown: showsPictures(props, phone),
-    none: !load && total === 0 && !narrowed,
+    none,
+    ...layoutOf(props, { none, phone, width }),
     onSort: (sort: Sort) => change({ sort }),
   };
 }
@@ -197,18 +203,30 @@ export function ListPage<R>(props: ListPageProps<R>) {
   const onOnly = useOnly(box, list);
   return (
     <div ref={box} data-slot="list-page" className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
-      <Head {...list} />
-      {props.intro && <div className="max-w-[70ch] text-soft-foreground">{props.intro}</div>}
-      {props.within !== "bar" && props.parts}
-      {!list.none && <Tools {...list} />}
+      <Top {...list} />
       <Used {...list} />
       <Fresh {...list} />
+      {/* On a phone there is no room beside the title. It comes with the rows, right above them. */}
+      {list.phone && props.heed && <div className="grid gap-1 text-soft-foreground">{props.heed}</div>}
       {props.notes}
-      {settled && <SameEverywhere {...list} />}
       <Body {...list} onOnly={onOnly} />
       {settled && <Pages {...list} />}
       {settled && <Chosen {...list} />}
     </div>
+  );
+}
+
+/** What stands above the rows. Under tabs the search comes first and what is found after it. */
+function Top<R>(list: ListParts<R>) {
+  const under = list.oneRow || list.bare;
+  return (
+    <>
+      {!under && <Head {...list} />}
+      {list.intro && <div className="max-w-[70ch] text-soft-foreground">{list.intro}</div>}
+      {list.within !== "bar" && list.parts}
+      {!list.none && <Tools {...list} />}
+      {under && <Named {...list} parts={undefined} />}
+    </>
   );
 }
 
@@ -220,6 +238,7 @@ function PageTitle({ ref, children }: { ref: React.Ref<HTMLHeadingElement>; chil
 
 function countLine<R>({ load, none, total, all, atLeast, allAtLeast, narrowed, narrowedBy, best, nouns }: ListParts<R>) {
   if (load === "searching") return "Searching…";
+  if (load === "loading") return "Loading…";
   if (load || none) return "";
   // How many there are without the page's own filter is not known.
   return sayFound({ total, all: narrowedBy ? undefined : all, atLeast, allAtLeast, narrowed, best }, nouns);
@@ -227,11 +246,16 @@ function countLine<R>({ load, none, total, all, atLeast, allAtLeast, narrowed, n
 
 /** What the list is, how many it has, and what stands in place of its name. */
 function Named<R>(list: ListParts<R>) {
-  const { title, within, heading, views, state, parts } = list;
+  const { title, within, heading, views, state, parts, heed, phone } = list;
   const { view, changed } = findView(views, state);
   const name = <>{view?.name ?? title}{changed && <span className="font-normal text-muted-foreground"> changed</span>}</>;
-  const count = <div role="status" className="min-h-[1.45em] text-muted-foreground">{countLine(list)}</div>;
-  if (within === "bar" || within === "tab") {
+  const count = (
+    <div className={cn("flex flex-wrap gap-x-3 text-muted-foreground", COUNT_ROOM[`${list.bare}`])}>
+      <div role="status">{countLine(list)}</div>
+      {!phone && heed}
+    </div>
+  );
+  if (underTabs(within)) {
     return (
       <div className="flex min-w-0 flex-1 basis-25 flex-wrap items-center gap-x-3 gap-y-1 max-md:contents">
         {within === "bar" && parts && <div className="max-md:basis-full">{parts}</div>}
@@ -249,17 +273,24 @@ function Named<R>(list: ListParts<R>) {
 }
 
 function Head<R>(list: ListParts<R>) {
-  const { views, state, onState, nouns, action, layouts, more = [] } = list;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Named {...list} />
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {layouts}
-        {views && <ViewsMenu views={views} state={state} onState={onState} nouns={nouns} says={sayLook(list)} />}
-        {action}
-        <ActionMenu label="More for this list" groups={[[{ id: "link", label: "Copy link to this list", hint: "With its search, filters and sort", icon: Link, onSelect: () => copyLink(window.location.href) }], ...more]} />
-      </div>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{!list.within && <PaneButton />}<ForAll {...list} /></div>
     </div>
+  );
+}
+
+/** What is done with the whole list: how it is laid out, its views, the page's own button and the rest. */
+function ForAll<R>(list: ListParts<R>) {
+  const { views, state, onState, nouns, action, layouts, more = [] } = list;
+  return (
+    <>
+      {layouts}
+      {views && <ViewsMenu views={views} state={state} onState={onState} nouns={nouns} says={sayLook(list)} />}
+      {action}
+      <ActionMenu label="More actions for this list" groups={[[{ id: "link", label: "Copy link", hint: "Includes the search, filters and sort order", icon: Link, onSelect: () => copyLink(window.location.href) }], ...more]} />
+    </>
   );
 }
 
@@ -289,27 +320,35 @@ function setFilter<R>({ state, change }: ListParts<R>, id: string, values: strin
 }
 
 /** The filters that stand in the bar. A phone has room for one that is only on or off. */
-const inBar = <R,>({ filters, phone, width: all, tools, pictures }: ListParts<R>) => {
-  const width = all - (tools ? 100 : 0) - (pictures ? 80 : 0);
+const inBar = <R,>({ filters, phone, width: all, tools, pictures, oneRow, parts, action }: ListParts<R>) => {
+  const beside = oneRow ? 160 + (parts ? 180 : 0) + (action ? 140 : 0) : 0;
+  const width = all - (tools ? 100 : 0) - (pictures ? 80 : 0) - beside;
   const own = filters.filter((f) => !f.elsewhere);
   return phone ? own.slice(0, 1).filter((f) => f.kind === "only") : own.slice(0, inline(width));
 };
 
+const partsInBar = <R,>({ within, parts }: ListParts<R>) => (within === "bar" ? parts : null);
+
+const AtEnd = <R,>(list: ListParts<R>) => (
+  <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden">{list.phone ? <SelectButton {...list} /> : <Layout {...list} />}{list.oneRow && <ForAll {...list} />}</div>
+);
+
 function Tools<R>(list: ListParts<R>) {
-  const { filters, state, phone, change, search, searchLabel, tools, drawing, width, folds } = list;
-  const bar = React.useRef<HTMLDivElement>(null);
-  const folded = useFolded(bar, Boolean(folds) && !phone, width, filters.map((f) => f.id).join(), filters);
+  const { filters, state, phone, change, search, searchLabel, tools, drawing, width, folds, oneRow } = list;
+  const { bar, folded, open, setOpen } = useFoldedBar((Boolean(folds) || oneRow) && !phone, width, filters.map((f) => f.id).join(), filters);
   const beside = folded ? [] : inBar(list);
   const rest = filters.filter((f) => !beside.includes(f) && !f.elsewhere);
-  const more = (rest.length > 0 || (phone && !drawing)) && <MoreFilters list={list} rest={rest} all={folded} />;
+  const more = (rest.length > 0 || (phone && !drawing)) && <MoreFilters list={list} rest={rest} all={folded} open={open} onOpen={() => setOpen(true)} />;
   return (
     <div ref={bar} role="search" aria-label={`Search ${list.title}`} className="flex flex-wrap items-center gap-2">
+      {oneRow && partsInBar(list)}
       <SearchInput ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={state.q} onChange={(e) => change({ q: e.target.value })} className="min-w-55 flex-1 max-md:basis-full md:max-w-85 md:grow-20" />
       {beside.map((f) => <FilterButton key={f.id} filter={f} chosen={state.filters[f.id] ?? []} onChange={(v) => setFilter(list, f.id, v)} />)}
       {!folded && more}
       {tools}
       {folded && more}
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden">{phone ? <SelectButton {...list} /> : <Layout {...list} />}</div>
+      <AtEnd {...list} />
+      <FiltersSheet list={list} open={open} onClose={() => setOpen(false)} />
     </div>
   );
 }
@@ -320,18 +359,14 @@ const filtersWord = (phone: boolean, all: boolean) => {
   return all ? "Filters" : "More filters";
 };
 
-function MoreFilters<R>({ list, rest, all }: { list: ListParts<R>; rest: ListFilter[]; all: boolean }) {
-  const [open, setOpen] = React.useState(false);
+function MoreFilters<R>({ list, rest, all, open, onOpen }: { list: ListParts<R>; rest: ListFilter[]; all: boolean; open: boolean; onOpen: () => void }) {
   const used = rest.filter((f) => (list.state.filters[f.id]?.length ?? 0) > 0).length;
   return (
-    <>
-      <Button type="button" variant="outline" aria-haspopup="dialog" className={cn(used > 0 && "border-primary bg-selected")} onClick={() => setOpen(true)}>
-        {all && <ListFilterIcon aria-hidden />}
-        {filtersWord(list.phone, all)}
-        {used > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{used}<span className="sr-only"> chosen</span></span>}
-      </Button>
-      <FiltersSheet list={list} open={open} onClose={() => setOpen(false)} />
-    </>
+    <Button type="button" variant="outline" aria-haspopup="dialog" aria-expanded={open} className={cn(used > 0 && "border-primary bg-selected")} onClick={onOpen}>
+      {all && <ListFilterIcon aria-hidden />}
+      {filtersWord(list.phone, all)}
+      {used > 0 && <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{used}<span className="sr-only"> chosen</span></span>}
+    </Button>
   );
 }
 
@@ -363,7 +398,7 @@ function Layout<R>(list: ListParts<R>) {
     <>
       {!picturesShown && <Columns {...list} />}
       {picturesShown && <SortFields columns={columns} nameLabel={nameLabel} nameSorts={nameSorts} sort={sort ?? startSort} onSort={onSort} />}
-      {!layouts && <SegmentedControl label="Layout" value={state.layout} onChange={(layout) => onState({ ...state, layout })} options={[{ value: "rows", label: "Rows", icon: ListIcon }, { value: "pictures", label: "Pictures", icon: LayoutGrid }]} />}
+      {!layouts && <SegmentedControl label="Layout" value={state.layout} onChange={(layout) => onState({ ...state, layout })} options={[{ value: "rows", label: "List", icon: ListIcon }, { value: "pictures", label: "Grid", icon: LayoutGrid }]} />}
     </>
   );
 }
@@ -381,7 +416,7 @@ function FiltersSheet<R>({ list, open, onClose }: { list: ListParts<R>; open: bo
       footer={
         <>
           {chosenFilters(withoutPart(list)) > 0 && <Button type="button" variant="outline" onClick={() => change({ filters: withoutPart(list).cleared })}>Clear all</Button>}
-          <Button type="button" onClick={onClose}>{total === 0 ? "Nothing matches" : `Show ${sayTotal(total, nouns, atLeast)}`}</Button>
+          <Button type="button" onClick={onClose}>{total === 0 ? "No results" : `Show ${sayTotal(total, nouns, atLeast)}`}</Button>
         </>
       }
     >
@@ -429,31 +464,22 @@ function Used<R>(list: ListParts<R>) {
   );
 }
 
-const LONGEST_SAID = 80;
-const short = (text: string) => (text.length > LONGEST_SAID ? `${text.slice(0, LONGEST_SAID - 1).replace(/\s+\S*$/, "")}…` : text);
-
-/** Pictures, cards and drawings have no columns. */
-const hasColumns = <R,>({ phone, picturesShown, drawing }: ListParts<R>) => !phone && !picturesShown && !drawing;
-
-function SameEverywhere<R>(list: ListParts<R>) {
-  const { fitted, rows, state } = list;
-  if (!hasColumns(list)) return null;
-  const said = (fitted as FittedColumns<R>).same.filter((c) => !state.filters[c.id]?.length);
-  if (said.length === 0 || rows.length === 0) return null;
-  return <p className="text-muted-foreground wrap-anywhere">On every row: {said.map((c) => `${c.label} ${short(c.text(rows[0]!)) || "none"}`).join(" · ")}</p>;
-}
-
 type WithOnly<R> = ListParts<R> & Pick<RowsProps<R>, "onOnly">;
 
 function Body<R>(list: WithOnly<R>) {
   const { load, holds, title, nouns, onAgain, none, icon, empty, emptyTitle, action, total } = list;
   const card = "rounded-lg border bg-card";
-  if (load === "loading") return <div className={cn(card, "px-3.5")}><Loading label={`Loading ${nouns[1]}`} onRestart={onAgain}><LoadingRows rows={8} /></Loading></div>;
+  if (load === "loading") return <Loading label={`Loading ${nouns[1]}`} onRestart={onAgain}><Waiting {...list} /></Loading>;
   if (load === "failed") return <div className={cn(card, "px-5")}><NotLoaded what={holds ?? title} still={list.narrowed ? "Your search and filters are kept." : undefined} onRetry={onAgain} /></div>;
   if (load === "refused") return <div className={cn(card, "px-5")}><Refused {...list} /></div>;
   if (none) return <div className={cn(card, "px-5")}><Say icon={icon} title={emptyTitle ?? `No ${nouns[1]} yet`} actions={action}>{empty}</Say></div>;
   if (total === 0) return <div className={cn(card, "px-5")}><NoMatch {...list} /></div>;
   return <Found {...list} />;
+}
+
+/** The headings that will stand there, with grey bars in place of the rows. */
+function Waiting<R>({ fitted, nameLabel, phone, picturesShown, drawing, selection, picking }: ListParts<R>) {
+  return <div className={cn(!picturesShown && "overflow-clip rounded-lg border bg-card")}><WaitingRows fitted={fitted} nameLabel={nameLabel} as={drawing ? "drawing" : picturesShown ? "pictures" : phone ? "phone" : "table"} ticks={selection !== undefined && (!phone || picking)} /></div>;
 }
 
 function Found<R>(list: WithOnly<R>) {
@@ -467,10 +493,10 @@ function Refused<R>({ nouns, onState, search, tooMuch, onAgain }: ListParts<R>) 
     onState(EMPTY_LIST);
     search.current?.focus();
   };
-  if (tooMuch) return <Say error icon={TriangleAlert} title={`These ${nouns[1]} could not be read`} actions={<Button type="button" variant="outline" onClick={onAgain}>Try again</Button>}>{tooMuch}</Say>;
+  if (tooMuch) return <Say error icon={TriangleAlert} title={`These ${nouns[1]} could not be loaded`} actions={<Button type="button" variant="outline" onClick={onAgain}>Try again</Button>}>{tooMuch}</Say>;
   return (
-    <Say error icon={TriangleAlert} title="This link asks for something the list does not have" actions={<Button type="button" onClick={start}>Show all {nouns[1]}</Button>}>
-      A filter or the order in it may have a new name, or the search is too long.
+    <Say error icon={TriangleAlert} title="This link is outdated" actions={<Button type="button" onClick={start}>Show all {nouns[1]}</Button>}>
+      A filter or sort order in the link no longer exists, or the search is too long.
     </Say>
   );
 }
@@ -485,13 +511,13 @@ function clearWords(single: boolean, byOwn: boolean, nouns: Nouns) {
 function NoMatch<R>(list: ListParts<R>) {
   const { nouns, state, selection, narrowedBy } = list;
   const used = usedFilters(list);
-  const asked = [state.q.trim() && `“${state.q.trim()}”`, ...used.map((f) => sayInUse(f, state.filters[f.id]!)), selection?.only && "only what you selected"].filter(Boolean);
+  const asked = [state.q.trim() && `“${state.q.trim()}”`, ...used.map((f) => sayInUse(f, state.filters[f.id]!)), selection?.only && "selected items only"].filter(Boolean);
   const single = asked.length === 1 && used.length === 1;
   const byOwn = narrowedBy !== undefined;
   return (
     <Say
       icon={Search}
-      title={`No ${nouns[0]} matches`}
+      title={`No matching ${nouns[1]}`}
       actions={
         <>
           {(asked.length > 0 || !byOwn) && <Button type="button" onClick={() => clearAll(list)}>{clearWords(single, byOwn, nouns)}</Button>}
@@ -500,7 +526,7 @@ function NoMatch<R>(list: ListParts<R>) {
         </>
       }
     >
-      {[...asked, narrowedBy && `the ${narrowedBy.name} above`].filter(Boolean).join(", ")}
+      {[...asked, narrowedBy?.name].filter(Boolean).join(", ")}
     </Say>
   );
 }

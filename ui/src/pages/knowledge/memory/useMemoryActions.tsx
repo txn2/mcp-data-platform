@@ -12,9 +12,9 @@ import { CorrectMemory } from "./CorrectMemory";
 import { sayForgotten } from "./words";
 
 const SAID: Record<MemoryStep, (memory: Memory) => string> = {
-  "still-right": () => "Noted as still right",
+  "still-right": () => "Memory confirmed",
   forget: sayForgotten,
-  remember: () => "Your assistant remembers it again",
+  remember: () => "Memory restored",
 };
 
 export interface MemoryActions {
@@ -36,7 +36,7 @@ export function useMemoryActions(onDeleted: () => void = () => undefined): Memor
   const remove = useDeleteMemory();
   const refresh = useRefreshMemories();
   const close = () => setAsked(null);
-  const notSaved = (error: Error) => toast({ text: `It was not saved: ${messageOf(error)}` });
+  const notSaved = (error: Error) => toast({ text: `The change could not be saved: ${messageOf(error)}` });
 
   return {
     running: change.isPending ? change.variables.step : null,
@@ -58,15 +58,15 @@ export function useMemoryActions(onDeleted: () => void = () => undefined): Memor
           open={asked?.what === "delete"}
           onOpenChange={close}
           title="Delete this memory permanently?"
-          description={<><p className="font-medium text-foreground">{asked?.memory.name}</p><p>It cannot be brought back.{asked?.memory.insight && " The insight goes with it. What was already written into pages and tables stays."}</p></>}
+          description={<><p className="font-medium text-foreground">{asked?.memory.name}</p><p>This cannot be undone.{asked?.memory.insight && " Its insight is also deleted. Text already added to pages and tables is kept."}</p></>}
           confirmLabel="Delete permanently"
           busyLabel="Deleting…"
-          cancelLabel="Keep it"
+          cancelLabel="Cancel"
           destructive
           onConfirm={async () => {
-            await orSay("The memory was not deleted", () => remove.mutateAsync(asked!.memory.id));
+            await orSay("The memory could not be deleted", () => remove.mutateAsync(asked!.memory.id));
             close();
-            toast({ text: "The memory is deleted" });
+            toast({ text: "Memory deleted" });
             onDeleted();
           }}
         />
@@ -80,10 +80,10 @@ export function memoryMenu(memory: Memory, actions: MemoryActions): { actions: A
   const { may } = memory;
   const step = (id: MemoryStep) => () => actions.step(memory, id);
   const all: (Action | false)[] = [
-    may.still_right && { id: "still-right", label: "It is still right", icon: Check, onSelect: step("still-right") },
-    may.correct && { id: "correct", label: "Correct it…", icon: Pencil, onSelect: () => actions.correct(memory) },
-    may.forget && { id: "forget", label: "Forget it", icon: EyeOff, onSelect: step("forget") },
-    may.remember && { id: "remember", label: "Remember it again", icon: Undo2, onSelect: step("remember") },
+    may.still_right && { id: "still-right", label: "Confirm", icon: Check, onSelect: step("still-right") },
+    may.correct && { id: "correct", label: "Edit…", icon: Pencil, onSelect: () => actions.correct(memory) },
+    may.forget && { id: "forget", label: "Forget", icon: EyeOff, onSelect: step("forget") },
+    may.remember && { id: "remember", label: "Restore", icon: Undo2, onSelect: step("remember") },
   ];
   return {
     actions: all.filter((a) => a !== false),

@@ -100,7 +100,19 @@ type Asked struct {
 	Place Place
 	// Attributes narrows to items with the attributes asked for.
 	Attributes sq.Sqlizer
+	// Only is Rows or Numbers for a part of the page, empty for all of it.
+	Only string
 }
+
+// The parts of a page. The rows are read in a moment and the numbers beside
+// the filters are counted over every file, so a list asks for each by itself.
+const (
+	// Rows leaves out the values of the filters. Total is then the files up to
+	// the end of the page, and one more, with Capped, when others follow.
+	Rows = "rows"
+	// Numbers leaves out the items.
+	Numbers = "counts"
+)
 
 // Store reads the files.
 type Store struct {
@@ -130,7 +142,6 @@ const (
 	maxSearch = 500
 	// changedBy is the person a file was last changed by.
 	changedBy = "COALESCE(NULLIF(resources.updated_by, ''), resources.uploader_email)"
-	tagsOf    = "ARRAY(SELECT DISTINCT LOWER(t) FROM unnest(resources.tags) t WHERE t <> '' AND NOT starts_with(t, '_sys-'))"
 
 	opensOf = "FROM portal_opens o WHERE o.target_type = 'resource' AND o.target_id = resources.id"
 	// unread is a file nobody but its uploader has opened. A read is recorded
@@ -147,7 +158,7 @@ const (
 // isNew is a file shared with the caller that they have not opened, and one
 // from somebody outside that nobody here has.
 func (c Caller) isNew() sq.Sqlizer {
-	return sq.Expr("CASE WHEN "+isShared+" THEN ? WHEN ? THEN "+unread+" ELSE FALSE END", c.newToMe(), in(files, users(c.Outside)))
+	return sq.Expr("CASE WHEN ? THEN ? WHEN ? THEN "+unread+" ELSE FALSE END", c.sharedWith(), c.newToMe(), in(files, users(c.Outside)))
 }
 
 func (c Caller) newToMe() sq.Sqlizer {
@@ -165,6 +176,11 @@ func flag(name, value string, cond sq.Sqlizer) listquery.Filter {
 	}}
 }
 
+// tagsOf is the tags a file is filtered by, in small letters.
+func tagsOf(column string) string {
+	return "ARRAY(SELECT DISTINCT LOWER(t) FROM unnest(" + column + ") t WHERE t <> '' AND NOT starts_with(t, '_sys-'))"
+}
+
 // named are the columns a file is found by in any letters. Its text is found
 // by the words of the full-text index.
 var named = []string{"resources.display_name", "resources.filename", "resources.original_filename", "resources.description", seenPath, "array_to_string(resources.tags, ' ')"}
@@ -173,6 +189,32 @@ var (
 	typed  = ftsquery.AllWords("?")
 	inText = seenText + " @@ " + typed
 )
+
+// find is the condition that a file has the words. Those with them in the text
+// are looked up in its index once. A file that is only shared with the caller
+// is looked at without its folder, so that they do not find it by that, and one
+// they cannot open is not looked at.
+func (c Caller) find(text string) sq.Sqlizer {
+	return sq.Or{listquery.Contains(text, named...), sq.Expr("CASE WHEN seen.library THEN resources.id IN (SELECT t.id "+withText+") WHEN ? THEN "+sharedText+" @@ "+typed+" ELSE FALSE END",
+		text, c.sharedWith(), text)}
+}
+
+// withText is the files with the words in their text.
+var withText = "FROM resources t WHERE t.deleted_at IS NULL AND t.search_fts @@ " + typed
+
+// best puts the files with the words in their name first, then those with them
+// in the description, folder or tags, the newest first, and last those with
+// them in the text alone, by how well it fits. That means reading all of a
+// text, so only the newest of the files with the words are ranked: the others
+// follow them.
+func best(text string) sq.Sqlizer {
+	return sq.Expr("CASE WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END, CASE WHEN ? OR resources.updated_at < (SELECT t.updated_at "+withText+
+		" ORDER BY t.updated_at DESC OFFSET ? LIMIT 1) THEN 0 ELSE ts_rank_cd("+seenText+", "+typed+") END DESC, resources.updated_at DESC",
+		listquery.Contains(text, named[:3]...), listquery.Contains(text, named...), listquery.Contains(text, named...), text, maxRanked, text)
+}
+
+// maxRanked is how many files are put in order by how well their text fits.
+const maxRanked = 2000
 
 // list describes the files c finds at a place.
 func (c Caller) list(place sq.Sqlizer) listquery.SQL {
@@ -183,26 +225,21 @@ func (c Caller) list(place sq.Sqlizer) listquery.SQL {
 		Default:     "LOWER(resources.display_name)",
 		Tie:         fileID,
 		Interpreted: true,
-		Search: func(text string) sq.Sqlizer {
-			return sq.Or{listquery.Contains(text, named...), sq.Expr(inText, text)}
-		},
-		Best: func(text string) sq.Sqlizer {
-			return sq.Expr("CASE WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END, ts_rank_cd("+seenText+", "+typed+") DESC, resources.updated_at DESC",
-				listquery.Contains(text, named[:3]...), listquery.Contains(text, named...), text)
-		},
+		Search:      c.find,
+		Best:        best,
 		Filters: map[string]listquery.Filter{
-			filterKind:     {Column: filekind.SQL("resources.mime_type")},
-			filterGroup:    {Column: filekind.GroupSQL("resources.mime_type")},
-			filterTag:      {Array: true, Column: tagsOf},
+			filterKind:     {Column: mimeType, Of: filekind.SQL},
+			filterGroup:    {Column: mimeType, Of: filekind.GroupSQL},
+			filterTag:      {Array: true, Column: "resources.tags", Of: tagsOf, Apart: true},
 			filterPerson:   {Column: "LOWER(resources.uploader_email)"},
-			filterChanged:  {Time: "resources.updated_at"},
+			filterChanged:  {Time: updatedAt},
 			filterNew:      flag(filterNew, yes, c.isNew()),
 			filterMay:      {Column: "CASE WHEN " + isShared + " THEN CASE WHEN sh.may = 'editor' THEN '" + mayChange + "' ELSE '" + mayRead + "' END ELSE '' END"},
 			filterSharedBy: {Column: "LOWER(sh.shared_by)"},
 		},
 		Sorts: map[string]string{
 			"name":    "LOWER(resources.display_name)",
-			"changed": "resources.updated_at",
+			"changed": updatedAt,
 			"size":    "resources.size_bytes",
 			"person":  listquery.ByName(changedBy),
 			"shared":  "sh.shared_at",
@@ -224,10 +261,14 @@ func (c Caller) Fields() listquery.Fields {
 
 // prepared is a list as the statements run it.
 type prepared struct {
-	req      listquery.Request
-	list     listquery.SQL
+	req  listquery.Request
+	list listquery.SQL
+	// reach is the place asked for, among what the caller can open.
+	reach    sq.Sqlizer
 	projects *linkfilter.Projects
 	removed  []string
+	// more reads one file past the page, to say whether others follow.
+	more bool
 }
 
 func (s *Store) prepare(ctx context.Context, c Caller, in Asked) (*prepared, error) {
@@ -235,7 +276,7 @@ func (s *Store) prepare(ctx context.Context, c Caller, in Asked) (*prepared, err
 	if err != nil {
 		return nil, err
 	}
-	out := &prepared{req: in.Request, list: c.list(place), removed: []string{}}
+	out := &prepared{req: in.Request, list: c.list(place), reach: sq.And{sq.Expr(live), place}, removed: []string{}}
 	if in.Place.Library == SharedWith {
 		out.list.Default = "sh.shared_at DESC"
 	}
@@ -280,17 +321,47 @@ func (s *Store) List(ctx context.Context, c Caller, in Asked) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Page{Removed: p.removed}
+	out := &Page{Items: []Row{}, Removed: p.removed}
+	if in.Only == Rows {
+		return out, s.onlyRows(ctx, c, p, out)
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	if in.Only != Numbers {
+		g.Go(func() (err error) { out.Items, err = s.rows(gctx, c, p); return err })
+	}
+	g.Go(func() (err error) { out.Counts, err = s.numbers(gctx, p); return err })
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading the list: %w", err)
+	}
+	return out, nil
+}
+
+// onlyRows reads the files of the page and whether others follow them.
+func (s *Store) onlyRows(ctx context.Context, c Caller, p *prepared, out *Page) (err error) {
+	p.more = true
+	if out.Items, err = s.rows(ctx, c, p); err != nil {
+		return err
+	}
+	out.Counts = listquery.Counts{Filters: map[string][]listquery.Value{}, Page: p.req.Page, PerPage: p.req.PerPage}
+	out.Total = (p.req.Page-1)*p.req.PerPage + len(out.Items)
+	if len(out.Items) > p.req.PerPage {
+		out.Items, out.Capped = out.Items[:p.req.PerPage], true
+	}
+	return nil
+}
+
+// numbers counts the files and the values of each filter.
+func (s *Store) numbers(ctx context.Context, p *prepared) (listquery.Counts, error) {
+	var out listquery.Counts
 	var byProject []listquery.Value
 	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() (err error) { out.Items, err = s.rows(gctx, c, p); return err })
-	g.Go(func() (err error) { out.Counts, err = p.list.Count(gctx, s.DB, p.req); return wrapped(err) })
+	g.Go(func() (err error) { out, err = p.list.Count(gctx, s.DB, p.req); return wrapped(err) })
 	g.Go(func() (err error) {
 		byProject, err = p.projects.Count(gctx, s.DB, p.list, p.req)
 		return wrapped(err)
 	})
 	if err := g.Wait(); err != nil {
-		return nil, fmt.Errorf("reading the list: %w", err)
+		return out, fmt.Errorf("counting the files: %w", err)
 	}
 	out.Filters[linkfilter.ProjectFilter] = byProject
 	filekind.Labels(out.Filters[filterKind])
@@ -317,31 +388,69 @@ var ownerName = `CASE resources.scope WHEN 'project' THEN (SELECT p.name FROM pr
 
 const personOf = "COALESCE((SELECT i.address FROM identity_subjects i WHERE i.subject = resources.scope_id AND i.from_person ORDER BY i.seen_at DESC LIMIT 1), resources.scope_id)"
 
-func (s *Store) rows(ctx context.Context, c Caller, p *prepared) ([]Row, error) {
-	q, err := p.list.Rows(p.req, fileID, "resources.display_name", "COALESCE(NULLIF(resources.original_filename, ''), resources.filename)", "resources.scope",
-		"COALESCE(resources.scope_id, '')", "COALESCE("+ownerName+", '')", "resources.path", "LEFT(resources.description, 500)",
-		"resources.mime_type", "resources.size_bytes", tagsShown, "(SELECT COALESCE(MAX(v.version), 1) FROM resource_versions v WHERE v.resource_id = resources.id)",
-		"resources.created_at", "resources.updated_at", "resources.uploader_sub", "resources.uploader_email", changedBy, "resources.last_read_at",
-		"resources.visible_from", "resources.visible_until",
-		`EXISTS (SELECT 1 FROM site_mounted_folders m WHERE m.scope = resources.scope AND COALESCE(m.scope_id, '') = COALESCE(resources.scope_id, '')
-			AND (m.folder = '' OR resources.path = m.folder OR starts_with(resources.path, m.folder || '/')))`,
-		"resources.thumbnail_s3_key <> ''", "resources.thumbnail_dark_s3_key <> ''",
-		"sh.shared_by", "sh.shared_at", "sh.may", "sh.persona")
+// onPage is the files of the page in their order. What is shown of them is
+// read after that, so that it is worked out for no other file.
+func (s *Store) onPage(ctx context.Context, p *prepared) ([]string, error) {
+	q, err := p.list.Rows(p.req, fileID)
 	if err != nil {
 		return nil, wrapped(err)
 	}
-	out, kept := []Row{}, []*resource.Resource{}
-	err = p.list.Read(ctx, s.DB, q.Column(c.isNew()), func(rows *sql.Rows) error {
+	if p.more {
+		q = q.Limit(uint64(max(p.req.PerPage, 0)) + 1)
+	}
+	ids := []string{}
+	err = p.list.Read(ctx, s.DB, q, func(rows *sql.Rows) error {
+		ids = append(ids, "")
+		return rows.Scan(&ids[len(ids)-1])
+	})
+	return ids, wrapped(err)
+}
+
+func (s *Store) rows(ctx context.Context, c Caller, p *prepared) ([]Row, error) {
+	ids, err := s.onPage(ctx, p)
+	if err != nil || len(ids) == 0 {
+		return []Row{}, err
+	}
+	place := map[string]int{}
+	for i, id := range ids {
+		place[id] = i
+	}
+	out, kept := make([]Row, len(ids)), make([]*resource.Resource, len(ids))
+	list := listquery.SQL{From: files, Join: sq.ConcatExpr(c.withShares(), " ", c.seen()), Reach: sq.And{sq.Expr("resources.id = ANY(?::text[])", pq.Array(ids)), p.reach}, Interpreted: true}
+	q, err := list.Rows(listquery.Request{Page: 1, PerPage: len(ids)}, ofFile...)
+	if err != nil {
+		return nil, wrapped(err)
+	}
+	err = list.Read(ctx, s.DB, q.Column(c.isNew()), func(rows *sql.Rows) error {
 		r, file, err := scan(rows)
+		if err != nil {
+			return err
+		}
 		r.ChangedBy = access.Told(c.External, r.ChangedBy, r.UploaderEmail, c.Claims.Email)
-		out, kept = append(out, r), append(kept, file)
-		return err
+		out[place[r.ID]], kept[place[r.ID]] = r, file
+		return nil
 	})
 	if err != nil {
 		return nil, wrapped(err)
 	}
+	// A file that was deleted or closed to the caller between the two reads.
+	out = slices.DeleteFunc(out, func(r Row) bool { return r.ID == "" })
+	kept = slices.DeleteFunc(kept, func(f *resource.Resource) bool { return f == nil })
 	c.judge(out, kept)
 	return out, s.finish(ctx, c, out, p.req.Query)
+}
+
+// ofFile is what is read of each file of a page, in the order scan takes it.
+var ofFile = []string{
+	fileID, "resources.display_name", "COALESCE(NULLIF(resources.original_filename, ''), resources.filename)", "resources.scope",
+	"COALESCE(resources.scope_id, '')", "COALESCE(" + ownerName + ", '')", "resources.path", "LEFT(resources.description, 500)",
+	mimeType, "resources.size_bytes", tagsShown, "(SELECT COALESCE(MAX(v.version), 1) FROM resource_versions v WHERE v.resource_id = resources.id)",
+	"resources.created_at", updatedAt, "resources.uploader_sub", "resources.uploader_email", changedBy, "resources.last_read_at",
+	"resources.visible_from", "resources.visible_until",
+	`EXISTS (SELECT 1 FROM site_mounted_folders m WHERE m.scope = resources.scope AND COALESCE(m.scope_id, '') = COALESCE(resources.scope_id, '')
+		AND (m.folder = '' OR resources.path = m.folder OR starts_with(resources.path, m.folder || '/')))`,
+	"resources.thumbnail_s3_key <> ''", "resources.thumbnail_dark_s3_key <> ''",
+	"sh.shared_by", "sh.shared_at", "sh.may", "sh.persona",
 }
 
 const tagsShown = "ARRAY(SELECT t FROM unnest(resources.tags) t WHERE t <> '' AND NOT starts_with(t, '_sys-'))"

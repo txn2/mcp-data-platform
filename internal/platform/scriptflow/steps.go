@@ -1,13 +1,16 @@
 package scriptflow
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 
 	"go.starlark.net/syntax"
 
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowdoc"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/sqlread"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/stmtlookup"
 	"github.com/txn2/mcp-data-platform/internal/scriptconst"
 )
@@ -109,18 +112,20 @@ func (a *analyzer) nodes(s *step) []Node {
 // memberCards renders the card of each platform member but export, which also
 // draws the table it registers.
 var memberCards = map[string]func(*card, *Node){
-	"query":        (*card).query,
-	memberExecute:  (*card).execute,
-	"publish_data": (*card).publishData,
-	"notify":       (*card).notify,
-	"publish":      (*card).publish,
-	"call":         (*card).toolCall,
-	"transaction":  (*card).transaction,
-	"batch":        (*card).batch,
-	memberCopyIn:   (*card).copyIn,
-	"save_state": func(_ *card, n *Node) {
-		n.Role, n.Kind, n.Title, n.Subtitle = RoleOutput, KindSaveState, "Save state", "run.state of the next run"
-	},
+	KindQuery:          (*card).query,
+	memberExecute:      (*card).execute,
+	"publish_data":     (*card).publishData,
+	"notify":           (*card).notify,
+	"publish":          (*card).publish,
+	"call":             (*card).toolCall,
+	"transaction":      (*card).transaction,
+	"batch":            (*card).batch,
+	memberCopyIn:       (*card).copyIn,
+	"query_iter":       (*card).queryIter,
+	"copy_out":         (*card).copyOut,
+	"maintain":         (*card).maintain,
+	"save_state":       saveState,
+	"checkpoint":       saveState,
 	"mint_token":       readCard(KindToken, "Mint token", "secret", -1, "key "),
 	"verify_token":     readCard(KindToken, "Verify token", "secret", -1, "key "),
 	"decrypt":          readCard(KindToken, "Decrypt", "form", 0, "form "),
@@ -130,6 +135,10 @@ var memberCards = map[string]func(*card, *Node){
 	"read_resource":    readCard(KindTool, "Read resource", "resource", 0, ""),
 	"require_approved": readCard(KindTool, "Needs an approved version", "ref", 0, ""),
 	"scan":             readCard(KindTool, "Scan file", "resource", 0, ""),
+	"count":            readCard(KindTool, "Count", "key", 0, ""),
+	"allow":            decisionCard("Allow", "", -1),
+	"deny":             decisionCard("Deny", "reason", 0),
+	"require_approval": decisionCard("Ask for approval", "summary", 1),
 	"result": func(_ *card, n *Node) {
 		n.Role, n.Kind, n.Title, n.Subtitle = RoleOutput, KindResult, "Run result", "handed back to whoever ran it"
 	},
@@ -141,6 +150,20 @@ func readCard(kind, title, arg string, pos int, prefix string) func(*card, *Node
 	return func(c *card, n *Node) {
 		ref, full := c.value(c.arg(arg, pos))
 		n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleReads, kind, title, prefix+ref, !full
+	}
+}
+
+// saveState is the card of a value kept for the next run.
+func saveState(_ *card, n *Node) {
+	n.Role, n.Kind, n.Title, n.Subtitle = RoleOutput, KindSaveState, "Save state", "run.state of the next run"
+}
+
+// decisionCard is the card of the answer an automation gives about a call: arg
+// is the argument that explains it, at pos, or -1 for none.
+func decisionCard(title, arg string, pos int) func(*card, *Node) {
+	return func(c *card, n *Node) {
+		why, full := c.value(c.arg(arg, pos))
+		n.Role, n.Kind, n.Title, n.Subtitle, n.Computed = RoleOutput, KindTool, title, why, !full
 	}
 }
 
@@ -161,20 +184,44 @@ const maxStandIn = 26
 const defaultConnection = "default connection"
 
 func (c *card) query(n *Node) {
-	n.Role, n.Kind = RoleReads, KindQuery
-	conn, full := c.value(c.kw[argConnection])
+	c.queryOn(n, -1, 0)
 	if c.kw[argConnection] == nil {
-		conn = defaultConnection
+		n.Title = "Query " + defaultConnection
 	}
-	n.Title = "Query " + conn
 	n.Data = c.dataRef(c.kw[argConnection], c.arg(argSQL, 0))
-	sql, sqlFull := c.value(c.arg(argSQL, 0))
+}
+
+// queryIter is platform.query_iter: a query read page by page.
+func (c *card) queryIter(n *Node) {
+	c.queryOn(n, 0, 1)
+}
+
+// queryOn is the card of a query whose connection and SQL are at the positions
+// given.
+func (c *card) queryOn(n *Node, connAt, sqlAt int) {
+	conn, full := c.value(c.arg(argConnection, connAt))
+	sql, sqlFull := c.value(c.arg(argSQL, sqlAt))
 	tables := sqlread.TablesIn(sql)
+	n.Role, n.Kind, n.Title = RoleReads, KindQuery, "Query "+conn
 	n.Detail = shortList(tables, maxDetail)
 	n.Computed = !full || sqlread.HasHole(tables) || (!sqlFull && len(tables) == 0)
 	if !sqlFull && len(tables) == 0 {
 		n.Detail = []string{"SQL assembled at run time"}
 	}
+}
+
+// copyOut is platform.copy_out: the rows of a query saved as a file.
+func (c *card) copyOut(n *Node) {
+	name, _ := c.value(c.arg(argName, 1))
+	dest, full := c.value(c.kw["destination"])
+	n.Role, n.Kind, n.Title = RoleOutput, KindExport, "Export CSV to "+cmp.Or(dest, destPortal)
+	n.Subtitle, n.Computed = name, !full
+}
+
+// maintain is platform.maintain: a maintenance command on a connection.
+func (c *card) maintain(n *Node) {
+	conn, full := c.value(c.arg(argConnection, 0))
+	n.Role, n.Kind, n.Title, n.Computed = RoleWrites, KindTool, onConn("Maintain", conn), !full
 }
 
 // execute is platform.execute: the statement it writes with, on the
@@ -199,10 +246,10 @@ func (c *card) export(n Node) []Node {
 	}
 	dest, full := c.value(c.kw["destination"])
 	if c.kw["destination"] == nil {
-		dest = "portal"
+		dest = destPortal
 	}
 	n.Title, n.Subtitle, n.Computed = "Export "+strings.ToUpper(format)+" to "+dest, name, !full
-	n.Output = &OutputRef{Kind: KindExport, Name: name, Computed: !nameFull || sqlread.HasHole([]string{name}), Portal: dest == "portal"}
+	n.Output = &OutputRef{Kind: KindExport, Name: name, Computed: !nameFull || sqlread.HasHole([]string{name}), Portal: dest == destPortal}
 	if k, ok := c.kw["key"]; ok {
 		kt, _ := c.value(k)
 		n.Detail = append(n.Detail, kt)
@@ -226,7 +273,7 @@ func (c *card) table(export Node, reg syntax.Expr) Node {
 	}
 	d := c.s.scope.dict(reg)
 	if d == nil {
-		t.Title, t.Computed = "Table on {"+clip(c.a.srcOf(reg), maxStandIn)+"}", true
+		t.Title, t.Computed = "Table on {"+flowdoc.Clip(c.a.srcOf(reg), maxStandIn)+"}", true
 		return t
 	}
 	f := dictFields(d)
@@ -245,6 +292,8 @@ func (c *card) table(export Node, reg syntax.Expr) Node {
 }
 
 const (
+	// destPortal is the destination of an export that names none.
+	destPortal = "portal"
 	// argName is the argument most host calls name their result by.
 	argName = "name"
 	// tableSuffix is appended to an export's id to name the table it registers.
@@ -270,7 +319,7 @@ func (c *card) post(n *Node, kind, verb, toPeople, subject string) {
 	audience := []syntax.Expr{c.arg("channel", 0)}
 	if people, ok := c.kw["people"]; ok {
 		verb, audience = toPeople, []syntax.Expr{people}
-		if list := elements(people); list != nil {
+		if list := starcalls.Items(people); list != nil {
 			audience = list
 		}
 	}
@@ -409,9 +458,9 @@ func (c *card) txStatements(body []syntax.Stmt, tx string) []string {
 			case "query", memberExecute:
 				out = append(out, c.statementLine(dot.Name.Name, call.Args[0]))
 			case memberCopyIn:
-				out = append(out, c.copyLine(callArg(call, argTable, 0)))
+				out = append(out, c.copyLine(starcalls.Arg(call, argTable, 0)))
 			case memberBatch:
-				stmts, ok := stmtlookup.Statements(c.s.scope, callArg(call, "statements", 0), bound)
+				stmts, ok := stmtlookup.Statements(c.s.scope, starcalls.Arg(call, "statements", 0), bound)
 				if !ok {
 					out = append(out, "batch of statements")
 				}

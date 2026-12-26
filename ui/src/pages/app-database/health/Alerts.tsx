@@ -19,9 +19,9 @@ export function sayTold(to?: Partial<Recipients>): string {
 function Told({ to }: { to?: Partial<Recipients> }) {
   const told = sayTold(to);
   const { channels = [], people = [], personas = [] } = to ?? {};
-  if (!told) return <p>Nobody is told when a limit is reached. Choose people or a channel.</p>;
+  if (!told) return <p>No recipients. Choose people or a channel to receive alerts.</p>;
   const one = channels.length + people.length === 1 && personas.length === 0;
-  return <p>When a limit is reached, {told} {one ? "is" : "are"} told. The limits are the same for all application databases.</p>;
+  return <p>When a limit is reached, {told} {one ? "is" : "are"} notified. The limits apply to all application databases.</p>;
 }
 
 /** Who hears of it when a number passes its limit. */
@@ -30,7 +30,7 @@ export function AlertsCard({ extensions, go }: Pick<Health, "extensions"> & { go
   const names = (extensions ?? []).map((e) => e.name).sort(compareNames);
   return (
     <Part title="Alerts">
-      <Loaded from={limits} what="Who is told">{(settings) => <Told to={settings.recipients} />}</Loaded>
+      <Loaded from={limits} what="Alert recipients">{(settings) => <Told to={settings.recipients} />}</Loaded>
       <div><Button variant="outline" onClick={() => go(SETTINGS)}>Alert settings</Button></div>
       {names.length > 0 && <p className="text-xs wrap-anywhere text-muted-foreground">Extensions of this database: {names.join(", ")}</p>}
     </Part>

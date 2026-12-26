@@ -52,7 +52,7 @@ const saySource = ({ requests_last_day: n, description = "" }: Part) => (n === u
 const saySchema = (schema: ApplicationDetail["schema"]) => (schema ? `In ${schema.connection}, ${schema.migration_version ? `migration ${schema.migration_version} applied` : "no migration applied yet"}` : "");
 
 function sayUnder(part: Part, { application, schema }: ApplicationDetail, site?: SitePart): string {
-  if (part.state === "deleted") return "Somebody deleted this part. Remove it from the application.";
+  if (part.state === "deleted") return "Someone deleted this part. Remove it from the application.";
   if (part.state === "closed") return "Ask its owner for access.";
   switch (part.kind) {
     case "script": return sayWhen(part);

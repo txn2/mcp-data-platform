@@ -17,14 +17,14 @@ func TestTheRefusalSaysWhatTheOtherPersonDid(t *testing.T) {
 		{projectevent.EpicStatus, "closed", "marked it Closed"},
 		{projectevent.WorkAssigned, "sam@example.com", "assigned it to sam@example.com"},
 		{projectevent.WorkAssigned, "", "unassigned it"},
-		{projectevent.EpicOwner, "sam@example.com", "made the owner sam@example.com"},
+		{projectevent.EpicOwner, "sam@example.com", "set the owner to sam@example.com"},
 		{projectevent.EpicOwner, "", "removed its owner"},
 		{projectevent.WorkDue, "2027-01-02", "set its due date to 2027-01-02"},
 		{projectevent.EpicDue, "", "cleared its due date"},
 		{projectevent.WorkMoved, "kp_e", "moved it to another epic"},
 		{Ranked, "", "moved it in its column"},
 		{Edited, "", "edited it"},
-		{Waits, "", "changed what it waits for"},
+		{Waits, "", "changed its blocker"},
 		{projectevent.EpicRenamed, "4", "edited it"},
 		{projectevent.WorkRestored, "", "restored it from the archive"},
 		{"", "", "changed it"},
@@ -34,7 +34,7 @@ func TestTheRefusalSaysWhatTheOtherPersonDid(t *testing.T) {
 	assert.Equal(t, "none", State(""))
 
 	assert.Equal(t, "To Do", State("todo"))
-	assert.EqualError(t, &StaleError{Action: Ranked}, "It changed since you opened the board: someone moved it in its column.")
+	assert.EqualError(t, &StaleError{Action: Ranked}, "The item has changed since you opened the board: someone moved it in its column.")
 	var stale *StaleError
 	assert.ErrorAs(t, errors.Join(&StaleError{By: sam}), &stale)
 }

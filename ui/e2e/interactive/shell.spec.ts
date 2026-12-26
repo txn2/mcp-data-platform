@@ -33,7 +33,7 @@ test.describe("the sections", () => {
     await authenticate(page);
     await expect(bar(page).getByRole("button", { name: "Sites" })).toHaveCount(0);
     await bar(page).getByRole("button", { name: /^More/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /Sites.* bar/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Pin Sites/ }).click();
     await page.keyboard.press("Escape");
     await expect(bar(page).getByRole("button", { name: "Sites" })).toBeVisible();
     await page.reload();
@@ -43,28 +43,44 @@ test.describe("the sections", () => {
   test("the panel of a section can be hidden, stays hidden, and comes back", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/admin/keys");
-    const panel = page.getByRole("complementary", { name: "Administration" });
+    const panel = page.getByRole("complementary", { name: "Admin menu" });
     await expect(panel.getByRole("button", { name: "Keys" })).toHaveAttribute("aria-current", "page");
     await panel.getByRole("button", { name: /Hide/ }).click();
     await expect(panel).toHaveCount(0);
     await page.reload();
     await expect(page.locator("h1")).toHaveText("Keys");
     await expect(panel).toHaveCount(0);
-    await page.getByRole("button", { name: "All admin pages" }).click();
+    await page.getByRole("button", { name: "Admin menu", exact: true }).click();
     await expect(panel).toBeVisible();
   });
 
-  test("what a section is for is said once, and stays closed when it is closed", async ({ page }) => {
+  test("only Admin opens with its panel, and every section keeps its own choice (#3619)", async ({ page }) => {
+    await authenticate(page);
+    await page.goto("/portal/knowledge/pages");
+    const pages = page.getByRole("complementary", { name: "Page topics" });
+    const open = page.getByRole("button", { name: "Page topics", exact: true });
+    await expect(open).toBeVisible();
+    await expect(pages).toHaveCount(0);
+    await open.click();
+    await expect(pages).toBeVisible();
+    await page.goto("/portal/projects");
+    await expect(page.locator("h1")).toHaveText("Projects");
+    await expect(page.getByRole("complementary", { name: "Your projects" })).toHaveCount(0);
+    await page.goto("/portal/admin/settings/email");
+    await expect(page.getByRole("complementary", { name: "Admin menu" })).toBeVisible();
+  });
+
+  test("what a section is for is said when it is asked for, and not before", async ({ page }) => {
     await authenticate(page);
     await page.goto("/portal/resources");
     const note = page.getByTestId("about-this-page");
-    await expect(note).toContainText(portalNavItems.find((s) => s.path === "/resources")!.purpose);
-    await note.getByRole("button", { name: "Hide" }).click();
-    await page.reload();
     await expect(page.locator("h1")).toHaveText("Resources");
     await expect(note).toHaveCount(0);
-    await page.getByRole("button", { name: /About|Help|for/ }).first().click();
-    await expect(note).toBeVisible();
+    await page.getByRole("button", { name: "About this page" }).click();
+    await expect(note).toContainText(portalNavItems.find((s) => s.path === "/resources")!.purpose);
+    await page.reload();
+    await note.getByRole("button", { name: "Hide" }).click();
+    await expect(note).toHaveCount(0);
   });
 });
 
@@ -79,14 +95,14 @@ test.describe("leaving with something unsaved", () => {
 
     await bar(page).getByRole("button", { name: /^Projects/ }).click();
     const question = page.getByRole("dialog", { name: "Leave without saving?" });
-    await expect(question.getByRole("button", { name: "Stay here" })).toBeFocused();
+    await expect(question.getByRole("button", { name: "Keep editing" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(question).toHaveCount(0);
     await expect(name).toHaveValue("Renamed and not saved");
 
     await page.goBack();
     await expect(question).toBeVisible();
-    await question.getByRole("button", { name: "Stay here" }).click();
+    await question.getByRole("button", { name: "Keep editing" }).click();
     await expect(name).toHaveValue("Renamed and not saved");
 
     await bar(page).getByRole("button", { name: /^Projects/ }).click();
@@ -161,7 +177,7 @@ test.describe("on a phone", () => {
     await expect(sheet).toBeVisible();
     await noViolations(page);
     await sheet.getByRole("button", { name: /^Administration/ }).tap();
-    await page.getByRole("dialog", { name: "Administration" }).getByRole("button", { name: "Keys" }).tap();
+    await page.getByRole("dialog", { name: "Admin menu" }).getByRole("button", { name: "Keys" }).tap();
     await expect(page.locator("h1")).toHaveText("Keys");
 
     await bar(page).getByRole("button", { name: /^Search/ }).tap();

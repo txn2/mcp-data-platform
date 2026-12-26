@@ -233,7 +233,7 @@ type ItemEdit struct {
 type AlreadyThereError struct{ Name string }
 
 func (e *AlreadyThereError) Error() string {
-	return fmt.Sprintf("%q is there already. Change that one, or choose another name.", e.Name)
+	return fmt.Sprintf("%q already exists. Edit it or enter another name.", e.Name)
 }
 
 // errMoved is an entry that is no longer what the writer read.

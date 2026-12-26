@@ -22,7 +22,7 @@ export function useRemoving(connection: string) {
   const choose = (ids: string[], on: boolean) => setTicked((was) => new Set(on ? [...was, ...ids] : [...was].filter((id) => !ids.includes(id))));
   const run = async () => {
     setOutcomes(null);
-    const done = await remove.mutateAsync(items.map((i) => i.removal)).catch((e: Error) => { throw new Error(`Nothing was removed. ${e.message}`); });
+    const done = await remove.mutateAsync(items.map((i) => i.removal)).catch((e: Error) => { throw new Error(`The tables could not be removed. ${e.message}`); });
     setAsking(false);
     setOutcomes(done);
     setTicked(new Set());
@@ -70,7 +70,7 @@ function Question({ items, onClose, onYes }: { items: Item[]; onClose: () => voi
         <div className="grid gap-2">
           {tables.length > 0 && <div><p>{plural(tables.length, "table")} {tables.length === 1 ? "is" : "are"} deleted:</p><Names items={tables} /></div>}
           {entries.length > 0 && <div><p>{plural(entries.length, "entry", "entries")} {entries.length === 1 ? "is" : "are"} removed from the list:</p><Names items={entries} /></div>}
-          <p>The files stay. This cannot be undone.</p>
+          <p>The files are kept. This cannot be undone.</p>
         </div>
       }
       confirmLabel={`Remove ${sayCount(items.length)}`}
@@ -89,7 +89,7 @@ function Result({ outcomes }: { outcomes: Outcome[] }) {
       <Note tone={not.length > 0 ? "warn" : "plain"} title={done > 0 ? `${sayCount(done)} removed.` : "Nothing was removed."}>
         {not.length > 0 && (
           <>
-            {sayCount(not.length)} {not.length === 1 ? "was" : "were"} not:
+            {sayCount(not.length)} could not be removed:
             <ul className="list-disc pl-5">{not.map((o, i) => <li key={i}><span className="font-mono text-code">{o.table}</span>: {o.reason}</li>)}</ul>
           </>
         )}

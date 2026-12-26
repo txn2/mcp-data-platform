@@ -39,11 +39,11 @@ export function UsedByPart({ one }: { one: One }) {
   const { line, libraries = 0 } = list.query.data ?? {};
   const columns: ListColumn<LibraryUser>[] = [
     { id: "version", label: "Version that it uses", text: (u) => `Version ${u.version}`, cell: (u) => <span className="flex flex-wrap items-center gap-2">Version {sayCount(u.version)}<Badge variant={u.older ? "warning" : "success"}>{u.older ? "Older" : "Newest"}</Badge></span>, width: 220 },
-    { id: "owner", label: "Owner", text: (u) => (u.owner ? nameOf(u.owner) : "Nobody"), width: 200 },
+    { id: "owner", label: "Owner", text: (u) => (u.owner ? nameOf(u.owner) : "No owner"), width: 200 },
   ];
   const rowOf = (u: LibraryUser): ListRow => {
     const to = toAutomation(u.id, undefined, base);
-    return { id: u.id, name: titleOf(u), href: linkTo(to), onOpen: () => go(to), under: u.library ? "Library" : undefined, line: [`Version ${u.version}${u.older ? `, the newest is ${newest}` : ""}`, u.owner ? nameOf(u.owner) : "Nobody"] };
+    return { id: u.id, name: titleOf(u), href: linkTo(to), onOpen: () => go(to), under: u.library ? "Library" : undefined, line: [`Version ${u.version}${u.older ? `, the newest is ${newest}` : ""}`, u.owner ? nameOf(u.owner) : "No owner"] };
   };
   return (
     <>

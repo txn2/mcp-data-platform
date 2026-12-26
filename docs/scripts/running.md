@@ -431,7 +431,7 @@ version that runs now, and with `with_event` the event that started the earlier
 run is given again. A value that holds a secret is named, never shown, and is
 never taken from the earlier run: without a new one the request is refused.
 
-![A script's own page: contract, run form, and run history](../images/screenshots/light/user-script-detail-light.webp#only-light)![A script's own page: contract, run form, and run history](../images/screenshots/dark/user-script-detail-dark.webp#only-dark)
+![A script's own page: what starts it, its steps, and what they read and write](../images/screenshots/light/user-script-detail-light.webp#only-light)![A script's own page: what starts it, its steps, and what they read and write](../images/screenshots/dark/user-script-detail-dark.webp#only-dark)
 
 Two things it cannot do:
 
@@ -810,8 +810,8 @@ its rule, its line in the formatted source, and the fix, in the shape
 | `constant-assertion` | an assertion compares only values written into the test |
 
 The docstring rule is also what labels the [flow diagram](#documenting-a-script):
-a function's box carries the first sentence of its docstring when no comment
-above the `def` gives one, so every box of a script saved under these rules
+a step carries the first sentence of its function's docstring when no comment
+above the `def` gives one, so every step of a script saved under these rules
 says in plain words what that step does.
 
 **Scripts saved before these rules** keep running exactly as they did,
@@ -1178,8 +1178,8 @@ scripts using it. In the portal, **Automations** says **Library** in a library's
 filter by what starts an automation has **Not started: library**
 (`GET /api/v1/portal/scripts` takes `kind=script` or `kind=library`; any other
 kind is refused with 400). A library's page shows how it is loaded and the automations that use it, under **Used by**, in
-place of running and scheduling it. Its **Flow** tab has no diagram, since a
-library makes no platform calls: it lists each function a script can load, with
+place of running and scheduling it. It has no **Flow** tab, since a
+library makes no platform calls: **Functions**, under **Code**, lists each function a script can load, with
 its parameters as written and the first sentence of its docstring, and the
 `load("lib:<name>@<version>", ...)` line that loads them all from the version
 shown. A function whose name begins with an underscore is private to the

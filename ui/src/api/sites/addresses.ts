@@ -69,6 +69,6 @@ export async function searchTexts(q: string, signal: AbortSignal): Promise<{ ite
 
 export async function readText(resource: string): Promise<string> {
   const res = await resourceFetchRaw(`/${encodeURIComponent(resource)}/content`);
-  if (!res.ok) throw new Error("This file could not be read. Choose another one, or paste the list.");
+  if (!res.ok) throw new Error("This file could not be read. Select another file or paste the list.");
   return res.text();
 }

@@ -31,7 +31,7 @@ export function FileApproval({ state: s, onNavigate }: { state?: FileApprovalSta
       <Badge variant={words.variant}>{words.label}</Badge>
       {s.decided_by && <span className="min-w-0 wrap-anywhere">by <PersonName email={s.decided_by} you="you" />{s.decided_at && <>, <When at={s.decided_at} /></>}</span>}
       {request && onNavigate && (
-        <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`/approvals/${encodeURIComponent(request)}`)}>Open the request</Button>
+        <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`/approvals/${encodeURIComponent(request)}`)}>Open request</Button>
       )}
     </div>
   );

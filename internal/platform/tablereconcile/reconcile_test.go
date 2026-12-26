@@ -334,15 +334,15 @@ func TestRepair(t *testing.T) {
 	assert.True(t, out[0].Done, out[0].Reason)
 	assert.NotContains(t, r.engine.tables, "left_over")
 	assert.Equal(t, []string{`DROP TABLE IF EXISTS "scratch"."uploads"."left_over"`}, r.engine.sent)
-	assert.Contains(t, out[1].Reason, "made outside this portal")
+	assert.Contains(t, out[1].Reason, "created outside the portal")
 	assert.Contains(t, r.engine.tables, "by_hand")
-	assert.Contains(t, out[2].Reason, "in the list again")
-	assert.Contains(t, out[3].Reason, "removed already")
+	assert.Contains(t, out[2].Reason, "already in the list")
+	assert.Contains(t, out[3].Reason, "already removed")
 	assert.True(t, out[4].Done, out[4].Reason)
 	assert.NotContains(t, r.store.rows, "gone")
 	assert.Contains(t, out[5].Reason, "table exists again")
 	assert.Contains(t, out[6].Reason, "a webhook")
-	assert.Contains(t, out[7].Reason, "not in the list any more")
+	assert.Contains(t, out[7].Reason, "no longer in the list")
 	assert.Contains(t, out[8].Reason, "unknown action")
 	assert.Equal(t, []string{"admin:left_over", "admin:analyst_gone"}, r.audit.events)
 
@@ -362,11 +362,11 @@ func TestRepairFailures(t *testing.T) {
 		items []RepairItem
 		want  string
 	}{
-		"drop fails":     {func(r *rig) { r.engine.execErr = errors.New("metastore down") }, drop, "The connection did not answer. Try again."},
-		"location fails": {func(r *rig) { r.engine.locationErr = errors.New("down") }, drop, "The connection did not answer. Try again."},
-		"by name fails":  {func(r *rig) { r.store.byNameErr = errors.New("down") }, drop, "The connection did not answer. Try again."},
-		"exists fails":   {func(r *rig) { r.engine.existsErr = errors.New("down") }, forget, "The connection did not answer. Try again."},
-		"delete fails":   {func(r *rig) { r.store.deleteErr = errors.New("down") }, forget, "The connection did not answer. Try again."},
+		"drop fails":     {func(r *rig) { r.engine.execErr = errors.New("metastore down") }, drop, "The connection did not respond. Try again."},
+		"location fails": {func(r *rig) { r.engine.locationErr = errors.New("down") }, drop, "The connection did not respond. Try again."},
+		"by name fails":  {func(r *rig) { r.store.byNameErr = errors.New("down") }, drop, "The connection did not respond. Try again."},
+		"exists fails":   {func(r *rig) { r.engine.existsErr = errors.New("down") }, forget, "The connection did not respond. Try again."},
+		"delete fails":   {func(r *rig) { r.store.deleteErr = errors.New("down") }, forget, "The connection did not respond. Try again."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig()

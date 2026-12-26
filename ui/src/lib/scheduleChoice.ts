@@ -55,21 +55,21 @@ function timesOf(times: string[]): { hours: string; minute: number } | Extract<C
   const bad = read.findIndex((t) => !t);
   if (bad >= 0) {
     const typed = times[bad]!.trim();
-    return { part: "times", index: bad, error: typed ? `“${typed}” is not a time. Type one such as 8:00 AM or 20:00.` : "Type a time, such as 8:00 AM." };
+    return { part: "times", index: bad, error: typed ? `“${typed}” is not a valid time. Enter a time, such as 8:00 AM or 20:00.` : "Enter a time, such as 8:00 AM." };
   }
   const known = read as [number, number][];
   const minute = known[0]![1];
   const other = known.findIndex(([, m]) => m !== minute);
   if (other > 0) {
     const past = `:${String(minute).padStart(2, "0")}`;
-    return { part: "times", index: other, error: `All times of one schedule need the same minutes, here ${past}. For ${timeText(...known[other]!)}, add another schedule.` };
+    return { part: "times", index: other, error: `All times of a schedule must have the same minutes, here ${past}. Add another schedule for ${timeText(...known[other]!)}.` };
   }
   return { minute, hours: [...new Set(known.map(([h]) => h))].sort((a, b) => a - b).join(",") };
 }
 
 function hourly(c: ScheduleChoice): ChosenCron {
   const typed = c.minute.trim();
-  if (!/^\d{1,2}$/.test(typed) || Number(typed) > 59) return { part: "minute", error: "Type the minutes past the hour, from 0 to 59." };
+  if (!/^\d{1,2}$/.test(typed) || Number(typed) > 59) return { part: "minute", error: "Enter the minutes past the hour, from 0 to 59." };
   return { cron: `${Number(typed)} ${c.everyHours === 1 ? "*" : `*/${c.everyHours}`} * * *` };
 }
 
@@ -77,7 +77,7 @@ function typedCron(text: string, options: CronOptions): ChosenCron {
   const read = readCron(text, options);
   if ("error" in read) return { part: "cron", error: read.error };
   // Any 8 years hold every day a year can have.
-  if (!nextRuns(read, "UTC", 0, 1).length) return { part: "cron", error: "It would never run: no year has this day." };
+  if (!nextRuns(read, "UTC", 0, 1).length) return { part: "cron", error: "The schedule would never run, because this date does not exist." };
   return { cron: text.trim() };
 }
 
@@ -92,7 +92,7 @@ export function cronOf(c: ScheduleChoice, options: CronOptions = {}): ChosenCron
   if (c.kind === "minutes") return { cron: `*/${c.everyMinutes} * * * *` };
   if (c.kind === "hours") return hourly(c);
   if (c.kind === "cron") return typedCron(c.cron, options);
-  if (c.kind === "days" && !c.days.length) return { part: "days", error: "Choose at least one day." };
+  if (c.kind === "days" && !c.days.length) return { part: "days", error: "Select at least one day." };
   const at = timesOf(c.times);
   if ("error" in at) return at;
   if (c.kind === "days") return { cron: `${at.minute} ${at.hours} * * ${weekdayList(c.days)}` };

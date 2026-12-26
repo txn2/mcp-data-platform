@@ -28,9 +28,9 @@ export function BotChecks() {
   return (
     <Section
       of={s}
-      title="Bot checks"
-      about="Keep programs from flooding public forms and endpoints."
-      note={noKey && <><b>Proof of work cannot be used on this platform.</b> A signing key is missing in the configuration file: <code className="font-mono text-code wrap-anywhere">auth.browser_session.signing_key</code>. Whoever installed the platform can add it. Turnstile and hCaptcha work without it.</>}
+      title="Bot protection"
+      about="Protects public forms and endpoints from automated requests."
+      note={noKey && <><b>Proof of work is not available.</b> The configuration file has no signing key: <code className="font-mono text-code wrap-anywhere">auth.browser_session.signing_key</code>. To use it, add the key to the configuration file. Turnstile and hCaptcha work without it.</>}
     >
       {({ checks = [] }) => <Checks checks={checks} noKey={noKey} facts={s.facts} still={s.still} versionOf={s.versionOf} />}
     </Section>
@@ -58,7 +58,7 @@ function Checks({ checks, noKey, facts, still, versionOf }: Props) {
   const [asked, setAsked] = useState<BotCheck | null>(null);
   const [text, setText] = useState("");
   const fits = checks.filter((c) => !text.trim() || finds({ id: c.name, name: c.name, words: [KINDS[c.provider].name, ...usesOf(c, facts).map((u) => u.name)].join(" ") }, text));
-  const add = !still && <Button type="button" data-focus="add" onClick={() => setOpen({})}><Plus aria-hidden />Add a bot check</Button>;
+  const add = !still && <Button type="button" data-focus="add" onClick={() => setOpen({})}><Plus aria-hidden />Add bot check</Button>;
   const close = (name?: string) => {
     focus(name ? `edit:${name}` : "add", "add");
     setOpen(null);
@@ -66,12 +66,12 @@ function Checks({ checks, noKey, facts, still, versionOf }: Props) {
   return (
     <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {checks.length === 0 ? (
-        <Say icon={ShieldCheck} title="There are no bot checks yet" actions={add}>A bot check keeps programs from flooding a public form. Add one here, and choose it in the form or endpoint afterwards.</Say>
+        <Say icon={ShieldCheck} title="No bot checks yet" actions={add}>A bot check protects a public form from automated requests. Add one here, then choose it in the form or endpoint.</Say>
       ) : (
-        <Card role="region" aria-label="Bot checks" className="@container grid grid-cols-[minmax(0,1fr)] gap-3 p-3 md:p-4">
+        <Card role="region" aria-label="Bot protection" className="@container grid grid-cols-[minmax(0,1fr)] gap-3 p-3 md:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">{plural(checks.length, "bot check")}</h2>{add}</div>
-          {checks.length >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search the bot checks" placeholder="Search by name, kind or form" value={text} onChange={(e) => setText(e.target.value)} />}
-          {fits.length === 0 && <p role="status">No bot check matches “{text.trim().slice(0, 60)}”.</p>}
+          {checks.length >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search bot checks" placeholder="Search by name, type or form" value={text} onChange={(e) => setText(e.target.value)} />}
+          {fits.length === 0 && <p role="status">No bot checks match “{text.trim().slice(0, 60)}”.</p>}
           <Shortened key={text} items={fits} first={25} step={25}>
             {(shown) => (
               <ul>
@@ -104,7 +104,7 @@ function Deleting({ check, version, onClose }: { check: BotCheck | null; version
   if (!c) return null;
   const remove = async () => {
     await del.mutateAsync({ name: c.name, version });
-    toast({ text: `${c.name} is deleted` });
+    toast({ text: `${c.name} was deleted` });
     onClose();
   };
   return (
@@ -112,9 +112,9 @@ function Deleting({ check, version, onClose }: { check: BotCheck | null; version
       open={check !== null}
       onOpenChange={(yes) => { if (!yes) onClose(); }}
       title={`Delete ${c.name}?`}
-      description={`Nothing uses it.${c.secret_name ? ` The secret ${c.secret_name} stays under Secrets.` : ""} This cannot be undone.`}
-      confirmLabel="Delete the bot check"
-      cancelLabel="Keep it"
+      description={`It is not in use.${c.secret_name ? ` The secret ${c.secret_name} is kept under Secrets.` : ""} This cannot be undone.`}
+      confirmLabel="Delete bot check"
+      cancelLabel="Cancel"
       destructive
       onConfirm={remove}
     />

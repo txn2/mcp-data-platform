@@ -12,6 +12,6 @@ export const words: GalleryEntry = {
   avoid: "Not on every mention, and not in a button or a heading. A page never writes its own sentence for a word in this list.",
   specimens: [
     { name: "In a sentence", show: () => <p>Give this <Word term="Persona">persona</Word> the <Word term="Connection">connection</Word> Warehouse, and allow the <Word term="Tool">tool</Word> that asks it questions.</p> },
-    { name: "All of them", show: () => <dl className="grid gap-2">{TERMS.map(([term, says]) => <div key={term}><dt className="font-semibold">{term}</dt><dd>{says}</dd></div>)}</dl> },
+    { name: "All notifications", show: () => <dl className="grid gap-2">{TERMS.map(([term, says]) => <div key={term}><dt className="font-semibold">{term}</dt><dd>{says}</dd></div>)}</dl> },
   ],
 };

@@ -22,12 +22,12 @@ function Line({ label, also, value, copy, help }: { label: string; also?: string
 }
 
 const nameHelp = (r: DnsRecord) =>
-  r.name === "@" ? `“@” stands for ${r.zone} itself. If your provider refuses it, leave this field empty.` : `In the domain ${r.zone}. If your provider wants the full name: ${fullName(r)}`;
+  r.name === "@" ? `“@” means ${r.zone} itself. If your provider does not accept it, leave this field empty.` : `In the domain ${r.zone}. If your provider requires the full name: ${fullName(r)}`;
 
 function OneRecord({ record: r, nth }: { record: DnsRecord; nth?: string }) {
   const which = nth ? ` of record ${nth}` : "";
   return (
-    <dl aria-label={nth ? `Record ${nth}` : "The DNS record"} className="rounded-md border bg-card">
+    <dl aria-label={nth ? `Record ${nth}` : "DNS record"} className="rounded-md border bg-card">
       <Line label="Type" value={r.type} />
       <Line label="Name" also="Also called Host" value={r.name} copy={`name${which}`} help={nameHelp(r)} />
       <Line label="Value" also="Also called Target, Points to or Address" value={r.value} copy={`value${which}`} />
@@ -40,15 +40,15 @@ export function DnsRecords({ domain: d, admin, onNavigate }: { domain: Domain; a
   const records = d.records ?? [];
   if (records.length === 0) {
     return (
-      <Note tone="warn" title="The portal does not know which DNS record is needed.">
-        {admin ? <>Enter the name and the addresses that domains point to in the settings for sites. People who add a domain then see the record here. <PageLink to="/admin/settings/sites" onNavigate={onNavigate} className="inline underline underline-offset-2 max-md:min-h-0">Open the settings for sites</PageLink></> : "Ask an administrator of this portal for it."}
+      <Note tone="warn" title="DNS instructions are not set up">
+        {admin ? <>Enter the host name and addresses for DNS records in the settings for sites. <PageLink to="/admin/settings/sites" onNavigate={onNavigate} className="inline underline underline-offset-2 max-md:min-h-0">Open site settings</PageLink></> : "Contact an administrator for the DNS record."}
       </Note>
     );
   }
   return (
     <div className="grid max-w-160 gap-2">
       {records.map((r, i) => <OneRecord key={`${r.type} ${r.value}`} record={r} nth={records.length > 1 ? String(i + 1) : undefined} />)}
-      <div><Button type="button" variant="outline" wrap onClick={() => copyText(messageFor(d), "The message", "The message is copied. It says which record to create.")}><Mail aria-hidden />Copy a message for the person who manages your domains</Button></div>
+      <div><Button type="button" variant="outline" wrap onClick={() => copyText(messageFor(d), "The message", "Message copied. It contains the record to create.")}><Mail aria-hidden />Copy a message for your domain administrator</Button></div>
     </div>
   );
 }

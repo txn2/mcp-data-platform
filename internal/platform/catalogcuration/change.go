@@ -18,7 +18,7 @@ import (
 type TakenError struct{ Reference, Name string }
 
 func (*TakenError) Error() string {
-	return "This name is taken. Choose another one, or open the one that has it."
+	return "This name is already in use. Enter another name or open the existing entry."
 }
 
 // IntoItselfError refuses moving a group into itself.

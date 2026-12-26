@@ -26,9 +26,9 @@ func TestIssue3341_AMemoryIsCorrectedForgottenRememberedAndDeleted(t *testing.T)
 	if number(t, peer.got(memoryAPI+"/list?q="+word), "total") != 0 {
 		t.Error("another person finds it")
 	}
-	says(t, peer.does(http.StatusNotFound, http.MethodGet, memoryAPI+"/"+id, "", nil), "This memory was deleted, or it belongs to someone else.")
+	says(t, peer.does(http.StatusNotFound, http.MethodGet, memoryAPI+"/"+id, "", nil), "This memory was deleted or you do not have access to it.")
 
-	says(t, c.does(http.StatusBadRequest, http.MethodPut, memoryAPI+"/"+id, "", map[string]any{"text": "Short"}), "Write at least 10 characters")
+	says(t, c.does(http.StatusBadRequest, http.MethodPut, memoryAPI+"/"+id, "", map[string]any{"text": "Short"}), "Enter at least 10 characters")
 	fixed := c.does(http.StatusOK, http.MethodPut, memoryAPI+"/"+id, asString(row["version"]), map[string]any{"text": "I want charts of " + word + " without numbers."})
 	c.does(http.StatusConflict, http.MethodPut, memoryAPI+"/"+id, asString(row["version"]), map[string]any{"text": "A second window says otherwise."})
 	c.undoes(fixed)

@@ -88,18 +88,18 @@ func (r *Request) check() error {
 		if n == 0 {
 			return refused("Select who to share with.")
 		}
-		return refused("Share with people and personas, or with the team of a project, not both at once.")
+		return refused("Share either with people and personas or with a project team.")
 	case n > MaxAtOnce:
-		return refused("You selected %d people and personas. One request can have at most %d.", n, MaxAtOnce)
+		return refused("You selected %d people and personas. The limit is %d.", n, MaxAtOnce)
 	}
 	if n := utf8.RuneCountInString(r.Message); n > MaxMessage {
-		return refused("The message has %d characters. It can have at most %d.", n, MaxMessage)
+		return refused("The message has %d characters. The limit is %d.", n, MaxMessage)
 	}
 	if r.Level != site.LevelManage && len(r.Environments) == 0 {
 		return refused("Select an environment.")
 	}
 	if r.Level == site.LevelManage && len(r.Personas) > 0 {
-		return refused("A persona cannot manage a site, because everyone who gets the persona later could then publish. Select people, or “Can view”.")
+		return refused("Personas can only have view access. Select people instead, or select “Can view”.")
 	}
 	return nil
 }
@@ -198,10 +198,10 @@ func words(ctx context.Context, err error) string {
 		return r.Msg
 	}
 	if errors.Is(err, site.ErrNotAllowed) {
-		return "Only the owner and administrators change people who manage the site."
+		return "Only the owner and administrators can change who manages the site."
 	}
 	slog.ErrorContext(ctx, "sites: sharing failed", "error", logsan.SanitizeForLog(err.Error()))
-	return "This could not be saved. Try again."
+	return "Your changes could not be saved. Try again."
 }
 
 // Change is access as it is to be: a person, a persona, the team of a project,
@@ -272,7 +272,7 @@ func (s *Service) Remove(ctx context.Context, actor sitesvc.Actor, st *site.Site
 func (s *Service) organization(ctx context.Context, actor sitesvc.Actor, st *site.Site, open []string) error {
 	for _, name := range open {
 		if st.Environment(name) == nil {
-			return refused("This site has no environment %q.", name)
+			return refused("The environment %q does not exist.", name)
 		}
 	}
 	for i := range st.Environments {

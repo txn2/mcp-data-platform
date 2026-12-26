@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -35,9 +36,15 @@ func (m *mockResourceStore) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+// List answers the resources in the filter's scopes in the order of their ids,
+// after AfterID and at most Limit of them, with the number there are after it.
 func (m *mockResourceStore) List(_ context.Context, filter resource.Filter) ([]resource.Resource, int, error) {
 	var result []resource.Resource
-	for _, r := range m.resources {
+	for _, id := range slices.Sorted(maps.Keys(m.resources)) {
+		r := m.resources[id]
+		if id <= filter.AfterID {
+			continue
+		}
 		for _, sf := range filter.Scopes {
 			if sf.Scope == r.Scope && (sf.Scope == resource.ScopeGlobal || sf.ScopeID == r.ScopeID) {
 				result = append(result, *r)
@@ -45,7 +52,11 @@ func (m *mockResourceStore) List(_ context.Context, filter resource.Filter) ([]r
 			}
 		}
 	}
-	return result, len(result), nil
+	total := len(result)
+	if filter.Limit > 0 && total > filter.Limit {
+		result = result[:filter.Limit]
+	}
+	return result, total, nil
 }
 
 func (m *mockResourceStore) GetByURI(_ context.Context, uri string) (*resource.Resource, error) {
@@ -315,222 +326,216 @@ func (m *mockManagedAuth) Authenticate(_ context.Context) (*UserInfo, error) {
 
 // --- handleManagedList tests ---
 
-func TestMCPManagedResourceMiddleware_ListFiltersByScope(t *testing.T) {
-	store := newMockResourceStore()
-	store.resources["r1"] = &resource.Resource{
-		ID:          "r1",
-		Scope:       resource.ScopeGlobal,
-		URI:         "mcp://global/samples/test.csv",
-		DisplayName: "Test CSV",
-		Description: "A test CSV file.",
-		MIMEType:    "text/csv",
-	}
-
-	cfg := ManagedResourceConfig{
-		Store:     store,
-		URIScheme: "mcp",
-	}
-
-	// SDK list includes both static and managed resources (managed registered via AddResource).
-	next := func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
-		return &mcp.ListResourcesResult{
-			Resources: []*mcp.Resource{
-				{URI: "file:///static.txt", Name: "Static"},
-				{URI: "mcp://global/samples/test.csv", Name: "Test CSV"},
-			},
-		}, nil
-	}
-
-	mw := MCPManagedResourceMiddleware(cfg)
-	handler := mw(next)
-
-	// Authenticated user sees global resources.
-	pc := &PlatformContext{UserID: "test-user", Roles: []string{"analyst"}}
-	ctx := WithPlatformContext(context.Background(), pc)
-	result, err := handler(ctx, methodListResources, &mcp.ListResourcesRequest{})
+// listOf runs one resources/list through the middleware over static, the SDK's
+// own resources.
+func listOf(ctx context.Context, t *testing.T, cfg ManagedResourceConfig, cursor string, static ...*mcp.Resource) (*mcp.ListResourcesResult, error) {
+	t.Helper()
+	handler := MCPManagedResourceMiddleware(cfg)(func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
+		return &mcp.ListResourcesResult{Resources: slices.Clone(static)}, nil
+	})
+	result, err := handler(ctx, methodListResources, &mcp.ServerRequest[*mcp.ListResourcesParams]{Params: &mcp.ListResourcesParams{Cursor: cursor}})
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		return nil, err
 	}
-
-	listResult, ok := result.(*mcp.ListResourcesResult)
+	list, ok := result.(*mcp.ListResourcesResult)
 	if !ok {
 		t.Fatalf("result type = %T, want *mcp.ListResourcesResult", result)
 	}
+	return list, nil
+}
 
-	// Should have 1 static + 1 managed = 2 resources (global is visible to all).
-	if len(listResult.Resources) != 2 {
-		t.Errorf("expected 2 resources, got %d", len(listResult.Resources))
-		for i, r := range listResult.Resources {
-			t.Logf("  [%d] URI=%s Name=%s", i, r.URI, r.Name)
-		}
+// urisOf is the addresses of a page.
+func urisOf(list *mcp.ListResourcesResult) []string {
+	out := make([]string, 0, len(list.Resources))
+	for _, r := range list.Resources {
+		out = append(out, r.URI)
+	}
+	return out
+}
+
+// filed is a resource of a library, its address made of the library and the id.
+func filed(id string, scope resource.Scope, owner string) *resource.Resource {
+	return &resource.Resource{
+		ID: id, Scope: scope, ScopeID: owner, URI: "mcp://" + string(scope) + "/" + owner + "/" + id,
+		DisplayName: "File " + id, Description: "About " + id, MIMEType: "text/csv",
 	}
 }
 
-// TestMCPManagedResourceMiddleware_ListAuthenticatesFallback verifies the
-// production path where resources/list is called WITHOUT a pre-set
-// PlatformContext. The middleware must authenticate the user directly
-// via the configured Authenticator and return managed resources.
-func TestMCPManagedResourceMiddleware_ListAuthenticatesFallback(t *testing.T) {
+var staticFile = &mcp.Resource{URI: "file:///static.txt", Name: "Static"}
+
+// TestMCPManagedResourceMiddleware_ListIsWhatTheCallerCanOpen: the files come
+// from the store, those of the caller's own libraries, their personas' and the
+// global one, and nobody else's (#3615).
+func TestMCPManagedResourceMiddleware_ListIsWhatTheCallerCanOpen(t *testing.T) {
 	store := newMockResourceStore()
-	store.resources["r1"] = &resource.Resource{
-		ID:          "r1",
-		Scope:       resource.ScopeGlobal,
-		URI:         "mcp://global/samples/test.csv",
-		DisplayName: "Test CSV",
-		Description: "A test CSV file.",
-		MIMEType:    "text/csv",
+	for _, r := range []*resource.Resource{
+		filed("r1", resource.ScopeGlobal, ""), filed("r2", resource.ScopeUser, "u1"), filed("r3", resource.ScopeUser, "u2"),
+		filed("r4", resource.ScopePersona, "analyst"), filed("r5", resource.ScopePersona, "finance"),
+	} {
+		store.resources[r.ID] = r
 	}
-
 	cfg := ManagedResourceConfig{
-		Store:     store,
-		URIScheme: "mcp",
-		Authenticator: &mockManagedAuth{
-			user: &UserInfo{UserID: "u1", Email: "u1@example.com", Roles: []string{"dp_admin"}},
-		},
-		AdminRule:        func(roles []string) bool { return slices.Contains(roles, "dp_admin") },
-		PersonasForRoles: func(_ []string) []string { return []string{"admin"} },
+		Store: store, URIScheme: "mcp",
+		PersonasForRoles: func([]string) []string { return []string{"analyst"} },
 	}
+	want := []string{staticFile.URI, "mcp://global//r1", "mcp://user/u1/r2", "mcp://persona/analyst/r4"}
 
-	// SDK list includes both static and managed (registered via AddResource).
-	next := func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
-		return &mcp.ListResourcesResult{Resources: []*mcp.Resource{
-			{URI: "file:///static.txt", Name: "Static"},
-			{URI: "mcp://global/samples/test.csv", Name: "Test CSV"},
-		}}, nil
-	}
-
-	mw := MCPManagedResourceMiddleware(cfg)
-	handler := mw(next)
-
-	// NO PlatformContext in context — forces the authentication fallback.
-	req := &mcp.ServerRequest[*mcp.ListResourcesParams]{Params: &mcp.ListResourcesParams{}}
-	result, err := handler(context.Background(), methodListResources, req)
+	ctx := WithPlatformContext(context.Background(), &PlatformContext{UserID: "u1"})
+	list, err := listOf(ctx, t, cfg, "", staticFile)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatal(err)
+	}
+	if got := urisOf(list); !slices.Equal(got, want) {
+		t.Errorf("listed %v, want %v", got, want)
+	}
+	if r := list.Resources[1]; r.Name != "File r1" || r.Description != "About r1" || r.MIMEType != "text/csv" {
+		t.Errorf("a managed file is listed as %+v", r)
 	}
 
-	listResult, ok := result.(*mcp.ListResourcesResult)
-	if !ok {
-		t.Fatalf("result type = %T, want *mcp.ListResourcesResult", result)
+	// resources/list runs without a tool call's context: the middleware finds
+	// out itself who asks.
+	cfg.Authenticator = &mockManagedAuth{user: &UserInfo{UserID: "u1", Roles: []string{"dp_analyst"}}}
+	list, err = listOf(context.Background(), t, cfg, "", staticFile)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// Admin sees both static and managed (global visible to all).
-	if len(listResult.Resources) != 2 {
-		t.Errorf("expected 2 resources (1 static + 1 managed), got %d", len(listResult.Resources))
-		for i, r := range listResult.Resources {
-			t.Logf("  [%d] URI=%s Name=%s", i, r.URI, r.Name)
-		}
+	if got := urisOf(list); !slices.Equal(got, want) {
+		t.Errorf("without a context listed %v, want %v", got, want)
 	}
 }
 
-// TestMCPManagedResourceMiddleware_ListNoAuthReturnsStaticOnly verifies that
-// when no Authenticator is configured and no PlatformContext exists, the
-// middleware returns only static resources without error.
+// Who has not signed in is given the server's own resources alone, also with
+// the cursor of somebody who has.
 func TestMCPManagedResourceMiddleware_ListNoAuthReturnsStaticOnly(t *testing.T) {
 	store := newMockResourceStore()
-	store.resources["r1"] = &resource.Resource{
-		ID:    "r1",
-		Scope: resource.ScopeGlobal,
-		URI:   "mcp://global/samples/test.csv",
-	}
-
-	cfg := ManagedResourceConfig{
-		Store:     store,
-		URIScheme: "mcp",
-		// No Authenticator — simulates stdio transport without auth.
-	}
-
-	// SDK list includes both static and managed (registered via AddResource).
-	next := func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
-		return &mcp.ListResourcesResult{Resources: []*mcp.Resource{
-			{URI: "file:///static.txt", Name: "Static"},
-			{URI: "mcp://global/samples/test.csv", Name: "Test CSV"},
-		}}, nil
-	}
-
-	mw := MCPManagedResourceMiddleware(cfg)
-	handler := mw(next)
-
-	// No PlatformContext, no Authenticator — managed resources filtered out.
-	result, err := handler(context.Background(), methodListResources, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	listResult, ok := result.(*mcp.ListResourcesResult)
-	if !ok {
-		t.Fatalf("result type = %T, want *mcp.ListResourcesResult", result)
-	}
-
-	// Should have only the static resource — managed resources filtered out without auth.
-	if len(listResult.Resources) != 1 {
-		t.Errorf("expected 1 static resource, got %d", len(listResult.Resources))
-	}
-	if len(listResult.Resources) > 0 && listResult.Resources[0].URI != "file:///static.txt" {
-		t.Errorf("expected static resource, got %s", listResult.Resources[0].URI)
+	store.resources["r1"] = filed("r1", resource.ScopeGlobal, "")
+	cfg := ManagedResourceConfig{Store: store, URIScheme: "mcp"}
+	for cursor, want := range map[string][]string{"": {staticFile.URI}, managedCursor + "r0": {}} {
+		list, err := listOf(context.Background(), t, cfg, cursor, staticFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := urisOf(list); !slices.Equal(got, want) || list.NextCursor != "" {
+			t.Errorf("cursor %q: listed %v and goes on at %q, want %v", cursor, got, list.NextCursor, want)
+		}
 	}
 }
 
-func TestMCPManagedResourceMiddleware_ListNoManaged(t *testing.T) {
-	store := newMockResourceStore() // empty store
-
-	cfg := ManagedResourceConfig{
-		Store:     store,
-		URIScheme: "mcp",
-	}
-
-	staticResource := &mcp.Resource{URI: "file:///static.txt", Name: "Static"}
-	next := func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
-		return &mcp.ListResourcesResult{
-			Resources: []*mcp.Resource{staticResource},
-		}, nil
-	}
-
-	mw := MCPManagedResourceMiddleware(cfg)
-	handler := mw(next)
-
-	result, err := handler(context.Background(), methodListResources, &mcp.ListResourcesRequest{})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	listResult, _ := result.(*mcp.ListResourcesResult)
-	if len(listResult.Resources) != 1 {
-		t.Errorf("expected 1 resource (static only), got %d", len(listResult.Resources))
+func TestMCPManagedResourceMiddleware_ListNoStore(t *testing.T) {
+	for cursor, want := range map[string][]string{"": {staticFile.URI}, managedCursor + "r0": {}} {
+		list, err := listOf(context.Background(), t, ManagedResourceConfig{}, cursor, staticFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := urisOf(list); !slices.Equal(got, want) {
+			t.Errorf("cursor %q: listed %v, want %v", cursor, got, want)
+		}
 	}
 }
 
-func TestMCPManagedResourceMiddleware_ListStoreErrorRemovesManaged(t *testing.T) {
-	errStore := &errorResourceStore{}
-	cfg := ManagedResourceConfig{
-		Store:     errStore,
-		URIScheme: "mcp",
+// TestMCPManagedResourceMiddleware_ListStoreErrorIsAnError: a client would keep
+// a list without the files as the whole one.
+func TestMCPManagedResourceMiddleware_ListStoreErrorIsAnError(t *testing.T) {
+	ctx := WithPlatformContext(context.Background(), &PlatformContext{UserID: "u1"})
+	_, err := listOf(ctx, t, ManagedResourceConfig{Store: &errorResourceStore{}, URIScheme: "mcp"}, "", staticFile)
+	if err == nil || strings.Contains(err.Error(), "database error") {
+		t.Errorf("error = %v, want one that does not name the store's", err)
 	}
+}
 
-	next := func(_ context.Context, _ string, _ mcp.Request) (mcp.Result, error) {
-		return &mcp.ListResourcesResult{Resources: []*mcp.Resource{
-			{URI: "file:///static.txt", Name: "Static"},
-			{URI: "mcp://global/test/file.txt", Name: "Managed"},
-		}}, nil
+// TestMCPManagedResourceMiddleware_ListPages: two replicas answer the pages in
+// turn, a file is deleted and another added meanwhile, and every file that was
+// there throughout is given once.
+func TestMCPManagedResourceMiddleware_ListPages(t *testing.T) {
+	store := newMockResourceStore()
+	const files = 2*resource.MaxListLimit + 50
+	for i := range files {
+		id := fmt.Sprintf("r%04d", i)
+		store.resources[id] = filed(id, resource.ScopeUser, "u1")
 	}
+	ctx := WithPlatformContext(context.Background(), &PlatformContext{UserID: "u1"})
+	given, pages := map[string]int{}, 0
+	for cursor := ""; pages == 0 || cursor != ""; pages++ {
+		// Each replica is a middleware of its own; it knows nothing of the
+		// page before.
+		list, err := listOf(ctx, t, ManagedResourceConfig{Store: store, URIScheme: "mcp"}, cursor, staticFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, uri := range urisOf(list) {
+			given[uri]++
+		}
+		cursor = list.NextCursor
+		if pages == 0 {
+			delete(store.resources, "r0000")
+			store.resources["r0000a"] = filed("r0000a", resource.ScopeUser, "u1")
+		}
+	}
+	if pages != 3 || len(given) != files+1 {
+		t.Errorf("%d pages gave %d resources, want 3 and %d", pages, len(given), files+1)
+	}
+	for uri, n := range given {
+		if n != 1 {
+			t.Errorf("%s was given %d times", uri, n)
+		}
+	}
+}
 
-	mw := MCPManagedResourceMiddleware(cfg)
-	handler := mw(next)
+// The SDK's own pages come first: its cursor is passed on, and the files follow
+// its last page.
+func TestMCPManagedResourceMiddleware_ListFollowsTheServersOwnPages(t *testing.T) {
+	store := newMockResourceStore()
+	store.resources["r1"] = filed("r1", resource.ScopeGlobal, "")
+	ctx := WithPlatformContext(context.Background(), &PlatformContext{UserID: "u1"})
+	handler := MCPManagedResourceMiddleware(ManagedResourceConfig{Store: store})(func(_ context.Context, _ string, req mcp.Request) (mcp.Result, error) {
+		if listCursor(req) == "" {
+			return &mcp.ListResourcesResult{Resources: []*mcp.Resource{staticFile}, NextCursor: "c2Rr"}, nil
+		}
+		return &mcp.ListResourcesResult{Resources: []*mcp.Resource{{URI: "file:///second.txt"}}}, nil
+	})
+	var got [][]string
+	for cursor := ""; len(got) == 0 || cursor != ""; {
+		result, err := handler(ctx, methodListResources, &mcp.ServerRequest[*mcp.ListResourcesParams]{Params: &mcp.ListResourcesParams{Cursor: cursor}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, ok := result.(*mcp.ListResourcesResult)
+		if !ok {
+			t.Fatalf("result type = %T", result)
+		}
+		got, cursor = append(got, urisOf(list)), list.NextCursor
+	}
+	if want := "[[file:///static.txt] [file:///second.txt mcp://global//r1]]"; fmt.Sprint(got) != want {
+		t.Errorf("pages %v, want %s", got, want)
+	}
+}
 
-	// Authenticated but store fails — managed resources removed for safety.
-	pc := &PlatformContext{UserID: "u1", Roles: []string{"admin"}}
-	ctx := WithPlatformContext(context.Background(), pc)
-	result, err := handler(ctx, methodListResources, &mcp.ListResourcesRequest{})
+// TestMCPManagedResourceMiddleware_ListLeavesOut: an address that does not parse
+// (a mailbox attachment filed before its name was made safe, #3119) and what
+// the platform adds for a moment to have the SDK notify its sessions.
+func TestMCPManagedResourceMiddleware_ListLeavesOut(t *testing.T) {
+	store := newMockResourceStore()
+	store.resources["r1"] = filed("r1", resource.ScopeGlobal, "")
+	store.resources["r2"] = &resource.Resource{ID: "r2", Scope: resource.ScopeGlobal, URI: "mcp://global/mail/Top 10% on FB.png"}
+	ctx := WithPlatformContext(context.Background(), &PlatformContext{UserID: "u1"})
+	list, err := listOf(ctx, t, ManagedResourceConfig{Store: store, HiddenURI: "listchanged://resources"}, "", &mcp.Resource{URI: "listchanged://resources"}, staticFile)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatal(err)
 	}
+	if got, want := urisOf(list), []string{staticFile.URI, "mcp://global//r1"}; !slices.Equal(got, want) {
+		t.Errorf("listed %v, want %v", got, want)
+	}
+}
 
-	listResult, ok := result.(*mcp.ListResourcesResult)
-	if !ok {
-		t.Fatal("expected *ListResourcesResult")
-	}
-	if len(listResult.Resources) != 1 {
-		t.Errorf("expected 1 static resource after store error, got %d", len(listResult.Resources))
+func TestListCursor(t *testing.T) {
+	for name, req := range map[string]mcp.Request{
+		"no request": nil,
+		"no params":  &mcp.ServerRequest[*mcp.ListResourcesParams]{},
+		"other":      &mcp.ServerRequest[*mcp.ReadResourceParams]{Params: &mcp.ReadResourceParams{}},
+	} {
+		if got := listCursor(req); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
 

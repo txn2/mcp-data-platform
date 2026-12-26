@@ -16,6 +16,25 @@ export function PartLink({ to, onNavigate, children }: { to: string; onNavigate:
   return <Button asChild variant="link" className="h-auto justify-self-start px-0 max-md:min-h-11"><a href={inBase(to)} onClick={openHere(() => onNavigate(to))}>{children}</a></Button>;
 }
 
+const heightKey = (title: string) => `portal-home-height:${title}`;
+
+/** How high a part was when it was last here, so that it has that height while it loads and the parts below stay where they are. */
+function heightOf(title: string): number | undefined {
+  try {
+    return Number(localStorage.getItem(heightKey(title))) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function keepHeight(title: string, height: number) {
+  try {
+    localStorage.setItem(heightKey(title), String(height));
+  } catch {
+    // Storage is blocked: the part has its usual height while it loads.
+  }
+}
+
 /**
  * One part of Home. Each is read by itself, so one that fails says so and
  * leaves the others. Trying again brings the cursor to its title.
@@ -26,13 +45,18 @@ export function Part<T>({ title, count, link, query, still, more, children }: {
   link?: React.ReactNode;
   query: Pick<UseQueryResult<T>, "data" | "isError" | "refetch">;
   /** What is so although it did not load. */
-  still: string;
+  still?: string;
   more?: React.ReactNode;
   children: (data: T) => React.ReactNode;
 }) {
   const heading = React.useRef<HTMLHeadingElement>(null);
   const id = React.useId();
   const { data } = query;
+  const body = React.useRef<HTMLDivElement>(null);
+  const [height] = React.useState(() => heightOf(title));
+  React.useEffect(() => {
+    if (data !== undefined && body.current) keepHeight(title, body.current.offsetHeight);
+  }, [data, title]);
   const again = () => {
     heading.current?.focus();
     void query.refetch();
@@ -46,11 +70,13 @@ export function Part<T>({ title, count, link, query, still, more, children }: {
         </h2>
         {link}
       </div>
+      <div ref={body} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1" style={data === undefined && !query.isError ? { height } : undefined}>
       {data !== undefined && children(data)}
       {data === undefined && (query.isError
         ? <NotLoaded small what={title} still={still} onRetry={again} />
-        : <Loading label={`Loading ${title.toLowerCase()}`} onRestart={again}><LoadingRows rows={3} /></Loading>)}
+        : <Loading label={`Loading ${title.toLowerCase()}`} onRestart={again}><LoadingRows rows={Math.max(1, Math.round((height ?? 150) / 54))} /></Loading>)}
       {data !== undefined && more}
+      </div>
     </section>
   );
 }

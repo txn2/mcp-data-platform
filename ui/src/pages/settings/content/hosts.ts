@@ -14,11 +14,11 @@ export const isHost = (text: string): boolean => HOST.test(text) && text.length 
 
 export function hostProblem(text: string): string {
   const host = bareHost(text);
-  if (/^http:/.test(host)) return "It has to start with https://.";
-  if (/[\s,;]/.test(host)) return "This is more than one address. Put each one in a row of its own.";
-  if (host.includes("/")) return `It can have no path. Use ${host.split("/")[0]}.`;
-  if (Number(host.split(":")[1] ?? 1) > MOST_PORT) return "It has a port that does not exist.";
-  return isHost(host) ? "" : "This is not a website address. It should look like player.example.com.";
+  if (/^http:/.test(host)) return "The address must start with https://.";
+  if (/[\s,;]/.test(host)) return "Enter one address per row.";
+  if (host.includes("/")) return `Enter the address without a path: ${host.split("/")[0]}.`;
+  if (Number(host.split(":")[1] ?? 1) > MOST_PORT) return "The port is not valid.";
+  return isHost(host) ? "" : "Enter a website address, such as player.example.com.";
 }
 
 /** The same, where a page on somebody's own computer is allowed too. */
@@ -40,8 +40,8 @@ function isIPv6(text: string): boolean {
 
 export function ipProblem(text: string): string {
   if (IPV4.test(text) || isIPv6(text)) return "";
-  if (/[a-z]{2}/i.test(text) && !text.includes(":")) return "This is a name. Type an IP address, such as 203.0.113.10.";
-  return "This is not an IP address. It should look like 203.0.113.10 or 2001:db8::10.";
+  if (/[a-z]{2}/i.test(text) && !text.includes(":")) return "Enter an IP address, such as 203.0.113.10, not a name.";
+  return "Enter a valid IP address, such as 203.0.113.10 or 2001:db8::10.";
 }
 
 const bitsOf = (range: string) => {
@@ -51,10 +51,10 @@ const bitsOf = (range: string) => {
 };
 
 export function rangeProblem(text: string): string {
-  if (!text.includes("/")) return "This needs a range such as 10.20.0.0/16.";
+  if (!text.includes("/")) return "Enter a range, such as 10.20.0.0/16.";
   const { address, all, length } = bitsOf(text);
   const fits = (IPV4.test(address) || isIPv6(address)) && length <= all;
-  return fits ? "" : "This is not a range. It should look like 10.20.0.0/16.";
+  return fits ? "" : "Enter a valid range, such as 10.20.0.0/16.";
 }
 
 /** How many addresses a range has, or null when nobody can imagine the number. */

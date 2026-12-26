@@ -23,8 +23,8 @@ export function EndEpicSheet({ epic: e, epics, onNew, onClose }: { epic: Epic; e
 
 function LastOngoing({ onNew, onClose }: { onNew: () => void; onClose: () => void }) {
   return (
-    <AskSheet title="It is still active" act="New ongoing epic…" no="Leave it active" onClose={onClose} onAct={onNew}>
-      <p>A project needs at least one ongoing epic for work that fits no other epic. This is the only one. Start another one first.</p>
+    <AskSheet title="This epic cannot be archived yet" act="New ongoing epic…" no="Cancel" onClose={onClose} onAct={onNew}>
+      <p>A project needs at least one active ongoing epic. Create another one first.</p>
     </AskSheet>
   );
 }
@@ -33,17 +33,17 @@ function JustEnd({ epic: e, onClose }: { epic: Epic; onClose: () => void }) {
   const change = useEpicChange(e);
   const [failure, setFailure] = useState("");
   const [to, word]: [EpicStatus, string] = e.perpetual ? ["archived", "Archive"] : ["closed", "Close"];
-  const send = () => void change.setStatus(to, `The epic is ${to}`).then(onClose, (error: unknown) => setFailure(sayWhy(error, change.why)));
+  const send = () => void change.setStatus(to, `Epic ${to}`).then(onClose, (error: unknown) => setFailure(sayWhy(error, change.why)));
   return (
     <AskSheet title={`${word} “${short(e.title)}”?`} act={word} busy={change.busy && "Saving…"} failure={failure} onClose={onClose} onAct={send}>
       {e.perpetual
-        ? <p>{e.counts.open > 0 ? `Its ${plural(e.counts.open, "open item")} stay on the board. ` : ""}No new work can be put in it until it is made active again.</p>
-        : <p>All its work is closed. It can be opened again at any time.</p>}
+        ? <p>{e.counts.open > 0 ? `Its ${plural(e.counts.open, "open item")} stay on the board. ` : ""}New work items cannot be added until the epic is reactivated.</p>
+        : <p>All its work items are closed. You can reopen the epic at any time.</p>}
     </AskSheet>
   );
 }
 
-const sayWhy = (error: unknown, why: (e: unknown) => string) => (status(error) === 409 ? "It was not closed. Somebody added work to it a moment ago. Look at it first." : why(error));
+const sayWhy = (error: unknown, why: (e: unknown) => string) => (status(error) === 409 ? "The epic was not closed, because a work item was just added. Check the epic first." : why(error));
 
 function MoveAndClose({ epic: e, epics, onClose }: { epic: Epic; epics: Epic[]; onClose: () => void }) {
   const change = useEpicChange(e);
@@ -51,7 +51,7 @@ function MoveAndClose({ epic: e, epics, onClose }: { epic: Epic; epics: Epic[]; 
   const [to, setTo] = useState<string | null>(ongoing);
   const [failure, setFailure] = useState("");
   const n = e.counts.open;
-  const send = () => void change.setStatus("closed", "The epic is closed", { move_open_to: to!, open: n }).then(onClose, (error: unknown) => setFailure(sayWhy(error, change.why)));
+  const send = () => void change.setStatus("closed", "Epic closed", { move_open_to: to!, open: n }).then(onClose, (error: unknown) => setFailure(sayWhy(error, change.why)));
   return (
     <Sheet
       open
@@ -64,8 +64,8 @@ function MoveAndClose({ epic: e, epics, onClose }: { epic: Epic; epics: Epic[]; 
       failure={failure && <Note tone="error">{failure}</Note>}
       footer={<SheetButtons busy={change.busy} doing="Closing…" onClose={onClose}>Move {plural(n, "item")} and close</SheetButtons>}
     >
-      <p>{plural(n, "item")} {n === 1 ? "is" : "are"} still open. An epic closes when nothing in it is open. Move {n === 1 ? "it" : "them"} to another epic, or cancel and close {n === 1 ? "it" : "them"} first.</p>
-      <PickOneField label="Move open items to" required missing="Choose an epic." source={epicSource(epics, { adding: true, except: e.id })} known={epics.map((x) => epicItem(x))} value={to} onChange={setTo} />
+      <p>{plural(n, "item")} {n === 1 ? "is" : "are"} still open. To close the epic, move {n === 1 ? "it" : "them"} to another epic, or cancel and close {n === 1 ? "it" : "them"} first.</p>
+      <PickOneField label="Move open items to" required missing="Select an epic." source={epicSource(epics, { adding: true, except: e.id })} known={epics.map((x) => epicItem(x))} value={to} onChange={setTo} />
     </Sheet>
   );
 }

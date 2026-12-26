@@ -10,10 +10,10 @@ const FORMATS: Record<ApiDescription["format"], { word: string; language: string
 export const formatWord = (format: string) => FORMATS[format as ApiDescription["format"]]?.word ?? format;
 export const languageOf = ({ format }: ApiDescription) => FORMATS[format]?.language;
 
-export const STATES: Record<string, string> = { read: "Still read", missing: "Not found by the last scan", connection_deleted: "Connection deleted" };
+export const STATES: Record<string, string> = { read: "Available", missing: "Not found by the last scan", connection_deleted: "Connection deleted" };
 
 export const sayChanges = ({ changes }: ApiDescription) => (changes > 0 ? sayNumber(changes) : "None");
-export const saySeen = ({ changes }: ApiDescription) => (changes > 0 ? ` Scans have seen ${plural(changes, "change")}.` : "");
+export const saySeen = ({ changes }: ApiDescription) => (changes > 0 ? ` ${plural(changes, "change")} found by scans.` : "");
 
 const ONE_LINE = 90;
 

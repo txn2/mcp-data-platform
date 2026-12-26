@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Acceptance for #3511: the Connection revocations section lists the connections that
+// Acceptance for #3511: the Connection sign-in section lists the connections that
 // are signed out.
 //
 // Wire forms: GET /api/v1/admin/settings/sections/{section} takes no parameters.

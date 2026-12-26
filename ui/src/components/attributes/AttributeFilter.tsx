@@ -49,7 +49,7 @@ const nounsOf = (kind: AttributeKind | undefined): Nouns => (kind ? [KINDS[kind]
 
 function sayShown(total: number | undefined, nouns: Nouns): string {
   if (total === undefined) return "Done";
-  return total === 0 ? "Nothing matches" : `Show ${sayTotal(total, nouns)}`;
+  return total === 0 ? "No matches" : `Show ${sayTotal(total, nouns)}`;
 }
 
 function TermSheet({ kind, terms, onChange, nouns = nounsOf(kind), total, groups, onClose }: Props & { groups: AttributeGroup[]; onClose: () => void }) {
@@ -97,8 +97,8 @@ function Names({ groups, used, onChoose }: { groups: AttributeGroup[]; used: str
   const shown = groups.map((g) => ({ ...g, attributes: g.attributes.filter((a) => `${a.label} ${g.label}`.toLowerCase().includes(asked)) })).filter((g) => g.attributes.length > 0);
   return (
     <>
-      <SearchInput type="search" aria-label="Find an attribute" placeholder="Find an attribute" value={find} onChange={(e) => setFind(e.target.value)} />
-      {full && <p className="text-muted-foreground">{MAX_TERMS} are on already. Remove one to add another.</p>}
+      <SearchInput type="search" aria-label="Search attributes" placeholder="Search attributes" value={find} onChange={(e) => setFind(e.target.value)} />
+      {full && <p className="text-muted-foreground">{MAX_TERMS} are already in use. Remove one to add another.</p>}
       {shown.map((g) => (
         <section key={g.key} aria-label={g.label}>
           <h3 className="font-semibold">{g.label}</h3>
@@ -110,7 +110,7 @@ function Names({ groups, used, onChoose }: { groups: AttributeGroup[]; used: str
           </ul>
         </section>
       ))}
-      {shown.length === 0 && <Say title={`No attribute is called “${find.trim().slice(0, 40)}”`} small />}
+      {shown.length === 0 && <Say title={`No attributes match “${find.trim().slice(0, 40)}”`} small />}
     </>
   );
 }
@@ -118,9 +118,9 @@ function Names({ groups, used, onChoose }: { groups: AttributeGroup[]; used: str
 function Name({ attribute: a, on, full, onChoose }: { attribute: AttributeDefinition; on: boolean; full: boolean; onChoose: () => void }) {
   return (
     <li className="border-b last:border-b-0">
-      <Button type="button" variant="ghost" wrap reason={full && !on ? "Remove one of the others first." : undefined} className="w-full justify-start px-1 py-1.5 text-left" onClick={onChoose}>
+      <Button type="button" variant="ghost" wrap reason={full && !on ? "Remove another filter first." : undefined} className="w-full justify-start px-1 py-1.5 text-left" onClick={onChoose}>
         <span className="min-w-0 flex-1 wrap-anywhere">{a.label}{a.visibility === "managers" && <> <ManagersLock /></>}</span>
-        {on && <span className="inline-flex items-center gap-1 text-xs"><Check aria-hidden className="size-3.5" />On</span>}
+        {on && <span className="inline-flex items-center gap-1 text-xs"><Check aria-hidden className="size-3.5" />Active</span>}
         <ChevronRight aria-hidden />
       </Button>
     </li>

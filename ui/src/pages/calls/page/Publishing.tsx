@@ -46,7 +46,7 @@ export function Publishing({ all, page, onward, onDecided }: Props) {
   );
 }
 
-const TITLES: Partial<Record<string, string>> = { waiting: "Publish it for everyone?", published: "Published", declined: "Declined" };
+const TITLES: Partial<Record<string, string>> = { waiting: "Publish this call?", published: "Published", declined: "Declined" };
 const titleOf = ({ review, blocked }: CallPage) => (review === "waiting" && blocked ? "Publishing" : (TITLES[review ?? ""] ?? "Publishing"));
 
 interface PartProps {
@@ -65,14 +65,14 @@ function Standing(props: PartProps) {
 }
 
 function notYet({ review, outcome }: CallPage): string {
-  if (review === "never") return "A GraphQL query cannot be published: the catalog has no place to list it.";
-  if (outcome === "failed") return "A call that failed cannot be published.";
-  return "You can publish a call after its result was saved as an asset or an export, or after the assistant noted that it answered a question.";
+  if (review === "never") return "GraphQL queries cannot be published.";
+  if (outcome === "failed") return "Failed calls cannot be published.";
+  return "A call can be published after its result was saved as an asset or export, or after the assistant reported that it answered a question.";
 }
 
 const Waits = ({ page, onAsk }: Pick<PartProps, "page" | "onAsk">) => (
   <>
-    <p>The call will be listed {listedOn(page)}, with its reason. People and assistants who look there find it. Results are not published.</p>
+    <p>The call and its reason will be listed {listedOn(page)}, where people and assistants can find it. Results are not published.</p>
     <div className="flex flex-wrap gap-2">
       <Button type="button" onClick={() => onAsk("promote")}>Publish…</Button>
       <Button type="button" variant="outline" onClick={() => onAsk("reject")}>Decline…</Button>
@@ -94,29 +94,29 @@ function By({ who, at }: { who?: string; at?: string }) {
 }
 
 /** Somebody else decided, and the reader is no administrator. */
-const Theirs = () => <p className="text-muted-foreground">Only an administrator can take this back.</p>;
+const Theirs = () => <p className="text-muted-foreground">Only an administrator can unpublish this call.</p>;
 
 const Published = ({ page, onAsk }: Pick<PartProps, "page" | "onAsk">) => (
   <>
     <By who={page.promoted_by} at={page.promoted_at} />
     <p>This call is listed {listedOn(page)}.</p>
-    {page.can_take_back ? <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onAsk("unpublish")}>Take it back…</Button> : <Theirs />}
+    {page.can_take_back ? <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => onAsk("unpublish")}>Unpublish…</Button> : <Theirs />}
   </>
 );
 
 function Declined({ all, page, onBack }: PartProps) {
   const { run, busy } = useReview(all);
-  const putBack = () => void run(page.id, "put-back").then(onBack, (e: Error) => toast({ text: `It was not put back. ${e.message}` }));
+  const putBack = () => void run(page.id, "put-back").then(onBack, (e: Error) => toast({ text: `The call could not be returned to the review list. ${e.message}` }));
   return (
     <>
       <By who={page.rejected_by} at={page.rejected_at} />
-      {page.rejection_note ? <blockquote className="border-l-3 pl-3 whitespace-pre-wrap wrap-anywhere text-soft-foreground">{page.rejection_note}</blockquote> : <p className="text-muted-foreground">No reason was given.</p>}
-      {page.can_take_back ? <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" busy={busy && "Putting it back…"} onClick={putBack}>Put it back for review</Button> : <Theirs />}
+      {page.rejection_note ? <blockquote className="border-l-3 pl-3 whitespace-pre-wrap wrap-anywhere text-soft-foreground">{page.rejection_note}</blockquote> : <p className="text-muted-foreground">No reason given.</p>}
+      {page.can_take_back ? <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" busy={busy && "Returning…"} onClick={putBack}>Return to review</Button> : <Theirs />}
     </>
   );
 }
 
 function Faster({ first: { review, by } }: { first: FirstReview }) {
   const name = useName(by) ?? by;
-  return <Note><b>Your answer was not used.</b> {name || "Someone else"} {review} it first.</Note>;
+  return <Note><b>Your decision was not saved.</b> {name || "someone else"} {review} this call first.</Note>;
 }

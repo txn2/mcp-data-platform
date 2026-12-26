@@ -47,13 +47,13 @@ function Earlier({ thing, old, onCurrent, onCompare, onGoBack }: Props & { old: 
       title={`You are viewing version ${old}${version ? "," : "."}`}
       actions={
         <>
-          <Act onClick={onCurrent}>Back to the current version</Act>
-          {can && version && <Act onClick={() => onGoBack(old)}>Go back to version {old}…</Act>}
+          <Act onClick={onCurrent}>Back to current version</Act>
+          {can && version && <Act onClick={() => onGoBack(old)}>Restore version {old}…</Act>}
           {version && <Act onClick={() => onCompare({ from: old, to: current! })}>Compare</Act>}
         </>
       }
     >
-      {version && <>made by {who} <When at={version.created_at} />.</>}
+      {version && <>created by {who} <When at={version.created_at} />.</>}
     </TopNote>
   );
 }
@@ -68,11 +68,11 @@ function Waiting({ thing: { versions }, state, onCompare, onNavigate }: Props & 
       actions={
         <>
           {version && versions!.some((v) => v.version === n - 1) && <Act onClick={() => onCompare({ from: n - 1, to: n })}>See the changes</Act>}
-          {state.request_id && <Act onClick={() => onNavigate(`/approvals/${encodeURIComponent(state.request_id!)}`)}>Decide in the Inbox</Act>}
+          {state.request_id && <Act onClick={() => onNavigate(`/approvals/${encodeURIComponent(state.request_id!)}`)}>Review in Inbox</Act>}
         </>
       }
     >
-      {version && <>{who} made this version <When at={version.created_at} />. </>}The automation reads it after someone approves it. People already see it.
+      {version && <>{who} created this version <When at={version.created_at} />. </>}The automation uses it after approval. It is already visible to people.
     </TopNote>
   );
 }
@@ -82,13 +82,13 @@ function Incomplete({ thing: { versions, current }, old }: Props) {
   const cut = truncationOf(versions?.find((v) => v.version === (old ?? current))?.metadata);
   if (!cut) return null;
   return (
-    <TopNote tone="warn" title="This file is not complete.">
-      The export stopped at {cut.limit > 0 ? `the limit of ${sayCount(cut.limit)} ${cut.unit}` : "a limit"}. What comes after the end is missing.
+    <TopNote tone="warn" title="This file is incomplete.">
+      The export stopped at {cut.limit > 0 ? `the limit of ${sayCount(cut.limit)} ${cut.unit}` : "a limit"}. The remaining data is missing.
     </TopNote>
   );
 }
 
 function NotOnSites({ thing: { file } }: Pick<Props, "thing">) {
   if (!file.visible_from || siteState(file)?.kind !== "waiting") return null;
-  return <TopNote title="Not on any site yet.">Nobody can see this file’s page, title or address on a site before {siteTime(file.visible_from)}. People who can open the folder see it here.</TopNote>;
+  return <TopNote title="Not visible on any site yet.">The page made from this file is not visible on sites before {siteTime(file.visible_from)}. People with access to the folder can see the file here.</TopNote>;
 }

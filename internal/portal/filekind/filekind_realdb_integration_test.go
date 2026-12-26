@@ -41,5 +41,5 @@ func TestLabels_RealDB(t *testing.T) {
 	assert.Equal(t, "Other file", values[1].Label)
 	values = []listquery.Value{{Value: Media}}
 	GroupLabels(values)
-	assert.Equal(t, "Video and sound", values[0].Label)
+	assert.Equal(t, "Video and audio", values[0].Label)
 }

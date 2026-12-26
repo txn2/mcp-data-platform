@@ -20,7 +20,7 @@ const by = <T,>(of: (row: T) => string | number) => (a: T, b: T) => {
   return typeof x === "number" ? x - (y as number) : x.localeCompare(String(y));
 };
 
-const GROUPS: Record<string, string> = { pictures: "Pictures", documents: "Documents", tables: "Tables", media: "Video and audio", other: "Other files" };
+const GROUPS: Record<string, string> = { pictures: "Images", documents: "Documents", tables: "Tables", media: "Video and audio", other: "Other" };
 
 const files: MockList<FileRow> = {
   text: (r) => [r.name, r.filename, r.description, ...r.tags, r.path, r.found?.parts.map((p) => p.text).join("")],
@@ -40,8 +40,8 @@ const files: MockList<FileRow> = {
   order: by((r) => r.name.toLowerCase()),
   labels: {
     group: (v) => GROUPS[v] ?? v,
-    project: (v) => assetProjects.find((p) => p.id === v.replace("only:", ""))?.name ?? "In no project",
-    may: (v) => (v === "change" ? "You can change it" : "You can only read it"),
+    project: (v) => assetProjects.find((p) => p.id === v.replace("only:", ""))?.name ?? "No project",
+    may: (v) => (v === "change" ? "Can edit" : "Can view"),
     unopened: () => "Not opened in the last 30 days",
   },
 };
@@ -130,7 +130,7 @@ interface Bulk {
   args: { library?: string; path?: string; tags?: string[]; project_ids?: string[] };
 }
 
-const NOT_YOURS = "You can only read it";
+const NOT_YOURS = "Can view";
 
 function doOne(id: string, { action, args }: Bulk): string | undefined {
   const r = fileNamed(id);

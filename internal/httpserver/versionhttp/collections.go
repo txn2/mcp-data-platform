@@ -8,6 +8,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/pkg/prompt"
+	directory "github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // This file serves the prompt collection routes (#1010): collection CRUD and
@@ -124,7 +125,7 @@ func (h *Handler) portalListCollections(w http.ResponseWriter, r *http.Request, 
 // nameAvailable is whether a name is free.
 type nameAvailable struct {
 	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" example:"There is a collection with this name. Choose another one."`
+	Reason    string `json:"reason,omitempty" example:"A collection with this name already exists. Enter another name."`
 }
 
 // collectionNameAvailable says whether a collection can have a name, by the
@@ -156,7 +157,7 @@ func (h *Handler) collectionNameAvailable(w http.ResponseWriter, r *http.Request
 	out := nameAvailable{Available: true}
 	for _, c := range cols {
 		if strings.EqualFold(c.Name, name) && c.ID != r.URL.Query().Get("id") {
-			out = nameAvailable{Reason: "There is a collection with this name. Choose another one."}
+			out = nameAvailable{Reason: "A collection with this name already exists. Enter another name."}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -391,7 +392,7 @@ func (h *Handler) portalAssignCollection(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	if !user.IsAdmin && (pr.Scope != prompt.ScopePersonal || pr.OwnerEmail != user.Email) {
+	if !user.IsAdmin && (pr.Scope != prompt.ScopePersonal || !pr.OwnedBy(user.Email)) {
 		writeError(w, http.StatusForbidden, "only the owner or an admin can organize this prompt")
 		return
 	}
@@ -463,7 +464,7 @@ func (h *Handler) loadOwnedCollection(w http.ResponseWriter, r *http.Request, us
 	if !ok {
 		return nil, false
 	}
-	if !user.IsAdmin && col.CreatedBy != user.Email {
+	if !user.IsAdmin && !directory.SameAddress(col.CreatedBy, user.Email) {
 		writeError(w, http.StatusForbidden, "only the collection's creator or an admin can modify it")
 		return nil, false
 	}

@@ -31,7 +31,7 @@ export interface Place {
 }
 
 const PURPOSES: Record<string, string> = {
-  portal_assets: "Assets", thumbnails: "Previews", resources: "Resources", script_outputs: "Files made by automations",
+  portal_assets: "Assets", thumbnails: "Previews", resources: "Resources", script_outputs: "Automation files",
   exports: "Exports", webhooks: "Webhooks", maps: "Maps", sites: "Sites",
 };
 export const sayPurpose = (purpose: string): string => PURPOSES[purpose] ?? "Other files";
@@ -39,15 +39,15 @@ export const sayPurpose = (purpose: string): string => PURPOSES[purpose] ?? "Oth
 const nameIn = (store: string) => store.slice(store.indexOf(":") + 1);
 
 function sayPlace(store: string, kind: StoreView["kind"], report: StorageReport): Pick<Place, "name" | "about"> {
-  if (kind === "database") return { name: "Database", about: "Settings, texts, the record of events and what search needs" };
+  if (kind === "database") return { name: "Database", about: "Settings, texts, activity records and the search index" };
   if (kind === "seaweedfs") {
     const servers = report.seaweedfs?.capacity.servers ?? 0;
-    return { name: "Disks of the file storage", about: servers > 0 ? `SeaweedFS, ${servers} ${servers === 1 ? "server" : "servers"}` : "SeaweedFS" };
+    return { name: "File storage disks", about: servers > 0 ? `SeaweedFS, ${servers} ${servers === 1 ? "server" : "servers"}` : "SeaweedFS" };
   }
   const name = nameIn(store);
   if (kind === "spool") {
     const dir = report.spools.find((s) => s.replica === name)?.dir;
-    return { name: `Disk of the webhook buffer on ${name}`, about: `Webhooks wait${dir ? ` in ${dir}` : ""} until they are stored` };
+    return { name: `Webhook buffer disk on ${name}`, about: `Holds webhooks${dir ? ` in ${dir}` : ""} until they are stored` };
   }
   const purposes = report.buckets.filter((b) => b.bucket === name).map((b) => sayPurpose(b.purpose));
   return { name: `Bucket ${name}`, about: purposes.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ") };
@@ -123,7 +123,7 @@ export function sayFull({ full }: Pick<Place, "full">, now = Date.now()): string
   if (!first || !last) return "";
   const soon = days(first, now);
   if (soon <= 0) return "now";
-  return soon > TOO_FAR ? "in more than 3 years" : sayBetween(first, last, now);
+  return soon > TOO_FAR ? "more than 3 years" : sayBetween(first, last, now);
 }
 
 const ENTRY_PAGES: Partial<Record<string, string>> = { asset: "/admin/assets/", resource: "/admin/resources/", collection: "/admin/collections/", automation: "/admin/automations/", site: "/sites/", table: "/scratch-tables/" };

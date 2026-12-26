@@ -21,10 +21,10 @@ export function checkKnowledgeAddress(text: string): string {
   try {
     url = new URL(text.trim());
   } catch {
-    return "Type a full address that starts with https://.";
+    return "Enter a full URL that starts with https://.";
   }
-  if (url.username || url.password) return "Type the address without a name and a password. A key can stand at its end, such as ?key=….";
-  return url.protocol === "https:" ? "" : "Type a full address that starts with https://.";
+  if (url.username || url.password) return "Enter the URL without a username and password. A key can be part of the URL, for example ?key=….";
+  return url.protocol === "https:" ? "" : "Enter a full URL that starts with https://.";
 }
 
 interface Draft {
@@ -37,14 +37,14 @@ const standOf = (k: CatalogKnowledge) => ({ k, version: k.revision ?? "" });
 type Stand = ReturnType<typeof standOf>;
 
 const differ = ({ k: was }: Stand, { k: now }: Stand) => [
-  ...(was.url === now.url ? [] : [{ label: "Web address", theirs: now.url || "None" }]),
-  ...(was.refresh_interval_seconds === now.refresh_interval_seconds ? [] : [{ label: "Look for updates", theirs: sayEvery(now.refresh_interval_seconds) }]),
-  ...(was.hold === now.hold ? [] : [{ label: "When there is an update", theirs: now.hold ? "Ask me first" : "Use it at once" }]),
+  ...(was.url === now.url ? [] : [{ label: "URL", theirs: now.url || "None" }]),
+  ...(was.refresh_interval_seconds === now.refresh_interval_seconds ? [] : [{ label: "Check for updates", theirs: sayEvery(now.refresh_interval_seconds) }]),
+  ...(was.hold === now.hold ? [] : [{ label: "When an update is found", theirs: now.hold ? "Review before applying" : "Apply automatically" }]),
 ];
 
 function refusalOf(error: Error | null): { refused?: string; failure?: string } {
   if (!error) return {};
-  return refusedField(error) === "url" ? { refused: error.message } : { failure: `It was not saved: ${error.message}` };
+  return refusedField(error) === "url" ? { refused: error.message } : { failure: `The changes could not be saved: ${error.message}` };
 }
 
 const Buttons = ({ onClose, reason, saving }: { onClose: () => void; reason?: string; saving: boolean }) => (
@@ -68,7 +68,7 @@ export function KnowledgeForm({ catalog, knowledge, onClose }: { catalog: OneCat
   const saved = () => {
     onClose();
     if (url === null) return;
-    toast({ text: k.trusted ? "The address is saved. The portal reads the file now." : "The address is saved. Now trust a connection." });
+    toast({ text: k.trusted ? "URL saved. The file is being read." : "URL saved. Next, choose a connection to trust." });
     if (k.trusted) look.start();
   };
   const send = () => {
@@ -82,19 +82,19 @@ export function KnowledgeForm({ catalog, knowledge, onClose }: { catalog: OneCat
     <>
       <Sheet
         open
-        title={had ? "Where the knowledge comes from" : "Add the knowledge of the vendor"}
+        title={had ? "Edit source" : "Add knowledge from the provider"}
         onClose={onClose}
         dirty={dirty}
         busy={save.isPending}
         onSubmit={send}
         failure={first.note ?? failure}
-        footer={<Buttons onClose={onClose} reason={first.note ? "Choose first which values to keep." : undefined} saving={save.isPending} />}
+        footer={<Buttons onClose={onClose} reason={first.note ? "Choose which values to keep first." : undefined} saving={save.isPending} />}
       >
         {url === null
           ? <Address url={k.url} onChange={() => setUrl("")} onRemove={() => setRemoving(true)} />
-          : <TextField label={had ? "New web address" : "Web address"} required missing="Type the address." max={2048} example="https://knowledge.example.com/portal.zip" help="A ZIP or TAR.GZ file that the vendor made for this portal. If the address holds a key, only administrators see the address, without the key." value={url} onChange={(v) => { setUrl(v); if (save.isError) save.reset(); }} check={checkKnowledgeAddress} error={refused} />}
-        <RadioField label="Look for updates" value={draft.every} onChange={(every) => setDraft({ ...draft, every })} options={everyChoices(k.refresh_interval_seconds || DAY)} />
-        <RadioField label="When there is an update" value={draft.asks} onChange={(asks) => setDraft({ ...draft, asks })} options={[{ value: "yes", label: "Ask me first", help: "The old pages stay until you decide." }, { value: "no", label: "Use it at once", help: "You can see later what changed." }]} />
+          : <TextField label={had ? "New URL" : "URL"} required missing="Enter the URL." max={2048} example="https://knowledge.example.com/portal.zip" help="A ZIP or TAR.GZ file that the provider created for this portal. If the URL contains a key, the key is hidden, and only administrators see the URL." value={url} onChange={(v) => { setUrl(v); if (save.isError) save.reset(); }} check={checkKnowledgeAddress} error={refused} />}
+        <RadioField label="Check for updates" value={draft.every} onChange={(every) => setDraft({ ...draft, every })} options={everyChoices(k.refresh_interval_seconds || DAY)} />
+        <RadioField label="When an update is found" value={draft.asks} onChange={(asks) => setDraft({ ...draft, asks })} options={[{ value: "yes", label: "Review before applying", help: "The current pages stay in use until you decide." }, { value: "no", label: "Apply automatically", help: "The changes are listed in the update history." }]} />
       </Sheet>
       {removing && <RemoveAddress catalog={catalog} knowledge={k} onKeep={() => setRemoving(false)} onRemoved={onClose} />}
     </>
@@ -103,8 +103,8 @@ export function KnowledgeForm({ catalog, knowledge, onClose }: { catalog: OneCat
 
 function Address({ url, onChange, onRemove }: { url: string; onChange: () => void; onRemove: () => void }) {
   return (
-    <div role="group" aria-label="Web address" className="grid gap-1.5">
-      <b>Web address</b>
+    <div role="group" aria-label="URL" className="grid gap-1.5">
+      <b>URL</b>
       <span className="wrap-anywhere">{url}</span>
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={onChange}>Change</Button>
@@ -117,23 +117,23 @@ function Address({ url, onChange, onRemove }: { url: string; onChange: () => voi
 function RemoveAddress({ catalog, knowledge: k, onKeep, onRemoved }: { catalog: OneCatalog; knowledge: CatalogKnowledge; onKeep: () => void; onRemoved: () => void }) {
   const remove = useRemoveKnowledge(catalog.id);
   const run = async () => {
-    await remove.mutateAsync(k.revision).catch((e: Error) => { throw new Error(`The address was not removed: ${e.message}`); });
-    toast({ text: "The address was removed" });
+    await remove.mutateAsync(k.revision).catch((e: Error) => { throw new Error(`The URL could not be removed: ${e.message}`); });
+    toast({ text: "The URL was removed" });
     onRemoved();
   };
   return (
     <ConfirmDialog
       open
       onOpenChange={onKeep}
-      title="Remove the address?"
+      title="Remove URL?"
       description={
         <>
-          <p>The portal looks for no more updates.{k.automations.length > 0 && " The templates are no longer offered. Automations that load a library keep running."}{k.pages.length > 0 && " The pages stay. Hide a page if nobody should see it."}{k.pending && " The update that waits is thrown away."}</p>
+          <p>The portal no longer checks for updates.{k.automations.length > 0 && " The templates are no longer offered. Automations that load a library keep running."}{k.pages.length > 0 && " The pages are kept. You can hide pages that should not be visible."}{k.pending && " The update waiting for review is discarded."}</p>
           <p className="mt-2">This cannot be undone.</p>
         </>
       }
       confirmLabel="Remove"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

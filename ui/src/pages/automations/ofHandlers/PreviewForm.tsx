@@ -14,7 +14,7 @@ export function PreviewForm({ one, label = "Preview" }: { one: One; label?: stri
     onSuccess: ({ url }) => {
       const show = () => window.open(url, "_blank", "noopener,noreferrer");
       show();
-      toast({ text: "The preview is open in a new tab. Nothing that you send there is kept.", open: { label: "Open it again", run: show } });
+      toast({ text: "The preview is open in a new tab. Nothing that you send there is saved.", open: { label: "Open it again", run: show } });
     },
     onError: (err) => toast({ text: `The preview could not be opened. ${whyNot(err)}` }),
   });

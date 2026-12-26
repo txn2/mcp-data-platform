@@ -26,8 +26,8 @@ interface DisksAnswer {
 const useCheckDisks = () => useMutation({ mutationFn: (cluster: Cluster) => saveSetting<DisksAnswer>("/settings/storage/check-disks", cluster, undefined, "POST") });
 
 const WHOLE = /^https?:\/\/[^\s/]+(:\d+)?\/?$/;
-const masterProblem = (v: string) => (v.trim() && !WHOLE.test(v.trim()) ? "Type the whole address, such as http://seaweedfs-master:9333." : "");
-const volumeProblem = (v: string) => (WHOLE.test(v) ? "" : "Type the whole address, such as http://seaweedfs-volume-1:8080.");
+const masterProblem = (v: string) => (v.trim() && !WHOLE.test(v.trim()) ? "Enter the full address, such as http://seaweedfs-master:9333." : "");
+const volumeProblem = (v: string) => (WHOLE.test(v) ? "" : "Enter the full address, such as http://seaweedfs-volume-1:8080.");
 
 interface FieldOf<V> {
   label: string;
@@ -38,16 +38,16 @@ interface FieldOf<V> {
 /** The disks behind the buckets, for a platform that keeps its files in SeaweedFS. */
 export function Disks({ master, volumes, setting }: { master: FieldOf<string>; volumes: FieldOf<string[]>; setting: (name: "master_url" | "volume_urls") => SettingOf }) {
   return (
-    <SettingsGroup title="Disks of the file storage" about="The files are kept in SeaweedFS. The portal reads the free space of its disks from there.">
+    <SettingsGroup title="File storage disks" about="Files are stored in SeaweedFS. The free disk space is read from its master server.">
       <Setting {...setting("master_url")} wide>
         <TextField
           {...master}
           required={volumes.value.length > 0}
-          missing="Volume servers need the address of the master."
+          missing="Enter the master address to use volume servers."
           max={255}
           example="http://seaweedfs-master:9333"
           check={masterProblem}
-          help="Leave it empty to leave the disks out."
+          help="Leave empty if you do not want to monitor the disks."
         />
         <Check cluster={{ master_url: master.value.trim(), volume_urls: volumes.value }} />
       </Setting>
@@ -59,7 +59,7 @@ export function Disks({ master, volumes, setting }: { master: FieldOf<string>; v
           max={32}
           placeholder="http://seaweedfs-volume-1:8080"
           check={volumeProblem}
-          help="Only needed if “Check the connection” says that a volume server cannot be reached. These addresses are then used instead."
+          help="Needed only if “Check connection” reports that a volume server cannot be reached. These addresses are then used instead."
         />
       </Setting>
     </SettingsGroup>
@@ -67,7 +67,7 @@ export function Disks({ master, volumes, setting }: { master: FieldOf<string>; v
 }
 
 function why(url: string) {
-  if (!url) return "Type the address first.";
+  if (!url) return "Enter the address first.";
   return masterProblem(url) || undefined;
 }
 
@@ -78,7 +78,7 @@ function Check({ cluster }: { cluster: Cluster }) {
   const mine = tried?.master_url === cluster.master_url && tried.volume_urls.join() === cluster.volume_urls.join();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" busy={check.isPending && "Checking…"} reason={why(cluster.master_url)} onClick={() => check.mutate(cluster)}>Check the connection</Button>
+      <Button type="button" variant="outline" busy={check.isPending && "Checking…"} reason={why(cluster.master_url)} onClick={() => check.mutate(cluster)}>Check connection</Button>
       <span role="status">{mine && <Answer answer={check.data} failed={check.error} />}</span>
     </div>
   );
@@ -87,12 +87,12 @@ function Check({ cluster }: { cluster: Cluster }) {
 function Answer({ answer, failed }: { answer?: DisksAnswer; failed: Error | null }) {
   if (failed) return <Said>{failed.message}</Said>;
   if (!answer) return null;
-  if (!answer.answers) return <Said>It does not answer. Check the address, and that the platform can reach it.</Said>;
+  if (!answer.answers) return <Said>No response. Check the address, and that the platform can reach it.</Said>;
   const missed = answer.unreached ?? [];
   return (
     <Said ok={missed.length === 0}>
-      It answers. {plural(answer.servers ?? 0, "server")}, {formatBytes(answer.free_bytes ?? 0)} free.
-      {missed.length > 0 && ` These could not be reached: ${missed.join(", ")}.`}
+      Connected. {plural(answer.servers ?? 0, "server")}, {formatBytes(answer.free_bytes ?? 0)} free.
+      {missed.length > 0 && ` Not reachable: ${missed.join(", ")}.`}
     </Said>
   );
 }

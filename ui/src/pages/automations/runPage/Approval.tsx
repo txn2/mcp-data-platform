@@ -35,7 +35,7 @@ function whatItSends(p: Plan, connection?: string): string {
 function Wanted({ file, plan, connection, go }: { file?: AskedFile; plan?: Plan; connection?: string; go: One["go"] }) {
   if (file) {
     const to = pathOfRef(file.reference);
-    return <Step says={<>It wants to read {to ? <ItemLink name={file.name} href={linkTo(to)} onOpen={() => go(to)} /> : quoted(file.name)}</>}>Version {sayCount(file.version)} is new and nobody had approved it.</Step>;
+    return <Step says={<>It wants to read {to ? <ItemLink name={file.name} href={linkTo(to)} onOpen={() => go(to)} /> : quoted(file.name)}</>}>Version {sayCount(file.version)} is new and not approved yet.</Step>;
   }
   return <Step says="It worked out what to send">{plan && whatItSends(plan, connection)}</Step>;
 }
@@ -52,14 +52,14 @@ interface AnswerProps {
 }
 
 function Decided({ run, request: r, nameOf }: AnswerProps) {
-  const who = r?.decided_by ? nameOf(r.decided_by) : "Somebody";
+  const who = r?.decided_by ? nameOf(r.decided_by) : "Someone";
   return <Step says={`${who} ${ANSWERED[run.status]}`}>{r?.decided_at && <When at={r.decided_at} />}{r?.decision_comment && `: “${r.decision_comment}”`}</Step>;
 }
 
 function Answer(props: AnswerProps) {
   const { run, request: r, nameOf } = props;
   if (run.status === "waiting") return <Step says="It waits for approval">{whoDecides(r, nameOf)} can decide{r?.expires_at ? `, until ${sayWhen(new Date(r.expires_at))}` : ""}.</Step>;
-  if (run.status === "expired") return <Step says="Nobody decided in time">Nothing was sent.</Step>;
+  if (run.status === "expired") return <Step says="No decision was made in time">Nothing was sent.</Step>;
   return <Decided {...props} />;
 }
 

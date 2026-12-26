@@ -29,7 +29,7 @@ export function useEpicChange(e: Epic) {
   const setStatus = async (status: EpicStatus, said: string, rest: WorkPatch = {}) => {
     const now = await send({ status, ...rest });
     const moved = now.moved ?? [];
-    toastWithUndo(moved.length > 0 ? `${plural(moved.length, "item")} moved, and the epic is closed` : said, () => reopen(e, now.version, e.status, moved), after);
+    toastWithUndo(moved.length > 0 ? `${plural(moved.length, "item")} moved and epic closed` : said, () => reopen(e, now.version, e.status, moved), after);
   };
   return { busy: change.isPending, save, setStatus, why: (error: unknown) => whyRefused(error, sayName), after };
 }

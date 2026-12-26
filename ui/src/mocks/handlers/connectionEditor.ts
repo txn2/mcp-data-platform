@@ -68,7 +68,7 @@ function answerTo(sent: Sent): CheckAnswer {
   if (sent.config.oauth_grant === "authorization_code") return { state: "sign_in", at };
   const waits = named(sent.config).filter((n) => waitingSecrets().includes(n));
   if (waits.length) return { state: "waiting", waiting_for: waits, at };
-  if (!saved && named(sent.config).length) return { state: "enter_again", detail: "A stored secret is only sent to an address that was saved. Save the connection and test it, or enter the secret here to try it.", at };
+  if (!saved && named(sent.config).length) return { state: "enter_again", detail: "Stored secrets are only sent to saved addresses. Save the connection first, or enter the secret here to test it.", at };
   const fails = FAILS.find(([sign]) => addressOf(sent).includes(sign));
   if (fails) return { state: fails[1], error: fails[2], at };
   const warnings = sent.kind === "api" && !sent.config.catalog_id ? ["No catalog is linked: api_discover returns no operations for this connection."] : undefined;
@@ -88,16 +88,16 @@ export const enterAgain = (fields: string[], detail: string) => problem(400, det
 function refusal(sent: Sent) {
   const { kind, config } = sent;
   const again = keptElsewhere(sent);
-  if (again.length) return enterAgain(again, `The address changed, or how it is protected. Enter again: ${again.join(", ")}. A secret that is kept is only sent to the address it was saved for.`);
+  if (again.length) return enterAgain(again, `The address or the encryption was changed. Enter these values again: ${again.join(", ")}. Saved secrets are only sent to the address they were saved for.`);
   const address = String(config[ADDRESS[kind] ?? ""] ?? "");
   if (config.oauth_registration === "automatic" && address.includes("vendor.example.com")) {
-    return problem(400, "vendor.example.com offers no client registration.", { type: "urn:mcp-data-platform:problem:registration-not-offered" });
+    return problem(400, "vendor.example.com does not support client registration.", { type: "urn:mcp-data-platform:problem:registration-not-offered" });
   }
   return address.includes("not-allowed") ? problem(400, "host is not allowed") : null;
 }
 
 function isTaken(kind: string, name: string): string {
-  if (findMockConnection(kind, name)) return `There is already a connection of this kind with this name. Choose another name.`;
+  if (findMockConnection(kind, name)) return `A connection of this type with this name already exists. Choose another name.`;
   const other = { trino: "appdb", appdb: "trino" }[kind];
   if (!other || !findMockConnection(other, name)) return "";
   return `“${name}” is already ${other === "trino" ? "a Trino connection" : "an application database"}. The two kinds cannot share a name, because automations use the name alone.`;
@@ -144,7 +144,7 @@ export const connectionEditorHandlers = [
 
   http.post(`${AT}/api/:name/description-to-catalog`, ({ params }) => {
     const connection = mockConnectionStore().find((c) => c.kind === "api" && c.name === decodeURIComponent(String(params.name)));
-    if (!connection?.config.openapi_spec) return problem(409, "This connection has no old description.");
+    if (!connection?.config.openapi_spec) return problem(409, "This connection has no earlier API description.");
     return HttpResponse.json({ id: "acme-shipping", name: "ACME Shipping" }, { status: 201 });
   }),
 

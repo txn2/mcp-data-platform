@@ -25,7 +25,7 @@ interface Draft {
 
 /** Said when it is wrong and not beside every field, of which there are eight. */
 const wrongIn = (columns: ScratchColumn[], at: number, name: string) =>
-  name.trim().length > LONGEST ? `A name can have up to ${LONGEST} characters. Take out ${name.trim().length - LONGEST}.` : wrongColumn(columns, at);
+  name.trim().length > LONGEST ? `A name can have up to ${LONGEST} characters. Remove ${name.trim().length - LONGEST}.` : wrongColumn(columns, at);
 
 const same = (a: ScratchColumn[], b: ScratchColumn[]) => a.every((c, i) => c.name === b[i]!.name && c.type === b[i]!.type);
 
@@ -62,7 +62,7 @@ export function ColumnsSheet({ table, onClose }: { table: ScratchDetail; onClose
   const send = () => {
     if (!dirty) return onClose();
     put(change, (after) => {
-      toastWithUndo("The columns are changed", () => changeTable(t.id, before(t), after.base_version), () => againTables(qc, t));
+      toastWithUndo("Columns changed", () => changeTable(t.id, before(t), after.base_version), () => againTables(qc, t));
       onClose();
     });
   };
@@ -70,17 +70,17 @@ export function ColumnsSheet({ table, onClose }: { table: ScratchDetail; onClose
   return (
     <Sheet
       open
-      title="Change the columns"
+      title="Edit columns"
       dirty={dirty}
       busy={save.isPending}
       onClose={onClose}
       onSubmit={send}
-      failure={note || save.error && wrong < 0 && <><b>The table was not changed.</b> {save.error.message}</>}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={note ? "Choose first which values to keep." : undefined} busy={save.isPending && "Making the table again…"}>Save</Button></>}
+      failure={note || save.error && wrong < 0 && <><b>The table could not be changed.</b> {save.error.message}</>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={note ? "First choose which values to keep." : undefined} busy={save.isPending && "Recreating the table…"}>Save</Button></>}
     >
-      <p className="text-muted-foreground">The table is made again from the file. The file is not changed.</p>
+      <p className="text-muted-foreground">The table is recreated from the file. The file is not changed.</p>
       <Users table={t} />
-      <CheckField label="The first line has the names of the columns" value={draft.header} onChange={(header) => setDraft({ ...draft, header })} />
+      <CheckField label="The first line contains the column names" value={draft.header} onChange={(header) => setDraft({ ...draft, header })} />
       {draft.columns.length > FEW ? <OneColumn {...fields} was={t.declared_columns} /> : draft.columns.map((_, i) => <Column key={i} {...fields} at={i} />)}
     </Sheet>
   );
@@ -90,7 +90,7 @@ function Users({ table: { used_by: used } }: { table: ScratchDetail }) {
   const n = used.data.length;
   if (n === 0) return null;
   const every = used.data.every((u) => u.kind === "automation") ? "automation" : "item";
-  return <Note tone="warn">{plural(n, every)} {n === 1 ? "uses" : "use"} this table. If you rename a column that {n === 1 ? "it uses, it stops" : "they use, they stop"} working.</Note>;
+  return <Note tone="warn">{plural(n, every)} {n === 1 ? "uses" : "use"} this table. Renaming a column can break {n === 1 ? "it" : "them"}.</Note>;
 }
 
 interface Fields {
@@ -113,7 +113,7 @@ function Column({ at, ...fields }: Fields & { at: number }) {
   const errors = errorsOf(fields, at);
   return (
     <div className="grid items-start gap-3 sm:grid-cols-2">
-      <TextField required label={`Column ${at + 1}, name`} missing="Give the column a name." value={name} error={errors.name} onChange={(v) => put(at, { name: v })} check={(v) => wrongIn(columns, at, v)} />
+      <TextField required label={`Column ${at + 1}, name`} missing="Enter a column name." value={name} error={errors.name} onChange={(v) => put(at, { name: v })} check={(v) => wrongIn(columns, at, v)} />
       <ListField required label={`Column ${at + 1}, type`} value={shortType(type)} error={errors.type} onChange={(v) => put(at, { type: v })} options={COLUMN_TYPES} />
     </div>
   );
@@ -143,20 +143,20 @@ function OneColumn({ was, ...fields }: Fields & { was: ScratchColumn[] }) {
       <PickOneField
         required
         label="Column"
-        help={`This table has ${sayCount(columns.length)} columns. Choose the one to change.${changed > 0 ? ` ${plural(changed, "column")} changed so far.` : ""}`}
+        help={`This table has ${sayCount(columns.length)} columns. Select a column to edit.${changed > 0 ? ` ${plural(changed, "column")} changed so far.` : ""}`}
         value={at >= 0 ? String(at) : null}
         onChange={pick}
         source={{ word: ["column", "columns"], placeholder: "Search columns", items: columns.map((c, i) => ({ id: String(i), name: c.name || was[i]!.name, detail: sayType(c.type) })) }}
       />
       {column && (
         <div className="grid items-start gap-3 sm:grid-cols-2">
-          <TextField label="New name" help="Leave it empty to keep the name." value={column.name === was[at]!.name ? "" : column.name} error={errors.name} onChange={(name) => put({ name: name || was[at]!.name })} check={(v) => wrongIn(columns, at, v)} />
+          <TextField label="New name" help="Leave empty to keep the current name." value={column.name === was[at]!.name ? "" : column.name} error={errors.name} onChange={(name) => put({ name: name || was[at]!.name })} check={(v) => wrongIn(columns, at, v)} />
           <ListField
             label="Type"
             value={column.type === was[at]!.type ? KEEP : shortType(column.type)}
             error={errors.type}
             onChange={(type) => put({ type: type === KEEP ? was[at]!.type : type })}
-            options={[{ value: KEEP, label: "Keep the type" }, ...COLUMN_TYPES]}
+            options={[{ value: KEEP, label: "Keep current type" }, ...COLUMN_TYPES]}
           />
         </div>
       )}

@@ -20,7 +20,7 @@ describe("sourceLanguage", () => {
   ])("names %s %s", (type, file, name) => expect(sourceLanguage(type, file).name).toBe(name));
 
   it("says what is checked where it is not everything", () => {
-    expect([json, python, css].map(checkedFor)).toEqual(["", "Checked for brackets, quotes and colons only", "Checked for brackets and quotes only"]);
+    expect([json, python, css].map(checkedFor)).toEqual(["", "Only brackets, quotes and colons are checked", "Only brackets and quotes are checked"]);
   });
 });
 

@@ -134,7 +134,7 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	l := list(a.Caller(r))
 	req, err := listquery.Read(r, l.Fields())
 	if err != nil {
-		listanswer.Failed(w, r, "reading the webhook sources", err)
+		listanswer.Failed(w, r, "the webhook sources", err)
 		return
 	}
 	var out List
@@ -147,7 +147,7 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err := g.Wait(); err != nil {
-		listanswer.Failed(w, r, "reading the webhook sources", err)
+		listanswer.Failed(w, r, "the webhook sources", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
@@ -184,7 +184,7 @@ func (a *api) page(ctx context.Context, l listquery.SQL, req listquery.Request, 
 // last handles GET /api/v1/portal/scripts/{id}/event-sources/{name}/last.
 //
 // @Summary      Get the last event of a webhook source
-// @Description  The newest event that the source stored, as the code gets it in run.event (#3412), for those who can choose the source. encrypted names the answers of a form that are encrypted; they are left out. too_large is an event over 64 KB, whose contents are left out. 404 when the source is not there or not the caller's, and with the detail "No event has arrived yet." when it stored none. What it holds was sent from outside: show it as text.
+// @Description  The newest event that the source stored, as the code gets it in run.event (#3412), for those who can choose the source. encrypted names the answers of a form that are encrypted; they are left out. too_large is an event over 64 KB, whose contents are left out. 404 when the source is not there or not the caller's, and with the detail "No events received yet." when it stored none. What it holds was sent from outside: show it as text.
 // @Tags         Scripts
 // @Produce      json
 // @Param        id    path  string  true  "Automation id"
@@ -205,14 +205,14 @@ func (a *api) last(w http.ResponseWriter, r *http.Request) {
 	var away *epsubmit.UnreachableError
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		httpjson.WriteError(w, http.StatusNotFound, "This source is not there, or you cannot choose it.")
+		httpjson.WriteError(w, http.StatusNotFound, "This source does not exist or you do not have access to it.")
 	case errors.Is(err, epsubmit.ErrNoEvent):
-		httpjson.WriteError(w, http.StatusNotFound, "No event has arrived yet.")
+		httpjson.WriteError(w, http.StatusNotFound, "No events received yet.")
 	case errors.As(err, &away):
 		slog.WarnContext(r.Context(), "reading the last event failed", "error", logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "The place where the events are kept does not answer. Try again later.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The event storage is not responding. Try again later.")
 	case err != nil:
-		listanswer.Failed(w, r, "reading the last event", err)
+		listanswer.Failed(w, r, "the last event", err)
 	default:
 		httpjson.WriteJSON(w, http.StatusOK, event)
 	}

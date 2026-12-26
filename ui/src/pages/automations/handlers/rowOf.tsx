@@ -42,7 +42,7 @@ const STATE: Record<ListedHandler["state"], (h: ListedHandler) => Said> = {
   on: () => ({ word: "On", tone: "ok" }),
   off: (h) => ({ word: "Off", tone: "off", why: h.type === "schedule" ? "The schedule is paused" : undefined }),
   cannot_start: (h) => ({ word: "Cannot start it", tone: "bad", why: h.reason }),
-  missed: (h) => ({ word: `${plural(h.missed?.count ?? 0, eventsOf(h))} started nothing`, tone: "warn", why: [h.missed && `Last one ${sayWhen(new Date(h.missed.last_at))}.`, h.reason].filter(Boolean).join(" ") }),
+  missed: (h) => ({ word: `${plural(h.missed?.count ?? 0, eventsOf(h))} did not start it`, tone: "warn", why: [h.missed && `Last one ${sayWhen(new Date(h.missed.last_at))}.`, h.reason].filter(Boolean).join(" ") }),
 };
 export const sayState = (h: ListedHandler): Said => STATE[h.state](h);
 
@@ -82,14 +82,14 @@ export function rowOf(h: ListedHandler, d: HandlerDoing): ListRow {
       [
         ...(address ? [{ id: "address", label: "Copy the address", icon: Copy, onSelect: () => copyText(`${window.location.origin}${sayWhat(h)}`, "The address") }] : []),
         { id: "automation", label: "Open the automation", icon: ArrowUpRight, onSelect: () => d.go(toAutomation(h.automation.id, undefined, ADMIN)) },
-        ...(h.state === "missed" ? [{ id: "missed", label: `Show the ${eventsOf(h)}s that started nothing`, icon: List, onSelect: () => d.go(to) }] : []),
+        ...(h.state === "missed" ? [{ id: "missed", label: `Show the ${eventsOf(h)}s that did not start it`, icon: List, onSelect: () => d.go(to) }] : []),
       ],
       [switchAction(h, d)],
     ],
   };
 }
 
-const HOW: Record<string, string> = { on: "On", missed: "On, but some events started nothing", cannot_start: "On, but cannot start it", off: "Off" };
+const HOW: Record<string, string> = { on: "On", missed: "On, but some events did not start it", cannot_start: "On, but cannot start it", off: "Off" };
 
 export function filtersOf({ choices }: Pick<ReturnType<typeof useHandlers>, "choices">): ListFilter[] {
   const place = (v: string) => TYPES.indexOf(v as (typeof TYPES)[number]);

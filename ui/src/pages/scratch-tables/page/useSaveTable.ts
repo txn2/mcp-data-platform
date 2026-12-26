@@ -3,13 +3,13 @@ import { useSavedFirst, type Difference } from "@/components/patterns/SavedFirst
 import { sayCount } from "@/lib/values";
 import { sayType } from "../words";
 
-const sayFollows = (t: ScratchDetail) => (t.follows ? "The table always has the newest version" : "The table keeps this version");
+const sayFollows = (t: ScratchDetail) => (t.follows ? "Always use the latest version" : "Stay on this version");
 const sayColumns = (t: ScratchDetail) => t.declared_columns.map((c) => `${c.name} (${sayType(c.type)})`).join(", ");
 
 /** What else is true of the table now, in the words of its page. */
 function differ(was: ScratchDetail, now: ScratchDetail): Difference[] {
   const facts: [string, (t: ScratchDetail) => string][] = [
-    ["Columns", sayColumns], ["The first line has the names of the columns", (t) => (t.header_line ? "Yes" : "No")],
+    ["Columns", sayColumns], ["The first line contains the column names", (t) => (t.header_line ? "Yes" : "No")],
     ["When the file changes", sayFollows], ["Version", (t) => sayCount(t.version)],
   ];
   return facts.filter(([, say]) => say(was) !== say(now)).map(([label, say]) => ({ label, theirs: say(now) }));

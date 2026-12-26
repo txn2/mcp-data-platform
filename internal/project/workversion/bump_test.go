@@ -47,7 +47,7 @@ func TestAChangeRaisesTheVersionOrIsToldWhoWasFirst(t *testing.T) {
 	var stale *StaleError
 	require.ErrorAs(t, err, &stale)
 	assert.Equal(t, StaleError{By: "sam@example.com", Action: projectevent.WorkState, To: "closed", At: at, Archived: true}, *stale)
-	assert.EqualError(t, err, "It changed since you opened the board: sam@example.com moved it to Closed.")
+	assert.EqualError(t, err, "The item has changed since you opened the board: sam@example.com moved it to Closed.")
 
 	mock.ExpectQuery(raises).WillReturnRows(none)
 	mock.ExpectQuery(reads).WillReturnError(sql.ErrNoRows)

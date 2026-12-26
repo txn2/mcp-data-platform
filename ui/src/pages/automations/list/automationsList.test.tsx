@@ -56,7 +56,7 @@ describe("a new automation", () => {
     const sent = open("/automations");
     await press("New automation");
     await inDialog("New automation", "Create and open");
-    expect(await screen.findByText("Type a name.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter a name.")).toBeInTheDocument();
     await type(/^Name/, "Stock of all stores");
     expect(await screen.findByText("stock-of-all-stores")).toBeInTheDocument();
     await inDialog("New automation", "Create and open");
@@ -107,7 +107,7 @@ describe("the schedules", () => {
     const clash = (await within(sheet).findAllByRole("alert"))[0]!;
     expect(clash).toHaveTextContent(/kevin.wilson.* saved this/i);
     expect(clash).toHaveTextContent(/Schedule now.*Tuesdays at 9:00 AM/);
-    expect(within(clash).getByRole("button", { name: "Keep mine" })).toBeInTheDocument();
+    expect(within(clash).getByRole("button", { name: "Use my values" })).toBeInTheDocument();
   });
 });
 

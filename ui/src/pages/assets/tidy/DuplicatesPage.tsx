@@ -37,7 +37,7 @@ function Skipped({ way, done, others }: { way: Way; done: AssetBulkDone; others:
   const first = done.skipped[0]!;
   const name = others.find((m) => m.id === first.asset_id)?.name ?? "One asset";
   return (
-    <Note tone={done.applied.length ? "warn" : "error"} title={done.applied.length ? `${plural(done.applied.length, "asset")} ${DID[way].done}. ${plural(done.skipped.length, "was", "were")} not.` : "Nothing was changed."}>
+    <Note tone={done.applied.length ? "warn" : "error"} title={done.applied.length ? `${plural(done.applied.length, "asset")} ${DID[way].done}. ${plural(done.skipped.length, "asset", "assets")} could not be changed.` : "Nothing was changed."}>
       {quoted(name)}: {first.reason}{done.skipped.length > 1 && `, and ${sayCount(done.skipped.length - 1)} more`}.
     </Note>
   );
@@ -50,8 +50,8 @@ function Lost({ kept, others }: { kept: GroupMember; others: GroupMember[] }) {
   return (
     <div className="grid gap-2">
       <p>{quoted(kept.name)}, changed {sayDate(new Date(kept.updated_at))}, is kept.</p>
-      {effect?.everyone && <p><b>Everyone who signs in can open {it}, and not all of them can open the one you keep.</b></p>}
-      {effect && !effect.everyone && effect.people > 0 && <p><b>{plural(effect.people, "person", "people")} can open {it} and cannot open the one you keep.</b></p>}
+      {effect?.everyone && <p><b>Everyone signed in can open {it}, but not all of them can open the asset you keep.</b></p>}
+      {effect && !effect.everyone && effect.people > 0 && <p><b>{plural(effect.people, "person", "people")} can open {it} but cannot open the asset you keep.</b></p>}
       {effect && effect.links > 0 && <p>{plural(effect.links, "link", "links")} from other items will stop working.</p>}
       <p>You can restore {others.length === 1 ? "it" : "them"} from Trash for 30 days.</p>
     </div>
@@ -71,7 +71,7 @@ function TrashOthers({ kept, others, busy, error, onClose, onConfirm }: { kept: 
       name={single ? one!.name : undefined}
       description={<Lost kept={kept} others={others} />}
       confirmLabel="Move to Trash"
-      cancelLabel={single ? "Keep it" : "Keep all"}
+      cancelLabel="Cancel"
       busyLabel="Moving…"
       loading={busy}
       error={error}
@@ -107,7 +107,7 @@ function useOthers(onGone: () => void) {
   };
   const dismiss = (digest: string) => not.mutate(digest, {
     onSuccess: () => {
-      toastWithUndo("Group marked as not duplicates", () => showGroupAgain(digest), () => void againGroups(qc), "The group is in the list again");
+      toastWithUndo("Group marked as not duplicates", () => showGroupAgain(digest), () => void againGroups(qc), "Group shown again");
       onGone();
     },
     onError: (e) => say(digest, <Note tone="error" title="Nothing was changed.">{e.message}. Try again.</Note>),
@@ -127,7 +127,7 @@ function Dismissed({ count, everyone }: { count: number; everyone: boolean }) {
   return (
     <section className="grid justify-items-start gap-1">
       <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}><Icon aria-hidden />Marked as not duplicates ({sayCount(count)})</Button>
-      {failed && <Note tone="error" title="The group was not shown again.">{failed}</Note>}
+      {failed && <Note tone="error" title="The group could not be shown again.">{failed}</Note>}
       {open && read.isError && <NotLoaded small what="These groups" onRetry={() => void read.refetch()} />}
       {open && read.isPending && <div className="w-full"><LoadingRows rows={2} /></div>}
       {open && read.data && (
@@ -135,7 +135,7 @@ function Dismissed({ count, everyone }: { count: number; everyone: boolean }) {
           {read.data.groups.map((g) => (
             <li key={g.digest} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2 first:border-t-0">
               <span className="min-w-0 flex-1 wrap-anywhere"><b>{inOrder(g)[0]!.name}</b> <span className="text-muted-foreground">and {plural(g.members.length - 1, "other")}</span></span>
-              <Button type="button" variant="outline" onClick={() => void back(g.digest)}>Show this group again</Button>
+              <Button type="button" variant="outline" onClick={() => void back(g.digest)}>Show group again</Button>
             </li>
           ))}
         </ul>
@@ -146,14 +146,14 @@ function Dismissed({ count, everyone }: { count: number; everyone: boolean }) {
 
 function howMany({ total, members, assets, compared }: GroupPage, everyone: boolean): string {
   const found = total ? `${plural(total, "group")}, ${plural(members, "asset")}` : "";
-  const part = compared < assets ? `Only ${sayCount(compared)} of ${everyone ? "the" : "your"} ${sayCount(assets)} assets could be compared so far.` : "";
+  const part = compared < assets ? `Only ${sayCount(compared)} of ${everyone ? "the" : "your"} ${sayCount(assets)} assets have been compared.` : "";
   return [found, part].filter(Boolean).join(". ");
 }
 
 function None({ page }: { page: GroupPage }) {
-  if (page.assets === 0) return <Say icon={CircleCheck} title="No assets yet">Assets that look alike appear here, once there are some to compare.</Say>;
-  if (page.dismissed > 0) return <Say icon={CircleCheck} title="No groups left to check">You marked {plural(page.dismissed, "group")} as not duplicates.</Say>;
-  return <Say icon={CircleCheck} title="No duplicates found">No two assets have nearly the same name, description and tags.</Say>;
+  if (page.assets === 0) return <Say icon={CircleCheck} title="No assets yet">Assets with nearly the same name, description and tags appear here.</Say>;
+  if (page.dismissed > 0) return <Say icon={CircleCheck} title="No possible duplicates left">You marked {plural(page.dismissed, "group")} as not duplicates.</Say>;
+  return <Say icon={CircleCheck} title="No possible duplicates">No two assets have nearly the same name, description and tags.</Say>;
 }
 
 /** Groups of assets that look alike: one is kept, the others are cleared away (#3356). */
@@ -211,7 +211,7 @@ function Groups({ everyone, onNavigate }: { everyone: boolean; onNavigate: Navig
           />
         );
       })}
-      {data.total > data.per_page && <Pager label="Pages of groups" page={page} perPage={data.per_page} total={data.total} failed={read.isError} onPage={go} />}
+      {data.total > data.per_page && <Pager label="Pages" page={page} perPage={data.per_page} total={data.total} failed={read.isError} onPage={go} />}
       <Dismissed count={data.dismissed} everyone={everyone} />
       {now && windowOf(now, open)}
     </>
@@ -223,7 +223,7 @@ function Comparing({ everyone, failed, onAgain }: { everyone: boolean; failed: b
   return (
     <div className="grid gap-3">
       <p className="text-muted-foreground">Comparing {everyone ? "the" : "your"} assets. This can take up to a minute.</p>
-      <Card className="px-4"><Loading label="Comparing the assets" usual="With many assets it can take a minute." /></Card>
+      <Card className="px-4"><Loading label="Comparing the assets" usual="This can take a minute." /></Card>
     </div>
   );
 }

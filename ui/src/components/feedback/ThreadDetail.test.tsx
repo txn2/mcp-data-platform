@@ -102,7 +102,7 @@ describe("ThreadDetail knowledge chain", () => {
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.getByText("Now part of Knowledge.")).toBeInTheDocument();
+    expect(screen.getByText("Added to Knowledge")).toBeInTheDocument();
     expect(screen.getByText("It was added to hive.sales.churn.")).toBeInTheDocument();
   });
 
@@ -124,8 +124,8 @@ describe("ThreadDetail knowledge chain", () => {
 
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
-    expect(screen.getByText("Sent to Knowledge.")).toBeInTheDocument();
-    expect(screen.getByText(/A reviewer will check it/)).toBeInTheDocument();
+    expect(screen.getByText("Sent to Knowledge")).toBeInTheDocument();
+    expect(screen.getByText(/A reviewer has to accept the insight before assistants use it\. The decision appears here\./)).toBeInTheDocument();
   });
 });
 
@@ -142,10 +142,10 @@ describe("ThreadDetail validation control (#603)", () => {
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
 
     expect(screen.getByText("Is this fixed?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Yes, it is fixed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, fixed" }));
     expect(respond).toHaveBeenCalledWith({ threadId: "t1", result: "validated", reason: undefined });
-    fireEvent.click(screen.getByRole("button", { name: "No, still wrong" }));
-    fireEvent.change(screen.getByRole("textbox", { name: /What is still wrong/ }), { target: { value: "It is off by one." } });
+    fireEvent.click(screen.getByRole("button", { name: "No, not fixed" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Description/ }), { target: { value: "It is off by one." } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(respond).toHaveBeenLastCalledWith({ threadId: "t1", result: "disputed", reason: "It is off by one." });
   });
@@ -182,7 +182,7 @@ describe("ThreadDetail, one surface that scrolls", () => {
     mockUseThread.mockReturnValue({ data: baseThread({ insight_id: "ins_1" }) } as never);
     mockUseThreadChain.mockReturnValue({ data: { thread_id: "t1", insight_id: "ins_1", changesets: [] }, isLoading: false } as never);
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
-    const after = screen.getByText("Sent to Knowledge.").compareDocumentPosition(screen.getByTestId("thread-timeline"));
+    const after = screen.getByText("Sent to Knowledge").compareDocumentPosition(screen.getByTestId("thread-timeline"));
     expect(after & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
@@ -190,7 +190,7 @@ describe("ThreadDetail, one surface that scrolls", () => {
     const refetch = vi.fn();
     mockUseThread.mockReturnValue({ data: undefined, isError: true, isFetching: false, status: "error", error: new Error("no"), refetch } as never);
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
-    expect(screen.getByRole("button", { name: "Back to the list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to list" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalled();
   });
@@ -206,15 +206,15 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     render(<ThreadDetail threadId="t1" canModerate={false} onBack={() => {}} onDeleted={() => {}} />);
   }
 
-  const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  const openMore = () => fireEvent.pointerDown(screen.getByRole("button", { name: "More actions for this thread" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
 
   it("asks the author to validate, and shows a refusal in the server's words", () => {
     const ask = vi.fn();
     mockUseRequestValidation.mockReturnValue({ mutate: ask, isPending: false, error: null } as never);
     showThread({ permissions: { request_validation: true } });
     openMore();
-    expect(screen.getByText("sme@example.com gets a message")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: /Ask if it is fixed/ }));
+    expect(screen.getByText("sme@example.com will be notified")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Request confirmation/ }));
     expect(ask).toHaveBeenCalledWith("t1");
     cleanup();
     mockUseRequestValidation.mockReturnValue({
@@ -230,7 +230,7 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     showThread({ author_email: "viewer@example.com", permissions: { request_validation: false } });
     openMore();
     expect(screen.getByRole("menuitem", { name: /Copy link/ })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /Ask if it is fixed/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Request confirmation/ })).toBeNull();
   });
 
   it("says who a pending validation waits on, and since when", () => {
@@ -239,18 +239,18 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
       { id: "e1", thread_id: "t1", event_type: "validation_request", author_id: "o1", author_email: "owner@example.com", created_at: asked },
     ]);
     expect(screen.getByTestId("validation-waiting")).toHaveTextContent(
-      "Waiting for sme@example.com to say if it is fixed. It waits in their Inbox.",
+      "Waiting for sme@example.com to confirm that it is resolved.",
     );
     const line = screen.getByTestId("timeline-line-e1");
-    expect(line).toHaveTextContent("owner@example.com asked if this is fixed");
+    expect(line).toHaveTextContent("owner@example.com asked for confirmation of the fix");
     expect(line.querySelector("time")).toHaveAttribute("datetime", "2026-06-04T19:05:00.000Z");
-    expect(screen.queryByRole("button", { name: "More for this thread" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions for this thread" })).toBeNull();
   });
 
   it("lets someone on the General feedback list change a General thread's status, and says why", () => {
     showThread({ target_type: "standalone", asset_id: undefined, status: "open", permissions: { change_status: true } });
     expect(screen.getByTestId("general-list-note")).toHaveTextContent(
-      "You are on the General feedback list, so you can change its status.",
+      "You manage general feedback, so you can change the status.",
     );
     expect(screen.getByRole("button", { name: "Status: Open" })).toBeInTheDocument();
   });
@@ -273,7 +273,7 @@ describe("ThreadDetail thread rules shared with agents (#2908)", () => {
     render(<Toasts />);
     act(() => opts.onSuccess({ status_notice: { author: true, others: 2, at } }));
     const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    expect(screen.getByText(`Set to Resolved. ann@example.com and 2 other people are told at ${time}, unless you undo it.`)).toBeInTheDocument();
+    expect(screen.getByText(`Set to Resolved. ann@example.com and 2 other people will be notified at ${time} unless you undo it.`)).toBeInTheDocument();
   });
 });
 
@@ -290,12 +290,12 @@ describe("ThreadDetail of a discussion that is only read (#3575)", () => {
   };
 
   it("offers its author no reply, edit, status change or validation", () => {
-    expect(show(false)).toContain("More for your message");
+    expect(show(false)).toContain("More actions for your message");
     expect(screen.getAllByRole("textbox").length).toBeGreaterThan(0);
     cleanup();
     const buttons = show(true);
     expect(screen.getByText("The vendor said no.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(buttons.filter((b) => !/^(Jun|\d)/.test(b))).toEqual(["Back to the list"]);
+    expect(buttons.filter((b) => !/^(Jun|\d)/.test(b))).toEqual(["Back to list"]);
   });
 });

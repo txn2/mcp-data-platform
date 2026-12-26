@@ -51,13 +51,13 @@ export function useChosen(site: string) {
 
 /** Why these files cannot be published, or "". */
 export function whyNot({ reading, files, compared, failed }: Chosen, phone: boolean): string {
-  if (reading) return "Wait until the files are read.";
-  if (!files) return phone ? "Choose a .zip file." : "Choose a folder or a .zip file.";
-  if (failed) return "These files could not be compared yet.";
-  return compared?.problems.length ? "These files cannot be published. The reason is below." : "";
+  if (reading) return "Wait until the files have been read.";
+  if (!files) return phone ? "Select a .zip file." : "Select a folder or a .zip file.";
+  if (failed) return "The comparison is not finished yet.";
+  return compared?.problems.length ? "These files cannot be published. See the reason below." : "";
 }
 
-const sayLimits = (l?: SiteLimits) => (l ? `Up to ${plural(l.max_release_files, "file")}, ${formatBytes(l.max_file_bytes)} for each file, ${formatBytes(l.max_release_bytes)} together` : "");
+const sayLimits = (l?: SiteLimits) => (l ? `Up to ${plural(l.max_release_files, "file")}, ${formatBytes(l.max_file_bytes)} per file, ${formatBytes(l.max_release_bytes)} in total` : "");
 
 interface ZoneProps {
   chosen: Chosen;
@@ -86,19 +86,19 @@ export function FilesZone({ onCompare, onClear, ...props }: ZoneProps & { onComp
 function Choose({ chosen: { reading, failed }, limits, onTake }: ZoneProps) {
   const phone = useIsMobile();
   const { over, drop } = useFileDrop(onTake, reading);
-  const hint = `${phone ? "" : "Or drop a folder or a .zip file here. "}${sayLimits(limits)}`;
+  const hint = `${phone ? "" : "Or drag a folder or a .zip file here. "}${sayLimits(limits)}`;
   return (
     <div className="grid gap-2">
       <div {...drop} className={cn("grid justify-items-center gap-2 rounded-md border border-dashed border-input px-3.5 py-5 text-center", over && "border-primary bg-selected")}>
         {reading
           ? <Loading label="Reading the files"><p>Reading the files…</p></Loading>
           : <div className="flex flex-wrap items-center justify-center gap-2">
-            {!phone && <PickFiles folder onFiles={onTake}><FolderOpen aria-hidden />Choose a folder</PickFiles>}
-            <PickFiles accept=".zip" onFiles={onTake}><Package aria-hidden />Choose a .zip file</PickFiles>
+            {!phone && <PickFiles folder onFiles={onTake}><FolderOpen aria-hidden />Choose folder</PickFiles>}
+            <PickFiles accept=".zip" onFiles={onTake}><Package aria-hidden />Choose .zip file</PickFiles>
           </div>}
-        <p className="text-muted-foreground">{over ? "Let go to add them" : hint}</p>
+        <p className="text-muted-foreground">{over ? "Drop to add" : hint}</p>
       </div>
-      {phone && <p className="text-muted-foreground">Most phones cannot send a folder. A .zip file works.</p>}
+      {phone && <p className="text-muted-foreground">Most phones cannot upload a folder. Use a .zip file instead.</p>}
       {failed && <Note tone="error" title="The files could not be read">{failed.why}</Note>}
     </div>
   );
@@ -117,8 +117,8 @@ function Difference({ compared: c }: { compared: Compared }) {
   }
   return (
     <>
-      {!c.has_start && <Note tone="warn" title="There is no file “index.html”.">Visitors who open the address of the site will see “Not found”.</Note>}
-      {c.release > 0 && <p>Compared with release {sayCount(c.release)}: {parts(c) || "no file is different"}.</p>}
+      {!c.has_start && <Note tone="warn" title="The file “index.html” is missing">Visitors to the home page will see “Not found”.</Note>}
+      {c.release > 0 && <p>Compared with release {sayCount(c.release)}: {parts(c) || "no files changed"}.</p>}
       {c.missing.total > 0 && <Missing missing={c.missing} release={c.release} />}
     </>
   );
@@ -130,8 +130,8 @@ function Missing({ missing, release }: { missing: Compared["missing"]; release: 
   const shown = missing.first.slice(0, all ? undefined : SOME);
   const one = missing.total === 1;
   return (
-    <Note tone="warn" title={`${plural(missing.total, "file")} of release ${sayCount(release)} ${one ? "is" : "are"} not among these files.`}>
-      <p>The new release will not have {one ? "it" : "them"}.</p>
+    <Note tone="warn" title={`${plural(missing.total, "file")} of release ${sayCount(release)} ${one ? "is" : "are"} missing from these files.`}>
+      <p>The new release will not include {one ? "it" : "them"}.</p>
       <ul className="max-h-60 list-disc overflow-y-auto pl-4.5">{shown.map((p) => <li key={p} className="wrap-anywhere">{p}</li>)}{all && missing.total > shown.length && <li>and {sayCount(missing.total - shown.length)} more</li>}</ul>
       {missing.total > SOME && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : missing.first.length < missing.total ? `Show ${missing.first.length}` : `Show all ${missing.total}`}</Button>}
     </Note>

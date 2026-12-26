@@ -257,7 +257,7 @@ func TestViewerJSONAndSameOrigin(t *testing.T) {
 }
 
 func TestReachRefusal(t *testing.T) {
-	assert.True(t, strings.Contains(reachRefusal(errors.New("blocked: loopback")), "Private address ranges"))
+	assert.True(t, strings.Contains(reachRefusal(errors.New("blocked: loopback")), "Allowed private address ranges"))
 	assert.Equal(t, "x", reachRefusal(errors.New("x")))
 }
 

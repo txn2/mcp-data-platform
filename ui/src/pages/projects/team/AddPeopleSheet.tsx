@@ -17,7 +17,7 @@ import { roleName } from "../words";
 import { useMe } from "../work/usePeople";
 import { aRole, lineKey, losesLead, names, ROLES, sayFrom, shiftName } from "./teamWords";
 
-const COPY = { placeholder: "Search people and personas", guestDetail: "Has never signed in here. They join the team the first time they sign in.", footer: "Someone who has never signed in? Type their whole email address." };
+const COPY = { placeholder: "Search people and personas", guestDetail: "Has not signed in yet. Joins the team at the first sign-in.", footer: "To add someone who has not signed in yet, enter their full email address." };
 const PERSONA = "persona:";
 const refOf = (id: string): LineRef => (id.startsWith(PERSONA) ? { persona: id.slice(PERSONA.length) } : { email: id });
 
@@ -40,7 +40,7 @@ export function AddPeopleSheet({ project, own, personaName, onClose, onAdded }: 
     add.mutate(set, {
       onSuccess: () => {
         onAdded();
-        toastWithUndo(sayAdded(chosen, role, me), loses ? undefined : () => Promise.all(set.map((l) => takeOffTeam(project, l))), () => void refresh(), "Taken off the team again");
+        toastWithUndo(sayAdded(chosen, role, me), loses ? undefined : () => Promise.all(set.map((l) => takeOffTeam(project, l))), () => void refresh(), "Removed from the team");
       },
     });
   };
@@ -50,25 +50,25 @@ export function AddPeopleSheet({ project, own, personaName, onClose, onAdded }: 
     <Sheet
       open
       title="Add people"
-      about="To this project"
+      about="Add people or personas to this project"
       onClose={onClose}
       dirty={n > 0}
       busy={add.isPending}
       onSubmit={send}
-      failure={add.isError ? <Note tone="error" title="No one was added">{add.error.message}</Note> : warned && <LessForYou you={you!} from={sayFrom(you!.now, project, personaName)} />}
+      failure={add.isError ? <Note tone="error" title="The people could not be added">{add.error.message}</Note> : warned && <LessForYou you={you!} from={sayFrom(you!.now, project, personaName)} />}
       footer={<SheetButtons busy={add.isPending} doing="Adding…" onClose={onClose}>{warned ? "Add anyway" : sayAdd(chosen, role)}</SheetButtons>}
     >
       <PickManyField
-        label="Who"
-        help="Several at once. A persona is a set of people with the same access. Administrators manage personas."
+        label="People and personas"
+        help="A persona is a group of people with the same permissions, managed by administrators."
         required
-        missing="Choose at least one person or persona."
+        missing="Select at least one person or persona."
         source={source}
         value={chosen.map((i) => i.id)}
         onChange={(_, items) => { setChosen(items); start(); }}
         note={change.data && n > 0 && <Effect shifts={change.data.shifts} more={change.data.total} adds={change.data.adds} persona={set.some((l) => l.persona)} project={project} personaName={personaName} mine={me} />}
       />
-      <RadioField label="What they may do" required value={role} onChange={(r) => { setRole(r); setSure(false); }} options={ROLES} />
+      <RadioField label="Role" required value={role} onChange={(r) => { setRole(r); setSure(false); }} options={ROLES} />
     </Sheet>
   );
 }
@@ -78,7 +78,7 @@ function useWhom(own: TeamLine[]) {
   const personas = useSharePersonas().data?.personas ?? [];
   const why = new Map([
     ...personas.filter((p) => p.external).map((p) => [`g:${p.name}`, "Outside your organization"] as const),
-    ...own.map((l) => [l.email ? `p:${l.email.toLowerCase()}` : `g:${l.persona}`, "On the team"] as const),
+    ...own.map((l) => [l.email ? `p:${l.email.toLowerCase()}` : `g:${l.persona}`, "Already on the team"] as const),
   ]);
   return useRecipientSource(personas, COPY, { why: (key) => why.get(key) });
 }
@@ -86,7 +86,7 @@ function useWhom(own: TeamLine[]) {
 function sayAdded(chosen: PickItem[], role: ProjectRole, me: string): string {
   const several = chosen.length > 1;
   const are = several || chosen[0]!.id === me;
-  return `${names(chosen.map((i) => (i.id === me ? "You" : i.name)))} ${are ? "are" : "is"} on the team as ${roleName(role)}${several ? "s" : ""}`;
+  return `${names(chosen.map((i) => (i.id === me ? "You" : i.name)))} ${are ? "are" : "is"} now on the team as ${roleName(role)}${several ? "s" : ""}`;
 }
 
 /** "Add 1 person as Member", "Add 3 as Members" */
@@ -97,7 +97,7 @@ function sayAdd(chosen: PickItem[], role: ProjectRole): string {
   return `Add ${refOf(one.id).email ? "1 person" : "1 persona"} as ${roleName(role)}`;
 }
 
-const LessForYou = ({ you, from }: { you: Shift; from: string }) => <Note tone="warn" title={`You would be ${aRole(you.then.role)} here`}>A role on this project counts before the one you have {from || "now"}. You could no longer change the team. Only another Lead can change this back.</Note>;
+const LessForYou = ({ you, from }: { you: Shift; from: string }) => <Note tone="warn" title={`You would become ${aRole(you.then.role)}`}>A role on this project overrides the role you have {from || "now"}. You could no longer manage the team. Only another lead could change this back.</Note>;
 
 const MOST = 4;
 
@@ -106,13 +106,13 @@ function Effect({ shifts, more, adds, persona, project, personaName, mine }: { s
   const say = (s: Shift) => {
     const you = lineKey(s) === mine;
     const from = sayFrom(s.now, project, personaName);
-    return <>{s.less && <b>Less than now: </b>}{you ? "You are" : `${shiftName(s)} is`} {aRole(s.now.role)} here{from && `, ${from}`}. As {roleName(s.then.role ?? "")}, {you ? "you" : "they"} could do {s.less ? "less" : "more"}.</>;
+    return <>{s.less && <b>Less access: </b>}{you ? "You are" : `${shiftName(s)} is`} {aRole(s.now.role)}{from && `, ${from}`}. As {roleName(s.then.role ?? "")}, {you ? "you" : "they"} will have {s.less ? "less" : "more"} access.</>;
   };
   return (
     <span className="grid gap-1" role="status">
-      {adds > 0 && <span className="flex gap-1.5"><Users aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{plural(adds, "person gets", "people get")} in{persona && ", and everyone who joins the persona later"}.</span></span>}
+      {adds > 0 && <span className="flex gap-1.5"><Users aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{plural(adds, "person", "people")} will get access{persona && ", and everyone added to the persona later"}.</span></span>}
       {shifts.slice(0, MOST).map((s) => <span key={s.email} className="flex gap-1.5"><Info aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span className="wrap-anywhere">{say(s)}</span></span>)}
-      {more > MOST && <span>{more - MOST} more could do more or less than now. Their lines say so afterwards.</span>}
+      {more > MOST && <span>{more - MOST} more will have different access.</span>}
     </span>
   );
 }

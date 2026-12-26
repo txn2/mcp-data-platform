@@ -8,8 +8,8 @@ test("an asset names the automation that made it and the person who changed it",
   await authenticate(page);
   await page.goto("/portal/assets/ast-001?tab=links");
   const made = page.getByRole("list", { name: "Created by" });
-  await expect(made.getByRole("listitem").filter({ hasText: "daily-sales-report" })).toContainText("Created it and saved 41 versions");
-  await expect(made.getByRole("listitem").filter({ hasText: "Changed it" })).toHaveCount(1);
+  await expect(made.getByRole("listitem").filter({ hasText: "daily-sales-report" })).toContainText("Created this item and saved 41 versions");
+  await expect(made.getByRole("listitem").filter({ hasText: "Edited this item" })).toHaveCount(1);
   await made.getByRole("link", { name: "daily-sales-report" }).click();
   await expect(page).toHaveURL(/\/portal\/automations\/script-001$/);
 

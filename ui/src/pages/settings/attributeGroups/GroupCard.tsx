@@ -28,8 +28,8 @@ interface Place {
 
 /** Works without a mouse and without a drag. */
 const moves = ({ at, count, move }: Place): Action[] => [
-  { id: "up", label: "Move up", icon: ArrowUp, reason: at === 0 ? "It is the first one" : undefined, onSelect: () => move(at - 1) },
-  { id: "down", label: "Move down", icon: ArrowDown, reason: at === count - 1 ? "It is the last one" : undefined, onSelect: () => move(at + 1) },
+  { id: "up", label: "Move up", icon: ArrowUp, reason: at === 0 ? "It is already first" : undefined, onSelect: () => move(at - 1) },
+  { id: "down", label: "Move down", icon: ArrowDown, reason: at === count - 1 ? "It is already last" : undefined, onSelect: () => move(at + 1) },
 ];
 
 const FIRST = 25;
@@ -62,13 +62,13 @@ export function GroupCard({ group: g, attributes, open, onOpen, acts, place }: P
               {g.builtin && <span className="text-xs font-normal text-muted-foreground"><Lock aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Built in</span>}
             </h2>
             <Description text={g.description} />
-            <p className="px-1 text-xs text-muted-foreground">{plural(g.attributes.length, "attribute")}. {sayWhere(g)}{g.builtin && ". The boards of projects need it, so it cannot be changed"}</p>
+            <p className="px-1 text-xs text-muted-foreground">{plural(g.attributes.length, "attribute")}. {sayWhere(g)}{g.builtin && ". Required by project boards, so it cannot be changed"}</p>
           </div>
         </div>
         {acts && (
           <div className="flex gap-1.5">
-            <Button type="button" variant="outline" data-focus={`add:${g.key}`} onClick={acts.add}><Plus aria-hidden />Add an attribute</Button>
-            <ActionMenu label={`More for ${g.label}`} groups={[[{ id: "edit", label: "Edit…", icon: Pencil, onSelect: acts.edit }], ...(place ? [moves(place)] : [])]} destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: acts.remove }]} />
+            <Button type="button" variant="outline" data-focus={`add:${g.key}`} onClick={acts.add}><Plus aria-hidden />Add attribute</Button>
+            <ActionMenu label={`More actions for ${g.label}`} groups={[[{ id: "edit", label: "Edit…", icon: Pencil, onSelect: acts.edit }], ...(place ? [moves(place)] : [])]} destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: acts.remove }]} />
           </div>
         )}
       </div>
@@ -84,14 +84,14 @@ function Description({ text }: { text: string }) {
   return (
     <p className="px-1">
       {long && !all ? `${text.slice(0, LONG)}…` : text}
-      {long && <Button type="button" variant="link" className="px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </p>
   );
 }
 
 function Attributes({ group: g, attributes, acts, ordered }: { group: CatalogGroup; attributes: AttributeDefinition[]; acts?: GroupActs; ordered: boolean }) {
   const [all, setAll] = useState(false);
-  if (attributes.length === 0) return <p className="px-1 text-muted-foreground">It has no attributes yet.</p>;
+  if (attributes.length === 0) return <p className="px-1 text-muted-foreground">No attributes yet.</p>;
   const drawn = all ? attributes : attributes.slice(0, FIRST);
   const keys = attributes.map((a) => a.key);
   return (
@@ -108,9 +108,9 @@ function Attributes({ group: g, attributes, acts, ordered }: { group: CatalogGro
 
 function factsOf(a: AttributeDefinition, g: CatalogGroup): [string, string][] {
   return [
-    ["Type", `${typeOf(a.type).label}${a.multiple ? ", several" : ""}`],
-    ["Who sees it", `${a.visibility === "managers" ? "Managers" : "Readers"}${a.show_in_lists ? ", shown in lists" : ""}`],
-    ["Used by", a.uses ? held(a.uses, g.kinds) : "Nothing yet"],
+    ["Type", `${typeOf(a.type).label}${a.multiple ? ", multiple values" : ""}`],
+    ["Visible to", `${a.visibility === "managers" ? "Managers" : "Readers"}${a.show_in_lists ? ", shown in lists" : ""}`],
+    ["Used by", a.uses ? held(a.uses, g.kinds) : "Not used yet"],
   ];
 }
 
@@ -138,7 +138,7 @@ function Row({ group: g, attribute: a, acts, place }: { group: CatalogGroup; att
       <dl className="max-w-100 col-start-1 row-start-2 grid content-start gap-0.5 text-xs @2xl:col-start-2 @2xl:row-start-1">
         {factsOf(a, g).map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">{label}</dt><dd className="text-right">{value}</dd></div>)}
       </dl>
-      {acts && <ActionMenu label={`More for ${a.label}`} groups={menuOf(a, acts, place)} />}
+      {acts && <ActionMenu label={`More actions for ${a.label}`} groups={menuOf(a, acts, place)} />}
     </li>
   );
 }

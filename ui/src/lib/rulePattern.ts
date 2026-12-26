@@ -11,9 +11,9 @@ type Part =
 export type Pattern = { parts: Part[]; wrong?: undefined } | { parts?: undefined; wrong: string };
 
 const OPEN = "The bracket is not closed. Write it like [ab]*.";
-const EMPTY = "The brackets are empty. Write what they stand for, such as [ab]*.";
+const EMPTY = "The brackets are empty. Enter characters, such as [ab]*.";
 const DASH = "A dash in brackets needs a letter on both sides, such as [a-f]*.";
-const SLASH_END = "A backslash at the end stands for nothing. Take it out.";
+const SLASH_END = "Remove the backslash at the end.";
 
 const codeOf = (letter: string) => letter.codePointAt(0) ?? 0;
 

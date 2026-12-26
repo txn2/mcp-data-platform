@@ -65,11 +65,11 @@ func (e *TakenError) Error() string {
 	case e.Here:
 		return "This site already has this domain."
 	case e.Site != "":
-		return fmt.Sprintf("The site “%s” uses this domain. Its owner, %s, must remove it there first.", e.Site, e.Owner)
+		return fmt.Sprintf("The site “%s” already uses this domain. Its owner, %s, has to remove it first.", e.Site, e.Owner)
 	case e.Application != "":
-		return fmt.Sprintf("The application “%s” uses this domain. Remove it there first.", e.Application)
+		return fmt.Sprintf("The application “%s” already uses this domain. Remove it there first.", e.Application)
 	}
-	return "Something else on this portal already uses this domain. Ask an administrator who has it, or choose another domain."
+	return "This domain is already in use on this portal. Contact an administrator or enter another domain."
 }
 
 // Unwrap is the error it stands for.
@@ -200,7 +200,7 @@ func moved(st *site.Site, had []site.Domain, host, to string) ([]site.Domain, er
 		return nil, fmt.Errorf("environment %q: %w", to, site.ErrNoEnvironment)
 	}
 	if to == site.EnvDev {
-		return nil, &sitesvc.RefusedError{Msg: "dev cannot have a domain, because people change the website there. Choose another environment."}
+		return nil, &sitesvc.RefusedError{Msg: "A domain cannot be added to dev, which is used for editing. Select another environment."}
 	}
 	want, main := slices.Clone(had), false
 	var d *site.Domain
@@ -215,7 +215,7 @@ func moved(st *site.Site, had []site.Domain, host, to string) ([]site.Domain, er
 		return nil, site.ErrNoDomain
 	}
 	if d.Primary && slices.ContainsFunc(had, func(o site.Domain) bool { return o.RedirectsTo == host }) {
-		return nil, &sitesvc.RefusedError{Msg: "Other domains redirect to " + host + ". Make another one the main domain first, or have them open the website themselves."}
+		return nil, &sitesvc.RefusedError{Msg: "Other domains redirect to " + host + ". Set another main domain first, or turn off the redirects."}
 	}
 	d.Environment, d.Primary, d.Mode = to, !main, site.DomainServe
 	return want, nil
@@ -228,7 +228,7 @@ func (s *Service) siteOf(ctx context.Context, actor sitesvc.Actor, host string) 
 		return nil, err
 	}
 	if d.SiteID == "" {
-		return nil, &sitesvc.RefusedError{Msg: "An application uses this domain. It opens by the application's own rules."}
+		return nil, &sitesvc.RefusedError{Msg: "This domain is used by an application, which controls its access."}
 	}
 	return s.Ops.DomainSite(ctx, actor, d)
 }
@@ -334,7 +334,7 @@ func (s *Service) may(ctx context.Context, actor sitesvc.Actor, st *site.Site, h
 	}
 	for _, d := range had {
 		if gated(actor, st, d.Environment) && !slices.ContainsFunc(want, func(w site.Domain) bool { return w.Hostname == d.Hostname && w.Environment == d.Environment }) {
-			return &sitesvc.RefusedError{Err: site.ErrNotAllowed, Msg: d.Environment + " needs approvals, so only an administrator can take a domain off it."}
+			return &sitesvc.RefusedError{Err: site.ErrNotAllowed, Msg: d.Environment + " requires approval, so only an administrator can remove a domain."}
 		}
 	}
 	return nil
@@ -347,9 +347,9 @@ func mayOpen(actor sitesvc.Actor, st *site.Site, perms sitesvc.Permissions, had 
 	case !d.Public || opened(had, d):
 		return nil
 	case !perms.Own || actor.Agent:
-		return &sitesvc.RefusedError{Err: site.ErrNotAllowed, Msg: "This opens " + d.Environment + " to everyone at " + d.Hostname + ". Only the owner of the site or an administrator can do that."}
+		return &sitesvc.RefusedError{Err: site.ErrNotAllowed, Msg: "This gives everyone access to " + d.Environment + " to everyone at " + d.Hostname + ". Only the owner of the site or an administrator can do that."}
 	case gated(actor, st, d.Environment):
-		return &sitesvc.RefusedError{Msg: d.Environment + " needs an approval before it opens to everyone at " + d.Hostname + ". Require sign-in at the domain first, then ask for it to be public."}
+		return &sitesvc.RefusedError{Msg: d.Environment + " requires approval before it can be made public at " + d.Hostname + ". Select “Sign-in required” first, then request public access."}
 	}
 	return nil
 }

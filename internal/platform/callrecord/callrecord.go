@@ -137,6 +137,9 @@ type Record struct {
 	// ArgumentsNotKept is true on an API call whose connection does not keep
 	// what callers send (#3183): the record names the operation and no resource.
 	ArgumentsNotKept bool `json:"arguments_not_kept,omitempty" example:"false"`
+	// WorkEnded is audit.Event.WorkEnded: the record says how a background
+	// export ended, and takes the place of the one written at its start.
+	WorkEnded bool `json:"-"`
 	// FilesSent are the stored files an API call sent (#3201): the part of the
 	// body each was ("" is the whole of it), its reference, version, size and
 	// SHA-256. A file's name is not recorded, and is read for whoever may open

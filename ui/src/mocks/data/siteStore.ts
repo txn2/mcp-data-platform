@@ -69,6 +69,7 @@ export interface MockEnvironment {
 
 export type DomainKind = "expired" | "routing_failed" | "private_address" | "other_server" | "no_record" | "not_checked" | "no_certificate" | "expiring" | "ok";
 export interface MockDomain extends SiteDomain {
+  environment: string;
   kind: DomainKind;
   addedBy: string;
   addedAt: string;

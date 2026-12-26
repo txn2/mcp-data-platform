@@ -25,9 +25,9 @@ describe.each([["America/Los_Angeles", "Dec 10"], ["Asia/Tokyo", "Dec 11"], ["UT
 describe("what comes next", () => {
   const thursday = new Date(2026, 11, 24, 12);
   it.each([
-    ["2026-12-23", true, "Late since yesterday"],
-    ["2026-12-18", true, "Late since Friday"],
-    ["2026-12-17", true, "Late since December 17"],
+    ["2026-12-23", true, "Overdue since yesterday"],
+    ["2026-12-18", true, "Overdue since Friday"],
+    ["2026-12-17", true, "Overdue since December 17"],
     ["2026-12-24", false, "Due today"],
     ["2026-12-28", false, "Due Monday"],
     ["2027-01-08", false, "Due January 8, 2027"],

@@ -29,7 +29,7 @@ Every screen the portal serves is covered here.
 
 | Page | What it covers |
 |---|---|
-| [Home](home.md) | The landing page: Waiting for you, Opened last, Favorites, My drafts; and the Unused, Possible duplicates and Trash tabs |
+| [Home](home.md) | The landing page: Waiting for you, Recently opened, Favorites, Drafts; and the Unused, Possible duplicates and Trash tabs |
 | [Assets](assets.md) | The asset viewer, provenance, references, version history, and sharing |
 | [Collections](collections.md) | Grouping assets, and sharing a group as one |
 | [Shared With Me](shared.md) | Work other people shared with you |
@@ -48,7 +48,7 @@ Every screen the portal serves is covered here.
 
 | Page | What it covers |
 |---|---|
-| [Dashboard](admin-dashboard.md) | What needs attention, and the MCP, API Gateway, Health, Indexing, Events and Delivery history tabs |
+| [Dashboard](admin-dashboard.md) | Current problems, and the MCP, API Gateway, Health, Indexing, Events and Delivery history tabs |
 | [Tools](admin-tools.md) | Every tool, what assistants are told about it, a way to try it, its activity, and who may use it |
 | [Sessions and Calls](admin-sessions.md) | Who was working, what they ran, and what came of it |
 | [Knowledge Review](admin-knowledge.md) | Reviewing and promoting captured knowledge |
@@ -67,7 +67,7 @@ platform are documented alongside them:
 
 ## Finding your way
 
-The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. **More** opens **All sections**: every section of the portal by subject (Your work, What people make, What is known), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred. Administrators also have **Admin**, which opens the administration pages by subject.
+The bar on the left holds the sections you use most, each an icon with its name, and the number of things waiting where there are any. **More** opens **All sections**: every section of the portal by subject (Your work, Projects and content, Knowledge and data), each with a sentence that says what it is for. A pin beside a section puts it in the bar or takes it out, and the bar is the same after a reload. **Favorites** lists what you starred. Administrators also have **Admin**, which opens the administration pages by subject.
 
 Beside the bar, a section with more than one page has a panel that lists them. It can be hidden, stays hidden, and comes back with the button at the top of the page. On a narrower window it opens over the page instead.
 

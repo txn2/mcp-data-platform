@@ -12,16 +12,16 @@ export function AddRefs({ page, has, room, onClose }: { page: string; has: Set<s
   const [chosen, setChosen] = useState<string[]>([]);
   const refresh = usePagesRefresh();
   const own = `mcp:knowledge_page:${page}`;
-  const source = useMemo(() => itemSource((ref) => (ref === own ? "This page" : has.has(ref) ? "Here already" : undefined)), [has, own]);
+  const source = useMemo(() => itemSource((ref) => (ref === own ? "This page" : has.has(ref) ? "Already added" : undefined)), [has, own]);
   const send = async () => {
-    if (chosen.length === 0) throw new Error("Choose what it refers to first.");
+    if (chosen.length === 0) throw new Error("Select at least one item.");
     const done = await changePageRefs(page, { add: chosen });
     await refresh();
     toastWithUndo(`${plural(done.add.length, "reference")} added`, () => changePageRefs(page, { remove: done.add }), () => void refresh());
   };
   return (
-    <SmallForm title="What does it refer to?" about="Links in the text are listed automatically. Add other related items here." dirty={chosen.length > 0} label="Add" doing="Adding…" failed="It was not added" onSend={send} onClose={onClose}>
-      <PickManyField label="Tables, assets, pages and more" required empty="Choose what it refers to" max={room} source={source} value={chosen} onChange={setChosen} />
+    <SmallForm title="Add related items" about="Links in the text are added automatically. Add other related items here." dirty={chosen.length > 0} label="Add" doing="Adding…" failed="The items could not be added" onSend={send} onClose={onClose}>
+      <PickManyField label="Related items" required empty="Select items" max={room} source={source} value={chosen} onChange={setChosen} />
     </SmallForm>
   );
 }

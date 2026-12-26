@@ -49,7 +49,7 @@ export function GeneralAccess({ mode, link, ended, sentence, busy, failure, edit
           <p className="text-xs text-muted-foreground" data-testid="general-sentence">{sentence}</p>
         </div>
       </div>
-      {failure && <Note tone="error" title="It was not saved.">{failure} Who can open this has not changed.</Note>}
+      {failure && <Note tone="error" title="The setting could not be saved">{failure} Access was not changed.</Note>}
       {link && <div className="min-w-0 md:ml-10"><LinkSettings key={link.id} {...{ link, ended, busy, editing, onEdit, onChange, onTurnOn }} isPublic={mode === "public"} /></div>}
     </section>
   );

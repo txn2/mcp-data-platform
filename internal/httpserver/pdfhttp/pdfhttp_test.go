@@ -134,7 +134,7 @@ func TestPDFRouteAnswersWithTheContentRoutesRefusal(t *testing.T) {
 	mux := routes(t)
 	p := &fakePrinter{pdf: []byte("%PDF")}
 	rec := serve(t, New(Deps{Routes: mux, Printer: p}), mux, "/api/v1/portal/assets/a1/pdf", false)
-	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "could not be read: Unauthorized") {
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "could not be loaded: Unauthorized") {
 		t.Fatalf("HTTP %d %q, want the content route's 401 in the route's own words", rec.Code, rec.Body.String())
 	}
 	// The content route's body is not relayed: the answer is plain text the
@@ -174,9 +174,9 @@ func TestPDFRouteReportsAPrintThatFailed(t *testing.T) {
 		want string
 	}{
 		"no renderer": {fmt.Errorf("dial: %w", headless.ErrUnavailable), http.StatusServiceUnavailable, "renderer is not available"},
-		"too large":   {headless.ErrPDFTooLarge, http.StatusRequestEntityTooLarge, "larger"},
-		"timed out":   {context.DeadlineExceeded, http.StatusServiceUnavailable, "in time"},
-		"other":       {errors.New("headless: the page's readiness check threw"), http.StatusServiceUnavailable, "could not be printed"},
+		"too large":   {headless.ErrPDFTooLarge, http.StatusRequestEntityTooLarge, "too large to download"},
+		"timed out":   {context.DeadlineExceeded, http.StatusServiceUnavailable, "took too long to load"},
+		"other":       {errors.New("headless: the page's readiness check threw"), http.StatusServiceUnavailable, "could not be created"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestPDFRouteReportsItsOwnDeadline(t *testing.T) {
 	mux := routes(t)
 	p := &fakePrinter{gate: make(chan struct{})}
 	rec := serve(t, New(Deps{Routes: mux, Printer: p, Timeout: time.Millisecond}), mux, "/api/v1/portal/assets/a1/pdf", true)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "in time") {
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "took too long to load") {
 		t.Fatalf("HTTP %d %q", rec.Code, rec.Body.String())
 	}
 }

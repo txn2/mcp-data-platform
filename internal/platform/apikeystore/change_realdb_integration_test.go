@@ -4,6 +4,7 @@ package apikeystore
 
 import (
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
+	auditpg "github.com/txn2/mcp-data-platform/pkg/audit/postgres"
 )
 
 func run(t *testing.T, db *sql.DB, query string, args ...any) {
@@ -199,4 +201,21 @@ func TestRealDB_OnlyAKeysOwnCallsOfTheWeekCount(t *testing.T) {
 	got, err := s.CallsThisWeek(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"shop": 2, "of-the-file": 1}, got, "not the calls of a key that had the name before, nor those without a key")
+}
+
+// The calls of a week are counted in a moment among many more (#3613).
+func TestRealDB_TheCallsOfTheWeekAreCountedFast(t *testing.T) {
+	db := testdb.New(t)
+	run(t, db, "ALTER TABLE audit_logs DISABLE TRIGGER audit_sessions_keep")
+	run(t, db, `INSERT INTO audit_logs (id, timestamp, user_id, tool_name, success, api_key)
+		SELECT 'm' || i, NOW() - i * INTERVAL '3 seconds', 'k', 'x', true, CASE WHEN i % 3 = 0 THEN 'key-' || i % 23 ELSE '' END FROM generate_series(1, 300000) i`)
+	require.NoError(t, auditpg.New(db, auditpg.Config{}).EnsureConnectionIndex(t.Context()))
+	run(t, db, "VACUUM (ANALYZE, PARALLEL 0) audit_logs")
+	testdb.Within(t, 500*time.Millisecond, "the calls of a week", func() error {
+		got, err := NewPostgres(db).CallsThisWeek(t.Context())
+		if err == nil && len(got) != 23 {
+			err = fmt.Errorf("the calls of %d keys", len(got))
+		}
+		return err
+	})
 }

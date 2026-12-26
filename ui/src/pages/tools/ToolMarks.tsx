@@ -16,7 +16,7 @@ export function EffectMark({ effect, className }: { effect: ToolEffect; classNam
 /** Whether assistants see it, and whether it works for them. */
 export function StandingMark({ tool }: { tool: Pick<ToolRow, "hidden" | "fails_often"> }) {
   const word = standing(tool);
-  if (word === "Shown") return <span className="text-muted-foreground">Shown</span>;
+  if (word === "Visible") return <span className="text-muted-foreground">Visible</span>;
   const Icon = word === "Hidden" ? EyeOff : TriangleAlert;
   return <span className={cn("inline-flex items-center gap-1.5", word === "Fails often" && "text-warn")}><Icon aria-hidden className={SIGN} />{word}</span>;
 }

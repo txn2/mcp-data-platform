@@ -24,7 +24,7 @@ export const byAddress: WhoMade = (v) => ({ email: v.created_by });
 
 export function madeBy(v: FileVersion, whoOf: WhoMade): string {
   const { name, email } = whoOf(v);
-  return name || email || "Not known";
+  return name || email || "Unknown";
 }
 
 const OTHERS = { automation: Zap, assistant: Bot };
@@ -43,7 +43,7 @@ export function VersionTags({ version, marks }: { version: FileVersion; marks: V
       {n === marks.waiting && <Badge variant="muted">Waiting for approval</Badge>}
       {n === marks.current && n !== marks.waiting && <Badge>Current</Badge>}
       {!completeVersion(version) && <Badge variant="secondary">Incomplete</Badge>}
-      {n === marks.published && <Badge variant="secondary" data-testid={`version-published-${n}`}>What visitors see</Badge>}
+      {n === marks.published && <Badge variant="secondary" data-testid={`version-published-${n}`}>Live</Badge>}
     </>
   );
 }
@@ -107,7 +107,7 @@ function Chooser({ label, versions, value, other, marks, whoOf, onChange, onClos
     setTimeout(() => list.current?.querySelectorAll("button")[first]?.focus());
   };
   return (
-    <Sheet open wide dirty={false} className={VERSION_WINDOW} title={`Choose the version ${label.toLowerCase()}`} onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Cancel</Button>}>
+    <Sheet open wide dirty={false} className={VERSION_WINDOW} title={`Select version: ${label.toLowerCase()}`} onClose={onClose} footer={<Button type="button" variant="outline" onClick={onClose}>Cancel</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <FindVersion by="number, person, date or words" value={typed} none={found.length === 0} onChange={(next) => { setTyped(next); setShown(STEP); }} />
         <ul ref={list} className="grid divide-y empty:hidden">
@@ -123,14 +123,14 @@ function Chooser({ label, versions, value, other, marks, whoOf, onChange, onClos
 export function FindVersion({ by, value, none, onChange }: { by: string; value: string; none: boolean; onChange: (typed: string) => void }) {
   return (
     <>
-      <input type="search" className={cn(boxClass, "[&::-webkit-search-cancel-button]:hidden")} aria-label="Find a version" placeholder={`Find by ${by}`} value={value} onChange={(e) => onChange(e.target.value)} />
-      {none && <p role="status" className="py-1 text-muted-foreground wrap-anywhere">No version matches “{value.trim()}”.</p>}
+      <input type="search" className={cn(boxClass, "[&::-webkit-search-cancel-button]:hidden")} aria-label="Search versions" placeholder={`Search by ${by}`} value={value} onChange={(e) => onChange(e.target.value)} />
+      {none && <p role="status" className="py-1 text-muted-foreground wrap-anywhere">No versions match “{value.trim()}”.</p>}
     </>
   );
 }
 
 function whyNot(v: FileVersion, other: number): string {
-  if (v.version === other) return "Already on the other side";
+  if (v.version === other) return "Already selected";
   return completeVersion(v) ? "" : "Incomplete, so it cannot be compared";
 }
 
@@ -178,7 +178,7 @@ export function GoBackQuestion({ version, next, published, goBack, onClose, onDo
     try {
       await goBack.run(version.version, why.trim());
     } catch {
-      throw new Error("That did not work, and nothing was changed. Try again.");
+      throw new Error("The version could not be restored. Try again.");
     }
     onDone();
   };
@@ -186,15 +186,15 @@ export function GoBackQuestion({ version, next, published, goBack, onClose, onDo
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={`Go back to version ${version.version}?`}
-      confirmLabel="Go back"
+      title={`Restore version ${version.version}?`}
+      confirmLabel="Restore"
       onConfirm={run}
       description={
         <div className="grid gap-3">
-          {!completeVersion(version) && <Note tone="warn" title={`Version ${version.version} is incomplete.`}>{whyIncomplete(version)}, so some of it would be missing.</Note>}
-          <p>A new version {next} is made from it and becomes the current one. Every version in between is kept, so you can undo this.</p>
-          {published !== undefined && published > 0 && <p>Visitors go on seeing version {published} until you publish another one.</p>}
-          {goBack.asksWhy && <TextAreaField label="Why?" rows={2} max={MOST_WHY} help="For example: the totals were wrong." value={why} onChange={setWhy} />}
+          {!completeVersion(version) && <Note tone="warn" title={`Version ${version.version} is incomplete.`}>{whyIncomplete(version)}. Some content may be missing.</Note>}
+          <p>A new version {next} is created from it and becomes the current version. All other versions are kept.</p>
+          {published !== undefined && published > 0 && <p>Visitors continue to see version {published} until you publish another one.</p>}
+          {goBack.asksWhy && <TextAreaField label="Reason" rows={2} max={MOST_WHY} help="For example: the totals were wrong." value={why} onChange={setWhy} />}
         </div>
       }
     />

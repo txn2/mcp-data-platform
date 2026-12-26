@@ -20,8 +20,8 @@ const TITLE = "Test databases";
 function NoneLeft({ left: { limit }, here }: { left: TestLeftovers; here: boolean }) {
   return (
     <>
-      <p className="flex items-center gap-1.5"><CircleCheck aria-hidden className="size-4 text-ok" />None were left behind</p>
-      <p className="text-xs text-muted-foreground">A test of an automation makes a database on {here ? "this" : "that"} server and deletes it at the end. When {limit} could not be deleted, tests stop.</p>
+      <p className="flex items-center gap-1.5"><CircleCheck aria-hidden className="size-4 text-ok" />No leftover test databases</p>
+      <p className="text-xs text-muted-foreground">Tests of automations create a database on {here ? "this" : "that"} server and delete it afterwards. Tests stop when {limit} databases could not be deleted.</p>
     </>
   );
 }
@@ -37,9 +37,9 @@ function useDelete(name: string, before: number) {
       const still = databases.length;
       if (still === 0) toast({ text: `${plural(before, "test database")} deleted` });
       else if (still < before) setProblem({ tone: "warn", title: `${before - still} of ${before} were deleted.`, text: `${still} ${still === 1 ? "is" : "are"} still in use.` });
-      else setProblem({ tone: "error", title: "They were not deleted.", text: error ? "" : "The database says that someone still uses them." });
+      else setProblem({ tone: "error", title: "The test databases could not be deleted.", text: error ? "" : "They are still in use." });
     } catch {
-      setProblem({ tone: "error", title: "They were not deleted.", text: "The database did not answer." });
+      setProblem({ tone: "error", title: "The test databases could not be deleted.", text: "The database did not respond." });
     }
   };
   return { run, busy: remove.isPending, problem };
@@ -51,9 +51,9 @@ function LeftNote({ left: { databases, limit, stopped, error } }: { left: TestLe
   return (
     <>
       <Note tone={stopped ? "error" : "warn"} title={stopped ? "Tests of automations are stopped." : `${couldNot}.`}>
-        {stopped ? `${couldNot}, and the limit is ${limit}. Tests start again when there are fewer.` : `Tests stop when there are ${limit}.`}
+        {stopped ? `${couldNot}. The limit is ${limit}. Tests start again when there are fewer.` : `Tests stop at ${limit}.`}
       </Note>
-      {error && <><p>The database said:</p><pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-code whitespace-pre-wrap wrap-anywhere">{error}</pre></>}
+      {error && <><p>Database error:</p><pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-code whitespace-pre-wrap wrap-anywhere">{error}</pre></>}
     </>
   );
 }
@@ -71,21 +71,21 @@ function Leftovers({ name, left, canDelete }: { name: string; left: TestLeftover
         {(d) => (
           <li className="border-b py-2 last:border-b-0">
             <code className="text-code wrap-anywhere">{d.name}</code>
-            <span className="block text-xs text-muted-foreground">{formatBytes(d.size_bytes)}, made <When at={d.created_at} className={IN_LINE} />{d.half_removed && ", partly deleted"}</span>
+            <span className="block text-xs text-muted-foreground">{formatBytes(d.size_bytes)}, created <When at={d.created_at} className={IN_LINE} />{d.half_removed && ", partly deleted"}</span>
           </li>
         )}
       </Few>
       {problem && <Note tone={problem.tone} title={problem.title}>{problem.text}</Note>}
       <div className="flex flex-wrap items-center gap-3">
         {canDelete && <Button variant="outline" disabled={busy} onClick={() => setAsked(true)}>{busy ? "Deleting…" : `Delete ${them} now…`}</Button>}
-        <span className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">{formatBytes(all.reduce((sum, d) => sum + d.size_bytes, 0))} in all. The portal tries again every {spell(every)}{tried && <>, last <When at={tried} className={IN_LINE} /></>}.</span>
+        <span className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">{formatBytes(all.reduce((sum, d) => sum + d.size_bytes, 0))} in total. The portal tries again every {spell(every)}{tried && <>, last <When at={tried} className={IN_LINE} /></>}.</span>
       </div>
       {asked && (
         <ConfirmDialog
           open
           onOpenChange={(open) => !open && setAsked(false)}
           title={`Delete ${plural(count, "test database")}?`}
-          description="They were made for tests of automations and hold only test data. No application uses them. This cannot be undone."
+          description="These databases were created for tests of automations and contain only test data. They are not used by applications. This cannot be undone."
           confirmLabel={`Delete ${them}`}
           destructive
           onConfirm={() => { setAsked(false); void run(); }}
@@ -99,7 +99,7 @@ function Leftovers({ name, left, canDelete }: { name: string; left: TestLeftover
 export function TestDatabasesCard({ name, canDelete }: { name: string; canDelete: boolean }) {
   const read = useTestDatabases(name);
   const left = read.data;
-  if (!left) return <Part title={TITLE}>{read.isError ? <NotLoaded small what="What tests have left behind" onRetry={() => void read.refetch()} /> : <Loading />}</Part>;
+  if (!left) return <Part title={TITLE}>{read.isError ? <NotLoaded small what="The leftover test databases" onRetry={() => void read.refetch()} /> : <Loading />}</Part>;
   const here = left.connection === name;
   return (
     <Part title={withCount(TITLE, left.databases.length)}>

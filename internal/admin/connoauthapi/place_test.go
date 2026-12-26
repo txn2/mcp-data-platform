@@ -44,13 +44,13 @@ func TestASignInIsForTheAddressItWasStartedFor(t *testing.T) {
 	at("https://chat.example.com")
 	moved := signIn(func() { at("https://chat.other.example") })
 	assert.Equal(t, http.StatusBadRequest, moved.Code)
-	assert.Contains(t, moved.Body.String(), "The settings were changed in the meantime")
+	assert.Contains(t, moved.Body.String(), "The settings have changed")
 	assert.Zero(t, exchanged, "the code is not sent")
 
 	at("https://chat.example.com")
 	duringExchange = func() { at("https://chat.other.example") }
 	late := signIn(func() {})
-	assert.Contains(t, late.Body.String(), "The settings were changed in the meantime")
+	assert.Contains(t, late.Body.String(), "The settings have changed")
 	_, err := fx.store.Get(context.Background(), key)
 	require.ErrorIs(t, err, connoauth.ErrTokenNotFound)
 	assert.False(t, fx.kind.afterCalled)

@@ -30,7 +30,7 @@ describe("the table of a CSV file", () => {
     expect("b" in table.rows[0]!).toBe(false);
     expect(table.rows[1]).toEqual({ a: "2", b: "" });
     expect(extraOf(table.rows[2]!)).toEqual(["5"]);
-    expect(table.uneven).toBe("Row 1 has too few values and row 3 has one too many. The extra value is shown when you open the row.");
+    expect(table.uneven).toBe("Row 1 has too few values and row 3 has one too many. The extra value is shown in the row details.");
   });
 
   it("tells apart columns of one name, and names an empty one by its letter", () => {

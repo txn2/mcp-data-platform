@@ -16,16 +16,16 @@ import { useDebounced } from "@/lib/useDebounced";
 import { sayCount, sayWhen } from "@/lib/values";
 
 const KINDS: { value: ThreadKind; label: string; help: string }[] = [
-  { value: "question", label: "Question", help: "You want an answer" },
-  { value: "suggestion", label: "Suggestion", help: "An idea to make something better" },
-  { value: "correction", label: "Correction", help: "Something is wrong" },
+  { value: "question", label: "Question", help: "Ask for information or help" },
+  { value: "suggestion", label: "Suggestion", help: "Suggest an improvement" },
+  { value: "correction", label: "Correction", help: "Report something that is wrong" },
   { value: "comment", label: "Comment", help: "Anything else" },
 ];
 
 const failed = (e: unknown) =>
   e instanceof ApiError && e.status === 401
-    ? "Your sign-in has ended. Sign in again in another tab, then press Try again. Your text is still here."
-    : `It was not posted. ${whyNot(e)} Your text is still here.`;
+    ? "Your session has expired. Sign in again in another tab, then select Try again. Your text is kept."
+    : `Your post could not be sent. ${whyNot(e)} Your text is kept.`;
 
 /** Writing something that everyone who works here can read. */
 export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; onPosted: (id: string) => void; /** The address of a post that says the same. */ hrefOf: (id: string) => string }) {
@@ -47,7 +47,7 @@ export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; on
       onSuccess: ({ id }) => {
         sent();
         onPosted(id);
-        toastWithUndo("Posted", () => deleteConversation(id), changed, "The post was taken back");
+        toastWithUndo("Posted", () => deleteConversation(id), changed, "Post removed");
       },
     });
   };
@@ -59,22 +59,22 @@ export function NewPost({ onClose, onPosted, hrefOf }: { onClose: () => void; on
       title="New post"
       dirty={typed}
       busy={post.isPending}
-      question={{ title: "Leave what you typed?", text: "Your post is not sent yet.", leave: "Leave it", stay: "Keep writing" }}
+      question={{ title: "Discard this post?", text: "Your post has not been sent.", leave: "Discard", stay: "Keep editing" }}
       onClose={onClose}
       onSubmit={send}
       failure={post.isError && failed(post.error)}
       footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={post.isPending}>Cancel</Button></DialogClose><Button type="submit" busy={post.isPending && "Posting…"}>{post.isError ? "Try again" : "Post"}</Button></>}
     >
-      <RadioField label="What is it?" options={KINDS} value={kind} onChange={setKind} />
+      <RadioField label="Type" options={KINDS} value={kind} onChange={setKind} />
       <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <b aria-hidden className="font-semibold">Your message</b>
         <span className="text-xs text-muted-foreground">Up to {sayCount(MESSAGE_MOST)} characters. Type @ to mention someone.</span>
         <MentionTextarea target={{ type: "standalone" }} value={text} onChange={(t) => { setText(t); setEmpty(false); }} rows={6} aria-label="Your message" />
-        {empty && <p role="alert" className="text-destructive">Write something first.</p>}
+        {empty && <p role="alert" className="text-destructive">Enter a message.</p>}
       </div>
       <Alike text={text} hrefOf={hrefOf} />
-      <CheckField label="Needs to be closed" help="A reply does not close it. It stays open until a feedback manager closes it." value={must} onChange={setMust} />
-      <p className="text-soft-foreground">{reaches === false ? "Nobody is told about new posts yet. Mention someone with @, so that they see it." : "Everyone who works here can read it. The people who handle feedback are told."}</p>
+      <CheckField label="Keep open until closed by a feedback manager" help="Replies do not close the post. A feedback manager closes it." value={must} onChange={setMust} />
+      <p className="text-soft-foreground">{reaches === false ? "No one is notified of new posts at the moment. Mention someone with @ to notify them." : "Everyone in your organization can read this. Feedback managers are notified."}</p>
     </Sheet>
   );
 }
@@ -86,8 +86,8 @@ function Alike({ text, hrefOf }: { text: string; hrefOf: (id: string) => string 
   if (found.length === 0) return null;
   const about = (c: Conversation) => `${names[c.author_email.toLowerCase()] ?? c.author_email}, ${sayWhen(new Date(c.created_at))}`;
   return (
-    <section aria-label="Someone may have written this already" className="grid gap-1 rounded-md bg-muted p-3">
-      <h3 className="font-semibold">Someone may have written this already</h3>
+    <section aria-label="Similar posts" className="grid gap-1 rounded-md bg-muted p-3">
+      <h3 className="font-semibold">Similar posts</h3>
       <ul className="grid gap-1.5">
         {found.map((c) => (
           <li key={c.id} className="grid justify-items-start">

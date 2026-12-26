@@ -30,7 +30,7 @@ const PAGES: Record<TabId, React.LazyExoticComponent<React.ComponentType<TabProp
 };
 
 /** The time, on the tabs whose numbers are of a time. What it counts for is said where that is not everything. */
-const TIMED: Partial<Record<TabId, string | undefined>> = { mcp: undefined, health: "For the charts and the site traffic" };
+const TIMED: Partial<Record<TabId, string | undefined>> = { mcp: undefined, health: "For charts and site traffic" };
 
 const OFFERED = ["1h", "6h", "24h", "7d"] as const;
 
@@ -47,14 +47,14 @@ function ApiTime(props: TabProps) {
   const missing = steps.filter((s) => !s.measured).length;
   if (missing === 0) return <Time {...props} />;
   const { step } = momentsFrom(steps.map((s) => s.at));
-  const what = /^\d/.test(step) ? "Some of this time was" : `${missing} of ${steps.length} ${step}s ${missing === 1 ? "was" : "were"}`;
-  return <Time {...props} compared={`${what} not measured, so nothing is compared.`} />;
+  const what = /^\d/.test(step) ? "Part of this period was" : `${missing} of ${steps.length} ${step}s ${missing === 1 ? "was" : "were"}`;
+  return <Time {...props} compared={`${what} not measured, so no comparison is shown.`} />;
 }
 
 function TabRow({ current, marked, onGo }: { current: TabId; marked: ReadonlySet<TabId>; onGo: (id: TabId) => void }) {
   return (
     <Tabs value={current} onValueChange={(id) => onGo(id as TabId)} activationMode="manual">
-      <TabsList aria-label="Parts of the Dashboard" className="max-md:grid max-md:grid-cols-3 max-md:border-b-0">
+      <TabsList aria-label="Dashboard pages" className="max-md:grid max-md:grid-cols-3 max-md:border-b-0">
         {DASHBOARD_TABS.map(({ id, name }) => (
           <TabsTrigger key={id} value={id} className="max-md:min-w-0 max-md:border-b-2 max-md:border-b-border max-md:px-1 max-md:text-center max-md:whitespace-normal">
             {name}
@@ -81,8 +81,8 @@ export function DashboardPage({ currentPath, onNavigate }: { currentPath: string
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
       <PageTitle>Dashboard</PageTitle>
-      {lost && <Note>There is no tab with this address. This is MCP, the first one.</Note>}
-      <Attention key={tab.id} read={attention} troubles={troubles} first={tab.id === "mcp"} onNavigate={onNavigate} />
+      {lost && <Note>This tab does not exist. Showing the MCP tab instead.</Note>}
+      <Attention key={tab.id} read={attention} troubles={troubles} onNavigate={onNavigate} />
       <TabRow current={tab.id} marked={new Set(troubles.map((t) => t.tab))} onGo={go} />
       <section aria-label={tab.name} className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <p className="text-muted-foreground">{tab.about}</p>

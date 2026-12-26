@@ -86,7 +86,7 @@ export function LottieRenderer({ content, contentUrl, fileName, still, onDrawn }
   if (error) {
     return (
       <ViewerFrame name={name} download={download}>
-        <ViewerSays error title="This animation could not be played" details={error}>{mistakeIn(error)} Correct it, or put a new copy in its place.</ViewerSays>
+        <ViewerSays error title="This animation could not be played" details={error}>{mistakeIn(error)} Correct the file or upload a new version.</ViewerSays>
       </ViewerFrame>
     );
   }

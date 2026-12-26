@@ -41,7 +41,7 @@ function Description({ text }: { text: string }) {
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line">{all || !long ? text : `${text.slice(0, 380).replace(/\s+\S*$/, "")}…`}</p>
-      {long && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the whole description"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show full description"}</Button>}
     </>
   );
 }

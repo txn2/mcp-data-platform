@@ -36,7 +36,7 @@ export const knowledgeChangeHandlers = [
     const { reason } = (await request.json()) as { reason: string };
     const one = mockKnowledgeChanges().find((c) => c.id === params.id);
     if (!one || !reviews()) return gone();
-    if (one.cannot) return refused(409, "It was changed again since, so it stays as it is now.");
+    if (one.cannot) return refused(409, "The item was changed again later, so it stays as it is now.");
     return HttpResponse.json(undoKnowledgeChange(one.id, reason));
   }),
   http.get(`${PATH}/:id`, ({ params }) => {

@@ -195,7 +195,7 @@ func (h *Handler) route(rt Route) http.Handler {
 			return
 		}
 		if !rt.Public && h.deps.Downloads != nil && !h.deps.Downloads(r) {
-			http.Error(w, "Your persona does not include downloading from the portal.", http.StatusForbidden)
+			http.Error(w, "Your persona does not allow downloads from the portal.", http.StatusForbidden)
 			return
 		}
 		select {
@@ -360,14 +360,14 @@ func refuseBuild(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &build):
 		writeRefusal(w, http.StatusUnprocessableEntity, Refusal{Error: "build_failed", Reasons: build.Messages})
 	case errors.Is(err, standalone.ErrUnsupported):
-		http.Error(w, "Only an HTML or JSX asset is downloaded as a standalone file.", http.StatusUnsupportedMediaType)
+		http.Error(w, "Only HTML and JSX assets can be downloaded as a standalone file.", http.StatusUnsupportedMediaType)
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(r.Context().Err(), context.Canceled):
 		// 503, not 504: a CDN in front of the deployment replaces a 504's
 		// body, and this one says what happened (#1704).
-		http.Error(w, "The standalone file took too long to build. Try again shortly.", http.StatusServiceUnavailable)
+		http.Error(w, "The file took too long to create. Try again shortly.", http.StatusServiceUnavailable)
 	default:
 		slog.WarnContext(r.Context(), "standalonehttp: export failed", "error", logsan.SanitizeForLog(err.Error()))
-		http.Error(w, "The standalone file could not be built.", http.StatusInternalServerError)
+		http.Error(w, "The file could not be created.", http.StatusInternalServerError)
 	}
 }
 
@@ -449,7 +449,7 @@ func (h *Handler) readDocument(w http.ResponseWriter, r *http.Request, content *
 		}
 		http.Error(w, "The asset could not be read: "+http.StatusText(rec.code())+".", rec.code())
 	case rec.tooLarge:
-		http.Error(w, "The asset is larger than the platform exports.", http.StatusRequestEntityTooLarge)
+		http.Error(w, "The asset is too large to download as a standalone file.", http.StatusRequestEntityTooLarge)
 	default:
 		return document{
 			body: rec.body.Bytes(), contentType: rec.header.Get(headerContentType),

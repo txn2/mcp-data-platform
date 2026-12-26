@@ -16,8 +16,8 @@ export function Task({ post, task, go }: { post: Post; task: string; go: Go }) {
   const forget = useForgetTask(post.id);
   const item = data?.work_item;
   const remove = () => forget.mutate(undefined, {
-    onSuccess: () => toast({ text: "The post has no task now. The task itself was not changed." }),
-    onError: (e) => toast({ text: `The task was not removed from the post: ${whyNot(e)}` }),
+    onSuccess: () => toast({ text: "The task was unlinked. The task itself was not changed." }),
+    onError: (e) => toast({ text: `The task could not be unlinked: ${whyNot(e)}` }),
   });
   if (!data && !error) return <LoadingRows rows={1} />;
   if (error && (error as { status?: number }).status !== GONE) return <NotLoaded small what="The task" onRetry={() => void refetch()} />;
@@ -26,8 +26,8 @@ export function Task({ post, task, go }: { post: Post; task: string; go: Go }) {
       <h3 className="font-medium text-soft-foreground">Task</h3>
       {item
         ? <><InnerLink to={toWork(item.project, item.reference)} go={go}>{item.reference} {item.title}</InnerLink><StateMark state={item.state} /></>
-        : <p>There is a task for this in a project that you are not in, or it was deleted.</p>}
-      <Button type="button" variant="link" className="px-0" busy={forget.isPending && "Removing…"} onClick={remove}>Remove it from this post</Button>
+        : <p>The linked task was deleted, or it is in a project that you do not have access to.</p>}
+      <Button type="button" variant="link" className="px-0" busy={forget.isPending && "Removing…"} onClick={remove}>Unlink task</Button>
     </div>
   );
 }

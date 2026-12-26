@@ -46,10 +46,10 @@ const (
 
 // Reasons a section cannot be saved.
 const (
-	WhyFile = "Nothing here can be changed. This platform has no database to save settings in. " +
-		"Whoever installed the platform can add one. After a restart, the settings can be changed."
-	whyOff   = "This platform runs without this. Whoever installed the platform can turn it on."
-	whyFixed = "This list comes from the platform and its configuration file. It cannot be changed here."
+	WhyFile = "Settings cannot be changed because this platform has no database. " +
+		"Contact the server administrator to add one."
+	whyOff   = "This feature is turned off. Contact the server administrator to turn it on."
+	whyFixed = "This list is set by the platform and its configuration file. It cannot be changed here."
 )
 
 // Section is one entry of Settings.
@@ -119,7 +119,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 // State is who saved a section last, and whether it can be saved.
 type State struct {
 	ID   string `json:"id" example:"run-failures"`
-	Name string `json:"name" example:"Run failures"`
+	Name string `json:"name" example:"Failed runs"`
 	// Version goes with a save in If-Match, so that it is refused when
 	// somebody else saved since. "0" for a section never saved. An entry of a
 	// list has its own, in Versions.
@@ -135,7 +135,7 @@ type State struct {
 type Listed struct {
 	State
 	// Attention is why the section needs a look, empty when it does not.
-	Attention string `json:"attention,omitempty" example:"The last 4 emails were not sent"`
+	Attention string `json:"attention,omitempty" example:"The last 4 emails could not be sent"`
 }
 
 // List is every section, in the order of the page.
@@ -160,7 +160,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	latest, err := h.latest(r.Context(), "")
 	if err != nil {
 		reqlog.Failed(r, "settings: reading who saved the sections failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The settings could not be read.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The settings could not be loaded.")
 		return
 	}
 	out := List{Sections: make([]Listed, len(h.Sections))}
@@ -268,7 +268,7 @@ type View struct {
 	Versions map[string]configlog.Latest `json:"versions,omitempty"`
 	// Attention is why the section needs a look, as in the list; empty when it
 	// does not, or when that could not be read.
-	Attention string `json:"attention,omitempty" example:"The last 4 emails were not sent"`
+	Attention string `json:"attention,omitempty" example:"The last 4 emails could not be sent"`
 	// AlsoTold is who an alert tells besides its recipients.
 	AlsoTold string `json:"also_told,omitempty" example:"the owner of the automation"`
 	// Facts is what is true now beside the settings. null with FactsFailed
@@ -293,7 +293,7 @@ type View struct {
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	s, ok := h.byID[r.PathValue("section")]
 	if !ok {
-		httpjson.WriteError(w, http.StatusNotFound, "There is no section at this address.")
+		httpjson.WriteError(w, http.StatusNotFound, "This section was not found.")
 		return
 	}
 	out := View{Sources: map[string]string{}, AlsoTold: s.AlsoTold}
@@ -332,7 +332,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 	})
 	if err := g.Wait(); err != nil {
 		reqlog.Failed(r, "settings: reading a section failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The settings of this section could not be read.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The settings of this section could not be loaded.")
 		return
 	}
 	out.State = h.state(s, latest)

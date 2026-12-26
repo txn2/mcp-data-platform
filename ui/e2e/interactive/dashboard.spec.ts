@@ -17,9 +17,10 @@ const attention = (page: Page) => page.getByRole("region", { name: "Needs attent
 
 test("what is wrong stands first, and leads to its requests", async ({ page }) => {
   await open(page);
-  await expect(attention(page).getByRole("heading", { name: "5 things need attention" })).toBeVisible();
-  await expect(attention(page).getByText("File storage does not answer")).toBeVisible();
-  await attention(page).getByRole("button", { name: "See the requests" }).click();
+  await expect(attention(page).getByRole("heading", { name: "5 items need attention" })).toBeVisible();
+  await attention(page).getByRole("button", { name: "Show", exact: true }).click();
+  await expect(attention(page).getByText("File storage does not respond", { exact: true })).toBeVisible();
+  await attention(page).getByRole("button", { name: "View requests" }).click();
   await expect(page).toHaveURL(/\/admin\/audit\/api\/acme-billing-api\?at=1h$/);
   await expect(tab(page, /^API Gateway/)).toHaveAttribute("aria-selected", "true");
   await page.goBack();
@@ -56,7 +57,7 @@ test("the tabs are gone through by keyboard, and an event opens and closes", asy
 
 test("messages that failed for one reason are sent again together", async ({ page }) => {
   await open(page, "/admin/audit/delivery");
-  await page.getByRole("button", { name: "Send them again…" }).click();
+  await page.getByRole("button", { name: "Send again…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Send 52" }).click();
   await expect(page.getByText("52 messages are being sent again")).toBeVisible();
   await expect(page.getByText("52 messages were sent again")).toBeVisible({ timeout: 20_000 });
@@ -66,16 +67,16 @@ test("a failed item is tried again, and one is taken off after a question", asyn
   await open(page, "/admin/audit/indexing");
   await page.getByRole("button", { name: "Try again: Q4 Revenue Dashboard" }).click();
   await expect(page.getByText("1 item is being indexed again")).toBeVisible();
-  await page.getByRole("button", { name: "More for Query playbook for 2026.pdf" }).click();
-  await page.getByRole("menuitem", { name: "Take it off this list…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Take off the list" }).click();
+  await page.getByRole("button", { name: "More actions for Query playbook for 2026.pdf" }).click();
+  await page.getByRole("menuitem", { name: "Remove from list…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove from list" }).click();
   await expect(page.getByRole("button", { name: "Try again: Query playbook for 2026.pdf" })).toHaveCount(0);
 });
 
 test("a copy of the platform shows how it changed", async ({ page }) => {
   await open(page, "/admin/audit/health");
-  await expect(page.getByText("Memory is almost full")).toBeVisible();
-  await page.getByRole("button", { name: /^Show how it changed: .*9wlzt$/ }).click();
+  await expect(page.getByText("Memory almost full")).toBeVisible();
+  await page.getByRole("button", { name: /^Show charts for .*9wlzt$/ }).click();
   await expect(page.locator('[data-slot="chart"] svg').first()).toBeVisible();
 });
 
@@ -85,7 +86,7 @@ test("numbers that do not come leave the rest of the page", async ({ page }) => 
     window.fetch = (input, init) => (String(input instanceof Request ? input.url : input).includes("/dashboard/mcp") ? Promise.resolve(new Response("{}", { status: 503 })) : real(input, init));
   });
   await open(page);
-  await expect(page.getByText("The numbers of the calls could not be loaded")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("The call data could not be loaded")).toBeVisible({ timeout: 20_000 });
   await expect(attention(page)).toBeVisible();
   await tab(page, "Events").click();
   await expect(page.getByRole("table")).toBeVisible();

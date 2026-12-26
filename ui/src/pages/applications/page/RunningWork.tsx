@@ -25,7 +25,7 @@ export function RunningWork({ id, mayEdit }: AppPage) {
   if (job?.status !== "running") return null;
   return (
     <Note title={`${DOES[job.kind](job.environment)}.`}>
-      {AT[job.step]}{job.of ? `, ${job.done ?? 0} of ${job.of}` : ""}. Started <When at={job.started_at} className={IN_LINE} /> by {by ?? job.started_by}. It goes on when you leave this page.
+      {AT[job.step]}{job.of ? `, ${job.done ?? 0} of ${job.of}` : ""}. Started <When at={job.started_at} className={IN_LINE} /> by {by ?? job.started_by}. You can leave this page. The work continues.
     </Note>
   );
 }

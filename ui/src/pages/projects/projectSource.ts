@@ -7,7 +7,7 @@ import type { PickItem, PickSource } from "@/lib/picker";
 
 const placeOf = (p: ProjectRow) => {
   const above = p.path?.map((x) => x.name).join(" › ");
-  return p.parent_hidden ? "In a project you cannot open" : above ? `In ${above}` : undefined;
+  return p.parent_hidden ? "In a project without access" : above ? `In ${above}` : undefined;
 };
 
 const itemOf = (p: ProjectRow, reasonOf: (p: ProjectRow) => string | undefined): PickItem => ({ id: p.id, name: p.name, detail: placeOf(p), icon: FolderKanban, reason: reasonOf(p) });

@@ -85,8 +85,8 @@ function fieldsOf(schema: Schema, root: Schema, depth: number): Arg[] {
 }
 
 const OWN: Record<string, string> = {
-  session_id: "The session of the assistant. platform_info gives it.",
-  purpose: "One sentence: the wider task, and why this call serves it.",
+  session_id: "The session ID of the assistant, returned by platform_info.",
+  purpose: "One sentence that describes the task and the reason for this call.",
 };
 
 /** The arguments of a tool, those the platform adds last. */
@@ -96,9 +96,9 @@ export function argsOf(schema: unknown, added: string[] = []): Arg[] {
   return [...fieldsOf(plain(root, root), root, 0).filter((a) => !added.includes(a.name)), ...own];
 }
 
-const MANY: Record<ArgKind, string> = { text: "text", whole: "whole numbers", number: "numbers", yesno: "yes or no", object: "objects", list: "lists", any: "any values" };
+const MANY: Record<ArgKind, string> = { text: "text", whole: "whole numbers", number: "numbers", yesno: "yes or no", object: "objects", list: "lists", any: "values of any type" };
 const ONE: Record<ArgKind, string> = { text: "Text", whole: "Whole number", number: "Number", yesno: "Yes or no", object: "Object", list: "List", any: "Any value" };
-const FORMATS: Record<string, string> = { date: "Date", "date-time": "Date and time", time: "Time", email: "Email address", uri: "Address" };
+const FORMATS: Record<string, string> = { date: "Date", "date-time": "Date and time", time: "Time", email: "Email address", uri: "URL" };
 
 export function sayKind({ kind, format, item }: Arg): string {
   if (kind === "text") return FORMATS[format ?? ""] ?? ONE.text;

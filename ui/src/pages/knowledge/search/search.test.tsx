@@ -24,7 +24,7 @@ afterEach(() => {
 
 const open = (address = "", ...first: HttpHandler[]) => openKnowledge(`/knowledge${address}`, ...first, ...knowledgeSearchHandlers);
 const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
-const box = () => screen.findByRole("searchbox", { name: "Search everything that is known" });
+const box = () => screen.findByRole("searchbox", { name: "Search everything" });
 const reader = () => useAuthStore.setState({ user: { user_id: "d", email: "d@example.com", roles: [], is_admin: false, portal: { knowledge: "read" } } });
 
 const one = (kind: Found["kind"], id: string, more: Partial<Found> = {}): Found => ({ kind, id, name: `Name ${id}`, text: "", tables: [], words: [], matched: [], ...more });
@@ -53,29 +53,29 @@ describe("before anything is typed", () => {
     await screen.findByRole("region", { name: "Results" });
     cleanup();
     open();
-    const lately = await screen.findByRole("region", { name: "Searched lately" });
+    const lately = await screen.findByRole("region", { name: "Recent searches" });
     fireEvent.click(within(lately).getByRole("button", { name: "returns" }));
     expect(await screen.findByRole("region", { name: "Results" })).toBeInTheDocument();
     cleanup();
     open();
-    await press("Forget these");
-    expect(screen.queryByRole("region", { name: "Searched lately" })).toBeNull();
+    await press("Clear");
+    expect(screen.queryByRole("region", { name: "Recent searches" })).toBeNull();
   });
 
   it("offers the first page where nothing is written, only to those who write", async () => {
     const empty = http.get(`${SEARCH}/kinds`, () => HttpResponse.json({ kinds: [{ kind: "page", count: 0 }, { kind: "call" }] }));
     open("", empty);
-    expect(await screen.findByRole("button", { name: "Write the first page" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "New page" })).toBeInTheDocument();
     cleanup();
     reader();
     open("", empty);
-    expect(await screen.findByText("Nothing is written down yet")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Write the first page" })).toBeNull();
+    expect(await screen.findByText("Nothing to search yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New page" })).toBeNull();
   });
 
   it("still searches when it cannot say what there is", async () => {
     open("", http.get(`${SEARCH}/kinds`, () => HttpResponse.json({ detail: "no" }, { status: 500 })));
-    expect(await screen.findByText("The search itself still works.")).toBeInTheDocument();
+    expect(await screen.findByText("You can still search.")).toBeInTheDocument();
     expect(await box()).toBeEnabled();
   });
 });
@@ -84,7 +84,7 @@ describe("searching", () => {
   it("starts from two letters on, and at once with Enter", async () => {
     const sent = open();
     fireEvent.change(await box(), { target: { value: "r" } });
-    expect(screen.getByRole("status")).toHaveTextContent("Type one more letter to start searching.");
+    expect(screen.getByRole("status")).toHaveTextContent("Enter at least two characters.");
     fireEvent.change(await box(), { target: { value: "returns" } });
     fireEvent.keyDown(await box(), { key: "Enter" });
     const results = await screen.findByRole("region", { name: "Results" });
@@ -94,7 +94,7 @@ describe("searching", () => {
 
   it("shows ten and then more, and says when it is only the best fifty", async () => {
     open("?q=many", answer(Array.from({ length: 50 }, (_, i) => one("page", `p${i}`))));
-    await screen.findByText("The 50 best");
+    await screen.findByText("Top 50 results");
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
     for (let i = 0; i < 4; i += 1) await press("Show 10 more");
     expect(screen.getAllByRole("listitem")).toHaveLength(50);
@@ -107,7 +107,7 @@ describe("searching", () => {
     expect(within(tables).getAllByRole("listitem")).toHaveLength(4);
     fireEvent.click(within(tables).getByRole("button", { name: "Show all 6" }));
     expect(within(tables).getAllByRole("listitem")).toHaveLength(6);
-    await press("Best first");
+    await press("Relevance");
     expect(await screen.findByRole("region", { name: "Results" })).toBeInTheDocument();
   });
 
@@ -133,58 +133,58 @@ describe("searching", () => {
 
   it("says that only words were compared, how much is hidden, and what was not searched", async () => {
     open("?q=meaning%20sales");
-    expect(await screen.findByText(/Only the words were compared/)).toBeInTheDocument();
+    expect(await screen.findByText(/Only exact words were searched/)).toBeInTheDocument();
     expect(await screen.findByText(/results are hidden because you do not have access/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change it in Personas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit personas" })).toBeInTheDocument();
     cleanup();
     open("?q=x1", answer([one("page", "p")], { kinds: [{ kind: "page", matched: 1, more: false, hidden: 0, failed: false }, { kind: "asset", matched: 0, more: false, hidden: 0, failed: true }] }));
-    expect(await screen.findByText("Some kinds could not be searched.")).toBeInTheDocument();
-    expect(screen.getByText(/Assets are missing here/)).toBeInTheDocument();
+    expect(await screen.findByText("Some types could not be searched.")).toBeInTheDocument();
+    expect(screen.getByText(/Assets are not included in the results/)).toBeInTheDocument();
   });
 });
 
 describe("nothing found", () => {
   it("offers to write a page only when nobody wrote about it", async () => {
     open("?q=zebra");
-    expect(await screen.findByText("Nothing you may open fits “zebra”")).toBeInTheDocument();
-    await press("Write a page about it");
+    expect(await screen.findByText("No results for “zebra”")).toBeInTheDocument();
+    await press("Create a page");
     await waitFor(() => expect(window.location.pathname + window.location.search).toContain("/knowledge/new?title=zebra"));
     cleanup();
     reader();
     open("?q=zebra");
-    await screen.findByText("Nothing you may open fits “zebra”");
-    expect(screen.queryByRole("button", { name: "Write a page about it" })).toBeNull();
+    await screen.findByText("No results for “zebra”");
+    expect(screen.queryByRole("button", { name: "Create a page" })).toBeNull();
   });
 
   it("shows the other kinds when the chosen one has nothing", async () => {
     open("?q=returns&kind=prompt", none([{ kind: "prompt" }, { kind: "page", matched: 1 }]));
-    expect(await screen.findByText("Nothing of this kind fits “returns”")).toBeInTheDocument();
-    expect(screen.getByText("There is 1 result of other kinds.")).toBeInTheDocument();
-    await press("Show all kinds");
+    expect(await screen.findByText("No results for “returns” of this type")).toBeInTheDocument();
+    expect(screen.getByText(/1 result of other types/)).toBeInTheDocument();
+    await press("Show all types");
     await waitFor(() => expect(readAsked(window.location.search).kinds).toEqual([]));
   });
 
   it("does not say that nothing exists when a kind did not answer, or is closed to the reader", async () => {
     open("?q=returns", none([{ failed: true }]));
-    expect(await screen.findByText(/nobody knows whether something there fits/)).toBeInTheDocument();
+    expect(await screen.findByText(/Part of the search is unavailable, so results may be missing\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Write a page about it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create a page" })).toBeNull();
     cleanup();
     reader();
     open("?q=returns", none([{ kind: "table", hidden: 1 }]));
     expect(await screen.findByText("You do not have access to the matching results")).toBeInTheDocument();
-    expect(screen.getByText(/An administrator can change that/)).toBeInTheDocument();
+    expect(screen.getByText(/Contact an administrator for access\./)).toBeInTheDocument();
   });
 
   it("searches without the attributes", async () => {
     open("?q=returns&attr=billing.code%3D1", none([{}]));
-    await press("Search without the attributes");
+    await press("Clear attributes");
     await waitFor(() => expect(readAsked(window.location.search)).toMatchObject({ words: "returns", terms: [] }));
   });
 
   it("keeps the words when the search is down", async () => {
     open("?q=returns", http.get(`${SEARCH}/results`, () => HttpResponse.json({ detail: "no" }, { status: 503 })));
-    expect(await screen.findByText("The search does not work just now")).toBeInTheDocument();
+    expect(await screen.findByText("Search is currently unavailable")).toBeInTheDocument();
     expect(await box()).toHaveValue("returns");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });

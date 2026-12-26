@@ -306,7 +306,7 @@ func (a *API) canOpen(ctx context.Context, user *access.User, kind library.Kind,
 			return false
 		}
 		c, err := a.cfg.Collections.Get(ctx, id)
-		return err == nil && c != nil && c.DeletedAt == nil && a.access.CanViewCollection(ctx, c, user)
+		return err == nil && c != nil && c.DeletedAt == nil && a.access.OpensCollection(ctx, c, user)
 	}
 	asset, err := a.cfg.Assets.Get(ctx, id)
 	return err == nil && asset != nil && asset.DeletedAt == nil && a.access.CanViewAsset(ctx, id, asset, user)
@@ -317,7 +317,7 @@ func (a *API) canOpen(ctx context.Context, user *access.User, kind library.Kind,
 // signed in from them (#2505).
 func (a *API) reach(r *http.Request, user *access.User) *portaldomain.Reach {
 	reach := portaldomain.NewReach(user.UserID, user.Email, portaldomain.CallerPersona(r.Context()), portaldomain.ScopeAll)
-	reach.External = a.access.Portal(user).External
+	reach.External, reach.Admin = a.access.Portal(user).External, a.access.IsAdmin(user)
 	return reach
 }
 

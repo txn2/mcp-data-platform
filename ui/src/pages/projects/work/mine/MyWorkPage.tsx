@@ -78,38 +78,38 @@ export function MyWorkPage({ location, onNavigate }: { location: string; onNavig
   );
 }
 
-const NotAll = ({ shown, total }: { shown: number; total: number }) => total > shown && <p className="text-muted-foreground">These are the {MOST} that are due first, of {sayCount(total)}. The board of a project shows all of its work.</p>;
+const NotAll = ({ shown, total }: { shown: number; total: number }) => total > shown && <p className="text-muted-foreground">These are the {MOST} that are due first, of {sayCount(total)}. Open a project’s board to see all of its work items.</p>;
 
 function NotYet({ load, onAgain }: { load: WorkRead["load"]; onAgain: () => void }) {
   if (load === "loading") return <Card className="px-4 py-1"><Loading label="Loading your work" /></Card>;
-  return load === "failed" && <Card className="px-5 py-0"><NotLoaded what="Your work" still="Nothing has changed." onRetry={onAgain} /></Card>;
+  return load === "failed" && <Card className="px-5 py-0"><NotLoaded what="Your work items" onRetry={onAgain} /></Card>;
 }
 
 const Narrowed = ({ shown, all, onAll }: { shown: number; all: number; onAll: () => void }) => (
   <p role="status" className="text-muted-foreground">
-    {shown > 0 ? `${plural(shown, "item")} shown, ${sayCount(all - shown)} hidden.` : `None of your ${plural(all, "open item")} fits.`}{" "}
+    {shown > 0 ? `${plural(shown, "item")} shown, ${sayCount(all - shown)} hidden.` : `None of your ${plural(all, "open item")} match.`}{" "}
     <Button type="button" variant="link" size="text" onClick={onAll}>Show all</Button>
   </p>
 );
 
 function NothingOpen({ loaded, closed, onProjects }: { loaded: boolean; closed: boolean; onProjects: () => void }) {
   if (!loaded) return null;
-  const toProjects = <Button type="button" variant={closed ? "outline" : "default"} onClick={onProjects}>Look at your projects</Button>;
+  const toProjects = <Button type="button" variant={closed ? "outline" : "default"} onClick={onProjects}>Go to Projects</Button>;
   return (
     <Card className="px-5 py-0">
       {closed
-        ? <Say icon={CircleCheck} title="You are done" actions={toProjects}>You have no open work items.</Say>
-        : <Say icon={SquareCheck} title="Nothing is given to you" actions={toProjects}>When someone gives you a work item, it appears here with its day. You can also take one yourself, on the Work page of a project.</Say>}
+        ? <Say icon={CircleCheck} title="No open work items" actions={toProjects}>All your work items are closed.</Say>
+        : <Say icon={SquareCheck} title="No work items assigned to you" actions={toProjects}>Work items assigned to you in any project appear here.</Say>}
     </Card>
   );
 }
 
 function Sums({ items, loaded, total }: { items: WorkItem[]; loaded: boolean; total: number }) {
   if (!loaded) return null;
-  if (items.length === 0) return "Work items assigned to you in any project appear here.";
+  if (items.length === 0) return null;
   const late = items.filter((x) => x.late).length;
   const now = items.filter((x) => x.due === today()).length;
-  return <>{sayCount(total)} open{late > 0 && <> · <b className="font-semibold text-destructive">{sayCount(late)} late</b></>}{now > 0 && ` · ${sayCount(now)} due today`}</>;
+  return <>{sayCount(total)} open{late > 0 && <> · <b className="font-semibold text-destructive">{sayCount(late)} overdue</b></>}{now > 0 && ` · ${sayCount(now)} due today`}</>;
 }
 
 function Group({ value, onChange }: { value: GroupBy; onChange: (value: GroupBy) => void }) {
@@ -131,8 +131,8 @@ function Tools({ look, items, phone, onLook }: { look: MineLook; items: WorkItem
   );
   return (
     <div role="search" className="flex flex-wrap items-center gap-2">
-      <SearchInput type="search" className="min-w-0 max-md:w-full md:w-80" placeholder="Find in your work" aria-label="Find in your work by title, number, project or epic" value={look.q} onChange={(e) => onLook({ q: e.target.value })} />
-      {quick("late", "Late or today", pressing)}
+      <SearchInput type="search" className="min-w-0 max-md:w-full md:w-80" placeholder="Search your work items" aria-label="Search your work items" value={look.q} onChange={(e) => onLook({ q: e.target.value })} />
+      {quick("late", "Due or overdue", pressing)}
       {quick("blocked", "Blocked", blocked)}
       {(several || look.projects.length > 0) && <Button type="button" variant="outline" className="max-md:flex-1" onClick={() => setPicking(true)}>{!phone && <ListFilter aria-hidden />}Projects{look.projects.length > 0 && <b>{look.projects.length}</b>}</Button>}
       {!phone && <span className="ml-auto"><Group value={look.group} onChange={(group) => onLook({ group })} /></span>}
@@ -145,10 +145,10 @@ function ProjectsSheet({ items, chosen, onClose, onChosen }: { items: WorkItem[]
   const [now, setNow] = useState(chosen);
   const source = useMemo((): PickSource => {
     const names = [...new Map(items.map((x) => [x.project, x.project_name]))].sort((a, b) => compareNames(a[1], b[1]));
-    return { word: ["project", "projects"], placeholder: "Find a project", items: names.map(([id, name]) => ({ id, name, detail: plural(items.filter((x) => x.project === id).length, "open item") })) };
+    return { word: ["project", "projects"], placeholder: "Search projects", items: names.map(([id, name]) => ({ id, name, detail: plural(items.filter((x) => x.project === id).length, "open item") })) };
   }, [items]);
   return (
-    <Sheet open kind="small" title="Which projects?" dirty={false} onClose={onClose} onSubmit={() => onChosen(now)} footer={<SheetButtons onClose={onClose}>Show</SheetButtons>}>
+    <Sheet open kind="small" title="Filter by project" dirty={false} onClose={onClose} onSubmit={() => onChosen(now)} footer={<SheetButtons onClose={onClose}>Show</SheetButtons>}>
       <PickManyField label="Projects" help="Only projects where you have open work items." source={source} known={source.items ?? []} value={now} onChange={setNow} />
     </Sheet>
   );

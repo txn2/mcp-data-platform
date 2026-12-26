@@ -1,6 +1,7 @@
 package scriptflow
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,6 +9,8 @@ import (
 	"go.starlark.net/syntax"
 
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptdialect"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/flowdoc"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 )
 
 // Structure is the script drawn in the order it runs (#1972): one Start, the
@@ -64,6 +67,10 @@ type StructNode struct {
 	// writes them, and a start's entry when a script has more than one
 	// (#3243).
 	Label string `json:"label,omitempty" example:"len(rows) < 1000"`
+	// Caption is what the author wrote about the place (#3630): the comment
+	// above its statement, the docstring of the helper that makes a step's call
+	// and nothing else, or a fail()'s message with "…" for each computed part.
+	Caption string `json:"caption,omitempty" example:"Loads yesterday's orders."`
 	// Step is the value graph's node for a platform call.
 	Step string `json:"step,omitempty" example:"op:3"`
 	// Box is the loop or function box the node is drawn in.
@@ -85,8 +92,9 @@ type StructEdge struct {
 type StructBox struct {
 	ID   string `json:"id" example:"b:2"`
 	Kind string `json:"kind" example:"loop"`
-	// Label is a loop's header or a function's signature; Caption the
-	// function's first comment sentence.
+	// Label is a loop's header or a function's signature; Caption the first
+	// sentence of the function's comment, or of the comment above the call or
+	// the loop.
 	Label   string `json:"label"`
 	Caption string `json:"caption,omitempty"`
 	Parent  string `json:"parent,omitempty"`
@@ -142,13 +150,34 @@ type structWalk struct {
 	// value walk: a helper that calls the next twice, twenty deep, is a
 	// million expansions however few nodes they draw.
 	expansions int
+	// said is the comment above the statement being walked, which the first
+	// place the statement draws takes.
+	said string
+	// helpers is the call each function box was drawn for, and calls how many
+	// boxes each function drew.
+	helpers map[string]helperCall
+	calls   map[string]int
+}
+
+// helperCall is one call of a helper: the function, and the comment above the
+// statement that makes it.
+type helperCall struct{ fn, said string }
+
+// take is the comment above the statement, once.
+func (w *structWalk) take() string {
+	said := w.said
+	w.said = ""
+	return said
 }
 
 // buildStructure walks the module in execution order after the value walk has
 // numbered the steps.
 func (a *analyzer) buildStructure(g *Graph) Structure {
 	out := Structure{Nodes: []StructNode{}, Edges: []StructEdge{}, Boxes: []StructBox{}, Functions: a.funcSpans()}
-	w := &structWalk{a: a, out: &out, steps: map[string]string{}, drawable: a.drawableFuncs()}
+	w := &structWalk{
+		a: a, out: &out, steps: map[string]string{}, drawable: a.drawableFuncs(),
+		helpers: map[string]helperCall{}, calls: map[string]int{},
+	}
 	for _, n := range g.Nodes {
 		if n.Kind == KindTable || len(n.CallSite) == 0 {
 			continue
@@ -236,8 +265,8 @@ func (a *analyzer) drawableFuncs() map[string]bool {
 // calls fail() itself, and names the user functions it calls.
 func (a *analyzer) drawsDirectly(d *syntax.DefStmt) (direct bool, callees []string) {
 	for _, st := range d.Body {
-		walkCalls(st, func(c *syntax.CallExpr) {
-			if m, ok := platformMember(c); (ok && !nonStep(m)) || isFail(c) {
+		starcalls.Each(st, func(c *syntax.CallExpr) {
+			if m, ok := starcalls.Member(c); (ok && !starcalls.NoStep(m)) || starcalls.IsFail(c) {
 				direct = true
 			}
 			if callee, ok := a.userCall(a.keyOf[d], c); ok {
@@ -259,11 +288,6 @@ func settleCallers(marked map[string]bool, callees map[string][]string) {
 			}
 		}
 	}
-}
-
-func isFail(c *syntax.CallExpr) bool {
-	id, ok := c.Fn.(*syntax.Ident)
-	return ok && id.Name == "fail"
 }
 
 // node adds a node, wires the pending edges to it, and returns its id.
@@ -292,6 +316,7 @@ func (w *structWalk) stmts(list []syntax.Stmt, cx sctx, in []pending) []pending 
 }
 
 func (w *structWalk) stmt(s syntax.Stmt, cx sctx, in []pending) []pending {
+	w.said = flowdoc.Above(s, maxCaption)
 	switch s := s.(type) {
 	case *syntax.ExprStmt:
 		return w.expr(s.X, cx, in)
@@ -323,7 +348,7 @@ func (w *structWalk) ret(s *syntax.ReturnStmt, cx sctx, in []pending) []pending 
 		return in
 	case cx.main:
 		line, _ := s.Span()
-		w.node(StructNode{Kind: StructReturn, Line: int(line.Line)}, cx, in)
+		w.node(StructNode{Kind: StructReturn, Caption: w.take(), Line: int(line.Line)}, cx, in)
 		return nil
 	case cx.returns != nil:
 		*cx.returns = append(*cx.returns, in...)
@@ -339,7 +364,7 @@ func (w *structWalk) ifStmt(s *syntax.IfStmt, cx sctx, in []pending) []pending {
 	if !w.holds(s.True, cx) && !w.holds(s.False, cx) {
 		return in
 	}
-	id := w.node(StructNode{Kind: StructIf, Label: w.condText(s), Line: int(s.If.Line)}, cx, in)
+	id := w.node(StructNode{Kind: StructIf, Label: w.condText(s), Caption: w.take(), Line: int(s.If.Line)}, cx, in)
 	yes := w.stmts(s.True, cx, []pending{{from: id, label: ArmYes}})
 	no := w.stmts(s.False, cx, []pending{{from: id, label: ArmNo}})
 	return append(yes, no...)
@@ -352,8 +377,8 @@ func (w *structWalk) forStmt(s *syntax.ForStmt, cx sctx, in []pending) []pending
 	if !w.holds(s.Body, cx) {
 		return in
 	}
-	label := clip("for "+w.a.text(s.Vars)+" in "+w.a.srcOf(s.X), maxLoopLabel)
-	box := w.box(StructBox{Kind: BoxLoop, Label: label, Line: int(s.For.Line)}, cx)
+	label := flowdoc.Clip("for "+w.a.text(s.Vars)+" in "+w.a.srcOf(s.X), maxLoopLabel)
+	box := w.box(StructBox{Kind: BoxLoop, Label: label, Caption: w.take(), Line: int(s.For.Line)}, cx)
 	inner := cx
 	inner.box = box
 	exits := []pending{}
@@ -381,7 +406,7 @@ func (w *structWalk) condText(s *syntax.IfStmt) string {
 	if i := strings.LastIndex(t, ":"); i > 0 && strings.HasSuffix(strings.TrimSpace(t), ":") {
 		t = t[:i]
 	}
-	return clip(strings.TrimSpace(t), maxCondLabel)
+	return flowdoc.Clip(strings.TrimSpace(t), maxCondLabel)
 }
 
 // maxCondLabel is the longest condition a decision shows.
@@ -415,10 +440,10 @@ func (w *structWalk) holds(list []syntax.Stmt, cx sctx) bool {
 
 // drawsCall reports whether a call draws a node or a box.
 func (w *structWalk) drawsCall(c *syntax.CallExpr) bool {
-	if m, ok := platformMember(c); ok {
-		return !nonStep(m)
+	if m, ok := starcalls.Member(c); ok {
+		return !starcalls.NoStep(m)
 	}
-	if isFail(c) {
+	if starcalls.IsFail(c) {
 		return true
 	}
 	name, ok := w.a.userCall(w.scope(), c)
@@ -480,30 +505,30 @@ func (w *structWalk) comprehension(c *syntax.Comprehension, cx sctx, in []pendin
 	if !w.holds(body, cx) {
 		return in
 	}
-	label := clip("for "+w.a.text(first.Vars)+" in "+w.a.srcOf(first.X), maxLoopLabel)
+	label := flowdoc.Clip("for "+w.a.text(first.Vars)+" in "+w.a.srcOf(first.X), maxLoopLabel)
 	inner := cx
-	inner.box = w.box(StructBox{Kind: BoxLoop, Label: label, Line: int(first.For.Line)}, cx)
+	inner.box = w.box(StructBox{Kind: BoxLoop, Label: label, Caption: w.take(), Line: int(first.For.Line)}, cx)
 	return w.stmts(body, inner, in)
 }
 
 // call draws one call: a platform call's step, a fail()'s stop, or a helper
 // expanded in a box.
 func (w *structWalk) call(c *syntax.CallExpr, cx sctx, in []pending) []pending {
-	if m, ok := platformMember(c); ok {
-		if nonStep(m) {
+	if m, ok := starcalls.Member(c); ok {
+		if starcalls.NoStep(m) {
 			return in
 		}
 		site := append(slices.Clone(cx.sites), position(c.Lparen))
 		// Label names the call when the value graph was cut short before it.
 		id := w.node(StructNode{
 			Kind: StructStep, Step: w.steps[siteKey(site)], Label: "platform." + m,
-			Line: int(c.Lparen.Line), CallSite: site,
+			Caption: w.take(), Line: int(c.Lparen.Line), CallSite: site,
 		}, cx, in)
 		return []pending{{from: id}}
 	}
-	if isFail(c) {
+	if starcalls.IsFail(c) {
 		site := append(slices.Clone(cx.sites), position(c.Lparen))
-		w.node(StructNode{Kind: StructStop, Label: w.failText(c), Line: int(c.Lparen.Line), CallSite: site}, cx, in)
+		w.node(StructNode{Kind: StructStop, Label: w.failText(c), Caption: w.stopCaption(c), Line: int(c.Lparen.Line), CallSite: site}, cx, in)
 		return nil
 	}
 	name, ok := w.a.userCall(w.scope(), c)
@@ -531,10 +556,13 @@ func (w *structWalk) invoke(name string, c *syntax.CallExpr, cx sctx, in []pendi
 		return w.expand(name, d, inner, in)
 	}
 	inner.sites = append(inner.sites, position(c.Lparen))
+	call := helperCall{fn: name, said: w.take()}
 	inner.box = w.box(StructBox{
-		Kind: BoxFunction, Label: w.a.signature(d), Caption: caption(d),
+		Kind: BoxFunction, Label: w.a.signature(d), Caption: cmp.Or(caption(d), call.said),
 		Line: int(c.Lparen.Line), CallSite: slices.Clone(inner.sites),
 	}, cx)
+	w.helpers[inner.box] = call
+	w.calls[name]++
 	returns := []pending{}
 	inner.returns = &returns
 	return append(w.expand(name, d, inner, in), returns...)
@@ -549,6 +577,16 @@ func (w *structWalk) expand(name string, d *syntax.DefStmt, inner sctx, in []pen
 	return out
 }
 
+// stopCaption is a fail()'s message as a reader sees it, or else the comment
+// above it.
+func (w *structWalk) stopCaption(c *syntax.CallExpr) string {
+	said := w.take()
+	if len(c.Args) == 0 {
+		return said
+	}
+	return cmp.Or(flowdoc.Clip(flowdoc.Message(c.Args[0]), maxCaption), said)
+}
+
 // failText is a fail()'s message: the literal, or the expression that builds
 // it.
 func (w *structWalk) failText(c *syntax.CallExpr) string {
@@ -557,14 +595,15 @@ func (w *structWalk) failText(c *syntax.CallExpr) string {
 	}
 	if lit, ok := c.Args[0].(*syntax.Literal); ok {
 		if s, ok := lit.Value.(string); ok {
-			return clip(s, maxCondLabel)
+			return flowdoc.Clip(s, maxCondLabel)
 		}
 	}
-	return clip(w.a.srcOf(c.Args[0]), maxCondLabel)
+	return flowdoc.Clip(w.a.srcOf(c.Args[0]), maxCondLabel)
 }
 
 // foldWrappers removes the box of a helper that draws exactly one platform
-// call and nothing else: the box would only say again what the card says.
+// call and nothing else: the box would only say again what the card says. What
+// its author wrote about it stays on the step.
 func (w *structWalk) foldWrappers() {
 	children, only := w.boxContents()
 	keep := make([]StructBox, 0, len(w.out.Boxes))
@@ -573,6 +612,8 @@ func (w *structWalk) foldWrappers() {
 		i, ok := only[b.ID]
 		if b.Kind == BoxFunction && ok && children[b.ID] == 1 && w.out.Nodes[i].Kind == StructStep {
 			parent[b.ID] = b.Parent
+			n := &w.out.Nodes[i]
+			n.Caption = cmp.Or(w.foldedCaption(b), n.Caption)
 			continue
 		}
 		keep = append(keep, b)
@@ -583,6 +624,18 @@ func (w *structWalk) foldWrappers() {
 		}
 	}
 	w.out.Boxes = keep
+}
+
+// foldedCaption is what the author wrote about one call of a folded helper: the
+// comment above the call, or the helper's own sentence when it is called once.
+// A helper called in several places says the same of each, which tells a reader
+// less than what the call reads or writes.
+func (w *structWalk) foldedCaption(b StructBox) string {
+	call := w.helpers[b.ID]
+	if call.said == "" && w.calls[call.fn] == 1 {
+		return b.Caption
+	}
+	return call.said
 }
 
 // boxContents counts what each box directly holds, nodes and boxes alike, and

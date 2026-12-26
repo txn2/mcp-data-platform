@@ -19,7 +19,7 @@ import { FILTER_OF, NO_CALLS, useShares } from "./shares";
 import { ToolsAndTime, WhoUsesIt } from "./Usage";
 
 const SHAPE: Shape = {
-  figures: ["Calls", "Failed", "Waited for a person", "Success rate", "Average time", "People", "Tools used", "Answers with background"],
+  figures: ["Calls", "Failed", "Waiting for a person", "Success rate", "Average time", "People", "Tools used", "Enriched responses"],
   rows: [{ titles: ["Activity", "Failures"], height: 250 }, { titles: ["Recent Errors"], height: 220 }],
 };
 
@@ -44,10 +44,10 @@ export function CallFigures({ data: { now, before }, callsOf, onNavigate, childr
   return (
     <Figures>
       <Counted label="Calls" value={now.calls} before={was(before?.calls)} onOpen={go()} />
-      <Counted label="Failed" value={now.failed} before={was(before?.failed)} good="down" of={now.calls > 0 && `${formatShare(now.failed, now.calls)} of all`} onOpen={go({ st: "failed" })} />
-      <Counted label="Waited for a person" value={now.held} before={was(before?.held)} of="For an approval or an answer" onOpen={go({ st: "waited" })} />
-      <Figure label="Success rate" value={was(now.success_rate)} before={was(before?.success_rate)} good="up" words={["higher", "lower"]} format={share} none="Nothing yet" why="No call has finished." of="Without calls that waited" />
-      <Figure label="Average time" value={was(now.average_ms)} before={was(before?.average_ms)} good="down" words={["slower", "faster"]} format={formatTook} none="Nothing to time" why="Nothing ran." onOpen={go({ sort: "-ms" })} />
+      <Counted label="Failed" value={now.failed} before={was(before?.failed)} good="down" of={now.calls > 0 && `${formatShare(now.failed, now.calls)} of all calls`} onOpen={go({ st: "failed" })} />
+      <Counted label="Waiting for a person" value={now.held} before={was(before?.held)} of="For an approval or a response" onOpen={go({ st: "waited" })} />
+      <Figure label="Success rate" value={was(now.success_rate)} before={was(before?.success_rate)} good="up" words={["higher", "lower"]} format={share} none="No data" why="No calls have finished." of="Not including waiting calls" />
+      <Figure label="Average time" value={was(now.average_ms)} before={was(before?.average_ms)} good="down" words={["slower", "faster"]} format={formatTook} none="No data" why="No calls were run." onOpen={go({ sort: "-ms" })} />
       <Counted label="People" value={now.people} before={was(before?.people)} onOpen={go({ sort: "by" })} />
       {children}
     </Figures>
@@ -60,7 +60,7 @@ function ToolsUsed({ data: { now, before, tools }, onNavigate }: CallsPart) {
   return (
     <>
       <Counted label="Tools used" value={now.tools} of={`Of ${plural(tools, "tool")}`} onOpen={() => onNavigate("/admin/tools")} />
-      <Figure label="Answers with background" value={was(now.enriched)} before={was(before?.enriched)} good="up" words={["higher", "lower"]} format={share} none="Nothing yet" why="Nothing ran." of="Descriptions and rules added from the catalog" />
+      <Figure label="Enriched responses" value={was(now.enriched)} before={was(before?.enriched)} good="up" words={["higher", "lower"]} format={share} none="No data" why="No calls were run." of="With descriptions and rules from the catalog" />
     </>
   );
 }
@@ -79,11 +79,11 @@ export function CallsChart({ title, data: { steps, step }, period, callsOf, onNa
       period={period}
       nothing={{ word: "no calls", all: NO_CALLS }}
       series={[
-        { name: "Worked", tone: 1, values: steps.map((s) => s.worked) },
-        { name: "Waited", tone: "other", values: steps.map((s) => s.held) },
+        { name: "Successful", tone: 1, values: steps.map((s) => s.worked) },
+        { name: "Waiting", tone: "other", values: steps.map((s) => s.held) },
         { name: "Failed", tone: "error", values: steps.map((s) => s.failed) },
       ]}
-      open={{ label: (i) => `Show the ${plural(all[i]!, "call")}`, run: (i) => onNavigate(callsOf(undefined, stepOf(steps, i, step))) }}
+      open={{ label: (i) => `View ${plural(all[i]!, "call")}`, run: (i) => onNavigate(callsOf(undefined, stepOf(steps, i, step))) }}
     />
   );
 }
@@ -103,21 +103,21 @@ function Failures({ data, period, callsOf, onNavigate }: CallsPart) {
     <Breakdown
       title="Failures"
       sub={data.now.failed > 0 ? `${plural(data.now.failed, "failed call")}, ${mid(period)}` : period}
-      by={<ShowAs label="Count the failures by" value={by} onChange={setBy} options={BY} className="max-w-full" />}
+      by={<ShowAs label="Group failures by" value={by} onChange={setBy} options={BY} className="max-w-full" />}
       first={5}
       rows={rows}
-      none={data.now.calls > 0 ? "No call failed in this time." : NO_CALLS}
+      none={data.now.calls > 0 ? "No failed calls in this period." : NO_CALLS}
       onOpen={(row) => onNavigate(callsOf({ st: "failed", [FILTER_OF[by]]: row.key }))}
     />
   );
 }
 
 const NobodyYet = () => (
-  <Say icon={BarChart3} title="Nobody has used the platform yet">When someone connects an assistant or runs a tool, the calls are counted here.</Say>
+  <Say icon={BarChart3} title="No activity yet">Calls of assistants and tools appear here.</Say>
 );
 
 const NotRecorded = () => (
-  <Note tone="warn" title="Calls are not recorded.">So there are no numbers about them, and no list of events. It is turned on under “audit” in the server’s configuration file.</Note>
+  <Note tone="warn" title="Calls are not recorded">No data or events are available. To record calls, turn on “audit” in the configuration file of the server.</Note>
 );
 
 /** Nothing in this time and nothing before it: nobody has used it. */
@@ -128,7 +128,7 @@ export function McpTab({ place: { range, at }, currentPath, onNavigate }: TabPro
   const read = useCallActivity(at);
   const period = sayRange(range, today());
   return (
-    <Numbers read={read} what="The numbers of the calls" shape={SHAPE} still="The other tabs still work, and every call is on the Events tab.">
+    <Numbers read={read} what="The call data" shape={SHAPE} still="The other tabs still work. All calls are listed on the Events tab.">
       {(data) => {
         if (!data.recording) return <NotRecorded />;
         if (isUnused(data)) return <NobodyYet />;

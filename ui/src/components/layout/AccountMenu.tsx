@@ -16,7 +16,7 @@ import { shownAddress, useAuthStore } from "@/stores/auth";
 import { useThemeStore } from "@/stores/theme";
 
 const LOOKS = [
-  { value: "system", label: "As on this device", icon: Monitor },
+  { value: "system", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
 ] as const;
@@ -66,7 +66,7 @@ function LookChoice() {
   const { theme, setTheme } = useThemeStore();
   return (
     <>
-      <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">Look</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">Theme</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Look)}>
         {LOOKS.map(({ value, label, icon: Icon }) => (
           <DropdownMenuRadioItem key={value} value={value}><Icon aria-hidden />{label}</DropdownMenuRadioItem>
@@ -87,7 +87,7 @@ function About() {
         <DropdownMenuItem asChild>
           <a href={data.version_url} target="_blank" rel="noopener noreferrer">
             <Sparkles aria-hidden />
-            <span className="grid">What is new<span className="text-xs text-muted-foreground">Version {data.version}</span></span>
+            <span className="grid">What’s new<span className="text-xs text-muted-foreground">Version {data.version}</span></span>
           </a>
         </DropdownMenuItem>
       ) : (

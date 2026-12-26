@@ -21,8 +21,8 @@ export function FileSubject({ page }: { page: RequestPage }) {
   const { file } = page.request;
   if (!file) return null;
   const waits = page.status === "pending";
-  if (!file.kept) return <DocumentCard title={file.name}><Say small icon={CircleSlash} title={`Version ${file.version} was deleted`}>{waits && "It can no longer be approved. Decline the request, so that the automations stop waiting."}</Say></DocumentCard>;
-  if (!page.can_open) return <DocumentCard title={file.name}><Say small icon={Lock} title="You cannot open this file">So what is in it is not shown.{waits && page.can_decide && " You can still decide, or ask to have it shared with you first."}</Say></DocumentCard>;
+  if (!file.kept) return <DocumentCard title={file.name}><Say small icon={CircleSlash} title={`Version ${file.version} was deleted`}>{waits && "It can no longer be approved. Decline the request so that the automations can continue."}</Say></DocumentCard>;
+  if (!page.can_open) return <DocumentCard title={file.name}><Say small icon={Lock} title="You do not have access to this file">Its content cannot be shown.{waits && page.can_decide && " You can still decide, or ask the owner to share it with you first."}</Say></DocumentCard>;
   return <Versions file={file} waits={waits} />;
 }
 
@@ -53,7 +53,7 @@ function Asked({ title, file, waits, versions, asked }: { title: string; file: A
   return (
     <>
       {inline ? <Texts title={title} file={file} before={before?.version} waits={waits} /> : (
-        <DocumentCard title={title}><p>This kind of file is not shown here. Open it to see what is in it.</p></DocumentCard>
+        <DocumentCard title={title}><p>No preview is available for this file type. Open the file to view it.</p></DocumentCard>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => setOpen("view")}><Eye aria-hidden />Open version {file.version}</Button>
@@ -75,11 +75,11 @@ function Texts({ title, file, before, waits }: { title: string; file: ApprovalFi
   if (both.some((q) => q.isError)) return <Unseen title={title} waits={waits} trying={both.some((q) => q.isFetching)} onAgain={again} />;
   const [after, earlier] = both.map((q) => q.data);
   if (after === undefined || both.some((q) => q.data === undefined)) return <Reading title={title} />;
-  if (earlier !== undefined) return <CompareCode title={title} before={earlier} after={after} none="Both versions are the same." />;
+  if (earlier !== undefined) return <CompareCode title={title} before={earlier} after={after} none="No differences between the versions." />;
   return (
     <>
       <CodeBlock title={title} text={after} />
-      <p className="text-xs text-muted-foreground">No version of this file was approved before, so there is nothing to compare it with.</p>
+      <p className="text-xs text-muted-foreground">This is the first version submitted for approval, so there is nothing to compare.</p>
     </>
   );
 }

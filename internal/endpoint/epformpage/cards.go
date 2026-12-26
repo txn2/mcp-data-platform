@@ -49,8 +49,8 @@ func (h *Handler) instead(w http.ResponseWriter, r *http.Request, status int, te
 // the same as one that never was.
 func (h *Handler) noForm(w http.ResponseWriter, r *http.Request) {
 	h.instead(w, r, http.StatusNotFound, "No form answers at this address.", func(pageframe.Deployment) pageframe.Card {
-		return pageframe.Card{Heading: "There is no form here", Lines: []pageframe.Line{
-			pageframe.Say("It may be closed, or the address has a mistake in it."), pageframe.Say("Ask the person who sent you the link."),
+		return pageframe.Card{Heading: "Form not found", Lines: []pageframe.Line{
+			pageframe.Say("It may be closed, or the address is not correct."), pageframe.Say("Contact the person who sent you the link."),
 		}}
 	})
 }
@@ -59,9 +59,9 @@ func (h *Handler) noForm(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) noPreview(w http.ResponseWriter, r *http.Request) {
 	h.instead(w, r, http.StatusNotFound, "This preview does not exist or has expired. Open a new one from the script's page.", func(d pageframe.Deployment) pageframe.Card {
 		return pageframe.Card{
-			Heading: "This preview has ended",
-			Lines:   []pageframe.Line{pageframe.Say("A preview works only for a short time."), pageframe.Say("Open a new one from the page of the automation.")},
-			Actions: []pageframe.Action{{Label: "Go to your automations", Href: d.Portal + automationsPath, Primary: true}},
+			Heading: "This preview has expired",
+			Lines:   []pageframe.Line{pageframe.Say("Previews are available for a short time only."), pageframe.Say("Open a new preview from the page of the automation.")},
+			Actions: []pageframe.Action{{Label: "Go to Automations", Href: d.Portal + automationsPath, Primary: true}},
 		}
 	})
 }
@@ -71,8 +71,8 @@ func (h *Handler) broken(w http.ResponseWriter, r *http.Request, text string, er
 	reqlog.Failed(r, "form page: "+text, err)
 	h.instead(w, r, http.StatusInternalServerError, text, func(d pageframe.Deployment) pageframe.Card {
 		return pageframe.Card{
-			Heading: "This form cannot be shown just now",
-			Lines:   []pageframe.Line{pageframe.Say("The fault is on our side. Nothing was sent."), pageframe.Say("Try again in a few minutes.")},
+			Heading: "This form is temporarily unavailable",
+			Lines:   []pageframe.Line{pageframe.Say("Something went wrong on our side."), pageframe.Say("Try again in a few minutes.")},
 			Actions: []pageframe.Action{{Label: "Try again", Href: r.URL.RequestURI(), Primary: true}},
 			More:    []pageframe.Line{d.FaultLine(refnumber.Fault(r, text, err))},
 		}

@@ -112,7 +112,7 @@ func TestRealDB_AssetsGetANewOwner(t *testing.T) {
 	assert.Equal(t, []string{"a", "left", "script"}, out.Applied)
 	require.Len(t, out.Skipped, 2)
 	assert.Equal(t, "already has this owner", out.Skipped[0].Reason)
-	assert.Equal(t, "it is not there any more", out.Skipped[1].Reason)
+	assert.Equal(t, "the item no longer exists", out.Skipped[1].Reason)
 	assert.Equal(t, "sub-lena lena@example.com", w.owner(t, "portal_assets", "a"))
 	assert.Equal(t, "script:daily lena@example.com", w.owner(t, "portal_assets", "script"), "the script still finds its output")
 	assert.Equal(t, []string{"ann@example.com viewer"}, w.shares(t, "a"), "the earlier owner can still open it, and the owner needs no share")

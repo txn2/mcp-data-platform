@@ -25,10 +25,10 @@ const Quiet = ({ children }: { children: ReactNode }) => <p className="text-xs t
 /** What the reader can do about a request that waits. */
 export function Waits({ page, mine, who, decide, onWithdraw }: { page: RequestPage; mine: boolean; who: string; decide: ReactNode; onWithdraw: () => void }) {
   const { can_decide, can_withdraw } = page;
-  const withdraw = can_withdraw && <Button type="button" variant={can_decide ? "link" : "outline"} className={can_decide ? "-ml-1 justify-self-start px-1" : "justify-self-start"} onClick={onWithdraw}>Withdraw it…</Button>;
+  const withdraw = can_withdraw && <Button type="button" variant={can_decide ? "link" : "outline"} className={can_decide ? "-ml-1 justify-self-start px-1" : "justify-self-start"} onClick={onWithdraw}>Withdraw…</Button>;
   if (can_decide) {
     return (
-      <Box title={<Head>{mine ? "You asked for this yourself" : "Your decision"}</Head>}>
+      <Box title={<Head>{mine ? "This is your own request" : "Your decision"}</Head>}>
         <p>{sayDeciding(page, mine, who)}</p>
         {/* On a phone they stand at the bottom of the screen. */}
         <div className="flex flex-wrap gap-2 *:flex-1 max-md:hidden">{decide}</div>
@@ -37,17 +37,17 @@ export function Waits({ page, mine, who, decide, onWithdraw }: { page: RequestPa
     );
   }
   return (
-    <Box title={<Head>It waits for an answer</Head>}>
-      <p>{sayDeciders(page)} can decide. {mine && "You are told when it is decided."}</p>
+    <Box title={<Head>Waiting for a decision</Head>}>
+      <p>{sayDeciders(page)} can decide. {mine && "You will be notified of the decision."}</p>
       {withdraw}
-      {mine && !can_withdraw && <Quiet>If you no longer need it, ask an administrator to decline it.</Quiet>}
+      {mine && !can_withdraw && <Quiet>To cancel it, ask an administrator to decline it.</Quiet>}
     </Box>
   );
 }
 
 function sayDeciding({ words }: RequestPage, mine: boolean, who: string): string {
-  if (words.blocked) return "It can only be declined now.";
-  return mine ? "As an administrator you can also approve your own request. The record shows that you did both." : `${who} will be notified of your decision and will see your name.`;
+  if (words.blocked) return "This request can only be declined.";
+  return mine ? "As an administrator you can approve your own request. The history shows that you requested and approved it." : `${who} will be notified of your decision and will see your name.`;
 }
 
 const sayDeciders = ({ request }: RequestPage) => ((request.approvers ?? []).length > 0 ? "The people named below, and any administrator," : "Any administrator");
@@ -92,28 +92,28 @@ function Faster({ first, kept }: { first: FirstAnswer; kept: string }) {
   const by = useName(first.by) ?? first.by;
   return (
     <>
-      <p><b>{by || "Someone else"} decided first.</b> Your answer was not used.</p>
-      {kept && <CopyLine title="You wrote" text={kept} />}
+      <p><b>{by || "Someone else"} already decided.</b> Your decision was not saved.</p>
+      {kept && <CopyLine title="Your note" text={kept} />}
     </>
   );
 }
 
 function DecidedBy({ page, just }: { page: RequestPage; just: boolean }) {
   const name = useName(page.decided_by) ?? page.decided_by;
-  if (page.status === "expired") return <p>Nobody decided in time.</p>;
+  if (page.status === "expired") return <p>No one decided before the deadline.</p>;
   const both = page.status !== "withdrawn" && page.decided_by === page.requested_by;
-  if (just) return <p>By you, just now.{both && " You asked for it too."}</p>;
-  return <p>{name ? `By ${name}` : "Decided"}{page.closed_at && <>, <When at={page.closed_at} /></>}.{both && " The same person asked for it."}</p>;
+  if (just) return <p>Just now, by you.{both && " You also made the request."}</p>;
+  return <p>{name ? `By ${name}` : "Decided"}{page.closed_at && <>, <When at={page.closed_at} /></>}.{both && " The same person made the request."}</p>;
 }
 
 const isAllowed = (page: RequestPage) => page.status === "approved" && !page.facts.done;
 
 const DO: Partial<Record<RequestType, string>> = {
-  site_release: "Put it there now",
-  site_public: "Make it public now",
-  site_redirect: "Switch it on now",
-  site_folder: "Change the folder now",
-  site_application: "Open it to them now",
+  site_release: "Release now",
+  site_public: "Make public now",
+  site_redirect: "Turn on now",
+  site_folder: "Change folder now",
+  site_application: "Give access now",
 };
 
 /** A yes only allows it. The person who asked does it, here for a site, and on its page for an application. */
@@ -124,8 +124,8 @@ function DoIt({ page, main, onNavigate }: { page: RequestPage; main: boolean; on
   if (page.type.startsWith("site_") && site_name) {
     return (
       <>
-        {carry.isError && <Note tone="error"><b>It was not done.</b> {carry.error.message}</Note>}
-        <Button type="button" variant={variant} className="justify-self-start" busy={carry.isPending && "Doing it…"} onClick={() => carry.mutate({ site: site_name, id: page.id }, { onSuccess: () => toast({ text: "It is done" }) })}>{DO[page.type]}</Button>
+        {carry.isError && <Note tone="error"><b>This could not be completed.</b> {carry.error.message}</Note>}
+        <Button type="button" variant={variant} className="justify-self-start" busy={carry.isPending && "Working…"} onClick={() => carry.mutate({ site: site_name, id: page.id }, { onSuccess: () => toast({ text: "Done" }) })}>{DO[page.type]}</Button>
         <Way to={`/sites/${encodeURIComponent(site_name)}`} onNavigate={onNavigate}>Open the site</Way>
       </>
     );
@@ -141,14 +141,14 @@ function Way({ to, onNavigate, plain = false, children, ...rest }: { to: string;
 /** After an answer: the next request that waits, or that there is none. */
 function Onward({ next, onNavigate }: { next?: string; onNavigate: Navigate }) {
   if (next) return <NextOne id={next} onNavigate={onNavigate} />;
-  return <p>Nothing else waits for you. <Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button></p>;
+  return <p>No other requests are waiting for you. <Button type="button" variant="link" className="px-0" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button></p>;
 }
 
 function NextOne({ id, onNavigate }: { id: string; onNavigate: Navigate }) {
   const next = useRequestPage(id).data;
   return (
     <Button type="button" className="h-auto min-h-control py-1.5 text-left whitespace-normal wrap-anywhere" onClick={() => onNavigate(requestPath(id))}>
-      <span className="line-clamp-3 w-full">Next one{next && `: ${next.asks}`}</span>
+      <span className="line-clamp-3 w-full">Next request{next && `: ${next.asks}`}</span>
     </Button>
   );
 }

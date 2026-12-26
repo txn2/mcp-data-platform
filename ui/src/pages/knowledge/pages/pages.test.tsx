@@ -47,12 +47,12 @@ describe("the list of pages", () => {
     await menu(/^Actions for The list for opening day/);
     await item("Delete…");
     const asks = await screen.findByRole("dialog");
-    expect(asks).toHaveTextContent("It stays in Trash for 30 days");
-    fireEvent.click(within(asks).getByRole("button", { name: "Delete the page" }));
-    await says(/is in Trash/);
+    expect(asks).toHaveTextContent("It is kept in Trash for 30 days and can be restored.");
+    fireEvent.click(within(asks).getByRole("button", { name: "Delete page" }));
+    await says(/was moved to Trash/);
     expect(pageAt("kp-long")?.deleted_at).toBeDefined();
     said()!.undo!();
-    await says("It is back");
+    await says("Page restored");
     expect(pageAt("kp-long")?.deleted_at).toBeUndefined();
   });
 
@@ -61,8 +61,8 @@ describe("the list of pages", () => {
     await screen.findByRole("row", { name: /The list for opening day/ });
     await menu(/^Actions for The list for opening day/);
     await item("Delete…");
-    await press("Delete the page");
-    expect(await within(screen.getByRole("dialog")).findByText("The page was not deleted. The database did not answer. Nothing was changed.")).toBeInTheDocument();
+    await press("Delete page");
+    expect(await within(screen.getByRole("dialog")).findByText(/The page could not be deleted.*The database did not answer/)).toBeInTheDocument();
     expect(pageAt("kp-long")?.deleted_at).toBeUndefined();
   });
 
@@ -72,28 +72,28 @@ describe("the list of pages", () => {
     await screen.findByRole("row", { name: /The list for opening day/ });
     expect(screen.queryByRole("button", { name: "New page" })).toBeNull();
     await menu(/^Actions for The list for opening day/);
-    expect(await screen.findByRole("menuitem", { name: "See how it is connected" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "View in graph" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /Edit|Delete/ })).toBeNull();
   });
 
   it("goes on from words that no page has", async () => {
     open("/pages?q=zebra");
-    await press("Write a page about it");
+    await press("Create a page");
     await waitFor(() => expect(at()).toBe("/knowledge/new?title=zebra"));
   });
 
   it("brings back built-in pages, and says what came of it", async () => {
     open("/pages");
     await screen.findAllByRole("row");
-    await menu("More for this list");
-    await item(/Bring back built-in pages/);
-    expect(await screen.findByText(/No built-in page is hidden|built-in pages? (is|are) back/)).toBeInTheDocument();
+    await menu("More actions for this list");
+    await item(/Restore built-in pages/);
+    expect(await screen.findByText(/No built-in pages are hidden|built-in pages? restored/)).toBeInTheDocument();
     cleanup();
     open("/pages", refuses("post", "restore-builtin"));
     await screen.findAllByRole("row");
-    await menu("More for this list");
-    await item(/Bring back built-in pages/);
-    expect(await screen.findByText("The built-in pages were not brought back.")).toBeInTheDocument();
+    await menu("More actions for this list");
+    await item(/Restore built-in pages/);
+    expect(await screen.findByText("The built-in pages could not be restored.")).toBeInTheDocument();
   });
 
   it("says what did not load", async () => {
@@ -104,7 +104,7 @@ describe("the list of pages", () => {
   it("says once that an attribute is gone", async () => {
     open("/pages", http.get(`${PATH}/list`, () => HttpResponse.json({ items: [], total: 0, all: 0, filters: {}, page: 1, per_page: 50, removed_filters: ["a.b"] })));
     expect(await screen.findByText("One filter was removed")).toBeInTheDocument();
-    expect(await screen.findByText("Nobody has written a page yet")).toBeInTheDocument();
+    expect(await screen.findByText("No pages yet")).toBeInTheDocument();
   });
 });
 
@@ -114,8 +114,8 @@ describe("Trash", () => {
     open("/trash");
     expect(await screen.findByRole("row", { name: /Prices in spring/ })).toHaveTextContent("30 days");
     await menu(/^Actions for Prices in spring/);
-    await item("Restore it");
-    await says("It is restored, and links to it work again");
+    await item("Restore");
+    await says("Page restored");
     expect(pageAt("kp-old")?.deleted_at).toBeUndefined();
     said()!.undo!();
     await waitFor(() => expect(pageAt("kp-old")?.deleted_at).toBeDefined());
@@ -123,14 +123,14 @@ describe("Trash", () => {
     open("/trash", refuses("post", ":id/restore"));
     await screen.findByRole("row", { name: /Prices in spring/ });
     await menu(/^Actions for Prices in spring/);
-    await item("Restore it");
-    await says("It was not restored: ");
+    await item("Restore");
+    await says(/could not be restored: /);
   });
 
   it("is empty until something is deleted", async () => {
     open("/trash", http.get(`${PATH}/trash/list`, () => HttpResponse.json({ items: [], total: 0, all: 0, filters: {}, page: 1, per_page: 50, retention_days: 0 })));
-    expect(await screen.findByText("Trash is empty")).toBeInTheDocument();
-    expect(screen.getByText("A deleted page is kept until somebody restores it.")).toBeInTheDocument();
+    expect(await screen.findByText("The trash is empty")).toBeInTheDocument();
+    expect(screen.getByText("Deleted pages are kept until they are restored.")).toBeInTheDocument();
   });
 });
 
@@ -140,14 +140,14 @@ describe("a page", () => {
     expect(await title("Returns without a receipt")).toBeInTheDocument();
     expect(await screen.findByText("Marcus Johnson")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Version 12" })).toBeInTheDocument();
-    expect(screen.getByText("Written here")).toBeInTheDocument();
+    expect(screen.getByText("Your organization")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Insights" })).toBeInTheDocument();
   });
 
   it("names the vendor of a page from an API, and offers no editing", async () => {
     open("/pages/kp-vendor-stripe-overview");
-    expect((await screen.findByText(/^As of/)).parentElement).toHaveTextContent(/^StripeAs of/);
+    expect((await screen.findByText(/^Updated/)).parentElement).toHaveTextContent(/^StripeUpdated/);
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(document.body.textContent).not.toContain("catalog:");
   });
@@ -167,29 +167,29 @@ describe("a page", () => {
 
   it("lets a writer say that an old page is still right, and take it back", async () => {
     open("/pages/kp-old");
-    await press("It is still right");
-    await says("You said that it is still right");
-    expect(await screen.findByText(/said .* that it is still right/)).toBeInTheDocument();
-    expect(screen.queryByText(/Nobody has changed this page since/)).toBeNull();
+    await press("Mark as up to date");
+    await says("Page confirmed as up to date");
+    expect(await screen.findByText(/confirmed .* that it is up to date/)).toBeInTheDocument();
+    expect(screen.queryByText(/This page has not been updated since/)).toBeNull();
     cleanup();
     restore();
     restore = pagesNow();
     open("/pages/kp-old", refuses("post", ":id/confirm"));
-    await press("It is still right");
-    await says("It was not noted: ");
-    expect(await screen.findByRole("button", { name: "It is still right" })).toBeEnabled();
+    await press("Mark as up to date");
+    await says(/^The page could not be confirmed: /);
+    expect(await screen.findByRole("button", { name: "Mark as up to date" })).toBeEnabled();
   });
 
   it("does not say so about a version that nobody saw, and shows the new one", async () => {
     const sent = open("/pages/kp-old");
-    await screen.findByRole("button", { name: "It is still right" });
+    await screen.findByRole("button", { name: "Mark as up to date" });
     const page = pageAt("kp-old")!;
     const read = page.current_version;
     Object.assign(page, { current_version: read + 1, body: "The prices changed in May." });
-    await press("It is still right");
-    await says("somebody changed this page while you were reading it");
+    await press("Mark as up to date");
+    await says("This page was changed while you were reading it. The latest text is shown.");
     expect(await screen.findByText("The prices changed in May.")).toBeInTheDocument();
-    expect(screen.queryByText(/said .* that it is still right/)).toBeNull();
+    expect(screen.queryByText(/confirmed .* that it is up to date/)).toBeNull();
     expect(sent.filter((s) => s.path.endsWith("/confirm"))).toHaveLength(1);
   });
 
@@ -203,20 +203,20 @@ describe("a page", () => {
   it("shows a reader the age and no way to change it", async () => {
     reader();
     open("/pages/kp-old");
-    expect(await screen.findByText(/Nobody has changed this page since/)).toBeInTheDocument();
+    expect(await screen.findByText(/This page has not been updated since/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /still right|^Edit/ })).toBeNull();
-    expect(screen.queryByText("Based on these reviewed insights")).toBeNull();
+    expect(screen.queryByText("Based on insights")).toBeNull();
   });
 
   it("offers to write an empty page", async () => {
     open("/pages/kp-empty");
-    await press("Write it");
+    await press("Add text");
     await waitFor(() => expect(at()).toBe("/knowledge/pages/kp-empty/edit"));
   });
 
   it("folds a long summary", async () => {
     open("/pages/kp-long");
-    await press("Show the whole summary");
+    await press("Show full summary");
     expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -229,9 +229,9 @@ describe("a page", () => {
 
   it("is deleted from its menu, and leads back to the list", async () => {
     open("/pages/kp-returns?f.tag=stores");
-    await menu("More for this page");
+    await menu("More actions");
     await item("Delete…");
-    await press("Delete the page");
+    await press("Delete page");
     await waitFor(() => expect(at()).toBe("/knowledge/pages?f.tag=stores"));
   });
 });
@@ -241,24 +241,24 @@ describe("a page that is not shown", () => {
     pageAt("kp-old")!.deleted_at = new Date().toISOString();
     open("/pages/kp-old");
     expect(await screen.findByText("“Prices in spring” is in Trash")).toBeInTheDocument();
-    await press("Restore it");
+    await press("Restore page");
     expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 
   it("says when it could not be brought back", async () => {
     pageAt("kp-old")!.deleted_at = new Date().toISOString();
     open("/pages/kp-old", refuses("post", ":id/restore"));
-    await press("Restore it");
-    expect(await screen.findByText("It was not brought back.")).toBeInTheDocument();
+    await press("Restore page");
+    expect(await screen.findByText("The page could not be restored.")).toBeInTheDocument();
   });
 
   it("says who can help when it is closed, and what to do when there is none", async () => {
     open("/pages/kp-closed");
-    expect(await screen.findByText("You cannot read this page")).toBeInTheDocument();
-    expect(screen.getByText(/only people who can use Northwind see it/)).toBeInTheDocument();
+    expect(await screen.findByText("You do not have access to this page")).toBeInTheDocument();
+    expect(screen.getByText(/[Vv]isible only to people who can use Northwind/)).toBeInTheDocument();
     cleanup();
     open("/pages/kp-nope");
-    expect(await screen.findByText("There is no page at this address")).toBeInTheDocument();
+    expect(await screen.findByText("Page not found")).toBeInTheDocument();
   });
 
   it("offers to try again when it did not load", async () => {
@@ -268,12 +268,12 @@ describe("a page that is not shown", () => {
 });
 
 describe("what a page refers to", () => {
-  const card = async () => (await screen.findByRole("heading", { name: /It refers to/ })).closest<HTMLElement>("[data-slot=card]")!;
+  const card = async () => (await screen.findByRole("heading", { name: /Related items/ })).closest<HTMLElement>("[data-slot=card]")!;
 
   it("takes off what somebody added, and puts it back", async () => {
     open("/pages/kp-returns");
-    fireEvent.click(await within(await card()).findByRole("button", { name: /^Take out “Regional review deck”/ }));
-    await says("“Regional review deck” is taken out");
+    fireEvent.click(await within(await card()).findByRole("button", { name: /^Remove “Regional review deck”/ }));
+    await says("“Regional review deck” removed");
     await waitFor(async () => expect(within(await card()).queryByText("Regional review deck")).toBeNull());
     said()!.undo!();
     await waitFor(async () => expect(within(await card()).getByText("Regional review deck")).toBeInTheDocument());
@@ -281,8 +281,8 @@ describe("what a page refers to", () => {
 
   it("takes the link to something deleted out of the text, and puts it back", async () => {
     open("/pages/kp-returns");
-    fireEvent.click(await within(await card()).findByRole("button", { name: "Take the link out" }));
-    await says("The link is taken out of the text");
+    fireEvent.click(await within(await card()).findByRole("button", { name: "Remove link" }));
+    await says("Link removed from the text");
     expect(pageAt("kp-returns")!.body).toContain("was in the returns workbook.");
     said()!.undo!();
     await waitFor(() => expect(pageAt("kp-returns")!.body).toContain("(mcp:asset:ast-gone)"));
@@ -290,16 +290,16 @@ describe("what a page refers to", () => {
 
   it("says when neither worked", async () => {
     open("/pages/kp-returns", refuses("post", ":id/refs"), refuses("put", ":id"));
-    fireEvent.click(await within(await card()).findByRole("button", { name: /^Take out “Regional review deck”/ }));
-    await says("It was not taken out: ");
-    fireEvent.click(await within(await card()).findByRole("button", { name: "Take the link out" }));
-    await says("The link was not taken out: ");
+    fireEvent.click(await within(await card()).findByRole("button", { name: /^Remove “Regional review deck”/ }));
+    await says(/could not be removed: /);
+    fireEvent.click(await within(await card()).findByRole("button", { name: "Remove link" }));
+    await says(/could not be removed: /);
   });
 
   it("adds what is chosen, and explains what cannot be", async () => {
     open("/pages/kp-returns");
     fireEvent.click(await within(await card()).findByRole("button", { name: "Add" }));
-    const field = await screen.findByRole("combobox", { name: /Tables, assets, pages and more/ });
+    const field = await screen.findByRole("combobox", { name: /Related items/ });
     fireEvent.focus(field);
     fireEvent.change(field, { target: { value: "returns" } });
     expect(await screen.findByRole("option", { name: /Returns without a receipt/ })).toHaveTextContent("This page");
@@ -315,7 +315,7 @@ describe("what a page refers to", () => {
   it("keeps the page when the references did not load", async () => {
     open("/pages/kp-returns", refuses("get", ":id/refs"));
     expect(await title("Returns without a receipt")).toBeInTheDocument();
-    expect(await within(await card()).findByText("The page itself is right.")).toBeInTheDocument();
+    expect(await within(await card()).findByText("Try again in a moment.")).toBeInTheDocument();
   });
 
   it("offers a reader no change", async () => {
@@ -332,9 +332,9 @@ describe("the versions of a page", () => {
     const body = pageAt("kp-returns")!.body;
     await press("Version 12");
     await press("Open version 10");
-    expect(await screen.findByRole("heading", { name: "What changed from then to now" })).toBeInTheDocument();
-    await press("Go back to version 10");
-    await says("People read version 10 again, as version 13");
+    expect(await screen.findByRole("heading", { name: "Changes since this version" })).toBeInTheDocument();
+    await press("Restore version 10");
+    await says("Version 10 was restored as version 13");
     expect(pageAt("kp-returns")!.body).not.toBe(body);
     said()!.undo!();
     await waitFor(() => expect(pageAt("kp-returns")!.body).toBe(body));
@@ -344,10 +344,10 @@ describe("the versions of a page", () => {
     open("/pages/kp-returns");
     await press("Version 12");
     await press("Open version 10");
-    await screen.findByRole("button", { name: "Go back to version 10" });
+    await screen.findByRole("button", { name: "Restore version 10" });
     pageAt("kp-returns")!.current_version = 13;
-    await press("Go back to version 10");
-    expect(await screen.findByText(/Somebody changed the page meanwhile/)).toBeInTheDocument();
+    await press("Restore version 10");
+    expect(await screen.findByText(/Someone else changed the page\. Close this window to see the latest version\./)).toBeInTheDocument();
   });
 
   it("reads fifty at a time", async () => {
@@ -366,14 +366,14 @@ describe("the versions of a page", () => {
     await press("Version 1");
     expect(await screen.findByText(/This is the first version/)).toBeInTheDocument();
     await press("Open version 1");
-    expect(await screen.findByText("This is the version people read now.")).toBeInTheDocument();
+    expect(await screen.findByText("This is the current version.")).toBeInTheDocument();
     cleanup();
     reader();
     open("/pages/kp-returns");
     await press("Version 12");
     await press("Open version 10");
-    await screen.findByRole("heading", { name: "What changed from then to now" });
-    expect(screen.queryByRole("button", { name: /Go back to version/ })).toBeNull();
+    await screen.findByRole("heading", { name: "Changes since this version" });
+    expect(screen.queryByRole("button", { name: /Restore version/ })).toBeNull();
     await press("All versions");
     expect(await screen.findByRole("list", { name: "Versions" })).toBeInTheDocument();
   });
@@ -381,7 +381,7 @@ describe("the versions of a page", () => {
   it("says when they did not load", async () => {
     open("/pages/kp-returns", refuses("get", ":id/versions/list"));
     await press("Version 12");
-    expect(await within(await screen.findByRole("dialog")).findByText("The page itself is right.")).toBeInTheDocument();
+    expect(await within(await screen.findByRole("dialog")).findByText("Try again in a moment.")).toBeInTheDocument();
   });
 });
 

@@ -26,7 +26,7 @@ function Parts({ tab, counts, onTab }: { tab: Tab | ""; counts: Counts; onTab: (
   const parts: [Tab, string, number | undefined][] = [["mine", "My prompts", counts.mine], ["library", "Library", counts.library], ["collections", "Collections", groups]];
   return (
     <Tabs value={tab} onValueChange={onTab} className="min-w-0">
-      <TabsList aria-label="Parts of Prompts">
+      <TabsList aria-label="Prompts">
         {parts.map(([id, label, n]) => <TabsTrigger key={id} value={id}>{label}{n !== undefined && <span className="font-normal text-muted-foreground">{sayCount(n)}</span>}</TabsTrigger>)}
       </TabsList>
     </Tabs>
@@ -43,7 +43,7 @@ function Collections({ currentPath, onNavigate }: { currentPath: string; onNavig
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
       <PageHeader title="Prompts" actions={<Button type="button" onClick={() => setForm({})}><Plus aria-hidden />New collection</Button>} />
-      <p className="max-w-[70ch] text-soft-foreground">A collection holds prompts that belong together. Each prompt can be in one collection.</p>
+      <p className="max-w-[70ch] text-soft-foreground">A collection groups related prompts. A prompt can be in one collection.</p>
       <Parts tab="collections" counts={shows} onTab={own.onTab} />
       <CollectionsTab onNew={() => setForm({})} onEdit={(group) => setForm({ group })} onNavigate={onNavigate} />
       {form && <GroupSheet group={form.group} onClose={() => setForm(null)} />}

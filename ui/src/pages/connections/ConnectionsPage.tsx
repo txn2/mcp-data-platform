@@ -22,10 +22,10 @@ import { PAGE } from "./words";
 type Navigate = (path: string, opts?: { replace?: boolean }) => void;
 
 function sayBulkTest({ applied, skipped }: BulkResult): string {
-  const worked = applied.length ? `${plural(applied.length, "connection")} answered.` : "";
+  const worked = applied.length ? `${plural(applied.length, "connection")} working.` : "";
   if (skipped.length === 0) return worked;
   const reasons = [...new Set(skipped.map((s) => s.reason))];
-  return `${worked} ${worked ? skipped.length : plural(skipped.length, "connection")} did not${reasons.length === 1 ? `: ${reasons[0]}` : ". The reasons are in the list"}.`.trim();
+  return `${worked} ${worked ? skipped.length : plural(skipped.length, "connection")} not working${reasons.length === 1 ? `: ${reasons[0]}` : ". See the list for details"}.`.trim();
 }
 
 /** Tries one connection, or several, and says how it ended. */
@@ -34,7 +34,7 @@ function useTests() {
   const one = useTestConnection();
   const several = useTestConnections();
   const running = (ids: string[], on: boolean) => setTesting((was) => new Set(on ? [...was, ...ids] : [...was].filter((id) => !ids.includes(id))));
-  const failed = (e: Error) => toast({ text: `Nothing was tested: ${e.message}` });
+  const failed = (e: Error) => toast({ text: `The connections could not be tested: ${e.message}` });
   return {
     testing,
     several: several.isPending,
@@ -52,8 +52,8 @@ function useTests() {
 function Notes({ noDatabase, unknown, onAgain }: { noDatabase: boolean; unknown: boolean; onAgain: () => void }) {
   return (
     <>
-      {noDatabase && <Note title="This portal has no database.">Its connections are set in the configuration file of the server. Add, change and remove them there.</Note>}
-      {unknown && <Note tone="warn" title="The state of the sign-ins could not be loaded.">A connection may need a new sign-in that this list does not show. <Button type="button" variant="link" className="px-1" onClick={onAgain}>Try again</Button></Note>}
+      {noDatabase && <Note title="This server has no database.">Connections are set in the configuration file of the server. Add, edit and remove them there.</Note>}
+      {unknown && <Note tone="warn" title="The sign-in status could not be loaded.">Some connections may need a new sign-in that is not shown in this list. <Button type="button" variant="link" className="px-1" onClick={onAgain}>Try again</Button></Note>}
     </>
   );
 }
@@ -64,7 +64,7 @@ function Attention({ all, bad, only, onShow }: { all: number; bad: number; only:
       label="Show"
       value={only ? "bad" : "all"}
       onChange={onShow}
-      options={[{ value: "all", label: "All connections", text: `All ${all}` }, { value: "bad", label: "Only those somebody has to act on", text: `Need attention ${bad}` }]}
+      options={[{ value: "all", label: "All connections", text: `All ${all}` }, { value: "bad", label: "Only connections that need attention", text: `Needs attention ${bad}` }]}
     />
   );
 }
@@ -79,7 +79,7 @@ function useOffers(list: ReturnType<typeof useConnections>, currentPath: string,
   return {
     noDatabase,
     bad: facts?.need_attention ?? 0,
-    action: noDatabase ? undefined : <Button type="button" onClick={() => onNavigate(`${PAGE}/new`)}><Plus aria-hidden />Add a connection</Button>,
+    action: noDatabase ? undefined : <Button type="button" onClick={() => onNavigate(`${PAGE}/new`)}><Plus aria-hidden />Add connection</Button>,
     tools: noDatabase ? undefined : <AttributeFilter kind="connection" terms={terms} onChange={setTerms} total={list.total} />,
     notes: (
       <>
@@ -113,7 +113,7 @@ export function ConnectionsPage({ currentPath, onNavigate }: { currentPath: stri
         title="Connections"
         nouns={["connection", "connections"]}
         icon={Cable}
-        intro="A connection links this portal to a database, files, an API or another server."
+        intro="Connections to databases, files, APIs and other servers."
         state={state}
         onState={onState}
         startSort={{ key: "state", dir: "asc" }}
@@ -131,6 +131,6 @@ export function ConnectionsPage({ currentPath, onNavigate }: { currentPath: stri
 }
 
 function emptySays(noDatabase: boolean): string {
-  if (noDatabase) return "This portal has no database, so its connections are set in the configuration file of the server. Add the first one there.";
-  return "Connect a database, an API or another server. Assistants, automations and people can then use what it holds, as far as their persona allows.";
+  if (noDatabase) return "This server has no database. Add the first connection in the configuration file of the server.";
+  return "Connect a database, an API or another server. Assistants, automations and people can then use it if their persona allows it.";
 }

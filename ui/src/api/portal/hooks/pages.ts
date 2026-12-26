@@ -92,7 +92,7 @@ export interface PageVersion {
   version: number;
   title: string;
   change_summary?: string;
-  created_by: string;
+  created_by?: string;
   created_at: string;
   by_agent?: boolean;
   current?: boolean;

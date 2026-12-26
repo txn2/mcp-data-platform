@@ -44,8 +44,8 @@ export function useEditApplication({ id, description, owner_email, contract_vers
 
 export interface RenamePreview {
   problem?: string;
-  address_now: string;
-  address_after: string;
+  address_now?: string;
+  address_after?: string;
   changes: string[] | null;
   unchanged: string[] | null;
   waits_on_person: boolean;

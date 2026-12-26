@@ -70,7 +70,7 @@ export function useReading(against: { catalog?: string; spec?: string } = {}) {
     error: refused || (inField ? ask.error?.message : undefined),
     /** Says at the address, the file or the text why it cannot be used. */
     refuse: setRefused,
-    failure: ask.error && !inField ? `The description was not read: ${ask.error.message}` : undefined,
+    failure: ask.error && !inField ? `The description could not be loaded: ${ask.error.message}` : undefined,
     typed: !same(where, NOWHERE),
   };
 }
@@ -78,10 +78,10 @@ export function useReading(against: { catalog?: string; spec?: string } = {}) {
 export type Reading = ReturnType<typeof useReading>;
 
 const HOWS: { value: How; label: string; help?: string }[] = [
-  { value: "url", label: "At a web address", help: "The portal can look there for changes." },
-  { value: "file", label: "In a file", help: "OpenAPI, Swagger, WSDL or GraphQL, up to 10 MB." },
-  { value: "text", label: "I paste the text" },
-  { value: "later", label: "I add it later", help: "Connections with this catalog offer no operations until then." },
+  { value: "url", label: "URL", help: "The portal can check this URL for changes." },
+  { value: "file", label: "File", help: "OpenAPI, Swagger, WSDL or GraphQL, up to 10 MB." },
+  { value: "text", label: "Paste text" },
+  { value: "later", label: "Add later", help: "Connections with this catalog offer no operations until you add a description." },
 ];
 
 /** Asks where the description is, and shows what was found there. */
@@ -89,10 +89,10 @@ export function WhereFields({ reading, later = false }: { reading: Reading; late
   const { where, change, error, found } = reading;
   return (
     <>
-      <RadioField label="Where is the description of the API?" value={where.how} onChange={(how) => change({ ...where, how })} options={later ? HOWS : HOWS.slice(0, 3)} />
-      {where.how === "url" && <TextField label="Web address" required missing="Type the address." max={2000} example="https://api.example.com/openapi.yaml" help="The portal must be able to open it without signing in." value={where.url} onChange={(url) => change({ ...where, url })} check={checkAddress} error={error} />}
+      <RadioField label="Source of the API description" value={where.how} onChange={(how) => change({ ...where, how })} options={later ? HOWS : HOWS.slice(0, 3)} />
+      {where.how === "url" && <TextField label="URL" required missing="Enter the URL." max={2000} example="https://api.example.com/openapi.yaml" help="The URL must be accessible without signing in." value={where.url} onChange={(url) => change({ ...where, url })} check={checkAddress} error={error} />}
       {where.how === "file" && <UploadField label="File" required rules={{ maxSize: 10 * 1024 * 1024 }} value={where.file} onChange={(file) => change({ ...where, file })} error={error} />}
-      {where.how === "text" && <TextAreaField label="Text of the description" required code rows={8} missing="Paste the text." help="Up to 10 MB. The portal finds out by itself which format it is." value={where.text} onChange={(text) => change({ ...where, text })} error={error} />}
+      {where.how === "text" && <TextAreaField label="API description" required code rows={8} missing="Paste the API description." help="Up to 10 MB. The format is detected automatically." value={where.text} onChange={(text) => change({ ...where, text })} error={error} />}
       {reading.reading && <p role="status" className="text-muted-foreground">Reading the description…</p>}
       {found && <WhatWasFound told={found.told} />}
     </>
@@ -115,5 +115,5 @@ function WhatWasFound({ told }: { told: ReadDescription }) {
 }
 
 /** What the button of a form does next: read the description, or save. */
-export const nextStep = (reading: Reading, save: string) => (reading.where.how === "later" || reading.found ? save : "Read the description");
+export const nextStep = (reading: Reading, save: string) => (reading.where.how === "later" || reading.found ? save : "Read description");
 export const isRead = (reading: Reading) => reading.where.how === "later" || reading.found !== null;

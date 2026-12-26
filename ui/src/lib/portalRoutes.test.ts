@@ -194,6 +194,8 @@ describe("the routes the shell renders", () => {
     for (const m of text.matchAll(/^export const [A-Z_]+ = "(\/[^"]*)";$/gm)) {
       literals.add(m[1]!);
     }
+    // A table of lists by address, as Knowledge has: `"/x": [...]`.
+    for (const m of text.matchAll(/^\s*"(\/[^"]*)": \[/gm)) literals.add(m[1]!);
     // The detail patterns, which are always anchored regex literals.
     for (const m of text.matchAll(/\/\^\\\/[^\n]*?\$\//g)) samples.add(sampleOf(m[0]!));
   }
@@ -323,12 +325,12 @@ describe("a project's tabs (#3558)", () => {
 });
 
 describe("isCollapsingRoute", () => {
-  it("gives Settings the width of the page, since it has a list of its own", () => {
-    for (const path of ["/admin/settings", "/admin/settings/email", "/admin/settings/maps?mock=off#x"]) expect(isCollapsingRoute(path)).toBe(true);
+  it("gives a file and a prompt the width of the page", () => {
+    for (const path of ["/assets/a-1", "/admin/assets/a-1?tab=versions", "/prompts/p-1#x"]) expect(isCollapsingRoute(path)).toBe(true);
   });
 
-  it("keeps the list of admin pages beside the others", () => {
-    for (const path of ["/admin/personas", "/admin/keys", "/admin/settingsomething", "/settings"]) expect(isCollapsingRoute(path)).toBe(false);
+  it("keeps the Admin menu beside every admin page, Settings too (#3620)", () => {
+    for (const path of ["/admin/personas", "/admin/keys", "/admin/settings", "/admin/settings/email", "/settings"]) expect(isCollapsingRoute(path)).toBe(false);
   });
 });
 

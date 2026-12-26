@@ -39,11 +39,11 @@ export function AskForAccess({ target, onOpen = () => window.location.reload(), 
 }) {
   const page = useAskPage(target);
   if (page.isPending) return <Loading />;
-  if (!page.data) return <NotLoaded small what="Asking for access" onRetry={() => void page.refetch()} />;
+  if (!page.data) return <NotLoaded small what="The access request" onRetry={() => void page.refetch()} />;
   // Whoever is in the portal and asks for no section asks for more of it.
   const more = target.type === "portal" && !target.section;
   const all = target.type === "portal" ? !more && page.data.has_access : page.data.can_edit;
-  if (all) return <Note title="You have access now."><Button type="button" className="mt-2" onClick={onOpen}>Go on</Button></Note>;
+  if (all) return <Note title="You now have access"><Button type="button" className="mt-2" onClick={onOpen}>Continue</Button></Note>;
   return <Asking target={target} more={more} page={page.data} onLook={async () => !(await page.refetch()).isError}>{children}</Asking>;
 }
 
@@ -57,9 +57,9 @@ function useAsking(target: AskTarget, wanted: Wanted | undefined) {
       onSuccess: ({ undo }) => {
         // What was written can be used for the next one.
         setMessage(r.message ?? "");
-        toastWithUndo("You took the request back", undo && (() => undoChange(undo)), () => void refresh(), "The request is sent again");
+        toastWithUndo("Request withdrawn", undo && (() => undoChange(undo)), () => void refresh(), "Request sent again");
       },
-      onError: (e) => toast({ text: `It was not taken back: ${e.message}` }),
+      onError: (e) => toast({ text: `The request could not be withdrawn: ${e.message}` }),
     });
   return { ask, message, setMessage, send, back, takingBack: takeBack.isPending };
 }

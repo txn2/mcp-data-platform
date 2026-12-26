@@ -38,9 +38,9 @@ interface ThingsProps<R> {
   /** Names a thing within the list, and does not change with it. */
   idOf: (thing: R) => string;
   row: (thing: R) => ThingRow;
-  /** "Add a budget" */
+  /** "Add size limit" */
   add: string;
-  /** "No bucket has a budget." */
+  /** "No buckets have a size limit." */
   none: string;
   max?: number;
   form: (props: ThingForm<R>) => ReactNode;
@@ -70,7 +70,7 @@ function useThings<R>({ value, onChange, idOf, row }: ThingsProps<R>) {
   const remove = (thing: R) => {
     onChange(value.filter((r) => r !== thing));
     focus("title");
-    toast({ text: `${row(thing).title} is removed when you save`, undo: () => onChange(value) });
+    toast({ text: `${row(thing).title} will be removed when you save`, undo: () => onChange(value) });
   };
   return { box, open, setOpen, close, done, remove };
 }
@@ -92,7 +92,7 @@ export function Things<R>(props: ThingsProps<R>) {
         {value.length > 0 && adding}
       </div>
       {value.length === 0 ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed p-3"><span>{props.none}</span>{adding}</div> : <List {...props} things={things} />}
-      {full && !still && <p className="text-xs text-muted-foreground">{sayCount(max)} is the most there can be.</p>}
+      {full && !still && <p className="text-xs text-muted-foreground">The limit is {sayCount(max)}.</p>}
       {open && props.form({ thing: value.find((r) => idOf(r) === open.id), others: value.filter((r) => idOf(r) !== open.id), onClose: things.close, onDone: things.done })}
     </div>
   );

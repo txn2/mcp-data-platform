@@ -14,10 +14,10 @@ import { bulkAnswer, noDatabase, problem } from "./answers";
 
 const TOOLS = "/api/v1/admin/tools";
 const ME = "sarah.chen@example.com";
-const NONE = "There is no tool with this name.";
+const NONE = "This tool was not found.";
 
-const EFFECTS: Record<string, string> = { reads: "Only reads", adds: "Adds", changes: "Can change or delete", unstated: "Not stated" };
-const STATES: Record<string, string> = { shown: "Shown", hidden: "Hidden", failing: "Fails often", changed: "Description changed" };
+const EFFECTS: Record<string, string> = { reads: "Read-only", adds: "Adds", changes: "Can change or delete", unstated: "Not stated" };
+const STATES: Record<string, string> = { shown: "Shown", hidden: "Hidden", failing: "Frequent errors", changed: "Description changed" };
 const personaName = (v: string) => mockPersonaDetails[v]?.display_name ?? v;
 const kindAt = (t: ToolRow) => TOOL_KINDS.indexOf(t.kind);
 const connOf = (t: ToolRow) => (t.connection_chosen ? "*" : t.connection || "-");
@@ -42,7 +42,7 @@ const LIST: MockList<ToolRow> = {
   },
   labels: {
     st: (v) => STATES[v] ?? v, effect: (v) => EFFECTS[v] ?? v, kind: (v) => mockToolRows(false).find((t) => t.kind === v)?.kind_name ?? v,
-    conn: (v) => ({ "*": "Chosen with each call", "-": "None" })[v] ?? v, persona: (v) => (v === "-" ? "No persona" : personaName(v)), use: (v) => (v === "called" ? "Called" : "Not called"),
+    conn: (v) => ({ "*": "Chosen in each call", "-": "None" })[v] ?? v, persona: (v) => (v === "-" ? "No persona" : personaName(v)), use: (v) => (v === "called" ? "Called" : "Not called"),
   },
 };
 
@@ -74,7 +74,7 @@ function ofQuery(sql: string): ToolAnswer {
   if (/\bempty\b/i.test(sql)) return answer({ structured: { columns: COLUMNS, rows: [], row_count: 0 }, rows: 0, added: [KNOWN] });
   const many = !/limit\s+\d+/i.test(sql);
   const rows = rowsOf(many ? 1000 : Number(/limit\s+(\d+)/i.exec(sql)![1]));
-  return answer({ took_ms: 1840, structured: { columns: COLUMNS, rows, row_count: rows.length }, rows: rows.length, cut: many, limit: 1000, added: [KNOWN, { key: "column_context", title: "What the columns mean", value: { sales: "In US dollars, before tax." } }] });
+  return answer({ took_ms: 1840, structured: { columns: COLUMNS, rows, row_count: rows.length }, rows: rows.length, cut: many, limit: 1000, added: [KNOWN, { key: "column_context", title: "Column descriptions", value: { sales: "In US dollars, before tax." } }] });
 }
 
 const ANSWERS: Record<string, (args: Record<string, unknown>) => ToolAnswer> = {
@@ -92,18 +92,18 @@ const ANSWERS: Record<string, (args: Record<string, unknown>) => ToolAnswer> = {
 
 function refusal(name: string, { arguments: args, persona }: Asked) {
   if (!persona) return undefined;
-  if (!mockPersonaDetails[persona]) return problem(400, "There is no persona with this name.");
+  if (!mockPersonaDetails[persona]) return problem(400, "This persona was not found.");
   const limits = mockRunAs(name);
   if (limits.never || limits.refused.includes(String(args[limits.argument ?? ""]))) return problem(400, limits.why!);
-  if (args.connection === "platform-admin") return problem(400, "The platform’s own connection cannot be used with the rights of a persona.");
+  if (args.connection === "platform-admin") return problem(400, "The platform’s own connection cannot be used with the permissions of a persona.");
   if (mayUse(name).includes(persona)) return undefined;
   return HttpResponse.json(answer({ outcome: "refused", reason: "persona", took_ms: 4, persona, message: `Persona “${personaName(persona)}” may not use ${name}.` }));
 }
 
 /** With whose rights the call was made, in the server's words. */
 function rightsOf(name: string, persona?: string) {
-  const whose = persona ? `The call had the rights of the persona “${personaName(persona)}”. What belongs to you, your sign-in at a connection among it, was still yours.` : "The call had your own access.";
-  return /^(trino_|api_|s3_)|__/.test(name) ? `${whose} An automation it may have started runs with the rights of its owner.` : whose;
+  const whose = persona ? `The call used the permissions of the persona “${personaName(persona)}”, but your own content and sign-ins.` : "The call used your permissions.";
+  return /^(trino_|api_|s3_)|__/.test(name) ? `${whose} Automations started by this call run with the permissions of their owner.` : whose;
 }
 
 const listed = () => mockToolRows(noDatabase());

@@ -24,7 +24,7 @@ describe("GraphvizRenderer", () => {
     await waitFor(() => expect(onDrawn).toHaveBeenCalledWith(expect.stringMatching(/could not be drawn/)), {
       timeout: 20000,
     });
-    expect(screen.getByRole("alert").textContent).toMatch(/could not be drawn/);
+    expect(screen.getByRole("alert").textContent).toMatch(/could not be displayed/);
   }, 30000);
 });
 

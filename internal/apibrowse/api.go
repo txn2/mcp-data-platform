@@ -109,7 +109,7 @@ func (a *API) ofCatalog(fn handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reader, err := a.Catalogs.Open(r.Context(), r.PathValue("id"))
 		if errors.Is(err, ErrNotThere) {
-			httpjson.WriteError(w, http.StatusNotFound, "This API catalog does not exist any more.")
+			httpjson.WriteError(w, http.StatusNotFound, "This API catalog no longer exists.")
 			return
 		}
 		if err != nil {
@@ -126,7 +126,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error, failure string) {
 		return
 	}
 	if errors.Is(err, ErrNotThere) {
-		httpjson.WriteError(w, http.StatusNotFound, "This operation is not here any more.")
+		httpjson.WriteError(w, http.StatusNotFound, "This operation no longer exists.")
 		return
 	}
 	if errors.Is(err, apigateway.ErrAmbiguousOperation) {

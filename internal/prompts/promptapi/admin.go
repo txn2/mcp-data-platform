@@ -170,7 +170,7 @@ func (a *API) decide(w http.ResponseWriter, r *http.Request, who promptedit.Acto
 	}
 	_, err := a.Edits.Decide(r.Context(), who, r.PathValue(pathID), in)
 	if err != nil {
-		fail(w, r, err, "Nothing was decided.")
+		fail(w, r, err, "Your decision could not be saved.")
 		return
 	}
 	a.one(w, r, who, r.PathValue(pathID))

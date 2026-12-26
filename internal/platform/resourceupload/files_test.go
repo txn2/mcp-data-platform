@@ -130,8 +130,10 @@ func TestPut_NamedRoute(t *testing.T) {
 // failingExtract refuses as a ClaimsExtractor does.
 type refusal struct{}
 
-func (refusal) Error() string   { return "refused" }
-func (refusal) Refusal() string { return "your persona reads Resources and uploads nothing" }
+func (refusal) Error() string { return "refused" }
+func (refusal) Refusal() string {
+	return "your persona has view access to Resources and cannot upload files"
+}
 
 // TestPortal: the Resources page makes a link as the caller, lists the
 // caller's open links without their tokens, and revokes one; a caller who is
@@ -181,7 +183,7 @@ func TestPortal(t *testing.T) {
 	whoErr = refusal{}
 	rec = call(http.MethodPost, PortalRoute, `{}`)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Contains(t, rec.Body.String(), "uploads nothing")
+	assert.Contains(t, rec.Body.String(), "cannot upload files")
 	whoErr = resource.ErrForbidden
 	assert.Equal(t, http.StatusForbidden, call(http.MethodPost, PortalRoute, `{}`).Code)
 

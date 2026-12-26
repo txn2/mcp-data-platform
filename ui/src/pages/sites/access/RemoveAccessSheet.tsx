@@ -18,9 +18,9 @@ interface Asks {
   done: string;
 }
 function wordsFor(e: AccessEntry, name: string, mine: boolean): Asks {
-  if (e.kind === "organization") return { title: "Close the site to the organization?", act: "Close to the organization", done: "The site is closed to the organization" };
-  if (mine) return { title: "Remove your own access?", act: "Remove my access", done: "Your access is removed" };
-  return { title: `Remove the access of ${name}?`, act: "Remove access", done: `The access of ${name} is removed` };
+  if (e.kind === "organization") return { title: "Remove access for the organization?", act: "Remove access", done: "Access for the organization removed" };
+  if (mine) return { title: "Remove your own access?", act: "Remove my access", done: "Your access was removed" };
+  return { title: `Remove access for ${name}?`, act: "Remove access", done: `Access for ${name} removed` };
 }
 
 /** Says who can no longer do what, before the access is taken away. */
@@ -34,13 +34,13 @@ export function RemoveAccessSheet({ site, entry: e, onClose }: { site: Site; ent
   const mine = person === "you";
   const words = wordsFor(e, name, mine);
   const act = () => remove.mutate(targetOf(e), { onSuccess: ({ undo }) => { onClose(); done(words.done, undo); } });
-  let said: ReactNode = <Loading label="Looking who loses access"><LoadingRows rows={2} /></Loading>;
-  if (loss.isError) said = <NotLoaded small what="Who loses access by this" still="The access can be removed without it." onRetry={() => void loss.refetch()} />;
+  let said: ReactNode = <Loading label="Checking who will lose access"><LoadingRows rows={2} /></Loading>;
+  if (loss.isError) said = <NotLoaded small what="The list of people who will lose access" still="You can still remove the access." onRetry={() => void loss.refetch()} />;
   if (loss.data) said = <Loss site={site} entry={e} name={asSentence(name)} loss={loss.data} personaName={personaName} />;
   return (
-    <AskSheet title={words.title} act={words.act} no="Keep it" danger busy={remove.isPending && "Removing…"} failure={remove.error && `No access was removed. ${wordsOf(remove.error)}`} onClose={onClose} onAct={act}>
+    <AskSheet title={words.title} act={words.act} no="Cancel" danger busy={remove.isPending && "Removing…"} failure={remove.error && `The access could not be removed. ${wordsOf(remove.error)}`} onClose={onClose} onAct={act}>
       {said}
-      {mine && <p>Only <OwnerName email={site.owner_email} />, or an administrator, can give it back.</p>}
+      {mine && <p>Only <OwnerName email={site.owner_email} /> or an administrator can restore it.</p>}
     </AskSheet>
   );
 }
@@ -56,19 +56,19 @@ const sayLost = (e: AccessEntry, loss: AccessLoss, manage: string) => (e.level =
 
 function OnePerson({ site, entry: e, name, loss, personaName }: LossProps) {
   const ways = loss.reasons ?? [];
-  if (ways.length === 0) return <p>{name} can then no longer {sayLost(e, loss, "open or manage this site")}.</p>;
+  if (ways.length === 0) return <p>{name} will no longer be able to {sayLost(e, loss, "open or manage this site")}.</p>;
   const left = together(ways, site.environments.map((x) => x.name));
   const why = name === "You" ? "" : `, because this person ${listed(ways.map((w) => lowered(sayWhy(w, personaName))))}`;
   const same = left.level === "manage" || (e.level === "view" && loss.environments.length === 0);
-  return <p>{same ? `${name} can still ${sayStill(left)}` : `${name} can then no longer ${sayLost(e, loss, "manage this site")}, but can still ${sayStill(left)}`}{why}.</p>;
+  return <p>{same ? `${name} can still ${sayStill(left)}` : `${name} will no longer be able to ${sayLost(e, loss, "manage this site")}, but can still ${sayStill(left)}`}{why}.</p>;
 }
 
 function Many({ entry: e, loss }: { entry: AccessEntry; loss: AccessLoss }) {
-  if (loss.lose === 0) return <p>Nobody loses access: everyone has it another way too.</p>;
+  if (loss.lose === 0) return <p>No one loses access, because everyone also has it in another way.</p>;
   return (
     <>
-      <p>{plural(loss.lose, "person", "people")} can then no longer {sayLost(e, loss, "open or manage this site")}.</p>
-      {loss.keep > 0 && <p>{plural(loss.keep, "other person keeps", "other people keep")} access, because {loss.keep === 1 ? "this person has" : "they have"} it another way too.</p>}
+      <p>{plural(loss.lose, "person", "people")} will no longer be able to {sayLost(e, loss, "open or manage this site")}.</p>
+      {loss.keep > 0 && <p>{plural(loss.keep, "other person keeps", "other people keep")} access, because {loss.keep === 1 ? "this person has" : "they have"} access in another way as well.</p>}
     </>
   );
 }

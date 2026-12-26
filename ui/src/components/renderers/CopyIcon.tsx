@@ -6,7 +6,7 @@ import { useCopy } from "@/lib/useCopy";
 export function CopyIcon({ text, what }: { text: string; what: string }) {
   const { copied, copy } = useCopy();
   return (
-    <IconButton label={copied === "yes" ? "Copied" : copied === "no" ? "It could not be copied. Select it instead" : `Copy ${what}`} size="icon-xs" className="ml-1 align-middle" onClick={() => copy(text)}>
+    <IconButton label={copied === "yes" ? "Copied" : copied === "no" ? "Copy failed. Select the text instead" : `Copy ${what}`} size="icon-xs" className="ml-1 align-middle" onClick={() => copy(text)}>
       {copied === "yes" ? <Check aria-hidden /> : <Copy aria-hidden />}
     </IconButton>
   );

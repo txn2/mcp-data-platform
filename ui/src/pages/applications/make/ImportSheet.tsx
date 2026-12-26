@@ -62,7 +62,7 @@ function Names({ bundle, here, chosen, onChoose }: NamesProps) {
   if (count === 0) return null;
   return (
     <>
-      <p>It uses {plural(count, "name")} from the other portal. {count === 1 ? "Choose the matching item" : "For each name, choose the matching item"} in this portal.</p>
+      <p>This application uses {plural(count, "name")} from the other portal. {count === 1 ? "Select the matching item" : "For each name, select the matching item"} in this portal.</p>
       {groups.map(({ group, names }) => (
         <section key={group} aria-label={GROUPS[group].title} className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <h3 className="text-sm font-semibold">{GROUPS[group].title}</h3>
@@ -82,8 +82,8 @@ function NameField({ group, name, here, value, onChoose }: { group: NameGroup; n
       label={name}
       required
       source={source}
-      missing={`Choose a ${one}.`}
-      help={source.loading || source.failed || same ? undefined : `No ${one} here has this name. Choose one to use instead.`}
+      missing={`Select a ${one}.`}
+      help={source.loading || source.failed || same ? undefined : `No ${one} here has this name. Select one to use instead.`}
       value={value}
       onChange={(next) => onChoose(name, next)}
     />
@@ -154,10 +154,10 @@ function resultOf(job: Job, name: string, onNavigate: Navigate): JobResult {
   if (job.status === "stopped") return { title: "The import stopped", text: STOPPED };
   if (job.status === "done") return { title: `“${name}” is imported`, text: <Made made={job.answer?.body as Imported} onNavigate={onNavigate} /> };
   const { imported, failure, detail }: ImportRefusal = refusalIn(job);
-  if (!imported) return { title: "Nothing was imported", text: sentence(detail ?? "The server gave no reason.") };
+  if (!imported) return { title: "Nothing was imported", text: sentence(detail ?? "The server did not give a reason.") };
   return {
-    title: failure ? "The import stopped at a migration" : "The import stopped",
-    text: failure ? <DatabaseSaid failure={failure} /> : sentence(detail ?? "The server gave no reason."),
+    title: failure ? "A migration failed during the import" : "The import stopped",
+    text: failure ? <DatabaseSaid failure={failure} /> : sentence(detail ?? "The server did not give a reason."),
     todo: `${failure ? "Correct the migration in the other portal, make a release there, and export it again. " : ""}Parts that were already created are not created twice when you import again.`,
     still: <Stopped made={imported} onNavigate={onNavigate} />,
   };
@@ -179,7 +179,7 @@ function useFile() {
 function After({ failed, onAgain, onOpen, onClose }: { failed: boolean; onAgain: () => void; onOpen: () => void; onClose: () => void }) {
   return (
     <>
-      <Button type="button" onClick={failed ? onAgain : onOpen}>{failed ? "Back to the names" : "Open the application"}</Button>
+      <Button type="button" onClick={failed ? onAgain : onOpen}>{failed ? "Back" : "Open the application"}</Button>
       <Button type="button" variant="outline" onClick={onClose}>Close</Button>
     </>
   );
@@ -187,8 +187,8 @@ function After({ failed, onAgain, onOpen, onClose }: { failed: boolean; onAgain:
 
 const HowToExport = () => (
   <ol className="grid list-decimal gap-1 pl-5">
-    <li>In the other portal, open the application and choose Export.</li>
-    <li>Choose the exported file here.</li>
+    <li>In the other portal, open the application and select Export.</li>
+    <li>Select the exported file here.</li>
   </ol>
 );
 
@@ -243,7 +243,7 @@ export function ImportSheet({ onClose, onNavigate }: { onClose: () => void; onNa
       busy={work.starting}
       onSubmit={() => bundle && work.start(() => startImport(bundle, mappedOf(bundle, chosen, here)))}
       failure={refusal("Nothing was imported.", work.refused)}
-      footer={<Buttons onClose={close} act={known ? "Import new release" : "Import application"} busy={work.starting} doing="Importing…" reason={bundle ? undefined : "Choose a file first."} left={sayLeft(bundle, chosen, here)} />}
+      footer={<Buttons onClose={close} act={known ? "Import new release" : "Import application"} busy={work.starting} doing="Importing…" reason={bundle ? undefined : "Select a file first."} left={sayLeft(bundle, chosen, here)} />}
     >
       {!bundle && <HowToExport />}
       <UploadField label="Exported file" required value={picked} onChange={choose} error={wrong} rules={{ maxSize: FILE_MOST, endings: ["json"] }} help="The file does not contain sites. Publish them in this portal after the import." />

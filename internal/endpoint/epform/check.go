@@ -180,7 +180,7 @@ func (s Spec) undeclared(submitted map[string][]string) map[string]string {
 	errs := map[string]string{}
 	for name := range submitted {
 		if _, ok := s.field(name); !ok && name != TokenField && name != HoneypotField {
-			errs[name] = "This form has no such field."
+			errs[name] = "This form does not have this field."
 		}
 	}
 	return errs
@@ -194,9 +194,9 @@ func (s Spec) uploadsByField(files []Upload, errs map[string]string) map[string]
 		f, ok := s.field(u.Field)
 		switch {
 		case !ok:
-			errs[u.Field] = "This form has no such field."
+			errs[u.Field] = "This form does not have this field."
 		case f.Type != TypeFile:
-			errs[u.Field] = "This takes no files."
+			errs[u.Field] = "This field does not accept files."
 		}
 		byField[u.Field] = append(byField[u.Field], u)
 	}
@@ -228,7 +228,7 @@ func (f Field) check(prefill any, values []string) (value any, refusal string) {
 		return f.checkBox(values)
 	}
 	if len(values) > 1 {
-		return nil, "This takes one answer."
+		return nil, "Only one answer is allowed."
 	}
 	v := first(values)
 	if v == "" {
@@ -248,7 +248,7 @@ func (f Field) checkOne(prefill any, v string) (value any, refusal string) {
 		return nil, msg
 	}
 	if utf8.RuneCountInString(v) > f.MaxLength {
-		return nil, fmt.Sprintf("This can have up to %s characters. Take out %s.", exporttrunc.Thousands(f.MaxLength), exporttrunc.Thousands(utf8.RuneCountInString(v)-f.MaxLength))
+		return nil, fmt.Sprintf("The limit is %s characters. Remove %s.", exporttrunc.Thousands(f.MaxLength), exporttrunc.Thousands(utf8.RuneCountInString(v)-f.MaxLength))
 	}
 	return v, ""
 }
@@ -259,7 +259,7 @@ func (f Field) checkShape(prefill any, v string) string {
 	switch f.Type {
 	case TypeDate:
 		if _, err := time.Parse(dateLayout, v); err != nil {
-			return "This is not a day. It should look like 2026-12-31."
+			return "Enter a valid date, such as 2026-12-31."
 		}
 	case TypeSingleChoice:
 		if !f.offers(v) {
@@ -267,11 +267,11 @@ func (f Field) checkShape(prefill any, v string) string {
 		}
 	case TypeHidden:
 		if fmt.Sprint(prefill) != v {
-			return "This value may not be changed."
+			return "This value cannot be changed."
 		}
 	case TypeEmail:
 		if addr, err := mail.ParseAddress(v); err != nil || addr.Address != v {
-			return "This is not a whole address. It should look like name@example.com."
+			return "Enter a valid email address, such as name@example.com."
 		}
 	}
 	return ""
@@ -281,7 +281,7 @@ func (f Field) checkNumber(v string) (value any, refusal string) {
 	n, err := strconv.ParseFloat(v, floatBits)
 	switch {
 	case err != nil:
-		return nil, "This has to be a number."
+		return nil, "Enter a valid number."
 	case (f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max):
 		return nil, f.inRange()
 	}
@@ -316,7 +316,7 @@ func (f Field) checkMany(values []string) (value any, refusal string) {
 
 func (f Field) checkBox(values []string) (value any, refusal string) {
 	if len(values) > 1 {
-		return nil, "This takes one answer."
+		return nil, "Only one answer is allowed."
 	}
 	switch first(values) {
 	case "", "false", "off", "0":
@@ -327,7 +327,7 @@ func (f Field) checkBox(values []string) (value any, refusal string) {
 	case "true", "on", "1", "yes":
 		return true, ""
 	}
-	return nil, "This is not a ticked or unticked box."
+	return nil, "This value is not valid for a checkbox."
 }
 
 // offers reports whether a choice field offers the value.
@@ -336,25 +336,25 @@ func (f Field) offers(v string) bool {
 }
 
 // notOffered refuses a value a choice field does not offer.
-const notOffered = "This is not one of the choices."
+const notOffered = "Select one of the options."
 
 // missing asks for the answer a required field was sent without.
 func (f Field) missing() string {
 	switch f.Type {
 	case TypeNumber:
-		return "Type a number."
+		return "Enter a number."
 	case TypeDate:
-		return "Choose the day."
+		return "Select a date."
 	case TypeSingleChoice:
-		return "Choose one."
+		return "Select an option."
 	case TypeMultipleChoice:
-		return "Choose at least one."
+		return "Select at least one option."
 	case TypeCheckbox:
-		return "Tick this box to send the form."
+		return "Select this box to submit the form."
 	case TypeFile:
-		return "Choose a file."
+		return "Select a file."
 	}
-	return "Type your answer."
+	return "Enter an answer."
 }
 
 // inRange says which numbers a number field takes.
@@ -362,9 +362,9 @@ func (f Field) inRange() string {
 	say := func(n *float64) string { return strconv.FormatFloat(*n, 'f', -1, floatBits) }
 	switch {
 	case f.Min == nil:
-		return "Type " + say(f.Max) + " or less."
+		return "Enter " + say(f.Max) + " or less."
 	case f.Max == nil:
-		return "Type " + say(f.Min) + " or more."
+		return "Enter " + say(f.Min) + " or more."
 	}
-	return "Type a number from " + say(f.Min) + " to " + say(f.Max) + "."
+	return "Enter a number from " + say(f.Min) + " to " + say(f.Max) + "."
 }

@@ -178,8 +178,8 @@ func TestTheSecretsPages_RealDB(t *testing.T) {
 
 	for body, want := range map[string]string{
 		`{"value":"abc"}`: "Value needs at least 6 characters.", `{"value":""}`: "Enter the value.",
-		`{"value":"` + strings.Repeat("x", 64<<10+1) + `"}`:                       "It is larger than 64 KB.",
-		`{"value":"long enough","value_ends_on":"2001-01-01"}`:                    "Choose a day after today.",
+		`{"value":"` + strings.Repeat("x", 64<<10+1) + `"}`:                       "The value is larger than 64 KB.",
+		`{"value":"long enough","value_ends_on":"2001-01-01"}`:                    "Choose a date in the future.",
 		`{"kind":"totp","value":"otpauth://` + planted + `/x?secret=ABCDEFGHIJ"}`: "",
 	} {
 		code, got := call("PUT", "/spare/value", body, "", nil)
@@ -187,7 +187,7 @@ func TestTheSecretsPages_RealDB(t *testing.T) {
 		assert.Contains(t, got, want)
 	}
 	for body, want := range map[string]string{
-		`{}`: "Say what to change.", `{"allow_connections":[]}`: "Keep at least one.", `{"allow_personas":["nobody"]}`: "There is no persona",
+		`{}`: "Choose what to change.", `{"allow_connections":[]}`: "Keep at least one use.", `{"allow_personas":["nobody"]}`: "was not found",
 		`{"value":"` + planted + `"}`: "not valid", `{"allow_connections":["` + botcheck.SecretUse + `"],"allow_personas":["analyst"]}`: "cannot be limited",
 	} {
 		code, got := call("PATCH", "/shop-key", body, "", nil)
@@ -200,7 +200,7 @@ func TestTheSecretsPages_RealDB(t *testing.T) {
 	assert.True(t, changed.Unlimited)
 
 	for name, want := range map[string]string{
-		"new-one": "", "shop-key": nameTaken, "Shop": "Use lower case letters only.", "a b": "A name has no spaces. Use - instead.", "-a": "Use only a to z", "list": nameReserved,
+		"new-one": "", "shop-key": nameTaken, "Shop": "Use lowercase letters only.", "a b": "Names cannot contain spaces. Use - instead.", "-a": "Use only a to z", "list": nameReserved,
 	} {
 		var got Available
 		_, _ = call("GET", "/name-available?name="+strings.ReplaceAll(name, " ", "%20"), "", "", &got)

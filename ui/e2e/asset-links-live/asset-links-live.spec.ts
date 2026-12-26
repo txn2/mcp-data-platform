@@ -121,7 +121,7 @@ async function signIn(page: Page): Promise<void> {
   ]);
   if (which === "login") {
     await apiKey.fill(env("LINKS_API_KEY"));
-    await page.getByRole("button", { name: "Sign in with the key" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await nav.waitFor({ state: "visible", timeout: 30_000 });
   }
 }

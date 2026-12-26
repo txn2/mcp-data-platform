@@ -285,7 +285,7 @@ func TestIssue3570_OneNameTakenRefusesTheWholeMove(t *testing.T) {
 	if !strings.Contains(asJSON(plan["conflicts"]), "The colors already there") {
 		t.Errorf("the plan names as taken: %v", plan["conflicts"])
 	}
-	if text := refusal3567(t, c, "manage_resource", f.movesTo("global", "", f.path, nil)); !strings.Contains(text, "The colors already there") || !strings.Contains(text, "nothing was moved") {
+	if text := refusal3567(t, c, "manage_resource", f.movesTo("global", "", f.path, nil)); !strings.Contains(text, "The colors already there") || !strings.Contains(text, "nothing was moved. Move or rename what is there") {
 		t.Errorf("the refusal does not name the file: %s", text)
 	}
 	status, out := c.rest(http.MethodPost, move3570, jsonBody(t, map[string]any{
@@ -353,7 +353,7 @@ func TestIssue3570_ASiteServingTheFolderIsNamedFirst(t *testing.T) {
 	}})
 
 	args := f.movesTo("project", project, f.path+"-moved", nil)
-	if text := refusal3567(t, peer, "manage_resource", args); strings.Contains(text, s.name) || !strings.Contains(text, "1 site you cannot open") {
+	if text := refusal3567(t, peer, "manage_resource", args); strings.Contains(text, s.name) || !strings.Contains(text, "1 site you do not have access to") {
 		t.Errorf("someone who cannot open the site is told: %s", text)
 	}
 	if text := refusal3567(t, owner, "manage_resource", args); !strings.Contains(text, s.name) {

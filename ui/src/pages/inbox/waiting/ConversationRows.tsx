@@ -57,22 +57,22 @@ function Whole({ onConversation, id, about, disabled }: Pick<RowProps, "onConver
 function Newest({ conversation, nameOf }: { conversation: WaitingConversation; nameOf: RowProps["nameOf"] }) {
   const { answers, reply } = conversation;
   if (answers === 0) return null;
-  return <Small>{plural(answers, "answer")} so far{reply && <>. The last one, from {nameOf(reply.by)}: <Quote text={reply.said} /></>}</Small>;
+  return <Small>{plural(answers, "answer")} {reply?.said && <>. Latest from {nameOf(reply.by)}: <Quote text={reply.said} /></>}</Small>;
 }
 
 function SignOff({ conversation, nameOf }: { conversation: WaitingConversation; nameOf: RowProps["nameOf"] }) {
   const s = conversation.sign_off;
   if (!s || s.missing.length === 0) return null;
   const rest = s.people - s.approved - s.missing.length;
-  return <Small><BadgeCheck aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />Waiting for approval from {s.missing.map(nameOf).join(", ")}{rest > 0 && ` and ${rest} more`}</Small>;
+  return <Small><BadgeCheck aria-hidden className="mr-1 inline size-3.5 align-text-bottom" />Waiting for approval by {s.missing.map(nameOf).join(", ")}{rest > 0 && ` and ${rest} more`}</Small>;
 }
 
 const SAID: Record<ThreadStatus, string> = {
-  open: "It is open again.",
-  acknowledged: "You marked it seen. It is still open work.",
-  answered: "You marked it answered.",
-  resolved: "You marked it resolved.",
-  wont_fix: "You decided against it.",
+  open: "Status changed to Open.",
+  acknowledged: "Status changed to Acknowledged.",
+  answered: "Status changed to Answered.",
+  resolved: "Status changed to Resolved.",
+  wont_fix: "Status changed to Won’t fix.",
 };
 
 /** Somebody wrote about something of the reader's, and it must be closed. */
@@ -91,22 +91,22 @@ export function FeedbackRow(props: RowProps) {
   const ask = () =>
     run("ask", async () => {
       const { undo } = await askWhetherFixed(id, after);
-      return { text: `${name} will be asked in 10 minutes whether it is fixed. Then it waits for them.`, undo: undoOf(undo) };
+      return { text: `${name} will be asked in 10 minutes to confirm that it is fixed.`, undo: undoOf(undo) };
     });
   const send = (text: string) => void run("answer", () => post(text).then(() => setAnswered(true)), true);
   return (
     <>
-      <Why who={who}>wrote about your {NOUNS[c.about.type]}.</Why>
+      <Why who={who}>commented on your {NOUNS[c.about.type]}.</Why>
       {c.said && <Words text={c.said} />}
       <Newest conversation={c} nameOf={nameOf} />
       <SignOff conversation={c} nameOf={nameOf} />
-      {answered && !open && <p role="status" className="flex items-start gap-1.5"><CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />Your answer was sent. It stays here until you mark it resolved.</p>}
+      {answered && !open && <p role="status" className="flex items-start gap-1.5"><CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />Your answer was sent. Mark the feedback as resolved when it is done.</p>}
       {open ? <AnswerBox props={props} answering={answering} onSend={send} /> : (
         <>
           <Trouble failure={failure} first={first} />
           <Actions>
-            {answered && <Button type="button" busy={busy === "resolved" && "Saving…"} onClick={() => void status("resolved")}>Mark it resolved</Button>}
-            <Button type="button" variant={answered ? "outline" : "default"} disabled={busy !== ""} onClick={() => show(true)}>{answered ? "Answer again" : "Answer"}</Button>
+            {answered && <Button type="button" busy={busy === "resolved" && "Saving…"} onClick={() => void status("resolved")}>Mark as resolved</Button>}
+            <Button type="button" variant={answered ? "outline" : "default"} disabled={busy !== ""} onClick={() => show(true)}>{answered ? "Reply again" : "Answer"}</Button>
             <Settle status={c.status} name={name} busy={busy !== ""} onStatus={(s) => void status(s)} onAsk={() => void ask()} />
             <Whole id={id} about={entry.title} onConversation={onConversation} />
           </Actions>
@@ -117,11 +117,11 @@ export function FeedbackRow(props: RowProps) {
 }
 
 const SETTLES: { status: ThreadStatus; about: string }[] = [
-  { status: "open", about: "Nobody has settled it" },
-  { status: "acknowledged", about: "You know, and will act on it. It leaves this list" },
-  { status: "answered", about: "Someone replied. It leaves this list" },
-  { status: "resolved", about: "Done. It leaves this list" },
-  { status: "wont_fix", about: "Decided against. It leaves this list" },
+  { status: "open", about: "Not handled yet" },
+  { status: "acknowledged", about: "You will work on it. Removed from this list" },
+  { status: "answered", about: "Someone replied. Removed from this list" },
+  { status: "resolved", about: "Done. Removed from this list" },
+  { status: "wont_fix", about: "No change planned. Removed from this list" },
 ];
 
 function Settle({ status, name, busy, onStatus, onAsk }: { status: ThreadStatus; name: string; busy: boolean; onStatus: (status: ThreadStatus) => void; onAsk: () => void }) {
@@ -140,7 +140,7 @@ function Settle({ status, name, busy, onStatus, onAsk }: { status: ThreadStatus;
         <DropdownMenuSeparator />
         <DropdownMenuItem className="items-start" onSelect={onAsk}>
           <CircleCheck aria-hidden className="mt-0.5" />
-          <span className="grid flex-1"><span className="font-medium">Ask {name} whether it is fixed</span><span className="text-xs text-muted-foreground">It leaves your list until they answer</span></span>
+          <span className="grid flex-1"><span className="font-medium">Ask {name} to confirm the fix</span><span className="text-xs text-muted-foreground">Removed from this list until they answer</span></span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -193,24 +193,24 @@ export function ValidationRow(props: RowProps) {
   const id = c?.id ?? entry.id;
   const yes = () => run("yes", async () => {
     const { undo } = await sayWhetherFixed(id, "validated");
-    return { text: `You said that it is fixed. ${name} is told in 10 minutes.`, undo: undoOf(undo) };
+    return { text: `You confirmed the fix. ${name} will be notified in 10 minutes.`, undo: undoOf(undo) };
   });
   const no = (reason: string) => void run("no", async () => {
     await sayWhetherFixed(id, "disputed", reason);
     show(false);
-    onDone({ text: `It is open again. ${name} was told.` });
+    onDone({ text: `Reopened. ${name} was notified.` });
   }, true);
   return (
     <>
-      <Why who={who}>says that this is fixed. Is it?</Why>
+      <Why who={who}>says this is fixed. Please confirm.</Why>
       {c && <WhatWasWrong conversation={c} />}
       {open ? (
-        <WriteBox label="What is still wrong?" help={`${name} reads it, and it is open again.`} missing="Say what is still wrong." max={MESSAGE_MOST} send="Send" sending="Sending…" busy={busy !== ""} failure={failure} first={first} onSend={no} onClose={() => show(false)} />
+        <WriteBox label="What is still wrong?" help={`${name} is notified, and the feedback is reopened.`} missing="Describe what is still wrong." max={MESSAGE_MOST} send="Send" sending="Sending…" busy={busy !== ""} failure={failure} first={first} onSend={no} onClose={() => show(false)} />
       ) : (
         <>
           <Trouble failure={failure} first={first} />
           <Actions>
-            <Button type="button" busy={busy === "yes" && "Saving…"} onClick={() => void yes()}>Yes, it is fixed</Button>
+            <Button type="button" busy={busy === "yes" && "Saving…"} onClick={() => void yes()}>Yes, fixed</Button>
             <Button type="button" variant="outline" disabled={busy !== ""} onClick={() => show(true)}>No…</Button>
             <Whole id={id} about={entry.title} onConversation={onConversation} />
           </Actions>
@@ -225,7 +225,7 @@ function WhatWasWrong({ conversation: { said, reply, asked } }: { conversation: 
   return (
     <>
       {said && <Small>You wrote: <Quote text={said} /></Small>}
-      {reply && (!asked || reply.by === asked.by) && <Words text={reply.said} />}
+      {reply?.said && (!asked || reply.by === asked.by) && <Words text={reply.said} />}
     </>
   );
 }
@@ -234,8 +234,8 @@ function WhatWasWrong({ conversation: { said, reply, asked } }: { conversation: 
 function Unread({ entry, who, onConversation }: RowProps) {
   return (
     <>
-      <Why who={who}>wrote to you.</Why>
-      <Actions><Button type="button" onClick={() => onConversation(entry.id)}>Open the conversation</Button></Actions>
+      <Why who={who}>sent you a message.</Why>
+      <Actions><Button type="button" onClick={() => onConversation(entry.id)}>Open conversation</Button></Actions>
     </>
   );
 }

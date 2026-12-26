@@ -380,7 +380,7 @@ func (c *Reconciler) Repair(
 // failed. What it said goes to the log.
 func unanswered(ctx context.Context, doing string, err error) string {
 	slog.WarnContext(ctx, "scratch tables: "+doing+" failed", "error", logsan.SanitizeForLog(err.Error()))
-	return "The connection did not answer. Try again."
+	return "The connection did not respond. Try again."
 }
 
 // dropOrphan drops a table with no registration whose location is a stored
@@ -393,18 +393,18 @@ func (c *Reconciler) dropOrphan(
 		return unanswered(ctx, "reading the registrations", err)
 	}
 	if reg != nil {
-		return "It is in the list again. Someone made it from its file in the meantime."
+		return "The table is already in the list. It was created from its file in the meantime."
 	}
 	location, found, err := c.deps.Engine.TableLocation(ctx, connection, target.Catalog, target.Schema, table)
 	switch {
 	case err != nil:
 		return unanswered(ctx, "reading a leftover table", err)
 	case !found:
-		return "It was removed already."
+		return "The table was already removed."
 	case location == "":
-		return "It is a managed table, which the portal did not make from a file. It was left alone."
+		return "This is a managed table that was not created from a file. It was not changed."
 	case c.sourceAt(ctx, location) == nil:
-		return "It was made outside this portal. It was left alone."
+		return "The table was created outside the portal. It was not changed."
 	}
 	r := tableregister.Registration{
 		Connection: connection, Catalog: target.Catalog, Schema: target.Schema, Table: table, Location: location,
@@ -425,24 +425,24 @@ func (c *Reconciler) dropOrphan(
 func (c *Reconciler) forgetMissing(ctx context.Context, caller tableregister.Caller, connection, id string) string {
 	reg, err := c.deps.Store.Get(ctx, id)
 	if err != nil || reg == nil || reg.Connection != connection {
-		return "It is not in the list any more."
+		return "The table is no longer in the list."
 	}
 	if reg.SourceKind == tableregister.KindWebhook {
-		return "It belongs to a webhook and goes away with it."
+		return "This table is managed by a webhook and is removed with it."
 	}
 	exists, err := c.deps.Engine.TableExists(ctx, connection, reg.Catalog, reg.Schema, reg.Table)
 	switch {
 	case err != nil:
 		return unanswered(ctx, "looking up the table of an entry", err)
 	case exists:
-		return "Its table exists again."
+		return "The table exists again."
 	}
 	err = c.deps.Store.DeleteAt(ctx, reg.ID, reg.Revision)
 	c.deps.Audit.AuditStatement(ctx, tableregister.Statement{
 		Caller: caller, Registration: *reg, Source: auditSource, Err: errors.Join(errTableGone, err),
 	})
 	if regrecord.Changed(err) {
-		return "It was changed in the meantime. It was left alone."
+		return "The table was changed in the meantime. It was not changed again."
 	}
 	if err != nil {
 		return unanswered(ctx, "removing an entry without a table", err)

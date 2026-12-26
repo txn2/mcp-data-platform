@@ -18,10 +18,10 @@ export function ZoomTools({ scale, fitted, onStep, onFit, onActual, off = false 
   off?: boolean;
 }) {
   return (
-    <div role="group" aria-label="Size" className="flex items-center gap-1">
-      <IconButton label="Smaller" disabled={off || !canZoom(scale, -1)} onClick={() => onStep(-1)}><ZoomOut aria-hidden /></IconButton>
+    <div role="group" aria-label="Zoom" className="flex items-center gap-1">
+      <IconButton label="Zoom out" disabled={off || !canZoom(scale, -1)} onClick={() => onStep(-1)}><ZoomOut aria-hidden /></IconButton>
       <Counted><span className="inline-block min-w-[5ch] text-center">{Math.round(scale * 100)}%</span></Counted>
-      <IconButton label="Larger" disabled={off || !canZoom(scale, 1)} onClick={() => onStep(1)}><ZoomIn aria-hidden /></IconButton>
+      <IconButton label="Zoom in" disabled={off || !canZoom(scale, 1)} onClick={() => onStep(1)}><ZoomIn aria-hidden /></IconButton>
       <Button type="button" variant="ghost" aria-pressed={fitted} disabled={off} className={cn(PRESSED, "max-md:min-w-11")} onClick={onFit}>Fit</Button>
       <Button type="button" variant="ghost" aria-pressed={!fitted && Math.abs(scale - 1) < 0.005} disabled={off} className={cn(PRESSED, "max-md:hidden")} onClick={onActual}>Actual size</Button>
     </div>

@@ -57,7 +57,7 @@ function Calls({ calls, one, asked }: { calls: TriedCall[]; one: One; asked: Try
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">Nothing was sent, and nobody was told. If the code reads data, it did read it.</p>
+      <p className="text-xs text-muted-foreground">Nothing was sent, and no notifications were sent. The code did read data if it contains reads.</p>
     </>
   );
 }
@@ -67,7 +67,7 @@ function Result({ one, asked, tried }: { one: One; asked: TryAsked; tried: Tried
   if (tried.problem === "no_function") return <Note tone="error" title={`Version ${sayCount(tried.version)} cannot be used as a ${kind}.`}>The code has no function <code className="font-mono text-code">{entry}</code>.</Note>;
   if (tried.problem === "none_approved") return <Note tone="warn" title="No version of the automation is approved.">Until one is, {sayBroken(asked.kind, asked.on_failure)}.</Note>;
   if (tried.error) return <Broken one={one} error={tried.error} asked={asked} />;
-  if (asked.kind === "transform") return <><JsonBlock title="What people get" value={tried.answer} /><p className="text-xs text-muted-foreground">Nobody was told. If the code reads data, it did read it.</p></>;
+  if (asked.kind === "transform") return <><JsonBlock title="What people get" value={tried.answer} /><p className="text-xs text-muted-foreground">No notifications were sent. The code did read data if it contains reads.</p></>;
   if (tried.calls?.length) return <Calls calls={tried.calls} one={one} asked={asked} />;
   return tried.not_kept > 0
     ? <Note title="The contents of past calls are not kept on this connection.">So there is nothing to try it on.</Note>

@@ -51,25 +51,25 @@ func TestANewPromptIsRefused(t *testing.T) {
 		field  string
 		says   string
 	}{
-		"nobody signed in":    {Actor{}, func(*AdminInput) {}, http.StatusForbidden, "", "Sign in"},
-		"no title":            {owner, func(in *AdminInput) { in.DisplayName = new("  ") }, http.StatusBadRequest, "display_name", "Type a name."},
-		"no name":             {owner, func(in *AdminInput) { in.Name = nil }, http.StatusBadRequest, "name", "Type a name for assistants."},
-		"no text":             {owner, func(in *AdminInput) { in.Content = new("\n") }, http.StatusBadRequest, "content", "Write what"},
-		"a name with spaces":  {owner, func(in *AdminInput) { in.Name = new("my prompt") }, http.StatusBadRequest, "name", "Use small letters"},
+		"nobody signed in":    {Actor{}, func(*AdminInput) {}, http.StatusForbidden, "", "Your account needs an email address"},
+		"no title":            {owner, func(in *AdminInput) { in.DisplayName = new("  ") }, http.StatusBadRequest, "display_name", "Enter a name."},
+		"no name":             {owner, func(in *AdminInput) { in.Name = nil }, http.StatusBadRequest, "name", "Enter a name for assistants."},
+		"no text":             {owner, func(in *AdminInput) { in.Content = new("\n") }, http.StatusBadRequest, "content", "Enter the prompt text"},
+		"a name with spaces":  {owner, func(in *AdminInput) { in.Name = new("my prompt") }, http.StatusBadRequest, "name", "lowercase letters"},
 		"a tag too long":      {owner, func(in *AdminInput) { in.Tags = &[]string{strings.Repeat("x", 101)} }, http.StatusBadRequest, "tags", "100 characters"},
-		"a deleted group":     {owner, func(in *AdminInput) { in.CollectionID = new("col-9") }, http.StatusBadRequest, "collection_id", "does not exist any more"},
-		"a name of hers":      {owner, func(in *AdminInput) { in.Name = new("weekly") }, http.StatusConflict, "name", "You have a prompt with this name"},
-		"a name of the shelf": {admin, func(in *AdminInput) { in.Name, in.Scope = new("monthly"), new(prompt.ScopeGlobal) }, http.StatusConflict, "name", "The library has"},
-		"no such scope":       {admin, func(in *AdminInput) { in.Scope = new("team") }, http.StatusBadRequest, "scope", "Choose who"},
+		"a deleted group":     {owner, func(in *AdminInput) { in.CollectionID = new("col-9") }, http.StatusBadRequest, "collection_id", "no longer exists"},
+		"a name of hers":      {owner, func(in *AdminInput) { in.Name = new("weekly") }, http.StatusConflict, "name", "You already have a prompt with this name"},
+		"a name of the shelf": {admin, func(in *AdminInput) { in.Name, in.Scope = new("monthly"), new(prompt.ScopeGlobal) }, http.StatusConflict, "name", "The library already has"},
+		"no such scope":       {admin, func(in *AdminInput) { in.Scope = new("team") }, http.StatusBadRequest, "scope", "Select who"},
 		"no persona":          {admin, func(in *AdminInput) { in.Scope = new(prompt.ScopePersona) }, http.StatusBadRequest, "personas", "at least one"},
 		"an unknown persona": {admin, func(in *AdminInput) {
 			in.Scope, in.Personas = new(prompt.ScopePersona), &[]string{"ghosts"}
-		}, http.StatusBadRequest, "personas", "no persona “ghosts”"},
-		"no such file":      {owner, func(in *AdminInput) { in.Files = []string{"gone"} }, http.StatusBadRequest, "files", "does not exist any more"},
-		"a file of another": {other, func(in *AdminInput) { in.Files = []string{"own"} }, http.StatusBadRequest, "files", "or you cannot open it"},
+		}, http.StatusBadRequest, "personas", "The persona “ghosts” does not exist"},
+		"no such file":      {owner, func(in *AdminInput) { in.Files = []string{"gone"} }, http.StatusBadRequest, "files", "no longer exists"},
+		"a file of another": {other, func(in *AdminInput) { in.Files = []string{"own"} }, http.StatusBadRequest, "files", "or you do not have access to it"},
 		"a file for some of them": {admin, func(in *AdminInput) {
 			in.Scope, in.Files = new(prompt.ScopeGlobal), []string{"staff"}
-		}, http.StatusConflict, "files", "can open the file “Rota”"},
+		}, http.StatusConflict, "files", "The file “Rota” is not available to everyone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDesk(t)
@@ -93,7 +93,7 @@ func TestANewPromptGoesWithItsFilesOrNotAtAll(t *testing.T) {
 
 	d.Files = nil
 	_, err = d.Create(context.Background(), owner, AdminInput{Input: in})
-	refused(t, err, http.StatusBadRequest, "files", "not kept on this portal")
+	refused(t, err, http.StatusBadRequest, "files", "File storage is not set up")
 }
 
 func TestAPersonsOwnPromptChangesAtOnce(t *testing.T) {
@@ -140,14 +140,14 @@ func TestWhoMayChangeAPrompt(t *testing.T) {
 		status int
 		says   string
 	}{
-		"a draft of another person":   {other, theirs, http.StatusNotFound, "or you cannot open it"},
-		"one for another persona":     {other, forStaff, http.StatusNotFound, "or you cannot open it"},
-		"one switched off":            {owner, "off", http.StatusNotFound, "or you cannot open it"},
-		"one that is not there":       {admin, "nowhere", http.StatusNotFound, "does not exist any more"},
-		"one of the library":          {other, shared, http.StatusForbidden, "You may not change"},
+		"a draft of another person":   {other, theirs, http.StatusNotFound, "or you do not have access to it"},
+		"one for another persona":     {other, forStaff, http.StatusNotFound, "or you do not have access to it"},
+		"one switched off":            {owner, "off", http.StatusNotFound, "or you do not have access to it"},
+		"one that is not there":       {admin, "nowhere", http.StatusNotFound, "no longer exists"},
+		"one of the library":          {other, shared, http.StatusForbidden, "You no longer have permission to edit"},
 		"her own in the library":      {owner, shared, http.StatusForbidden, "Only an administrator"},
-		"one of the portal's setup":   {admin, "sys", http.StatusForbidden, "setup of the portal"},
-		"nobody, of one without them": {Actor{}, theirs, http.StatusNotFound, "or you cannot open it"},
+		"one of the portal's setup":   {admin, "sys", http.StatusForbidden, "defined in the server configuration"},
+		"nobody, of one without them": {Actor{}, theirs, http.StatusNotFound, "or you do not have access to it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := d.Save(context.Background(), tc.who, tc.id, AdminInput{Description: new("x")})
@@ -166,9 +166,9 @@ func TestAChangeIsRefused(t *testing.T) {
 	}{
 		"files":            {AdminInput{Files: []string{"own"}}, http.StatusBadRequest, "files", "on the page of the prompt"},
 		"a long note":      {AdminInput{Note: strings.Repeat("x", prompt.MaxNote+1)}, http.StatusBadRequest, "", "300 characters"},
-		"an emptied text":  {AdminInput{Content: new("")}, http.StatusBadRequest, "content", "Write what"},
+		"an emptied text":  {AdminInput{Content: new("")}, http.StatusBadRequest, "content", "Enter the prompt text"},
 		"a long title":     {AdminInput{DisplayName: new(strings.Repeat("x", prompt.MaxDisplayName+1))}, http.StatusBadRequest, "", "200 characters"},
-		"a name that took": {AdminInput{Name: new("other")}, http.StatusConflict, "name", "You have a prompt"},
+		"a name that took": {AdminInput{Name: new("other")}, http.StatusConflict, "name", "You already have a prompt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d.store.prompts["o"] = &prompt.Prompt{ID: "o", Name: "other", OwnerEmail: lena, Scope: prompt.ScopePersonal}
@@ -214,9 +214,9 @@ func TestAnAdministratorGivesAPromptAway(t *testing.T) {
 
 	d.signsIn("ghost@example.com", false)
 	_, err = d.Save(context.Background(), admin, theirs, AdminInput{Owner: new("ghost@example.com")})
-	refused(t, err, http.StatusBadRequest, "owner", "Nobody with this address can sign in")
+	refused(t, err, http.StatusBadRequest, "owner", "There is no active account with this address")
 	_, err = d.Save(context.Background(), admin, theirs, AdminInput{Owner: new(" ")})
-	refused(t, err, http.StatusBadRequest, "owner", "Choose a person")
+	refused(t, err, http.StatusBadRequest, "owner", "Select a person")
 	d.db.ExpectQuery("SELECT u.email").WillReturnError(errDown)
 	_, err = d.Save(context.Background(), admin, theirs, AdminInput{Owner: new(lena)})
 	require.ErrorIs(t, err, errDown)
@@ -266,7 +266,7 @@ func TestAnEarlierTextIsUsedAgain(t *testing.T) {
 	_, err = d.UseAgain(context.Background(), admin, shared, 9)
 	refused(t, err, http.StatusNotFound, "", "version does not exist")
 	_, err = d.UseAgain(context.Background(), other, theirs, 1)
-	refused(t, err, http.StatusNotFound, "", "cannot open it")
+	refused(t, err, http.StatusNotFound, "", "do not have access to it")
 	d.store.fail["GetVersion"] = errDown
 	_, err = d.UseAgain(context.Background(), admin, shared, 1)
 	require.ErrorIs(t, err, errDown)
@@ -286,12 +286,12 @@ func TestWhetherANameIsFree(t *testing.T) {
 	assert.Empty(t, ask("free", "", lena, false))
 	assert.Empty(t, ask("weekly", theirs, lena, false), "its own name")
 	assert.Empty(t, ask("weekly", "", sam, false), "another person's prompts have their own names")
-	assert.Contains(t, ask("weekly", "", lena, false), "You have a prompt")
-	assert.Contains(t, ask("monthly", "", lena, true), "The library has")
-	assert.Contains(t, ask("Weekly!", "", lena, false), "Use small letters")
+	assert.Contains(t, ask("weekly", "", lena, false), "You already have a prompt")
+	assert.Contains(t, ask("monthly", "", lena, true), "The library already has")
+	assert.Contains(t, ask("Weekly!", "", lena, false), "lowercase letters")
 	reason, err := d.Available(context.Background(), admin, &prompt.Prompt{Name: "weekly", OwnerEmail: lena, Scope: prompt.ScopePersonal})
 	require.NoError(t, err)
-	assert.Contains(t, reason, "There is a prompt")
+	assert.Contains(t, reason, "A prompt with this name already exists")
 	d.store.fail["Get"] = errDown
 	_, err = d.Available(context.Background(), owner, &prompt.Prompt{Name: "monthly", Scope: prompt.ScopeGlobal})
 	require.ErrorIs(t, err, errDown)

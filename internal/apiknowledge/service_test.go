@@ -442,7 +442,7 @@ func TestCheck_LibraryVersions(t *testing.T) {
 	h.etag = `"v3"`
 	res = h.check(t)
 	require.Len(t, res.Report.Skipped, 1)
-	assert.Contains(t, res.Report.Skipped[0].Reason, "has to publish this code as version 2", "a published version is immutable")
+	assert.Contains(t, res.Report.Skipped[0].Reason, "must publish this code as version 2", "a published version is immutable")
 
 	h.files["manifest.yaml"] = testManifest + "automations:\n  batching:\n    version: 2\n"
 	h.etag = `"v4"`
@@ -530,7 +530,7 @@ func TestRevoked(t *testing.T) {
 }
 
 func TestSummary(t *testing.T) {
-	assert.Equal(t, "No change.", Summary(Report{}))
+	assert.Equal(t, "No changes.", Summary(Report{}))
 	assert.Equal(t, "2 pages added, 1 automations changed, 1 held for review, 1 automations skipped.", Summary(Report{
 		Pages:       []ItemChange{{Change: Added}, {Change: Added}},
 		Automations: []ItemChange{{Change: Changed}},

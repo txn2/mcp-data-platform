@@ -29,6 +29,7 @@ var laterIndexes = []laterIndex{
 	{"idx_audit_logs_user_email", "_user_email_timestamp_idx", "(user_email, timestamp)"},
 	{"idx_audit_logs_feedback_prompt", "_timestamp_persona_feedback_prompt_idx", "(timestamp, persona, feedback_prompt) WHERE feedback_prompt IS NOT NULL"},
 	{"idx_audit_logs_error_category", "_error_category_timestamp_idx", "(error_category, timestamp) WHERE error_category <> ''"},
+	{"idx_audit_logs_api_key", "_timestamp_api_key_idx", "(timestamp, api_key) WHERE api_key <> ''"},
 }
 
 const (

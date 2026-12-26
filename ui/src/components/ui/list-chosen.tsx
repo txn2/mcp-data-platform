@@ -57,7 +57,7 @@ function HowMany({ selection: { ids, only, onOnly, onAll }, here, whole, total, 
   return (
     <>
       <span role="status"><b>{sayCount(ids.size)} selected</b>{hidden > 0 && <span className="text-muted-foreground"> {sayCount(hidden)} not on this page</span>}</span>
-      {hidden > 0 && !only && onOnly && <Button type="button" variant="link" onClick={() => onOnly(true)}>Show them</Button>}
+      {hidden > 0 && !only && onOnly && <Button type="button" variant="link" onClick={() => onOnly(true)}>Show selected</Button>}
       {whole && ids.size < total && onAll && <Button type="button" variant="link" onClick={onAll}>Select all {atLeast ? sayTotal(total, nouns, true) : sayCount(total)}{narrowed && " that match"}</Button>}
     </>
   );
@@ -66,14 +66,14 @@ function HowMany({ selection: { ids, only, onOnly, onAll }, here, whole, total, 
 function TooMany(selection: ListSelection) {
   const { ids, max, onChange } = selection;
   if (!isOver(selection)) return null;
-  return <span className="text-muted-foreground">Up to {max} can be changed at once. <Button type="button" variant="link" onClick={() => onChange(new Set([...ids].slice(0, max)))}>Keep the first {max}</Button></span>;
+  return <span className="text-muted-foreground">Up to {max} can be changed at a time. <Button type="button" variant="link" onClick={() => onChange(new Set([...ids].slice(0, max)))}>Keep the first {max}</Button></span>;
 }
 
 /** The first actions as buttons and the rest in a menu. On a phone, one menu. */
 function WhatToDo({ selection }: { selection: ListSelection }) {
   const phone = useIsMobile();
   const { actions, destructive = [], running } = selection;
-  const off = isOver(selection) ? `Up to ${selection.max} can be changed at once.` : undefined;
+  const off = isOver(selection) ? `Up to ${selection.max} can be changed at a time.` : undefined;
   const say = (a: Action): Action => ({ ...a, reason: off ?? a.reason });
   const direct = phone ? [] : actions.flat().slice(0, BUTTONS);
   const rest = actions.map((group) => group.filter((a) => !direct.includes(a)).map(say));

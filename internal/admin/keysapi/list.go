@@ -34,7 +34,7 @@ const (
 
 var stateLabels = map[string]string{
 	StateEnded: "Ended", StateNoAccess: "Its owner has No access", StateNothing: "Can use nothing",
-	StateEndsSoon: "Ends within 7 days", StateWorks: "Works",
+	StateEndsSoon: "Expires within 7 days", StateWorks: "Working",
 }
 
 // Why a key can use nothing.
@@ -409,13 +409,13 @@ func (h *handler) keyList() listquery.Memory[Key] {
 		Default: byName,
 		Labels: map[string]func(string) string{
 			"state":      func(v string) string { return stateLabels[v] },
-			"belongs_to": label(map[string]string{belongsPerson: "A person", belongsProgram: "A program"}),
+			"belongs_to": label(map[string]string{belongsPerson: "Person", belongsProgram: "Program"}),
 			"persona":    h.personaLabel,
 			"last_used":  lastused.Label,
-			"made_by":    label(map[string]string{setFile: "The configuration file", madeOwner: "Its owner", unknown: "Not known"}),
-			"set_in":     label(map[string]string{setFile: "The configuration file", setPortal: "The portal"}),
+			"made_by":    label(map[string]string{setFile: "Configuration file", madeOwner: "Owner", unknown: "Unknown"}),
+			"set_in":     label(map[string]string{setFile: "Configuration file", setPortal: "Portal"}),
 			attention: label(map[string]string{
-				AttentionUnconfirmed: "Has to be confirmed", AttentionWasContact: "Acted as its contact before", none: "Nothing",
+				AttentionUnconfirmed: "Confirmation required", AttentionWasContact: "Previously used the permissions of its contact", none: "Nothing",
 			}),
 		},
 	}

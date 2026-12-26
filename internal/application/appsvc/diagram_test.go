@@ -116,7 +116,7 @@ func TestFindings_InGetAndAtRelease(t *testing.T) {
 
 	_, err = svc.Release(ctx, admin, "shop", "")
 	require.ErrorContains(t, err, "nothing was released: “shop-api” uses version 1 of the library “helpers”. This application has version 2. "+
-		"Change the number in the automation to 2.")
+		"Update the version in the automation to 2.")
 
 	scripts.scripts[scriptA].Version = 2
 	scripts.sources[scriptA] = "load(\"lib:helpers@2\", \"fmt\")\n\ndef main():\n    \"\"\"Runs.\"\"\"\n    platform.result(fmt(1))\n"

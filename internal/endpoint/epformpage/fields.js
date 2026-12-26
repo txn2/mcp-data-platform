@@ -81,8 +81,8 @@
 
   /** What a required question that is empty asks for. */
   const MISSING = {
-    number: "Type a number.", date: "Choose the day.", single_choice: "Choose one.", multiple_choice: "Choose at least one.",
-    checkbox: "Tick this box to send the form.", file: "Choose a file.", email: "Type your email address.",
+    number: "Enter a number.", date: "Select a date.", single_choice: "Select an option.", multiple_choice: "Select at least one option.",
+    checkbox: "Select this box to submit the form.", file: "Select a file.", email: "Enter your email address.",
   };
 
   function range(f) {
@@ -136,12 +136,12 @@
       get: () => (many ? chosen() : chosen()[0] || ""),
       // One choice that need not be made can be taken back, which a radio
       // button alone does not let anybody do.
-      extra: many || f.required ? null : () => (chosen().length > 0 ? { text: "Choose none", act: () => { set([]); inputs[0].focus(); } } : null),
+      extra: many || f.required ? null : () => (chosen().length > 0 ? { text: "Clear selection", act: () => { set([]); inputs[0].focus(); } } : null),
     };
   }
 
   function selectControl(f, id, value, changed) {
-    const select = el("select", { id, name: f.name, onchange: changed }, el("option", { value: "", text: "Choose…" }), f.choices.map((c) => el("option", { value: c.value, text: c.label || c.value })));
+    const select = el("select", { id, name: f.name, onchange: changed }, el("option", { value: "", text: "Select…" }), f.choices.map((c) => el("option", { value: c.value, text: c.label || c.value })));
     const set = (v) => { select.value = v === undefined || v === null ? "" : String(v); };
     set(value);
     return { node: select, target: select, get: () => select.value, set, focus: () => select.focus() };
@@ -152,9 +152,9 @@
     const many = f.type === "multiple_choice";
     const name = (v) => { const c = f.choices.find((x) => x.value === v); return c ? c.label || c.value : v; };
     let chosen = [], at = -1, shown = [];
-    const chips = el("ul", { class: "chips", "aria-label": "Chosen" });
+    const chips = el("ul", { class: "chips", "aria-label": "Selected" });
     const input = el("input", {
-      type: "text", id, role: "combobox", autocomplete: "off", spellcheck: "false", placeholder: many ? "Search and choose" : "Search", "aria-expanded": "false",
+      type: "text", id, role: "combobox", autocomplete: "off", spellcheck: "false", placeholder: many ? "Search and select" : "Search", "aria-expanded": "false",
       "aria-controls": `${id}-list`, "aria-autocomplete": "list",
     });
     const options = el("ul", { id: `${id}-list`, role: "listbox", hidden: true, "aria-label": f.label || f.name, "aria-multiselectable": many ? "true" : null });
@@ -168,12 +168,12 @@
       const words = all ? "" : input.value.trim().toLowerCase();
       shown = f.choices.filter((c) => name(c.value).toLowerCase().includes(words));
       options.replaceChildren(...shown.map((c, i) => el("li", { id: `${id}-o${i}`, role: "option", "aria-selected": String(chosen.includes(c.value)), text: name(c.value), onpointerdown: (e) => { e.preventDefault(); pick(c.value); } })));
-      if (shown.length === 0) options.append(el("li", { class: "none", role: "option", "aria-disabled": "true", "aria-selected": "false", text: "Nothing found. Try another word." }));
+      if (shown.length === 0) options.append(el("li", { class: "none", role: "option", "aria-disabled": "true", "aria-selected": "false", text: "No results. Try another search term." }));
       options.hidden = false; input.setAttribute("aria-expanded", "true"); at = words && shown.length > 0 ? 0 : -1; mark();
     };
     const drawChips = () => {
       chips.hidden = !many || chosen.length === 0;
-      chips.replaceChildren(...(many ? chosen : []).map((v) => el("li", null, el("span", { text: name(v) }), el("button", { type: "button", class: "icon-btn", "aria-label": `Take out ${name(v)}`, onclick: () => { chosen = chosen.filter((x) => x !== v); drawChips(); changed(); input.focus(); } }, icon("x", 14)))));
+      chips.replaceChildren(...(many ? chosen : []).map((v) => el("li", null, el("span", { text: name(v) }), el("button", { type: "button", class: "icon-btn", "aria-label": `Remove ${name(v)}`, onclick: () => { chosen = chosen.filter((x) => x !== v); drawChips(); changed(); input.focus(); } }, icon("x", 14)))));
     };
     const pick = (v) => {
       if (!many) { chosen = [v]; close(); } else { chosen = chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v]; input.value = ""; drawChips(); draw(true); }
@@ -196,8 +196,8 @@
   }
 
   const WHY = {
-    virus: "A virus was found in it", unchecked: "It could not be checked for viruses. Take it out, or choose it again later",
-    too_large_to_check: "It is too large to be checked for viruses",
+    virus: "A virus was found in this file", unchecked: "The virus check could not be completed. Remove the file or add it again later",
+    too_large_to_check: "The file is too large for the virus check",
   };
 
   /** The end of a file's name, which stands beside it as a picture would. */
@@ -211,14 +211,14 @@
     const button = el("button", { type: "button", class: "btn", onclick: () => input.click() });
     const drop = el("div", { class: "drop" }, el("span", { text: "Drop files here, or" }), button, input);
     const fits = (type) => !f.accept || f.accept.length === 0 || !type || f.accept.some((a) => a === type || (a.endsWith("/*") && type.startsWith(a.slice(0, -1))));
-    const reason = (file) => (!fits(file.type) ? `Only ${words} can be sent` : file.size > each ? `Larger than ${bytes(each)}` : "");
+    const reason = (file) => (!fits(file.type) ? `Only ${words} are accepted` : file.size > each ? `Larger than ${bytes(each)}` : "");
     const good = () => files.filter((x) => !x.why).length;
     function draw(focus) {
       rows.replaceChildren(...files.map((x, i) => el("li", null, el("i", { "aria-hidden": "true", text: kind(x.file.name) }), el("span", null, el("b", { text: x.file.name }), el("span", x.why ? { class: "error", text: x.why } : { class: "quiet", text: bytes(x.file.size) })),
-        el("button", { type: "button", class: "icon-btn", "aria-label": `Take out ${x.file.name}`, onclick: () => { files.splice(i, 1); left = 0; draw(true); changed(); } }, icon("x")))));
+        el("button", { type: "button", class: "icon-btn", "aria-label": `Remove ${x.file.name}`, onclick: () => { files.splice(i, 1); left = 0; draw(true); changed(); } }, icon("x")))));
       rows.hidden = files.length === 0;
       drop.hidden = good() >= most;
-      button.textContent = files.length > 0 ? "Add more" : most > 1 ? "Choose files" : "Choose a file";
+      button.textContent = files.length > 0 ? "Add more" : most > 1 ? "Select files" : "Select a file";
       said.hidden = left === 0;
       said.textContent = left === 0 ? "" : `${count(left, "file was", "files were")} left out. Up to ${count(most, "file", "files")} can be sent.`;
       if (focus) out.focus();
@@ -240,8 +240,8 @@
     const out = {
       node: el("div", { class: "files" }, rows, said, drop), target: button, size, set: (v) => { files = v || []; left = 0; draw(); }, get: () => files,
       focus: () => { const bad = files.findIndex((x) => x.why); (bad >= 0 ? rows.children[bad].querySelector("button") : drop.hidden ? rows.lastChild.querySelector("button") : button).focus(); },
-      refuse: (faults) => { for (const x of faults) if (files[x.index]) files[x.index].why = WHY[x.reason] || (x.reason === "size" ? `Larger than ${bytes(each)}` : words ? `Only ${words} can be sent` : "It cannot be sent"); draw(); },
-      help: [capital(words || "any kind of file"), most > 1 ? `up to ${most} files` : "one file", each < limit ? (most > 1 ? `each at most ${bytes(each)}` : `at most ${bytes(each)}`) : "", most > 1 || each >= limit ? `${bytes(limit)} together` : ""].filter(Boolean).join(", ").replace("one file, " + bytes(limit) + " together", "one file, at most " + bytes(limit)) + ".",
+      refuse: (faults) => { for (const x of faults) if (files[x.index]) files[x.index].why = WHY[x.reason] || (x.reason === "size" ? `Larger than ${bytes(each)}` : words ? `Only ${words} are accepted` : "This file is not accepted"); draw(); },
+      help: [capital(words || "any kind of file"), most > 1 ? `up to ${most} files` : "one file", each < limit ? (most > 1 ? `up to ${bytes(each)} each` : `up to ${bytes(each)}`) : "", most > 1 || each >= limit ? `${bytes(limit)} in total` : ""].filter(Boolean).join(", ").replace("one file, " + bytes(limit) + " in total", "one file, up to " + bytes(limit)) + ".",
     };
     draw();
     return out;
@@ -275,16 +275,16 @@
   /** What is wrong with an answer that was given, "" for nothing. */
   function wrong(f, v, total, limit) {
     if (f.type === "file") {
-      if (v.some((x) => x.why)) return "Take out the files that cannot be sent.";
-      return total() > limit ? `These files are ${bytes(total())} together. Up to ${bytes(limit)} can be sent. Take out one or more.` : "";
+      if (v.some((x) => x.why)) return "Remove the files that are not accepted.";
+      return total() > limit ? `The files are ${bytes(total())} in total. The limit is ${bytes(limit)}. Remove one or more files.` : "";
     }
-    if (f.type === "email" && !MAIL.test(v)) return "This is not a whole address. It should look like name@example.com.";
+    if (f.type === "email" && !MAIL.test(v)) return "Enter a valid email address, such as name@example.com.";
     if (f.type === "number") {
       const n = parse(v);
-      if (Number.isNaN(n)) return "This has to be a number.";
-      return (f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max) ? `Type a number: ${range(f)}` : "";
+      if (Number.isNaN(n)) return "Enter a valid number.";
+      return (f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max) ? `Enter a number: ${range(f)}` : "";
     }
-    if (typeof v === "string" && f.max_length && length(v) > f.max_length && f.type !== "single_choice") return `This can have up to ${num(f.max_length)} characters. Take out ${num(length(v) - f.max_length)}.`;
+    if (typeof v === "string" && f.max_length && length(v) > f.max_length && f.type !== "single_choice") return `The limit is ${num(f.max_length)} characters. Remove ${num(length(v) - f.max_length)}.`;
     return "";
   }
 
@@ -316,10 +316,10 @@
     const changed = () => { touched = true; count2(); if (message) show(check(true)); env.changed(); };
     const c = control(f, id, value, env.limit, changed);
     const blank = () => { const v = c.get(); return box ? v !== "true" : v.length === 0; };
-    const check = (all) => { if (blank()) return all && f.required ? MISSING[f.type] || "Type your answer." : ""; return wrong(f, c.get(), env.total, env.limit); };
+    const check = (all) => { if (blank()) return all && f.required ? MISSING[f.type] || "Enter an answer." : ""; return wrong(f, c.get(), env.total, env.limit); };
     const helpId = `${id}-help`, lines = [f.help || "", limits(f, c)].filter(Boolean);
-    const help = lines.length > 0 || (box && f.required) ? el("div", { class: "quiet", id: helpId }, long(lines.join(" ")), box && f.required && !f.help ? "Needed to send the form." : "") : null;
-    const unnamed = env.preview && !f.label ? el("p", { class: "warn-text", text: "This question has no label. People see this name from your code." }) : null;
+    const help = lines.length > 0 || (box && f.required) ? el("div", { class: "quiet", id: helpId }, long(lines.join(" ")), box && f.required && !f.help ? "Required to submit the form." : "") : null;
+    const unnamed = env.preview && !f.label ? el("p", { class: "warn-text", text: "This question has no label. The name from your code is shown instead." }) : null;
     function show(text) {
       message = text;
       error.textContent = text; error.hidden = !text;
@@ -365,7 +365,7 @@
   function read(f, v) {
     const name = (x) => { const c = (f.choices || []).find((y) => y.value === x); return c ? c.label || c.value : x; };
     if (f.type === "checkbox") return v === "true" ? "Yes" : "No";
-    if (v.length === 0) return f.type === "file" ? "None" : "Nothing";
+    if (v.length === 0) return f.type === "file" ? "None" : "No answer";
     if (f.type === "file") return v.map((x) => x.file.name).join("\n");
     if (f.type === "date") return day(v);
     if (f.type === "multiple_choice") return v.map(name).join(", ");

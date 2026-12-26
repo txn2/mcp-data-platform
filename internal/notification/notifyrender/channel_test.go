@@ -75,9 +75,9 @@ func TestDocumentEmail_TheButtonSaysWhereItLeads(t *testing.T) {
 	}
 	for link, words := range map[string]string{
 		"https://p.example.com/portal/admin/storage":          "Open Storage:",
-		"https://p.example.com/portal/automations/s1/runs/r1": "See the run:",
-		"https://p.example.com/portal/assets/a1":              "Open the report:",
-		"https://elsewhere.example.net/anything":              "Open it:",
+		"https://p.example.com/portal/automations/s1/runs/r1": "View run:",
+		"https://p.example.com/portal/assets/a1":              "Open report:",
+		"https://elsewhere.example.net/anything":              "Open:",
 		"":                                                    "",
 	} {
 		email, err := r.Render([]notification.Notification{channelNotification("Weekly", "Body.", link)})

@@ -27,7 +27,7 @@ export function useSortableRow(key: string, label: string): { ref: (el: HTMLElem
     ref: setNodeRef,
     style: { transform: CSS.Translate.toString(transform), transition },
     grip: (
-      <Button {...attributes} {...listeners} type="button" variant="ghost" size="icon" aria-label={`Move ${label}`} title="Drag, or press Enter and use the arrow keys" className="shrink-0 cursor-grab touch-none text-muted-foreground max-md:hidden">
+      <Button {...attributes} {...listeners} type="button" variant="ghost" size="icon" aria-label={`Move ${label}`} title="Drag to move, or press Enter and use the arrow keys" className="shrink-0 cursor-grab touch-none text-muted-foreground max-md:hidden">
         <GripVertical aria-hidden />
       </Button>
     ),

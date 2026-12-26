@@ -14,7 +14,7 @@ const ContentRenderer = lazy(() => import("@/components/renderers/ContentRendere
 
 /** The text or the file that a link in the project's knowledge led to. */
 export function OpenedContent({ fill, ...props }: { thing: Thing; /** It has the whole screen. */ fill: boolean; onFollow: Navigate }) {
-  return <ViewerIn fill={fill}><Suspense fallback={<Loading label="Loading what is in it" />}><Content {...props} /></Suspense></ViewerIn>;
+  return <ViewerIn fill={fill}><Suspense fallback={<Loading label="Loading the content" />}><Content {...props} /></Suspense></ViewerIn>;
 }
 
 function Content({ thing: { page, asset, resource }, onFollow }: { thing: Thing; onFollow: Navigate }) {

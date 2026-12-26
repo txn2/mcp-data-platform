@@ -126,7 +126,7 @@ func TestMore_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	var got More
 	w.do("GET", id+"/runs/r1/more", "", 200, &got)
-	assert.Equal(t, "A service did not answer.", got.Failure.Reason)
+	assert.Equal(t, "A service did not respond.", got.Failure.Reason)
 	assert.Equal(t, 10, got.KeptDays)
 	assert.Equal(t, "2026-12-24T07:00:00Z", got.KeptUntil.Format(time.RFC3339))
 	assert.Equal(t, [2]string{"r2", "failed"}, [2]string{got.NewestID, got.NewestStatus})

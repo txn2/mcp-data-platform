@@ -31,9 +31,9 @@ export const RUN_WORDS: Record<RunState, { word: string; counted: string; tone: 
   failed: { word: "Failed", counted: "failed", tone: "bad" },
   missed: { word: "Did not run", counted: "did not run", tone: "warn" },
   running: { word: "Running", counted: "running", tone: "go" },
-  late: { word: "Has not started yet", counted: "overdue", tone: "warn" },
+  late: { word: "Not started yet", counted: "overdue", tone: "warn" },
   planned: { word: "Planned", counted: "planned", tone: "wait" },
-  off: { word: "Paused, does not run", counted: "paused", tone: "off" },
+  off: { word: "Paused", counted: "paused", tone: "off" },
 };
 const ORDER: RunState[] = ["done", "failed", "missed", "running", "late", "planned", "off"];
 

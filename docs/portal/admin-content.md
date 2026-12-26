@@ -8,7 +8,7 @@ The same content surfaces the user portal carries, across every owner rather tha
 
 ## Assets (Admin)
 
-**Admin > Assets** lists the assets of everyone, with the same search, filters, columns and views as [Assets](assets.md), and with the owner of each. **Owner has left** shows the ones whose owner is no longer there; the menu of a row changes the owner.
+**Admin > Assets** lists the assets of everyone, with the same search, filters, columns and views as [Assets](assets.md), and with the owner of each. **Owner is no longer active** shows the ones whose owner is no longer there; the menu of a row changes the owner.
 
 ![Admin Assets](../images/screenshots/light/admin-admin-assets-light.webp#only-light)![Admin Assets](../images/screenshots/dark/admin-admin-assets-dark.webp#only-dark)
 
@@ -22,7 +22,7 @@ An administrator can share an asset of someone else. This matters most for conte
 
 **Admin > Tags** lists every tag on every live asset in the deployment with how many assets carry it, most carried first (#2508). Tags are compared without regard to case: `Finance` and `finance` are one row, shown in the spelling most assets use, and **Written as** lists each spelling with its own count. **Looks like** names a tag that may be the same one. The search narrows the list.
 
-**Rename…** writes a new name in place of the tag, in every spelling, on every asset that has it; when the new name is a tag already, the form says so and both become one. **Put together with…** writes one tag in place of several. Each asset keeps the order of its tags and has the resulting tag once. Deleted assets are changed too, so restoring one does not bring an old spelling back, and each changed asset is embedded again for search. Both are recorded in the audit log (`admin_tags_rename`, `admin_tags_merge`, with the tags and how many assets changed).
+**Rename…** writes a new name in place of the tag, in every spelling, on every asset that has it; when the new name is a tag already, the form says so and both become one. **Merge with…** writes one tag in place of several. Each asset keeps the order of its tags and has the resulting tag once. Deleted assets are changed too, so restoring one does not bring an old spelling back, and each changed asset is embedded again for search. Both are recorded in the audit log (`admin_tags_rename`, `admin_tags_merge`, with the tags and how many assets changed).
 
 The routes are `GET /api/v1/admin/tags` (`q`, `limit`, `offset`), `POST /api/v1/admin/tags/rename` (`from`, `to`) and `POST /api/v1/admin/tags/merge` (`from` as a list, `into`), behind the admin API's authentication.
 
@@ -47,7 +47,7 @@ A collection opens on the page its owner sees, with the owner named. Its assets 
 What it adds:
 
 - **Every persona** as a library, whether or not the administrator belongs to it
-- **Files of colleagues**: one folder per person who has files, named by their address and read when it is opened (`GET /api/v1/resources/people`, platform administrators only). It is how an administrator reads, moves and deletes another person's files.
+- **Personal libraries**: one folder per person who has files, named by their address and read when it is opened (`GET /api/v1/resources/people`, platform administrators only). It is how an administrator reads, moves and deletes another person's files.
 - **Last opened** as a column, so that files nobody reads can be found
 - **Upload** into any library, Global and a person's folder included
 - **Move to…** any persona, Global, or the folder of a person. See [Moving a resource to another library](resources.md#moving-a-resource-to-another-library).
@@ -56,13 +56,13 @@ Opening a file shows it at `/admin/resources/{id}`, the same page the reader's s
 
 ## Prompts (Admin)
 
-**Admin > Prompts** lists the prompts of all people, with the owner of each, who each is for and how often it runs. The parts over the list are all prompts, **Requests** and **Owner has left**.
+**Admin > Prompts** lists the prompts of all people, with the owner of each, who each is for and how often it runs. The parts over the list are all prompts, **Requests** and **Owner is no longer active**.
 
 ![Admin Prompts](../images/screenshots/light/admin-admin-prompts-light.webp#only-light)![Admin Prompts](../images/screenshots/dark/admin-admin-prompts-dark.webp#only-dark)
 
 **Requests** has what waits for an answer, oldest first: a prompt somebody offered to others, or a new text of a prompt of the library. A request opens beside the list with its message, the text, what the new text changes, the values and the files. **Approve** puts it in the library; a refusal needs a reason, which its owner reads. An answer goes with the text that was read: when somebody saved another one meanwhile, nothing is decided, the page shows what is new, and the administrator decides again. A name that the library has already has to be changed before the request can be approved.
 
-**Owner has left** lists the prompts whose owner can no longer sign in, to be given to somebody else.
+**Owner is no longer active** lists the prompts whose owner can no longer sign in, to be given to somebody else.
 
 The menu of a row, and the bar over several chosen prompts, change the owner, who can use it and its collection, turn it off and on, mark it as outdated, put another prompt in its place, and delete it. **New prompt** and the page of a prompt are the ones everybody has ([Prompts](prompts.md)), with **Owner** and who can use it beside them. A prompt an administrator writes for others is approved by saving it.
 

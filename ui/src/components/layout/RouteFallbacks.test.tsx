@@ -45,7 +45,7 @@ describe("PageNotFound", () => {
 
   it("searches for nothing when the address has no words, and offers no section it does not resemble", async () => {
     open("/nonesuch");
-    expect(screen.getByText("Type two letters or more.")).toBeInTheDocument();
+    expect(screen.getByText("Enter at least two characters.")).toBeInTheDocument();
     expect(screen.queryByText("Did you mean")).not.toBeInTheDocument();
     await new Promise((done) => setTimeout(done, 350));
     expect(asked()).toEqual([]);
@@ -60,15 +60,15 @@ describe("PageNotFound", () => {
   it("says when nothing matches, and when the search failed, and tries again", async () => {
     fetched.mockImplementation(async () => answer([]));
     open("/asets/weekly");
-    expect(await screen.findByText("Nothing you can open matches “weekly”. Try other words.")).toBeInTheDocument();
+    expect(await screen.findByText("No results for “weekly”. Try a different search.")).toBeInTheDocument();
 
     fetched.mockImplementation(async () => new Response("{}", { status: 500 }));
-    fireEvent.change(screen.getByLabelText("Look for it", { selector: "input" }), { target: { value: "store" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("The search does not answer just now.");
+    fireEvent.change(screen.getByLabelText("Search", { selector: "input" }), { target: { value: "store" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Search is currently unavailable.");
     fetched.mockImplementation(async () => answer([{ source: "assets", hits: [HIT] }]));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("link", { name: /Weekly sales by store/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Look for it", { selector: "input" })).toHaveFocus();
+    expect(screen.getByLabelText("Search", { selector: "input" })).toHaveFocus();
   });
 
   it("goes home inside the portal, and leaves a new tab to the browser", () => {
@@ -88,7 +88,7 @@ describe("AdminOnlyNotice", () => {
     const before = useAuthStore.getState().logout;
     useAuthStore.setState({ logout });
     render(<AdminOnlyNotice />);
-    expect(screen.getByRole("heading", { name: "Only administrators can open this page" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "This page is for administrators" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Use another account" }));
     expect(logout).toHaveBeenCalledTimes(1);
     useAuthStore.setState({ logout: before });
@@ -109,31 +109,31 @@ describe("SectionHiddenNotice", () => {
     const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queries}><SectionHiddenNotice section={section} path={path} /></QueryClientProvider>);
   };
-  const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+  const look = async () => fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
   beforeEach(() => { sent.length = 0; });
 
   it("looks again, and goes in only when the person goes on", async () => {
     show("Automations", "/automations", { automations: false });
     await look();
-    expect(await screen.findByText("Looked just now: no change.")).toBeInTheDocument();
+    expect(await screen.findByText("You still do not have access.")).toBeInTheDocument();
 
     answers({ automations: true });
     await look();
-    fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     await waitFor(() => expect(useAuthStore.getState().user?.portal).toMatchObject({ automations: true }));
   });
 
   it.each([["Scratch tables", "/scratch-tables", "scratch_tables"], ["Applications", "/applications", "automations"], ["Prompts", "/prompts", "prompts"]])("asks for %s by the name that the server has for it", async (section, path, asked) => {
     show(section, path, { [asked]: false });
-    fireEvent.click(await screen.findByRole("button", { name: "Ask for access" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Request access" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ section: asked });
   });
 
   it("lets a person from outside ask for more access, without a section", async () => {
     show("Prompts", "/prompts", { prompts: false, external: true });
-    fireEvent.change(await screen.findByLabelText(/^What do you need, and for what\?/), { target: { value: "The prompts." } });
-    fireEvent.click(screen.getByRole("button", { name: "Send the request" }));
+    fireEvent.change(await screen.findByLabelText(/^Reason/), { target: { value: "The prompts." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ message: "The prompts.", wanted: undefined });
   });

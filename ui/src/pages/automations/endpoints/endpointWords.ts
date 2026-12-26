@@ -5,7 +5,7 @@ import { plural, sayDuration } from "@/lib/values";
 // What the pages say about an endpoint: who can call it, and how it does.
 
 export const ACCESS: Record<Access, { name: string; help: string }> = {
-  authenticated: { name: "Signed in or with an API key", help: "Only the personas and API keys that are chosen, and administrators" },
+  authenticated: { name: "Signed in or with an API key", help: "Only the selected personas and API keys, and administrators" },
   public: { name: "Anyone, without a check", help: "Everyone who knows the address" },
   bot_check: { name: "Anyone, after a bot check", help: "Everyone who passes the check" },
   application: { name: "Signed in to the application", help: "People that the sign-in of the application accepts" },

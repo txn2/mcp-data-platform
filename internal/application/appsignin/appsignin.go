@@ -233,11 +233,11 @@ type checked struct {
 
 // words says each outcome that is not good.
 var words = map[string]string{
-	appidentity.CheckNoAnswer: "No sign-in service answers at this address. Copy the address again from the settings of the sign-in service. It is often called “issuer”.",
-	appidentity.CheckPrivate:  "This address is inside the network. An administrator allows it in the settings for sites, under Private address ranges.",
-	appidentity.CheckRefused:  "The sign-in service refused the client secret. Choose another secret, or create a new one in the sign-in service.",
-	appidentity.CheckNotSaved: "A stored secret is sent only to a sign-in service that is saved for this application. Save the settings first, or type the secret to test it.",
-	appidentity.CheckUnclear:  "The sign-in service answered, but does not say whether it accepts the client ID and the secret. Save the settings, then sign in once to check.",
+	appidentity.CheckNoAnswer: "No sign-in service responded at this address. Copy the address from the settings of the sign-in service, where it is often called “issuer”.",
+	appidentity.CheckPrivate:  "This is a private network address. An administrator can allow it under Admin > Settings > Sites, in “Allowed private address ranges”.",
+	appidentity.CheckRefused:  "The sign-in service rejected the client secret. Select another secret or create a new one in the sign-in service.",
+	appidentity.CheckNotSaved: "A stored secret can be tested only after the settings have been saved. Save the settings first or enter the secret.",
+	appidentity.CheckUnclear:  "The sign-in service responded but did not confirm the client ID and secret. Save the settings and sign in once to test them.",
 }
 
 // checkRequest is what a check reads. The address check needs only the issuer.
@@ -261,11 +261,11 @@ func (p *pages) checking(w http.ResponseWriter, r *http.Request) (place, checkRe
 		return at, in, false
 	}
 	if !at.actor.Admin {
-		httpjson.WriteError(w, http.StatusForbidden, "Administrators check a sign-in service before it is saved. Saving checks it too.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only administrators can test a sign-in service. The settings are also checked when they are saved.")
 		return at, in, false
 	}
 	if selfcall.ByTool(r.Context()) {
-		httpjson.WriteError(w, http.StatusForbidden, "A person checks a sign-in service, in the portal. Saving checks it too.")
+		httpjson.WriteError(w, http.StatusForbidden, "A sign-in service can be tested only in the portal. The settings are also checked when they are saved.")
 		return at, in, false
 	}
 	if err := httpjson.DecodeBody(w, r, &in, maxCheckBody); err != nil {

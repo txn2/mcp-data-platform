@@ -23,7 +23,7 @@ const maxDescription = 4000
 var newName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
 // ErrTaken refuses adding a connection under the name of another.
-var ErrTaken = &RefusedError{Status: http.StatusConflict, Text: "There is already a connection of this kind with this name. Choose another name, or change that connection."}
+var ErrTaken = &RefusedError{Status: http.StatusConflict, Text: "A connection of this type with this name already exists. Choose another name."}
 
 const logKeyError = "error"
 
@@ -36,7 +36,7 @@ func refuseWith(status int, text string) *RefusedError {
 // the configuration file or the platform itself too (#3470).
 func (s Service) Name(ctx context.Context, kind, name string, all []connserved.Live) error {
 	if !newName.MatchString(name) {
-		return refuse(http.StatusBadRequest, "A name has 1 to 64 characters: small letters, numbers, dashes and underscores, and begins with a letter.")
+		return refuse(http.StatusBadRequest, "Use 1 to 64 lowercase letters, numbers, hyphens and underscores. The name must start with a letter.")
 	}
 	if slices.ContainsFunc(all, func(l connserved.Live) bool { return l.Kind == kind && (l.Name == name || l.Connection == name) }) {
 		return ErrTaken
@@ -102,7 +102,7 @@ func (s *Service) Allowing(kind, name string, config map[string]any, names []str
 	}
 	changer, ok := s.Secrets.(SecretChanger)
 	if !ok {
-		return nil, refuse(http.StatusBadRequest, "Stored secrets are not available on this deployment.")
+		return nil, refuse(http.StatusBadRequest, "Stored secrets are not available on this platform.")
 	}
 	a := &Allowing{changer: changer, connection: connsecretref.FilledFor(kind, name, config), names: names, before: map[string][]string{}}
 	s.Secrets = allowed{Scopes: changer, a: a}

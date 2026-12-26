@@ -19,10 +19,10 @@ const Rule = ({ name }: { name: string }) => <code className="text-code wrap-any
 
 /** The rule that decided, in a sentence. */
 function Why({ access: { may, rule, forbidden, no_connection } }: { access: ToolAccess }) {
-  if (!rule) return <>{may ? "The persona may use every tool" : "No rule allows it"}</>;
-  if (forbidden) return <>The rule <Rule name={rule} /> forbids it</>;
-  if (no_connection) return <>The rule <Rule name={rule} /> allows the tool, but the persona may not use its connection</>;
-  return rule === "*" ? <>The rule <Rule name="*" /> allows all tools</> : <>The rule <Rule name={rule} /> allows it</>;
+  if (!rule) return <>{may ? "The persona allows all tools" : "No rule allows this tool"}</>;
+  if (forbidden) return <>The rule <Rule name={rule} /> blocks this tool</>;
+  if (no_connection) return <>The rule <Rule name={rule} /> allows this tool, but the persona has no access to its connection</>;
+  return rule === "*" ? <>The rule <Rule name="*" /> allows all tools</> : <>The rule <Rule name={rule} /> allows this tool</>;
 }
 
 function May({ may }: { may: boolean }) {
@@ -30,7 +30,7 @@ function May({ may }: { may: boolean }) {
   return <span className={may ? "inline-flex items-center gap-1.5 text-ok" : "inline-flex items-center gap-1.5"}><Icon aria-hidden className="size-3.5" />{may ? "Yes" : "No"}</span>;
 }
 
-const sayPeople = (n: number) => (n ? plural(n, "person", "people") : "Nobody");
+const sayPeople = (n: number) => (n ? plural(n, "person", "people") : "No one");
 
 function Cards({ list, go }: { list: ToolAccess[]; go: (path: string) => void }) {
   return (
@@ -49,7 +49,7 @@ function Cards({ list, go }: { list: ToolAccess[]; go: (path: string) => void })
 function Rows({ list, counted, go }: { list: ToolAccess[]; counted: boolean; go: (path: string) => void }) {
   return (
     <Table>
-      <TableHeader><TableRow><TableHead>Persona</TableHead><TableHead>May use it</TableHead><TableHead>Why</TableHead>{counted && <TableHead>Who has it</TableHead>}</TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>Persona</TableHead><TableHead>Access</TableHead><TableHead>Reason</TableHead>{counted && <TableHead>People</TableHead>}</TableRow></TableHeader>
       <TableBody>
         {list.map((a) => (
           <TableRow key={a.persona}>
@@ -65,7 +65,7 @@ function Rows({ list, counted, go }: { list: ToolAccess[]; counted: boolean; go:
 }
 
 type Which = "all" | "yes" | "no";
-const NONE: Record<Which, string> = { all: "No persona matches.", yes: "No persona may use it.", no: "Every persona may use it." };
+const NONE: Record<Which, string> = { all: "No personas match.", yes: "No persona has access.", no: "All personas have access." };
 
 /** Every persona, whether it may use the tool, and the rule that decides it. */
 export function PersonaAccess({ access, go }: { access: ToolAccess[]; go: (path: string) => void }) {
@@ -78,17 +78,17 @@ export function PersonaAccess({ access, go }: { access: ToolAccess[]; go: (path:
   const found = access.filter((a) => a.name.toLowerCase().includes(find) && (which === "all" || a.may === (which === "yes")));
   const list = all ? found : found.slice(0, FIRST);
   if (access.length === 0) {
-    return <SectionCard title="Who may use it"><p>There are no personas in the portal yet. Personas from the server’s configuration file are on the page Personas.</p><InnerLink to="/admin/personas" go={go}>Go to Personas</InnerLink></SectionCard>;
+    return <SectionCard title="Access by persona"><p>No personas have been created in the portal. Personas from the configuration file are listed on the Personas page.</p><InnerLink to="/admin/personas" go={go}>Go to Personas</InnerLink></SectionCard>;
   }
   return (
-    <SectionCard title="Who may use it">
+    <SectionCard title="Access by persona">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
-        <ShowAs label="Which personas" value={which} onChange={setWhich} className="max-w-full" options={[{ value: "all", label: `All ${sayCount(access.length)}` }, { value: "yes", label: `May use it ${sayCount(may)}` }, { value: "no", label: `May not ${sayCount(access.length - may)}` }]} />
+        <ShowAs label="Show personas" value={which} onChange={setWhich} className="max-w-full" options={[{ value: "all", label: `All ${sayCount(access.length)}` }, { value: "yes", label: `Access ${sayCount(may)}` }, { value: "no", label: `No access ${sayCount(access.length - may)}` }]} />
         {access.length > SEARCH_FROM && <SearchInput value={words} onChange={(e) => setWords(e.target.value)} placeholder="Search personas" aria-label="Search personas" />}
         {found.length === 0 && <p className="text-muted-foreground">{NONE[find ? "all" : which]}</p>}
         {found.length > 0 && (phone ? <Cards list={list} go={go} /> : <Rows list={list} counted={access.some((a) => a.people !== undefined)} go={go} />)}
         {found.length > FIRST && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sayCount(found.length)}`}</Button>}
-        <p className="text-muted-foreground">Open a persona to change its rules.</p>
+        <p className="text-muted-foreground">Open a persona to edit its rules.</p>
       </div>
     </SectionCard>
   );

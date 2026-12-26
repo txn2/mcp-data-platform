@@ -7,7 +7,7 @@ export type IndexPolicy = "full" | "metadata" | "none";
 export interface Resource {
   id: string;
   scope: "global" | "persona" | "user" | "project";
-  scope_id: string;
+  scope_id?: string;
   /**
    * The slash-separated folder path this resource is filed under inside its
    * library, and the tail of its URI ahead of the filename (#1529). A
@@ -231,7 +231,7 @@ export interface FolderMovePlan {
   folders: number;
   // conflicts are the first names already taken at the target; name is empty
   // for a file the caller cannot open. conflict_count is all of them.
-  conflicts: { uri: string; name: string }[];
+  conflicts: { uri: string; name?: string }[];
   conflict_count: number;
   // sites serve files of the folder and stop when it moves: the ones the
   // caller can open by name, the others by count.

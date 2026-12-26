@@ -29,11 +29,11 @@ export function WorkbookRenderer({ contentUrl, fileName }: WorkbookRendererProps
 
   if (refusal) return frame("workbook-refusal", <ViewerSays error title="This workbook could not be read">{refusalSentence(refusal)}</ViewerSays>);
   if (lost) return frame(undefined, <FileNotLoaded details={lost} onRetry={() => setTries((n) => n + 1)} />);
-  if (!sheets) return frame(undefined, <Loading label="Opening the workbook" className="px-4" />);
+  if (!sheets) return frame(undefined, <Loading label="Loading the workbook" className="px-4" />);
 
   const ordered = tabOrder(sheets);
   const sheet = ordered.find((s) => s.name === (picked ?? firstPage?.sheet)) ?? ordered[0];
-  if (!sheet) return frame("workbook", <ViewerEmpty title="This workbook has no sheets">There is nothing in it to show.</ViewerEmpty>);
+  if (!sheet) return frame("workbook", <ViewerEmpty title="This workbook has no sheets">The file has no content to show.</ViewerEmpty>);
   const tabs = ordered.length > 1 && (
     <ViewerTabs
       key={sheet.name}
@@ -84,12 +84,12 @@ function SheetView({ name, contentUrl, sheet, first, alone, tabs, download }: Sh
   if (sheet.rows === 0) {
     return frame(
       <ViewerEmpty title="This sheet is empty" testId="workbook-empty">
-        {alone ? "It may hold only formatting, a chart or a picture, which are not shown here." : "The other sheets may have something in them."}
+        {alone ? "Formatting, charts and images are not shown here." : "Check the other sheets."}
       </ViewerEmpty>,
     );
   }
   if (error) return frame(<ViewerSays error title="This sheet could not be read">{refusalSentence(error)}</ViewerSays>);
-  if (!grid || !rows) return frame(<Loading label="Opening the sheet" className="px-4" />);
+  if (!grid || !rows) return frame(<Loading label="Loading the sheet" className="px-4" />);
 
   const under = named ? header : 0;
   // Until the last part is read, the sheet's own last row is the best count there is.
@@ -103,7 +103,7 @@ function SheetView({ name, contentUrl, sheet, first, alone, tabs, download }: Sh
       numbers={grid.numbers}
       asShown
       more={{ total, need, reading }}
-      searchLabel="Find in this sheet"
+      searchLabel="Search this sheet"
       tabs={tabs}
       download={download}
       options={header > 0 ? <HeaderCheck row={header} on={named} onChange={setNamed} /> : <span className="text-xs text-muted-foreground">No header row found</span>}

@@ -19,20 +19,20 @@ const quoted = (all: Decider[]) => listed(all.map((p) => `“${p.display_name}�
 /** "By “Finance”, rule trino_*" */
 function sayBy(by: Decider[]): string {
   const rules = new Set(by.map((p) => p.rule));
-  if (rules.size > 1) return `By ${by.map((p) => `“${p.display_name}”${p.rule ? `, rule ${p.rule}` : ""}`).join(", and ")}`;
-  return `By ${quoted(by)}${by[0]?.rule ? `, rule ${by[0].rule}` : ""}`;
+  if (rules.size > 1) return `Allowed by ${by.map((p) => `“${p.display_name}”${p.rule ? `, rule ${p.rule}` : ""}`).join(", and ")}`;
+  return `Allowed by ${quoted(by)}${by[0]?.rule ? `, rule ${by[0].rule}` : ""}`;
 }
 
 /** Why no persona allows it. A rule that denies has to be taken away, and a missing one added. */
 function sayNot(line: UseLine): string {
-  if (line.not.some((n) => n.why === "external")) return "External people have no tools and no connections";
-  if (line.not.some((n) => n.why === "off")) return line.not.length === 1 ? `Closed in ${quoted(line.not)}` : "Closed in all their personas";
+  if (line.not.some((n) => n.why === "external")) return "External people cannot use tools or connections";
+  if (line.not.some((n) => n.why === "off")) return line.not.length === 1 ? `Turned off in ${quoted(line.not)}` : "Turned off in all their personas";
   const denied = new Map<string, Decider[]>();
   for (const n of line.not.filter((x) => x.why === "denies")) denied.set(n.rule ?? "", [...(denied.get(n.rule ?? "") ?? []), n]);
   const none = line.not.filter((n) => n.why === "no_rule");
   return [
     ...[...denied].map(([rule, by]) => `${quoted(by)} ${by.length === 1 ? "denies" : "deny"} it${rule && ` with the rule ${rule}`}`),
-    none.length > 0 && `${quoted(none)} ${none.length === 1 ? "has" : "have"} no rule for it`,
+    none.length > 0 && `${quoted(none)} ${none.length === 1 ? "has" : "have"} no rule that allows it`,
   ].filter(Boolean).join(". ");
 }
 
@@ -53,7 +53,7 @@ export function whyOf(line: UseLine, nothing = ""): string {
 const GROUPS = [["tools", "Tools"], ["connections", "Connections"], ["portal", "In the portal"]] as const;
 type Group = (typeof GROUPS)[number][0];
 type Which = "all" | "yes" | "no";
-const WHICH: { value: Which; label: string; text: string }[] = [{ value: "all", label: "Everything", text: "All" }, { value: "yes", label: "What they can use", text: "Can use" }, { value: "no", label: "What they cannot use", text: "Cannot use" }];
+const WHICH: { value: Which; label: string; text: string }[] = [{ value: "all", label: "Everything", text: "All" }, { value: "yes", label: "Can use", text: "Can use" }, { value: "no", label: "Cannot use", text: "Cannot use" }];
 
 const titleOf = (group: Group, line: UseLine) => (group === "portal" ? partName(line.name) : line.title);
 const underOf = (group: Group, line: UseLine) => {
@@ -72,7 +72,7 @@ export function UseTab({ user }: { user: UserPage }) {
   const { data, isError, refetch } = useUserUse(user.email);
   const [text, setText] = React.useState("");
   const [which, setWhich] = React.useState<Which>("all");
-  if (isError && !data) return <NotLoaded what="What they can use" onRetry={() => void refetch()} />;
+  if (isError && !data) return <NotLoaded what="Can use" onRetry={() => void refetch()} />;
   if (!data) return <Loading />;
   const n = data.personas.length;
   const nothing = n === 0 ? nothingText(user) : "";
@@ -80,12 +80,12 @@ export function UseTab({ user }: { user: UserPage }) {
   const groups = GROUPS.map(([id, label]) => ({ id, label, lines: shownOf([...data[id]], id, typed, which) })).filter((g) => g.lines.length > 0);
   return (
     <>
-      <p>{nothing || (n === 1 ? `“${data.personas[0]!.display_name}” decides what they can use.` : `They have ${n} personas. Each line says which one allows it, and by which rule.`)}</p>
+      <p>{nothing || (n === 1 ? `Permissions come from the persona “${data.personas[0]!.display_name}”.` : `This user has ${n} personas. Each row shows the persona and the rule that allows it.`)}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput aria-label="Search what they can use" placeholder="Search for a tool, a connection or a part of the portal" value={text} onChange={(e) => setText(e.target.value)} className="min-w-0 flex-1 basis-72" />
-        <SegmentedControl label="Which" value={which} onChange={setWhich} options={WHICH} />
+        <SearchInput aria-label="Search permissions" placeholder="Search tools, connections and portal sections" value={text} onChange={(e) => setText(e.target.value)} className="min-w-0 flex-1 basis-72" />
+        <SegmentedControl label="Show" value={which} onChange={setWhich} options={WHICH} />
       </div>
-      {groups.length === 0 && <Say icon={Search} title="Nothing matches" actions={<Button type="button" variant="outline" onClick={() => { setText(""); setWhich("all"); }}>Show everything</Button>} />}
+      {groups.length === 0 && <Say icon={Search} title="No results" actions={<Button type="button" variant="outline" onClick={() => { setText(""); setWhich("all"); }}>Show all</Button>} />}
       {groups.map((g) => (
         <SectionCard key={`${g.id}${typed && "/found"}`} title={g.label} collapsible defaultOpen={g.id === "tools" || typed !== ""} summary={countOf(g.lines, which)}>
           <p className="text-muted-foreground">{countOf(g.lines, which)}</p>

@@ -39,7 +39,7 @@ it("makes the name of a file from what somebody typed", () => {
 });
 
 it("says a detail in words", () => {
-  expect(sayDetail(1)).toBe("the world in one picture");
+  expect(sayDetail(1)).toBe("world overview");
   expect(sayDetail(9)).toBe("main roads between cities");
   expect(sayDetail(15)).toBe("every street and building");
 });

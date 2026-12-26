@@ -34,8 +34,8 @@ export function PortalSettings(props: SettingsProps) {
   const switches = SWITCHES.filter((s) => !external || EXTERNAL_SWITCHES.includes(s.id));
   return (
     <>
-      <SectionCard title="Parts of the portal"><ul>{levels.map((l) => <Level key={l.id} {...props} id={l.id} label={l.label} onPortal={set} />)}</ul></SectionCard>
-      <SectionCard title={external ? "What else they can do" : "On or off"}><ul>{switches.map((s) => <Switch key={s.id} {...props} id={s.id} label={s.label} onPortal={set} />)}</ul></SectionCard>
+      <SectionCard title="Portal sections"><ul>{levels.map((l) => <Level key={l.id} {...props} id={l.id} label={l.label} onPortal={set} />)}</ul></SectionCard>
+      <SectionCard title={external ? "Other permissions" : "On or off"}><ul>{switches.map((s) => <Switch key={s.id} {...props} id={s.id} label={s.label} onPortal={set} />)}</ul></SectionCard>
       {external ? <AlwaysClosed value={value} /> : <><WithOthers p={p} value={value} onChange={onChange} /><GlobalFolders {...props} /></>}
     </>
   );
@@ -92,20 +92,17 @@ const Still = ({ text }: { text: string }) => (text ? <span className="block tex
 /** A program is one thing, not people. */
 function forProgram(p: PersonaPage, text: string): string {
   if (p.for !== "program") return text;
-  return text
-    .replace(/\bWithout it they\b/g, "Without it, the program").replace(/\bThey do not/g, "It does not").replace(/\bThey cannot/g, "It cannot")
-    .replace(/\b(They|and|,) (open|make|add|replace|delete|read|write|change|look|see|rename|move|share)\b(?! \w+ing)/g, "$1 $2s")
-    .replace(/\bThey\b/g, "It").replace(/\btheir own/g, "its own").replace(/\b(to|with) them\b/g, "$1 it");
+  return text.replace(/\btheir\b/g, "its").replace(/\bwith them\b/g, "with it");
 }
 
 function WithOthers({ p, value, onChange }: Pick<SettingsProps, "p" | "value" | "onChange">) {
   const now = effectiveOf(p, value);
-  const share = p.for === "program" ? "Share what it owns with a person, a persona or a channel." : SWITCH_SAYS.sharing;
+  const share = p.for === "program" ? "Share its items with a person, a persona or a channel." : SWITCH_SAYS.sharing;
   return (
-    <SectionCard title="With other people">
+    <SectionCard title="Sharing and messages">
       <ul>
         <li className={ROW}><OnOff label="Sharing" help={share} on={now.sharing} onChange={onChange && ((sharing) => onChange({ ...value, sharing }))} /></li>
-        <li className={ROW}><OnOff label="Messages to people" help={SWITCH_SAYS.messages} on={now.messages} onChange={onChange && ((messages) => onChange({ ...value, messages }))} /></li>
+        <li className={ROW}><OnOff label="Message people" help={SWITCH_SAYS.messages} on={now.messages} onChange={onChange && ((messages) => onChange({ ...value, messages }))} /></li>
       </ul>
     </SectionCard>
   );
@@ -116,11 +113,11 @@ function GlobalFolders({ p, value, grants, go }: SettingsProps) {
   if (grants.length === 0 || p.administrator) return null;
   const without = ["none", "shared"].includes(effectiveOf(p, value).portal.resources);
   return (
-    <SectionCard title="Folders in Global that they can write to">
+    <SectionCard title="Shared folders with write access">
       <div className="grid gap-2">
-        {without && <Note tone="warn" title="This has no effect now.">With this choice for Resources they cannot add files anywhere.</Note>}
-        <Few items={grants} few={5} label="Folders in Global" idOf={(g) => g.id}>{(g) => <li className="border-b py-1.5 wrap-anywhere last:border-b-0"><span className="font-medium">{g.folder || "All of Global"}</span><span className="block text-muted-foreground">Allowed by {names[g.created_by.toLowerCase()] ?? g.created_by}</span></li>}</Few>
-        <p className="text-muted-foreground">Change it at the folder: Resources, Global, Permissions. <InnerLink inText to="/admin/resources" go={go}>Open Resources</InnerLink></p>
+        {without && <Note tone="warn" title="These folder permissions have no effect.">Their Resources permission does not allow adding files.</Note>}
+        <Few items={grants} few={5} label="Folders in Global" idOf={(g) => g.id}>{(g) => <li className="border-b py-1.5 wrap-anywhere last:border-b-0"><span className="font-medium">{g.folder || "All of Global"}</span><span className="block text-muted-foreground">Granted by {names[g.created_by.toLowerCase()] ?? g.created_by}</span></li>}</Few>
+        <p className="text-muted-foreground">To change this, open the folder’s permissions in Resources, under Global. <InnerLink inText to="/admin/resources" go={go}>Open Resources</InnerLink></p>
       </div>
     </SectionCard>
   );
@@ -131,13 +128,13 @@ function AlwaysClosed({ value }: Pick<SettingsProps, "value">) {
   const [open, setOpen] = React.useState(false);
   const kept = valuesOf("internal", value).filter((v) => v.open && v.id !== "resources" && !EXTERNAL_SWITCHES.some((s) => s === v.id));
   return (
-    <SectionCard title="Always closed to external people">
+    <SectionCard title="Never available to external people">
       <div className="grid justify-items-start gap-2">
-        <p>Making and sharing anything, messages to people, the list of people, API keys of their own, and endpoints for people who are signed in. Knowledge, Catalog, APIs, Scratch tables, External files, Search, Prompts, Automations, Memory and Verify assets. Sites, except one that is shared with them. Every folder but their own.</p>
-        {kept.length > 0 && <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the saved choices" : "Show the choices saved for later"}</Button>}
+        <p>Creating and sharing items, messaging people, the list of people, personal API keys, and endpoints for signed-in people. Also Knowledge, Catalog, APIs, Scratch tables, External files, Search, Prompts, Automations, Memory and Verify assets, sites that are not shared with them, and all folders except their own.</p>
+        {kept.length > 0 && <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide saved settings" : "Show saved settings"}</Button>}
         {open && (
           <>
-            <p className="text-muted-foreground">They count if the persona is made internal again.</p>
+            <p className="text-muted-foreground">These settings apply if you change the persona back to internal.</p>
             <dl className="w-full">{kept.map((k) => <div key={k.id} className="flex justify-between gap-3 border-b py-1.5 last:border-b-0"><dt className="text-muted-foreground">{k.label}</dt><dd>{k.value}</dd></div>)}</dl>
           </>
         )}

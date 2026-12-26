@@ -181,8 +181,8 @@ func TestTheConnections(t *testing.T) {
 	r.call(http.MethodGet, "connections", "", &list)
 	require.Len(t, list.Items, 3)
 	assert.Equal(t, Connection{Name: "warehouse", Description: "Sales", CanStore: true}, list.Items[0])
-	assert.Contains(t, list.Items[1].Why, "no place for tables")
-	assert.Equal(t, "It only allows reading.", list.Items[2].Why)
+	assert.Contains(t, list.Items[1].Why, "No scratch catalog and schema are set")
+	assert.Equal(t, "The connection is read-only.", list.Items[2].Why)
 
 	var check ConnectionCheck
 	r.call(http.MethodPost, "connections/warehouse/check", "", &check)
@@ -190,7 +190,7 @@ func TestTheConnections(t *testing.T) {
 	r.svc.check = whtable.ErrReadOnly
 	r.call(http.MethodPost, "connections/lake/check", "", &check)
 	assert.False(t, check.Works)
-	assert.Equal(t, "It only allows reading.", check.Why)
+	assert.Equal(t, "The connection is read-only.", check.Why)
 	r.svc.check = fmt.Errorf("line 1: Access Denied: %w", whadmin.ErrUnusable)
 	r.call(http.MethodPost, "connections/warehouse/check", "", &check)
 	assert.Contains(t, check.Details, "Access Denied")

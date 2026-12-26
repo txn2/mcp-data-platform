@@ -49,9 +49,9 @@ export function ViewWindow({ doing, onClose, onSaved, onDeleted }: Props) {
 
 function whoLosesIt({ shared_with: s }: ViewRow): string {
   if (!s) return "";
-  if (s.everyone) return "This view is shared with everyone who signs in. They will no longer be able to open it.";
+  if (s.everyone) return "This view is shared with everyone signed in. They will lose access.";
   const who = [s.people && plural(s.people, "person", "people"), s.personas && plural(s.personas, "persona")].filter(Boolean).join(" and ");
-  return who && `This view is shared with ${who}. They will no longer be able to open it.`;
+  return who && `This view is shared with ${who}. They will lose access.`;
 }
 
 function DeleteView({ view, onClose, onDeleted }: { view: ViewRow; onClose: () => void; onDeleted?: () => void }) {
@@ -66,7 +66,7 @@ function DeleteView({ view, onClose, onDeleted }: { view: ViewRow; onClose: () =
       name={view.name}
       description={<div className="grid gap-2">{whoLosesIt(view) && <p><b>{whoLosesIt(view)}</b></p>}<p>The assets are not deleted. You can restore the view from Trash for 30 days.</p></div>}
       confirmLabel="Delete view"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       busyLabel="Deleting…"
       onConfirm={async () => {
         await trash.mutateAsync(view.id);
@@ -101,14 +101,14 @@ function RenameView({ view, onClose }: { view: ViewRow; onClose: () => void }) {
       dirty={name !== view.name || purpose !== view.description}
       busy={save.isPending}
       failure={save.error && !save.isPending && (first
-        ? <Note tone="warn" title={`${first.by || "Somebody else"} changed this view while you were editing.`}>Your changes are still here. Saving replaces theirs.<div><Button type="button" variant="link" className="px-0" onClick={() => send(true)}>Save mine</Button></div></Note>
-        : <Note tone="error">The view was not saved. {save.error.message}</Note>)}
+        ? <Note tone="warn" title={`${first.by || "Someone else"} changed this view while you were editing.`}>Your changes are kept. Saving overwrites theirs.<div><Button type="button" variant="link" className="px-0" onClick={() => send(true)}>Overwrite</Button></div></Note>
+        : <Note tone="error">The view could not be saved. {save.error.message}</Note>)}
       onSubmit={() => send()}
       footer={<><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending && "Saving…"}>Save</Button></>}
     >
-      {isShared(view) && <p className="text-muted-foreground">Everyone who can open the view sees the new name.</p>}
-      <TextField label="Name" required max={200} missing="Type a name for the view." check={(v) => (taken(v) ? "You already have a view with this name." : "")} value={name} onChange={setName} />
-      <TextAreaField label="Purpose" rows={2} max={2000} help="Shown at the top of the view." value={purpose} onChange={setPurpose} />
+      {isShared(view) && <p className="text-muted-foreground">The new name is visible to everyone with access to the view.</p>}
+      <TextField label="Name" required max={200} missing="Enter a name for the view." check={(v) => (taken(v) ? "You already have a view with this name." : "")} value={name} onChange={setName} />
+      <TextAreaField label="Description" rows={2} max={2000} help="Shown at the top of the view." value={purpose} onChange={setPurpose} />
     </Sheet>
   );
 }

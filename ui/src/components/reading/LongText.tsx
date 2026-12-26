@@ -12,7 +12,7 @@ export function LongText({ text, none }: { text?: string; /** What is said when 
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line">{cut && !all ? `${text.slice(0, LONG - 40).replace(/\s+\S*$/, "")}…` : text}</p>
-      {cut && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show the whole description"}</Button>}
+      {cut && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show full description"}</Button>}
     </>
   );
 }

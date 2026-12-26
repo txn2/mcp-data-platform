@@ -463,7 +463,7 @@ func TestIssue3259_AnInsightIsNeverOfferedAWorkItem(t *testing.T) {
 func TestIssue3259_ASecretAndMarkupAreHandled(t *testing.T) {
 	w := newWork3259(t, "Secrets")
 	got := w.refusal(t, w.lead, "work_create", map[string]any{"title": "Rotate keys", "text": credential2892})
-	if !strings.Contains(got, "holds") || strings.Contains(got, "MIIEvQ") {
+	if !strings.Contains(got, "store credentials in the project's secrets") || strings.Contains(got, "MIIEvQ") {
 		t.Errorf("a credential in the text: %q", got)
 	}
 	if status, out := w.lead.rest(http.MethodPost, w.path("/work"), jsonBody(t, map[string]any{"title": "Rotate keys", "text": credential2892})); status != http.StatusBadRequest || strings.Contains(text2892(out), "MIIEvQ") {
@@ -603,7 +603,7 @@ func TestIssue3259_AStaleChangeIsRefusedNamingWhoMadeIt(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("the peer's move to Blocked: %d %v", status, out)
 	}
-	want := "It changed since you opened the board: " + emailPeer2892 + " moved it to Blocked."
+	want := "The item has changed since you opened the board: " + emailPeer2892 + " moved it to Blocked."
 	status, out = w.lead.rest(http.MethodPatch, w.path("/work/"+ref), jsonBody(t, map[string]any{"state": "closed", "outcome": "done", "base_version": opened}))
 	if status != http.StatusConflict || asString(out["detail"]) != want {
 		t.Errorf("a move against the version the board opened with: %d %v, want 409 %q", status, out, want)

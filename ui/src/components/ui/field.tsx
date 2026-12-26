@@ -29,7 +29,7 @@ const article = (word: string) => (/^[aeio]/i.test(word) ? "an" : "a");
 
 /** "Type a name, such as Weekly sales." */
 export const typeOne = (label: string, example?: string) =>
-  `Type ${article(label)} ${label.charAt(0).toLowerCase()}${label.slice(1)}${example ? `, such as ${example}` : ""}.`;
+  `Enter ${article(label)} ${label.charAt(0).toLowerCase()}${label.slice(1)}${example ? `, such as ${example}` : ""}.`;
 
 interface Checked extends FieldProps {
   blank: boolean;

@@ -20,7 +20,7 @@ export function PublicQuestion({ name, again, onClose, onTurnOn }: { name: strin
       await onTurnOn(end);
       onClose();
     } catch (e) {
-      setFailure(`It was not saved. ${because(e)} The link is as it was.`);
+      setFailure(`The change could not be saved. ${because(e)}`);
       setBusy(false);
     }
   };
@@ -28,7 +28,7 @@ export function PublicQuestion({ name, again, onClose, onTurnOn }: { name: strin
     <Sheet
       open
       kind="question"
-      title="Let anyone with the link open this?"
+      title="Make this link public?"
       busy={busy}
       failure={failure}
       safe={safe}
@@ -42,8 +42,8 @@ export function PublicQuestion({ name, again, onClose, onTurnOn }: { name: strin
         </>
       }
     >
-      <p>Anyone who gets the link can view <b className="text-foreground"><bdi>{name.length > 80 ? `${name.slice(0, 80)}…` : name || "this"}</bdi></b> without signing in, and can forward it. They cannot change it.</p>
-      {again && <p>This makes a new link. The one that stopped working stays off, so send the new one.</p>}
+      <p>Anyone with the link can view <b className="text-foreground"><bdi>{name.length > 80 ? `${name.slice(0, 80)}…` : name || "this"}</bdi></b> without signing in. They cannot edit it.</p>
+      {again && <p>A new link is created. The previous link stays turned off.</p>}
       <div className="text-foreground"><LinkEndField value={end} onChange={setEnd} /></div>
     </Sheet>
   );

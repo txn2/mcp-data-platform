@@ -79,20 +79,20 @@
   function signInCard() {
     const what = cfg.title || cfg.endpoint;
     card("Sign in to fill in this form", [
-      el("p", null, bold(what), ` is for people with an account at ${cfg.site}.`),
-      framed ? "Signing in opens a new tab. The form opens there too." : "After signing in you come back here.",
+      el("p", null, bold(what), ` requires an account at ${cfg.site}.`),
+      framed ? "Sign-in opens in a new tab, followed by the form." : "You will return to this form after signing in.",
     ], [link("Sign in", cfg.sign_in, true, framed)]);
   }
 
   function deniedCard() {
-    card("You cannot fill in this form", [
-      cfg.account ? el("p", null, "You are signed in as ", bold(cfg.account), ". The form is not open to this account.") : "The form is not open to this account.",
-      "Ask the person who sent you the link.",
+    card("You do not have access to this form", [
+      cfg.account ? el("p", null, "You are signed in as ", bold(cfg.account), ". This account does not have access to the form.") : "This account does not have access to the form.",
+      "Contact the person who sent you the link.",
     ], cfg.other_account ? [link("Use another account", cfg.other_account, false, framed)] : []);
   }
 
   function noLoad() {
-    card("This form cannot be shown just now", ["The fault is on our side. Nothing was sent.", "Try again in a few minutes."], [button("Try again", () => load(), true)]);
+    card("This form is temporarily unavailable", ["Something went wrong on our side.", "Try again in a few minutes."], [button("Try again", () => load(), true)]);
   }
 
   // ---- The preview, for the form's author.
@@ -108,12 +108,12 @@
 
   function previewBar() {
     const dark = root.dataset.theme ? root.dataset.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const width = segments("Width of the form", [["wide", "Computer", true], ["phone", "Phone", false]], (v) => app.classList.toggle("phone", v === "phone"));
+    const width = segments("Preview size", [["wide", "Computer", true], ["phone", "Phone", false]], (v) => app.classList.toggle("phone", v === "phone"));
     width.classList.add("width");
     document.getElementById("preview").append(el("div", { class: "preview", role: "note" },
-      cfg.automation ? el("a", { href: cfg.automation }, icon("back"), "Back to the automation") : null,
-      el("p", null, bold("Preview."), " Your code runs, but nothing is saved."),
-      el("div", null, width, segments("Colors of the form", [["light", "Light", !dark], ["dark", "Dark", dark]], (v) => { root.dataset.theme = v; }))));
+      cfg.automation ? el("a", { href: cfg.automation }, icon("back"), "Back to automation") : null,
+      el("p", null, bold("Preview."), " Your code runs, but answers are not saved."),
+      el("div", null, width, segments("Preview theme", [["light", "Light", !dark], ["dark", "Dark", dark]], (v) => { root.dataset.theme = v; }))));
   }
 
   // ---- The check for a person.
@@ -132,9 +132,9 @@
 
   function say(kind) {
     const lines = {
-      run: () => el("p", { class: "check-line" }, el("span", { class: "spin" }), "Checking that you are a person. This takes a second or two"),
-      ok: () => el("p", { class: "check-line" }, icon("check"), "Checked: you are a person"),
-      failed: () => el("div", { class: "form-end" }, note("bad", el("p", null, bold("We could not check that you are a person."), " Your answers are still here.")), el("div", { class: "actions" }, button("Check again", () => { check(true).catch(() => {}); }))),
+      run: () => el("p", { class: "check-line" }, el("span", { class: "spin" }), "Running the bot check. This takes a few seconds"),
+      ok: () => el("p", { class: "check-line" }, icon("check"), "Bot check passed"),
+      failed: () => el("div", { class: "form-end" }, note("bad", el("p", null, bold("The bot check could not be completed."), " Your answers have been kept.")), el("div", { class: "actions" }, button("Try again", () => { check(true).catch(() => {}); }))),
     };
     person.line.replaceChildren(...(lines[kind] ? [lines[kind]()] : []));
   }
@@ -183,7 +183,7 @@
 
   /** The author's own code failed before there was a form. */
   function stopped(error) {
-    card("Your code stopped with an error", ["People who fill in the form do not see this text.", el("pre", { class: "fault", tabindex: "0", role: "region", "aria-label": "Error in the code", text: error })], [button("Try it again", () => load(), true)]);
+    card("Your code stopped with an error", ["This error is not shown to people who fill in the form.", el("pre", { class: "fault", tabindex: "0", role: "region", "aria-label": "Error in the code", text: error })], [button("Try again", () => load(), true)]);
   }
 
   function note(kind, ...content) { return el("div", { class: `note ${kind}`, role: kind === "bad" ? "alert" : "status" }, el("div", null, content)); }
@@ -246,7 +246,7 @@
     const clear = mine.clear = el("button", { type: "button", class: "text-btn", text: "Clear the form", hidden: Object.keys(given).length === 0, onclick: empty });
     const lines = [
       framed && cfg.site ? `Your answers go to ${cfg.site}.` : "", asked.length >= 30 ? `${asked.length} questions.` : "",
-      optional ? "Answer every question that does not say “Optional”." : "", asked.some((q) => q.f.type === "checkbox" && !q.f.required) ? "Leave a box empty for No." : "",
+      optional ? "All questions are required unless marked as optional." : "", asked.some((q) => q.f.type === "checkbox" && !q.f.required) ? "Leave a checkbox empty to answer No." : "",
     ].filter(Boolean);
     // The page is sent from the button and from Enter in a one-line field, never
     // by a form element's own submission: inside an asset the page inherits the
@@ -259,14 +259,14 @@
     person.line.replaceChildren();
     show(el("section", { class: "card form-card" },
       el("div", { class: "form-head" }, title(name), spec.introduction ? el("p", { text: spec.introduction }) : null, lines.length > 0 ? el("p", { class: "quiet", text: lines.join(" ") }) : null),
-      word === "old" ? note("", el("p", null, bold("This form was open for more than a day,"), " so it was loaded again. Your answers are still here. Check them, then press Submit.")) : null,
-      filled ? note("info", el("p", { text: "Some answers are filled in already. Check them." })) : null,
+      word === "old" ? note("", el("p", null, bold("The form was reloaded because it was open for more than a day."), " Your answers have been kept. Check them, then submit the form.")) : null,
+      filled ? note("info", el("p", { text: "Some answers have been filled in for you. Please check them." })) : null,
       mine.top, mine.body,
       el("div", { class: "trap", "aria-hidden": "true" }, el("label", { for: "f-trap", text: "Leave this empty" }), mine.trap),
       el("div", { class: "form-end" },
-        cfg.preview ? el("p", { class: "check-line" }, icon("shield"), "If you turn on the check for a person, it stands here in the real form.") : [person.line, person.widget],
+        cfg.preview ? el("p", { class: "check-line" }, icon("shield"), "If the bot check is turned on, it appears here in the published form.") : [person.line, person.widget],
         mine.word, mine.bar, el("div", { class: "actions" }, mine.sendButton, clear),
-        store && !cfg.preview ? el("p", { class: "quiet", text: "What you type is kept in this browser until you send it. Files and sensitive answers are not kept." }) : null)));
+        store && !cfg.preview ? el("p", { class: "quiet", text: "Your answers are saved in this browser until you submit the form. Files and sensitive answers are not saved." }) : null)));
     if (word || answers) app.querySelector(heading).focus();
   }
 
@@ -281,7 +281,7 @@
     state.send = newSend(); state.tried = false; state.top.replaceChildren(); state.word.replaceChildren(); state.clear.hidden = true;
     save(); dropUndo();
     const mine = state;
-    undo = el("div", { class: "undo", role: "status" }, el("span", { text: "The form is empty" }), button("Undo", () => {
+    undo = el("div", { class: "undo", role: "status" }, el("span", { text: "Form cleared" }), button("Undo", () => {
       mine.questions.forEach((q, i) => { if (!q.hidden) q.set(before[i]); });
       mine.send = sending; mine.clear.hidden = false; save(); dropUndo(); app.querySelector(heading).focus();
     }));
@@ -392,7 +392,7 @@
     const progress = busy(true), mine = state;
     send(body(), progress)
       .then((res) => { busy(false); if (mine === state) answered(res); })
-      .catch(() => { busy(false); if (!person.line.querySelector(".note")) { state.sendButton.textContent = "Try again"; tell("bad", "We do not know if your answers arrived.", " The connection broke. Try again. They count only once."); } });
+      .catch(() => { busy(false); if (!person.line.querySelector(".note")) { state.sendButton.textContent = "Try again"; tell("bad", "The connection was lost.", " We could not confirm that your answers were received. Try again. Duplicate submissions are counted once."); } });
   }
 
   function tell(kind, strong, rest) { state.word.replaceChildren(note(kind, el("p", null, bold(strong), rest))); state.sendButton.focus(); }
@@ -403,10 +403,10 @@
     if (res.ok) { sent(res.body); return; }
     if (res.status === 422) { refusedAnswers(res.body); return; }
     const reason = res.body.reason, why = {
-      early: () => tell("", "This was too early.", ` The form can be sent ${spell(state.spec.min_fill_seconds)} after it was opened. Press Submit again in ${spell(res.body.wait_seconds)}.`),
-      hidden_field: () => { state.trap.value = ""; tell("", "Your browser filled in something that people cannot see.", " It is empty again. Press Submit once more."); },
+      early: () => tell("", "The form was submitted too quickly.", ` Please wait ${spell(res.body.wait_seconds)}, then submit it again.`),
+      hidden_field: () => { state.trap.value = ""; tell("", "Your browser filled in a hidden field.", " The field has been cleared. Submit the form again."); },
       too_old: () => again("old"), token: () => again("old"),
-      arriving: () => tell("", "Your answers are still being received.", " Keep this page open, and press Submit again in a few minutes. They count only once."),
+      arriving: () => tell("", "Your answers are still being processed.", " Keep this page open and submit the form again in a few minutes. Duplicate submissions are counted once."),
     }[reason];
     if (why) { why(); return; }
     if (res.status === 401 || res.status === 403) {
@@ -415,13 +415,13 @@
       if (store && viewer) { save(); window.location.reload(); return; }
       deniedCard(); return;
     }
-    if (res.status === 413) { tell("bad", "These answers are too large to be sent.", ` Up to ${bytes(cfg.max_body)} can be sent, files included.`); return; }
+    if (res.status === 413) { tell("bad", "Your submission is too large.", ` The limit is ${bytes(cfg.max_body)}, including files.`); return; }
     if (cfg.preview && typeof res.body.error === "string") {
-      state.word.replaceChildren(el("div", { class: "form-end" }, note("bad", el("p", null, bold("Your code stopped with an error."), " People who fill in the form do not see this text.")),
+      state.word.replaceChildren(el("div", { class: "form-end" }, note("bad", el("p", null, bold("Your code stopped with an error."), " This error is not shown to people who fill in the form.")),
         el("pre", { class: "fault", tabindex: "0", role: "region", "aria-label": "Error in the code", text: res.body.error })));
       state.sendButton.focus(); return;
     }
-    tell("bad", "This form does not work just now.", " The fault is on our side. Your answers were not sent, and they are still here. Try again later.");
+    tell("bad", "Your answers could not be sent.", " Something went wrong on our side. Your answers have been kept. Try again later.");
   }
 
   /** Loads the form again with the answers it holds, files among them. */
@@ -448,17 +448,17 @@
 
   function sent(answer) {
     if (store) { try { store.removeItem(keep); } catch { /* nothing was kept */ } }
-    const next = onward(answer.redirect), anew = cfg.preview ? button("Try it again", () => load({}), true) : button("Send another", () => load({}));
-    if (next && cfg.preview) { card("Accepted", ["The real form would now open this page:", el("p", { class: "mono", text: next }), "Nothing was saved."], [anew], true); return; }
+    const next = onward(answer.redirect), anew = cfg.preview ? button("Try again", () => load({}), true) : button("Submit another response", () => load({}));
+    if (next && cfg.preview) { card("Accepted", ["The published form would now open this page:", el("p", { class: "mono", text: next }), "Your answers were not saved."], [anew], true); return; }
     if (next) { window.location.assign(next); return; }
     const told = state.questions.filter((q) => !q.hidden && !q.f.sensitive);
-    const details = el("details", { class: "sent" }, el("summary", { text: "What you sent" }), el("dl", null, told.flatMap((q) => [el("dt", { text: q.label }), el("dd", { text: q.text() })])));
-    const h = title("Your answers were sent");
+    const details = el("details", { class: "sent" }, el("summary", { text: "Your answers" }), el("dl", null, told.flatMap((q) => [el("dt", { text: q.label }), el("dd", { text: q.text() })])));
+    const h = title("Form submitted");
     show(el("section", { class: "card form-card" }, el("div", { class: "done" }, icon("done", 26, "ok-icon"), h),
-      el("p", { class: "lines", text: answer.confirmation || "Thank you. They have arrived." }),
-      cfg.preview ? note("info", el("p", { text: "This was a preview. Nothing was saved, and there is no number." })) : answer.number ? el("p", null, "Your number is ", el("b", { class: "mono", text: answer.number }), ". Name it if you ask about this.") : null,
+      el("p", { class: "lines", text: answer.confirmation || "Thank you. We have received your answers." }),
+      cfg.preview ? note("info", el("p", { text: "This was a preview. Your answers were not saved and no reference number was created." })) : answer.number ? el("p", null, "Your reference number is ", el("b", { class: "mono", text: answer.number }), ". Include it if you contact us about this form.") : null,
       told.length > 0 ? details : null,
-      el("div", { class: "actions" }, store && !cfg.preview ? button("Print it", () => { details.open = true; window.print(); }) : null, anew)));
+      el("div", { class: "actions" }, store && !cfg.preview ? button("Print", () => { details.open = true; window.print(); }) : null, anew)));
     h.focus();
   }
 
@@ -466,7 +466,7 @@
 
   if (cfg.preview && !cfg.refused) previewBar();
   if (cfg.refused === "not_yours") {
-    card("This preview is not yours", ["Only the person who opened a preview can use it.", "Open your own from the page of the automation."], cfg.automation ? [link("Go to the automation", cfg.automation, true)] : []);
+    card("This preview is not available to you", ["Only the person who created a preview can open it.", "Create your own from the page of the automation."], cfg.automation ? [link("Go to automation", cfg.automation, true)] : []);
   } else if (cfg.refused) deniedCard();
   else if (cfg.sign_in && !viewer) signInCard();
   else load();

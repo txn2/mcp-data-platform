@@ -12,10 +12,10 @@ import (
 
 // Acceptance for #2744: an external account saw no way to upload to My
 // Resources and nothing said which setting enables it. A person of an external
-// persona saved as "Read their own folder" (resources shared, uploads off)
+// persona saved as "Read own folder" (resources shared, uploads off)
 // reads /me with uploads off, and an upload to their own folder is refused
 // 403 naming their persona and the setting that turns uploads on, not as a
-// CSRF failure; saved as "Read and upload to their own folder" (resources
+// CSRF failure; saved as "Read and add files to own folder" (resources
 // shared, uploads on) the same person's /me reads uploads on and the same
 // upload is accepted into their own folder.
 //
@@ -66,8 +66,8 @@ func TestIssue2744_TheRefusalNamesTheSettingAndTurningItOnLetsThePersonUpload(t 
 	if status != http.StatusForbidden {
 		t.Fatalf("an upload with uploads off answered %d %v, want 403", status, out)
 	}
-	if strings.Contains(refusal, "CSRF") || !strings.Contains(refusal, "uploads are not turned on for your persona ("+p.name+")") ||
-		!strings.Contains(refusal, "Read and upload to their own folder") {
+	if strings.Contains(refusal, "CSRF") || !strings.Contains(refusal, "uploads are turned off for your persona ("+p.name+")") ||
+		!strings.Contains(refusal, "Read and add files to own folder") {
 		t.Errorf("the refusal reads %q; it should name the persona and the setting that turns uploads on", refusal)
 	}
 

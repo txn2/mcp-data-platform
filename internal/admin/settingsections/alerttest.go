@@ -76,7 +76,7 @@ func (h *handler) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.Alerts == nil {
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "This platform sends no notifications. Whoever installed it can turn them on.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "Notifications are turned off on this platform. Contact the server administrator to turn them on.")
 		return
 	}
 	to, status, why := h.recipients(w, r, s)
@@ -86,7 +86,7 @@ func (h *handler) test(w http.ResponseWriter, r *http.Request) {
 	}
 	out := TestResult{People: h.Alerts.Told(r.Context(), to), Channels: h.testChannels(r.Context(), to.Channels)}
 	if len(out.People) == 0 && len(out.Channels) == 0 {
-		httpjson.WriteError(w, http.StatusBadRequest, "This alert tells nobody, so there is nobody to send a test to. Add a person, a persona or a channel.")
+		httpjson.WriteError(w, http.StatusBadRequest, "This alert has no recipients. Add a person, a persona or a channel first.")
 		return
 	}
 	for _, c := range out.Channels {
@@ -110,7 +110,7 @@ func (h *handler) recipients(w http.ResponseWriter, r *http.Request, s *Section)
 	if in.Recipients == nil {
 		if to, err = h.saved(r, s); err != nil {
 			reqlog.Failed(r, "settings: reading who an alert tells failed", err)
-			return to, http.StatusInternalServerError, "Who this alert tells could not be read. Nothing was sent."
+			return to, http.StatusInternalServerError, "The recipients could not be loaded. No test was sent."
 		}
 		return to, 0, ""
 	}
@@ -123,7 +123,7 @@ func (h *handler) recipients(w http.ResponseWriter, r *http.Request, s *Section)
 	}
 	if err != nil {
 		reqlog.Failed(r, "settings: checking who to test failed", err)
-		return to, http.StatusInternalServerError, "The channels could not be read. Nothing was sent."
+		return to, http.StatusInternalServerError, "The channels could not be loaded. No test was sent."
 	}
 	return to, 0, ""
 }
@@ -151,7 +151,7 @@ func (h *handler) testChannels(ctx context.Context, names []string) []ChannelTes
 	for i, name := range names {
 		out[i].Name = name
 		if h.Channel == nil {
-			out[i].Reason = "This platform sends to no channels."
+			out[i].Reason = "Channels are not available on this platform."
 			continue
 		}
 		g.Go(func() error {
@@ -177,7 +177,7 @@ func reasonOf(name string, err error) string {
 func testNotice(section string) notification.Payload {
 	return notification.Payload{Kind: notification.KindAlert, ItemTitle: "Test: " + section, Document: &notification.Document{
 		Title:  "Test: " + section,
-		Body:   "An administrator sent this test from Settings, " + section + ". You are told when this alert is raised. There is nothing to do.",
+		Body:   "An administrator sent this test from Settings > " + section + ". You are a recipient of this alert. No action is required.",
 		Type:   notification.DocumentTest,
 		Source: &notification.DocumentSource{Kind: notification.DocumentSourceAdmin},
 	}}

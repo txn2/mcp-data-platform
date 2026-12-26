@@ -129,7 +129,7 @@ func TestRoutes_TheToolsRefusalInItsOwnWords(t *testing.T) {
 	}
 	silent := func(echoInput) *mcp.CallToolResult { return &mcp.CallToolResult{IsError: true} }
 	w = serve(t, &API{Server: notifyServer(t, silent)}, request{http.MethodPost, "/api/v1/portal/channels/x/send", `{"title":"t"}`}, analyst)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "refused") {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "the message was rejected") {
 		t.Errorf("a refusal with no words: %d %s", w.Code, w.Body.String())
 	}
 	prose := func(echoInput) *mcp.CallToolResult {

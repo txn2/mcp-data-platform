@@ -79,7 +79,7 @@ func TestOne_RealDB_SaysWhatCameAndWhatWent(t *testing.T) {
 	require.Equal(t, http.StatusOK, s.ask("sam", http.MethodGet, "/all/parts?limit=50", "", &more))
 	assert.Equal(t, []changesets.Part{
 		{Label: "Tags", Words: true, Added: []string{"sales"}, Removed: []string{"old"}, Kept: []string{"daily"}},
-		{Label: "Terms", Words: true, Added: []string{"Name of sale", "Something you cannot open"}},
+		{Label: "Terms", Words: true, Added: []string{"Name of sale", "Item without access"}},
 		{Label: "Owners", Words: true, Added: []string{"lena@example.com"}},
 		{Label: "Facts", Words: true, Added: []string{"load: nightly", "source: shop"}},
 		{Label: "Properties", Words: true, Added: []string{"rows: 1000000", "tier: gold, silver"}},
@@ -100,7 +100,7 @@ func TestOne_RealDB_SaysWhatCameAndWhatWent(t *testing.T) {
 		ID: "same", TargetURN: orders.String(), ChangeType: "add_tag", AppliedBy: "zoe@example.com",
 		NewValue: map[string]any{"catalog_changes": same},
 	}, "1 hour")
-	assert.Equal(t, "Nothing was different", s.read("sam", "same").How)
+	assert.Equal(t, "No changes", s.read("sam", "same").How)
 	assert.Empty(t, s.read("sam", "same").Parts)
 }
 
@@ -148,7 +148,7 @@ func TestOne_RealDB_SeveralPlaces(t *testing.T) {
 	assert.Equal(t, "trash", one.Targets[1].State)
 	var problem struct{ Detail string }
 	assert.Equal(t, http.StatusConflict, s.ask("sam", http.MethodPost, "/several/undo", "", &problem))
-	assert.Equal(t, "nothing was undone: what it changed was deleted since", problem.Detail)
+	assert.Equal(t, "the change was not undone: the changed item has been deleted", problem.Detail)
 }
 
 // A change of a tag, a term or something from the older catalog.
@@ -180,7 +180,7 @@ func TestOne_RealDB_OtherThingsThanTables(t *testing.T) {
 	}, "1 day")
 
 	one := s.read("sam", "tag")
-	assert.Equal(t, "Taken off 1 table", one.How)
+	assert.Equal(t, "Removed from 1 table", one.How)
 	assert.Equal(t, "tag", one.Kind)
 	assert.Equal(t, []changesets.Part{{Label: "Tables with this tag", Words: true, Removed: []string{"orders"}}}, one.Parts)
 	assert.Equal(t, http.StatusNotFound, s.ask("ben", http.MethodGet, "/tag", "", nil), "it was on a table that ben does not reach")
@@ -198,7 +198,7 @@ func TestOne_RealDB_OtherThingsThanTables(t *testing.T) {
 	assert.Equal(t, "old_catalog", one.Block.Why)
 	var problem struct{ Detail string }
 	assert.Equal(t, http.StatusConflict, s.ask("sam", http.MethodPost, "/older/undo", "", &problem))
-	assert.Equal(t, "nothing was undone: it was written into the catalog that was used before this one", problem.Detail)
+	assert.Equal(t, "the change was not undone: it was made in the previous catalog", problem.Detail)
 
 	one = s.read("sam", "foreign")
 	assert.Equal(t, changesets.Target{Kind: "other", Name: "urn:li:dataset:x"}, one.Targets[0], "an address of the older catalog leads nowhere")

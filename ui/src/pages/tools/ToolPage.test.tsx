@@ -36,23 +36,23 @@ it("says that the tool could not be loaded, and tries again", async () => {
 
 it("tells what assistants are told, its arguments and who may use it", async () => {
   open("trino_query");
-  expect(await (await card("What assistants are told")).findByText(/Runs one read-only SQL query/)).toBeInTheDocument();
+  expect(await (await card("Description for assistants")).findByText(/Runs one read-only SQL query/)).toBeInTheDocument();
   const args = await card("Arguments");
   expect(args.getByText("timeout_seconds")).toBeInTheDocument();
-  expect((await card("Who may use it")).getByRole("link", { name: "Administrator" })).toHaveAttribute("href", "/admin/personas/admin");
+  expect((await card("Access by persona")).getByRole("link", { name: "Administrator" })).toHaveAttribute("href", "/admin/personas/admin");
 });
 
 it("writes a description, and takes it back", async () => {
   const sent = open("crm_get_account");
-  await press("button", "Write a description");
+  await press("button", "Add description");
   const field = screen.getByLabelText(/^Description/);
   fireEvent.change(field, { target: { value: "Reads one account." } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(toast()?.text).toMatch(/^The description is saved/));
+  await waitFor(() => expect(toast()?.text).toMatch(/^The description was saved/));
   expect(sent.find((r) => r.method === "PUT")).toMatchObject({ path: expect.stringContaining("tool.crm_get_account.description"), body: { value: "Reads one account." } });
   expect(await screen.findByText("Reads one account.")).toBeInTheDocument();
   toast()!.undo!();
-  expect(await screen.findByText(/^This tool has no description/)).toBeInTheDocument();
+  expect(await screen.findByText(/^No description\./)).toBeInTheDocument();
 });
 
 it("keeps the text when it was not saved, and asks before it is given up", async () => {
@@ -61,7 +61,7 @@ it("keeps the text when it was not saved, and asks before it is given up", async
   const field = screen.getByLabelText(/^Description/);
   fireEvent.change(field, { target: { value: "Mine" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText(/Your text is still here/)).toBeInTheDocument();
+  expect(await screen.findByText(/Your text is still in the field/)).toBeInTheDocument();
   expect(field).toHaveValue("Mine");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   const question = await screen.findByRole("dialog", { name: "Discard your changes?" });
@@ -74,19 +74,19 @@ it("shows the text somebody else saved meanwhile before it replaces it", async (
   await press("button", "Edit");
   fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Mine" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText(/changed this text while you were writing/)).toBeInTheDocument();
-  await press("button", "Show their text");
-  expect(screen.getByLabelText("Their text")).toHaveTextContent(mockToolPage("trino_browse", false)!.description);
+  expect(await screen.findByText(/changed this text while you were editing/)).toBeInTheDocument();
+  await press("button", "Show other text");
+  expect(screen.getByLabelText("Other text")).toHaveTextContent(mockToolPage("trino_browse", false)!.description);
   await press("button", "Save my text");
-  await waitFor(() => expect(toast()?.text).toMatch(/^The description is saved/));
+  await waitFor(() => expect(toast()?.text).toMatch(/^The description was saved/));
 });
 
 it("goes back to the original text after asking", async () => {
   const sent = open("trino_query");
-  await press("button", "See what was changed");
-  await press("button", "Use the original…");
-  const question = await screen.findByRole("dialog", { name: "Use the original description again?" });
-  fireEvent.click(within(question).getByRole("button", { name: "Use the original" }));
+  await press("button", "View changes");
+  await press("button", "Restore original…");
+  const question = await screen.findByRole("dialog", { name: "Restore the original description?" });
+  fireEvent.click(within(question).getByRole("button", { name: "Restore original" }));
   await waitFor(() => expect(sent.some((r) => r.method === "DELETE")).toBe(true));
   expect(await screen.findByText("This is the original text.")).toBeInTheDocument();
 });
@@ -100,7 +100,7 @@ it("does not offer what only the configuration file can change", async () => {
 
 it("says why a tool is hidden: by its name, by a rule, or by the file", async () => {
   open("crm__delete_note");
-  expect(await screen.findByText("Assistants are not told that this tool exists.")).toBeInTheDocument();
+  expect(await screen.findByText("This tool is hidden from assistants.")).toBeInTheDocument();
   await press("link", /in Visibility$/);
   expect(where()).toBe("/admin/tools/crm__delete_note/visibility");
 });
@@ -108,57 +108,57 @@ it("says why a tool is hidden: by its name, by a rule, or by the file", async ()
 it("hides a tool and shows it again", async () => {
   open("trino_export/visibility");
   await press("button", "Hide from assistants…");
-  await press("button", "Hide it");
-  expect(await screen.findByText("It was hidden by its name. Only this tool is affected.")).toBeInTheDocument();
+  await press("button", "Hide");
+  expect(await screen.findByText("Only this tool is hidden, not other tools.")).toBeInTheDocument();
   await press("button", "Show to assistants");
-  expect(await screen.findByText("Shown")).toBeInTheDocument();
+  expect(await screen.findByText("Visible")).toBeInTheDocument();
 });
 
 it("leads to the rule that hides a tool, with the others it hides", async () => {
   open("crm__delete_note/visibility", pageOf("crm__delete_note", { hidden: { why: "rule", rule: "crm__delete_*" }, also_hidden: [{ name: "crm__delete_account", title: "Delete an account" }] }));
   expect(await screen.findByRole("link", { name: "Delete an account" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Show to assistants" })).toBeNull();
-  await press("link", "Open the rules that hide tools");
-  expect(await screen.findByRole("dialog", { name: "Rules that hide tools" })).toBeInTheDocument();
+  await press("link", "Open hidden tool rules");
+  expect(await screen.findByRole("dialog", { name: "Hidden tool rules" })).toBeInTheDocument();
 });
 
 it("says that the list in the file leaves the tool out, and that showing failed", async () => {
   open("trino_export/visibility", pageOf("trino_export", { hidden: { why: "file" }, read_only: true }));
-  expect(await screen.findByText(/lists the tools that are shown, and this one is not on the list/)).toBeInTheDocument();
+  expect(await screen.findByText(/lists the visible tools, and this tool is not in the list/)).toBeInTheDocument();
   cleanup();
   open("trino_export/visibility", pageOf("trino_export", { hidden: { why: "name" } }), http.post(`${ADMIN}/tools/bulk`, () => problem(500, "no")));
   await press("button", "Show to assistants");
-  expect(await screen.findByText("It was not shown.")).toBeInTheDocument();
+  expect(await screen.findByText("The tool could not be shown.")).toBeInTheDocument();
 });
 
 const access = (persona: string, more: object) => ({ persona, name: persona, may: false, forbidden: false, no_connection: false, people: 2, ...more });
 
 it("says for each persona which rule decides", async () => {
   open("trino_export/visibility", pageOf("trino_export", { access: [access("All", { may: true, rule: "*" }), access("One", { may: true, rule: "trino_*" }), access("No", { rule: "trino_ex*", forbidden: true }), access("None", { people: 0 }), access("Far", { rule: "trino_*", no_connection: true })] }));
-  const list = await card("Who may use it");
-  for (const says of [/allows all tools/, /trino_\* allows it/, /forbids it/, /No rule allows it/, /may not use its connection/]) {
+  const list = await card("Access by persona");
+  for (const says of [/rule \* allows all tools/, /^One Yes The rule trino_\* allows this tool/, /blocks this tool/, /No rule allows this tool/, /has no access to its connection/]) {
     expect(list.getByRole("row", { name: says })).toBeInTheDocument();
   }
-  expect(list.getByText("Nobody")).toBeInTheDocument();
-  fireEvent.click(list.getByRole("radio", { name: "May use it 2" }));
-  expect(list.queryByText("No rule allows it")).toBeNull();
+  expect(list.getByText("No one")).toBeInTheDocument();
+  fireEvent.click(list.getByRole("radio", { name: "Access 2" }));
+  expect(list.queryByText("No rule allows this tool")).toBeNull();
 });
 
 it("finds a persona among many", async () => {
   open("trino_export/visibility", pageOf("trino_export", { access: Array.from({ length: 30 }, (_, i) => access(`Team ${i + 1}`, {})) }));
-  const list = await card("Who may use it");
+  const list = await card("Access by persona");
   expect(list.getByRole("button", { name: "Show all 30" })).toBeInTheDocument();
   fireEvent.change(list.getByLabelText("Search personas"), { target: { value: "Team 30" } });
   expect(list.getAllByRole("row")).toHaveLength(2);
   fireEvent.change(list.getByLabelText("Search personas"), { target: { value: "nobody" } });
-  expect(list.getByText("No persona matches.")).toBeInTheDocument();
+  expect(list.getByText("No personas match.")).toBeInTheDocument();
 });
 
 it("shows how a tool is used, and opens one of its calls", async () => {
   open("trino_describe_table/activity");
-  expect(await screen.findByRole("heading", { name: "Why calls failed" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Errors" })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("radio", { name: /\d+ failed/ }));
-  expect(await screen.findByRole("button", { name: "All failed calls of this tool" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "View all failed calls" })).toBeInTheDocument();
   fireEvent.click(within(await screen.findByRole("list", { name: /^\d+ calls?$/ })).getAllByRole("link")[0]!);
   expect(where()).toMatch(/^\/admin\/tools\/trino_describe_table\/activity\?open=/);
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -167,14 +167,14 @@ it("shows how a tool is used, and opens one of its calls", async () => {
 it("says that calls are not recorded", async () => {
   localStorage.setItem("mock-persona", "no-database");
   open("trino_query/activity");
-  expect(await screen.findByText(/it is not known how often this tool is used/)).toBeInTheDocument();
+  expect(await screen.findByText(/No usage data is available for this tool/)).toBeInTheDocument();
 });
 
 const RULES_AT = `${ADMIN}/gateway/connections/:name/enrichment-rules`;
 
 it("shows the rules that add data to the answers, and turns one off", async () => {
   const sent = open("calendar__get_event/enrichment");
-  const list = await card("Data added to the answers");
+  const list = await card("Enrichment rules");
   expect(await list.findByText(/All 2 rules are on/)).toBeInTheDocument();
   expect(list.getByRole("link", { name: "Store of the event" })).toHaveAttribute("href", "/admin/connections/mcp/calendar/enrichment?rule=en-1");
   fireEvent.click(list.getByRole("switch", { name: /Store of the event/ }));
@@ -185,12 +185,12 @@ it("shows the rules that add data to the answers, and turns one off", async () =
 it("says that a rule could not be turned off", async () => {
   open("calendar__get_event/enrichment", http.put(`${RULES_AT}/:id`, () => problem(500, "The database did not answer")));
   fireEvent.click((await screen.findAllByRole("switch"))[0]!);
-  expect(await screen.findByRole("alert")).toHaveTextContent("It could not be turned");
+  expect(await screen.findByRole("alert")).toHaveTextContent("The rule could not be turned");
 });
 
 it("offers the first rule where there is none", async () => {
   open("crm_get_account/enrichment");
-  await press("button", "Add a rule");
+  await press("button", "Add rule");
   expect(where()).toBe("/admin/connections/mcp/acme-crm-gateway/enrichment?rule=new");
 });
 
@@ -200,5 +200,5 @@ it("says that the rules could not be loaded, or that there can be none", async (
   cleanup();
   localStorage.setItem("mock-persona", "no-database");
   open("calendar__get_event/enrichment");
-  expect(await screen.findByText("There are no rules on this server")).toBeInTheDocument();
+  expect(await screen.findByText("Rules are not available on this server")).toBeInTheDocument();
 });

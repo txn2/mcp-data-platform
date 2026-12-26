@@ -27,5 +27,5 @@ describe("momentOf", () => {
 describe("sayMoment", () => {
   const m = momentOf("2026-12-24T09:00", CHICAGO)!;
   it("names the place", () => expect(sayMoment(m, CHICAGO, CHICAGO)).toBe("Thursday, December 24, 2026 at 9:00 AM in Chicago."));
-  it("says the reader's own time when it differs", () => expect(sayMoment(m, CHICAGO, "Europe/Paris")).toContain("That is Thu 4:00 PM where you are."));
+  it("says the reader's own time when it differs", () => expect(sayMoment(m, CHICAGO, "Europe/Paris")).toContain("That is Thu 4:00 PM in your time zone"));
 });

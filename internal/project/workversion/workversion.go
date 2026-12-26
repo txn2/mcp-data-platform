@@ -64,7 +64,7 @@ func (e *StaleError) Error() string {
 	if who == "" {
 		who = "someone"
 	}
-	return "It changed since you opened the board: " + who + " " + e.words() + "."
+	return "The item has changed since you opened the board: " + who + " " + e.words() + "."
 }
 
 // Bump raises a page's version for a change, recording it as the last one. A
@@ -104,7 +104,7 @@ const edited = "edited it"
 
 // plainWords is what a change did, where that names no value.
 var plainWords = map[string]string{
-	projectevent.WorkMoved: "moved it to another epic", Ranked: "moved it in its column", Waits: "changed what it waits for",
+	projectevent.WorkMoved: "moved it to another epic", Ranked: "moved it in its column", Waits: "changed its blocker",
 	projectevent.WorkRestored: "restored it from the archive", Edited: edited,
 	projectevent.WorkRenamed: edited, projectevent.WorkDescribed: edited, projectevent.EpicRenamed: edited, projectevent.EpicDescribed: edited,
 }
@@ -122,7 +122,7 @@ func (c Change) words() string {
 	case projectevent.WorkAssigned:
 		return set("assigned it to ", "unassigned it", c.To)
 	case projectevent.EpicOwner:
-		return set("made the owner ", "removed its owner", c.To)
+		return set("set the owner to ", "removed its owner", c.To)
 	case projectevent.WorkDue, projectevent.EpicDue:
 		return set("set its due date to ", "cleared its due date", c.To)
 	}

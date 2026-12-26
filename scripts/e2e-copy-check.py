@@ -60,8 +60,9 @@ NOT_SHOWN_IN = {
     "ui/e2e/screenshots/": (GALLERY,),
     "": (GALLERY, MOCKS),
 }
-# Pages the specs open that no ui/src file draws.
-OTHER_PAGES = ("ui/index.html", "ui/boot-recovery.js", "apps/*.html")
+# Pages the specs open that no ui/src file draws, and the service that names a
+# project's first page.
+OTHER_PAGES = ("ui/index.html", "ui/boot-recovery.js", "apps/*.html", "internal/endpoint/epformpage/*.js", "internal/project/service.go")
 
 # A quoted string with no interpolation: '...', "..." or `...` without ${.
 STRING = re.compile(r"""'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`((?:\\.|[^`\\$\n])*)`""")

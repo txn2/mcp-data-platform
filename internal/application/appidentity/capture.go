@@ -140,8 +140,8 @@ func (s *Service) ServeCapture(w http.ResponseWriter, r *http.Request, t Target,
 func (s *Service) confirmCapture(w http.ResponseWriter, r *http.Request, v captureView, forget func(), account *CaptureAccount) {
 	if !SameOrigin(r) {
 		s.answer(w, r, v.Target, text{http.StatusForbidden, "an account is confirmed from its own page", pageframe.Card{
-			Heading: "Nothing was saved", At: v.Target.Host, Lines: lines("An account is chosen on its own page. Open that page and choose it there."),
-			Actions: []pageframe.Action{{Label: "Open the page", Href: PathCapture, Primary: true}},
+			Heading: "Your choice could not be saved", At: v.Target.Host, Lines: lines("Open the account page and select the account there."),
+			Actions: []pageframe.Action{{Label: "Open page", Href: PathCapture, Primary: true}},
 		}})
 		return
 	}

@@ -26,7 +26,7 @@ const said = (page: Page) => page.locator("[data-slot=toast]");
 async function signIn(page: Page, at = "/portal/"): Promise<void> {
   await page.goto(`${at}?login=api_key`);
   await keyBox(page).fill(env("PARTS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(keyBox(page)).toHaveCount(0);
 }
 
@@ -34,18 +34,18 @@ const openAsset = (page: Page) => page.goto(`/portal/assets/${env("PARTS_ASSET")
 
 /** Chooses a line of the asset's own menu. */
 async function choose(page: Page, line: string): Promise<void> {
-  await page.getByRole("button", { name: "More for this asset" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: line, exact: true }).click();
 }
 
 test("a refused key stays to be put right, and a good one signs in", async ({ page }) => {
   await page.goto("/portal/?login=api_key");
   await keyBox(page).fill("not-a-key");
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(keyBox(page)).toHaveAttribute("aria-invalid", "true");
   await expect(keyBox(page)).toHaveValue("not-a-key");
   await keyBox(page).fill(env("PARTS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(heading(page)).toHaveText("Home");
 });
 
@@ -84,9 +84,9 @@ test("an address that is not there says so and leads on", async ({ page }) => {
 test("somebody without access asks for it", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  await expect(heading(page)).toContainText(/You cannot open .* yet/);
-  await page.getByLabel(/^Why do you need access\?/).fill(env("PARTS_WORDS"));
-  await page.getByRole("button", { name: "Ask for access" }).click();
+  await expect(heading(page)).toContainText("You do not have access");
+  await page.getByLabel(/^Reason/).fill(env("PARTS_WORDS"));
+  await page.getByRole("button", { name: "Request access" }).click();
   await expect(page.getByText(`You wrote: “${env("PARTS_WORDS")}”`)).toBeVisible();
 });
 
@@ -96,8 +96,8 @@ test("the owner lets them open it from the share dialog", async ({ page }) => {
   await page.getByRole("button", { name: "Share", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: /^Share/ });
   await expect(dialog.getByText(env("PARTS_WORDS"))).toBeVisible();
-  await dialog.getByRole("button", { name: "Let them open it" }).click();
-  await expect(said(page)).toContainText("can open it now, and was told");
+  await dialog.getByRole("button", { name: "Allow viewing" }).click();
+  await expect(said(page)).toContainText("can now view it and was notified");
   await expect(dialog.getByText(env("PARTS_WORDS"))).toHaveCount(0);
 });
 
@@ -110,7 +110,7 @@ test("the person who asked opens it", async ({ page }) => {
 test("an item is added to a project", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  await choose(page, "Add to a project…");
+  await choose(page, "Add to project…");
   const dialog = page.getByRole("dialog", { name: "Add to project" });
   await dialog.getByRole("searchbox").fill(env("PARTS_PROJECT"));
   await dialog.getByText(env("PARTS_PROJECT")).first().click();
@@ -121,25 +121,25 @@ test("an item is added to a project", async ({ page }) => {
 test("a document is changed in the editor and an earlier version is made current", async ({ page }) => {
   await signIn(page);
   await openAsset(page);
-  await page.getByRole("region", { name: "Content" }).getByRole("button", { name: "Edit the text" }).click();
+  await page.getByRole("region", { name: "Content" }).getByRole("button", { name: "Edit text" }).click();
   const box = page.getByRole("textbox").filter({ hasText: "First words" });
   await box.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(`\n\n${env("PARTS_WORDS")}`);
-  await page.getByRole("textbox", { name: "Describe the change" }).fill("Added a line");
+  await page.getByRole("textbox", { name: "What changed" }).fill("Added a line");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(said(page)).toContainText("Saved as a new version");
 
   await page.reload();
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("tab", { name: /^Versions/ }).click();
-  await page.getByRole("button", { name: "What changed in version 2" }).click();
+  await page.getByRole("button", { name: "Changes in version 2" }).click();
   await expect(page.getByTestId("version-compare-lines")).toContainText(env("PARTS_WORDS"));
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "More for version 1" }).click();
-  await page.getByRole("menuitem", { name: /^Go back to this version/ }).click();
-  await page.getByRole("dialog", { name: "Go back to version 1?" }).getByRole("button", { name: "Go back" }).click();
-  await expect(said(page)).toContainText("Version 1 is current again");
+  await page.getByRole("button", { name: "More actions for version 1" }).click();
+  await page.getByRole("menuitem", { name: /^Restore this version/ }).click();
+  await page.getByRole("dialog", { name: "Restore version 1?" }).getByRole("button", { name: "Restore" }).click();
+  await expect(said(page)).toContainText("Version 1 restored");
 });
 
 test("deleting asks first, and Cancel keeps the item", async ({ page }) => {
@@ -148,7 +148,7 @@ test("deleting asks first, and Cancel keeps the item", async ({ page }) => {
   const question = page.getByRole("dialog", { name: /^Move .* to Trash\?$/ });
   await choose(page, "Move to Trash…");
   await expect(question).toContainText("You can restore it from Trash for 30 days.");
-  await question.getByRole("button", { name: "Keep it" }).click();
+  await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toHaveCount(0);
   await expect(heading(page)).toContainText(env("PARTS_NAME"));
   await choose(page, "Move to Trash…");

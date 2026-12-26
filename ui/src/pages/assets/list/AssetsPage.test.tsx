@@ -36,7 +36,7 @@ describe("Assets", () => {
   it("says when a filter of the link is gone instead of showing an empty list", async () => {
     open("?f.project=gone");
     expect(await screen.findByText("One filter was removed")).toBeTruthy();
-    expect(screen.getByText(/a project that was deleted or that you cannot open/)).toBeTruthy();
+    expect(screen.getByText(/a project that was deleted or is not shared with you/)).toBeTruthy();
   });
 
   it("moves to Trash after a question, and Undo brings it back", async () => {

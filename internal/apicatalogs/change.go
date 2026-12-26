@@ -53,7 +53,7 @@ func (in Settings) apply(was settled, entry apicatalog.SpecEntry) (settled, erro
 		path := strings.TrimSpace(*in.BasePath)
 		normal, err := apicatalog.NormalizeBasePath(path)
 		if err != nil || strings.ContainsAny(path, " \t") {
-			return out, refuse(http.StatusBadRequest, "base_path", "Type a path that starts with /, without spaces.")
+			return out, refuse(http.StatusBadRequest, "base_path", "Enter a path that starts with / and has no spaces.")
 		}
 		if normal != was.basePath && utf8.RuneCountInString(normal) > maxTitle {
 			return out, refuse(http.StatusBadRequest, "base_path", "The path can have up to %d characters.", maxTitle)
@@ -104,7 +104,7 @@ func (in Settings) looks(was apichange.Watch, entry apicatalog.SpecEntry) (apich
 		return out, nil
 	}
 	if in.EverySeconds != nil && *in.EverySeconds > 0 {
-		return out, refuse(http.StatusBadRequest, "vendor_url", "Type the address where the vendor publishes the description.")
+		return out, refuse(http.StatusBadRequest, "vendor_url", "Enter the URL where the provider publishes the description.")
 	}
 	out.RefreshInterval = 0 // there is no address to look at
 	return out, nil
@@ -117,7 +117,7 @@ func (in Settings) often(out *apichange.Watch) error {
 	}
 	n := *in.EverySeconds
 	if n != 0 && (n < mostOften || n > leastOften) {
-		return refuse(http.StatusBadRequest, "every_seconds", "The portal can look every hour at the most and every 90 days at the least.")
+		return refuse(http.StatusBadRequest, "every_seconds", "The interval must be between 1 hour and 90 days.")
 	}
 	out.RefreshInterval = time.Duration(n) * time.Second
 	return nil
@@ -141,10 +141,10 @@ func (in Settings) vendor(out *apichange.Watch) error {
 // hold one back, and does not compare one with the vendor's.
 func (in Settings) schema() error {
 	if in.AskFirst != nil && *in.AskFirst {
-		return refuse(http.StatusBadRequest, "ask_first", "A changed GraphQL schema is used at once. The portal cannot ask first.")
+		return refuse(http.StatusBadRequest, "ask_first", "Changes to a GraphQL schema are applied immediately. Review before applying is not available.")
 	}
 	if in.VendorURL != nil && strings.TrimSpace(*in.VendorURL) != "" {
-		return refuse(http.StatusBadRequest, "vendor_url", "The portal cannot compare a GraphQL schema with the one of the vendor. Add it from its web address instead.")
+		return refuse(http.StatusBadRequest, "vendor_url", "A GraphQL schema cannot be compared with the provider’s schema. Add it from its URL instead.")
 	}
 	return nil
 }

@@ -31,9 +31,17 @@ Each time an automation starts is one run. **Runs** lists them with the result, 
 
 ## One automation
 
-The page opens with what you need when you did not write it: how the last run went, when it runs next, the newest files, what the automation does, what changed lately, and the values it asks for.
+The page opens on **Flow**: what starts the automation, its steps in the order they run, and what each step reads, writes or sends. The steps come from the code, in the words of its comments, and nothing has to be drawn. A long automation is grouped in stages. **Show all steps** opens them all.
 
 ![One automation](../images/screenshots/light/user-script-detail-light.webp#only-light)![One automation](../images/screenshots/dark/user-script-detail-dark.webp#only-dark)
+
+A failed last run, a version that waits for approval and anything else that needs attention are shown above the steps. The step that failed is marked, and the steps after it say that the last run did not reach them. Select a step to see what it does, its last runs and, with **Show the code**, its lines. On a phone the steps are a list.
+
+![A failed run on the steps](../images/screenshots/light/user-script-flow-run-light.webp#only-light)![A failed run on the steps](../images/screenshots/dark/user-script-flow-run-dark.webp#only-dark)
+
+An automation without steps says so. A library has no flow, and its page opens on **Overview**.
+
+**Overview** has the last run, the next run, the newest files, the description, the latest changes and the values the automation asks for.
 
 **Run now** starts it once. When it asks for values, **Run…** opens a form with a field for each: a date, a choice, a connection you can use. The first value of each field is the usual one. The run appears at once, and **Follow the run** opens it.
 
@@ -45,7 +53,7 @@ The page opens with what you need when you did not write it: how the last run we
 
 ![Editing the description](../images/screenshots/light/user-script-documentation-light.webp#only-light)![Editing the description](../images/screenshots/dark/user-script-documentation-dark.webp#only-dark)
 
-**Rename…** changes the name in code and links. Before you save, the window says what stays, what changes, and what still has the old name. A library keeps its name in code while automations load it.
+**Rename…** changes the name in code and links. Before you save, the window says what changes, what does not change, and where the old name is still used. A library keeps its name in code while automations load it.
 
 An automation's [attributes](../server/attributes.md), such as a billing code, are in their own card. Setting them saves no new version.
 
@@ -69,11 +77,11 @@ When somebody saves a newer version while you decide about one, nothing is appro
 
 Choose how often it runs, the time and the time zone. The sheet says it in words, shows the next five runs, and names other automations that start at the same minute. **Cron** takes a cron expression. A schedule can end after a day that you choose, and has its own values for each run: a date can follow the day of the run.
 
-A schedule that is paused goes on when you resume it. If a run was due in between, the portal asks first, because the automation then runs once at once. A schedule that has started runs is paused and not deleted, because its runs name it.
+A paused schedule continues when you resume it. If a run was due in between, the portal asks first, because the automation then runs once at once. A schedule that has started runs is paused and not deleted, because its runs name it.
 
 ![A paused schedule](../images/screenshots/light/user-script-schedule-paused-light.webp#only-light)![A paused schedule](../images/screenshots/dark/user-script-schedule-paused-dark.webp#only-dark)
 
-## What people sent
+## Submissions
 
 An automation with a form has **Submissions**: what people sent, newest first, with search and a filter for the time. One submission shows its questions and answers. An encrypted answer is shown only when you ask for it, and the audit log records that. **Export…** makes an Excel or CSV file with the same search.
 
@@ -83,21 +91,13 @@ An automation with a form has **Submissions**: what people sent, newest first, w
 
 ![The source](../images/screenshots/light/user-script-source-light.webp#only-light)![The source](../images/screenshots/dark/user-script-source-dark.webp#only-dark)
 
-**Try…** runs the code that is on the screen once, with your rights and real data. It stops before the first step that would write, unless you choose **Really write**.
+**Try…** runs the code that is on the screen once, with your rights and real data. It stops before the first step that would write, unless you choose **Write data**.
 
 ![The result of a try](../images/screenshots/light/user-script-dry-run-light.webp#only-light)![The result of a try](../images/screenshots/dark/user-script-dry-run-dark.webp#only-dark)
 
-**Save** makes the next version, which runs from then on. If the result differs from the last runs, the portal shows the differences and asks what the automation will do differently. If somebody saved first, nothing is overwritten: you see whose version it is, and choose which text becomes the next one.
+**Save** makes the next version, which runs from then on. If the result differs from the last runs, the portal shows the differences and asks you to describe the change. If somebody saved first, nothing is overwritten: you see whose version it is, and choose which text becomes the next one.
 
 **Tests** has the tests of the version, what each one checks, and the lines that no test reaches.
-
-**Flow** shows the steps in the order they run, as a list or as a drawing: what each one reads, writes or sends, and where the automation decides or stops. Nobody draws it; it comes from the code.
-
-![The steps of an automation](../images/screenshots/light/user-script-flow-light.webp#only-light)![The steps of an automation](../images/screenshots/dark/user-script-flow-dark.webp#only-dark)
-
-Choose a run to see on each step how often it was called and how long it took, and the step at which a failed run stopped.
-
-![A failed run on the steps](../images/screenshots/light/user-script-flow-run-light.webp#only-light)![A failed run on the steps](../images/screenshots/dark/user-script-flow-run-dark.webp#only-dark)
 
 **Versions** lists every version with who saved it, when, and what it changed. Open one to read its code or to compare it with another.
 
@@ -105,7 +105,7 @@ Choose a run to see on each step how often it was called and how long it took, a
 
 ![What a version changed](../images/screenshots/light/user-script-compare-light.webp#only-light)![What a version changed](../images/screenshots/dark/user-script-compare-dark.webp#only-dark)
 
-**Go back to this version…** saves the old code as a new version. The versions in between stay.
+**Restore this version…** saves the old code as a new version. The versions in between are kept.
 
 **Libraries** lists the shared functions the code loads. An automation keeps the version of a library it uses until somebody changes it. **Use a newer version…** shows which functions changed, and saves the change as a new version. A library has **Used by** with the automations that load it.
 

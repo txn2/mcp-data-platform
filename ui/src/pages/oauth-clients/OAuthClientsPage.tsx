@@ -6,6 +6,7 @@ import { useListViews } from "@/api/portal/hooks/listViews";
 import { useName } from "@/api/portal/hooks/names";
 import { OnceSheet } from "@/components/patterns/OnceSheet";
 import { Button } from "@/components/ui/button";
+import { soon } from "@/lib/soon";
 import { ListPage, type ListColumn, type ListRow } from "@/components/ui/list";
 import type { ListView } from "@/components/ui/list-views";
 import { Note } from "@/components/ui/say";
@@ -21,7 +22,7 @@ import { ClientSheet, type ClientDoing } from "./ClientSheet";
 import { SOURCE, whyNotChange, whyNotRevoke } from "./words";
 
 const VIEWS: ListView[] = [
-  { id: "works", name: "Without revoked ones", look: { ...EMPTY_LIST, filters: { state: ["works"] } } },
+  { id: "works", name: "Hide revoked", look: { ...EMPTY_LIST, filters: { state: ["works"] } } },
   { id: "old", name: "Not used for 30 days", look: { ...EMPTY_LIST, filters: { state: ["works"], last_used: ["90d", "older", "never"] } } },
 ];
 
@@ -33,7 +34,7 @@ const By = ({ email }: { email: string }) => <Small>{useName(email) ?? email}</S
 function Added({ c }: { c: OAuthClient }) {
   if (c.state === "revoked") return <span className="block"><Status word="Revoked" tone="off" /><Small><When at={c.revoked_at!} /></Small></span>;
   if (c.source === "configuration") return <>{SOURCE.configuration}</>;
-  if (c.source === "removed_configuration") return <span className="block">Removed from the file<Small>It still works</Small></span>;
+  if (c.source === "removed_configuration") return <span className="block">Removed from the file<Small>Still active</Small></span>;
   if (c.source === "registered_itself") return <span className="block">{SOURCE.registered_itself}<Small><When at={c.added_at} /></Small></span>;
   return <span className="block"><When at={c.added_at} />{c.added_by && <By email={c.added_by} />}</span>;
 }
@@ -49,7 +50,7 @@ const lastText = (c: OAuthClient) => (c.last_used_at ? `Used ${sayWhen(new Date(
 /** On a phone, what a row says under the name. */
 function lineOf(c: OAuthClient) {
   if (c.state === "revoked") return [addedText(c)];
-  return [addedText(c), c.people ? `${plural(c.people, "person", "people")} signed in` : "Nobody signed in", lastText(c)];
+  return [addedText(c), c.people ? `${plural(c.people, "person", "people")} signed in` : "No sign-ins", lastText(c)];
 }
 
 /** The programs through which people sign in (#3487). */
@@ -63,7 +64,7 @@ export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: str
 
   const columns: ListColumn<OAuthClient>[] = [
     { id: "added", label: "Added", text: addedText, cell: (c) => <Added c={c} />, width: 170, order: "time" },
-    { id: "people", label: "People signed in", text: (c) => String(c.people), cell: (c) => (c.people && !off ? <Count n={c.people} /> : <Gap kind="none">Nobody</Gap>), width: 135, order: "amount" },
+    { id: "people", label: "Signed-in people", text: (c) => String(c.people), cell: (c) => (c.people && !off ? <Count n={c.people} /> : <Gap kind="none">None</Gap>), width: 135, order: "amount" },
     { id: "last", label: "Last used", text: lastText, cell: (c) => (c.last_used_at ? <When at={c.last_used_at} /> : <Gap kind="never" />), width: 110, order: "time" },
     { id: "uris", label: "Redirect URIs", text: (c) => c.redirect_uris[0] ?? "", cell: (c) => <Uris c={c} />, width: 260 },
   ];
@@ -79,7 +80,7 @@ export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: str
       line: lineOf(c),
       actions: [
         [{ id: "copy", label: "Copy the client ID", icon: Copy, onSelect: () => copyText(c.client_id, "The client ID") }],
-        can ? [{ id: "change", label: "Change…", icon: Pencil, reason: whyNotChange(c), onSelect: act("change") }, { id: "secret", label: "New secret…", icon: RefreshCw, reason: whyNotChange(c), onSelect: act("secret") }] : [],
+        can ? [{ id: "change", label: "Edit…", icon: Pencil, reason: whyNotChange(c), onSelect: act("change") }, { id: "secret", label: "Replace secret…", icon: RefreshCw, reason: whyNotChange(c), onSelect: act("secret") }] : [],
       ],
       destructive: can ? [{ id: "revoke", label: "Revoke…", icon: Ban, reason: whyNotRevoke(c), onSelect: act("revoke") }] : [],
     };
@@ -92,7 +93,7 @@ export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: str
         title="OAuth clients"
         nouns={["client", "clients"]}
         icon={Fingerprint}
-        intro={!list.load && <>Programs through which people sign in to this platform, such as AI assistants. A program that registers itself is listed when someone connects it.{!off && " Register one here if it asks you for a client ID and a secret."}</>}
+        intro={<>Programs that sign people in to this platform, such as AI assistants. Programs that support automatic registration appear here when someone connects them.{!off && " If a program asks for a client ID and a secret, register it here."}</>}
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
@@ -102,16 +103,16 @@ export function OAuthClientsPage({ currentPath, onNavigate }: { currentPath: str
         rowOf={rowOf}
         open={open.id}
         filters={[
-          { id: "state", label: "State", options: list.choices("state") },
+          { id: "state", label: "Status", options: list.choices("state") },
           { id: "source", label: "Added by", options: list.choices("source") },
           { id: "last_used", label: "Last used", options: list.choices("last_used") },
         ]}
         searchLabel="Search by name, client ID or address"
         views={views}
-        action={list.query.data && !off && <Button type="button" onClick={() => setDoing({ what: "register" })}><Plus aria-hidden />Register a client</Button>}
-        notes={off && <Note tone="warn" title="Sign-in through OAuth clients is turned off.">Nobody can sign in through these programs. To turn it on, set <code className="font-mono text-code">oauth.enabled</code> in the configuration file of the server.</Note>}
+        action={!off && <Button type="button" className={soon(list.query.data)} onClick={() => setDoing({ what: "register" })}><Plus aria-hidden />Register client</Button>}
+        notes={off && <Note tone="warn" title="Sign-in with OAuth clients is turned off.">People cannot sign in with these programs. To turn it on, set <code className="font-mono text-code">oauth.enabled</code> in the configuration file of the server.</Note>}
         emptyTitle="No OAuth clients yet"
-        empty="A program is listed here when you register it, or when it registers itself."
+        empty="Clients appear here when you register one or when a program registers itself."
       />
       {open.id && <ClientSheet {...one} id={open.id} off={off} onDo={setDoing} />}
       {doing && <DoingWindow doing={doing} onDo={setDoing} />}
@@ -129,14 +130,14 @@ function DoingWindow({ doing, onDo }: { doing: Doing; onDo: (doing: Doing | null
     case "revoke": return <RevokeClient client={doing.client} onClose={close} />;
     case "made": return (
       <OnceSheet
-        title={doing.again ? "The new secret" : "The client is registered"}
+        title={doing.again ? "New client secret" : "Client registered"}
         about={doing.made.name}
-        what="the secret"
+        what="the client secret"
         values={[{ label: "Client ID", value: doing.made.client_id }, { label: "Client secret", value: doing.made.client_secret }]}
-        warning={doing.again ? "The old secret does not work any more, and the new one cannot be shown again. You would have to make another one." : "The secret cannot be shown again. You would have to make a new one."}
+        warning={doing.again ? "The old secret no longer works, and the new secret cannot be shown again. If you lose it, you have to create another one." : "The secret cannot be shown again. If you lose it, you have to create a new one."}
         onClose={close}
       >
-        <p className="text-muted-foreground">Paste both into the program. It asks for them where you connect it to this platform.</p>
+        <p className="text-muted-foreground">Enter both values in the program, where you connect it to this platform.</p>
       </OnceSheet>
     );
   }

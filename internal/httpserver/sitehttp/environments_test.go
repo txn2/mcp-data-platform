@@ -133,7 +133,7 @@ func TestEnvironmentOutcome_SettingsAndStatus(t *testing.T) {
 		"both wait": {
 			environmentOutcome{Status: waits, Approval: first},
 			siteenv.StatusResult{Status: waits, Approval: second},
-			environmentOutcome{Status: waits, Approval: second, Note: "Two changes wait for an approval: the settings, and the redirect."},
+			environmentOutcome{Status: waits, Approval: second, Note: "Two changes are waiting for approval: the settings and the redirect."},
 		},
 	} {
 		tc.settings.withStatus(&tc.status)

@@ -130,7 +130,7 @@ func PromptVisibleTo(pr *prompt.Prompt, caller Caller) bool {
 	case prompt.ScopePersona:
 		return personaname.HoldsAny(caller.Persona, pr.Personas)
 	case prompt.ScopePersonal:
-		return caller.Email != "" && pr.OwnerEmail == caller.Email
+		return pr.OwnedBy(caller.Email)
 	default:
 		return false
 	}

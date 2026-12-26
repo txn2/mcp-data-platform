@@ -4,7 +4,7 @@ import { usePageElements, type PagePlace } from "@/api/sites/captures";
 import { PickOneField } from "@/components/ui/picker";
 import type { CaptureForm } from "./captureForm";
 
-const KINDS: Record<PagePlace["kind"], [string, LucideIcon]> = { button: ["Button", MousePointerClick], link: ["Link", Link], field: ["Field", TextCursorInput], heading: ["Heading", Heading], picture: ["Picture", Image] };
+const KINDS: Record<PagePlace["kind"], [string, LucideIcon]> = { button: ["Button", MousePointerClick], link: ["Link", Link], field: ["Field", TextCursorInput], heading: ["Heading", Heading], picture: ["Image", Image] };
 export const kindWord = (kind: PagePlace["kind"]) => KINDS[kind][0].toLowerCase();
 
 /** The screen its elements are read on. */
@@ -17,7 +17,7 @@ export function ElementField({ label, site, environment, form, value, onChange }
   const known = value && !items.some((i) => i.id === value) ? [{ id: value, name: value }] : [];
   return (
     <PickOneField
-      label={label} required missing="Choose an element of the page." value={value || null} known={known} onChange={(id) => onChange(id ?? "")}
+      label={label} required missing="Select an element of the page." value={value || null} known={known} onChange={(id) => onChange(id ?? "")}
       source={{ word: ["element", "elements"], placeholder: "Search buttons, links and fields", items, total: data?.total, loading: isLoading, failed: isError, onRetry: () => void refetch(), accept: (text) => { const t = text.trim(); return t && t.length <= 500 && /^[#.a-z[*]/i.test(t) ? { id: t, name: t, detail: "Use this CSS selector" } : null; } }}
     />
   );

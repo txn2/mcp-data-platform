@@ -53,9 +53,9 @@ function going({ one: { row }, overview }: Props, run: LastRun): Said | undefine
     case "running":
       return run.started_at ? { says: `Running for ${since}`, tone: "go", text: usual(overview), open: "Follow the run", stop: true } : { says: "Waiting to start", tone: "wait", text: "It starts when another run has finished.", open: "Follow the run", stop: true };
     case "waiting":
-      return { says: "Waiting for approval", tone: "warn", text: `A person has to agree to what it wants to send. It has waited for ${since}.`, open: "Show the changes" };
+      return { says: "Waiting for approval", tone: "warn", text: `A person must approve its changes. It has waited for ${since}.`, open: "Show the changes" };
     case "not_responding":
-      return { says: "Not responding", tone: "warn", text: "It continues or ends by itself in a few minutes.", open: "Open the run" };
+      return { says: "Not responding", tone: "warn", text: "It continues or ends automatically within a few minutes.", open: "Open the run" };
     default:
       return undefined;
   }
@@ -67,7 +67,7 @@ function ended({ one, overview }: Props, run: LastRun): Said {
   if (run.status === "failed" || run.failure) return { says: `Failed ${at}`, tone: "bad", text: <><Why one={one} failure={run.failure} />{overview && <p>{inRow(overview)}</p>}</>, open: "Open the failed run", again: true };
   const took = lasted(run);
   if (run.status === "succeeded") return { says: `Done ${at}`, tone: "ok", text: took !== undefined && `It took ${sayDuration(took)}.`, open: "Open the run" };
-  return { says: `Stopped ${at}`, tone: "off", text: "What it had already written stays.", open: "Open the run", again: true };
+  return { says: `Stopped ${at}`, tone: "off", text: "Data that it had already written is kept.", open: "Open the run", again: true };
 }
 
 function Buttons({ one, said }: { one: One; said: Said }) {
@@ -84,7 +84,7 @@ function Buttons({ one, said }: { one: One; said: Said }) {
 
 const never = (starts: boolean, can: boolean) => (starts ? "It runs for the first time when something starts it." : can && "Run it to see if it works.");
 
-/** Whether it works: how the last run ended, or what the present one does. */
+/** Whether it works: how the last run ended, or what the current version does. */
 export function LastRunTile(props: Props) {
   const { row, can } = props.one;
   const run = row.last_run;

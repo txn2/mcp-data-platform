@@ -23,7 +23,7 @@ const percent = (n: number) => `${n}%`;
 export function sayGrowth(now: number, days: HealthDay[] | undefined): string {
   if (!days) return "";
   const first = days[0];
-  if (!first || days.length < 2) return "Its growth is known after some days";
+  if (!first || days.length < 2) return "Growth is shown after a few days";
   const by = now - first.size_bytes;
   // Less than one part in a thousand is no change worth a number.
   if (Math.abs(by) < Math.max(100_000, now / 1000)) return `No change in ${DAYS} days`;
@@ -54,9 +54,9 @@ export function HealthFigures({ name, health: { server, connections, errors } }:
         label="Transaction ID age"
         shown={formatCount(server.transaction_id_age)}
         share={server.transaction_id_age / LAST_ID}
-        says={`Near 2.1 billion the database refuses to save. ${sayLimit(server.transaction_id_age, limitOf(limits.data, "transaction_id_age"), formatCount)}`}
+        says={`The database stops saving data near 2.1 billion. ${sayLimit(server.transaction_id_age, limitOf(limits.data, "transaction_id_age"), formatCount)}`}
       />
-      <FigureCard label="Read from memory" shown={server.cache_hit_ratio ? `${(Math.floor(server.cache_hit_ratio * 1000) / 10).toString()}%` : null} why="Nothing was read yet" of="Of all reads. 99% or more is usual. The rest comes from the disk, which is slower" />
+      <FigureCard label="Cache hit rate" shown={server.cache_hit_ratio ? `${(Math.floor(server.cache_hit_ratio * 1000) / 10).toString()}%` : null} why="No reads yet" of="Share of reads from memory. 99% or more is typical. Reads from the disk are slower" />
     </Figures>
   );
 }
@@ -71,8 +71,8 @@ interface Line {
 
 const LINES: Record<Shown, Line> = {
   size: { sub: "At the end of each day", series: "Size", of: (d) => d.size_bytes, format: formatBytes },
-  open: { sub: "Most at the same time each day", series: "Transactions left open", of: (d) => d.idle_in_transaction, format: formatCount },
-  dead: { sub: "The table with the most, at the end of each day", series: "Dead rows", of: (d) => d.dead_percent, format: (n) => `${Math.round(n)}%` },
+  open: { sub: "Daily maximum", series: "Open transactions", of: (d) => d.idle_in_transaction, format: formatCount },
+  dead: { sub: "The table with the highest value, at the end of each day", series: "Dead rows", of: (d) => d.dead_percent, format: (n) => `${Math.round(n)}%` },
 };
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -101,15 +101,15 @@ function DaysChart({ shown, days, limit }: { shown: Shown; days: ReturnType<type
     <Chart
       kind="lines"
       title={`Last ${DAYS} days`}
-      sub={most ? `${sub}. Now it is ${most}` : sub}
-      period="Now"
+      sub={most ? `${sub}. Current value: ${most}` : sub}
+      period="Current"
       step="day"
       moments={moments}
       series={[{ name: series, tone: 1, values, overall: last }]}
       format={format}
       {...(shown === "size" && { axis: formatBytesAxis, scale: byteTicks })}
       limit={shown === "dead" && limit ? { value: limit, label: `Warning: ${limit}%` } : undefined}
-      missingWhy="The portal did not run, or the database did not answer."
+      missingWhy="The portal was not running, or the database did not respond."
       loading={!days.data && !days.isError}
       failed={days.isError}
       onRetry={() => void days.refetch()}
@@ -126,8 +126,8 @@ export function HealthChart({ name }: { name: string }) {
   const limit = useAppDBHealthSettings().data?.dead_tuple_percent.warning;
   return (
     <div className="grid min-w-0 content-start gap-2">
-      <SegmentedControl<Shown> label="What the chart shows" value={shown} onChange={setShown} className="max-w-full justify-self-start" options={CHOICES} />
-      {days.data?.length === 0 ? <p className="rounded-lg border bg-card px-3.5 py-3">There are no numbers yet. The first ones come within 5 minutes.</p> : <DaysChart key={shown} shown={shown} days={days} limit={limit} />}
+      <SegmentedControl<Shown> label="Chart" value={shown} onChange={setShown} className="max-w-full justify-self-start" options={CHOICES} />
+      {days.data?.length === 0 ? <p className="rounded-lg border bg-card px-3.5 py-3">No data yet. The first values appear within 5 minutes.</p> : <DaysChart key={shown} shown={shown} days={days} limit={limit} />}
     </div>
   );
 }

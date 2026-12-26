@@ -24,7 +24,7 @@ const Rows = ({ folders }: { folders: WebhookIMAPFolder[] }) => (
     {(f) => (
       <li className="border-b py-2 last:border-b-0">
         <b className="wrap-anywhere">{f.folder}</b>
-        <div className="text-muted-foreground">{sayCount(f.stored)} stored, {sayCount(f.hidden_not_allowed)} not allowed, {sayCount(f.hidden_unauthenticated)} perhaps forged. Looked: <Looked at={f.last_polled_at} /></div>
+        <div className="text-muted-foreground">{sayCount(f.stored)} stored, {sayCount(f.hidden_not_allowed)} from senders that are not allowed, {sayCount(f.hidden_unauthenticated)} possibly forged. Last checked: <Looked at={f.last_polled_at} /></div>
         <Trouble error={f.last_error} />
       </li>
     )}
@@ -34,7 +34,7 @@ const Rows = ({ folders }: { folders: WebhookIMAPFolder[] }) => (
 function Wide({ folders }: { folders: WebhookIMAPFolder[] }) {
   return (
     <Table>
-      <TableHeader><TableRow><TableHead>Folder</TableHead><TableHead className="text-right">Stored</TableHead><TableHead className="text-right">Sender not allowed</TableHead><TableHead className="text-right">Perhaps forged</TableHead><TableHead>Last look</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>Folder</TableHead><TableHead className="text-right">Stored</TableHead><TableHead className="text-right">Sender not allowed</TableHead><TableHead className="text-right">Possibly forged</TableHead><TableHead>Last checked</TableHead></TableRow></TableHeader>
       <TableBody>
         {folders.map((f) => (
           <TableRow key={f.folder}>
@@ -54,10 +54,10 @@ function Wide({ folders }: { folders: WebhookIMAPFolder[] }) {
 export function FoldersCard({ detail, reason, onAgain }: { detail: WebhookSourceDetail; /** Why no folder can be read again now. */ reason?: string; onAgain: () => void }) {
   const folders = foldersOf(detail);
   return (
-    <Part title="Folders" action={<Button type="button" variant="outline" reason={reason} onClick={onAgain}>Read a folder again</Button>}>
+    <Part title="Folders" action={<Button type="button" variant="outline" reason={reason} onClick={onAgain}>Import from a folder again</Button>}>
       <div className="md:hidden"><Rows folders={folders} /></div>
       <div className="max-md:hidden">{folders.length > FEW ? <Rows folders={folders} /> : <Wide folders={folders} />}</div>
-      <Soft>Messages that are not stored are only counted. The portal does not keep who sent them. They are still in the mailbox. If you allow a sender later, read the folder again to get the older messages.</Soft>
+      <Soft>For messages that are not stored, only the number is kept. The messages stay in the mailbox. If you allow a sender later, import from the folder again to get older messages.</Soft>
     </Part>
   );
 }

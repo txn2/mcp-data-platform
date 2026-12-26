@@ -10,28 +10,28 @@ export function NewSecret({ client, onClose, onMade }: { client: OAuthClient; on
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={`Make a new secret for ${nameInTitle(client.name, "client")}?`}
+      title={`Replace the secret of ${nameInTitle(client.name, "client")}?`}
       name={client.name}
-      description={<><p>The one in use stops working at once. Paste the new one into the program right away.</p><p className="mt-2">People stay signed in until the program next needs the secret.</p></>}
-      confirmLabel="Make a new secret"
-      busyLabel="Making…"
-      cancelLabel="Keep the old one"
+      description={<><p>The current secret stops working immediately, so update the program right away.</p><p className="mt-2">People stay signed in until the program next needs the secret.</p></>}
+      confirmLabel="Replace secret"
+      busyLabel="Replacing…"
+      cancelLabel="Cancel"
       destructive
-      onConfirm={() => make.mutateAsync(client.client_id).then(onMade, (e: Error) => { throw new Error(`No new secret was made: ${e.message}. The old one still works.`); })}
+      onConfirm={() => make.mutateAsync(client.client_id).then(onMade, (e: Error) => { throw new Error(`The secret could not be replaced: ${e.message}. The old secret still works.`); })}
     />
   );
 }
 
 function whoLosesIt({ people }: OAuthClient): string {
-  if (people === 0) return "Nobody is signed in through it now, and nobody will be able to sign in.";
-  return `${plural(people, "person is", "people are")} signed in through it. ${people === 1 ? "They are" : "All of them are"} signed out at the next request, and nobody can sign in through it.`;
+  if (people === 0) return "No one is signed in with this client. New sign-ins will be blocked.";
+  return `${plural(people, "person is", "people are")} signed in with this client. ${people === 1 ? "This person is" : "They are"} signed out at the next request, and new sign-ins are blocked.`;
 }
 
 export function RevokeClient({ client, onClose }: { client: OAuthClient; onClose: () => void }) {
   const revoke = useRevokeOAuthClient();
   const run = async () => {
-    await revoke.mutateAsync(client.client_id).catch((e: Error) => { throw new Error(`The client was not revoked: ${e.message}.`); });
-    toast({ text: `${nameInTitle(client.name, "client")} is revoked` });
+    await revoke.mutateAsync(client.client_id).catch((e: Error) => { throw new Error(`The client could not be revoked: ${e.message}.`); });
+    toast({ text: `${nameInTitle(client.name, "client")} was revoked` });
     onClose();
   };
   return (
@@ -48,7 +48,7 @@ export function RevokeClient({ client, onClose }: { client: OAuthClient; onClose
         </>
       }
       confirmLabel="Revoke"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

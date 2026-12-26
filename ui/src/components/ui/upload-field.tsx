@@ -21,7 +21,7 @@ export interface UploadFieldProps extends FieldProps {
   onAgain?: () => void;
 }
 
-const inUse = (file: StoredFile) => <span className="flex items-center gap-1.25 text-ok"><Check className="size-3.25 shrink-0" aria-hidden />In use, {formatBytes(file.size)}</span>;
+const inUse = (file: StoredFile) => <span className="flex items-center gap-1.25 text-ok"><Check className="size-3.25 shrink-0" aria-hidden />Current file, {formatBytes(file.size)}</span>;
 
 function Chosen({ file, wrong }: { file: Picked; wrong?: string }) {
   if (wrong) return <span role="alert" className="text-destructive wrap-anywhere">{wrong}</span>;
@@ -48,10 +48,10 @@ function TheFile({ value, saved, refused, error, onAgain, onClear }: TheFileProp
         <FileLine
           name={value.name}
           say={<Chosen file={value} wrong={refused ? `${refused}.` : error} />}
-          actions={<>{again && <Button type="button" variant="outline" onClick={again}>Try again</Button>}<IconButton label={`Take ${value.name} off the list`} onClick={onClear}><X /></IconButton></>}
+          actions={<>{again && <Button type="button" variant="outline" onClick={again}>Try again</Button>}<IconButton label={`Remove ${value.name}`} onClick={onClear}><X /></IconButton></>}
         />
       </FileList>
-      {saved && <p className="text-muted-foreground wrap-anywhere">{saved.name} stays in use until you save.</p>}
+      {saved && <p className="text-muted-foreground wrap-anywhere">{saved.name} is used until you save.</p>}
     </>
   );
 }
@@ -59,8 +59,8 @@ function TheFile({ value, saved, refused, error, onAgain, onClear }: TheFileProp
 /** What is wrong with the one that is chosen: the same check as a list of files makes. */
 function useFile({ rules, value, saved, ...field }: Omit<UploadFieldProps, "onChange" | "rules"> & { rules: UploadRules }) {
   const refused = value ? addTo([], [value], rules, () => "f").files[0]?.why : undefined;
-  const check = () => (refused ? `${refused}. Choose another file.` : "");
-  const { id, message, control } = useField({ ...field, error: undefined, blank: !value && !saved, missing: "Choose a file.", check });
+  const check = () => (refused ? `${refused}. Select another file.` : "");
+  const { id, message, control } = useField({ ...field, error: undefined, blank: !value && !saved, missing: "Select a file.", check });
   // What is wrong with a chosen file is said beside it.
   return { id, message: value ? "" : message, refused, off: Boolean(control.disabled), described: control["aria-describedby"] };
 }
@@ -82,10 +82,10 @@ export function UploadField({ rules, value, onChange, saved, onAgain, ...field }
   return (
     <Field {...field} help={held ? <>{field.help} {sayRules(one)}</> : field.help} id={id} message={message} group>
       <div ref={box} {...drop} role="group" aria-labelledby={`${id}-label`} aria-describedby={described} className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2 *:data-[slot=upload-area]:w-full">
-        {extra && <Note tone="warn" title="Only the first file was taken." className="w-full">This field holds one.</Note>}
+        {extra && <Note tone="warn" title="Only the first file was added" className="w-full">You can select only one file.</Note>}
         {held && <TheFile value={value} saved={saved} refused={refused} error={field.error} onAgain={onAgain} onClear={() => take([])} />}
         {!off && (held
-          ? <PickFiles onFiles={take} accept={rules.endings?.map((e) => `.${e}`).join(",")} focus="choose">{value ? "Choose another file" : "Replace it"}</PickFiles>
+          ? <PickFiles onFiles={take} accept={rules.endings?.map((e) => `.${e}`).join(",")} focus="choose">{value ? "Select another file" : "Replace"}</PickFiles>
           : <UploadArea rules={one} onFiles={take} over={over} />)}
       </div>
     </Field>

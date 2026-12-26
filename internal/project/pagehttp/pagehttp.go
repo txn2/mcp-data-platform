@@ -180,6 +180,6 @@ func (a *API) gone(w http.ResponseWriter, r *http.Request, actor project.Actor, 
 	httpjson.WriteJSON(w, http.StatusGone, GoneProblem{
 		Gone: *g,
 		Type: httpjson.ProblemTypePrefix + "project-deleted", Title: http.StatusText(http.StatusGone), Status: http.StatusGone,
-		Detail: "This project was deleted. The sites, assets and tables that were linked to it stay where they are.",
+		Detail: "This project was deleted. The sites, assets and tables that were linked to it are not affected.",
 	})
 }

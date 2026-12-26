@@ -286,7 +286,7 @@ func TestRelease_Refusals(t *testing.T) {
 		f := newFixture(t)
 		b := f.start(t, "")
 		_, err := f.svc.Release(ctx, owner, ReleaseRequest{Branch: b.Name, Note: strings.Repeat("x", site.MaxNote)})
-		assert.ErrorContains(t, err, "with the name and release of the branch. It can have at most 2000.")
+		assert.ErrorContains(t, err, "including the name and release of the branch. The limit is 2000.")
 	})
 	t.Run("the write fails", func(t *testing.T) {
 		f := newFixture(t)

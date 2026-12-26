@@ -18,12 +18,12 @@ export function ExportSheet({ detail: { application }, release, onClose }: AppPa
       dirty={false}
       busy={get.isPending}
       onSubmit={run}
-      failure={refusal("The file was not made.", get.error)}
+      failure={refusal("The release was not exported.", get.error)}
       footer={<Buttons onClose={onClose} act="Export" busy={get.isPending} doing="Exporting…" again={get.isError} />}
     >
       <p>The file contains the automations and migrations of this release. Import it in another portal to create the same application there.</p>
       <p>It does not contain variables, secrets or sites.</p>
-      <p><b>It contains the recorded runs that tests use, and these can contain rows of your data.</b> Send it only to people who may see them.</p>
+      <p><b>It contains the recorded runs that tests use, and these can contain rows of your data.</b> Share it only with people who may see this data.</p>
     </Sheet>
   );
 }

@@ -176,7 +176,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, apiknowledge.Scrub(err.Error(), address))
 	case err != nil:
 		reqlog.Failed(r, "starting the import from DataHub failed", errors.New(apiknowledge.Scrub(err.Error(), address)))
-		httpjson.WriteError(w, http.StatusInternalServerError, "The import did not start. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The import could not be started. Try again.")
 	default:
 		httpjson.WriteJSON(w, http.StatusAccepted, shown(run))
 	}
@@ -211,16 +211,16 @@ func (in StartRequest) validate() error {
 	}
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return refusal("Type a full address that starts with https:// or http://.")
+		return refusal("Enter a full address that starts with https:// or http://.")
 	}
 	if u.User != nil {
-		return refusal("Type the address without a name and a password.")
+		return refusal("Enter the address without a username and password.")
 	}
 	if u.RawQuery != "" || u.Fragment != "" {
-		return refusal("Type the address without a question mark or a # and what follows it. The token has its own field.")
+		return refusal("Enter the address without a query (?) or fragment (#). Enter the token in its own field.")
 	}
 	if strings.TrimSpace(in.Token) == "" {
-		return refusal("Type a token.")
+		return refusal("Enter a token.")
 	}
 	return nil
 }

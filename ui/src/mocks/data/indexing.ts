@@ -16,8 +16,8 @@ const KINDS: Record<string, [all: string, one: string]> = {
 
 export const INDEX_REASONS: Record<string, [name: string, error: string]> = {
   too_long: ["The text is longer than the embedding service accepts", "embed failed: input length 9120 exceeds the context length of the model"],
-  too_slow: ["The embedding service did not answer in time", "embed failed: context deadline exceeded"],
-  unreadable: ["The content could not be read", "load items failed: the file is empty or damaged"],
+  too_slow: ["The embedding service timed out", "embed failed: context deadline exceeded"],
+  unreadable: ["The content could not be loaded", "load items failed: the file is empty or damaged"],
 };
 
 const kindOne = (kind: string) => KINDS[kind]?.[1] ?? kind;
@@ -86,7 +86,7 @@ export const mockKinds = (): IndexKind[] =>
   });
 
 const RESULTS: Record<RunResult, string> = { succeeded: "Indexed", running: "Now", pending: "Waiting", failed: "Failed" };
-const TRIGGERS = [["write", "It was saved or changed"], ["reconciler", "The platform found it missing"], ["manual_retry", "Someone asked for it"]] as const;
+const TRIGGERS = [["write", "Saved or changed"], ["reconciler", "Automatic check"], ["manual_retry", "Started manually"]] as const;
 const NAMES = ["Weekly sales by region", "How shrinkage is counted", "Store manual 2026.pdf", "GET /v1/orders", "Daily sales report", "Returns by reason", "Supplier contacts.xlsx"];
 
 function run(i: number, result: RunResult, minutes: number, more: Partial<IndexRun> = {}): IndexRun {

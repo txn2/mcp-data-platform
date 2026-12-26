@@ -142,11 +142,11 @@ export interface PersonaRemoval extends WhoChanges {
 
 export interface PersonaMember {
   email: string;
-  first_name: string;
-  last_name: string;
+  first_name?: string;
+  last_name?: string;
   /** The roles that give it. */
   roles: string[];
-  by_hand?: { assigned_by: string; assigned_at: string };
+  by_hand?: { assigned_by: string; assigned_at?: string };
   also: PersonaRef[];
   /** Added by hand, with an address that the sign-in does not confirm, when false. */
   counted: boolean;

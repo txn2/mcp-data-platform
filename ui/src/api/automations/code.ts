@@ -117,7 +117,7 @@ export interface HandlerApproval {
   approved: boolean;
   version: number;
   /** What they run now, 0 for none. */
-  running_version: number;
+  running_version?: number;
   /** The request that waits for an administrator. */
   request?: string;
   /** Code in it that somebody else saved and nobody approved. */
@@ -129,7 +129,7 @@ export interface SavedCode {
   version: number;
   message?: string;
   handler_approval?: HandlerApproval;
-  /** Functions that exist already in a library or in another automation. */
+  /** Functions that already exist in a library or in another automation. */
   shared_code?: { function: string; library?: string; version?: number; library_function?: string; load?: string; scripts?: string[]; next?: string }[];
   shared_code_count?: number;
 }

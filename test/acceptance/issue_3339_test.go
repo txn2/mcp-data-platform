@@ -47,7 +47,7 @@ func TestIssue3339_SeveralAreDeclinedWithOneReason(t *testing.T) {
 	word := nonce("acc3339")
 	a, b := capture3022(t, finder, "Acceptance 3339: "+word+" the first one."), capture3022(t, finder, "Acceptance 3339: a different fact on "+word+" and stores.")
 	ids := []any{a, b, "not-there"}
-	says(t, reviewer.does(http.StatusBadRequest, http.MethodPost, insightsAPI+"/bulk", "", map[string]any{"action": "decline", "ids": ids}), "Say why.")
+	says(t, reviewer.does(http.StatusBadRequest, http.MethodPost, insightsAPI+"/bulk", "", map[string]any{"action": "decline", "ids": ids}), "Enter a reason.")
 	out := reviewer.does(http.StatusOK, http.MethodPost, insightsAPI+"/bulk", "", map[string]any{"action": "decline", "ids": ids, "args": map[string]any{"reason": "It was true last year."}})
 	if applied, _ := out["applied"].([]any); len(applied) != 2 || len(rows(t, out, "skipped")) != 1 {
 		t.Errorf("declining three, one of which is not there: %v", out)
@@ -84,7 +84,7 @@ func TestIssue3339_OnlyAReviewDecides(t *testing.T) {
 	if err != nil {
 		t.Fatalf("memory_manage: transport error: %v", err)
 	}
-	if !res.IsError || !strings.Contains(text, "was approved") {
+	if !res.IsError || !strings.Contains(text, "this insight was approved") {
 		t.Errorf("an approved insight was reworded: %s", text)
 	}
 }

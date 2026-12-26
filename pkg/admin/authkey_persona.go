@@ -24,11 +24,11 @@ func (h *Handler) keyPersona(roles []string) (name string, noPersona bool) {
 // and, for the mistake that prompted it, that a role naming a persona is not
 // one of that persona's roles.
 func (h *Handler) noPersonaWarning(roles []string) string {
-	sentences := []string{fmt.Sprintf("No persona carries any of the roles %s, so this key authenticates and lists no tools.", quoteList(roles))}
+	sentences := []string{fmt.Sprintf("No persona has any of the roles %s, so this key can sign in but has no tools.", quoteList(roles))}
 	if granting := h.deps.PersonaResolver.GrantingRoles(); len(granting) == 0 {
-		sentences = append(sentences, "This deployment defines no persona that carries a role.")
+		sentences = append(sentences, "This platform has no persona with a role.")
 	} else {
-		sentences = append(sentences, fmt.Sprintf("Roles the personas carry: %s.", quoteList(granting)))
+		sentences = append(sentences, fmt.Sprintf("Roles of the personas: %s.", quoteList(granting)))
 	}
 	if h.deps.PersonaRegistry == nil {
 		return strings.Join(sentences, " ")
@@ -38,9 +38,9 @@ func (h *Handler) noPersonaWarning(roles []string) string {
 		if !ok {
 			continue
 		}
-		carries := "that persona carries no roles, so no key reaches it."
+		carries := "that persona has no roles, so no key can use it."
 		if len(p.Roles) > 0 {
-			carries = fmt.Sprintf("that persona carries %s.", quoteList(p.Roles))
+			carries = fmt.Sprintf("that persona has the roles %s.", quoteList(p.Roles))
 		}
 		sentences = append(sentences, fmt.Sprintf("%q is the name of a persona, not one of its roles; %s", role, carries))
 	}

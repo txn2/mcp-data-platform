@@ -144,15 +144,15 @@ func TestACatalogIsAddedWithItsDescriptionOrNotAtAll_RealDB(t *testing.T) {
 		in          New
 		field, says string
 	}{
-		{New{Name: "shop", Version: "3"}, "version", "“shop” has a version 3 already. Type another one."},
-		{New{Name: ""}, "name", "Type a name."},
-		{New{Name: "X", ID: "shop-3"}, "id", "Another catalog has this ID. Choose another one."},
-		{New{Name: "X", APIDescription: &NewDescription{}}, "url", "Type the address."},
-		{New{Name: "X", APIDescription: &NewDescription{Source: Source{URL: "https://intern.example/x"}}}, "url", "The address did not answer. Check it, or choose a file."},
+		{New{Name: "shop", Version: "3"}, "version", "“shop” already has a version 3. Enter another version."},
+		{New{Name: ""}, "name", "Enter a name."},
+		{New{Name: "X", ID: "shop-3"}, "id", "Another catalog already uses this ID. Enter another ID."},
+		{New{Name: "X", APIDescription: &NewDescription{}}, "url", "Enter the URL."},
+		{New{Name: "X", APIDescription: &NewDescription{Source: Source{URL: "https://intern.example/x"}}}, "url", "The URL did not respond. Check the URL, or upload a file."},
 		{
 			New{Name: "X", APIDescription: &NewDescription{Source: Source{Content: "openapi: 3.0.0\ninfo: {title: T, version: '1'}\n"}}},
 			"content",
-			"The portal could not read it. Invalid paths: must be an object.",
+			"The API description could not be read. Invalid paths: must be an object.",
 		},
 	} {
 		_, err := w.Add(ctx, one.in, alex)
@@ -223,7 +223,7 @@ func TestACatalogIsChangedByTheOneWhoSawItLast_RealDB(t *testing.T) {
 	assert.Equal(t, "2", was.Versions[0].Version)
 
 	two, about := "2", "The web shop."
-	assert.Equal(t, "“Shop” has a version 2 already. Type another one.", refusal(t, w.Edit(ctx, id, Edit{Version: &two}, sam)).Text)
+	assert.Equal(t, "“Shop” already has a version 2. Enter another version.", refusal(t, w.Edit(ctx, id, Edit{Version: &two}, sam)).Text)
 	require.NoError(t, w.Edit(basedon.With(ctx, was.Revision), id, Edit{Description: &about}, sam))
 	now := w.detail(t, id)
 	assert.Equal(t, "The web shop.", now.Description)
@@ -345,10 +345,10 @@ func TestTheSettingsOfADescription_RealDB(t *testing.T) {
 	was := w.detail(t, id).APIDescriptions[0]
 	str, num := func(s string) *string { return &s }, func(n int) *int { return &n }
 	for says, in := range map[string]Settings{
-		"Type a path that starts with /, without spaces.":                            {BasePath: str("v2 x")},
-		"Type the address where the vendor publishes the description.":               {EverySeconds: num(daily)},
-		"The portal can look every hour at the most and every 90 days at the least.": {EverySeconds: num(5), VendorURL: str("https://x.example/a")},
-		"Type an address that starts with https://.":                                 {VendorURL: str("file:///etc/passwd")},
+		"Enter a path that starts with / and has no spaces.":          {BasePath: str("v2 x")},
+		"Enter the URL where the provider publishes the description.": {EverySeconds: num(daily)},
+		"The interval must be between 1 hour and 90 days.":            {EverySeconds: num(5), VendorURL: str("https://x.example/a")},
+		"Enter a URL that starts with https://.":                      {VendorURL: str("file:///etc/passwd")},
 	} {
 		assert.Equal(t, says, refusal(t, w.Set(ctx, id, "default", in, sam)).Text)
 	}
@@ -363,7 +363,7 @@ func TestTheSettingsOfADescription_RealDB(t *testing.T) {
 	assert.Equal(t, sam, stale.By)
 
 	_, err := w.AddDescription(ctx, id, NewDescription{Source: Source{Content: crmSDL}}, sam)
-	assert.Equal(t, "This catalog has a description named “default” already. Type another name.", refusal(t, err).Text)
+	assert.Equal(t, "This catalog already has a description named “default”. Enter another name.", refusal(t, err).Text)
 	name, err := w.AddDescription(ctx, id, NewDescription{Name: "crm", Source: Source{Content: crmSDL}}, sam)
 	require.NoError(t, err)
 	assert.Equal(t, "crm", name)
@@ -495,7 +495,7 @@ func TestTheKeyOfAnAddressIsKeptAndNotShown_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, address, w.stored(t, "source_url FROM api_catalog_specs WHERE spec_name = 'default'"))
 
-	const hidden = "A part of this address is hidden. Type the whole address."
+	const hidden = "Part of this URL is hidden. Enter the full URL."
 	_, err = w.Tell(ctx, Source{URL: shown}, "", "")
 	assert.Equal(t, hidden, refusal(t, err).Text)
 	_, err = w.Replace(ctx, id, "crm", Source{URL: shown}, sam)
@@ -544,7 +544,7 @@ func TestWhatIsRefusedLeavesNothing_RealDB(t *testing.T) {
 		assert.Equal(t, field, refusal(t, err).Field, field)
 	}
 	_, err := w.Copy(ctx, id, Copy{Version: " "}, sam)
-	assert.Equal(t, "Type a version.", refusal(t, err).Text)
+	assert.Equal(t, "Enter a version.", refusal(t, err).Text)
 	_, err = w.Copy(ctx, "gone", Copy{Version: "2"}, sam)
 	require.ErrorIs(t, err, errGone)
 	_, err = w.AddDescription(ctx, "gone", NewDescription{Source: Source{Content: shopV1}}, sam)
@@ -558,7 +558,7 @@ func TestWhatIsRefusedLeavesNothing_RealDB(t *testing.T) {
 
 	names, err := w.Names(ctx, "SHOP", "", "", "")
 	require.NoError(t, err)
-	assert.Equal(t, Names{Field: "version", Reason: "There is a catalog named “SHOP” without a version. Type a version.", Versions: 1, ID: "shop-2"}, names)
+	assert.Equal(t, Names{Field: "version", Reason: "A catalog named “SHOP” without a version already exists. Enter a version.", Versions: 1, ID: "shop-2"}, names)
 	names, err = w.Names(ctx, "Shop", "", "", id)
 	require.NoError(t, err)
 	assert.True(t, names.Available, "a catalog keeps its own name")

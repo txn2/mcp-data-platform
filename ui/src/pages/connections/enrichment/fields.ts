@@ -39,23 +39,23 @@ const short = (v: unknown) => {
   const text = isGroup(v) ? JSON.stringify(v) : String(v);
   return text.length > 50 ? `${text.slice(0, 49)}…` : text;
 };
-const example = (path: string, v: unknown) => `For example ${short(v)}${path.includes("[0]") ? ". Only the first entry of the list" : ""}`;
+const example = (path: string, v: unknown) => `For example ${short(v)}${path.includes("[0]") ? ". Only the first list entry" : ""}`;
 
-const ANSWER = "From the answer";
+const ANSWER = "From the response";
 const CALL = "From the call";
-const OWN = "Your own";
+const OWN = "Custom";
 
 const answerItem = ([path, v]: [string, unknown]): PickItem => ({ id: `r:${path}`, name: path, detail: example(path, v), group: ANSWER, icon: FileCode });
 
 export const typedField = (text: string): PickItem | null => {
   const path = pathOf(text);
-  return path ? { id: `r:${path}`, name: path, detail: "Typed. It is not in the sample answer", group: OWN, icon: FileCode } : null;
+  return path ? { id: `r:${path}`, name: path, detail: "Entered. Not in the sample response", group: OWN, icon: FileCode } : null;
 };
 
 export const fieldItems = (answer: unknown): PickItem[] => flat(answer).map(answerItem);
 
 const isNumber = (text: string) => /^-?\d+(\.\d+)?$/.test(text);
-const sayAlways = (text: string) => (isNumber(text) ? `Always the same, as a number. For a text, write "${text}"` : "Always the same, as a text");
+const sayAlways = (text: string) => (isNumber(text) ? `Fixed number. For text, enter "${text}"` : "Fixed text");
 const single = ([, v]: [string, unknown]) => !isGroup(v);
 
 /** A value: a field, or something typed that is always the same. */
@@ -68,15 +68,15 @@ export const typedValue = (text: string): PickItem | null => {
 export const valueItems = (answer: unknown, args: unknown): PickItem[] => [
   ...flat(answer).filter(single).map(answerItem),
   ...flat(args).filter(single).map(([path, v]): PickItem => ({ id: `a:${path}`, name: path, detail: example(path, v), group: CALL, icon: Pencil })),
-  { id: "u:email", name: "Email address of the person", detail: "Who makes the call", group: "The person", icon: User },
+  { id: "u:email", name: "Email address of the caller", detail: "The person who makes the call", group: "Person", icon: User },
 ];
 
 /** A field that was chosen before, when the sample does not have it. */
 export function itemOf(id: string): PickItem {
   const text = id.slice(2);
-  if (id === "u:email") return { id, name: "Email address of the person", icon: User };
+  if (id === "u:email") return { id, name: "Email address of the caller", icon: User };
   if (id.startsWith("x:")) return { id, name: text, detail: sayAlways(text), icon: Pencil };
-  return { id, name: text, detail: id.startsWith("a:") ? "A value of the call" : "A field of the answer", icon: FileCode };
+  return { id, name: text, detail: id.startsWith("a:") ? "Value of the call" : "Field of the response", icon: FileCode };
 }
 
 /** How the server writes a chosen value. */

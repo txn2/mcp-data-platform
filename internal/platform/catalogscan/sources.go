@@ -57,7 +57,7 @@ func (*TrinoSource) Types() []catalog.DatasetType {
 func (s *TrinoSource) Datasets(ctx context.Context, c Connection, skip Exclusions, yield func(catalog.DatasetInput) error) error {
 	catalogs, err := s.reader.Catalogs(ctx, c.Bound)
 	if err != nil {
-		return fmt.Errorf("listing catalogs: %w", err)
+		return err // the reader says what failed
 	}
 	unread := make([]Unread, 0)
 	for _, name := range catalogs {

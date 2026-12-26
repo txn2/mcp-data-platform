@@ -92,7 +92,7 @@ func reminder(r whadmin.Reminder, base string) notifypeople.Send {
 		Document: notification.Document{
 			Title: "Please enter the password of a mailbox",
 			Body: fmt.Sprintf("The portal is to read the mailbox `%s` on `%s` for the webhook source `%s`. It waits for the password, which only you can enter.\n\n"+
-				"Open your profile and enter it under Mailbox passwords. Nobody can read it there, administrators included.",
+				"Open your profile and enter it under Mailbox passwords. The password is not visible to anyone, including administrators.",
 				plain(r.Username), plain(r.Host), plain(r.Source)),
 			Link: link, Type: notification.DocumentNotifySent,
 			Source: &notification.DocumentSource{Kind: notification.DocumentSourceAdmin},

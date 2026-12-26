@@ -45,7 +45,7 @@ function Line({ post }: { post: Post }) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-3">
       <Status word={sayStatus(post)} tone={STATUS[post.status].tone} />
-      <span>{plural(post.report_count, "report")}. Last one <When at={post.last_reported_at} /></span>
+      <span>{plural(post.report_count, "report")}. Last report: <When at={post.last_reported_at} /></span>
     </span>
   );
 }
@@ -66,7 +66,7 @@ function Actions({ id, steps }: { id: string; steps?: Neighbors }) {
   return (
     <>
       {steps && <StepButtons steps={steps} />}
-      <ActionMenu label="More for this post" groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(`${BASE}/${encodeURIComponent(id)}`)) }]]} />
+      <ActionMenu label="More actions" groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(`${BASE}/${encodeURIComponent(id)}`)) }]]} />
     </>
   );
 }
@@ -95,7 +95,7 @@ export function PostPage({ id, currentPath, onNavigate }: { id: string; currentP
         name=""
         load={loadOf(post !== undefined, error)}
         onAgain={() => void refetch()}
-        gone={{ text: "The address is wrong, or the post is from another portal.", go: "Show all posts" }}
+        gone={{ text: "The link is incorrect, or the post belongs to another portal.", go: "View all posts" }}
         {...shown}
       />
       {marking.sheet}

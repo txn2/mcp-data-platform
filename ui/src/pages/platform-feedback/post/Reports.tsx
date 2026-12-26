@@ -20,13 +20,13 @@ const eventOf = (call: string) => /^mcp:call:(.+)$/.exec(call)?.[1];
 
 function Calls({ calls, go }: { calls: string[]; go: Go }) {
   const [all, setAll] = useState(false);
-  if (calls.length === 0) return <span className="text-muted-foreground">None named</span>;
+  if (calls.length === 0) return <span className="text-muted-foreground">None specified</span>;
   const more = calls.length - FEW_CALLS;
   return (
     <span className="flex flex-wrap items-center gap-x-3">
       {(all ? calls : calls.slice(0, FEW_CALLS)).map((call, i) => {
         const event = eventOf(call);
-        const name = calls.length === 1 ? "The call" : `Call ${i + 1}`;
+        const name = calls.length === 1 ? "View call" : `Call ${i + 1}`;
         return event ? <InnerLink key={i} to={`/admin/audit/events?${new URLSearchParams({ open: event })}`} go={go}>{name}</InnerLink> : <span key={i} className="wrap-anywhere">{call}</span>;
       })}
       {more > 0 && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `${more} more`}</Button>}
@@ -55,7 +55,7 @@ function Rows({ reports, go }: RowsProps) {
   }
   return (
     <Table>
-      <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Persona</TableHead><TableHead>Calls</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Persona</TableHead><TableHead>Calls</TableHead></TableRow></TableHeader>
       <TableBody>
         {reports.map((r, i) => (
           <TableRow key={i}>
@@ -107,7 +107,7 @@ export function Reports({ post, go }: { post: Post; go: Go }) {
   const { read, reports } = shown;
   return (
     <Part title="Reports">
-      <p className="text-muted-foreground">{plural(post.report_count, "report")} by agents of {plural(post.personas, "persona")}, in {plural(post.sessions, "session")}. The first was <When at={post.created_at} />.</p>
+      <p className="text-muted-foreground">{plural(post.report_count, "report")} from {plural(post.personas, "persona")} in {plural(post.sessions, "session")}. First report: <When at={post.created_at} />.</p>
       {read.isPending && <LoadingRows rows={4} />}
       {read.isError && reports.length === 0 && <NotLoaded small what="The reports" onRetry={() => void read.refetch()} />}
       {reports.length > 0 && <Rows reports={reports} go={go} />}

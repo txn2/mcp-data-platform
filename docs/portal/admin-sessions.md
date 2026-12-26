@@ -12,7 +12,7 @@ The Sessions page is the platform's work, grouped by who was doing it. The Event
 
 ![Sessions](../images/screenshots/light/admin-admin-sessions-light.webp#only-light)![Sessions](../images/screenshots/dark/admin-admin-sessions-dark.webp#only-dark)
 
-A session is read back from the audit log rather than stored, so the list outlives the session record itself and reaches as far back as audit retention. Each row says what the session was about, when it was last active, the person, its kind (**With an assistant**, **From the portal**, **Automation**, **Other**; see [the kinds](../server/audit.md#sessions-read-back-from-the-log)), how many calls it made, how many failed, and what it saved. The person is the [principal](../server/audit.md#who-made-the-call), so an automation's session reads as that automation rather than as its owner. The list is searched, sorted and narrowed by time, person, kind, persona, **With failures** and **Saved something**.
+A session is read back from the audit log rather than stored, so the list outlives the session record itself and reaches as far back as audit retention. Each row says what the session was about, when it was last active, the person, its type (**With an assistant**, **Portal**, **Automation**, **Other**; see [the types](../server/audit.md#sessions-read-back-from-the-log)), how many calls it made, how many failed, and what it saved. The person is the [principal](../server/audit.md#who-made-the-call), so an automation's session reads as that automation rather than as its owner. The list can be searched, sorted and filtered by time, person, type, persona, **With failed calls** and **With saved results**.
 
 Clicking a row opens the session.
 
@@ -20,8 +20,8 @@ Clicking a row opens the session.
 
 The page says who ran it, when it began, how long it took and how many steps failed. Below:
 
-- **Steps**: what was done, in order, with the [reason](../server/audit.md#why-a-call-happened) the assistant stated, the tool, the connection, the result and the time it took. A step opens beside the list with what was sent, why it failed, and the way to its call; **Run again in "Try it"** opens the tool with the same arguments.
-- **What it saved**: the assets, and the insights with how each stands.
+- **Steps**: what was done, in order, with the [reason](../server/audit.md#why-a-call-happened) the assistant stated, the tool, the connection, the result and the time it took. A step opens beside the list with what was sent, why it failed, and a link to its call; **Open in "Try it"** opens the tool with the same arguments.
+- **Saved results**: the assets, and the insights with their status.
 
 ## Calls
 
@@ -31,13 +31,13 @@ The Calls page is every data-access call the platform recorded, across every cal
 
 A record is derived from the audit log and kept in its own table, because the two are kept for different reasons: audit retention is the deployment's history window, while a query worth reusing is worth keeping as long as it is worth running. What is not stored is the outcome. `satisfied`, `failed`, `superseded` and `ran` are computed on every read from the call's own result, from whatever later **named** it, and from what the same session read afterwards, so an outcome can never disagree with the asset or the capture that gives it meaning. The four, and the words the page uses for them, are in [the user portal's Calls](activity.md#calls).
 
-The list is narrowed by time, person, connection, result, kind and tool, and searched by the reason and what ran. The Person column names the [principal](../server/audit.md#who-made-the-call) that made the call. **Waiting for review** is the review queue: the calls that answered something and carry no decision yet. The view **Waiting for review, most used first** orders them by how many later sessions used them again, because a query a stranger re-ran is better evidence than one its own author vouched for. A call can be published or declined from its row or from its page.
+The list can be filtered by time, person, connection, result, type and tool, and searched by the reason and the statement. The Person column names the [principal](../server/audit.md#who-made-the-call) that made the call. **Waiting for review** is the review queue: the successful calls without a decision. The view **Waiting for review, most used first** orders them by how many later sessions used them again, because a query a stranger re-ran is better evidence than one its own author vouched for. A call can be published or declined from its row or from its page.
 
 Clicking a row opens the record.
 
 ![Call detail](../images/screenshots/light/admin-admin-call-detail-light.webp#only-light)![Call detail](../images/screenshots/dark/admin-admin-call-detail-dark.webp#only-dark)
 
-The page has the result, how often it was used again, what ran, what was made from it, what it read, and the session it belongs to. While a call waits for review, a bar above it says which one of how many it is, with **Previous** and **Next**, and after a decision **Next one waiting**.
+The page has the result, how often it was used again, what ran, what was made from it, what it read, and the session it belongs to. While a call waits for review, a bar above it says which one of how many it is, with **Previous** and **Next**, and after a decision **Next call to review**.
 
 A satisfied record can be **published**:
 

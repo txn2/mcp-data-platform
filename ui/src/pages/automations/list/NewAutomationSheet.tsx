@@ -26,7 +26,7 @@ export function NewName({ made: { draft, set, code, taken, refusedName } }: { ma
       <TextField
         label="Name"
         required
-        missing="Type a name."
+        missing="Enter a name."
         max={NAME_MAX}
         example="Weekly sales by store"
         value={name}
@@ -50,12 +50,12 @@ function StartWith({ made: { draft, set }, go }: { made: Made; go: Navigate }) {
       options={[
         { value: "empty", label: "An empty script", help: "You write the code yourself. The language, Starlark, is close to Python." },
         { value: "template", label: "A template", help: "A finished script from the vendor of a connected system. You get your own copy.", reason: none ? "No connected system offers a template." : undefined },
-        { value: "copy", label: "A copy of an automation", help: "The copy does not start by itself until you say when." },
+        { value: "copy", label: "A copy of an automation", help: "The copy does not start by itself until you add a schedule or another handler." },
       ]}
       under={{
         empty: <p className="text-muted-foreground">You do not write code? Describe the task to your AI assistant. It can write the automation, and it then appears in this list.</p>,
-        template: <><PickOneField label="Template" required missing="Choose a template." source={source} known={known(template)} value={template?.id ?? null} onChange={(_, item) => set({ template: item, name: name || (item?.name ?? "") })} />{template && <ItemLink name="See what it does, and choose its connection" href={linkTo(`${HOME}/templates/${pathIn(template.id)}`)} onOpen={() => go(`${HOME}/templates/${pathIn(template.id)}`)} />}</>,
-        copy: <PickOneField label="Automation to copy" required missing="Choose an automation." source={COPIES} known={known(copied)} value={copied?.id ?? null} onChange={(_, item) => set({ copied: item })} />,
+        template: <><PickOneField label="Template" required missing="Select a template." source={source} known={known(template)} value={template?.id ?? null} onChange={(_, item) => set({ template: item, name: name || (item?.name ?? "") })} />{template && <ItemLink name="See what it does, and select its connection" href={linkTo(`${HOME}/templates/${pathIn(template.id)}`)} onOpen={() => go(`${HOME}/templates/${pathIn(template.id)}`)} />}</>,
+        copy: <PickOneField label="Automation to copy" required missing="Select an automation." source={COPIES} known={known(copied)} value={copied?.id ?? null} onChange={(_, item) => set({ copied: item })} />,
       }}
     />
   );
@@ -90,7 +90,7 @@ export function NewAutomationSheet({ copyOf, base, onClose, onNavigate }: {
     >
       <StartWith made={made} go={onNavigate} />
       <NewName made={made} />
-      {draft.start !== "template" && <TextAreaField label="Description" help="What the automation does, and for whom." max={TEXT_MAX} rows={2} value={draft.text} onChange={(v) => set({ text: v })} />}
+      {draft.start !== "template" && <TextAreaField label="Description" help="What the automation does and who uses it." max={TEXT_MAX} rows={2} value={draft.text} onChange={(v) => set({ text: v })} />}
     </Sheet>
   );
 }

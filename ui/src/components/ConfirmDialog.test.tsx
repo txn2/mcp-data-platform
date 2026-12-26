@@ -9,7 +9,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof ConfirmDialog>>
     <ConfirmDialog
       open
       onOpenChange={onOpenChange}
-      title="Delete the connection"
+      title="Delete connection"
       onConfirm={onConfirm}
       {...props}
     />,
@@ -75,7 +75,7 @@ describe("ConfirmDialog", () => {
 
   it("waits for the name before something is gone for good", async () => {
     const { onConfirm } = renderDialog({ typeName: true, name: "Store reports", confirmLabel: "Delete connection" });
-    const box = screen.getByLabelText("To go on, type “Store reports”");
+    const box = screen.getByLabelText("Type “Store reports” to confirm");
     expect(box).toHaveFocus();
     expect(screen.getByRole("button", { name: "Delete connection" })).toBeDisabled();
     fireEvent.change(box, { target: { value: "store reports" } });
@@ -102,7 +102,7 @@ describe("ConfirmDialog", () => {
     const body = document.querySelector("[data-slot='sheet-body']")!;
     expect(body).toHaveClass("overflow-y-auto");
     expect(body).toHaveTextContent("This cannot be undone.");
-    expect(body.contains(screen.getByRole("heading", { name: "Delete the connection" }))).toBe(false);
+    expect(body.contains(screen.getByRole("heading", { name: "Delete connection" }))).toBe(false);
     expect(body.contains(screen.getByRole("button", { name: "Confirm" }))).toBe(false);
   });
 });

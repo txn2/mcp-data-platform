@@ -105,7 +105,7 @@ type Tried struct {
 	// unreachable (it did not answer, or its folders could not be read, which
 	// an administrator looks into).
 	Outcome string `json:"outcome" enums:"works,refused,unreachable"`
-	Message string `json:"message" example:"The password works."`
+	Message string `json:"message" example:"The password is correct."`
 }
 
 // try signs in to the mailbox with the password that is stored.
@@ -130,27 +130,27 @@ func (h *handler) try(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.tries.Allow(strings.ToLower(email)) {
-		httpjson.WriteError(w, http.StatusTooManyRequests, "You tried this several times. Wait a minute and try again.")
+		httpjson.WriteError(w, http.StatusTooManyRequests, "Too many attempts. Try again in a minute.")
 		return
 	}
 	err := h.cfg.Service.TryPassword(r.Context(), r.PathValue("name"), email)
 	switch {
 	case err == nil:
-		httpjson.WriteJSON(w, http.StatusOK, Tried{Works: true, Outcome: "works", Message: "The password works."})
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Works: true, Outcome: "works", Message: "The password is correct."})
 	case errors.Is(err, whadmin.ErrNotSetter), errors.Is(err, whadmin.ErrNotFound):
 		httpjson.WriteError(w, http.StatusForbidden, notYours)
 	case errors.Is(err, whadmin.ErrNoPassword):
-		httpjson.WriteError(w, http.StatusConflict, "Enter the password first.")
+		httpjson.WriteError(w, http.StatusConflict, "Enter the password.")
 	case errors.Is(err, imapmail.ErrLogin):
-		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "refused", Message: "The mailbox did not accept the password. Check it and enter it again."})
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "refused", Message: "The mailbox rejected the password. Check it and try again."})
 	default:
 		slog.Warn("webhooks: trying a mailbox password failed", "error", logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "unreachable", Message: "The mailbox could not be read. An administrator has to look at its settings."})
+		httpjson.WriteJSON(w, http.StatusOK, Tried{Outcome: "unreachable", Message: "The mailbox could not be accessed. An administrator needs to check its settings."})
 	}
 }
 
 // notYours answers a source that names someone else, or none, alike.
-const notYours = "An administrator has asked someone else for this password. Yours was not saved, and you have nothing more to do here."
+const notYours = "An administrator has requested this password from someone else. Your entry was not saved. No further action is needed."
 
 // cardOf is a source as its person's card.
 func cardOf(src whsource.Source) Card {
@@ -231,7 +231,7 @@ func (h *handler) set(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, whadmin.ErrNotSetter), errors.Is(err, whadmin.ErrNotFound):
 		httpjson.WriteError(w, http.StatusForbidden, notYours)
 	case errors.Is(err, whadmin.ErrMovedMailbox), errors.As(err, new(*basedon.StaleError)):
-		httpjson.WriteError(w, http.StatusConflict, "An administrator has just changed this mailbox, so the password was not saved. Look at the server and the account, then enter it again.")
+		httpjson.WriteError(w, http.StatusConflict, "The mailbox settings have just been changed, so the password was not saved. Check the server and the account, then enter it again.")
 	case err != nil:
 		failed(w, err)
 	default:

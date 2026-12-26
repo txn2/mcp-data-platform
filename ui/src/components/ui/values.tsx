@@ -34,7 +34,7 @@ export function When({ at, now, className }: { at: string | Date; now?: Date; cl
     return () => clearInterval(tick);
   }, []);
   const moment = typeof at === "string" ? new Date(at) : at;
-  if (Number.isNaN(moment.getTime())) return <Gap kind="unknown" why="The date that was kept cannot be read." />;
+  if (Number.isNaN(moment.getTime())) return <Gap kind="unknown" why="The stored date is not valid." />;
   return (
     <Behind text={sayMomentInFull(moment)} className={className}>
       <time dateTime={moment.toISOString()} className={DOTTED}>{sayWhen(moment, now ?? clock)}</time>
@@ -56,7 +56,7 @@ type GapKind = "never" | "none" | "unknown" | "hidden";
  * the number 0.
  */
 export function Gap({ kind, children, why }: { kind: GapKind; children?: React.ReactNode; why?: React.ReactNode }) {
-  const words = children ?? { never: "Never", none: "None", unknown: "Not known", hidden: "Hidden" }[kind];
+  const words = children ?? { never: "Never", none: "None", unknown: "Unknown", hidden: "Hidden" }[kind];
   const text = (
     <span className="inline-flex items-center gap-1 text-muted-foreground wrap-anywhere">
       {kind === "hidden" && <Lock className="size-3.25 shrink-0" aria-hidden />}
@@ -77,7 +77,7 @@ export function CopyId({ id, what, whole = false }: { id: string; /** "the run�
     return (
       <span className="inline-grid max-w-full gap-1">
         <input ref={kept} readOnly value={id} aria-label={what} onBlur={reset} className="h-field w-80 max-w-full rounded-sm border border-input bg-card px-2.5 font-mono text-field" />
-        <span role="status" className="text-xs text-muted-foreground">It could not be copied. It is selected, so copy it yourself.</span>
+        <span role="status" className="text-xs text-muted-foreground">The text could not be copied automatically. It is selected, so you can copy it manually.</span>
       </span>
     );
   }
@@ -139,10 +139,10 @@ const DETAIL: Record<NonNullable<WhoProps["kind"]>, (who: WhoProps, address: str
 };
 
 function whoName({ kind, name, email, you }: WhoProps): React.ReactNode {
-  if (kind === "deleted") return <span className="text-muted-foreground">Someone deleted</span>;
+  if (kind === "deleted") return <span className="text-muted-foreground">Deleted user</span>;
   if (kind === "portal") return "This portal";
   if (you) return "You";
-  return <bdi>{sayPerson(name, email ?? "") || "Not known"}</bdi>;
+  return <bdi>{sayPerson(name, email ?? "") || "Unknown"}</bdi>;
 }
 
 /** Whoever did something: a person, a persona, an automation or an assistant. */
@@ -168,7 +168,7 @@ export function ItemLink({ icon: Icon, name, href, onOpen, state }: { icon?: Luc
     return (
       <span className="inline-flex max-w-full min-w-0 items-center gap-1 text-muted-foreground">
         <Sign className="size-3.25 shrink-0" aria-hidden />
-        <span className="min-w-0 wrap-anywhere">{state === "deleted" ? <>“<bdi>{name}</bdi>”, deleted</> : "Something you cannot open"}</span>
+        <span className="min-w-0 wrap-anywhere">{state === "deleted" ? <>“<bdi>{name}</bdi>”, deleted</> : "Item without access"}</span>
       </span>
     );
   }

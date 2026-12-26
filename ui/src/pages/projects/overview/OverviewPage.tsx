@@ -12,11 +12,11 @@ import { toProject, type PartProps } from "../words";
 import { AddSheet, type Partly } from "./AddSheet";
 import { SecretsHere, SubProjects, UsedHere } from "./Beside";
 import { Brief } from "./Brief";
-import { HowItGoes } from "./HowItGoes";
 import { NotAll } from "./NotAll";
+import { Progress } from "./Progress";
 import { ThingList } from "./ThingList";
 
-/** How a project goes, its brief, and everything it is made of (#3317). What a link in the brief opens takes the place of all of it (#3325). */
+/** The progress of a project, what it is about, and its related items (#3317). What a link in the brief opens takes the place of all of it (#3325). */
 export function OverviewPage(props: PartProps) {
   const trail = useTrail(toProject(props.project.id), props.location, props.onNavigate);
   return trail.trail.length ? <Inside {...props} trail={trail} /> : <Parts {...props} onFollow={trail.follow} />;
@@ -47,7 +47,7 @@ function Parts(props: PartProps & { /** Opens what a link in the brief leads to.
       <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-start">
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3">
           {partly && <NotAll partly={partly} onHide={() => setPartly(null)} />}
-          <HowItGoes {...props} />
+          <Progress {...props} />
           <Brief project={project.id} about={about.data} failed={about.isError} may={may} onAgain={() => void about.refetch()} onFollow={onFollow} onNavigate={onNavigate} />
           <ThingList {...props} onAdd={() => form.open("thing")} />
         </div>

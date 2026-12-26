@@ -23,7 +23,7 @@ export const columnsOf = (nameOf: Names, admin: boolean): ListColumn<ListedRun>[
   { id: "started", label: "Started", text: (r) => sayWhen(new Date(startedAt(r))), cell: (r) => <When at={startedAt(r)} />, width: 146, order: "time" },
   { id: "took", label: "Took", text: (r) => sayTook(r) || "Did not start", cell: (r) => sayTook(r) || <Quiet>–<span className="sr-only">Did not start</span></Quiet>, width: 136, order: "amount", number: true },
   { id: "started_by", label: "Started by", text: (r) => STARTED_BY[r.started_by], width: 116 },
-  ...(admin ? [{ id: "owner", label: "Owner", text: (r: ListedRun) => (r.automation.owner ? nameOf(r.automation.owner) : "Nobody"), width: 130, order: "text" as const }] : []),
+  ...(admin ? [{ id: "owner", label: "Owner", text: (r: ListedRun) => (r.automation.owner ? nameOf(r.automation.owner) : "No owner"), width: 130, order: "text" as const }] : []),
   { id: "files", label: "Made", text: made, cell: (r) => (r.files ? made(r) : <Quiet>Nothing</Quiet>), width: 90, order: "amount", number: true, hidden: true },
   { id: "version", label: "Version", text: (r) => sayCount(r.version), width: 80, order: "amount", number: true, hidden: true },
 ];

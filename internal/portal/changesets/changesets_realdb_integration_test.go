@@ -6,10 +6,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -259,7 +261,7 @@ func TestOne_RealDB_SaysWhyItCannotBeUndone(t *testing.T) {
 	assert.Equal(t, "new", one.Block.Change)
 	var problem struct{ Detail string }
 	assert.Equal(t, http.StatusConflict, s.ask("sam", http.MethodPost, "/old/undo", "", &problem))
-	assert.Equal(t, "nothing was undone: zoe@example.com changed it again since", problem.Detail)
+	assert.Equal(t, "the change was not undone: zoe@example.com has changed the item again", problem.Detail)
 
 	// One from before the catalog, and one that also made a prompt.
 	s.record(knowledge.Changeset{ID: "datahub", TargetURN: orders.String(), ChangeType: "update_description", NewValue: map[string]any{
@@ -336,4 +338,26 @@ func TestParts_RealDB_OnlyThePassagesThatDiffer(t *testing.T) {
 	assert.Equal(t, 30, more.Total)
 	require.Equal(t, http.StatusOK, s.ask("sam", http.MethodGet, "/edit/parts?offset=900", "", &more))
 	assert.Empty(t, more.Parts)
+}
+
+// manyChanges are 900 changes of pages with long texts, among 3,000 pages
+// (#3613).
+const manyChanges = `
+WITH texts AS (SELECT i, (SELECT string_agg(md5(i || '-' || k), ' of the week ') FROM generate_series(1, 60 + i * 37 % 600) k) AS body FROM generate_series(1, 900) i)
+INSERT INTO knowledge_changesets (id, created_at, target_urn, change_type, previous_value, new_value, applied_by)
+SELECT 'many-' || i, NOW() - i * INTERVAL '1 minute', 'kp:page-' || i, 'update_page', jsonb_build_object('title', 'Page ' || i, 'body', body, 'version', 1),
+	jsonb_build_object('title', 'Page ' || i, 'body', body || CASE WHEN i = 1 THEN '' ELSE ' and more' END, 'version', 2), 'zoe@example.com' FROM texts`
+
+func TestTheChangesOpenFast_RealDB(t *testing.T) {
+	s := open(t)
+	s.exec(`INSERT INTO portal_knowledge_pages (id, slug, title, body, created_at) SELECT 'id-' || i, 'page-' || i, 'Page ' || i, '', NOW() - INTERVAL '1 year' FROM generate_series(1, 3000) i`)
+	s.exec(manyChanges)
+	s.exec("ANALYZE knowledge_changesets, portal_knowledge_pages")
+	testdb.Within(t, time.Second, "900 changes", func() error {
+		var got struct{ Total int }
+		if code := s.ask("root", http.MethodGet, "/list", "", &got); code != http.StatusOK || got.Total != 900 {
+			return fmt.Errorf("%d with %d changes", code, got.Total)
+		}
+		return nil
+	})
 }

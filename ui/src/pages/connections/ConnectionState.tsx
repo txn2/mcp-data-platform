@@ -18,7 +18,7 @@ export function StateCell({ connection, testing }: { connection: ListedConnectio
     <>
       <Status word={wordOf(connection)} tone={toneOf(connection)} />
       {why && <span className={cn(line, all ? "whitespace-normal wrap-anywhere" : "truncate")}>{why}</span>}
-      {why.length > LONG && <Button type="button" variant="link" size="xs" className="-ml-1 px-1" aria-expanded={all} aria-label={`${all ? "Show less" : "Show all of it"}: the reason for ${connection.name}`} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {why.length > LONG && <Button type="button" variant="link" size="xs" className="-ml-1 px-1" aria-expanded={all} aria-label={`${all ? "Show less" : "Show more"}: the reason for ${connection.name}`} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
       {also && <span className={cn(line, "truncate")}>Also: {also}</span>}
     </>
   );

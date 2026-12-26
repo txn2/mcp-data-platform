@@ -30,7 +30,7 @@ const iconOf = (level: string) => (level === "table" ? Table2 : level === "catal
 function whyNot(kind: string, entry: string, out: string[]): string | undefined {
   const by = out.find((o) => isUnder(kind, entry, o));
   if (by === undefined) return undefined;
-  return by === entry ? "It is left out already" : `It is left out with ${by}`;
+  return by === entry ? "Already excluded" : `Already excluded with ${by}`;
 }
 
 function partItem(kind: string, part: CatalogPart, out: string[]): PickItem {
@@ -50,9 +50,9 @@ interface Of {
 /** What the last scan found on one connection. A name that it did not find can be typed. */
 export const partSource = ({ connection, out, scanned, seen }: Of): PickSource => ({
   word: ["part", "parts"],
-  placeholder: "Search, or type a name",
+  placeholder: "Search, or enter a name",
   oneWord: true,
-  whenEmpty: scanned ? "The last scan found nothing here. Type a name." : "This connection was not scanned yet. Type a name.",
+  whenEmpty: scanned ? "The last scan found no items here. Enter a name." : "This connection has not been scanned yet. Enter a name.",
   search: async (text, signal) => {
     const { items, total } = await findParts(connection, text, signal);
     seen(items);
@@ -62,6 +62,6 @@ export const partSource = ({ connection, out, scanned, seen }: Of): PickSource =
     const entry = readEntry(text);
     if (entry === null) return null;
     const reason = whyNot(connection.connection_kind, entry, out);
-    return reason ? { id: entry, name: entry, detail: reason, icon: EyeOff, reason } : { id: entry, name: entry, detail: "The last scan did not find it", icon: CircleHelp, fresh: "Not found" };
+    return reason ? { id: entry, name: entry, detail: reason, icon: EyeOff, reason } : { id: entry, name: entry, detail: "Not found by the last scan", icon: CircleHelp, fresh: "Not found" };
   },
 });

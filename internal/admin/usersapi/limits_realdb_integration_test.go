@@ -36,7 +36,7 @@ func TestHowManyUsersGoAtOnce_RealDB(t *testing.T) {
 	} {
 		var said problem
 		require.Equal(t, 400, s.call("POST", path, body(t, in), "", &said), path)
-		assert.Equal(t, "These are 201. Choose up to 200 at once.", said.Detail)
+		assert.Equal(t, "You chose 201 people. Choose up to 200 at once.", said.Detail)
 		assert.Equal(t, 400, s.call("POST", path, `{`, "", nil), path)
 	}
 	assert.Equal(t, 400, s.call("POST", "/access/check", `{`, "", nil))

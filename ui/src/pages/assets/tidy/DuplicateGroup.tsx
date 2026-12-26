@@ -44,8 +44,8 @@ function Named({ m, signs, onLook }: Pick<MembersProps, "signs" | "onLook"> & { 
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
         {word && <Status word={word} />}
         {m.verified && <span className="text-muted-foreground">Verified</span>}
-        {signs.openedMost === m.id && <Badge variant="outline">Opened most</Badge>}
-        {signs.changedLast === m.id && <Badge variant="outline">Changed last</Badge>}
+        {signs.openedMost === m.id && <Badge variant="outline">Most viewed</Badge>}
+        {signs.changedLast === m.id && <Badge variant="outline">Last changed</Badge>}
       </span>
     </>
   );
@@ -56,16 +56,16 @@ const HEAD = "h-8 text-xs text-muted-foreground";
 function AsTable({ shown, owner, ...all }: MembersProps) {
   return (
     <div className="-mx-4 border-t">
-      <Table scrolls={false} aria-label="Which one to keep" className="table-fixed">
+      <Table scrolls={false} aria-label="Asset to keep" className="table-fixed">
         <TableHeader>
           <TableRow>
             <TableHead className={cn(HEAD, "w-14 pl-4")}>Keep</TableHead>
-            <TableHead className={cn(HEAD, "w-20")}><span className="sr-only">Picture</span></TableHead>
+            <TableHead className={cn(HEAD, "w-20")}><span className="sr-only">Preview</span></TableHead>
             <TableHead className={HEAD}>Name</TableHead>
             {owner && <TableHead className={cn(HEAD, "w-40")}>Owner</TableHead>}
             <TableHead className={cn(HEAD, "w-30")}>Changed</TableHead>
             <TableHead className={cn(HEAD, "w-20 text-right")}>Version</TableHead>
-            <TableHead className={cn(HEAD, "w-20 pr-4 text-right")}>Opens</TableHead>
+            <TableHead className={cn(HEAD, "w-20 pr-4 text-right")}>Views</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -89,7 +89,7 @@ function AsTable({ shown, owner, ...all }: MembersProps) {
 /** On a phone each asset is a row of its own, with its facts under the name. */
 function AsRows({ shown, owner, ...all }: MembersProps) {
   return (
-    <ul className="-mx-4" aria-label="Which one to keep">
+    <ul className="-mx-4" aria-label="Asset to keep">
       {shown.map((m) => (
         <li key={m.id} data-kept={m.id === all.keep} className="flex items-start gap-2 border-t py-2 pr-3 pl-1.5 data-[kept=true]:bg-selected">
           <Choice m={m} {...all} />
@@ -139,7 +139,7 @@ export function DuplicateGroup({ group, keep, owner, running, note, onKeep, onLo
       action={<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={onCompare}><Columns2 aria-hidden />Compare</Button><Button type="button" variant="outline" disabled={busy} onClick={onNot}>Not duplicates</Button></div>}
     >
       {note}
-      <p className="pb-1 text-muted-foreground">Choose the one to keep.</p>
+      <p className="pb-1 text-muted-foreground">Select the asset to keep.</p>
       <Members name={name} shown={shown} keep={keep} disabled={busy} owner={owner} signs={signs} onKeep={onKeep} onLook={onLook} />
       {shown.length < members.length && <Button type="button" variant="link" className="px-0" onClick={() => setAll(true)}>Show all {sayCount(members.length)}</Button>}
       <div className="-mx-4 flex flex-wrap gap-2 border-t px-4 py-3">

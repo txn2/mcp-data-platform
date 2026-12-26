@@ -34,10 +34,10 @@ export function standingOf(i: Integration | undefined): Standing {
 
 export const STANDING: Record<Exclude<Standing, "none">, { word: string; tone: Tone }> = {
   cannot: { word: "Cannot run", tone: "bad" },
-  running: { word: "Running now", tone: "go" },
-  new: { word: "Has not run yet", tone: "wait" },
-  failed: { word: "The last run failed", tone: "bad" },
-  works: { word: "Works", tone: "ok" },
+  running: { word: "Running", tone: "go" },
+  new: { word: "Not run yet", tone: "wait" },
+  failed: { word: "Last run failed", tone: "bad" },
+  works: { word: "Working", tone: "ok" },
 };
 
 /** The newest version has to be approved before it can run. */
@@ -47,9 +47,9 @@ const text = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** What an address belongs to: "Site shop, environment dev", "Application store-visits". */
 export function sayFor({ entry: e }: Pick<IntegrationItem, "entry">): string {
-  if (text(e.application)) return `Application ${text(e.application)}${e.kind === "domain" ? ", domain of its own" : ""}`;
+  if (text(e.application)) return `Application ${text(e.application)}${e.kind === "domain" ? ", custom domain" : ""}`;
   const environment = text(e.environment) && `, environment ${text(e.environment)}`;
-  const role = e.kind !== "domain" ? "" : e.primary ? ", main address" : text(e.redirects_to) ? `, leads to ${text(e.redirects_to)}` : ", domain of its own";
+  const role = e.kind !== "domain" ? "" : e.primary ? ", main address" : text(e.redirects_to) ? `, redirects to ${text(e.redirects_to)}` : ", custom domain";
   return `Site ${text(e.site)}${environment}${role}`;
 }
 

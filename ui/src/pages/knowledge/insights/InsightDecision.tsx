@@ -26,7 +26,7 @@ export interface DecisionProps {
 export function DecisionButtons({ failure, approving, onApprove, onDecline }: DecisionProps) {
   return (
     <>
-      {failure && <Note tone="error" className="w-full"><b>It was not saved.</b> {failure.why} Nothing is decided yet.</Note>}
+      {failure && <Note tone="error" className="w-full"><b>Your decision could not be saved.</b> {failure.why} Try again.</Note>}
       <div className="flex flex-1 flex-wrap gap-2 max-md:*:flex-1">
         <Button type="button" aria-keyshortcuts="a" busy={approving && "Approving…"} onClick={onApprove}>{failure && !failure.newer ? "Try again" : "Approve"}</Button>
         <Button type="button" variant="outline" aria-keyshortcuts="d" disabled={approving} onClick={onDecline}>Decline…</Button>
@@ -42,28 +42,28 @@ export function InsightDecision(props: DecisionProps & { /** The buttons stand a
   const { approve, decline, outdate } = insight.may;
   if (approve) {
     return (
-      <Part title={narrow ? "What your decision does" : "Is it true?"}>
-        <p>{mine ? "You found it yourself. The record says that you also reviewed it." : <><bdi>{name}</bdi> will be notified of your decision and will see your name.</>}</p>
+      <Part title={narrow ? "Your decision" : "Review"}>
+        <p>{mine ? "You reported this insight yourself. The history shows that you also reviewed it." : <><bdi>{name}</bdi> will be notified of your decision and will see your name.</>}</p>
         {!narrow && <DecisionButtons {...props} />}
-        <p className="text-muted-foreground">Approving confirms the insight is true. No page or table changes until you ask your assistant to apply the approved insights.</p>
-        {outdate && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" disabled={approving} onClick={onOutdate}>Something else says it already…</Button>}
-        {!narrow && <p className="text-xs text-muted-foreground">Keys: A approves, D declines, J and K go to the next one and the one before.</p>}
+        <p className="text-muted-foreground">Approving confirms that the insight is correct. Pages and tables are not changed until you ask your assistant to apply approved insights.</p>
+        {outdate && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" disabled={approving} onClick={onOutdate}>Already documented…</Button>}
+        {!narrow && <p className="text-xs text-muted-foreground">Keyboard shortcuts: A approve, D decline, J next, K previous.</p>}
       </Part>
     );
   }
   if (decline) {
     return (
-      <Part title="Changed your mind?">
+      <Part title="Change decision">
         <p>You can still decline it until it is added to a page or the catalog.</p>
-        <div><Button type="button" variant="outline" onClick={onDecline}>Decline after all…</Button></div>
+        <div><Button type="button" variant="outline" onClick={onDecline}>Decline…</Button></div>
       </Part>
     );
   }
   if (!outdate) return null;
   return (
-    <Part title="Is it still true?">
-      <p>If a newer insight replaces this one, select it here. It then no longer appears in search.</p>
-      <div><Button type="button" variant="outline" onClick={onOutdate}>It is out of date…</Button></div>
+    <Part title="Outdated?">
+      <p>If this insight is no longer correct, mark it as outdated. It is then removed from search.</p>
+      <div><Button type="button" variant="outline" onClick={onOutdate}>Mark as outdated…</Button></div>
     </Part>
   );
 }

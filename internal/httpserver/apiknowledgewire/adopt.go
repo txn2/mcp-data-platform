@@ -76,7 +76,7 @@ func (f *Feature) nameTaken(ctx context.Context, a vendortemplates.Adoption) (st
 	existing, err := f.scripts.GetByName(ctx, a.Caller.Email, a.Name)
 	switch {
 	case err == nil && existing != nil:
-		return fmt.Sprintf("you already have an automation named %s; choose another name", a.Name), nil
+		return fmt.Sprintf("you already have an automation named %s; enter another name", a.Name), nil
 	case err != nil && !errors.Is(err, script.ErrNotFound):
 		return "", err
 	}

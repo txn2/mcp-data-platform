@@ -33,8 +33,8 @@ export function TooMany({ items, does, onClose }: { items: Kept[]; /** "move" */
       open
       onOpenChange={onClose}
       blocked
-      title={one ? `${nameInTitle(items[0]!.name, "folder")} is too large to ${does} at once` : `These are too many to ${does} at once`}
-      description={`${one ? "It holds" : "You chose"} ${plural(reached(items), "file")}. At most ${MOST} can go at once. ${one ? `Open it, and ${does} the files in parts.` : "Choose fewer."}`}
+      title={one ? `${nameInTitle(items[0]!.name, "folder")} is too large to ${does} at once` : `Too many items to ${does} at once`}
+      description={`${one ? "The folder contains" : "You selected"} ${plural(reached(items), "file")}. The limit is ${MOST} at once. ${one ? `Open the folder and ${does} the files in smaller groups.` : "Select fewer items."}`}
     />
   );
 }
@@ -43,24 +43,24 @@ export function TooMany({ items, does, onClose }: { items: Kept[]; /** "move" */
 export function DownloadLinkSheet({ items, from, onClose }: { items: Kept[]; from: ZipFrom; onClose: () => void }) {
   const [how, setHow] = useState<DownloadExpiry>("single_download");
   const [shown, setShown] = useState<string | null>(null);
-  const state = useSending("The link was not made");
-  const works = how === "6h" ? "The link works for 6 hours, without signing in." : "The link works for one download, without signing in.";
+  const state = useSending("The link could not be created");
+  const works = how === "6h" ? "It is valid for 6 hours and does not require sign-in." : "It is valid for one download and does not require sign-in.";
   const made = ({ url, leftOut }: { url: string; leftOut: number }) => {
-    const out = leftOut ? ` ${plural(leftOut, "file")} that you cannot download ${leftOut === 1 ? "is" : "are"} not in it.` : "";
+    const out = leftOut ? ` ${plural(leftOut, "file")} you do not have access to ${leftOut === 1 ? "is" : "are"} not included.` : "";
     if (!navigator.clipboard) return setShown(url);
     navigator.clipboard.writeText(url).then(() => { toast({ text: `Link copied. ${works}${out}` }); onClose(); }, () => setShown(url));
   };
-  if (shown) return <OnceSheet title="The download link is ready" about={sayItems(items)} what="the link" values={[{ label: "The link", value: shown }]} warning="The portal will not show the link again." onClose={onClose}><p>{works}</p></OnceSheet>;
+  if (shown) return <OnceSheet title="Download link created" about={sayItems(items)} what="the link" values={[{ label: "The link", value: shown }]} warning="Copy the link now. It will not be shown again." onClose={onClose}><p>{works}</p></OnceSheet>;
   return (
-    <FormSheet title="Download link" about={`For ${sayItems(items)}${isOneFile(items) ? "" : ", as one ZIP file"}`} act="Make and copy" doing="Making it…" state={state} dirty={false} onClose={onClose} onSubmit={() => state.run(() => downloadLink(items, from, how), { onDone: made })}>
-      <p>Anyone with this link can download the files without signing in. Send it only to people who should have the files.</p>
-      <RadioField label="It works" value={how} onChange={setHow} options={[{ value: "single_download", label: "For one download" }, { value: "6h", label: "For 6 hours", help: "No limit on downloads." }]} />
+    <FormSheet title="Download link" about={`For ${sayItems(items)}${isOneFile(items) ? "" : ", as one ZIP file"}`} act="Create and copy" doing="Creating…" state={state} dirty={false} onClose={onClose} onSubmit={() => state.run(() => downloadLink(items, from, how), { onDone: made })}>
+      <p>Anyone with this link can download the files without signing in.</p>
+      <RadioField label="Valid" value={how} onChange={setHow} options={[{ value: "single_download", label: "For one download" }, { value: "6h", label: "For 6 hours", help: "No limit on downloads." }]} />
     </FormSheet>
   );
 }
 
-const ANYWAY = "Tick this to move the file to Trash.";
-const EMPTY_SPACE = "Move it anyway. Visitors to the site will see an empty space.";
+const ANYWAY = "Select this option to move the file to Trash.";
+const EMPTY_SPACE = "Move it anyway. Visitors to the site will see a gap.";
 
 /** Asks before one file goes to Trash, with what will miss it. A site that shows it needs a yes of its own. */
 export function TrashOneFile({ file, onClose, onDone }: { file: Pick<FileRow, "id" | "name"> & { on_site?: boolean }; onClose: () => void; onDone: () => void }) {
@@ -69,12 +69,12 @@ export function TrashOneFile({ file, onClose, onDone }: { file: Pick<FileRow, "i
   const [served, setServed] = useState(Boolean(file.on_site));
   const [anyway, setAnyway] = useState(false);
   const [asked, setAsked] = useState(false);
-  const state = useSending("The file was not moved");
+  const state = useSending("The file could not be moved");
   const send = () => state.run(() => trashFile(file.id, anyway), {
     onFailed: (e) => {
       if ((e as { status?: number }).status !== 409 || served) return null;
       setServed(true);
-      return "A site shows this file. Say that it can go, and try again.";
+      return "A site uses this file. Confirm the removal and try again.";
     },
     onDone: () => {
       againFiles(qc);
@@ -93,12 +93,12 @@ export function TrashOneFile({ file, onClose, onDone }: { file: Pick<FileRow, "i
       description={
         <div className="grid gap-2">
           {loss && <p>{loss}</p>}
-          <p>Links to it stop working, and people it is shared with lose access. You can restore the file, with all its versions, from Trash for 30 days.</p>
+          <p>Links to the file stop working, and people it is shared with lose access. You can restore the file from Trash for 30 days.</p>
           {served && <CheckField label={EMPTY_SPACE} error={asked && !anyway ? ANYWAY : undefined} value={anyway} onChange={setAnyway} />}
         </div>
       }
       confirmLabel="Move to Trash"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       loading={state.busy}
       error={state.failure || undefined}
       onConfirm={() => { if (!served || anyway) send(); else setAsked(true); }}
@@ -114,8 +114,8 @@ function Gone({ items }: { items: Kept[] }) {
   const [whole, are] = folders === 1 ? ["The folder", "is"] : ["The folders", "are"];
   return (
     <div className="grid gap-2">
-      {folders > 0 && <p>{files ? `${whole} and ${plural(files, "file")} in all are deleted.` : `${whole} ${are} empty.`}</p>}
-      {sites > 0 && <p>{plural(sites, "file is", "files are")} on a site. A file that a site shows stays: delete it alone to decide about the site.</p>}
+      {folders > 0 && <p>{files ? `${whole} and ${plural(files, "file")} in total will be deleted.` : `${whole} ${are} empty.`}</p>}
+      {sites > 0 && <p>{plural(sites, "file is", "files are")} used on a site and will not be deleted. Delete files used on sites individually.</p>}
       {files > 0 && <p>You can restore the {files === 1 ? "file, with all its versions," : "files, with all their versions,"} from Trash for 30 days.</p>}
     </div>
   );
@@ -123,8 +123,8 @@ function Gone({ items }: { items: Kept[] }) {
 
 const askTrash = (items: Kept[]) => {
   const [first, ...rest] = items;
-  if (rest.length) return { title: `Move ${plural(items.length, ...nounOf(items))} to Trash?`, affected: { label: "These go", items: items.map((i) => i.name) }, cancelLabel: "Keep them" };
-  return { title: `Delete ${nameInTitle(first!.name, first!.kind)}?`, name: first!.name, cancelLabel: "Keep it" };
+  if (rest.length) return { title: `Move ${plural(items.length, ...nounOf(items))} to Trash?`, affected: { label: "The following items will be deleted", items: items.map((i) => i.name) }, cancelLabel: "Cancel" };
+  return { title: `Delete ${nameInTitle(first!.name, first!.kind)}?`, name: first!.name, cancelLabel: "Cancel" };
 };
 
 /** Asks before files and folders go to Trash. */
@@ -154,8 +154,8 @@ export function WhoMayChangeSheet({ item: { row }, onClose }: { item: FolderItem
   const list = useFolderGrants(row.path, true);
   if (!list.data) {
     return (
-      <FormSheet title={`Who can change “${row.name}”`} act="Save" doing="Saving…" state={{ busy: false, failure: "" }} reason="It is still loading." dirty={false} onClose={onClose} onSubmit={() => {}}>
-        {list.isError ? <NotLoaded what="Who can change this folder" onRetry={() => void list.refetch()} /> : <LoadingRows rows={2} />}
+      <FormSheet title={`Edit access to “${row.name}”`} act="Save" doing="Saving…" state={{ busy: false, failure: "" }} reason="Still loading." dirty={false} onClose={onClose} onSubmit={() => {}}>
+        {list.isError ? <NotLoaded what="The access list" onRetry={() => void list.refetch()} /> : <LoadingRows rows={2} />}
       </FormSheet>
     );
   }
@@ -164,13 +164,13 @@ export function WhoMayChangeSheet({ item: { row }, onClose }: { item: FolderItem
 
 function Grants({ folder, name, grants, onClose }: { folder: string; name: string; grants: FolderGrant[]; onClose: () => void }) {
   const personas = useSharePersonas().data?.personas ?? [];
-  const source = useRecipientSource(personas, { placeholder: "Search people and personas", guestDetail: "Not known here yet", footer: "" });
+  const source = useRecipientSource(personas, { placeholder: "Search people and personas", guestDetail: "Not registered yet", footer: "" });
   const [own, above] = [grants.filter((g) => !g.inherited), grants.filter((g) => g.inherited)];
   const named = (g: FolderGrant): PickItem => ({ id: idOf(g), name: g.persona ? (personas.find((p) => p.name === g.persona)?.display_name ?? g.persona) : g.email!, email: g.email });
   const [chosen, setChosen] = useState<PickItem[]>(() => own.map(named));
   const add = useAddFolderGrant();
   const remove = useRemoveFolderGrant();
-  const state = useSending("It was not saved");
+  const state = useSending("Your changes could not be saved");
   const [gone, fresh] = [own.filter((g) => !chosen.some((i) => i.id === idOf(g))), chosen.filter((i) => !own.some((g) => idOf(g) === i.id))];
   const save = async () => {
     await Promise.all([
@@ -178,11 +178,11 @@ function Grants({ folder, name, grants, onClose }: { folder: string; name: strin
       ...fresh.map((i) => { const r = recipientFrom(i, personas); return add.mutateAsync({ folder, ...(r.persona ? { persona: r.persona } : { email: r.email }) }); }),
     ]);
   };
-  const said = chosen.length ? `${plural(chosen.length, "person or persona", "people and personas")} can change what is in “${name}”` : "Only administrators can change it now";
+  const said = chosen.length ? `${plural(chosen.length, "person or persona", "people and personas")} can now edit “${name}”` : "Only administrators can now edit this folder";
   return (
-    <FormSheet title={`Who can change “${name}”`} act="Save" doing="Saving…" state={state} dirty={gone.length + fresh.length > 0} onClose={onClose} onSubmit={() => state.run(save, { onDone: () => { toast({ text: said }); onClose(); } })}>
-      <PickManyField label="People and personas, besides administrators" help="They can add, change, move and delete files in this folder, but not the folder itself. Everyone in the company can read it. A persona that may not upload cannot add files here either." source={source} known={chosen} value={chosen.map((i) => i.id)} onChange={(_, items) => setChosen(items)} />
-      {above.length > 0 && <p className="text-muted-foreground">Through a folder above it also: {above.map((g) => named(g).name).join(", ")}.</p>}
+    <FormSheet title={`Edit access to “${name}”`} act="Save" doing="Saving…" state={state} dirty={gone.length + fresh.length > 0} onClose={onClose} onSubmit={() => state.run(save, { onDone: () => { toast({ text: said }); onClose(); } })}>
+      <PickManyField label="People and personas" help="They can add, edit, move and delete files in this folder. Everyone in the organization can view it. Administrators always have access." source={source} known={chosen} value={chosen.map((i) => i.id)} onChange={(_, items) => setChosen(items)} />
+      {above.length > 0 && <p className="text-muted-foreground">Access from parent folders: {above.map((g) => named(g).name).join(", ")}.</p>}
     </FormSheet>
   );
 }

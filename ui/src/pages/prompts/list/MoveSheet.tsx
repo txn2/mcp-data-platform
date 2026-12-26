@@ -14,7 +14,7 @@ import { settledGroup, useGroupSource } from "../parts/useGroupSource";
 
 type Where = "in" | "out";
 
-const stays = (n: number) => (n === 1 ? "1 prompt stays where it is, because you cannot move it." : `${plural(n, "prompt")} stay where they are, because you cannot move them.`);
+const stays = (n: number) => (n === 1 ? "1 prompt is not moved, because you do not have permission." : `${plural(n, "prompt")} are not moved, because you do not have permission.`);
 
 /** What is asked, and what is done with the answer. */
 function useMove(rows: PromptRow[], admin: boolean, onDone: () => void) {
@@ -24,7 +24,7 @@ function useMove(rows: PromptRow[], admin: boolean, onDone: () => void) {
   const move = useBulkPrompts(admin);
   const qc = useQueryClient();
   const into = where === "in" ? to : null;
-  const said = (on: PromptRow[]) => `${subject(on)} ${on.length === 1 ? "is" : "are"} now in ${into ? quoted(into.name) : "no collection"}`;
+  const said = (on: PromptRow[]) => `${subject(on)} ${into ? `moved to ${quoted(into.name)}` : "removed from the collection"}`;
   const save = () => move.mutate({ action: "collection", ids: movable.map((r) => r.id), args: async () => ({ collection_id: await settledGroup(into?.id ?? "") }) }, {
     onSuccess: (done) => {
       const text = done.skipped.length === 0 ? said(movable.filter((r) => done.applied.includes(r.id))) : sayBulk(done, PROMPTS, "moved");
@@ -42,16 +42,16 @@ export function MoveSheet({ rows, admin = false, onClose, onDone }: { rows: Prom
     <Sheet
       open
       kind="small"
-      title="Move to a collection"
+      title="Move to collection"
       about={subject(rows)}
       onClose={onClose}
       dirty={to !== null || where === "out"}
       busy={move.isPending}
       onSubmit={save}
-      failure={move.error && `Nothing was moved: ${move.error.message}`}
+      failure={move.error && `The prompts could not be moved: ${move.error.message}`}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={move.isPending && "Moving…"}>Move</Button></>}
     >
-      {hasOne && <RadioField label="Where" value={where} onChange={setWhere} options={[{ value: "in", label: "Into a collection" }, { value: "out", label: "Out of its collection", help: "The prompt stays, in no collection." }]} />}
+      {hasOne && <RadioField label="Destination" value={where} onChange={setWhere} options={[{ value: "in", label: "Collection" }, { value: "out", label: "No collection", help: "The prompt is removed from its collection." }]} />}
       {where === "in" && <Into now={rows.length === 1 ? rows[0]?.collection_id : undefined} left={left} to={to} onTo={setTo} />}
     </Sheet>
   );
@@ -60,5 +60,5 @@ export function MoveSheet({ rows, admin = false, onClose, onDone }: { rows: Prom
 type To = { id: string; name: string } | null;
 
 function Into({ now, left, to, onTo }: { now?: string; left: number; to: To; onTo: (to: To) => void }) {
-  return <PickOneField label="Collection" required missing="Choose a collection." help={left > 0 ? stays(left) : undefined} source={useGroupSource(now)} value={to?.id ?? null} onChange={(id, item) => onTo(id === null ? null : { id, name: item?.name ?? "" })} />;
+  return <PickOneField label="Collection" required missing="Select a collection." help={left > 0 ? stays(left) : undefined} source={useGroupSource(now)} value={to?.id ?? null} onChange={(id, item) => onTo(id === null ? null : { id, name: item?.name ?? "" })} />;
 }

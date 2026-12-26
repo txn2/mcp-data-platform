@@ -100,6 +100,7 @@ func (a *auditStoreAdapter) Log(ctx context.Context, event AuditEvent) error {
 	auditEvent.SignedInEmail, auditEvent.SignedInSubject = event.SignedInEmail, event.SignedInSubject
 	auditEvent.FeedbackPrompt = event.FeedbackPrompt
 	auditEvent.ArgumentsNotKept = event.ArgumentsNotKept
+	auditEvent.WorkEnded = event.WorkEnded
 	auditEvent.KeyName, auditEvent.Secrets = event.KeyName, event.Secrets
 
 	// Keep the id the tool-call middleware minted, so the id the call already

@@ -26,7 +26,7 @@ test("a post is read, planned and taken back, by keyboard", async ({ page }) => 
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^Decided by you/)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).press("Enter");
-  await expect(page.getByText(/^Nobody has decided yet/)).toBeVisible();
+  await expect(page.getByText(/^No decision yet/)).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Platform feedback", level: 1 })).toBeVisible();
 });
@@ -41,13 +41,13 @@ test("several posts are declined with one reason", async ({ page }) => {
   await expect(sheet.getByRole("textbox", { name: /Reason/ })).toBeFocused();
   await page.keyboard.type("The catalog says this.");
   await sheet.getByRole("button", { name: "Decline" }).click();
-  await expect(page.getByText("2 posts are declined")).toBeVisible();
+  await expect(page.getByText("2 posts were marked as declined")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Look at a picture/ })).toHaveCount(0);
 });
 
 test("a message that did not arrive is found and sent again", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Show them" }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("link", { name: /^Send the weekly report/ }).click();
   await page.getByRole("button", { name: "Send again to platform-team" }).click();
   await expect(page.getByText("Waiting to be sent")).toBeVisible();
@@ -55,7 +55,7 @@ test("a message that did not arrive is found and sent again", async ({ page }) =
 
 test("a post becomes a task", async ({ page }) => {
   await open(page, "/pfb_blocked_6");
-  await page.getByRole("button", { name: "Make a task…" }).click();
+  await page.getByRole("button", { name: "Create task…" }).click();
   const sheet = page.getByRole("dialog", { name: "New task" });
   await sheet.getByRole("combobox", { name: /Project/ }).click();
   await page.getByRole("option").first().click();
@@ -72,7 +72,7 @@ for (const width of [390, 768, 1280, 1920]) {
     await expect(page.getByRole("link", { name: /^Compare the totals/ })).toBeVisible();
     expect(await sideways(page)).toEqual([]);
     await page.getByRole("link", { name: /^Compare the totals/ }).click();
-    await page.getByRole("button", { name: "Show all of it: What stopped it" }).click();
+    await page.getByRole("button", { name: "Show more: Problem" }).click();
     expect(await sideways(page)).toEqual([]);
   });
 }

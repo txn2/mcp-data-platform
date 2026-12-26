@@ -27,12 +27,12 @@ function Last({ a, list, top, ...shared }: Shared & { list: Access[]; top: Acces
       {...shared}
       blocked
       cancelLabel="OK"
-      title={`${a.you ? "You are" : `${nameOf(a)} is`} the only person added here as ${top.needed}`}
+      title={`${a.you ? "You are" : `${nameOf(a)} is`} the only ${top.label.toLowerCase()} with direct access`}
       description={
         <>
-          {through.length > 0 && <>{through.join(", ")} can change it too, but only through something else. </>}
-          {persona && <>A persona with the role {top.label} does not count. </>}
-          Someone added here by name has to be {top.needed}. Make someone else {top.needed} first.
+          {through.length > 0 && <>{through.join(", ")} can also manage this, but only through a persona or project. </>}
+          {persona && <>A persona with the role {top.label} is not sufficient. </>}
+          At least one person must be {top.needed}. Make someone else {top.needed} first.
         </>
       }
     />
@@ -55,5 +55,5 @@ export function AccessQuestions({ asking, what, list, roles, losing, onClose, on
   if (asking.ask === "last") return <Last {...shared} list={list} top={roles[0]!} />;
   const { a, role } = asking;
   const label = roles.find((r) => r.value === role)?.label ?? role;
-  return <ConfirmDialog {...shared} title={`Make yourself ${label}?`} confirmLabel="Change it" description="You could no longer add people or change this back. Someone else would have to." onConfirm={() => onLower(a, role)} />;
+  return <ConfirmDialog {...shared} title={`Change your role to ${label}?`} confirmLabel="Change role" description="You will no longer be able to add people or undo this change." onConfirm={() => onLower(a, role)} />;
 }

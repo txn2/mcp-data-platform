@@ -20,19 +20,19 @@ function Summary({ text }: { text: string }) {
   return (
     <div>
       <p className="whitespace-pre-line wrap-anywhere">{cut && !all ? `${text.slice(0, LONG)}…` : text}</p>
-      {cut && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all"}</Button>}
+      {cut && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
 
 const CODE = "font-mono text-code";
-const Start = ({ of: d }: { of: ApiDescription }) => (d.base_path ? <><code className={CODE}>{d.base_path}</code>, for example <code className={CODE}>{withStart(d.base_path, d.says.example)}</code></> : <>As the description says</>);
+const Start = ({ of: d }: { of: ApiDescription }) => (d.base_path ? <><code className={CODE}>{d.base_path}</code>, for example <code className={CODE}>{withStart(d.base_path, d.says.example)}</code></> : <>From the API description</>);
 
 const Seen = ({ by: d }: { by: ApiDescription }) => (
   <SideCard>
-    <h2 className="font-semibold">What assistants see</h2>
+    <h2 className="font-semibold">Description</h2>
     <p className="font-semibold wrap-anywhere">{d.title}</p>
-    {d.summary ? <Summary text={d.summary} /> : <p className="text-muted-foreground">Nothing more. The description of the vendor has no summary.</p>}
+    {d.summary ? <Summary text={d.summary} /> : <p className="text-muted-foreground">None. The API description has no summary.</p>}
   </SideCard>
 );
 
@@ -48,15 +48,15 @@ export function AboutDescription({ catalog, description: d, canChange, go, child
       <SideCard>
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">About</h2>
-          {settable && <IconButton label="Edit the API description" size="icon-sm" onClick={() => setEditing(true)}><Pencil aria-hidden /></IconButton>}
+          {settable && <IconButton label="Edit API description" size="icon-sm" onClick={() => setEditing(true)}><Pencil aria-hidden /></IconButton>}
         </div>
         {several && <SideFact label="Name"><CopyId id={d.name} what="the name" whole /></SideFact>}
         <SideFact label="Source">{SOURCES[d.source]}</SideFact>
-        {d.url && <SideFact label="Web address"><CopyId id={d.url} what="the web address" whole /></SideFact>}
+        {d.url && <SideFact label="URL"><CopyId id={d.url} what="the URL" whole /></SideFact>}
         <SideFact label="Format">{d.says.format}</SideFact>
-        <SideFact label="Operations">{sayCount(d.operations)}{d.operations > 0 && <> <InnerLink inText to={operationsPage(catalog.id)} go={go}>See them</InnerLink></>}</SideFact>
-        {rest && <SideFact label="Start of every path"><Start of={d} /></SideFact>}
-        <SideFact label="In use since"><When at={d.in_use_since} /></SideFact>
+        <SideFact label="Operations">{sayCount(d.operations)}{d.operations > 0 && <> <InnerLink inText to={operationsPage(catalog.id)} go={go}>View</InnerLink></>}</SideFact>
+        {rest && <SideFact label="Path prefix"><Start of={d} /></SideFact>}
+        <SideFact label="Last updated"><When at={d.in_use_since} /></SideFact>
       </SideCard>
       {children}
       {rest && <Seen by={d} />}

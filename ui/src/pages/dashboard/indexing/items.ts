@@ -21,7 +21,7 @@ const PAGES: Record<string, (id: string) => string> = {
 /** The page of an item. Nothing for one that is gone, or that has no page. */
 export const itemPath = ({ kind, id, name }: Pick<IndexFailure, "kind" | "id" | "name">): string | undefined => (name ? PAGES[kind]?.(id) : undefined);
 
-export const itemName = ({ name, kind_name }: Pick<IndexFailure, "name" | "kind_name">) => name || `${kind_name} that is gone`;
+export const itemName = ({ name, kind_name }: Pick<IndexFailure, "name" | "kind_name">) => name || `Deleted: ${kind_name}`;
 
 /** The platform looks for missing items every few minutes, and waits longer for one that keeps failing. */
-export const sayNextTry = (at: string | undefined): string => (at && Date.parse(at) - Date.now() > 5 * 60_000 ? `Next try ${sayWhen(new Date(at))}.` : "Next try within 5 minutes.");
+export const sayNextTry = (at: string | undefined): string => (at && Date.parse(at) - Date.now() > 5 * 60_000 ? `Next attempt ${sayWhen(new Date(at))}.` : "Next attempt within 5 minutes.");

@@ -23,7 +23,7 @@ export function CompareBothSheet({ site, check, path, onKeep, onClose, onNavigat
   const send = () => take.mutate(undefined, {
     onSuccess: () => {
       onClose();
-      done(gone ? `${baseOf(path)} is deleted here too` : `${baseOf(path)} has the version of ${check.original} now`, () => rollBack(site.name, DEV, check.branch_release));
+      done(gone ? `${baseOf(path)} deleted in this branch` : `${baseOf(path)} replaced with the version from ${check.original}`, () => rollBack(site.name, DEV, check.branch_release));
     },
   });
   return (
@@ -34,25 +34,25 @@ export function CompareBothSheet({ site, check, path, onKeep, onClose, onNavigat
       title={path}
       about={`Changed in ${check.original} and in this branch`}
       busy={take.isPending}
-      failure={take.error && <Note tone="error" title="The file was not copied">{wordsOf(take.error)}</Note>}
+      failure={take.error && <Note tone="error" title="The file could not be copied">{wordsOf(take.error)}</Note>}
       footer={
         <>
           <Button type="button" variant="outline" disabled={take.isPending} onClick={onClose}>Cancel</Button>
-          <Button type="button" variant="outline" wrap busy={take.isPending && "Copying…"} onClick={send}>{gone ? "Delete it here too" : `Use the version of ${check.original}`}</Button>
-          <Button type="button" variant="outline" wrap disabled={take.isPending} onClick={onKeep}>Keep the branch’s version</Button>
+          <Button type="button" variant="outline" wrap busy={take.isPending && "Copying…"} onClick={send}>{gone ? "Also delete here" : `Use version from ${check.original}`}</Button>
+          <Button type="button" variant="outline" wrap disabled={take.isPending} onClick={onKeep}>Keep branch version</Button>
         </>
       }
     >
       <Both check={check} path={path} />
-      <p className="text-muted-foreground">To keep both changes, keep the branch’s version, then add the other change yourself.</p>
-      <div><Button type="button" variant="outline" onClick={() => { onClose(); onNavigate(toFile(site.name, path)); }}>Open the file</Button></div>
+      <p className="text-muted-foreground">To keep both changes, keep the branch version and add the other change manually.</p>
+      <div><Button type="button" variant="outline" onClick={() => { onClose(); onNavigate(toFile(site.name, path)); }}>Open file</Button></div>
     </Sheet>
   );
 }
 
 function Both({ check, path }: { check: BranchCheck; path: string }) {
   if (canDraw(path)) return <Pictures check={check} path={path} />;
-  if (!isTextFile(path)) return <p>This kind of file cannot be compared here. Download it from both sites to compare it on your computer.</p>;
+  if (!isTextFile(path)) return <p>This file type cannot be compared here. Download both files to compare them.</p>;
   return <Lines check={check} path={path} />;
 }
 
@@ -68,9 +68,9 @@ function Lines({ check, path }: { check: BranchCheck; path: string }) {
   return (
     <>
       <h3 className="font-semibold">Changes in {check.original}</h3>
-      <CompareCode title={baseOf(path)} before={before.data} after={there.data} none="The text of the file is the same." />
+      <CompareCode title={baseOf(path)} before={before.data} after={there.data} none="No text changes." />
       <h3 className="font-semibold">Changes in this branch</h3>
-      <CompareCode title={baseOf(path)} before={before.data} after={here.data} none="The text of the file is the same." />
+      <CompareCode title={baseOf(path)} before={before.data} after={here.data} none="No text changes." />
     </>
   );
 }

@@ -43,7 +43,7 @@ const TOOLS: RuleKind = {
   word: ["tool", "tools"],
   yes: "Can use",
   no: "Cannot use",
-  says: (n, all) => <>This persona can use <b>{n ? `${n} of ${all} tools` : "no tools"}</b>.</>,
+  says: (n, all) => <>This persona {n ? "can use" : "cannot use"} <b>{n ? `${n} of ${all} tools` : "any tools"}</b>.</>,
   how: "A tool is closed until a rule allows it. A rule that denies always wins.",
   example: "trino_*",
   help: <>{code("trino_*")} covers every tool whose name starts with trino_, including ones added later.</>,
@@ -92,7 +92,7 @@ function Editor({ start, fails, ...props }: Partial<RuleEditorProps> & { start: 
   const [saved, setSaved] = useState(start);
   const save = async (rules: Rule[]) => {
     await new Promise((done) => setTimeout(done, 500));
-    if (fails) throw new Error("the connection dropped");
+    if (fails) throw new Error("the connection was lost");
     setSaved(rules);
   };
   return <RuleEditor kind={TOOLS} items={tools} saved={saved} onSave={save} sets={sets} {...props} />;

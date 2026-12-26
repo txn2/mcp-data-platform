@@ -30,7 +30,7 @@ export function Card({ entry, done, nameOf, onDone, onHold, onRemove, onConversa
   const title = useRef<HTMLHeadingElement>(null);
   const id = waitingId(entry);
   const kind = WAITING_KINDS[entry.kind];
-  const who = nameOf(waitingFrom(entry)) || "Somebody";
+  const who = nameOf(waitingFrom(entry)) || "Someone";
   const Row = ROWS[entry.kind];
   useCursorHome(title, done);
   return (

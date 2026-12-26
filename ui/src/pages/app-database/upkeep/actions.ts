@@ -14,10 +14,10 @@ export interface Action {
 }
 
 export const ACTIONS: Action[] = [
-  { command: "analyze", label: "Count what the tables hold", known: "ANALYZE", text: "The database uses the numbers to find the fastest way for a query. Do this after many rows were added or changed." },
-  { command: "vacuum", label: "Clean up dead rows", known: "VACUUM", text: "The room of changed and deleted rows is used for new ones. It also counts what the tables hold. The files do not become smaller." },
-  { command: "reindex", label: "Build the indexes again", known: "REINDEX CONCURRENTLY", text: "For indexes that have grown large. An index that cannot be used is left out: that needs a migration.", needsTable: true },
-  { command: "vacuum_full", label: "Make the table smaller", known: "VACUUM FULL", text: "The table is written again without the free room, and the disk gets the room back.", needsTable: true, locks: true },
+  { command: "analyze", label: "Update statistics", known: "ANALYZE", text: "Updates the statistics that the database uses to plan queries. Run this after many rows were added or changed." },
+  { command: "vacuum", label: "Remove dead rows", known: "VACUUM", text: "Makes the space of changed and deleted rows available for new rows, and updates the statistics. The files do not become smaller." },
+  { command: "reindex", label: "Rebuild indexes", known: "REINDEX CONCURRENTLY", text: "For indexes that have become large. Invalid indexes are skipped and need a migration.", needsTable: true },
+  { command: "vacuum_full", label: "Shrink table", known: "VACUUM FULL", text: "Rewrites the table without unused space and returns the space to the disk.", needsTable: true, locks: true },
 ];
 
 export const actionOf = (command: UpkeepCommand): Action => ACTIONS.find((a) => a.command === command)!;
@@ -31,17 +31,17 @@ export function actionIn(statement: string): Action | undefined {
   return actionOf(/^VACUUM\s*(\([^)]*\bFULL\b|FULL\b)/.test(text) ? "vacuum_full" : "vacuum");
 }
 
-const LEFT = " An index that cannot be used may have stayed behind. Health shows it.";
+const LEFT = " An invalid index may remain. It is then listed under Health.";
 
 const REASONS: Record<string, string> = {
-  table_in_use: "The table was in use for more than 5 seconds, so it was not started. Try again later.",
-  too_long: "It was not done after 10 minutes, so it was stopped.",
-  stopped: "Somebody stopped it before it was done.",
-  failed: "The database could not do it. The record of events says why.",
+  table_in_use: "The table was in use for more than 5 seconds, so the operation was not started. Try again later.",
+  too_long: "The operation was stopped after 10 minutes.",
+  stopped: "The operation was stopped by a person.",
+  failed: "The operation failed. See Events for the reason.",
 };
 
 /** Why it was not done, and what may be left of it. */
 export function sayWhy({ command, reason }: UpkeepDone): string {
-  const why = REASONS[reason ?? ""] ?? "It was not done.";
+  const why = REASONS[reason ?? ""] ?? "The operation was not completed.";
   return command === "reindex" && reason !== "table_in_use" ? `${why}${LEFT}` : why;
 }

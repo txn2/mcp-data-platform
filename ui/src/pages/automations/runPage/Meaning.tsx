@@ -90,7 +90,7 @@ function Next({ listed, doing, failure, looked }: Pick<Props, "listed" | "doing"
   const first = !looked && !POINTLESS.includes(failure.cause ?? "");
   return (
     <>
-      {failure.cause === "state_conflict" && <Button type="button" variant="outline" onClick={doing.overlap}>If a run is still going…</Button>}
+      {failure.cause === "state_conflict" && <Button type="button" variant="outline" onClick={doing.overlap}>If a run is still active…</Button>}
       <Button type="button" variant="outline" onClick={doing.look}>{looked ? "Change the note…" : <><Eye aria-hidden />Mark as looked at…</>}</Button>
       <Button type="button" className="order-first" variant={first ? "default" : "outline"} onClick={doing.again}><Play aria-hidden />Run again…</Button>
     </>
@@ -127,14 +127,14 @@ function Progress({ of: { done, total, message } }: { of: NonNullable<RunDetail[
 
 function Stopping({ run }: { run: RunDetail }) {
   const nameOf = usePeople([run.cancel_requested_by]);
-  return <><b>It is stopping.</b> {run.cancel_requested_by && `${nameOf(run.cancel_requested_by)} asked for it.`} This takes a few seconds. What it has already written stays.</>;
+  return <><b>It is stopping.</b> {run.cancel_requested_by && `${nameOf(run.cancel_requested_by)} requested it.`} This takes a few seconds. Data that it has already written is kept.</>;
 }
 
 function Going({ run, listed, doing, one }: Props) {
   const says: Partial<Record<RunResult, ReactNode>> = {
-    queued: <><b>It has not started yet.</b> {one.full.contract.exclusive === "queue" ? "It starts when the run before it has ended." : "It starts in a moment."}</>,
-    not_responding: <><b>It has stopped answering.</b> If it does not come back, another attempt starts by itself. After several attempts it is marked as failed.</>,
-    running: <><b>It is working.</b> This page follows it.</>,
+    queued: <><b>It has not started yet.</b> {one.full.contract.exclusive === "queue" ? "It starts when the previous run ends." : "It starts in a moment."}</>,
+    not_responding: <><b>It has stopped answering.</b> If it does not respond, it is tried again automatically. After several attempts it is marked as failed.</>,
+    running: <><b>It is running.</b> This page follows it.</>,
   };
   const stopping = run.cancel_requested;
   return (
@@ -148,9 +148,9 @@ function Going({ run, listed, doing, one }: Props) {
 
 function Stopped({ run }: { run: RunDetail }) {
   const nameOf = usePeople([run.cancel_requested_by]);
-  const who = run.cancel_requested_by ? nameOf(run.cancel_requested_by) : "Somebody";
-  if (!run.started_at) return <><b>{who} took it out before it started.</b> It wrote nothing.</>;
-  return <><b>{who} stopped it.</b> What it had already written stays.</>;
+  const who = run.cancel_requested_by ? nameOf(run.cancel_requested_by) : "Someone";
+  if (!run.started_at) return <><b>{who} canceled it before it started.</b> It wrote nothing.</>;
+  return <><b>{who} stopped it.</b> Data that it had already written is kept.</>;
 }
 
 const unread = (run: RunDetail) => run.files?.find((f) => !f.approved);
@@ -160,14 +160,14 @@ function Without({ run, listed, one, doing, before }: Props) {
   const to = before && toRun(one.id, before, one.base);
   const file = unread(run);
   const says: Partial<Record<RunResult, ReactNode>> = {
-    skipped: <><b>It did not run,</b> because the run before it was still going. The next planned run starts as usual. {to && <ItemLink name="Open the run before it" href={linkTo(to)} onOpen={() => one.go(to)} />}</>,
+    skipped: <><b>It did not run,</b> because the previous run was still active. The next planned run starts as usual. {to && <ItemLink name="Open the previous run" href={linkTo(to)} onOpen={() => one.go(to)} />}</>,
     skipped_backlog: <><b>It did not run,</b> because too many events were already waiting. {run.error}</>,
     stopped: <Stopped run={run} />,
     waiting: file ? <><b>It needs version {sayCount(file.version)} of “{file.name}” approved.</b> It has read nothing from it so far.</> : <><b>{run.plan?.sent ? `${plural(run.plan.sent, "change")} went out, and the rest waits.` : "Nothing was sent yet."}</b> Until someone decides, the schedule starts no other run.</>,
     approved: <><b>It was approved.</b> Another run did the work.</>,
     declined: <><b>It was declined.</b> Nothing was sent.</>,
-    expired: <><b>Nobody decided in time.</b> Nothing was sent.</>,
-    withdrawn: <><b>The request was taken back.</b> Nothing was sent.</>,
+    expired: <><b>No decision was made in time.</b> Nothing was sent.</>,
+    withdrawn: <><b>The request was withdrawn.</b> Nothing was sent.</>,
   };
   const text = says[listed.result];
   if (!text) return null;
@@ -178,7 +178,7 @@ function Without({ run, listed, one, doing, before }: Props) {
       {again && (
         <Buttons>
           <Button type="button" variant="outline" onClick={doing.again}><Play aria-hidden />Run again…</Button>
-          {listed.result === "skipped" && <Button type="button" variant="outline" onClick={doing.overlap}>If a run is still going…</Button>}
+          {listed.result === "skipped" && <Button type="button" variant="outline" onClick={doing.overlap}>If a run is still active…</Button>}
         </Buttons>
       )}
     </Card>

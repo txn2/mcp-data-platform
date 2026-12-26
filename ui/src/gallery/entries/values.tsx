@@ -37,9 +37,9 @@ export const values: GalleryEntry = {
       show: () => (
         <div className="grid justify-items-start gap-2">
           <Status word="Failed" why="the warehouse did not answer" />
-          <Status word="Done, with problems" why="2 of 140 files" />
+          <Status word="Completed with problems" why="2 of 140 files" />
           <Status word="Failed" why={`${LONG_NAME} did not answer within the time it was given`} />
-          <StatusWords words={["Running", "Done", "Done, with problems", "Failed"]} />
+          <StatusWords words={["Running", "Done", "Completed with problems", "Failed"]} />
         </div>
       ),
     },

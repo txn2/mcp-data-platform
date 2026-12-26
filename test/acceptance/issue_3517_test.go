@@ -18,7 +18,7 @@ func TestIssue3517_TheDomainAndTheReleasesBeforeASave(t *testing.T) {
 	const path = "/api/v1/admin/settings/sites"
 	c := connect(t)
 	status, out := c.rest(http.MethodPost, path+"/check-domain", jsonBody(t, map[string]any{"domain": "pages.invalid"}))
-	if status != http.StatusOK || out["state"] != "nowhere" || !strings.Contains(asString(out["says"]), "lead nowhere yet") {
+	if status != http.StatusOK || out["state"] != "nowhere" || !strings.Contains(asString(out["says"]), "No DNS record found for subdomains") {
 		t.Errorf("a domain nobody has: %d %v", status, out)
 	}
 	if status, out := c.rest(http.MethodPost, path+"/check-domain", jsonBody(t, map[string]any{"domain": "not a domain"})); status != http.StatusBadRequest {

@@ -71,7 +71,7 @@ function Failed({ title, onRetry }: { title: string; onRetry?: () => void }) {
       title="Could not be loaded"
       actions={onRetry && <Button variant="outline" data-chart-focus onClick={onRetry} aria-label={`Try again: ${title}`}>Try again</Button>}
     >
-      The other numbers on this page are right.
+      The rest of the page is not affected.
     </Say>
   );
 }
@@ -289,7 +289,7 @@ export function ChartTable({ title, head, columns, rows }: {
 }) {
   const cell = "border-b px-2.5 py-1.5 text-right whitespace-nowrap";
   return (
-    <div tabIndex={0} role="region" aria-label={`${title}, as a table`} className="max-h-68 overflow-auto rounded-md border outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring">
+    <div tabIndex={0} role="region" aria-label={`${title}, table`} className="max-h-68 overflow-auto rounded-md border outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring">
       <table className="w-full tabular-nums">
         <thead className="sticky top-0 bg-card text-muted-foreground">
           <tr>

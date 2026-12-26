@@ -75,7 +75,7 @@ func TestTablePagesAsTheServerMountsThem_RealDB(t *testing.T) {
 	assert.Equal(t, 0.0, get("dp_analyst", "tables/list")["all"])
 	mine, err := json.Marshal(get("dp_analyst", "tables/connections"))
 	require.NoError(t, err)
-	assert.Contains(t, string(mine), "It cannot hold tables")
+	assert.Contains(t, string(mine), "Scratch tables are not supported")
 	assert.NotContains(t, string(mine), `"scratch"`)
 	every, err := json.Marshal(get("admin", "tables/connections"))
 	require.NoError(t, err)

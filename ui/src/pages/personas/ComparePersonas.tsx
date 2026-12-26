@@ -25,8 +25,8 @@ export const comparePage = (a: string, b: string) => `${LIST}/compare?${new URLS
 export function PickToCompare({ first, onClose, onCompare }: { first: string | null; onClose: () => void; onCompare: (path: string) => void }) {
   const [a, setA] = React.useState(first);
   const [b, setB] = React.useState<string | null>(null);
-  const one = usePersonaSource((p) => (p.name === b ? "It is the second one" : undefined));
-  const two = usePersonaSource((p) => (p.name === a ? "It is the first one" : undefined));
+  const one = usePersonaSource((p) => (p.name === b ? "This is the second persona" : undefined));
+  const two = usePersonaSource((p) => (p.name === a ? "This is the first persona" : undefined));
   return (
     <Sheet
       open
@@ -53,16 +53,16 @@ export function ComparePersonas({ a, b, onNavigate }: { a: string; b: string; on
   const frame = { crumbs: [{ label: "Personas", onOpen: () => onNavigate(LIST) }], name, word: "comparison" };
   const pick = picking && <PickToCompare first={a || null} onClose={() => { setPicking(false); if (!a || !b) onNavigate(LIST); }} onCompare={(path) => { setPicking(false); onNavigate(path, { replace: true }); }} />;
   if (!data) {
-    if ((error as { status?: number } | null)?.status === 404) return <DetailPage {...frame} gone={{ kind: "unknown", why: "One of the two personas was deleted, or the link is wrong." }} />;
+    if ((error as { status?: number } | null)?.status === 404) return <DetailPage {...frame} gone={{ kind: "unknown", why: "One of the two personas was deleted, or the link is incorrect." }} />;
     return <><DetailPage {...frame} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />{pick}</>;
   }
   return (
     <>
       <DetailPage
         {...frame}
-        actions={<><Button type="button" variant="outline" onClick={() => onNavigate(comparePage(b, a), { replace: true })}><ArrowLeftRight aria-hidden />Swap</Button><Button type="button" variant="outline" onClick={() => setPicking(true)}>Choose others</Button></>}
+        actions={<><Button type="button" variant="outline" onClick={() => onNavigate(comparePage(b, a), { replace: true })}><ArrowLeftRight aria-hidden />Swap</Button><Button type="button" variant="outline" onClick={() => setPicking(true)}>Change selection</Button></>}
       >
-        <SegmentedControl<Show> label="What to show" options={[{ value: "differences", label: "Differences", text: "Differences" }, { value: "everything", label: "Everything", text: "Everything" }]} value={show} onChange={setShow} className="justify-self-start" />
+        <SegmentedControl<Show> label="Show" options={[{ value: "differences", label: "Differences", text: "Differences" }, { value: "everything", label: "All", text: "All" }]} value={show} onChange={setShow} className="justify-self-start" />
         <Sides {...data} all={show === "everything"} />
       </DetailPage>
       {pick}
@@ -75,13 +75,13 @@ type Line = [label: string, a: string, b: string];
 const yes = (on: boolean) => (on ? "Yes" : "No");
 const place = ({ rank }: ComparedPersona) => `${rank.position} of ${rank.of}`;
 const texts = ({ own_description: d, own_instructions: i }: ComparedPersona) => {
-  if (!d && !i) return "None of its own";
-  return `Has ${listed([d && "a description", i && "instructions"].filter(Boolean) as string[])} of its own`;
+  if (!d && !i) return "None";
+  return `Custom ${listed([d && "description", i && "instructions"].filter(Boolean) as string[])}`;
 };
 
 const about = (a: ComparedPersona, b: ComparedPersona): Line[] => [
-  ["For", FOR[a.for].label, FOR[b.for].label], ["People", hasIt(a), hasIt(b)], ["Place in the order", place(a), place(b)], ["Can share what they own", yes(a.sharing), yes(b.sharing)],
-  ["Can message people", yes(a.messages), yes(b.messages)], ["Description and instructions", texts(a), texts(b)], ["Rules for API operations", a.api_rules ? sayCount(a.api_rules) : "None", b.api_rules ? sayCount(b.api_rules) : "None"],
+  ["Type", FOR[a.for].label, FOR[b.for].label], ["People", hasIt(a), hasIt(b)], ["Priority", place(a), place(b)], ["Can share their items", yes(a.sharing), yes(b.sharing)],
+  ["Can message people", yes(a.messages), yes(b.messages)], ["Description and instructions", texts(a), texts(b)], ["API operation rules", a.api_rules ? sayCount(a.api_rules) : "None", b.api_rules ? sayCount(b.api_rules) : "None"],
 ];
 
 const inPortal = (a: PortalAccess, b: PortalAccess): Line[] => [
@@ -92,11 +92,11 @@ const inPortal = (a: PortalAccess, b: PortalAccess): Line[] => [
 function Sides({ a, b, all }: { a: ComparedPersona; b: ComparedPersona; all: boolean }) {
   return (
     <>
-      <Lines title="About them" a={a} b={b} lines={about(a, b)} all={all} />
-      <Both title="Roles that give it" words={["role", "roles"]} a={a} b={b} of={(p) => p.roles} all={all} />
+      <Lines title="General" a={a} b={b} lines={about(a, b)} all={all} />
+      <Both title="Roles" words={["role", "roles"]} a={a} b={b} of={(p) => p.roles} all={all} />
       <Both title="Tools" words={["tool", "tools"]} a={a} b={b} of={(p) => p.tools} all={all} />
       <Both title="Connections" words={["connection", "connections"]} a={a} b={b} of={(p) => p.connections} all={all} />
-      <Lines title="In the portal" a={a} b={b} lines={inPortal(a.portal, b.portal)} all={all} />
+      <Lines title="Portal access" a={a} b={b} lines={inPortal(a.portal, b.portal)} all={all} />
     </>
   );
 }
@@ -106,7 +106,7 @@ function Lines({ title, a, b, lines, all }: { title: string; a: ComparedPersona;
   const row = "grid gap-x-4 gap-y-0.5 border-b py-1.5 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] wrap-anywhere";
   return (
     <SectionCard title={title}>
-      {shown.length === 0 ? <p>No difference.</p> : (
+      {shown.length === 0 ? <p>No differences.</p> : (
         <dl>
           <div aria-hidden className={`${row} font-semibold max-md:hidden`}><span /><span className="line-clamp-2">{a.display_name}</span><span className="line-clamp-2">{b.display_name}</span></div>
           {shown.map(([label, x, y]) => (

@@ -180,7 +180,7 @@ func TestResourceSubject_ARunRegistersWhatItsAuthorRegisters(t *testing.T) {
 
 // TestResourceSubject_AbsentOrFailedReadsAreNotFound. A store that could not
 // answer is reported the same way a missing row is, because the surfaces above
-// turn ok=false into "no such file" and there is nothing else to say.
+// turn ok=false into "this file does not exist" and there is nothing else to say.
 func TestResourceSubject_AbsentOrFailedReadsAreNotFound(t *testing.T) {
 	_, ok := ResourceSubject(stubResourceStore{}, "b")(
 		context.Background(), "res_1", tableregister.Caller{UserID: "u1"})

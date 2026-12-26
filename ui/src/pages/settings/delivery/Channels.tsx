@@ -32,7 +32,7 @@ type Asked = { kind: "off" | "delete"; name: string } | null;
 
 const SEARCHED_FROM = 7;
 const PAGE = 25;
-const WHAT = "A channel is a place where alerts, reports and messages of automations are posted: a Slack or Mattermost channel, another program, or a list of email addresses.";
+const WHAT = "A channel is a destination for alerts, reports and messages from automations: a Slack or Mattermost channel, another program, or a list of email addresses.";
 
 /** Turning channels on and off, trying them and deleting them. */
 function useActs(versionOf: (name: string) => string | undefined) {
@@ -45,24 +45,24 @@ function useActs(versionOf: (name: string) => string | undefined) {
     // Read again first: only this one value is to change, and Undo may come after somebody edited the rest.
     const now = await readSection<Listed, ChannelFacts>("channels");
     const channel = now.settings.channels.find((c) => c.name === name);
-    if (!channel) throw new Error(`${name} was deleted meanwhile.`);
+    if (!channel) throw new Error(`${name} was deleted by someone else.`);
     await put.mutateAsync({ name, input: { ...inputOf(formOf(channel), on), repeat_after: channel.repeat_after }, version: now.versions?.[name]?.version });
   };
   const turnOn = async (name: string) => {
     try {
       await turn(name, true);
-      toast({ text: `${name} is on` });
+      toast({ text: `${name} was turned on` });
     } catch (err) {
-      toast({ text: `${name} was not turned on. ${saySaveFailed(err)}` });
+      toast({ text: `${name} could not be turned on. ${saySaveFailed(err)}` });
     }
   };
   const turnOff = async (name: string) => {
     await turn(name, false);
-    toast({ text: `${name} is turned off`, undo: () => void turnOn(name) });
+    toast({ text: `${name} was turned off`, undo: () => void turnOn(name) });
   };
   const remove = async (name: string) => {
     await del.mutateAsync({ name, version: versionOf(name) });
-    toast({ text: `${name} is deleted` });
+    toast({ text: `${name} was deleted` });
   };
   const run = async (name: string) => {
     say(name, { running: true });
@@ -80,7 +80,7 @@ export function Channels() {
   const [open, setOpen] = useState<Open>(null);
   const box = useRef<HTMLDivElement>(null);
   const focus = useFocusAfter(box);
-  const add = !s.still && <Button type="button" data-focus="add" onClick={() => setOpen({})}><Plus aria-hidden />Add a channel</Button>;
+  const add = !s.still && <Button type="button" data-focus="add" onClick={() => setOpen({})}><Plus aria-hidden />Add channel</Button>;
   const close = (name?: string) => {
     focus(name ? `edit:${name}` : "add");
     setOpen(null);
@@ -90,13 +90,13 @@ export function Channels() {
       <Section
         of={s}
         title="Channels"
-        about="Places where alerts, reports and messages of automations are posted. People and automations choose them by name."
+        about="Chat channels, email lists and programs that the platform can send messages to."
         actions={<><GoTo to={PLACES.deliveryHistory} variant="outline">Open Delivery history</GoTo>{add}</>}
       >
         {/* A platform without channels answers no list, and the section says why. */}
         {({ channels, kinds = [] }) => channels && (
           <>
-            {channels.length === 0 ? <Say icon={Megaphone} title="There are no channels yet">{WHAT}</Say> : <List channels={channels} facts={s.facts} still={s.still} versionOf={s.versionOf} onEdit={(edit) => setOpen({ edit })} />}
+            {channels.length === 0 ? <Say icon={Megaphone} title="No channels yet">{WHAT}</Say> : <List channels={channels} facts={s.facts} still={s.still} versionOf={s.versionOf} onEdit={(edit) => setOpen({ edit })} />}
             {open && (
               <ChannelSheet
                 channel={channels.find((c) => c.name === open.edit)}
@@ -145,11 +145,11 @@ function List({ channels, facts, still, versionOf, onEdit }: ListProps) {
       <h2 className="font-semibold">{plural(channels.length, "channel")}</h2>
       {channels.length >= SEARCHED_FROM && (
         <div className="flex flex-wrap gap-2">
-          <SearchInput type="search" className="max-w-100 flex-[1_1_14rem]" aria-label="Search the channels" placeholder="Search the channels" value={text} onChange={(e) => { setText(e.target.value); setLimit(PAGE); }} />
-          {broken > 0 && <Button type="button" variant="outline" aria-pressed={bad} className="aria-pressed:bg-selected" onClick={() => setBad(!bad)}>{broken === 1 ? "1 does" : `${broken} do`} not deliver</Button>}
+          <SearchInput type="search" className="max-w-100 flex-[1_1_14rem]" aria-label="Search channels" placeholder="Search channels" value={text} onChange={(e) => { setText(e.target.value); setLimit(PAGE); }} />
+          {broken > 0 && <Button type="button" variant="outline" aria-pressed={bad} className="aria-pressed:bg-selected" onClick={() => setBad(!bad)}>{broken === 1 ? "1 is" : `${broken} are`} not delivering</Button>}
         </div>
       )}
-      {found.length === 0 && <p role="status">No channel matches {text.trim() ? `“${text.trim().slice(0, 60)}”` : "this"}. <Button type="button" variant="link" className="px-1" onClick={all}>Show all</Button></p>}
+      {found.length === 0 && <p role="status">No channels match{text.trim() ? ` “${text.trim().slice(0, 60)}”` : ""}. <Button type="button" variant="link" className="px-1" onClick={all}>Show all</Button></p>}
       <ul aria-label="Channels">
         {found.slice(0, limit).map((c) => (
           <ChannelRow
@@ -182,12 +182,12 @@ function Question({ asked, state, known, onClose, acts }: { asked: Asked; state?
   const shown = last.current;
   if (!shown) return null;
   const uses = (state?.used_by ?? []).map(sayUse);
-  const affected = uses.length ? { label: uses.length === 1 ? "1 place uses it" : `${uses.length} places use it`, items: uses } : undefined;
+  const affected = uses.length ? { label: uses.length === 1 ? "Used in 1 place" : `Used in ${uses.length} places`, items: uses } : undefined;
   const same = { open: asked !== null, onOpenChange: (open: boolean) => { if (!open) onClose(); }, affected };
   if (shown.kind === "off") {
-    return <ConfirmDialog {...same} title={`Turn off ${shown.name}?`} description="Messages are refused until it is on again. They are not kept." confirmLabel="Turn it off" cancelLabel="Leave it on" onConfirm={() => acts.turnOff(shown.name).then(onClose)} />;
+    return <ConfirmDialog {...same} title={`Turn off ${shown.name}?`} description="Messages are rejected and not saved until you turn it on again." confirmLabel="Turn off" cancelLabel="Cancel" onConfirm={() => acts.turnOff(shown.name).then(onClose)} />;
   }
-  const loss = uses.length ? "They cannot post there any more, and you have to choose another channel for them." : known ? "Nothing uses it." : "What uses it could not be read.";
-  return <ConfirmDialog {...same} title={`Delete ${shown.name}?`} description={`${loss} This cannot be undone.`} confirmLabel="Delete the channel" cancelLabel="Keep it" destructive onConfirm={() => acts.remove(shown.name).then(onClose)} />;
+  const loss = uses.length ? "They can no longer send messages there. Choose another channel for them." : known ? "It is not in use." : "Its uses could not be loaded.";
+  return <ConfirmDialog {...same} title={`Delete ${shown.name}?`} description={`${loss} This cannot be undone.`} confirmLabel="Delete channel" cancelLabel="Cancel" destructive onConfirm={() => acts.remove(shown.name).then(onClose)} />;
 }
 

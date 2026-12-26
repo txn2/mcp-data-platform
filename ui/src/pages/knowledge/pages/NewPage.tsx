@@ -39,7 +39,7 @@ interface AlikeProps {
 function AlikeFacts({ page: { builtin, updated_by: by, updated_at: at, can_change: can }, name = by }: { page: AlikeCandidate; name?: string }) {
   return (
     <span className="block text-muted-foreground">
-      {builtin ? "It comes with the portal, and cannot be changed" : <>{name ? <><bdi>{name}</bdi> changed it</> : "Changed"} <When at={at} />{!can && ". You can only read it"}</>}
+      {builtin ? "Built-in page, read-only" : <>{name ? <><bdi>{name}</bdi> changed it</> : "Changed"} <When at={at} />{!can && ". Read-only"}</>}
     </span>
   );
 }
@@ -65,20 +65,20 @@ function Alike({ pages, onAdd, onAllTheSame, onGoOn }: AlikeProps) {
   };
   return (
     <div ref={box} role="alert" tabIndex={-1} className="scroll-mt-20 outline-none">
-      <Note tone="warn" title={`${pages.length === 1 ? "A page says" : `${plural(pages.length, "page")} say`} nearly the same. Yours is not created yet.`}>
-        <p>One page about a subject is easier to keep right than two.</p>
-        <ul aria-label="Pages that say nearly the same" className="my-1 divide-y">
+      <Note tone="warn" title={`${pages.length === 1 ? "A similar page exists." : `${plural(pages.length, "similar page")} exist.`} Your page has not been created yet.`}>
+        <p>Consider adding your text to an existing page instead.</p>
+        <ul aria-label="Similar pages" className="my-1 divide-y">
           {pages.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
               <span className="min-w-0 flex-1 max-md:basis-full"><NewTabLink to={pagePath(p.id)}>{p.title}</NewTabLink><AlikeFacts page={p} name={names[p.updated_by?.toLowerCase() ?? ""]} /></span>
-              {p.can_change && <Button type="button" variant="outline" busy={busy === p.id && "Reading it…"} aria-label={`Add mine to it: ${quoted(p.title)}`} onClick={() => void add(p)}>Add mine to it</Button>}
+              {p.can_change && <Button type="button" variant="outline" busy={busy === p.id && "Loading…"} aria-label={`Add to this page: ${p.title}`} onClick={() => void add(p)}>Add to this page</Button>}
             </li>
           ))}
         </ul>
-        {failure && <p className="text-destructive">The page could not be read. {failure} Your text is still here.</p>}
+        {failure && <p className="text-destructive">The page could not be loaded. {failure} Your text is kept.</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" onClick={onAllTheSame}>Create mine all the same</Button>
-          <Button type="button" variant="link" onClick={onGoOn}>Go on writing</Button>
+          <Button type="submit" variant="outline" onClick={onAllTheSame}>Create page anyway</Button>
+          <Button type="button" variant="link" onClick={onGoOn}>Continue editing</Button>
         </div>
       </Note>
     </div>
@@ -91,11 +91,11 @@ function AddedNote({ into, start, value, onBack }: { into: string; start: Writte
   const touched = JSON.stringify(start) !== JSON.stringify(value);
   return (
     <>
-      <Note title={`Your text stands at the end of ${quoted(into)}, with your summary above it.`}>
-        <p>Put it where it belongs, then save.</p>
-        <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => (touched ? setAsking(true) : onBack())}>Take it back to a page of its own</Button>
+      <Note title={`Your text was added to the end of ${quoted(into)}, with your summary above it.`}>
+        <p>Move it to the right place, then save.</p>
+        <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => (touched ? setAsking(true) : onBack())}>Create a separate page instead</Button>
       </Note>
-      {asking && <ConfirmDialog open onOpenChange={() => setAsking(false)} title="Take it back to a page of its own?" description={<p>Your page is as it was before you added it here. What you changed since is lost.</p>} confirmLabel="Take it back" cancelLabel="Go on here" destructive onConfirm={onBack} />}
+      {asking && <ConfirmDialog open onOpenChange={() => setAsking(false)} title="Create a separate page instead?" description={<p>Your page is restored as it was before you added it here. Later changes are lost.</p>} confirmLabel="Create separate page" cancelLabel="Cancel" destructive onConfirm={onBack} />}
     </>
   );
 }
@@ -135,7 +135,7 @@ export function NewPage({ currentPath, onNavigate }: KnowledgePageProps) {
     const page = await createPage(toWrite(value), sure);
     made.current = page.id;
     void refresh();
-    toastWithUndo("The page is created. Assistants use it from now on", () => deletePage(page.id), () => void refresh(), "The page is in Trash");
+    toastWithUndo("Page created", () => deletePage(page.id), () => void refresh(), "Page moved to Trash");
   };
   const refused = (error: unknown, mine: Written) => {
     const pages = alikeOf(error);
@@ -151,7 +151,7 @@ export function NewPage({ currentPath, onNavigate }: KnowledgePageProps) {
           start={empty(titleIn(currentPath))}
           typed={typed}
           fresh
-          save="Create the page"
+          save="Create page"
           onSend={send}
           onRefused={refused}
           onDone={() => (made.current ? onNavigate(pagePath(made.current), { replace: true }) : list())}

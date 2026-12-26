@@ -50,13 +50,13 @@ export function ConnectedCard({ table, onNavigate }: { table: CatalogTable; onNa
   const to = nearest(table.downstream ?? [], "target");
   const none = from.length + to.length === 0;
   return (
-    <Part title={<span className="flex flex-wrap items-center justify-between gap-2">Sources and dependent tables{!none && <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(graphPath(table.reference))}><Waypoints aria-hidden />See it drawn</Button>}</span>}>
+    <Part title={<span className="flex flex-wrap items-center justify-between gap-2">Sources and dependent tables{!none && <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(graphPath(table.reference))}><Waypoints aria-hidden />View in graph</Button>}</span>}>
       {none
         ? <p className="text-muted-foreground">No source or dependent tables found yet. They are detected from queries that create one table from another.</p>
         : (
           <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
-            <Side title="It comes from" none="Nothing is known about where it comes from." tables={from} onNavigate={onNavigate} />
-            <Side title="It is used by" none="No items you can open use this." tables={to} onNavigate={onNavigate} />
+            <Side title="Sources" none="No sources found." tables={from} onNavigate={onNavigate} />
+            <Side title="Used by" none="Not used by any item you have access to." tables={to} onNavigate={onNavigate} />
           </div>
         )}
     </Part>

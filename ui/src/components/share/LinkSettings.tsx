@@ -52,10 +52,10 @@ function EndRow({ link, ended, onEdit, onTurnOn }: Props) {
   return (
     <div className={ROW}>
       <div className="min-w-0 flex-1">
-        <div>{ended ? "Link stopped working" : "Link stops working"}</div>
-        <div className="text-xs text-muted-foreground">{link.expires_at ? sayDay(link.expires_at) : "Never"}{ended && ". Nobody can open it now."}</div>
+        <div>{ended ? "Link expired" : "Link expires"}</div>
+        <div className="text-xs text-muted-foreground">{link.expires_at ? sayDay(link.expires_at) : "Never"}{ended && ". The link no longer works."}</div>
       </div>
-      <Button type="button" variant="link" data-opens="end" onClick={() => (ended ? onTurnOn() : onEdit("end"))}>{ended ? "Turn back on" : "Change"}</Button>
+      <Button type="button" variant="link" data-opens="end" onClick={() => (ended ? onTurnOn() : onEdit("end"))}>{ended ? "Reactivate" : "Change"}</Button>
     </div>
   );
 }
@@ -76,10 +76,10 @@ function NoticeRow({ link, ended, onEdit }: Props) {
   return (
     <div className={ROW}>
       <div className="min-w-0 flex-1">
-        <div>Notice on the shared page</div>
+        <div>Notice on shared page</div>
         <div className="truncate text-xs text-muted-foreground" data-testid="banner-text">{link.notice_text || "None"}</div>
       </div>
-      <Button type="button" variant="link" data-opens="notice" aria-label={`${link.notice_text ? "Edit the" : "Add a"} notice on the shared page`} onClick={() => onEdit("notice")}>{link.notice_text ? "Edit" : "Add"}</Button>
+      <Button type="button" variant="link" data-opens="notice" aria-label={`${link.notice_text ? "Edit" : "Add"} notice on shared page`} onClick={() => onEdit("notice")}>{link.notice_text ? "Edit" : "Add"}</Button>
     </div>
   );
 }
@@ -87,18 +87,18 @@ function NoticeRow({ link, ended, onEdit }: Props) {
 function NoticeEditor({ link, isPublic, busy, onEdit, onChange }: Props) {
   const [text, setText] = useState(link.notice_text ?? "");
   const [show, setShow] = useState(!link.hide_expiration);
-  const ends = isPublic && show && link.expires_at ? `This link stops working ${sayDay(link.expires_at)}.` : "";
-  useGuard("Leave the notice unsaved?", "What you typed in the notice will be lost.", text.trim() !== (link.notice_text ?? ""), "Leave it");
+  const ends = isPublic && show && link.expires_at ? `This link expires ${sayDay(link.expires_at)}.` : "";
+  useGuard("Discard the notice?", "Your text will be lost.", text.trim() !== (link.notice_text ?? ""), "Discard");
   useSend(() => onChange({ mode: isPublic ? "public" : "authenticated", banner: text.trim(), showExpiry: show }));
   return (
     <div data-edit className="grid min-w-0 gap-3 px-3.5 py-3">
-      <TextAreaField label="Notice on the shared page" help="Shown above the page to everyone who opens the link. Leave it empty for no notice." max={MAX_BANNER} value={text} onChange={setText} />
-      <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => setText(STOCK_NOTICE)}>Use the confidential notice</Button>
-      {isPublic && <CheckField label="Also show when the link stops working" value={show} onChange={setShow} />}
+      <TextAreaField label="Notice on shared page" help="Shown to everyone who opens the link. Leave empty for no notice." max={MAX_BANNER} value={text} onChange={setText} />
+      <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => setText(STOCK_NOTICE)}>Use confidentiality notice</Button>
+      {isPublic && <CheckField label="Show the expiration date" value={show} onChange={setShow} />}
       {(text.trim() || ends) && (
         <div className="grid min-w-0 gap-1">
-          <span className="text-xs text-muted-foreground">Readers will see</span>
-          <Scrolls label="Readers will see" className="max-h-40 rounded-md border bg-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">{[text.trim(), ends].filter(Boolean).join("\n")}</Scrolls>
+          <span className="text-xs text-muted-foreground">Preview</span>
+          <Scrolls label="Preview" className="max-h-40 rounded-md border bg-muted px-3 py-2 whitespace-pre-wrap wrap-anywhere">{[text.trim(), ends].filter(Boolean).join("\n")}</Scrolls>
         </div>
       )}
       <Buttons busy={busy} onCancel={() => onEdit(null)} />

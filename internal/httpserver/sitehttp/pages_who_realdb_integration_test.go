@@ -233,7 +233,7 @@ func TestWhoMayAskOfASite_RealDB(t *testing.T) {
 
 			status, said = is(userViewer, shop)
 			assert.Equal(t, a.viewer, status, said)
-			assert.NotContains(t, said, "no such site")
+			assert.NotContains(t, said, "this site does not exist")
 			assert.NotContains(t, said, "stage", "an environment they cannot open")
 			if strings.Contains(route, "releases") {
 				assert.NotContains(t, said, "plans.html", "a name of a file")
@@ -244,10 +244,10 @@ func TestWhoMayAskOfASite_RealDB(t *testing.T) {
 			}
 			status, said = is(userManager, shop)
 			assert.Equal(t, a.owner, status == http.StatusForbidden, "%d %s", status, said)
-			assert.NotContains(t, said, "no such site")
+			assert.NotContains(t, said, "this site does not exist")
 			status, said = is(userAdmin, shop)
 			assert.NotEqual(t, http.StatusForbidden, status, said)
-			assert.NotContains(t, said, "no such site")
+			assert.NotContains(t, said, "this site does not exist")
 		})
 	}
 

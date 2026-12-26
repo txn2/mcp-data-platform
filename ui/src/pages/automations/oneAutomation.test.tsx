@@ -16,11 +16,72 @@ vi.mock("@/components/SourceEditor", () => ({
 startWithMocks();
 
 const inDialog = async (name: string | RegExp, button: string | RegExp) => fireEvent.click(within(await dialog(name)).getByRole("button", { name: button }));
-const MENU = "More for this automation";
+const MENU = "More actions for this automation";
 
 describe("the page of one automation", () => {
-  it("says what it does, when it runs next and how it went", async () => {
+  it("opens on its steps, with what they read and write, and no code", async () => {
     open("/automations/script-001");
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    expect(await within(steps).findByRole("button", { name: /^1 ?The sales of every store/ })).toBeInTheDocument();
+    expect(within(steps).getByText("weekly_store_sales")).toBeInTheDocument();
+    expect(within(steps).getByText(/^Starts: Mondays at 7:00 AM, or manually$/)).toBeInTheDocument();
+    expect(screen.queryByText(/platform\./)).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Flow" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows the code of a step when it is asked for", async () => {
+    open("/automations/script-001");
+    fireEvent.click(await screen.findByRole("button", { name: /^1 ?The sales of every store/ }));
+    await press("Show the code");
+    expect(screen.getByLabelText("Code of this step")).toHaveTextContent("platform.query(SALES");
+    await press(/^Open line/);
+    await waitFor(() => expect(here()).toMatch(/\/source\?line=\d+$/));
+  });
+
+  it("shows at which step the last run failed, and which steps it did not reach", async () => {
+    open("/automations/au-stock");
+    expect(await screen.findByText("The last run failed at step 3")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^3 ?Reads stock_levels.*Failed/ })).toBeInTheDocument();
+    expect(screen.getAllByText("Not reached in the last run").length).toBeGreaterThan(0);
+    // Its stage is open, and the others are closed until they are asked for.
+    expect(screen.queryByRole("button", { name: /^1 ?Reads file_arrivals/ })).not.toBeInTheDocument();
+    await press("Show all steps");
+    expect(screen.getByRole("button", { name: /^1 ?Reads file_arrivals/ })).toBeInTheDocument();
+  });
+
+  it("says that an administrator has to approve the newest version", async () => {
+    open("/automations/au-limit");
+    expect(await screen.findByText(/^Version \d+ waits for approval/)).toBeInTheDocument();
+  });
+
+  it("says so where the code has a mistake, and leads to it", async () => {
+    const broken = http.get(/\/scripts\/script-001\/versions\/\d+\/graph/, () => HttpResponse.json({ ok: false, nodes: [], edges: [], version: 9, findings: [{ line: 4, message: "“while” is not allowed.", severity: "error" }] }));
+    open("/automations/script-001", broken);
+    expect(await screen.findByText("The steps of version 9 cannot be shown")).toBeInTheDocument();
+    await press("Show the mistake");
+    await waitFor(() => expect(here()).toBe("/automations/script-001/source?line=4"));
+  });
+
+  it("says so where there are no steps", async () => {
+    const none = http.get(/\/scripts\/script-001\/versions\/\d+\/graph/, () => HttpResponse.json({ ok: true, nodes: [], edges: [], version: 9, structure: { nodes: [{ id: "s:1", kind: "start" }, { id: "s:2", kind: "end" }], edges: [] } }));
+    open("/automations/script-001", none);
+    expect(await screen.findByText("This automation has no steps to show")).toBeInTheDocument();
+  });
+
+  it("opens a library on its overview, and its functions under Code", async () => {
+    open("/automations/script-006");
+    expect(await screen.findByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Flow" })).not.toBeInTheDocument();
+  });
+
+  it.each(["/automations/au-region/flow?run=au-region-ok", "/automations/au-region?run=au-region-ok"])("shows one run on the steps at %s", async (path) => {
+    open(path);
+    expect(await screen.findByText("Show the last run")).toBeInTheDocument();
+    expect(await screen.findAllByText(/calls?, .* s/)).not.toHaveLength(0);
+  });
+
+  it("says what it does, when it runs next and how it went", async () => {
+    open("/automations/script-001/overview");
     expect(await screen.findByRole("heading", { level: 1, name: "Daily Sales Report" })).toBeInTheDocument();
     expect(await screen.findByText(/^Adds up the sales of each store/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Next run" })).toBeInTheDocument();
@@ -36,7 +97,7 @@ describe("the page of one automation", () => {
     asAnalyst();
     open("/automations/au-refunds");
     const tabs = await screen.findByRole("tablist", { name: "Parts of this automation" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Runs", "Code"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Flow", "Overview", "Runs", "Code"]);
     expect(screen.queryByRole("button", { name: /^Run/ })).not.toBeInTheDocument();
   });
 
@@ -55,7 +116,7 @@ describe("its names", () => {
     await chooseIn(MENU, "Rename…");
     await type(/^Name in code/, "Sales of regions");
     expect(await screen.findByText("sales-of-regions")).toBeInTheDocument();
-    expect(await screen.findByText("What still has the old name")).toBeInTheDocument();
+    expect(await screen.findByText("Where the old name is still used")).toBeInTheDocument();
     await inDialog("Rename", "Rename");
     await waitFor(() => expect(findAutomation("au-region")!.code).toBe("sales-of-regions"));
     undo();
@@ -68,7 +129,7 @@ describe("its names", () => {
     await type(/^Name(?! in)/, "Sales by area");
     saveInBetween("au-region");
     await inDialog("Rename", "Rename");
-    expect(await screen.findByText(/Somebody saved this automation since you opened this window/)).toBeInTheDocument();
+    expect(await screen.findByText(/Someone saved this automation since you opened this window/)).toBeInTheDocument();
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Rename" })).toBeEnabled());
   });
 });
@@ -78,8 +139,8 @@ describe("its owner and who can use it", () => {
     const sent = open("/automations/au-region/access");
     await press("Change…");
     await choose(/^New owner/, /David Park/);
-    expect(await dialog("Change the owner")).toHaveTextContent("You can no longer change it, unless they are an administrator.");
-    await inDialog("Change the owner", "Change the owner");
+    expect(await dialog("Change owner")).toHaveTextContent("You can no longer change it, unless they are an administrator.");
+    await inDialog("Change owner", "Change owner");
     await waitFor(() => expect(said()).toMatch(/David Park is the owner now/));
     expect(sentTo(sent, "PUT", /owner$/)[0]!.body).toMatchObject({ owner_email: "david.park@example.com" });
     undo();
@@ -170,7 +231,7 @@ describe("its code", () => {
     await press("Save");
     const result = await screen.findByRole("region", { name: "Result" });
     expect(await within(result).findByText(/^Calls keep version \d+ until version \d+ is approved\.$/)).toBeInTheDocument();
-    await waitFor(() => expect(result).toHaveTextContent(/It contains code that nobody approved: version \d+ by Marcus Johnson\./));
+    await waitFor(() => expect(result).toHaveTextContent(/It contains code that is not approved: version \d+ by Marcus Johnson\./));
     expect(within(result).getByRole("link", { name: "Open the request" })).toHaveAttribute("href", expect.stringContaining("/approvals/apr_waits"));
   });
 
@@ -238,7 +299,7 @@ describe("which version runs", () => {
     cleanup();
     open("/automations/au-refunds/versions?version=2");
     expect(await screen.findByText(/^Its runs have the access of the roles analyst and sales, as /)).toBeInTheDocument();
-    await press("Go back to this version…");
+    await press("Restore this version…");
     expect(await screen.findByText(/It runs when a release of the application holds it\./)).toBeInTheDocument();
   });
 

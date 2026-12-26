@@ -9,7 +9,7 @@ import { useSection } from "./useSection";
 
 /** The question before an alert is saved that tells nobody. */
 export const nobodyRisk = (was: { recipients: Recipients }, now: { recipients: Recipients }, text: string): Risk[] =>
-  isNobody(now.recipients) && !isNobody(was.recipients) ? [{ title: "Save without any recipients?", text, act: "Save it anyway" }] : [];
+  isNobody(now.recipients) && !isNobody(was.recipients) ? [{ title: "Save without recipients?", text, act: "Save anyway" }] : [];
 
 interface Who {
   label: string;

@@ -29,13 +29,13 @@ export function HowOftenForm({ settings, onClose }: { settings: ScanSettings; on
     await save.mutateAsync({
       was: settings,
       change: { scan_interval: `${seconds}s` },
-      said: (saved) => `Scans run ${sayEvery(readInterval(saved.scan_interval))} now. ${sayNext(saved.next_at)}`,
+      said: (saved) => `Current schedule: scans run ${sayEvery(readInterval(saved.scan_interval))}. ${sayNext(saved.next_at)}`,
     });
   };
-  const other = <DurationField label="Time between two scans" required help="From 5 minutes to 30 days." units={["m", "h", "d"]} min={LEAST} max={MOST} example="90" value={own} onChange={setOwn} />;
+  const other = <DurationField label="Interval" required help="5 minutes to 30 days." units={["m", "h", "d"]} min={LEAST} max={MOST} example="90" value={own} onChange={setOwn} />;
   return (
-    <SmallForm title="How often scans run" dirty={seconds !== now} label="Save" doing="Saving…" failed="It was not saved" say={sayStillHere} onSend={send} onClose={onClose}>
-      <RadioField label="Scan all connections" required value={choice} onChange={setChoice} options={[...USUAL, { value: OTHER, label: "Another time" }]} under={{ [OTHER]: other }} />
+    <SmallForm title="Scan schedule" dirty={seconds !== now} label="Save" doing="Saving…" failed="The schedule could not be saved" say={sayStillHere} onSend={send} onClose={onClose}>
+      <RadioField label="Scan all connections" required value={choice} onChange={setChoice} options={[...USUAL, { value: OTHER, label: "Custom interval" }]} under={{ [OTHER]: other }} />
     </SmallForm>
   );
 }

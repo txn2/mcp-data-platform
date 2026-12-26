@@ -9,14 +9,14 @@ import { whyNot } from "../words";
 import { kindName, nameOfHandler, startsRuns } from "./handlerWords";
 
 const LOST: Record<HandlerType, ReactNode> = {
-  schedule: "It does not start at these times any more.",
+  schedule: "It no longer starts at these times.",
   endpoint: "Its address answers “404 Not found”. The list of its failed requests is deleted too.",
-  form: <>People cannot open the form any more. Websites that show it show an error. <b>What people sent stays.</b></>,
-  webhook: "New events of the source do not start the automation any more. The source and its events stay.",
-  data: "New versions of the file do not start the automation any more. The file stays.",
+  form: <>People can no longer open the form. Websites that show it show an error. <b>The submissions are kept.</b></>,
+  webhook: "New events of the source no longer start the automation. The source and its events are kept.",
+  data: "New versions of the file no longer start the automation. The file is kept.",
   policy: <><b>Calls that it would stop or hold for approval go through.</b> The list of its failures is deleted too.</>,
   transform: <><b>People get the answers unchanged, also data that it would hide.</b> The list of its failures is deleted too.</>,
-  watch: "Calls on the connection do not start the automation any more.",
+  watch: "Calls on the connection no longer start the automation.",
   integration: "",
 };
 
@@ -56,7 +56,7 @@ export function DeleteHandler({ handler: h, automation, writes, onClose }: { han
         <>
           <p className="font-semibold wrap-anywhere">{nameOfHandler(h)}</p>
           <p className="mt-2">{LOST[h.type]}</p>
-          <p className="mt-2">{startsRuns(h.type) ? "The runs that it started stay." : "The records of the calls stay."}</p>
+          <p className="mt-2">{startsRuns(h.type) ? "The runs that it started are kept." : "The records of the calls are kept."}</p>
         </>
       }
       confirmLabel={`Delete the ${kind}`}

@@ -37,7 +37,7 @@ export const useConnectionUses = (connection: Named, enabled = true) =>
   useQuery({ queryKey: about(connection, "uses"), queryFn: () => apiFetch<ConnectionUses>(`${connectionPath(connection.kind, connection.name)}/uses`), enabled });
 
 export interface ConnectionSettings {
-  config: Record<string, unknown>;
+  config?: Record<string, unknown>;
   description?: string;
   /** Whether the records of its calls keep what was sent, and when that was changed. */
   call_arguments?: { kept: boolean; changes: { kept: boolean; by?: string; at: string }[] };
@@ -117,7 +117,7 @@ export function useRegisterAgain(connection: Named) {
 
 export interface ToolsRead {
   healthy: boolean;
-  tools: string[];
+  tools?: string[];
   added?: string[];
   removed?: string[];
   error?: string;

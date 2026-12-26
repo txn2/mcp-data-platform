@@ -99,8 +99,8 @@ func deniedCSP(imageSources []string) string {
 
 // deniedMessage is the plain-text refusal, used verbatim for non-navigation
 // callers (the SPA's fetches, API clients) and as the page's body copy.
-const deniedMessage = "Your account is not assigned to a persona. " +
-	"Ask an administrator to grant your account access."
+const deniedMessage = "Your account does not have access yet. " +
+	"Contact an administrator to request access."
 
 // Allows reports whether roles map to a persona. Exported so a caller that has
 // already authenticated — the SPA shell gate — can ask the same question the
@@ -146,7 +146,7 @@ func (g *Gate) Require(next http.Handler) http.Handler {
 			return
 		}
 		if tool := portalperm.Tool(r.Method, r.URL.Path); tool != "" && !admin && !slices.Contains(info.Tools, tool) {
-			deny(w, problemDetail{Detail: "Your persona does not let you create or change automations. It needs the tool " + tool + ".", Tool: tool})
+			deny(w, problemDetail{Detail: "Your persona cannot create or edit automations. It requires the tool " + tool + ".", Tool: tool})
 			return
 		}
 		// A share addressed to a persona is matched against the persona the
@@ -174,7 +174,7 @@ func (g *Gate) persona(roles []string) *portal.PersonaInfo {
 // areaDenial is the sentence a refusal of a portal area reads.
 func areaDenial(area string) string {
 	if area == portalperm.AreaExternal {
-		return "That is not available to an external account."
+		return "This is not available to external accounts."
 	}
 	return "Your persona does not include " + strings.ReplaceAll(area, "_", " ") + " in the portal."
 }

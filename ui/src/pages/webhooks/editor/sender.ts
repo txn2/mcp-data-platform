@@ -28,7 +28,7 @@ function splitFor(draft: Draft, sender: string): string | null | undefined {
   return senderOf(draft) === GRAPH && split === GRAPH_LIST ? undefined : split;
 }
 
-/** Another sender has another secret, so the stored one is asked for again. */
+/** Other sender has another secret, so the stored one is asked for again. */
 export function chooseSender(start: Draft, draft: Draft, sender: string): Draft {
   if (sender === senderOf(draft)) return draft;
   const back = sender !== "" && sender === senderOf(start);

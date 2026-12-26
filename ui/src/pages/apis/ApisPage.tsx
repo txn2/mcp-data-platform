@@ -24,10 +24,10 @@ interface PageProps {
 }
 
 const PARAM: Record<ApisScope, string> = { portal: "connection", admin: "catalog" };
-const INTRO: Record<ApisScope, string> = { portal: "What the connected services can do.", admin: "What each API catalog describes, and what uses it." };
+const INTRO: Record<ApisScope, string> = { portal: "Operations of the connected services.", admin: "Operations of each API catalog, and where they are used." };
 
 const serviceItem = ({ name, description, listed, operations }: Service): PickItem =>
-  ({ id: name, name, icon: Plug, words: description, detail: [description, listed ? plural(operations, "operation") : "Operations not listed"].filter(Boolean).join(". ") });
+  ({ id: name, name, icon: Plug, words: description, detail: [description, listed ? plural(operations, "operation") : "Operations not available"].filter(Boolean).join(". ") });
 const catalogItem = ({ id, name, version, operations }: CatalogChoice): PickItem =>
   ({ id, name: version ? `${name}, version ${version}` : name, icon: Library, detail: plural(operations, "operation") });
 
@@ -68,8 +68,8 @@ function NoneYet({ scope, load, onAgain, onNavigate }: { scope: ApisScope; load:
 }
 
 function NoChoice({ scope, onNavigate }: { scope: ApisScope; onNavigate: PageProps["onNavigate"] }) {
-  if (scope === "admin") return <Say icon={Library} title="There is no API catalog yet" actions={<Button type="button" onClick={() => onNavigate("/admin/api-catalogs")}>Go to API catalogs</Button>}>A catalog holds the description that a vendor publishes of its API. Without one, operations cannot be listed.</Say>;
-  return <Say icon={Plug} title="You cannot use a connection to an API yet">Ask an administrator for access, and name the service that you need.</Say>;
+  if (scope === "admin") return <Say icon={Library} title="No API catalogs yet" actions={<Button type="button" onClick={() => onNavigate("/admin/api-catalogs")}>Go to API catalogs</Button>}>An API catalog contains the API description of a provider. It is required to list the operations.</Say>;
+  return <Say icon={Plug} title="No API connections available">Ask an administrator for access to the service that you need.</Say>;
 }
 
 /** One that is not among the first of the list, by what its own page says. */
@@ -113,7 +113,7 @@ function Chosen({ scope, id, items, service, currentPath, onNavigate }: PageProp
       <Within scope={scope} page={all.data} failed={all.isError} onAgain={() => void all.refetch()} onOpenCatalog={() => onNavigate(`/admin/api-catalogs/${encodeURIComponent(id)}`)}>
         <OperationsView
           source={source} at={at} example="returns" vendor onNavigate={onNavigate}
-          gone="The vendor may have removed or renamed it, or your access has changed."
+          gone="The provider may have removed or renamed it, or your access has changed."
           use={admin ? undefined : use} showsSaved={!admin} showsPart={new Set(all.data?.groups.map((g) => g.under)).size > 1}
           usedBy={admin ? (one) => <UsedByCard key="used" catalog={id} op={one} onNavigate={onNavigate} /> : undefined}
           start={<Topics source={source} hrefOf={at.hrefOf} onOpen={at.onOpen} onTopic={(q) => at.onLook({ q, does: "" })} />}
@@ -147,16 +147,16 @@ function Within({ scope, page, failed, onAgain, onOpenCatalog, children }: { sco
 const NoOperations = ({ page, onOpenCatalog }: { page: Operations; onOpenCatalog: () => void }) => (
   <>
     {page.unread.length > 0 && <Unread scope="admin" parts={page.unread} />}
-    <Say icon={Library} title="This catalog has no operations" actions={<Button type="button" onClick={onOpenCatalog}>Open the catalog</Button>}>Add a description of the API to it, or check that the one it has names addresses.</Say>
+    <Say icon={Library} title="This catalog has no operations" actions={<Button type="button" onClick={onOpenCatalog}>Open catalog</Button>}>Add an API description to the catalog, or check that the existing description contains paths.</Say>
   </>
 );
 
 function None({ scope, page, onOpenCatalog }: { scope: ApisScope; page: Operations; onOpenCatalog: () => void }) {
   if (scope === "admin") return <NoOperations page={page} onOpenCatalog={onOpenCatalog} />;
   if (page.unread.length > 0) return <Unread scope={scope} parts={page.unread} />;
-  if (page.service && !page.service.listed) return <Say icon={Plug} title="The operations of this service are not listed">Nobody has added a description of it yet. An administrator can add the one that the vendor publishes. Calls with a known address work already.</Say>;
-  if (page.moreNotAllowed) return <Say icon={Ban} title="You may not use any operation of this service">The rules of your persona allow none of its operations. An administrator can change that.</Say>;
-  return <Say icon={Plug} title="This service has no operations">Its description names none. An administrator can look at the API catalog of this connection.</Say>;
+  if (page.service && !page.service.listed) return <Say icon={Plug} title="The operations of this service are not available">The API description is missing. An administrator can add it. Calls to a known path already work.</Say>;
+  if (page.moreNotAllowed) return <Say icon={Ban} title="No access to the operations of this service">Your persona allows none of its operations. An administrator can change this.</Say>;
+  return <Say icon={Plug} title="This service has no operations">The API description contains no operations. An administrator can check the API catalog of this connection.</Say>;
 }
 
 const NAMED = 5;
@@ -166,8 +166,8 @@ function Unread({ scope, parts }: { scope: ApisScope; parts: Operations["unread"
   const names = parts.slice(0, NAMED).map((p) => `“${p.name}”`).join(", ") + (parts.length > NAMED ? ` and ${parts.length - NAMED} more` : "");
   return (
     <Note tone="warn">
-      <b>{one ? "One part" : `${parts.length} parts`} of this API {one ? "is" : "are"} missing here: {names}.</b>{" "}
-      {scope === "admin" ? parts.slice(0, NAMED).map((p) => p.reason && (one ? p.reason : `“${p.name}”: ${p.reason}`)).filter(Boolean).join(" ") : `${one ? "Its description" : "Their descriptions"} could not be read. An administrator can correct ${one ? "it" : "them"}.`}
+      <b>{one ? "One part" : `${parts.length} parts`} of this API {one ? "is" : "are"} missing: {names}.</b>{" "}
+      {scope === "admin" ? parts.slice(0, NAMED).map((p) => p.reason && (one ? p.reason : `“${p.name}”: ${p.reason}`)).filter(Boolean).join(" ") : `${one ? "Its description" : "Their descriptions"} could not be loaded. An administrator can correct ${one ? "it" : "them"}.`}
     </Note>
   );
 }

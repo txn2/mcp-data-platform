@@ -13,12 +13,12 @@ test("a release is allowed and not carried out, and the page says who does it", 
   await open(page, "/approvals");
   await page.getByRole("link", { name: /Put release 41/ }).first().click();
   await expect(page).toHaveURL(/\/portal\/approvals\/apr_release_store$/);
-  await expect(page.getByText(/This does not start automatically/)).toBeVisible();
+  await expect(page.getByText(/It is not done automatically/)).toBeVisible();
   await page.getByRole("button", { name: "Approve…" }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Approve", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Approved" })).toBeFocused();
-  await expect(page.getByText(/It is not done yet\./)).toBeVisible();
-  await page.getByRole("button", { name: /^Next one:/ }).click();
+  await expect(page.getByText(/Not completed yet\./)).toBeVisible();
+  await page.getByRole("button", { name: /^Next request/ }).click();
   await expect(page).not.toHaveURL(/apr_release_store/);
 });
 

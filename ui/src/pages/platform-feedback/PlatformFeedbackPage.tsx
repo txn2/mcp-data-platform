@@ -25,10 +25,10 @@ const withCount = (name: string, n?: number) => (n === undefined ? name : `${nam
 function Parts({ at, week, go }: { at: string; week?: FeedbackWeek; go: Go }) {
   return (
     <Tabs value={at} onValueChange={(path) => go(path)} activationMode="manual">
-      <TabsList aria-label="Parts of Platform feedback">
+      <TabsList aria-label="Platform feedback pages">
         <TabsTrigger value={LISTS.blocked.path}>{withCount(LISTS.blocked.name, week?.open.blocked)}</TabsTrigger>
         <TabsTrigger value={LISTS.improvement.path}>{withCount(LISTS.improvement.name, week?.open.improvement)}</TabsTrigger>
-        <TabsTrigger value={ASKED}>How often asked</TabsTrigger>
+        <TabsTrigger value={ASKED}>Feedback requests</TabsTrigger>
       </TabsList>
     </Tabs>
   );
@@ -41,7 +41,7 @@ function Lists({ route, currentPath, onNavigate }: Props) {
     return (
       <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
         <PageHeader title="Platform feedback" />
-        <Card className="px-5 py-0"><Say icon={Server} title="Agents cannot report anything on this server">It has no database to keep the posts in.</Say></Card>
+        <Card className="px-5 py-0"><Say icon={Server} title="Platform feedback is not available on this server">Platform feedback requires a database.</Say></Card>
       </div>
     );
   }
@@ -51,7 +51,7 @@ function Lists({ route, currentPath, onNavigate }: Props) {
       <Parts at={route} week={week} go={onNavigate} />
       {week && !week.enabled && (
         <Note tone="warn" title="Platform feedback is turned off">
-          Agents are not told about it, and cannot report anything.
+          Agents cannot send reports.
           <div className="mt-2"><Button type="button" variant="outline" onClick={() => onNavigate(SETTINGS)}>Turn it on in Settings</Button></div>
         </Note>
       )}

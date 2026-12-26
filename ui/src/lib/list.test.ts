@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alike, EMPTY_LIST, fitColumns, fromAddress, pick, pickPage, readDays, readMoments, sameLook, sayDays, sayFilter, sayFound, sayDirection, sayTotal, splitName, spreadColumns, startsAt, toAddress, writeDays, type ListState, writeMoments } from "./list";
+import { EMPTY_LIST, fitColumns, fromAddress, pick, pickPage, readDays, readMoments, sameLook, sayDays, sayFilter, sayFound, sayDirection, sayTotal, splitName, spreadColumns, startsAt, toAddress, writeDays, type ListState, writeMoments } from "./list";
 
 const ASSETS = ["asset", "assets"] as const;
 
@@ -39,7 +39,7 @@ describe("how many", () => {
     expect(sayTotal(1, ASSETS)).toBe("1 asset");
     expect(sayFound({ total: 138, narrowed: false }, ASSETS)).toBe("138 assets");
     expect(sayFound({ total: 10_000, atLeast: true, narrowed: false }, ASSETS)).toBe("More than 10,000 assets");
-    expect(sayFound({ total: 1, all: 138, narrowed: true, best: true }, ASSETS)).toBe("1 of 138 assets, best matches first");
+    expect(sayFound({ total: 1, all: 138, narrowed: true, best: true }, ASSETS)).toBe("1 of 138 assets, sorted by relevance");
     expect(sayFound({ total: 0, all: 1, narrowed: true, best: true }, ASSETS)).toBe("0 of 1 assets");
     expect(sayFound({ total: 12, narrowed: true }, ASSETS)).toBe("12 assets");
   });
@@ -62,19 +62,12 @@ describe("columns", () => {
     expect(fitColumns(columns, 0).left).toHaveLength(4);
   });
 
-  it("finds what is the same on every row, of two rows or more", () => {
-    const rows = [{ kind: "Data", owner: "a" }, { kind: "Data", owner: "b" }];
-    const text = (c: "kind" | "owner", r: (typeof rows)[0]) => r[c];
-    expect(alike(["kind", "owner"], rows, text)).toEqual(["kind"]);
-    expect(alike(["kind", "owner"], rows.slice(1), text)).toEqual([]);
-  });
-
-  it("never spreads past the room there is", () => {
-    const widths = spreadColumns(columns, 1400, { nameLetters: 30, nameMin: 230, letters: (c) => (c.id === "tags" ? 60 : 5) });
+  it("gives what is left to the name and the columns of text by their widths, and never more than there is", () => {
+    const widths = spreadColumns(columns, 1400, 230);
     expect(Object.values(widths).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1400 - 230);
     expect(widths.tags).toBeGreaterThan(widths.owner!);
     expect(widths.size).toBe(80);
-    expect(spreadColumns(columns, 500, { nameLetters: 30, nameMin: 230, letters: () => 5 }).kind).toBe(100);
+    expect(spreadColumns(columns, 500, 230).kind).toBe(100);
   });
 });
 

@@ -12,7 +12,7 @@ import { sayDay } from "./RereadCard";
 import { Row, Soft } from "./parts";
 
 const FARTHEST = 365;
-const BACK: [string, number][] = [["Last week", 7], ["Last month", 30], ["As far back as possible", FARTHEST]];
+const BACK: [string, number][] = [["Last week", 7], ["Last month", 30], ["Earliest possible date", FARTHEST]];
 
 const two = (n: number) => String(n).padStart(2, "0");
 /** The day some days ago where the reader is: 2026-12-17. */
@@ -23,7 +23,7 @@ export function dayBefore(days: number, now = new Date()): string {
 }
 
 export function checkDay(day: string): string {
-  if (day > dayBefore(0)) return "Choose a day that is not later than today.";
+  if (day > dayBefore(0)) return "Choose today or an earlier date.";
   return day < dayBefore(FARTHEST) ? `Choose ${sayDay(dayBefore(FARTHEST))} or later.` : "";
 }
 
@@ -32,9 +32,9 @@ function HowMany({ source, folder, since }: { source: string; folder: string; si
   const { data, isFetching, isError } = useRereadCount(source, { folder, since }, good);
   if (!good) return null;
   if (isFetching && !data) return <Soft>Counting the messages…</Soft>;
-  if (isError || !data) return <Soft>The messages could not be counted. The folder can be read all the same.</Soft>;
-  if (data.messages > data.at_once) return <Note tone="warn" title={`There are ${sayCount(data.messages)} messages from this day on.`}>At most {sayCount(data.at_once)} are read, the oldest first. After that you can go on from the day it stopped at.</Note>;
-  return <Soft>{data.messages ? `There ${data.messages === 1 ? "is" : "are"} ${plural(data.messages, "message")} from this day on.` : "There are no messages from this day on."}</Soft>;
+  if (isError || !data) return <Soft>The messages could not be counted. You can still import from the folder.</Soft>;
+  if (data.messages > data.at_once) return <Note tone="warn" title={`${sayCount(data.messages)} messages since this date.`}>Up to {sayCount(data.at_once)} messages are imported at a time, oldest first. You can then continue from the last imported day.</Note>;
+  return <Soft>{data.messages ? `${plural(data.messages, "message")} since this date.` : "No messages since this date."}</Soft>;
 }
 
 interface Start { folder: string; since?: string }
@@ -54,22 +54,22 @@ export function RereadSheet({ source, folders, start, onClose }: { source: strin
   const wrong = since === "" || checkDay(since) !== "";
   const submit = () => {
     if (wrong) return;
-    begin.mutate({ folder, since }, { onSuccess: () => { onClose(); toast({ text: `${folder} is being read again` }); } });
+    begin.mutate({ folder, since }, { onSuccess: () => { onClose(); toast({ text: `Import from ${folder} started` }); } });
   };
   return (
     <Sheet
       open
       kind="small"
-      title="Read a folder again"
+      title="Import from a folder again"
       about={source}
       dirty={folder !== was.folder || since !== was.since}
       busy={begin.isPending}
       onClose={onClose}
       onSubmit={submit}
-      failure={begin.error && <Note tone="error" title="It was not started.">{begin.error.message}</Note>}
-      footer={<><Button type="button" variant="outline" disabled={begin.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={begin.isPending && "Starting…"}>Read it</Button></>}
+      failure={begin.error && <Note tone="error" title="The import could not be started.">{begin.error.message}</Note>}
+      footer={<><Button type="button" variant="outline" disabled={begin.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={begin.isPending && "Starting…"}>Import</Button></>}
     >
-      <p>Messages that the rules allow now are stored. Nothing is stored twice, and new mail goes on arriving.</p>
+      <p>Imports messages that the current rules allow. Messages that are already stored are not stored twice. New mail is still received during the import.</p>
       <ListField label="Folder" required value={folder} onChange={setFolder} options={folders.map((f) => ({ value: f, label: f }))} />
       <DateField label="From" required value={since} onChange={setSince} check={checkDay} help={`Up to ${FARTHEST} days back.`} />
       <Row>{BACK.map(([label, days]) => <Button key={days} type="button" variant="outline" aria-pressed={since === dayBefore(days)} onClick={() => setSince(dayBefore(days))}>{label}</Button>)}</Row>

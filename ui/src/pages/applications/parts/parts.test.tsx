@@ -19,7 +19,7 @@ describe("adding", () => {
     fireEvent.click(box);
     fireEvent.change(box, { target: { value: "shift" } });
     const taken = await screen.findByRole("option", { name: /Shift reminders/ });
-    expect(taken).toHaveTextContent("Used by the application shift-planner");
+    expect(taken).toHaveTextContent("In the application shift-planner");
     fireEvent.click(taken);
     fireEvent.change(box, { target: { value: "plan deliveries" } });
     fireEvent.click(await screen.findByRole("option", { name: /Plan deliveries/ }));
@@ -49,7 +49,7 @@ describe("adding", () => {
 describe("a site", () => {
   it("moves with each release only once that is chosen", async () => {
     open(PARTS);
-    await menu(/^More for shop-web.*dev/, "When it is updated…");
+    await menu(/^More actions for shop-web.*dev/, "Change when it is updated…");
     fireEvent.click(await screen.findByRole("radio", { name: /^With each release/ }));
     expect(window()).toHaveTextContent("When a release reaches dev, the site moves to its next version at the same time.");
     await act("Save");
@@ -71,7 +71,7 @@ describe("a site", () => {
 describe("removing", () => {
   it("says what the part can no longer do, and keeps the part itself", async () => {
     open(PARTS);
-    await menu("More for Order intake API", "Remove from the application…");
+    await menu("More actions for Order intake API", "Remove from the application…");
     const asked = await screen.findByText(/It can no longer use the tables and variables of this application\./);
     expect(asked).toHaveTextContent("The automation is kept.");
     await press("Remove part");
@@ -82,7 +82,7 @@ describe("removing", () => {
     begin("jennifer.martinez@example.com", false);
     shop().application.owner_email = "jennifer.martinez@example.com";
     open(PARTS);
-    await menu("More for Order intake API");
+    await menu("More actions for Order intake API");
     expect(await screen.findByRole("menuitem", { name: /^Remove from the application…/ })).toHaveAttribute("aria-disabled", "true");
   });
 });
@@ -90,7 +90,7 @@ describe("removing", () => {
 it("an asset that is a part already is shown, and says that it cannot come back", async () => {
   shop().parts.push({ kind: "asset", id: "asset-9", name: "Price sheet", state: "ok", latest_version: 2, added_at: "2026-01-05T09:00:00Z" } as never);
   open(PARTS);
-  await menu("More for Price sheet", "Remove from the application…");
+  await menu("More actions for Price sheet", "Remove from the application…");
   expect(await screen.findByText("It cannot be added to the application again.")).toBeInTheDocument();
 });
 

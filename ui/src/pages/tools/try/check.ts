@@ -19,25 +19,25 @@ function limits({ kind, min, max }: Arg): string {
 }
 
 function wrongNumber(arg: Arg, v: unknown, at: string): string {
-  if (typeof v !== "number") return `“${at}” has to be a number, without quotation marks.`;
+  if (typeof v !== "number") return `“${at}” must be a number without quotation marks.`;
   const fits = (arg.kind !== "whole" || Number.isInteger(v)) && v >= (arg.min ?? v) && v <= (arg.max ?? v);
-  return fits ? "" : `“${at}” has to be ${limits(arg)}.`;
+  return fits ? "" : `“${at}” must be ${limits(arg)}.`;
 }
 
 function wrongText(arg: Arg, v: unknown, at: string): string {
-  if (typeof v !== "string") return `“${at}” has to be text, in quotation marks.`;
-  if (arg.choices && !arg.choices.includes(v)) return `“${at}” can be ${arg.choices.join(", ")}.`;
+  if (typeof v !== "string") return `“${at}” must be text in quotation marks.`;
+  if (arg.choices && !arg.choices.includes(v)) return `“${at}” must be one of: ${arg.choices.join(", ")}.`;
   return "";
 }
 
 function wrongList({ item, needed }: Arg, v: unknown, at: string, look: Look): string {
-  if (!Array.isArray(v)) return `“${at}” has to be a list, in [ ].`;
-  if (needed && look.whole && v.length === 0) return `“${at}” needs at least one entry.`;
+  if (!Array.isArray(v)) return `“${at}” must be a list in [ ].`;
+  if (needed && look.whole && v.length === 0) return `“${at}” must have at least one entry.`;
   return first(v.map((entry, i) => () => (item ? wrongValue(item, entry, `${at}[${i}]`, look) : "")));
 }
 
 function wrongObject({ fields = [] }: Arg, v: unknown, at: string, look: Look): string {
-  if (!isValues(v)) return `“${at}” has to be an object, in { }.`;
+  if (!isValues(v)) return `“${at}” must be an object in { }.`;
   return fields.length ? wrongIn(fields, v, look, `${at}.`) : "";
 }
 
@@ -45,7 +45,7 @@ function wrongValue(arg: Arg, v: unknown, at: string, look: Look): string {
   switch (arg.kind) {
     case "object": return wrongObject(arg, v, at, look);
     case "list": return wrongList(arg, v, at, look);
-    case "yesno": return typeof v === "boolean" ? "" : `“${at}” has to be true or false.`;
+    case "yesno": return typeof v === "boolean" ? "" : `“${at}” must be true or false.`;
     case "whole":
     case "number": return wrongNumber(arg, v, at);
     case "text": return wrongText(arg, v, at);
@@ -68,7 +68,7 @@ function wrongIn(args: Arg[], values: Record<string, unknown>, look: Look, befor
   return first(args.map((a) => () => {
     const v = values[a.name];
     const at = cut(before + a.name);
-    if (isBlank(v)) return a.needed && look.whole ? `“${at}” is needed.` : "";
+    if (isBlank(v)) return a.needed && look.whole ? `“${at}” is required.` : "";
     return wrongValue(a, v, at, look);
   }));
 }
@@ -79,8 +79,8 @@ export function readValues(args: Arg[], text: string, look: Look): { values: Rec
   try {
     values = JSON.parse(text.trim() || "{}");
   } catch {
-    return { values: {}, problem: "This is not valid JSON. Look for a missing comma or quotation mark." };
+    return { values: {}, problem: "This is not valid JSON. Check for a missing comma or quotation mark." };
   }
-  if (!isValues(values)) return { values: {}, problem: "Write the values as one object, in { }." };
+  if (!isValues(values)) return { values: {}, problem: "Enter the values as one object in { }." };
   return { values, problem: wrongIn(args, values, look) };
 }

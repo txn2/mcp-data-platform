@@ -68,7 +68,7 @@ func (h *Handler) allowedSharePersona(w http.ResponseWriter, user *User, req cre
 		return true
 	}
 	if !slices.ContainsFunc(h.sharePersonas(user), func(p SharePersona) bool { return p.Name == req.SharedWithPersona }) {
-		writeError(w, http.StatusBadRequest, "no persona of that name")
+		writeError(w, http.StatusBadRequest, "this persona does not exist")
 		return false
 	}
 	return true

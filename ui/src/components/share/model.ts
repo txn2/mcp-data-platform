@@ -85,11 +85,11 @@ function onePerRecipient(grants: Share[]): Share[] {
 
 /** removedText is the toast after access was removed, saying what still lets them in (#2947). */
 export function removedText(name: string, left: RemovedShare | undefined): string {
-  if (left?.unchecked) return `Removed ${name}. Whether they can still open this could not be checked.`;
+  if (left?.unchecked) return `Removed ${name}. Remaining access could not be checked.`;
   const still = left?.still_opens ?? [];
   if (still.length === 0) return `Removed ${name}`;
-  if (still.length === 1 && still[0]!.startsWith("through ")) return `Removed ${name}. They can still open this ${still[0]}.`;
-  return `Removed ${name}. They can still open this: ${still.join("; ")}.`;
+  if (still.length === 1 && still[0]!.startsWith("through ")) return `Removed ${name}. They still have access ${still[0]}.`;
+  return `Removed ${name}. They still have access: ${still.join("; ")}.`;
 }
 
 /** generalMode is the mode General access reads. */
@@ -117,14 +117,14 @@ export function wider({ posts, otherLinks }: Pick<ShareGroups, "posts" | "otherL
 export function linkSentence(mode: GeneralMode, { ended, others, alone }: { ended: boolean; others: boolean; alone: boolean }): string {
   if (ended) {
     const who = alone ? "Only you can open this." : "Only the people and personas above can open this.";
-    return `The link has stopped working. ${others ? "The people and personas above can still open this, and so can people with the links below." : who}`;
+    return `The link has expired. ${others ? "The people and personas above and people with the links below still have access." : who}`;
   }
-  return mode === "none" && others ? "Copy link works only for the people and personas above." : MODES[mode].sentence;
+  return mode === "none" && others ? "The copied link works only for the people and personas above." : MODES[mode].sentence;
 }
 
 /** whoOpens is who the link that Copy link copies works for, and must never say too few. */
 export function whoOpens(mode: GeneralMode, { alone, general }: { alone: boolean; general: boolean }): string {
-  if (mode === "public") return "Anyone who gets this link can open it, without signing in.";
+  if (mode === "public") return "Anyone with this link can open it without signing in.";
   if (mode === "authenticated") return "Anyone with an account here can open this link.";
   if (!alone) return "Only the people and personas above can open this link.";
   return `Only you can open this link. Add someone first${general ? ", or change general access" : ""}.`;
@@ -172,8 +172,8 @@ export const MAX_MESSAGE = 500;
 
 /** What a person or persona can be given, and what each lets them do. */
 export const SHARE_ROLES: AccessRole[] = [
-  { value: "viewer", label: "Can view", help: "Open it, save a copy and leave feedback." },
-  { value: "editor", label: "Can edit", help: "Also change it and save new versions." },
+  { value: "viewer", label: "Can view", help: "Can open it, save a copy and leave feedback." },
+  { value: "editor", label: "Can edit", help: "Can also edit it and save new versions." },
 ];
 
 /** roleLabel names a permission by what the person can do. */
@@ -196,12 +196,12 @@ export const opened = (n: number): string => (n > 0 ? `opened ${plural(n, "time"
 export function accessEnds(expiresAt: string | undefined, now: number): string {
   if (!expiresAt) return "";
   const ms = new Date(expiresAt).getTime() - now;
-  if (ms <= 0) return "Access has ended";
+  if (ms <= 0) return "Access expired";
   const hours = Math.floor(ms / 3_600_000);
-  if (hours < 1) return "Access ends within the hour";
-  if (hours < 24) return `Access ends in ${hours} ${hours === 1 ? "hour" : "hours"}`;
+  if (hours < 1) return "Access expires within the hour";
+  if (hours < 24) return `Access expires in ${hours} ${hours === 1 ? "hour" : "hours"}`;
   const days = Math.floor(hours / 24);
-  return `Access ends in ${days} ${days === 1 ? "day" : "days"}`;
+  return `Access expires in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 /** sharedWith is the toast after a share: "Shared with Ann" or "Shared with Ann and 2 others". */
@@ -224,7 +224,7 @@ export const MAX_AT_ONCE = 50;
 
 /** tooMany is what the dialog says past that, or "". */
 export const tooMany = (n: number): string =>
-  n > MAX_AT_ONCE ? `You can add ${MAX_AT_ONCE} at a time. Take ${n - MAX_AT_ONCE} off the list, or add a persona.` : "";
+  n > MAX_AT_ONCE ? `You can add up to ${MAX_AT_ONCE} at a time. Remove ${n - MAX_AT_ONCE}, or add a persona.` : "";
 
 /** Whom a share reaches, as "Tell them" counts it: the people in it, and how many of them are guests. */
 export interface Reach {
@@ -238,16 +238,16 @@ export interface Reach {
  * A guest has no Inbox, and only the email carries a link they can open.
  */
 export function tellThem({ people, guests }: Reach, tell: boolean): string {
-  if (!tell) return guests > 0 ? "Nobody is told. A guest needs the email: the link to open this is in it." : "They are not told. They find it under Shared with me.";
-  if (guests > 0 && guests === people) return "They get an email. Guests have no Inbox here.";
-  if (people > MAX_EMAILED) return `Up to ${plural(people, "person", "people")} get it in their Inbox. Email goes to the first ${MAX_EMAILED}, if they have email turned on.`;
-  return "They will be notified in their Inbox, and by email if they have email turned on.";
+  if (!tell) return guests > 0 ? "No one will be notified. Guests need the email, because it contains their link." : "They will not be notified. They can find it under Shared with me.";
+  if (guests > 0 && guests === people) return "They will get an email.";
+  if (people > MAX_EMAILED) return `Up to ${plural(people, "person", "people")} will be notified in their Inbox. Emails are sent to the first ${MAX_EMAILED}.`;
+  return "They will be notified in their Inbox and by email.";
 }
 
 /** guestNote is what adding an address with no account comes to. */
 export function guestNote(guests: string[], isFile: boolean, othersEdit = false): string {
-  const who = guests.length === 1 ? `${guests[0]} has no account here.` : `${guests.length} of these addresses have no account here.`;
-  const gets = isFile ? "They get an email, and can open this once they have an account." : "They get an email with a link, and can only view.";
+  const who = guests.length === 1 ? `${guests[0]} does not have an account yet.` : `${guests.length} of these addresses do not have an account yet.`;
+  const gets = isFile ? "They will get an email and can open this after they have an account." : "They will get an email with a link and can only view.";
   return `${who} ${gets}${othersEdit ? " Everyone else on the list can edit." : ""}`;
 }
 

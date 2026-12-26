@@ -36,18 +36,18 @@ type List = ReturnType<typeof useSignedIn>;
 function People({ list, state, onState, onOut }: { list: List; state: ListState; onState: (next: ListState) => void; onOut: (who: SignedIn) => void }) {
   const { rows, total, all = 0, perPage = 0, query } = list;
   if (!query.data) return query.isError ? <NotLoaded small what="The signed-in people" onRetry={list.onAgain} /> : <Loading />;
-  if (all === 0) return <Say small icon={Users} title="Nobody is signed in">People appear here after they sign in to the application.</Say>;
+  if (all === 0) return <Say small icon={Users} title="No one is signed in">People appear here after they sign in to the application.</Say>;
   return (
     <>
       {(all > SEARCH_FROM || state.q) && <SearchInput type="search" placeholder="Search names and email addresses" aria-label="Search names and email addresses" value={state.q} maxLength={200} onChange={(e) => onState({ ...state, q: e.target.value, page: 1 })} />}
-      {rows.length === 0 && <p>Nobody matches “{state.q}”. <Button type="button" variant="link" size="text" onClick={() => onState(EMPTY_LIST)}>Clear the search</Button></p>}
+      {rows.length === 0 && <p>No one matches “{state.q}”. <Button type="button" variant="link" size="text" onClick={() => onState(EMPTY_LIST)}>Clear the search</Button></p>}
       <ul aria-label="Signed-in people" className="divide-y">{rows.map((who) => <Person key={who.id} who={who} onOut={() => onOut(who)} />)}</ul>
       {total > perPage && <Pager page={state.page} perPage={perPage} total={total} failed={list.pageFailed} onPage={(page) => onState({ ...state, page })} />}
     </>
   );
 }
 
-const AGAIN = "to sign in again at the next click. Text that is not saved can be lost.";
+const AGAIN = "to sign in again. Unsaved text can be lost.";
 
 /** `who` is null for everyone. */
 function SignOut({ who, all, app, environment, onClose }: { who: SignedIn | null; all: number; app: string; environment: string; onClose: () => void }) {

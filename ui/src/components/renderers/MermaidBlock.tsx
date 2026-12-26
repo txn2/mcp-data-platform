@@ -158,7 +158,7 @@ function MermaidBlock({ content }: { content: string }) {
   if (error) {
     return (
       <div className="not-prose my-4 rounded-lg border px-4">
-        <Say error small icon={TriangleAlert} title="This diagram could not be drawn" more={<SupportDetails text={error} />}>{mistakeIn(error).replace("the file", "its text")}</Say>
+        <Say error small icon={TriangleAlert} title="This diagram could not be displayed" more={<SupportDetails text={error} />}>{mistakeIn(error).replace("the file", "its text")}</Say>
       </div>
     );
   }

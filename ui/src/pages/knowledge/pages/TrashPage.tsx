@@ -15,15 +15,15 @@ import { sayFrom, saysOf } from "./words";
 const NOUNS = ["page", "pages"] as const;
 
 const stays = (p: TrashedPage) => {
-  if (p.hidden) return "Hidden until it is brought back";
+  if (p.hidden) return "Until it is restored";
   if (p.days_left === undefined) return "Until it is restored";
-  return p.days_left === 0 ? "Goes today" : plural(p.days_left, "day");
+  return p.days_left === 0 ? "Deleted today" : plural(p.days_left, "day");
 };
 
 const COLUMNS: ListColumn<TrashedPage>[] = [
   { id: "deleted", label: "Deleted", text: (p) => sayWhen(new Date(p.deleted_at)), width: 110, order: "time" },
-  { id: "left", label: "Kept for", text: stays, width: 210 },
-  { id: "from", label: "From", text: (p) => sayFrom(p.from, p.vendor), width: 130, order: "text" },
+  { id: "left", label: "Kept until", text: stays, width: 210 },
+  { id: "from", label: "Source", text: (p) => sayFrom(p.from, p.vendor), width: 130, order: "text" },
 ];
 
 const STATE: Record<string, string> = { trash: "Deleted", hidden: "Hidden" };
@@ -43,15 +43,15 @@ export function TrashPage({ currentPath, onNavigate }: KnowledgePageProps) {
     line: [sayWhen(new Date(page.deleted_at)), stays(page)],
     actions: [[{
       id: "restore",
-      label: page.hidden ? "Bring it back" : "Restore it",
+      label: "Restore",
       icon: Undo2,
-      reason: page.may_restore ? undefined : "It belongs to a project that you can only read",
-      onSelect: () => restore(page, page.hidden).catch((error: unknown) => toast({ text: `It was not restored: ${messageOf(error)}` })),
+      reason: page.may_restore ? undefined : "You have read-only access to its project",
+      onSelect: () => restore(page).catch((error: unknown) => toast({ text: `The page could not be restored: ${messageOf(error)}` })),
     }]],
   });
 
   return (
-    <KnowledgeFrame tab="pages" about="Deleted pages, and built-in pages that were hidden." onNavigate={onNavigate}>
+    <KnowledgeFrame tab="pages" about="Deleted pages and hidden built-in pages." onNavigate={onNavigate}>
       <ListPage
         {...list}
         within
@@ -59,7 +59,7 @@ export function TrashPage({ currentPath, onNavigate }: KnowledgePageProps) {
         holds="The deleted pages"
         nouns={NOUNS}
         icon={Trash2}
-        intro={days ? `A deleted page is kept for ${days} days, and can be restored until then.` : "A deleted page is kept until somebody restores it."}
+        intro={days ? `Deleted pages are kept for ${days} days, then permanently deleted.` : "Deleted pages are kept until they are restored."}
         state={state}
         onState={onState}
         startSort={{ key: "deleted", dir: "desc" }}
@@ -68,13 +68,13 @@ export function TrashPage({ currentPath, onNavigate }: KnowledgePageProps) {
         columns={COLUMNS}
         rowOf={rowOf}
         filters={[
-          { id: "state", label: "State", options: list.choices("state", (v) => STATE[v]) },
-          { id: "from", label: "From", options: list.choices("from", saysOf) },
+          { id: "state", label: "Status", options: list.choices("state", (v) => STATE[v]) },
+          { id: "from", label: "Source", options: list.choices("from", saysOf) },
           { id: "deleted", label: "Deleted", kind: "days", options: [] },
         ]}
-        searchLabel="Search titles"
-        emptyTitle="Trash is empty"
-        empty="A page that somebody deletes is kept here for a while, so that it can be brought back."
+        searchLabel="Search the trash"
+        emptyTitle="The trash is empty"
+        empty="Deleted pages appear here and can be restored."
       />
     </KnowledgeFrame>
   );

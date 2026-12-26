@@ -6,16 +6,16 @@ import { sourceLanguage } from "@/lib/documentLanguage";
 const NAMES: Partial<Record<RendererKind, string>> = {
   json: "JSON",
   ndjson: "Records (NDJSON)",
-  image: "Picture",
+  image: "Image",
   audio: "Audio",
   video: "Video",
   pdf: "PDF",
   parquet: "Data file (Parquet)",
   workbook: "Excel workbook",
-  markdown: "Text page (Markdown)",
+  markdown: "Markdown",
   html: "Web page",
   jsx: "Interactive page",
-  svg: "Drawing (SVG)",
+  svg: "Image (SVG)",
   graphviz: "Diagram (Graphviz)",
   d2: "Diagram (D2)",
   vegalite: "Chart",
@@ -36,7 +36,7 @@ function codeName({ contentType, fileName }: ResolveInput): string {
   return name.includes("/") ? "Plain text" : `Code (${name})`;
 }
 
-/** What a file is, in words: "Table (CSV)", "Picture". Never its media type. */
+/** What a file is, in words: "Table (CSV)", "Image". Never its media type. */
 export function fileKindName(input: ResolveInput): string {
   const { kind, contentType } = resolveRenderer(input);
   if (kind === "table") return contentType === CT.tsv ? "Table (TSV)" : "Table (CSV)";

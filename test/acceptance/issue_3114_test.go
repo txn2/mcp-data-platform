@@ -100,7 +100,7 @@ func TestIssue3114_ADomainAddedIsCheckedAndAPrivateNameGetsNoConnection(t *testi
 		t.Errorf("%s answered %v, want not_served", s.unresolved, gone)
 	}
 	msg, _ := gone["last_error"].(string)
-	if msg != "the name does not resolve" && msg != "the name could not be resolved" {
+	if msg != "no DNS record was found" && msg != "the DNS lookup failed" {
 		t.Errorf("last_error %q is not one of the fixed sentences", msg)
 	}
 	if ipLike3114.MatchString(msg) {

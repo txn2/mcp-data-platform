@@ -717,7 +717,7 @@ that every visitor then shares one address and one limit.
 
 Asking for a sign-in link costs the shop a mail, so put it behind a bot check
 too: bind the request as its own endpoint, `store-signin`, with `auth_mode:
-"bot_check"`, a check named under Admin > Settings > Bot checks, and the
+"bot_check"`, a check named under Admin > Settings > Bot protection, and the
 site's address in `allowed_origins`. The page loads the platform's solver from
 the platform's host (name it in `_headers` under `script-src` and
 `connect-src`), answers with `PlatformBotCheck.answer("store-signin", {base:

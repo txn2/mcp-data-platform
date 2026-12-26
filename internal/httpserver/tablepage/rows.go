@@ -174,7 +174,7 @@ func (a *api) rows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !reg.Created() {
-		httpjson.WriteError(w, http.StatusConflict, "The table is not made yet.")
+		httpjson.WriteError(w, http.StatusConflict, "The table has not been created yet.")
 		return
 	}
 	var known *int64
@@ -185,7 +185,7 @@ func (a *api) rows(w http.ResponseWriter, r *http.Request) {
 	out, err := a.Query.first(r, t, from, known)
 	switch {
 	case errors.Is(err, errPersona):
-		httpjson.WriteError(w, http.StatusForbidden, "Your persona cannot run queries on this connection.")
+		httpjson.WriteError(w, http.StatusForbidden, "Your persona does not allow queries on this connection.")
 	case errors.Is(r.Context().Err(), context.Canceled):
 	case err != nil:
 		logged("reading the rows of a scratch table", err)

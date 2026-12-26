@@ -4,7 +4,7 @@ import type { BreakdownRow } from "@/components/ui/chart-breakdown";
 import { formatUser } from "@/lib/formatUser";
 import { plural } from "@/lib/values";
 
-export const NO_CALLS = "Nothing was called in this time.";
+export const NO_CALLS = "No calls in this period.";
 
 /** The filter of the Events list that a row of each count leads to. */
 export const FILTER_OF: Record<CallsBy, string> = { tool: "tool", reason: "cat", person: "by", persona: "persona", source: "src", kind: "kind" };
@@ -18,7 +18,7 @@ const OTHERS: Record<CallsBy, [one: string, many: string]> = {
   kind: ["other kind", "other kinds"],
 };
 
-const NOTHING: Record<CallsBy, string> = { tool: "No tool", reason: "Not recorded", person: "Not known", persona: "No persona", source: "Not recorded", kind: "Not recorded" };
+const NOTHING: Record<CallsBy, string> = { tool: "No tool", reason: "Not recorded", person: "Unknown", persona: "No persona", source: "Not recorded", kind: "Not recorded" };
 
 /** The rows of one count, the largest first, and what the listed ones leave out. */
 export function useShares(by: CallsBy, { items, others, others_calls: calls, others_failed: failed }: CallShares, count: (s: CallShare) => number, note?: (s: CallShare) => string): BreakdownRow[] {

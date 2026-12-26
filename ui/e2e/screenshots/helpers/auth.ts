@@ -15,7 +15,7 @@ export async function authenticate(page: Page): Promise<void> {
 
   if (which === "login") {
     await apiKeyInput.fill("mock-screenshot-key");
-    const signInButton = page.getByRole("button", { name: "Sign in with the key" });
+    const signInButton = page.getByRole("button", { name: "Sign in", exact: true });
     await signInButton.waitFor({ state: "visible", timeout: 5_000 });
     await signInButton.click();
     await nav.waitFor({ state: "visible", timeout: 15_000 });

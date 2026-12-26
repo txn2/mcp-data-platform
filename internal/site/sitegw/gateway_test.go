@@ -285,8 +285,8 @@ func TestWrap_RoutesByHost(t *testing.T) {
 		{name: "an added host with a port and upper case is the same host", host: "WWW.client.example:8443", status: http.StatusOK, body: "prod home"},
 		{name: "a site's own address with no guard answers nothing", host: testOwnHost, status: http.StatusNotFound, body: "404 page not found\n"},
 		{name: "the bare pages domain is 404", host: testPagesDomain, status: http.StatusNotFound, body: "404 page not found\n"},
-		{name: "a name two labels under the pages domain is the not-published page", host: "a.b.pages.example.com", status: http.StatusNotFound, body: "There is no site here"},
-		{name: "a label naming nothing is the not-published page and never reaches next", host: "shop.pages.example.com", status: http.StatusNotFound, body: "There is no site here"},
+		{name: "a name two labels under the pages domain is the not-published page", host: "a.b.pages.example.com", status: http.StatusNotFound, body: "Site not found"},
+		{name: "a label naming nothing is the not-published page and never reaches next", host: "shop.pages.example.com", status: http.StatusNotFound, body: "Site not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

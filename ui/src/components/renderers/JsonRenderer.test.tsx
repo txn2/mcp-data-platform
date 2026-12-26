@@ -34,18 +34,18 @@ describe("JsonRenderer", () => {
   it("expands and collapses every container on demand", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
     const tree = screen.getByRole("tree", { name: /json document/i });
     expect(within(tree).getByText("“acme”")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(within(tree).queryByText("“acme”")).not.toBeInTheDocument();
   });
 
   it("counts search matches and reveals a hit inside a collapsed subtree", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "globex" } });
+    fireEvent.change(screen.getByLabelText("Search names and values"), { target: { value: "globex" } });
 
     // Two keys plus the value would be noise; only the value matches here.
     expect(await screen.findByText("1 of 1")).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("JsonRenderer", () => {
   it("steps between matches", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "name" } });
+    fireEvent.change(screen.getByLabelText("Search names and values"), { target: { value: "name" } });
     expect(await screen.findByText("1 of 2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /next match/i }));
@@ -71,7 +71,7 @@ describe("JsonRenderer", () => {
   it("reports when a search finds nothing", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.change(screen.getByLabelText("Find a name or value"), { target: { value: "nothing-here" } });
+    fireEvent.change(screen.getByLabelText("Search names and values"), { target: { value: "nothing-here" } });
     expect(await screen.findByText("Not found")).toBeInTheDocument();
   });
 
@@ -92,7 +92,7 @@ describe("JsonRenderer", () => {
   it("goes to the text as written and back", async () => {
     render(<JsonRenderer content={DOC} />);
 
-    fireEvent.click(screen.getByRole("radio", { name: "As written" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Source" }));
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: "Outline" }));
@@ -104,8 +104,8 @@ describe("JsonRenderer", () => {
 
     expect(await screen.findByText(/not valid json/i)).toBeInTheDocument();
     expect(screen.queryByRole("tree")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "See it as written" }));
-    expect(screen.getByRole("radio", { name: "As written" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "View source" }));
+    expect(screen.getByRole("radio", { name: "Source" })).toBeChecked();
     expect(screen.queryByText(/not valid json/i)).not.toBeInTheDocument();
   });
 

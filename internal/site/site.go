@@ -460,8 +460,7 @@ func ValidateName(name string) error {
 		return fmt.Errorf("site name %q: start with a letter, then use letters, digits and single hyphens", name)
 	}
 	if longest := maxLabel - len(reservedHyphens) - len(EnvProd); ValidateLabel(name, EnvProd) != nil && len(name) > longest {
-		return fmt.Errorf("site name %q is %d characters: every address of a site adds \"--\" and an environment name to it, "+
-			"and one part of an address can be at most %d characters, so a site name can be at most %d", name, len(name), maxLabel, longest)
+		return fmt.Errorf("site name %q has %d characters. It can have up to %d, because every address of the site adds \"--\" and an environment name to it", name, len(name), longest)
 	}
 	for _, env := range []string{EnvDev, EnvProd} {
 		if err := ValidateLabel(name, env); err != nil {

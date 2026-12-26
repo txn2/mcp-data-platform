@@ -6,7 +6,7 @@ import { orSay } from "../parts/sending";
 import { usePageActions } from "./usePageActions";
 import { quoted } from "./words";
 
-const KEPT = "It stays in Trash for 30 days, and can be restored from there.";
+const KEPT = "It is kept in Trash for 30 days and can be restored.";
 
 export interface RemovedPage {
   id: string;
@@ -22,8 +22,8 @@ function WhatIsLost({ page }: { page: RemovedPage }) {
   if (!isOurs(page)) {
     return (
       <>
-        <p>The page no longer appears in the list or in search, and assistants stop using it.</p>
-        <p>{page.from === "builtin" ? "To bring it back, open the list of pages, then ⋯, Bring back built-in pages." : `New versions${page.vendor ? ` from ${page.vendor}` : ""} do not bring it back. You can, from this page or from Trash.`}</p>
+        <p>The page is removed from the list and from search, and assistants no longer use it.</p>
+        <p>{page.from === "builtin" ? "To restore it, open Pages, then ⋯ > Restore built-in pages." : `New versions${page.vendor ? ` from ${page.vendor}` : ""} do not restore it. You can restore it from this page or from Trash.`}</p>
       </>
     );
   }
@@ -40,7 +40,7 @@ export function RemovePage({ page, onClose, onDone }: { page: RemovedPage; onClo
   const { remove } = usePageActions();
   const hides = !isOurs(page);
   const go = async () => {
-    await orSay(`The page was not ${hides ? "hidden" : "deleted"}`, () => remove(page, hides));
+    await orSay(`The page could not be ${hides ? "hidden" : "deleted"}`, () => remove(page, hides));
     onClose();
     onDone?.();
   };
@@ -50,9 +50,9 @@ export function RemovePage({ page, onClose, onDone }: { page: RemovedPage; onClo
       onOpenChange={onClose}
       title={`${hides ? "Hide" : "Delete"} ${quoted(page.title)}?`}
       description={<WhatIsLost page={page} />}
-      confirmLabel={hides ? "Hide it for everyone" : "Delete the page"}
+      confirmLabel={hides ? "Hide for everyone" : "Delete page"}
       busyLabel={hides ? "Hiding…" : "Deleting…"}
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive={!hides}
       onConfirm={go}
     />

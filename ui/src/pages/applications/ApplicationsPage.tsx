@@ -23,7 +23,7 @@ const GROUPED = "group";
 
 const readyViews = (me: string): ListView[] => [
   { id: "mine", name: "My applications", look: { ...EMPTY_LIST, filters: { owner: [me] } } },
-  { id: "serious", name: "Most serious first", look: { ...EMPTY_LIST, sort: { key: "status", dir: "desc" } } },
+  { id: "serious", name: "Needs attention first", look: { ...EMPTY_LIST, sort: { key: "status", dir: "desc" } } },
 ];
 
 /** Whether the list stands in groups is a part of its address, so that a link shows it too. */
@@ -59,9 +59,9 @@ function Attention({ all, serious, state, onState }: { all: number; serious: num
   );
 }
 
-const INTRO = "An application is one system: automations, webhook sources, sites and a database that belong together. A release puts the newest saved versions of its automations into use together and updates its database.";
+const INTRO = "An application groups the automations, webhook sources, sites and database tables of one system. A release updates all of them together.";
 /** What is said where nothing is listed. */
-const EMPTY = { empty: "Create an application for a system that has several automations, a site or a database of its own. You can then test it before people use it." };
+const EMPTY = { empty: "Create an application to test and release several automations, sites and database tables together." };
 const CALM = { emptyTitle: "No application needs attention", empty: "All parts are released and no problems were found." };
 
 /** The controls above the rows, once there is something to narrow. */

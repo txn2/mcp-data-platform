@@ -42,7 +42,7 @@ function Choose({ label, all, filter, options, state, onState }: { label: string
   );
 }
 
-const STATES: Record<string, string> = { kept: "Files are kept", leaving: "Will be deleted soon", deleted: "Files were deleted" };
+const STATES: Record<string, string> = { kept: "Files available", leaving: "Files will be deleted soon", deleted: "Files deleted" };
 
 function Releases(props: SitePageProps) {
   const { site, location, onNavigate } = props;
@@ -83,17 +83,17 @@ function Listed({ site, location, onNavigate, list, data, state, onState }: Site
 
 const searchOf = (location: string) => /\?[^#]*/.exec(location)?.[0] ?? "";
 
-const Old = ({ list }: { list: List }) => list.pageFailed && <Note tone="error" title="The newest answer did not load."><Button type="button" variant="link" className="px-1" onClick={list.onAgain}>Try again</Button></Note>;
+const Old = ({ list }: { list: List }) => list.pageFailed && <Note tone="error" title="The list could not be updated."><Button type="button" variant="link" className="px-1" onClick={list.onAgain}>Try again</Button></Note>;
 
 function Found({ n, onClear }: { n: number; onClear: () => void }) {
   if (n > 0) return <p role="status" className="text-muted-foreground">{plural(n, "release")} found</p>;
-  return <p role="status">No release was found. <Button type="button" variant="link" className="px-1" onClick={onClear}>Clear search and filters</Button></p>;
+  return <p role="status">No matching releases. <Button type="button" variant="link" className="px-1" onClick={onClear}>Clear search and filters</Button></p>;
 }
 
 function NoReleases({ site }: { site: Site }) {
   const ask = useSiteDialog();
-  if (!mayChange(site)) return <Say icon={Package} title="There are no releases yet">Releases appear here after the first files are published.</Say>;
-  return <Say icon={Package} title="There are no releases yet" actions={<Button type="button" onClick={() => ask({ kind: "publish" })}><Upload aria-hidden />Publish files…</Button>}>Each time files are published or changed, the site gets a release. You can return to a release later.</Say>;
+  if (!mayChange(site)) return <Say icon={Package} title="No releases yet">Releases appear here after the first files are published.</Say>;
+  return <Say icon={Package} title="No releases yet" actions={<Button type="button" onClick={() => ask({ kind: "publish" })}><Upload aria-hidden />Publish files…</Button>}>A new release is created each time files are published or changed. You can roll back to an earlier release.</Say>;
 }
 
 function OnlineNow({ rows }: { rows: ReactNode[] }) {
@@ -112,9 +112,9 @@ function Narrow({ site, list, state, onState }: ListedProps & { site: Site }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SearchInput type="search" className="min-w-55 flex-1 md:max-w-80" placeholder={words} aria-label={words} value={state.q} maxLength={200} onChange={(e) => onState({ ...state, q: e.target.value, page: 1 })} />
-      <Choose label="Environment" all="All environments" filter="environment" options={list.choices("environment", (v) => `Were in ${v}`)} state={state} onState={onState} />
+      <Choose label="Environment" all="All environments" filter="environment" options={list.choices("environment", (v) => `Used in ${v}`)} state={state} onState={onState} />
       <Choose label="Published by" all="All people" filter="person" options={list.choices("person")} state={state} onState={onState} />
-      <Choose label="Files" all="Kept and deleted" filter="state" options={list.choices("state", (v) => STATES[v])} state={state} onState={onState} />
+      <Choose label="Files" all="Available and deleted" filter="state" options={list.choices("state", (v) => STATES[v])} state={state} onState={onState} />
     </div>
   );
 }

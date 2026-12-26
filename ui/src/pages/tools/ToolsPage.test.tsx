@@ -37,7 +37,7 @@ it("asks before it hides tools, says they are not blocked, and brings them back"
   await press("button", "Hide…");
   const question = await screen.findByRole("dialog", { name: "Hide “Export a query” from assistants?" });
   expect(within(question).getByText("Hiding does not block it.")).toBeInTheDocument();
-  fireEvent.click(within(question).getByRole("button", { name: "Hide it" }));
+  fireEvent.click(within(question).getByRole("button", { name: "Hide" }));
   await waitFor(() => expect(toast()?.text).toBe("“Export a query” is hidden from assistants"));
   expect(sent.find((r) => r.path.endsWith("/tools/bulk"))?.body).toMatchObject({ action: "hide", ids: ["trino_export"] });
   toast()!.undo!();
@@ -47,22 +47,22 @@ it("asks before it hides tools, says they are not blocked, and brings them back"
 it("says that the configuration file decides, and that calls are not counted", async () => {
   localStorage.setItem("mock-persona", "no-database");
   openTools();
-  expect(await screen.findByText(/Hiding a tool is set in the server’s configuration file/)).toBeInTheDocument();
-  expect(screen.getByText("The numbers of calls are not known.")).toBeInTheDocument();
+  expect(await screen.findByText(/Hidden tools are set in the configuration file of the server/)).toBeInTheDocument();
+  expect(screen.getByText("Call counts are not available.")).toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
 const RULES = "/admin/tools?rules=open";
-const rulesSheet = () => screen.findByRole("dialog", { name: "Rules that hide tools" });
+const rulesSheet = () => screen.findByRole("dialog", { name: "Hidden tool rules" });
 
 it("adds a rule after saying which tools it hides, and removes it again", async () => {
   const sent = openTools(RULES);
   const sheet = within(await rulesSheet());
-  fireEvent.change(await sheet.findByLabelText(/Another name or rule/), { target: { value: "shop__*" } });
+  fireEvent.change(await sheet.findByLabelText(/Tool name or pattern/), { target: { value: "shop__*" } });
   expect(await sheet.findByText(/^Hides 2 tools: /)).toBeInTheDocument();
-  fireEvent.click(sheet.getByRole("button", { name: "Add it" }));
+  fireEvent.click(sheet.getByRole("button", { name: "Add" }));
   fireEvent.click(sheet.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(toast()?.text).toBe("The rules that hide tools are saved"));
+  await waitFor(() => expect(toast()?.text).toBe("The rules were saved"));
   const saved = JSON.parse((sent.find((r) => r.method === "PUT")!.body as { value: string }).value) as string[];
   expect(saved).toContain("shop__*");
   toast()!.undo!();
@@ -72,10 +72,10 @@ it("adds a rule after saying which tools it hides, and removes it again", async 
 it("keeps what was added when somebody else changed the rules meanwhile", async () => {
   openTools(RULES, http.put(`${ADMIN}/config/entries/:key`, ({ request }) => stale(request, "newer", "marcus.johnson@example.com")));
   const sheet = within(await rulesSheet());
-  fireEvent.change(await sheet.findByLabelText(/Another name or rule/), { target: { value: "fetch" } });
-  fireEvent.click(sheet.getByRole("button", { name: "Add it" }));
+  fireEvent.change(await sheet.findByLabelText(/Tool name or pattern/), { target: { value: "fetch" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Add" }));
   fireEvent.click(sheet.getByRole("button", { name: "Save" }));
-  expect(await sheet.findByText("Somebody else changed the rules meanwhile.")).toBeInTheDocument();
+  expect(await sheet.findByText("Another person also changed the rules.")).toBeInTheDocument();
   expect(sheet.getByRole("button", { name: "Remove fetch" })).toBeInTheDocument();
 });
 
@@ -84,13 +84,13 @@ it("says why the rules were not saved", async () => {
   const sheet = within(await rulesSheet());
   fireEvent.click((await sheet.findAllByRole("button", { name: /^Remove / }))[0]!);
   fireEvent.click(sheet.getByRole("button", { name: "Save" }));
-  expect(await sheet.findByText("Nothing was saved.")).toBeInTheDocument();
+  expect(await sheet.findByText("The rules could not be saved.")).toBeInTheDocument();
 });
 
 it("only shows the rules of a configuration file", async () => {
   localStorage.setItem("mock-persona", "no-database");
   openTools(RULES);
   const sheet = within(await rulesSheet());
-  expect(await sheet.findByText("Only these are shown")).toBeInTheDocument();
+  expect(await sheet.findByText("Only these tools are visible")).toBeInTheDocument();
   expect(sheet.queryByRole("button", { name: "Save" })).toBeNull();
 });

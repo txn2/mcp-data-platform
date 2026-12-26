@@ -81,11 +81,11 @@ function Values({ draft, put, facts, saved, id, environment }: FormPart & { fact
       <PickOneField
         label="Client secret"
         required
-        missing="Choose the secret."
+        missing="Select the secret."
         value={draft.secret}
         onChange={(secret) => put({ secret })}
         source={{ word: ["secret", "secrets"], placeholder: "Search secrets", items: secrets.map((name) => ({ id: name, name, icon: KeyRound })), whenEmpty: "No secret allows signing people in to applications yet." }}
-        help={admin ? "Store the secret under Secrets first, for the use “sign people in to applications”. Then choose it here." : "Ask an administrator to store the secret first, for the use “sign people in to applications”. Then choose it here."}
+        help={admin ? "Store the secret under Secrets first, for the use “sign people in to applications”. Then select it here." : "Ask an administrator to store the secret first, for the use “sign people in to applications”. Then select it here."}
       />
       {facts.may_check && <ConnectionTest app={id} environment={environment} input={serviceOf(draft)} saved={saved} />}
     </>
@@ -95,8 +95,8 @@ function Values({ draft, put, facts, saved, id, environment }: FormPart & { fact
 /** Nothing has changed yet: somebody else has to allow it. */
 function Waits({ environment, onClose, go }: Pick<Props, "environment" | "onClose" | "go">) {
   return (
-    <Sheet open title="An administrator has to allow this change" onClose={onClose} dirty={false} footer={<><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="button" onClick={() => go("/approvals")}>Open Approvals</Button></>}>
-      <p>Only people can release to {environment}, so an administrator has to allow a new address, client ID, secret or information to ask for. Until then, people sign in as before.</p>
+    <Sheet open title="This change needs approval" onClose={onClose} dirty={false} footer={<><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="button" onClick={() => go("/approvals")}>Open Approvals</Button></>}>
+      <p>Only people can release to {environment}, so an administrator has to approve a new address, client ID, secret or scope. Until then, people sign in as before.</p>
     </Sheet>
   );
 }
@@ -145,13 +145,13 @@ function Form({ facts, old, saved, ...props }: Props & { facts: SignInFacts; old
       busy={save.isPending}
       onSubmit={send}
       failure={first.note ?? refusal("The sign-in was not saved.", save.error, "People sign in as before.")}
-      footer={<Buttons onClose={onClose} act={asks ? "Ask for approval" : "Save"} busy={save.isPending} again={save.isError} reason={first.note ? "Choose first which values to keep." : undefined} />}
+      footer={<Buttons onClose={onClose} act={asks ? "Request approval" : "Save"} busy={save.isPending} again={save.isError} reason={first.note ? "Select which values to keep first." : undefined} />}
     >
       <p>Connect the sign-in service that these people already use, for example the one of your company. They then need no account in the portal.</p>
       <Pending approval={facts.approval} go={props.go} />
       <Part title="1. Add these addresses to the sign-in service"><Callbacks facts={facts} environment={environment} /></Part>
       <Part title="2. Enter the values from the sign-in service"><Values draft={draft} put={put} facts={facts} saved={saved} id={id} environment={environment} /></Part>
-      <Part title="3. Choose how long people stay signed in"><Lengths draft={draft} put={put} /></Part>
+      <Part title="3. Select how long people stay signed in"><Lengths draft={draft} put={put} /></Part>
       <SpecialistFields draft={draft} put={put} />
       {old && facts.signed_in > 0 && dirty && <p className="text-muted-foreground">People who are signed in now stay signed in until their time ends.</p>}
     </Sheet>

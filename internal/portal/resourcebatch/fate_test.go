@@ -25,7 +25,7 @@ func TestFate(t *testing.T) {
 	require.NotNil(t, f.PurgeAt)
 	assert.WithinDuration(t, time.Now().Add(48*time.Hour), *f.PurgeAt, time.Minute)
 	assert.Contains(t, f.Says(RestoreFile, "its reference"), "In Trash until "+f.PurgeAt.Format("2 January 2006"))
-	assert.Contains(t, FateOf(false, 0).Says(RestoreFile, "x"), "until somebody deletes it for good", "a deployment that never empties Trash")
+	assert.Contains(t, FateOf(false, 0).Says(RestoreFile, "x"), "until it is deleted permanently", "a deployment that never empties Trash")
 	gone := FateOf(true, 48*time.Hour)
 	assert.Nil(t, gone.PurgeAt)
 	assert.NotContains(t, gone.Says(RestoreFile, "x"), "restore")

@@ -73,7 +73,7 @@ type TableView struct {
 	// Bytes of a table are without its indexes, which are on their own.
 	Bytes int64 `json:"bytes"`
 	// Holds says what a table is for, and of an index what its table is for.
-	Holds string `json:"holds,omitempty" example:"The record of events"`
+	Holds string `json:"holds,omitempty" example:"Audit events"`
 	Rows  int64  `json:"rows"`
 }
 

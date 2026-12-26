@@ -265,7 +265,7 @@ func (s *Service) applyUpdate(ctx context.Context, actor Actor, st *site.Site, u
 	}
 	if u.Description != nil {
 		if n := utf8.RuneCountInString(*u.Description); n > site.MaxDescription && *u.Description != st.Description {
-			return refused("The description has %d characters. It can have at most %d.", n, site.MaxDescription)
+			return refused("The description has %d characters. The limit is %d.", n, site.MaxDescription)
 		}
 		st.Description = *u.Description
 	}
@@ -507,7 +507,7 @@ func placeFor(actor Actor, t envTarget, p *site.Place) (*site.Place, error) {
 // be one DNS label, or whose address an application holds.
 func (s *Service) CheckNewEnvironment(ctx context.Context, st *site.Site, name string) error {
 	if len(st.Environments) >= site.MaxEnvironments {
-		return refused("This site has %d environments, the most a site can have. Remove one first.", len(st.Environments))
+		return refused("This site has %d environments, which is the limit. Remove one first.", len(st.Environments))
 	}
 	if err := site.ValidateEnvironment(name); err != nil {
 		return refusedBy(err)

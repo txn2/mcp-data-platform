@@ -173,7 +173,7 @@ func (a *analyzer) signature(d *syntax.DefStmt) string {
 	for _, p := range d.Params {
 		parts = append(parts, a.srcOf(p))
 	}
-	return clip(d.Name.Name+"("+strings.Join(parts, ", ")+")", maxSignature)
+	return flowdoc.Clip(d.Name.Name+"("+strings.Join(parts, ", ")+")", maxSignature)
 }
 
 // maxCaption is the longest box caption.

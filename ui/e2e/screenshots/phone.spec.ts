@@ -80,7 +80,7 @@ async function signIn(page: Page): Promise<void> {
   ]);
   if (which === "login") {
     await apiKey.fill("mock-screenshot-key");
-    await page.getByRole("button", { name: "Sign in with the key" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await shell.waitFor({ state: "visible", timeout: 15_000 });
   }
 }
@@ -201,7 +201,7 @@ async function openRoute(page: Page, target: string): Promise<void> {
   // opened on "Your session has expired". A route that opens on the sign-in
   // form signs in again and opens once more; it is the session, not the page.
   const shell = page.locator("nav").first();
-  const signInPage = page.getByText("I have an access key").or(page.getByLabel("Access key", { exact: true })).first();
+  const signInPage = page.getByText("Sign in with an access key").or(page.getByLabel("Access key", { exact: true })).first();
   const which = await Promise.race([
     shell.waitFor({ state: "visible", timeout: 45_000 }).then(() => "shell" as const),
     signInPage.waitFor({ state: "visible", timeout: 45_000 }).then(() => "login" as const),
@@ -293,6 +293,13 @@ async function checkRoute(page: Page, { width, role, name, route, tab }: RouteCh
   expect(fit.navigation, `${name} at ${width}px (${role}) has no way to open the navigation; ${shown}`).toBe(true);
   if (!SEED) expect(notAllowed(name, found), `${name} at ${width}px (${role}) has what a page of the new look has not`).toEqual([]);
   expect(fonts, `${name} asks another host for a font`).toEqual([]);
+  // A row of tabs hides what does not fit, so in a full page it could be pressed flat with its tabs still in it.
+  const flat = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="tablist"]')]
+    .filter((row) => row.offsetParent && row.clientHeight < (row.querySelector<HTMLElement>('[role="tab"]')?.offsetHeight ?? 0) - 2)
+    .map((row) => `${row.getAttribute("aria-label")}: ${row.clientHeight} px high`));
+  expect(flat, `${name} at ${width}px (${role}) shows a row of tabs that cannot be read`).toEqual([]);
+  // An administrator may do every step, and a tablet shows every control: a step that fails there names a control that is gone.
+  if (role === "admin" && width >= 768) expect(actionError, `${name}: its step in the route manifest cannot be done`).toBeNull();
 
   expect(wider?.pageOverflow ?? [], `${name} at ${NEXT_UP[width]}px (${role}) scrolls sideways: ${JSON.stringify(wider?.offenders.slice(0, 5))}`).toEqual([]);
 }

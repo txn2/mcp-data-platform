@@ -62,7 +62,7 @@ function op(operation_id: string, method: string, path: string, summary: string,
 
 const since: Parameter = { name: "since", in: "query", description: "Only what changed on this day or later", schema: { type: "string", format: "date" } };
 const limit: Parameter = { name: "limit", in: "query", description: "How many at once. 50 without it, 200 at most", schema: { type: "integer" } };
-const page = (of: Schema) => answers(group({ items: list(of, "What was found"), next: text("Send this as “after” to read the next page") }, ["items"]));
+const page = (of: Schema) => answers(group({ items: list(of, "Insight"), next: text("Send this as “after” to read the next page") }, ["items"]));
 
 const shop: MockOp[] = [
   op("list_orders", "GET", "/orders", "Lists orders, newest first", ["Orders", "Search"], {

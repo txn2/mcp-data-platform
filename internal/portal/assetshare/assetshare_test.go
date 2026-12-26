@@ -317,7 +317,7 @@ func TestAfter(t *testing.T) {
 	svc, m, _ := build(gone)
 	r := svc.After(ctx, gone, dana)
 	assert.Empty(t, r.StillOpens)
-	assert.Equal(t, "They can no longer open it.", r.Sentence())
+	assert.Equal(t, "They no longer have access.", r.Sentence())
 
 	m.rows = append(m.rows, portaldomain.Share{ID: "g0", SharedWithPersona: "analyst"})
 	assert.True(t, svc.After(ctx, gone, dana).Unchecked, "nothing says whether they are in the group")
@@ -329,19 +329,19 @@ func TestAfter(t *testing.T) {
 	}
 	m.colls = []string{"c1"}
 	assert.Equal(t, []string{
-		"another share with them is still on", "the analyst group has access", "anyone with its link can",
+		"it is also shared with them separately", "the analyst group has access", "it is available to anyone with the link",
 		`the collection "Board pack" is shared with them`,
 	}, svc.After(ctx, gone, dana).StillOpens)
 
 	m.rows = nil
 	r = svc.After(ctx, gone, pat)
-	assert.Equal(t, "They can still open it: through a collection.", r.Sentence(), "a collection the caller cannot open is not named")
+	assert.Equal(t, "They still have access: it is in a collection shared with them.", r.Sentence(), "a collection the caller cannot open is not named")
 
 	m.colls = nil
 	svc.cfg.Person = func(context.Context, string, string) (*access.User, string) { return dana, "" }
-	assert.Equal(t, []string{"they own it"}, svc.After(ctx, gone, dana).StillOpens)
+	assert.Equal(t, []string{"they are the owner"}, svc.After(ctx, gone, dana).StillOpens)
 	svc.cfg.Person = func(context.Context, string, string) (*access.User, string) { return evan, "" }
-	assert.Equal(t, []string{"they have access another way"}, svc.After(ctx, gone, dana).StillOpens)
+	assert.Equal(t, []string{"they have access in another way"}, svc.After(ctx, gone, dana).StillOpens)
 
 	m.collErr = errors.New("down")
 	assert.True(t, svc.After(ctx, gone, dana).Unchecked)
@@ -359,14 +359,14 @@ func TestAfterCollection(t *testing.T) {
 	lee := &access.User{UserID: "u-lee", Email: "lee@example.com"}
 	who, persona := lee, "analyst"
 	svc.cfg.Person = func(context.Context, string, string) (*access.User, string) { return who, persona }
-	assert.Equal(t, []string{"the analyst group has access", "anyone with its link can"}, svc.After(ctx, gone, dana).StillOpens)
+	assert.Equal(t, []string{"the analyst group has access", "it is available to anyone with the link"}, svc.After(ctx, gone, dana).StillOpens)
 
 	m.rows = nil
-	assert.Equal(t, "They can no longer open it.", svc.After(ctx, gone, dana).Sentence())
+	assert.Equal(t, "They no longer have access.", svc.After(ctx, gone, dana).Sentence())
 	who = dana
-	assert.Equal(t, []string{"they own it"}, svc.After(ctx, gone, dana).StillOpens)
+	assert.Equal(t, []string{"they are the owner"}, svc.After(ctx, gone, dana).StillOpens)
 	who, m.collPerm = lee, viewer
-	assert.Equal(t, []string{"they have access another way"}, svc.After(ctx, gone, dana).StillOpens)
+	assert.Equal(t, []string{"they have access in another way"}, svc.After(ctx, gone, dana).StillOpens)
 	svc.cfg.Collections = noCollections{}
 	assert.True(t, svc.After(ctx, gone, dana).Unchecked)
 	m.err = errors.New("down")

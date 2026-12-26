@@ -11,7 +11,7 @@ import { DAY, GMAIL, waitsForPerson } from "./draft";
 import type { MailService } from "./mailbox";
 import { Card, LinesField, useNumbers } from "./parts";
 
-const anyFolder = (text: string) => (text ? "" : "Type a folder.");
+const anyFolder = (text: string) => (text ? "" : "Enter a folder.");
 
 /** The name that the check of the sender is signed with. Mail can carry a forged one, so it has to be known. */
 function CheckedBy({ service }: { service: MailService }) {
@@ -20,23 +20,23 @@ function CheckedBy({ service }: { service: MailService }) {
   if (service === "gmail") {
     return (
       <div>
-        <Facts><Fact label="Name that the mail server signs its check with">{name || GMAIL.signs}</Fact></Facts>
-        <p className="text-xs text-muted-foreground">Gmail always uses this name.</p>
+        <Facts><Fact label="Authentication server name (authserv-id)">{name || GMAIL.signs}</Fact></Facts>
+        <p className="text-xs text-muted-foreground">This name is always used by Gmail.</p>
       </div>
     );
   }
   const later = waitsForPerson(start, draft) || !draft.enabled;
   return (
     <TextField
-      label="Name that your mail server signs its check with" required={!later} max={253} example="mx.example.com" missing="Type the name, or let the portal sign in and find it." value={name} onChange={(v) => imap({ trusted_authserv_id: v })}
+      label="Authentication server name (authserv-id)" required={!later} max={253} example="mx.example.com" missing="Enter the name, or test the connection to find it." value={name} onChange={(v) => imap({ trusted_authserv_id: v })}
       help={later
-        ? "The source can be saved without it. It is needed to turn it on. The portal can look for it when the password is there."
-        : "The portal finds it when it signs in and there is a message in the mailbox. Otherwise open the source of a message and look for “Authentication-Results”. The name comes right after it."}
+        ? "You can save the source without this name, but you need it to turn the source on. You can find it with a connection test after the password is entered."
+        : "The connection test finds it if the mailbox contains a message. You can also open the source of a message and look for “Authentication-Results”. The name follows directly after it."}
     />
   );
 }
 
-const EARLIER = "Messages that are already there are taken too.";
+const EARLIER = "Existing messages are also imported.";
 
 /** Chosen from the folders that a sign-in found, and typed before there was one. */
 function FoldersField({ look }: { look?: MailboxLook }) {
@@ -44,7 +44,7 @@ function FoldersField({ look }: { look?: MailboxLook }) {
   const found = look?.state === "works" ? look.folders?.map((f) => ({ id: f.name, name: f.name, detail: plural(f.messages, "message") })) : undefined;
   const words = found
     ? { items: found, missing: "Choose at least one folder.", help: EARLIER }
-    : { missing: "Type at least one folder, such as INBOX.", help: `As the mail server calls them. INBOX is the main one. ${EARLIER}` };
+    : { missing: "Enter at least one folder, such as INBOX.", help: `Enter the names used by the mail server. INBOX is the main folder. ${EARLIER}` };
   return <LinesField label="Folders" word={["folder", "folders"]} example="INBOX" wrong={anyFolder} value={draft.config.imap?.folders ?? []} onChange={(folders) => imap({ folders })} {...words} />;
 }
 
@@ -54,15 +54,15 @@ export function TakenCard({ look, service }: { look?: MailboxLook; service: Mail
   const number = useNumbers();
   const checks = draft.config.imap?.require_auth_pass ?? true;
   return (
-    <Card title="What is taken">
+    <Card title="Accepted messages">
       <FoldersField look={look} />
       <LinesField
-        label="Allowed senders" word={["sender", "senders"]} example="invoices@example.com" missing="Type at least one sender." wrong={wrongAllowed} value={draft.config.imap?.allow_senders ?? []} onChange={(allow_senders) => imap({ allow_senders })}
-        help="An address, or a whole domain such as @example.com. That does not include @mail.example.com. Mail from anyone else is counted and not stored."
+        label="Allowed senders" word={["sender", "senders"]} example="invoices@example.com" missing="Enter at least one sender." wrong={wrongAllowed} value={draft.config.imap?.allow_senders ?? []} onChange={(allow_senders) => imap({ allow_senders })}
+        help="An address, or a whole domain such as @example.com. Subdomains such as @mail.example.com are not included. Mail from other senders is counted but not stored."
       />
-      <SwitchField label="Leave out mail with a forged sender" help="Only mail that your mail server has found to be genuine is taken." value={checks} onChange={(require_auth_pass) => imap({ require_auth_pass })} />
-      {checks ? <CheckedBy service={service} /> : <Note tone="warn" title="Anyone can write an allowed address into a message.">Such a message then becomes an event.</Note>}
-      <DurationField label="Look for new mail every" required min={15} max={DAY} units={["s", "m", "h"]} example="1 minute" {...number("imap", "poll_seconds")} />
+      <SwitchField label="Reject mail with a forged sender" help="Only mail that passed the authentication check of your mail server (DMARC) is accepted." value={checks} onChange={(require_auth_pass) => imap({ require_auth_pass })} />
+      {checks ? <CheckedBy service={service} /> : <Note tone="warn" title="The sender address of a message can be forged.">These messages also become events.</Note>}
+      <DurationField label="Check for new mail every" required min={15} max={DAY} units={["s", "m", "h"]} example="1 minute" {...number("imap", "poll_seconds")} />
     </Card>
   );
 }

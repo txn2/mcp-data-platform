@@ -17,7 +17,7 @@ import { useArrange } from "./usePageMoves";
 const PINNED = "pinned";
 const REST = "rest";
 
-const WORDS: MoveWords = { at: (items, id) => `${countAt(items, id)}, for everyone`, moved: "Now", is: "is", back: () => "It went back." };
+const WORDS: MoveWords = { at: (items, id) => `${countAt(items, id)}, for everyone`, moved: "Now", is: "is now", back: () => "The page was moved back." };
 
 type Row = Placed & { page: PageRow };
 
@@ -51,22 +51,22 @@ export function LinkedPages(props: LinkedPagesProps) {
     const former = linked.find((p) => p.id === pinned);
     moves.dismiss(page.id);
     arrange.save({ pinned: off ? "" : page.id }).then(
-      () => arrange.say(off ? "It is no longer pinned" : former ? `Pinned in place of “${short(former.title)}”` : "Pinned. It stands first for everyone"),
-      (e: Error) => moves.refuse(page.id, { text: `It did not work. ${e.message}`, again: () => pin(page) }),
+      () => arrange.say(off ? "Page unpinned" : former ? `Page pinned instead of “${short(former.title)}”` : "Page pinned for everyone"),
+      (e: Error) => moves.refuse(page.id, { text: `The change could not be saved. ${e.message}`, again: () => pin(page) }),
     );
   };
   const sort = () => {
     const order = [...linked].sort((a, b) => compareNames(a.title, b.title)).map((p) => p.id);
-    arrange.save({ order }).then(() => arrange.say("Sorted from A to Z, for everyone"), (e: Error) => byToast(`The order was not changed. ${e.message}`));
+    arrange.save({ order }).then(() => arrange.say("Sorted from A to Z, for everyone"), (e: Error) => byToast(`The order could not be changed. ${e.message}`));
   };
   return (
-    <section ref={box} aria-label="From the rest of Knowledge" className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-2">
+    <section ref={box} aria-label="Pages from Knowledge" className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-2">
       <Said said={moves.said} />
       <div className="flex min-h-control items-center justify-between gap-1">
         <h3 className="text-base font-semibold">From Knowledge {linked.length > 0 && <span className="text-sm font-normal text-muted-foreground">{linked.length}</span>}</h3>
         <div className="flex items-center">
-          {write && <IconButton label="Add a page from the rest of Knowledge" data-focus="add-linked" onClick={onAdd}><Plus aria-hidden /></IconButton>}
-          {can_arrange && linked.length > 1 && <ActionMenu label="Order of these pages" groups={[[{ id: "az", label: "Sort A to Z", hint: "For everyone. Pinned ones stay on top", icon: ArrowDownAZ, onSelect: sort }]]} />}
+          {write && <IconButton label="Add page from Knowledge" data-focus="add-linked" onClick={onAdd}><Plus aria-hidden /></IconButton>}
+          {can_arrange && linked.length > 1 && <ActionMenu label="Sort pages" groups={[[{ id: "az", label: "Sort A to Z", hint: "Applies to everyone. Pinned pages stay on top", icon: ArrowDownAZ, onSelect: sort }]]} />}
         </div>
       </div>
       <p className="text-xs text-muted-foreground">{sayWhat(linked.length, hidden, write)}</p>
@@ -80,12 +80,12 @@ export function LinkedPages(props: LinkedPagesProps) {
 }
 
 function sayWhat(n: number, hidden: number, write: boolean): string {
-  if (n > 0) return hidden ? `Others keep these. ${hidden} more ${hidden === 1 ? "is" : "are"} not for you to open.` : "Others keep these. Only pages you can open are listed.";
-  if (hidden) return `${hidden === 1 ? "One is" : `${hidden} are`} used here that you cannot open.`;
-  return write ? "Pages that others keep and this project uses can stand here too." : "None.";
+  if (n > 0) return hidden ? `These pages are maintained outside this project. ${hidden} more ${hidden === 1 ? "is" : "are"} hidden, because you do not have access.` : "These pages are maintained outside this project.";
+  if (hidden) return `${hidden === 1 ? "1 page is" : `${hidden} pages are`} hidden, because you do not have access.`;
+  return write ? "Add pages from Knowledge that this project uses." : "No pages.";
 }
 
-const ENDS = { up: "It is the first.", down: "It is the last." };
+const ENDS = { up: "Already first.", down: "Already last." };
 const ARROWS: Record<string, "up" | "down"> = { ArrowUp: "up", ArrowDown: "down" };
 const pinning = (pinned: boolean, onSelect: () => void): Action => (pinned ? { id: "pin", label: "Unpin", icon: PinOff, onSelect } : { id: "pin", label: "Pin to the top", icon: Pin, onSelect });
 
@@ -128,9 +128,9 @@ function Linked({ row, list, current, moves, drag, onOpen, onPin, onTakeOut }: O
         {moves.isSaving(id) && <Saving />}
         {list.can_arrange && !moves.isSaving(id) && (
           <ActionMenu
-            label={`Move or take out ${page.title}`}
-            groups={[actions(pinning(pinned, onPin), step("up", "One up", ChevronUp), step("down", "One down", ChevronDown))]}
-            destructive={[{ id: "out", label: "Take out of this project…", icon: X, onSelect: () => onTakeOut(page) }]}
+            label={`Move or remove ${page.title}`}
+            groups={[actions(pinning(pinned, onPin), step("up", "Move up", ChevronUp), step("down", "Move down", ChevronDown))]}
+            destructive={[{ id: "out", label: "Remove from project…", icon: X, onSelect: () => onTakeOut(page) }]}
           />
         )}
       </div>

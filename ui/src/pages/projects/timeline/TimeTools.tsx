@@ -23,10 +23,10 @@ export function TimeTools(props: ToolsProps) {
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className="max-md:order-1"><SegmentedControl label="View" value={view} onChange={(v) => onLook({ view: v, cell: null })} options={VIEWS} /></div>
-        <FindBox label="Find a word or a person" value={look.q} onChange={(q) => onLook({ q, cell: null })} className="min-w-40 flex-1 max-md:basis-full md:max-w-70" />
-        {wrong && <Button type="button" variant="outline" aria-pressed={look.wrong} className="max-md:order-1 aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-link" onClick={() => onLook({ wrong: !look.wrong, cell: null })}>Went wrong</Button>}
+        <FindBox label="Search timeline" value={look.q} onChange={(q) => onLook({ q, cell: null })} className="min-w-40 flex-1 max-md:basis-full md:max-w-70" />
+        {wrong && <Button type="button" variant="outline" aria-pressed={look.wrong} className="max-md:order-1 aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:text-link" onClick={() => onLook({ wrong: !look.wrong, cell: null })}>Failed</Button>}
         <Button type="button" variant="outline" className="max-md:order-1" onClick={() => setOpen(true)}><ListFilter aria-hidden />Filters</Button>
-        {hasSubs && !phone && <CheckField label="Also sub-projects" value={look.sub} onChange={(sub) => onLook({ sub, cell: null })} />}
+        {hasSubs && !phone && <CheckField label="Include sub-projects" value={look.sub} onChange={(sub) => onLook({ sub, cell: null })} />}
       </div>
       <Times {...props} />
       <InUseNow look={look} offered={offered} phone={phone} onLook={onLook} />
@@ -51,7 +51,7 @@ function Times({ look, phone, span, offered, onLook, onOut }: ToolsProps) {
         <SegmentedControl label="Time" value={asking ? "own" : look.range} onChange={choose} options={RANGES.map((r) => ({ value: r.value, label: r.label, text: phone ? r.short : r.label }))} />
         <span className="flex items-center gap-1">
           <IconButton label="Earlier" variant="ghost" disabled={!span || Boolean(first && span.from <= first)} onClick={() => go(-1)}><ChevronLeft aria-hidden /></IconButton>
-          <b role="status" className="font-semibold">{span ? saySpan(span.from, span.to) : "Since the start"}</b>
+          <b role="status" className="font-semibold">{span ? saySpan(span.from, span.to) : "All time"}</b>
           <IconButton label="Later" variant="ghost" disabled={!span || span.to >= dayStart(1)} onClick={() => go(1)}><ChevronRight aria-hidden /></IconButton>
         </span>
         {onOut && <Button type="button" variant="link" onClick={onOut}><ZoomOut aria-hidden />Back</Button>}
@@ -65,13 +65,13 @@ function OwnDays({ start, onDone, onCancel }: { start: { from: Date; to: Date } 
   const today = dayOf(new Date());
   const [from, setFrom] = useState(dayOf(start?.from ?? dayStart(-29)));
   const [to, setTo] = useState(dayOf(start ? new Date(start.to.getTime() - 1) : new Date()));
-  const early = (v: string) => (v > today ? "That day has not come yet." : "");
+  const early = (v: string) => (v > today ? "Select a date that is not in the future." : "");
   return (
-    <Form aria-label="Own dates" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to: to > today ? today : to })}>
+    <Form aria-label="Custom range" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to: to > today ? today : to })}>
       <DateField label="From" required className="w-40 max-md:flex-1" value={from} onChange={setFrom} check={early} />
-      <DateField label="To" required className="w-40 max-md:flex-1" value={to} onChange={setTo} check={(v) => (v < from ? "The last day is before the first. Choose a later one." : "")} />
+      <DateField label="To" required className="w-40 max-md:flex-1" value={to} onChange={setTo} check={(v) => (v < from ? "The end date is before the start date." : "")} />
       <div className="flex gap-2 max-md:basis-full md:pt-6">
-        <Button type="submit">Show these days</Button>
+        <Button type="submit">Apply</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </Form>

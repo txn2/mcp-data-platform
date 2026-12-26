@@ -63,7 +63,7 @@ function refusal(failure: Refused | null) {
   return aboutName ? { refusedName: whyNot(failure) } : { failure: whyNot(failure) };
 }
 
-const sayTaken = (answer: NameAnswer | undefined) => (answer?.available === false ? (answer.reason ?? "This name is taken. Choose another name.") : "");
+const sayTaken = (answer: NameAnswer | undefined) => (answer?.available === false ? (answer.reason ?? "This name is taken. Enter another name.") : "");
 const touched = ({ name, text, template, copied }: Drafted, copyOf?: CopyOf) => Boolean(name || text || template || (copied && !copyOf));
 
 export type CopyOf = Pick<ListedAutomation, "id" | "name" | "display_name">;

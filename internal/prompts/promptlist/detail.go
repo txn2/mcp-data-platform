@@ -226,7 +226,7 @@ type VersionRow struct {
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
 	RefusedBy  string     `json:"refused_by,omitempty" example:"alex@example.com"`
 	RefusedAt  *time.Time `json:"refused_at,omitempty"`
-	Refusal    string     `json:"refusal,omitempty" example:"The table does not exist any more."`
+	Refusal    string     `json:"refusal,omitempty" example:"The table no longer exists."`
 	// Readable is false for a text that is not the caller's to read yet.
 	Readable bool `json:"readable"`
 }

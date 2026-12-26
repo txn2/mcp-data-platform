@@ -21,14 +21,17 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("HANDLERS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
+/** The bar has no room for every filter at this width, so they are behind one button. */
 async function chooseType(page: Page, label: string): Promise<void> {
-  await page.getByRole("button", { name: /^Started by/ }).click();
-  await page.getByRole("checkbox", { name: new RegExp(`^${label}`) }).first().click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^(More filters|Filters)$/ }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await filters.getByRole("group", { name: "Started by" }).getByRole("checkbox", { name: new RegExp(`^${label}`) }).check();
+  await filters.getByRole("button", { name: /^Show / }).click();
+  await expect(filters).toHaveCount(0);
 }
 
 test.beforeEach(async ({ page }) => {

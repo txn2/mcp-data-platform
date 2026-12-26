@@ -75,7 +75,7 @@ type Row struct {
 	// Version goes with a change in If-Match.
 	Version string `json:"version" example:"412"`
 	// NotDeletable says why it cannot be deleted, empty when it can.
-	NotDeletable string `json:"not_deletable,omitempty" example:"Every portal needs it"`
+	NotDeletable string `json:"not_deletable,omitempty" example:"This persona is required"`
 
 	tools, connections []string
 }
@@ -246,7 +246,7 @@ func (h *handler) notDeletable(p *persona.Persona) string {
 	case h.cfg.People == nil || p.Source == personasave.SourceFile:
 		return "It is set in the configuration file"
 	case h.cfg.Saver.CanDelete(p.Name) != nil:
-		return "Every portal needs it"
+		return "This persona is required"
 	}
 	return ""
 }
@@ -304,15 +304,15 @@ var rows = listquery.Memory[Row]{
 		"connection": func(v string) string { return label(v, "No connection") },
 		"for":        func(v string) string { return forLabels[v] },
 		"set_in": func(v string) string {
-			return map[string]string{SetPortal: "The portal", SetFile: "The configuration file", SetBoth: "The portal, in place of the file"}[v]
+			return map[string]string{SetPortal: "Portal", SetFile: "Configuration file", SetBoth: "Portal (overrides the file)"}[v]
 		},
 		fieldPeople: func(v string) string {
-			return map[string]string{ForProgram: "A program", "somebody": "Someone has it", "nobody": "Nobody has it"}[v]
+			return map[string]string{ForProgram: "Program", "somebody": "Assigned", "nobody": "Not assigned"}[v]
 		},
 	},
 }
 
-var forLabels = map[string]string{ForInternal: "Internal people", ForExternal: "External people", ForProgram: "A program"}
+var forLabels = map[string]string{ForInternal: "Internal people", ForExternal: "External people", ForProgram: "Program"}
 
 func label(v, forNone string) string {
 	if v == none {

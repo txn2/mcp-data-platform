@@ -7,12 +7,12 @@ import { act, at, begin, end, menu, open, press, said, type } from "../testPage"
 beforeEach(() => begin());
 afterEach(() => { end(); vi.unstubAllGlobals(); });
 
-const HEADER = "More for this application";
+const HEADER = "More actions for this application";
 const shop = () => findApp("app-shop")!.application;
 
 describe("editing", () => {
   it("sends only what changed", async () => {
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press("Edit…");
     await screen.findByLabelText(/^Description/);
     type(/^Description/, "Takes orders.");
@@ -23,7 +23,7 @@ describe("editing", () => {
   });
 
   it("keeps what was typed when somebody saved first, and shows what they changed", async () => {
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await press("Edit…");
     await screen.findByLabelText(/^Description/);
     shop().description = "Written by a colleague";
@@ -38,7 +38,7 @@ describe("editing", () => {
 
   it("gives an owner no choice of another owner", async () => {
     begin("jennifer.martinez@example.com", false);
-    open("/applications/app-intake");
+    open("/applications/app-intake/overview");
     await press("Edit…");
     expect(await screen.findByRole("dialog", { name: "Edit description" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Owner/ })).toBeNull();
@@ -47,20 +47,20 @@ describe("editing", () => {
 
 describe("another name", () => {
   it("says which web address changes before it does, and keeps the page open", async () => {
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await menu(HEADER, /^Rename/);
     await screen.findByLabelText(/^Name/);
     type(/^Name/, "Order System");
     expect(screen.getByLabelText(/^Name/)).toHaveValue("order-system");
     expect(await screen.findByText("This web address changes:", undefined, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByRole("dialog")).toHaveTextContent("The old address stops working at once.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("The old address will stop working immediately");
     await act("Rename");
     await waitFor(() => expect(shop().name).toBe("order-system"));
     expect(await screen.findByRole("heading", { level: 1, name: "order-system" })).toBeInTheDocument();
   });
 
   it("is refused when another application has it", async () => {
-    open("/applications/app-shop");
+    open("/applications/app-shop/overview");
     await menu(HEADER, /^Rename/);
     await screen.findByLabelText(/^Name/);
     type(/^Name/, "warehouse");
@@ -71,7 +71,7 @@ describe("another name", () => {
 });
 
 it("deletes one that people use only once its name is typed, after saying what is lost and what is kept", async () => {
-  open("/applications/app-shop");
+  open("/applications/app-shop/overview");
   await menu(HEADER, /^Delete/);
   const asked = await screen.findByRole("dialog", { name: "Delete “shop”?" });
   expect(asked).toHaveTextContent("Its releases, environments, variables and secrets are deleted permanently.");
@@ -88,7 +88,7 @@ it("deletes one that people use only once its name is typed, after saying what i
 
 it("says what a file holds before it is made", async () => {
   open("/applications/app-shop/releases");
-  await menu("More for release 14", /^Export/);
+  await menu("More actions for release 14", /^Export/);
   const asked = await screen.findByRole("dialog", { name: "Export release 14" });
   expect(asked).toHaveTextContent("It does not contain variables, secrets or sites.");
   expect(asked).toHaveTextContent("these can contain rows of your data");
@@ -96,7 +96,7 @@ it("says what a file holds before it is made", async () => {
 
 describe("environments", () => {
   it("adds one between the others, with a schema of its own", async () => {
-    const sent = open("/applications/app-shop");
+    const sent = open("/applications/app-shop/overview");
     await press("Add environment…");
     await screen.findByLabelText(/^Name\b(?! of)/);
     type(/^Name\b(?! of)/, "prod");
@@ -104,14 +104,14 @@ describe("environments", () => {
     await act("Add environment");
     expect(await screen.findByText("This application has an environment called prod.")).toBeInTheDocument();
     type(/^Name\b(?! of)/, "Staging");
-    expect(within(screen.getByRole("list", { name: "The way of a release" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["dev", "staging", "prod"]);
+    expect(within(screen.getByRole("list", { name: "Environment order" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["dev", "staging", "prod"]);
     await act("Add environment");
     await waitFor(() => expect(shop().environments.map((e) => e.name)).toEqual(["dev", "staging", "prod"]));
     expect(sent.find((s) => s.method === "POST" && s.path.endsWith("/environments"))?.body).toEqual({ name: "staging", after: "dev", who_may_release: "anyone", released_only: false });
   });
 
   it("holds a second one back until the code no longer names the first one's tables", async () => {
-    open("/applications/app-warehouse");
+    open("/applications/app-warehouse/overview");
     await press("Add environment…");
     const window = await screen.findByRole("dialog");
     expect(window).toHaveTextContent("In a second environment, they would change the data of the first one.");
@@ -119,20 +119,20 @@ describe("environments", () => {
   });
 
   it("changes who releases into one, and names what would stop", async () => {
-    const sent = open("/applications/app-shop");
-    await menu("More for dev", "Settings…");
+    const sent = open("/applications/app-shop/overview");
+    await menu("More actions for dev", "Settings…");
     const window = await screen.findByRole("dialog", { name: "Settings of dev" });
     fireEvent.click(within(window).getByRole("radio", { name: /^People only/ }));
     fireEvent.click(within(window).getByRole("radio", { name: /^Do not run them/ }));
-    expect(await within(window).findByText(/^\d automations? stops? in dev until a release/)).toBeInTheDocument();
+    expect(await within(window).findByText(/^\d automations? stops? in dev until they are in a release|in dev until it is in a release/)).toBeInTheDocument();
     await act("Save");
     await waitFor(() => expect(shop().environments[0]).toMatchObject({ who_may_release: "people", released_only: true }));
     expect(sent.some((s) => s.method === "GET" && s.path.endsWith("/applications/app-shop"))).toBe(true);
   });
 
   it("is not removed while a site uses it, and never when it is the last", async () => {
-    open("/applications/app-shop");
-    await menu("More for dev", "Remove…");
+    open("/applications/app-shop/overview");
+    await menu("More actions for dev", "Remove…");
     expect(await screen.findByText("dev cannot be removed yet")).toBeInTheDocument();
     expect(screen.getByText(/The site “shop-web” uses it\. Remove that site from the application first\./)).toBeInTheDocument();
     await press("Open Parts");
@@ -140,20 +140,20 @@ describe("environments", () => {
   });
 
   it("is removed after saying that its variables go and its tables stay", async () => {
-    open("/applications/app-stock");
-    await menu("More for test", "Remove…");
-    expect(await screen.findByText(/It shares its tables with another environment, so they stay as they are\./)).toBeInTheDocument();
+    open("/applications/app-stock/overview");
+    await menu("More actions for test", "Remove…");
+    expect(await screen.findByText("Its tables are kept because another environment uses them.")).toBeInTheDocument();
     await press("Remove environment");
     await waitFor(() => expect(findApp("app-stock")!.application.environments.map((e) => e.name)).toEqual(["dev", "prod"]));
     expect(said()).toBe("test was removed");
   });
 
   it("gets tables of its own, once it is said that they are empty", async () => {
-    open("/applications/app-stock");
-    await press(/Give it its own tables/);
-    expect(await screen.findByText("Give “test” its own tables?")).toBeInTheDocument();
+    open("/applications/app-stock/overview");
+    await press("Create separate tables…");
+    expect(await screen.findByText("Create separate tables for “test”?")).toBeInTheDocument();
     expect(screen.getByText(/are empty\. Data in prod is not changed\./)).toBeInTheDocument();
     await press("Create the tables");
-    await waitFor(() => expect(said()).toBe("test has its own tables"));
+    await waitFor(() => expect(said()).toBe("Separate tables were created for test"));
   });
 });

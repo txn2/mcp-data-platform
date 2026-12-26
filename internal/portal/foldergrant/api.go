@@ -182,7 +182,7 @@ func (a *API) refusal(ctx context.Context, in AddInput) (status int, msg string)
 func (a *API) granteeRefusal(ctx context.Context, in AddInput) string {
 	switch {
 	case (in.Email == "") == (in.Persona == ""):
-		return "name the person (email) or the persona the grant is for, one of them"
+		return "select either a person or a persona"
 	case in.Email != "":
 		return a.personRefusal(ctx, in.Email)
 	}
@@ -193,9 +193,9 @@ func (a *API) granteeRefusal(ctx context.Context, in AddInput) string {
 func (a *API) personRefusal(ctx context.Context, email string) string {
 	switch {
 	case !strings.Contains(email, "@"):
-		return "email is not an address"
+		return "enter a valid email address"
 	case a.d.ExternalPerson != nil && a.d.ExternalPerson(ctx, email):
-		return email + " resolves to an external persona, which never sees Global"
+		return email + " has an external persona, which cannot access Global"
 	}
 	return ""
 }
@@ -204,9 +204,9 @@ func (a *API) personRefusal(ctx context.Context, email string) string {
 func (a *API) personaRefusal(name string) string {
 	switch {
 	case a.d.PersonaExists != nil && !a.d.PersonaExists(name):
-		return "no persona is named " + name
+		return "there is no persona named " + name
 	case a.d.ExternalPersona != nil && a.d.ExternalPersona(name):
-		return "the " + name + " persona is external, and an external persona never sees Global"
+		return "the " + name + " persona is external and cannot access Global"
 	}
 	return ""
 }
@@ -221,7 +221,7 @@ func (a *API) folderRefusal(ctx context.Context, folder string) (status int, msg
 		return http.StatusInternalServerError, "reading the folder failed"
 	}
 	if !ok {
-		return http.StatusNotFound, "Global has no folder " + folder
+		return http.StatusNotFound, "Global does not have a folder " + folder
 	}
 	return 0, ""
 }

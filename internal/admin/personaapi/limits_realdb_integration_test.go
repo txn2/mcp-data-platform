@@ -45,9 +45,9 @@ func TestEachPartHasItsLimits_RealDB(t *testing.T) {
 		"The name has more than":         about(strings.Repeat("ä", 1001), ""),
 		"The description has more than":  about("Analyst", strings.Repeat("a", 100001)),
 		"Choose at most":                 {"roles": numbered("role", 1001)},
-		"Type a pattern.":                {"rules": obj{"allow_tools": []string{" "}}},
-		"Use a pattern in place of":      {"rules": obj{"deny_connections": numbered("c", 5001)}},
-		"A rule can name":                {"api_routes": []obj{paths}},
+		"Enter a pattern.":               {"rules": obj{"allow_tools": []string{" "}}},
+		"Use a pattern instead of":       {"rules": obj{"deny_connections": numbered("c", 5001)}},
+		"A rule can have":                {"api_routes": []obj{paths}},
 		"The description is larger than": {"description": obj{"mode": "add", "text": strings.Repeat("a", 1<<18)}},
 	} {
 		send := asJSON(t, body)
@@ -108,7 +108,7 @@ func TestWhatThePeopleOfAPersonaCanDoInThePortal_RealDB(t *testing.T) {
 	assert.False(t, *saved.Portal.Search)
 	assert.False(t, *saved.AllowSharing)
 	require.Equal(t, 400, s.call("POST", "/new", `{"name":"copy","display_name":"Copy","for":"internal","from":"gone"}`, "", nil))
-	for name, says := range map[string]string{"": "Type a short name.", "list": "uses this short name itself", "analyst": "Another persona has this name.", strings.Repeat("a", 500): "more than"} {
+	for name, says := range map[string]string{"": "Enter an ID.", "list": "This ID is reserved.", "analyst": "A persona with this name already exists.", strings.Repeat("a", 500): "more than"} {
 		var got personaapi.Available
 		require.Equal(t, 200, s.call("GET", "/name-available?name="+name, "", "", &got))
 		assert.False(t, got.Available)

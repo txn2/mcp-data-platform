@@ -10,9 +10,9 @@ import { isCreated, linesOf, quoted, sayChange, WORDS } from "./words";
 
 /** Why the numbers of a merge do not add up to all places that the other tag had. */
 function sayMerged({ name, changed, same, back }: NonNullable<DefinitionChange["merged"]>) {
-  if (back) return `${quoted(name)} is a tag of its own again.`;
-  const had = same > 0 ? ` ${plural(same, "place")} had both already.` : "";
-  return `${changed ? `${plural(changed, "place")} that had ${quoted(name)} ${changed === 1 ? "has" : "have"} this one now.` : "No place has changed."}${had}`;
+  if (back) return `${quoted(name)} is a separate tag again.`;
+  const had = same > 0 ? ` ${plural(same, "place")} already had both tags.` : "";
+  return `${changed ? `${plural(changed, "place")} with ${quoted(name)} now ${changed === 1 ? "has" : "have"} this tag.` : "No tables or columns were changed."}${had}`;
 }
 
 function What({ change, nameOf }: { change: DefinitionChange; nameOf: (value: string) => string }) {
@@ -21,7 +21,7 @@ function What({ change, nameOf }: { change: DefinitionChange; nameOf: (value: st
     return (
       <>
         <Difference before={linesOf(change.removed)} after={linesOf(change.added)} said={false} />
-        {change.hidden ? <p className="text-muted-foreground">And {plural(change.hidden, "table")} that you cannot open.</p> : null}
+        {change.hidden ? <p className="text-muted-foreground">And {plural(change.hidden, "table")} you do not have access to.</p> : null}
       </>
     );
   }
@@ -29,15 +29,15 @@ function What({ change, nameOf }: { change: DefinitionChange; nameOf: (value: st
   return <Difference before={say(change.previous)} after={say(change.value)} />;
 }
 
-function usesLabel({ added = [], removed = [] }: DefinitionChange, tables: boolean) {
-  if (added.length && removed.length) return "Take this back";
+function usesLabel({ added = [], removed = [] }: DefinitionChange) {
+  if (added.length && removed.length) return "Undo this change";
   const it = added.length + removed.length === 1 ? "it" : "them";
-  return added.length ? `Take ${it} ${tables ? "out" : "off"} again` : `Put ${it} back`;
+  return added.length ? `Remove ${it}` : `Restore ${it}`;
 }
 
-function labelOf(change: DefinitionChange, tables: boolean) {
-  if (change.what === "merged") return `Bring ${quoted(change.merged!.name)} back`;
-  return change.what === "uses" ? usesLabel(change, tables) : "Put the old one back";
+function labelOf(change: DefinitionChange) {
+  if (change.what === "merged") return `Restore ${quoted(change.merged!.name)}`;
+  return change.what === "uses" ? usesLabel(change) : "Restore previous version";
 }
 
 /** The first name has nothing before it, and a merge that was taken back is over. */
@@ -57,7 +57,7 @@ export function DefinitionHistory({ definition, writing }: { definition: OneDefi
   const nameOf = (reference: string) => data?.names[reference] ?? lastName(reference);
   const { tables } = WORDS[definition.kind];
   return (
-    <HistoryPart changes={changes} failed={isError && !data} onAgain={() => void refetch()} none="Nothing was written about it yet.">
+    <HistoryPart changes={changes} failed={isError && !data} onAgain={() => void refetch()} none="No changes yet.">
       {(change) => {
         const at = changes!.indexOf(change);
         return (
@@ -67,7 +67,7 @@ export function DefinitionHistory({ definition, writing }: { definition: OneDefi
             by={people[change.written_by.toLowerCase()] ?? change.written_by}
             at={change.written_at}
             onPutBack={definition.writable && canGoBack(change, changes!.slice(0, at)) ? () => writing.restore(definition, change) : undefined}
-            putBackLabel={labelOf(change, tables)}
+            putBackLabel={labelOf(change)}
           >
             {isCreated(change) ? undefined : <What change={change} nameOf={nameOf} />}
           </OneChange>

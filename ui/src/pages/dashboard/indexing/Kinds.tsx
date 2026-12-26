@@ -18,15 +18,15 @@ const covered = ({ indexed, expected }: IndexKind) => (expected > 0 ? Math.min(1
 
 function standing({ failed, left, missing, known, indexed }: IndexKind): { word: string; tone: Tone } {
   if (failed > 0) return { word: `${formatCount(failed)} failed`, tone: "bad" };
-  if (left > 0) return { word: `Being indexed, ${formatCount(left)} left`, tone: "go" };
+  if (left > 0) return { word: `Indexing, ${formatCount(left)} remaining`, tone: "go" };
   if (missing > 0) return { word: `${formatCount(missing)} missing`, tone: "warn" };
-  if (indexed === 0) return { word: "None yet", tone: "off" };
+  if (indexed === 0) return { word: "None", tone: "off" };
   return { word: known ? "All" : "Up to date", tone: "ok" };
 }
 
 function sayHowMany(kind: IndexKind): string {
   const { indexed, expected, known, missing, last_at: at } = kind;
-  if (indexed === 0 && expected === 0) return "Nothing to index";
+  if (indexed === 0 && expected === 0) return "No content";
   const of = known ? `${formatCount(indexed)} of ${plural(expected, "part")}${missing > 0 ? `, ${covered(kind)}%` : ""}` : plural(indexed, "part");
   return `${of}.${at ? ` Last ${sayWhen(new Date(at))}` : ""}`;
 }
@@ -38,9 +38,9 @@ function Kind({ kind, off }: { kind: IndexKind; off: boolean }) {
   const run = async () => {
     try {
       const { count } = await fix.mutateAsync(kind.kind);
-      toast({ text: count > 0 ? `${plural(count, "item")} will be indexed again` : "Nothing is missing any more" });
+      toast({ text: count > 0 ? `${plural(count, "item")} will be indexed again` : "All items are indexed" });
     } catch (e) {
-      toast({ text: `Not started: ${whyNot(e)}` });
+      toast({ text: `Indexing could not be started: ${whyNot(e)}` });
     }
   };
   return (
@@ -51,7 +51,7 @@ function Kind({ kind, off }: { kind: IndexKind; off: boolean }) {
       )}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="text-xs text-muted-foreground">{sayHowMany(kind)}</span>
-        {!off && kind.left === 0 && (kind.missing > 0 || kind.failed > 0) && <Button type="button" variant="link" className="px-0" busy={fix.isPending && "Starting…"} aria-label={`Index the missing: ${kind.name}`} onClick={() => void run()}>Index the missing</Button>}
+        {!off && kind.left === 0 && (kind.missing > 0 || kind.failed > 0) && <Button type="button" variant="link" className="px-0" busy={fix.isPending && "Starting…"} aria-label={`Index missing items: ${kind.name}`} onClick={() => void run()}>Index missing items</Button>}
       </div>
     </li>
   );
@@ -60,8 +60,8 @@ function Kind({ kind, off }: { kind: IndexKind; off: boolean }) {
 function sayAll(kinds: IndexKind[]): string {
   const missing = kinds.filter((k) => k.failed > 0 || k.missing > 0).length;
   const running = kinds.filter((k) => k.left > 0).length;
-  if (missing === 0 && running === 0) return "Everything is indexed.";
-  return [missing > 0 && `${plural(missing, "kind")} of content with something missing`, running > 0 && `${running} being indexed`].filter(Boolean).join(", ");
+  if (missing === 0 && running === 0) return "All content is indexed.";
+  return [missing > 0 && `Missing items in ${plural(missing, "content type")}`, running > 0 && `${running} being indexed`].filter(Boolean).join(", ");
 }
 
 /** How much of each kind of content search finds by meaning. What failed stands first. */
@@ -71,11 +71,11 @@ export function Kinds({ kinds, off }: { kinds: IndexKind[]; off: boolean }) {
   const rank = (k: IndexKind) => (k.failed > 0 ? 0 : k.left > 0 ? 1 : k.missing > 0 ? 2 : 3);
   const sorted = [...kinds].sort((a, b) => rank(a) - rank(b));
   const few = phone && !all;
-  if (kinds.length === 0) return <ChartFrame title="What is indexed" height={40}><p>Nothing on this platform is set up to be indexed.</p></ChartFrame>;
+  if (kinds.length === 0) return <ChartFrame title="Indexed content" height={40}><p>No content types are set up for indexing.</p></ChartFrame>;
   return (
-    <ChartFrame title="What is indexed" sub={off ? "As it was when there was an embedding service" : sayAll(kinds)} height={260}>
+    <ChartFrame title="Indexed content" sub={off ? "Status when an embedding service was last available" : sayAll(kinds)} height={260}>
       <ul className="grid gap-x-8 gap-y-4 py-1 sm:grid-cols-2 xl:grid-cols-3">{(few ? sorted.slice(0, FIRST_ON_PHONE) : sorted).map((k) => <Kind key={k.kind} kind={k} off={off} />)}</ul>
-      {phone && kinds.length > FIRST_ON_PHONE && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${kinds.length} kinds`}</Button>}
+      {phone && kinds.length > FIRST_ON_PHONE && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${kinds.length} types`}</Button>}
     </ChartFrame>
   );
 }

@@ -19,12 +19,12 @@ const maxMessage = 500
 type Failure struct {
 	Cause string `json:"cause,omitempty" example:"upstream"`
 	// Message is the last line of the error, which names the failure.
-	Message string `json:"message,omitempty" example:"platform.query: the connection \"warehouse\" did not answer within 30 seconds"`
+	Message string `json:"message,omitempty" example:"platform.query: the connection \"warehouse\" did not respond within 30 seconds"`
 	// Line is the line of the code it failed at, absent when the code did not
 	// fail.
 	Line int `json:"line,omitempty" example:"18"`
 	// Reason says what happened and Advice what to do.
-	Reason string `json:"reason" example:"A service did not answer."`
+	Reason string `json:"reason" example:"A service did not respond."`
 	Advice string `json:"advice" example:"The code needs no change. The next run will probably work."`
 	// Withheld is that the reader may not read the error: its kind and the line
 	// of the code are said, and who can read the rest.
@@ -56,7 +56,7 @@ func For(admin bool, trigger, cause, text string) Failure {
 
 // words is what a cause says to a person.
 var words = map[string][2]string{
-	runstate.CauseUpstream:      {"A service did not answer.", "The code needs no change. The next run will probably work."},
+	runstate.CauseUpstream:      {"A service did not respond.", "The code needs no change. The next run will probably work."},
 	runstate.CauseTransient:     {"The automation stopped itself, and says that the reason will pass.", "The code needs no change. The next run will probably work."},
 	runstate.CauseMemory:        {"It needed more memory than it may use.", "Read the data in smaller parts, and add each part to the file. Running it again without a change will probably fail too."},
 	runstate.CauseWorkerLost:    {"It stopped responding several times, so it is not started again.", "The most common reason is that it needs too much memory."},

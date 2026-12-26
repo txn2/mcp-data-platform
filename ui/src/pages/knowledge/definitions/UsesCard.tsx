@@ -25,7 +25,7 @@ const LINE = 110;
 
 function Use({ row, onNavigate, onOff, tables }: { row: UseRow; onNavigate: Navigate; tables: boolean; /** Left out where the reader may not change it. */ onOff?: () => void }) {
   const about = short(markdownToPlainText(row.description), LINE);
-  const off = tables ? `Take ${row.name} out` : `Take it off ${row.name}${row.column ? `, ${row.column}` : ""}`;
+  const off = tables ? `Remove ${row.name}` : `Remove from ${row.name}${row.column ? `, ${row.column}` : ""}`;
   return (
     <li className="flex items-center gap-1">
       <div className="grid min-w-0 flex-1">
@@ -40,17 +40,17 @@ function Use({ row, onNavigate, onOff, tables }: { row: UseRow; onNavigate: Navi
 function Hidden({ count }: { count: number }) {
   const admin = useAuthStore((s) => s.isAdmin());
   if (!count) return null;
-  return <p className="text-muted-foreground">{plural(count, "more table")} {count === 1 ? "is" : "are"} on a connection you do not have access to. {admin ? "You can change that in Admin, under Personas." : "An administrator can give you access."}</p>;
+  return <p className="text-muted-foreground">{plural(count, "more table")} {count === 1 ? "is" : "are"} on a connection you do not have access to. {admin ? "You can change access in Admin > Personas." : "Contact an administrator for access."}</p>;
 }
 
 type Uses = ReturnType<typeof useDefinitionUses>;
 
 /** In place of the rows: they load, did not load, or there are none. */
 function NoRows({ uses: { load, all, total, onAgain }, definition }: { uses: Uses; definition: OneDefinition }) {
-  if (load === "loading") return <Loading label="Loading where it is used" />;
-  if (load === "failed") return <NotLoaded small what="Where it is used" onRetry={onAgain} />;
+  if (load === "loading") return <Loading label="Loading usage" />;
+  if (load === "failed") return <NotLoaded small what="The usage list" onRetry={onAgain} />;
   if (total > 0) return null;
-  if (all) return <p className="text-muted-foreground">Nothing by that name.</p>;
+  if (all) return <p className="text-muted-foreground">No results.</p>;
   return <p className="text-muted-foreground">{WORDS[definition.kind].none}{!definition.writable && " Anyone who can edit the catalog can add one."}</p>;
 }
 

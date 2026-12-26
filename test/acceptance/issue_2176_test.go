@@ -203,8 +203,8 @@ func TestIssue2176_ASubmissionThatBreaksTheSpecIsRefusedFieldByField(t *testing.
 	delete(bad, "plan")
 	bad["email"], bad["nickname"], bad["color"] = "not-an-email", "much-too-long-a-name", "red"
 	want := map[string]string{
-		"plan": "Choose one.", "email": "This is not a whole address. It should look like name@example.com.",
-		"nickname": "This can have up to 10 characters. Take out 10.", "color": "This form has no such field.",
+		"plan": "Select an option.", "email": "Enter a valid email address, such as name@example.com.",
+		"nickname": "The limit is 10 characters. Remove 10.", "color": "This form does not have this field.",
 	}
 	for _, asJSON := range []bool{false, true} {
 		status, out := issue2176Submit(t, admin, name, bad, asJSON)
@@ -248,7 +248,7 @@ func TestIssue2176_ATokenAnotherFormIssuedOrOneAlteredIsRefused(t *testing.T) {
 	changed := shown.valid()
 	changed["customer_id"] = "c-2"
 	if status, out := issue2176Submit(t, admin, first, changed, true); status != http.StatusUnprocessableEntity ||
-		fmt.Sprint(out["errors"]) != "map[customer_id:This value may not be changed.]" {
+		fmt.Sprint(out["errors"]) != "map[customer_id:This value cannot be changed.]" {
 		t.Fatalf("a changed hidden field: want 422, got %d %v", status, out)
 	}
 }

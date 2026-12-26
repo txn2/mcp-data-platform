@@ -8,106 +8,105 @@ import type { ReactNode } from "react";
 // chunks an administrator's visit downloads — see the note on the shell's
 // imports (#1351).
 import { isInSection } from "@/lib/portalRoutes";
-import { lazyPage } from "./lazyPage";
+import { AssetsFrame, assetsTabOf } from "@/pages/assets/parts/AssetsFrame";
+import { AutomationRoutes } from "@/pages/automations/AutomationRoutes";
+import { lazyAdminPage } from "./lazyPage";
+import { SettingsLoading } from "./PageStates";
 
 // Admin pages (admin only)
 // The resources page serves both sections; `admin` is what changes its scope.
-const FilesPage = lazyPage(() =>
+const FilesPage = lazyAdminPage(() =>
   import("@/pages/resources/files/FilesPage").then((m) => ({
     default: m.FilesPage,
   })),
 );
-const FilePage = lazyPage(() => import("@/pages/resources/file/FilePage").then((m) => ({ default: m.FilePage })));
-const AllDomainsPage = lazyPage(() => import("@/pages/sites/allDomains/AllDomainsPage").then((m) => ({ default: m.AllDomainsPage })));
-const AdminAssetsPage = lazyPage(() =>
+const FilePage = lazyAdminPage(() => import("@/pages/resources/file/FilePage").then((m) => ({ default: m.FilePage })));
+const AllDomainsPage = lazyAdminPage(() => import("@/pages/sites/allDomains/AllDomainsPage").then((m) => ({ default: m.AllDomainsPage })));
+const AdminAssetsPage = lazyAdminPage(() =>
   import("@/pages/assets/admin/AdminAssetsPage").then((m) => ({
     default: m.AdminAssetsPage,
   })),
 );
-const AssetPage = lazyPage(() => import("@/pages/assets/page/AssetPage").then((m) => ({ default: m.AssetPage })));
-const AdminCollectionRoutes = lazyPage(() =>
+const AdminCollectionsPage = lazyAdminPage(() => import("@/pages/assets/admin/AdminCollectionsPage").then((m) => ({ default: m.AdminCollectionsPage })));
+const AssetPage = lazyAdminPage(() => import("@/pages/assets/page/AssetPage").then((m) => ({ default: m.AssetPage })));
+const AdminCollectionRoutes = lazyAdminPage(() =>
   import("@/pages/assets/admin/AdminCollectionRoutes").then((m) => ({
     default: m.AdminCollectionRoutes,
   })),
 );
-const ToolRoutes = lazyPage(() =>
+const ToolRoutes = lazyAdminPage(() =>
   import("@/pages/tools/ToolRoutes").then((m) => ({ default: m.ToolRoutes })),
 );
-const DashboardPage = lazyPage(() => import("@/pages/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
-const CallRoutes = lazyPage(() =>
+const DashboardPage = lazyAdminPage(() => import("@/pages/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const CallRoutes = lazyAdminPage(() =>
   import("@/pages/calls/CallRoutes").then((m) => ({ default: m.CallRoutes })),
 );
-const SessionRoutes = lazyPage(() =>
+const SessionRoutes = lazyAdminPage(() =>
   import("@/pages/sessions/SessionRoutes").then((m) => ({
     default: m.SessionRoutes,
   })),
 );
-const PlatformTextPage = lazyPage(() => import("@/pages/platform-texts/PlatformTextPage").then((m) => ({ default: m.PlatformTextPage })));
-const CatalogRoutes = lazyPage(() =>
+const PlatformTextPage = lazyAdminPage(() => import("@/pages/platform-texts/PlatformTextPage").then((m) => ({ default: m.PlatformTextPage })));
+const CatalogRoutes = lazyAdminPage(() =>
   import("@/pages/api-catalogs/CatalogRoutes").then((m) => ({ default: m.CatalogRoutes })),
 );
 // The operation browser serves both sections; `scope` is what changes its
 // source, from the connections a caller reaches to the catalogs that exist.
-const ApisPage = lazyPage(() =>
+const ApisPage = lazyAdminPage(() =>
   import("@/pages/apis/ApisPage").then((m) => ({ default: m.ApisPage })),
 );
 // The operations of the portal itself, for people who write programs (#3460).
-const ApiReferencePage = lazyPage(() =>
+const ApiReferencePage = lazyAdminPage(() =>
   import("@/pages/apis/reference/ApiReferencePage").then((m) => ({
     default: m.ApiReferencePage,
   })),
 );
-const ConnectionRoutes = lazyPage(() =>
+const ConnectionRoutes = lazyAdminPage(() =>
   import("@/pages/connections/ConnectionRoutes").then((m) => ({
     default: m.ConnectionRoutes,
   })),
 );
-const PersonaRoutes = lazyPage(() => import("@/pages/personas/PersonaRoutes").then((m) => ({ default: m.PersonaRoutes })));
-const AdminPromptRoutes = lazyPage(() => import("@/pages/prompts/PromptRoutes").then((m) => ({ default: m.AdminPromptRoutes })));
-const AutomationRoutes = lazyPage(() =>
-  import("@/pages/automations/AutomationRoutes").then((m) => ({
-    default: m.AutomationRoutes,
-  })),
-);
-const PlatformFeedbackPage = lazyPage(() =>
+const PersonaRoutes = lazyAdminPage(() => import("@/pages/personas/PersonaRoutes").then((m) => ({ default: m.PersonaRoutes })));
+const AdminPromptRoutes = lazyAdminPage(() => import("@/pages/prompts/PromptRoutes").then((m) => ({ default: m.AdminPromptRoutes })));
+const PlatformFeedbackPage = lazyAdminPage(() =>
   import("@/pages/platform-feedback/PlatformFeedbackPage").then((m) => ({
     default: m.PlatformFeedbackPage,
   })),
 );
-const OAuthClientsPage = lazyPage(() =>
+const OAuthClientsPage = lazyAdminPage(() =>
   import("@/pages/oauth-clients/OAuthClientsPage").then((m) => ({
     default: m.OAuthClientsPage,
   })),
 );
-const AdminSecretRoutes = lazyPage(() =>
+const AdminSecretRoutes = lazyAdminPage(() =>
   import("@/pages/secrets/AdminSecretRoutes").then((m) => ({
     default: m.AdminSecretRoutes,
   })),
 );
-const WebhookRoutes = lazyPage(() =>
+const WebhookRoutes = lazyAdminPage(() =>
   import("@/pages/webhooks/WebhookRoutes").then((m) => ({
     default: m.WebhookRoutes,
   })),
 );
-const StoragePage = lazyPage(() =>
+const StoragePage = lazyAdminPage(() =>
   import("@/pages/storage/StoragePage").then((m) => ({ default: m.StoragePage })),
 );
-const TagsPage = lazyPage(() => import("@/pages/assets/admin/tags/TagsPage").then((m) => ({ default: m.TagsPage })));
-const KeysPage = lazyPage(() =>
+const TagsPage = lazyAdminPage(() => import("@/pages/assets/admin/tags/TagsPage").then((m) => ({ default: m.TagsPage })));
+const KeysPage = lazyAdminPage(() =>
   import("@/pages/keys/KeysPage").then((m) => ({ default: m.KeysPage })),
 );
-const UserRoutes = lazyPage(() =>
+const UserRoutes = lazyAdminPage(() =>
   import("@/pages/users/UserRoutes").then((m) => ({
     default: m.UserRoutes,
   })),
 );
-const ChangeLogPage = lazyPage(() =>
+const ChangeLogPage = lazyAdminPage(() =>
   import("@/pages/changelog/ChangeLogPage").then((m) => ({
     default: m.ChangeLogPage,
   })),
 );
-const CatalogPages = lazyPage(() => import("@/pages/catalog/CatalogPages").then((m) => ({ default: m.CatalogPages })));
-const SettingsPage = lazyPage(() => import("@/pages/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const CatalogPages = lazyAdminPage(() => import("@/pages/catalog/CatalogPages").then((m) => ({ default: m.CatalogPages })));
+const SettingsPage = lazyAdminPage(() => import("@/pages/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })), SettingsLoading);
 
 export interface AdminPagesProps {
   route: string;
@@ -132,10 +131,6 @@ const EXACT_PAGES: ReadonlyMap<string, (p: PageContext) => ReactNode> = new Map(
   [
     // The Dashboard answers at both names; its other tabs are under the second.
     ["/admin", dashboard],
-    [
-      "/admin/assets",
-      (p: PageContext) => <AdminAssetsPage currentPath={p.currentPath} onNavigate={p.navigate} />,
-    ],
     [
       "/admin/domains",
       (p: PageContext) => <AllDomainsPage currentPath={p.currentPath} onNavigate={p.navigate} />,
@@ -195,6 +190,9 @@ const SECTIONS: [at: string, page: (route: string, p: PageContext) => ReactNode]
   ["/admin/users", (route, p) => <UserRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
   ["/admin/prompts", (route, p) => <AdminPromptRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
   ["/admin/personas", (route, p) => <PersonaRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/connections", (route, p) => <ConnectionRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/api-catalogs", (route, p) => <CatalogRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
+  ["/admin/automations", (route, p) => <AutomationRoutes route={route} currentPath={p.currentPath} onNavigate={p.navigate} />],
 ];
 
 export function AdminPages({
@@ -207,6 +205,12 @@ export function AdminPages({
   // One resource, or the library it was opened from, in the section that
   // carries authority over every uploader's.
   const resource = adminResourceRoute(route);
+  // The two lists are drawn in one place, so that the title and the tabs stay when the other is opened.
+  const tab = assetsTabOf(route, true);
+  if (tab) {
+    const List = tab === "assets" ? AdminAssetsPage : AdminCollectionsPage;
+    return <AssetsFrame tab={tab} admin onNavigate={navigate}><List currentPath={currentPath} onNavigate={navigate} /></AssetsFrame>;
+  }
   return (
     <>
       {EXACT_PAGES.get(route)?.(ctx)}
@@ -221,15 +225,6 @@ export function AdminPages({
       )}
       <SubtreeSections route={route} currentPath={currentPath} navigate={navigate} />
       {SECTIONS.find(([at]) => isInSection(route, at))?.[1](route, ctx)}
-      {isInSection(route, "/admin/connections") && (
-        <ConnectionRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
-      )}
-      {isInSection(route, "/admin/api-catalogs") && (
-        <CatalogRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
-      )}
-      {isInSection(route, "/admin/automations") && (
-        <AutomationRoutes route={route} currentPath={currentPath} onNavigate={navigate} />
-      )}
     </>
   );
 }

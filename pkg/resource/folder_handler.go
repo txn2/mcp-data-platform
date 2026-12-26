@@ -105,7 +105,7 @@ func writeFolderError(w http.ResponseWriter, err error, what string) {
 	case errors.Is(err, ErrFolderExists):
 		writeError(w, http.StatusConflict, "a folder already exists at that path")
 	case errors.Is(err, ErrFolderNotEmpty):
-		writeError(w, http.StatusConflict, "the folder still holds files; delete or move them first")
+		writeError(w, http.StatusConflict, "the folder is not empty; delete or move its files first")
 	case errors.Is(err, ErrFoldersUnsupported):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:

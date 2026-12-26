@@ -55,7 +55,7 @@ function Sent({ files, go }: { files: SentFile[]; go: One["go"] }) {
 
 const WHY = {
   key_missing: "This answer cannot be read. The key that it was encrypted with is missing.",
-  earlier_release: "This answer cannot be read any more. It was encrypted by an earlier release of the portal.",
+  earlier_release: "This answer can no longer be read. It was encrypted by an earlier release of the portal.",
 };
 
 interface Sealed {

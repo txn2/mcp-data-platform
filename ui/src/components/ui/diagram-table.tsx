@@ -58,7 +58,7 @@ function Name({ node, state, links }: Omit<RowProps, "standing" | "words">) {
 function Row({ node, state, words, links, standing }: RowProps) {
   const Icon = node.icon;
   const go = (to: Neighbor) => (to.drawn ? state.toRow(to.node.id) : links.onElsewhere?.(to.node));
-  const nothing = node.hidden ? "Nothing that you may open" : "Nothing";
+  const nothing = node.hidden ? "No items available to you" : "Nothing";
   return (
     <tr role="row" className={cn("max-md:block max-md:border-t max-md:py-2", state.row === node.id && "bg-selected")}>
       <th role="rowheader" scope="row" className={cell}>
@@ -67,7 +67,7 @@ function Row({ node, state, words, links, standing }: RowProps) {
           <span className="min-w-0">
             <Name node={node} state={state} links={links} />
             <span className="block text-xs text-muted-foreground">{aboutNode(node)}</span>
-            {node.hidden ? <span className="block text-xs text-muted-foreground">Connected with {node.hidden === 1 ? "1 more item" : `${node.hidden} more items`} that you cannot open</span> : null}
+            {node.hidden ? <span className="block text-xs text-muted-foreground">Linked to {node.hidden === 1 ? "1 more item" : `${node.hidden} more items`} you do not have access to</span> : null}
           </span>
         </span>
       </th>
@@ -87,14 +87,14 @@ export function DiagramTable({ title, state, words, links }: { title: string; st
   if (shown.length === 0) {
     return (
       <div className="grid justify-items-start gap-2 p-3.5">
-        <p className="wrap-anywhere">Nothing that is shown here matches “{query}”.</p>
-        <Button variant="outline" onClick={() => { state.search(""); state.focusOn(facts.nodes.length > 6 ? "find" : "title"); }}>Clear the search</Button>
+        <p className="wrap-anywhere">No results for “{query}”.</p>
+        <Button variant="outline" onClick={() => { state.search(""); state.focusOn(facts.nodes.length > 6 ? "find" : "title"); }}>Clear search</Button>
       </div>
     );
   }
   return (
     <div className="min-w-0">
-      <table role="table" aria-label={`${title}, as a table`} className="w-full table-fixed max-md:block">
+      <table role="table" aria-label={`${title}, table`} className="w-full table-fixed max-md:block">
         <thead role="rowgroup" className="max-md:sr-only">
           <tr role="row">
             {["Name", words.from, words.to, ...(standing ? ["Status"] : [])].map((h) => <th key={h} role="columnheader" scope="col" className="px-2 py-1.75 text-left text-xs font-semibold text-soft-foreground">{h}</th>)}
@@ -104,7 +104,7 @@ export function DiagramTable({ title, state, words, links }: { title: string; st
           {shown.slice(0, rows).map((n) => <Row key={n.id} node={n} state={state} words={words} links={links} standing={standing} />)}
         </tbody>
       </table>
-      {left > 0 && <Button variant="link" className="px-2" onClick={() => state.moreRows(shown)}>Show {Math.min(50, left)} more{left > 50 && `. ${left.toLocaleString("en-US")} are left`}</Button>}
+      {left > 0 && <Button variant="link" className="px-2" onClick={() => state.moreRows(shown)}>Show {Math.min(50, left)} more{left > 50 && ` (${left.toLocaleString("en-US")} remaining)`}</Button>}
     </div>
   );
 }

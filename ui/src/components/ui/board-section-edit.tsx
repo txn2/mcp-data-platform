@@ -39,7 +39,7 @@ function Editing({ now = EMPTY, onClose, onSave }: SectionEditProps) {
       await onSave({ title: text.title.trim(), description: text.description.trim() });
       onClose();
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : "It could not be saved.");
+      setFailure(e instanceof Error ? e.message : "The section could not be saved.");
       setBusy(false);
     }
   };
@@ -47,15 +47,15 @@ function Editing({ now = EMPTY, onClose, onSave }: SectionEditProps) {
     <Sheet
       open
       kind="small"
-      title={isNew ? "Add a section" : "Change the section"}
+      title={isNew ? "Add section" : "Edit section"}
       dirty={dirty}
       busy={busy}
-      failure={failure && `Not saved. ${failure}`}
+      failure={failure && `The section could not be saved. ${failure}`}
       onClose={onClose}
       onSubmit={() => void save()}
       footer={<>
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-        <Button type="submit" busy={busy && "Saving…"}>{isNew ? "Add the section" : "Save"}</Button>
+        <Button type="submit" busy={busy && "Saving…"}>{isNew ? "Add section" : "Save"}</Button>
       </>}
     >
       <TextField label="Name" required max={200} value={text.title} onChange={(title) => setText({ ...text, title })} />

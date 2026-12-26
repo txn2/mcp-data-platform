@@ -37,7 +37,7 @@ func TestTableConnections(t *testing.T) {
 	}
 	mine := ask(tableregister.Caller{Persona: "analyst"})
 	require.Len(t, mine, 1)
-	assert.Equal(t, "It cannot hold tables", mine["warehouse"].Reason)
+	assert.Equal(t, "Scratch tables are not supported", mine["warehouse"].Reason)
 	assert.Empty(t, mine["warehouse"].Catalog)
 	all := ask(tableregister.Caller{IsAdmin: true})
 	require.Len(t, all, 2, "files are kept on the other one, and no tables")

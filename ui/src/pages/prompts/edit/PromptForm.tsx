@@ -43,7 +43,7 @@ function Change({ id, home, onNavigate }: { id: string; home: Home; onNavigate: 
   if ((error as { status?: number } | null)?.status === 404) return <NoAccess type="prompt" id={id} onNavigate={onNavigate} />;
   return (
     <div className="grid max-w-190 gap-3">
-      <PageHeader crumbs={[{ label: "Prompts", onOpen: () => onNavigate(home) }]} title={data ? titleOf(data) : "Edit the prompt"} />
+      <PageHeader crumbs={[{ label: "Prompts", onOpen: () => onNavigate(home) }]} title={data ? titleOf(data) : "Edit prompt"} />
       <Card className="px-5 py-0">{data ? <NotYours prompt={data} onNavigate={onNavigate} /> : <Reading failed={error !== null} onAgain={() => void refetch()} />}</Card>
     </div>
   );
@@ -52,8 +52,8 @@ function Change({ id, home, onNavigate }: { id: string; home: Home; onNavigate: 
 const Reading = ({ failed, onAgain }: { failed: boolean; onAgain: () => void }) => (failed ? <NotLoaded what="This prompt" onRetry={onAgain} /> : <Loading />);
 
 const NotYours = ({ prompt, onNavigate }: { prompt: PromptDetail; onNavigate: Navigate }) => (
-  <Say title="You cannot change this prompt" actions={<Button type="button" variant="outline" onClick={() => onNavigate(toPrompt(prompt.id))}>Open the prompt</Button>}>
-    {prompt.system ? "It belongs to the setup of this portal." : "Only its owner can. A prompt of the library is changed by an administrator."}
+  <Say title="You cannot edit this prompt" actions={<Button type="button" variant="outline" onClick={() => onNavigate(toPrompt(prompt.id))}>Open prompt</Button>}>
+    {prompt.system ? "This prompt is part of the portal configuration." : "Only the owner can edit a personal prompt, and only an administrator can edit a prompt in the library."}
   </Say>
 );
 
@@ -65,7 +65,7 @@ function Editor({ saved, home, admin, onNavigate }: { saved?: PromptDetail; home
   const crumbs = [{ label: "Prompts", onOpen: () => onNavigate(home) }, ...(saved ? [{ label: titleOf(saved), onOpen: () => onNavigate(toPrompt(saved.id, home)) }] : [])];
   return (
     <div className="@container grid grid-cols-[minmax(0,1fr)] gap-3">
-      <PageHeader crumbs={crumbs} title={saved ? `Edit ${quoted(titleOf(saved))}` : "New prompt"} subtitle={!saved && !admin && "Only you can use it at first. You can share it, or offer it to others, on its page."} />
+      <PageHeader crumbs={crumbs} title={saved ? `Edit ${quoted(titleOf(saved))}` : "New prompt"} subtitle={!saved && !admin && "New prompts are visible only to you. You can share them later."} />
       <FromBefore {...writing} />
       <SavedFirst state={writing} word="prompt" read={asText} />
       <BeforeYouSave about={about} writing={writing} />

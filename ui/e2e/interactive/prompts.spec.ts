@@ -20,7 +20,7 @@ test("a prompt is found by keyboard, and the sentence that runs it is copied", a
   await page.getByRole("main").getByRole("link", { name: "Answer a complaint" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Answer a complaint", level: 1 })).toBeVisible();
   await page.getByRole("textbox", { name: /complaint/ }).fill("The parcel was open");
-  await page.getByRole("button", { name: "Copy the sentence" }).press("Enter");
+  await page.getByRole("button", { name: "Copy instruction" }).press("Enter");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("The parcel was open");
   await page.goBack();
   await expect(page).toHaveURL(/prompts\?q=complaint$/);
@@ -29,26 +29,26 @@ test("a prompt is found by keyboard, and the sentence that runs it is copied", a
 test("a value typed in the text is found at once, and its name can change everywhere", async ({ page }) => {
   await open(page, "/prompts/new", "New prompt");
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Greeting for a guest");
-  await page.getByRole("textbox", { name: "What the assistant is told" }).fill("Greet {{guest}} and say {{guest}} is welcome.");
-  const values = page.getByRole("list", { name: "Values it asks for" });
+  await page.getByRole("textbox", { name: "Prompt text" }).fill("Greet {{guest}} and say {{guest}} is welcome.");
+  const values = page.getByRole("list", { name: "Input values" });
   await expect(values.getByRole("group", { name: "guest" })).toBeVisible();
-  await page.getByRole("button", { name: "More for guest" }).click();
+  await page.getByRole("button", { name: "More actions for guest" }).click();
   await page.getByRole("menuitem", { name: "Rename…" }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("visitor");
   await page.keyboard.press("Enter");
   await expect(values.getByRole("group", { name: "visitor" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "What the assistant is told" })).toContainText("Greet {{visitor}} and say {{visitor}} is welcome.");
-  await page.getByRole("button", { name: "Create the prompt" }).click();
+  await expect(page.getByRole("textbox", { name: "Prompt text" })).toContainText("Greet {{visitor}} and say {{visitor}} is welcome.");
+  await page.getByRole("button", { name: "Create prompt" }).click();
   await expect(page.getByRole("heading", { name: "Greeting for a guest", level: 1 })).toBeVisible();
 });
 
 test("unsaved words are there again after the page was closed", async ({ page }) => {
   await open(page, "/prompts/new", "New prompt");
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Not saved yet");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Unsaved changes");
   await page.reload();
   await expect(page.getByRole("heading", { name: "New prompt", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Go on with it" }).click();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Not saved yet");
+  await page.getByRole("button", { name: "Continue editing" }).click();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Unsaved changes");
 });
 
 test("a file is attached and taken off again", async ({ page }) => {
@@ -72,10 +72,10 @@ test("on a phone an administrator refuses a request with a reason, and the next 
   await page.getByRole("link", { name: "Questions for a new supplier" }).click();
   const request = page.getByRole("dialog");
   await expect(request.getByText("Buying uses it every week.")).toBeVisible();
-  await request.getByRole("button", { name: "Refuse…" }).click();
+  await request.getByRole("button", { name: "Decline…" }).click();
   await page.getByRole("textbox", { name: /Reason/ }).fill("Add where the answers go.");
-  await page.getByRole("button", { name: "Refuse it" }).click();
-  await expect(page.getByText(/is refused\. This is the next request/)).toBeVisible();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByText(/was declined\. Showing the next request/)).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Compare two weeks" })).toBeVisible();
 });
 

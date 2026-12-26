@@ -26,7 +26,7 @@ export function ConversationPanel({ id, onClose, onNavigate }: { id: string; onC
         {about && <OpenIt about={about} id={id} onNavigate={onNavigate} />}
       </Top>
       {missing
-        ? <Say icon={SearchX} title="This conversation is not here" className="px-4">It was deleted, or it is about something you cannot open.</Say>
+        ? <Say icon={SearchX} title="Conversation not found" className="px-4">It was deleted, or you do not have access to the item it is about.</Say>
         : <div className="min-h-0 flex-1"><ThreadDetail threadId={id} canModerate={false} readOnly={about?.gone} onDeleted={onClose} /></div>}
     </SlideOver>
   );
@@ -37,9 +37,9 @@ function OpenIt({ about, id, onNavigate }: { about: About; id: string; onNavigat
   const place = PLACES[about.type];
   if (!place || !about.id) return null;
   const [path, noun] = place;
-  if (about.gone) return <p className="text-soft-foreground">The {noun} was deleted. The conversation is kept, and closed to new replies.</p>;
+  if (about.gone) return <p className="text-soft-foreground">The {noun} was deleted. You can still read the conversation, but not reply.</p>;
   const to = `${path}/${encodeURIComponent(about.id)}#thread-${id}`;
-  return <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="inline-flex w-fit items-center text-link underline-offset-2 hover:underline max-md:min-h-11">Open the {noun}</a>;
+  return <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="inline-flex w-fit items-center text-link underline-offset-2 hover:underline max-md:min-h-11">Open {noun}</a>;
 }
 
 function titleOf(about: About | undefined, missing: boolean): string {

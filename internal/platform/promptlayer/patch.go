@@ -251,7 +251,7 @@ func (h *Handle) readablePrompt(ctx context.Context, input managePromptInput) (*
 	if pr == nil {
 		return nil, promptErrorResult(fmt.Sprintf("prompt %q not found", input.Name))
 	}
-	if !h.isAdminPersona(ctx) && pr.Scope == prompt.ScopePersonal && pr.OwnerEmail != resolveEmail(ctx) {
+	if !h.isAdminPersona(ctx) && pr.Scope == prompt.ScopePersonal && !pr.OwnedBy(resolveEmail(ctx)) {
 		return nil, promptErrorResult("you can only view your own personal prompts")
 	}
 	return pr, nil

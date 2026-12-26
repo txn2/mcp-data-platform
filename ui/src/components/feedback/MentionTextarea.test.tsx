@@ -110,8 +110,8 @@ describe("MentionTextarea", () => {
     mockEligibility.mockReturnValue({ "outsider@example.com": false });
     render(<Harness initial="@outsider(example.com) take a look" />);
 
-    expect(screen.getByText(/not among the people this item is shared with/)).toBeInTheDocument();
-    expect(screen.getByText(/Share it with them first/)).toBeInTheDocument();
+    expect(screen.getByText(/not on the list of people this item is shared with and will not be notified\. Share the item with them first\./)).toBeInTheDocument();
+    expect(screen.getByText(/Share the item with them first/)).toBeInTheDocument();
   });
 
   // Mentioning yourself notifies nobody, and the server drops it, so the
@@ -120,7 +120,7 @@ describe("MentionTextarea", () => {
     mockEligibility.mockReturnValue({});
     render(<Harness initial="@sarah.chen(example.com) note to self" />);
 
-    expect(screen.queryByText(/not among the people/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not on the list of people this item is shared with and will not be notified\. Share the item with them first\./)).not.toBeInTheDocument();
     expect(screen.queryByText(/Notifying/)).not.toBeInTheDocument();
     expect(mockEligibility).toHaveBeenCalledWith(expect.anything(), []);
   });
@@ -147,7 +147,7 @@ describe("MentionTextarea preview (#2214)", () => {
     expect(preview.querySelector("strong")).toHaveTextContent("Done");
     expect(screen.getByText("@Marcus Johnson")).toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Keep writing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.queryByTestId("comment-preview")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Reply")).toBeVisible();
   });

@@ -2,10 +2,10 @@
 export type PictureSize = "large" | "medium" | "small" | "none";
 
 export const SIZES: { value: PictureSize; label: string; grid: string }[] = [
-  { value: "large", label: "Large pictures", grid: "md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]" },
-  { value: "medium", label: "Medium pictures", grid: "md:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]" },
-  { value: "small", label: "Small pictures", grid: "grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]" },
-  { value: "none", label: "No pictures", grid: "md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]" },
+  { value: "large", label: "Large previews", grid: "md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]" },
+  { value: "medium", label: "Medium previews", grid: "md:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]" },
+  { value: "small", label: "Small previews", grid: "grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]" },
+  { value: "none", label: "No previews", grid: "md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]" },
 ];
 
 export const sizeOf = (value?: string): PictureSize => SIZES.find((s) => s.value === value)?.value ?? "large";

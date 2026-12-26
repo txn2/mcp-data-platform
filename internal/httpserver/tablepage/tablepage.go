@@ -63,12 +63,12 @@ func Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler, cfg Config)
 
 // notFound is the answer for a table that is not there and for one on a
 // connection the caller does not have.
-const notFound = "This table was not found. It was removed, the link is wrong, or you do not have its connection."
+const notFound = "Table not found. It may have been removed, or you do not have access to its connection."
 
 func (a *api) viewer(w http.ResponseWriter, r *http.Request) (v tablelist.Viewer, ok bool) {
 	user := portal.GetUser(r.Context())
 	if user == nil {
-		httpjson.WriteError(w, http.StatusUnauthorized, "Sign in first.")
+		httpjson.WriteError(w, http.StatusUnauthorized, "Sign in to continue.")
 		return v, false
 	}
 	v.Caller = a.Caller(user)
@@ -87,14 +87,14 @@ func failed(w http.ResponseWriter, doing string, err error) {
 		httpjson.WriteError(w, http.StatusNotFound, notFound)
 	default:
 		slog.Warn(doing+" failed", "error", logsan.SanitizeForLog(err.Error()))
-		httpjson.WriteError(w, http.StatusInternalServerError, "This did not work. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "Something went wrong. Try again.")
 	}
 }
 
 // list handles GET /api/v1/tables/list.
 //
 // @Summary      List scratch tables with filters and counts
-// @Description  The tables on the connections the caller has, a page at a time (#3430). Each says what it shows: ok (the newest version of its file), live (a webhook's), pinned, older, stuck (could not be updated), making, updating, failed (could not be made) or file_gone. The search looks at the name of the table, its file and who made it.
+// @Description  The tables on the connections the caller has, a page at a time (#3430). Each says what it shows: ok (the newest version of its file), live (a webhook's), pinned, older, stuck (could not be updated), making, updating, failed (could not be made) or file_gone. source.may_open is whether the caller may open the file or the webhook it was made from. The search looks at the name of the table, its file and who made it.
 // @Tags         Tables
 // @Produce      json
 // @Param        q             query  string    false  "Words to find"
@@ -121,6 +121,13 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 	var page *tablelist.Page
 	if err == nil {
 		page, err = a.Store.Read(r.Context(), v, req)
+	}
+	if err == nil {
+		sources := make([]*tablelist.Source, len(page.Items))
+		for i := range page.Items {
+			sources[i] = &page.Items[i].Source
+		}
+		err = a.Picker.MarkOpen(r.Context(), v.Caller, sources)
 	}
 	if err != nil {
 		failed(w, "listing scratch tables", err)
@@ -157,6 +164,9 @@ func (a *api) answer(w http.ResponseWriter, r *http.Request, v tablelist.Viewer)
 	var d *tablelist.Detail
 	if err == nil {
 		d, err = a.Store.Detail(r.Context(), v, r.PathValue("regID"), req)
+	}
+	if err == nil {
+		err = a.Picker.MarkOpen(r.Context(), v.Caller, []*tablelist.Source{&d.Source})
 	}
 	if err != nil {
 		failed(w, "reading a scratch table", err)

@@ -73,7 +73,7 @@ const Websites = ({ d, set, form }: DraftProps & { form: boolean }) => (
 );
 
 const USES: { key: "cdns" | "frames" | "connects" | "forms"; label: string; help: string }[] = [
-  { key: "cdns", label: "It loads from", help: "Scripts, styles, pictures and fonts, such as https://cdn.example.com. *.example.com stands for all websites that end in example.com. *.com is not possible." },
+  { key: "cdns", label: "It loads from", help: "Scripts, styles, pictures and fonts, such as https://cdn.example.com. *.example.com allows all websites that end in example.com. *.com is not possible." },
   { key: "frames", label: "It shows inside the page", help: "Such as the card field of a payment service." },
   { key: "connects", label: "Its scripts call", help: "Besides its own address." },
   { key: "forms", label: "Its forms send to", help: "Also where people land after they sent it." },
@@ -93,7 +93,7 @@ const MOST_REQUESTS = 100_000;
 function PathField({ d, set }: DraftProps) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <TextField label="Path after the address" code example="/{number}" help="For values in the address. The code gets what stands at {number}. {name...} at the end takes everything that follows." value={d.path} onChange={(path) => set({ path })} check={pathProblem} />
+      <TextField label="Path after the address" code example="/{number}" help="For values in the address. The code receives the value at {number}. {name...} at the end includes everything that follows." value={d.path} onChange={(path) => set({ path })} check={pathProblem} />
       {d.path && !pathProblem(d.path) && <p className="text-xs text-muted-foreground wrap-anywhere">For example: /endpoints/{slugOf(d.name) || "…"}{exampleOf(d.path)}</p>}
     </div>
   );
@@ -132,7 +132,7 @@ function KeptIn({ d, set, of, now }: DraftProps & { of: HandlersOf; now?: OfHand
   if (kept) return <Facts><Fact label="Answers are kept in">The table <code className="font-mono text-code wrap-anywhere">{kept.table}</code> of {kept.connection}</Fact></Facts>;
   if (choices.length === 0) return <Note tone="warn" title="The form cannot be published yet.">No connection has a place for new tables, so the answers cannot be kept. An administrator can set one up in Connections.</Note>;
   const items = choices.map((name) => ({ id: name, name, icon: Database }));
-  return <PickOneField label="Answers are kept in" required missing="Choose a connection." help="Only connections with a place for new tables are listed. It cannot be changed later." source={{ word: ["connection", "connections"], placeholder: "Search connections", items }} value={d.connection} onChange={(connection) => set({ connection })} />;
+  return <PickOneField label="Answers are kept in" required missing="Select a connection." help="Only connections with a place for new tables are listed. It cannot be changed later." source={{ word: ["connection", "connections"], placeholder: "Search connections", items }} value={d.connection} onChange={(connection) => set({ connection })} />;
 }
 
 function Readers({ d, set, automation, names }: DraftProps & { automation: string; /** The encrypted questions. */ names: string[] }) {
@@ -182,7 +182,7 @@ function OldAddress({ was, name, form }: { was?: string; name: string; form: boo
 /** Said before the fields. */
 function Lead({ one, form, isNew }: { one: One; form: boolean; isNew: boolean }) {
   if (!one.full.contract.enabled) return <Note tone="warn" title="The automation is turned off.">You can save this. The address works when it is on again.</Note>;
-  return form && isNew ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="flex-1 basis-56">Look at the form before you publish it.</p><PreviewForm one={one} label="Preview the form" /></div> : null;
+  return form && isNew ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><p className="flex-1 basis-56">Check the form before you publish it.</p><PreviewForm one={one} label="Preview the form" /></div> : null;
 }
 
 function rightsOf(one: One, of: HandlersOf, form: boolean, approved: number, now?: OfHandler): Rights {
@@ -242,7 +242,7 @@ const OfForm = ({ d, set, one, of, now, encrypted }: PartProps) => (
 function NameField({ d, set, one, of, now, form, taken }: Omit<PartProps, "encrypted"> & { form: boolean; taken: boolean }) {
   return (
     <>
-      <AddressField prefix={form ? "/forms/" : "/endpoints/"} automation={one.id} was={now?.endpoint} suggested={now ? undefined : of.endpoint?.name} value={d.name} onChange={(name) => set({ name })} error={taken ? `“${slugOf(d.name)}” was taken a moment ago. Choose another address.` : undefined} />
+      <AddressField prefix={form ? "/forms/" : "/endpoints/"} automation={one.id} was={now?.endpoint} suggested={now ? undefined : of.endpoint?.name} value={d.name} onChange={(name) => set({ name })} error={taken ? `“${slugOf(d.name)}” was taken a moment ago. Enter another address.` : undefined} />
       <OldAddress was={now?.endpoint} name={d.name} form={form} />
     </>
   );

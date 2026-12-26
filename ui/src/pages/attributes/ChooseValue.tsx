@@ -20,8 +20,8 @@ export function ChooseValue({ attribute, noun, person, onClose, onChosen }: { at
   const [value, setValue] = useState<string | null>(null);
   const source = useMemo((): PickSource => ({
     word: ["value", "values"],
-    placeholder: "Search the values in use",
-    whenEmpty: "No value of it is in use on anything you can open.",
+    placeholder: "Search values",
+    whenEmpty: "No values in use on items that you can open.",
     search: async (text, signal) => {
       const { items, total } = await readValuesInUse(attribute, text.trim(), signal);
       return { total, items: items.map((v): PickItem => ({ id: v.by_id || !plain(v.value) ? v.id : v.value, name: v.text, detail: [v.project, plural(v.count, "item")].filter(Boolean).join(" · "), ...(person ? { email: v.text } : { icon: Hash }) })) };
@@ -29,8 +29,8 @@ export function ChooseValue({ attribute, noun, person, onClose, onChosen }: { at
   }), [attribute, person]);
   const go = () => { if (value) onChosen(pathOf(attribute, value)); };
   return (
-    <Sheet open kind="small" title={`Which ${noun}?`} dirty={false} onClose={onClose} onSubmit={go} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Show</Button></>}>
-      <PickOneField label="Values in use" required missing="Choose one." help="The number shows how many items you can open." source={source} value={value} onChange={setValue} />
+    <Sheet open kind="small" title={`Choose ${noun}`} dirty={false} onClose={onClose} onSubmit={go} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Show</Button></>}>
+      <PickOneField label="Values in use" required missing="Choose a value." help="The number shows how many items you can open." source={source} value={value} onChange={setValue} />
     </Sheet>
   );
 }

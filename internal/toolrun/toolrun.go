@@ -93,7 +93,7 @@ func (c Callers) As(r *http.Request, p *persona.Persona) (context.Context, error
 		UserID: u.UserID, Email: u.Email, Name: u.Name, AuthType: u.AuthType, APIKeyName: u.APIKeyName, APIKeyID: u.APIKeyID, EndpointEmail: u.EndpointEmail,
 		SignedInEmail: u.SignedInEmail, SignedInSubject: u.SignedInSubject, UnverifiedAddress: u.UnverifiedAddress, UnverifiedEmail: u.UnverifiedEmail,
 		Claims: unverified(u.Claims), Roles: []string{persona.AssignedRole(p.Name)},
-		Purpose: "Tried out with the rights of the persona " + name,
+		Purpose: "Tested with the permissions of the persona " + name,
 	}), nil
 }
 

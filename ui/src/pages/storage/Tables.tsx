@@ -10,7 +10,7 @@ import { plural, sayCount } from "@/lib/values";
 const FIRST = 8;
 const SEARCH_FROM = 12;
 
-const about = (t: StorageTable) => (t.index ? "Index, makes searching the table faster" : [t.holds, plural(t.rows, "row")].filter(Boolean).join(", "));
+const about = (t: StorageTable) => (t.index ? "Database index" : [t.holds, plural(t.rows, "row")].filter(Boolean).join(", "));
 const fits = (t: StorageTable, words: string) => `${t.name} ${t.holds}`.toLowerCase().includes(words);
 
 /** The tables of the database, the largest first. */
@@ -21,11 +21,11 @@ export function Tables({ database: { tables }, ref }: { database: StorageReport[
   const found = words ? tables.filter((t) => fits(t, words)) : tables;
   const largest = tables[0]?.bytes || 1;
   return (
-    <div ref={ref} tabIndex={-1} aria-label="What takes the room in the database" role="region" className="rounded-xl outline-none">
-      <SectionCard title="What takes the room in the database">
+    <div ref={ref} tabIndex={-1} aria-label="Database tables by size" role="region" className="rounded-xl outline-none">
+      <SectionCard title="Database tables by size">
         <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2">
           {tables.length > SEARCH_FROM && <SearchInput className="w-full sm:max-w-80" type="search" aria-label="Search tables" placeholder="Search tables" value={typed} onChange={(e) => setTyped(e.target.value)} />}
-          {found.length === 0 && <p className="text-muted-foreground">{words ? "No table matches." : "No table has anything in it yet."}</p>}
+          {found.length === 0 && <p className="text-muted-foreground">{words ? "No tables match." : "All tables are empty."}</p>}
           <ul className="w-full empty:hidden">
             {(all ? found : found.slice(0, FIRST)).map((t) => (
               <li key={t.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b py-2 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem]">

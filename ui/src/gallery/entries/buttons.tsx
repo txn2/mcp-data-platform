@@ -56,7 +56,7 @@ export const buttons: GalleryEntry = {
           <Button variant="outline">Edit</Button>
           <Button variant="ghost">Show all</Button>
           <Button variant="destructive">Delete</Button>
-          <Button variant="link">Open the log</Button>
+          <Button variant="link">Open log</Button>
           <Button variant="outline"><GitBranch aria-hidden />New branch</Button>
         </>
       ),
@@ -85,8 +85,8 @@ export const buttons: GalleryEntry = {
       name: "Icon only",
       show: () => (
         <>
-          <IconButton label="Copy the address"><Copy aria-hidden /></IconButton>
-          <IconButton label="Copy the address" size="icon-sm"><Copy aria-hidden /></IconButton>
+          <IconButton label="Copy reference"><Copy aria-hidden /></IconButton>
+          <IconButton label="Copy reference" size="icon-sm"><Copy aria-hidden /></IconButton>
         </>
       ),
     },
@@ -105,7 +105,7 @@ export const buttons: GalleryEntry = {
             ],
             [{ id: "off", label: "Take offline", icon: Ban, hint: "Visitors see a message instead", onSelect: noop }],
           ]}
-          destructive={[{ id: "delete", label: "Delete the site…", icon: Trash2, reason: "Wait until the release is done.", onSelect: noop }]}
+          destructive={[{ id: "delete", label: "Delete site…", icon: Trash2, reason: "Wait until the release is done.", onSelect: noop }]}
         />
       ),
     },

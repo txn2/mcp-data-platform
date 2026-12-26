@@ -208,7 +208,7 @@ func (d Deps) buckets(w http.ResponseWriter, r *http.Request) {
 		}
 		reqlog.Failed(r, "settings: listing the buckets of a connection failed", err)
 		d.record(r, auditBuckets, map[string]any{paramConnection: connection}, "it did not answer")
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "The buckets of this connection could not be read. Type the name of the bucket.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The buckets of this connection could not be loaded. Enter the bucket name.")
 		return
 	}
 	d.record(r, auditBuckets, map[string]any{paramConnection: connection, "buckets": len(names)}, "")
@@ -260,7 +260,7 @@ func (d Deps) chats(w http.ResponseWriter, r *http.Request) {
 		}
 		reqlog.Failed(r, "settings: listing the chat channels of a connection failed", err)
 		d.record(r, auditChats, map[string]any{paramConnection: connection, "kind": kind}, "it did not answer")
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "The channels of this connection could not be read. Type the channel.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The channels of this connection could not be loaded. Enter the channel.")
 		return
 	}
 	d.record(r, auditChats, map[string]any{paramConnection: connection, "kind": kind, "chats": len(found)}, "")
@@ -289,7 +289,7 @@ type Kept struct {
 func (d Deps) keep(w http.ResponseWriter, r *http.Request) {
 	n, err := strconv.Atoi(r.URL.Query().Get("keep"))
 	if err != nil || n < 0 || n > maxKeep {
-		httpjson.WriteError(w, http.StatusBadRequest, "Releases to keep can be from 1 to 100,000, or 0 for all of them.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Enter 1 to 100,000 releases to keep, or 0 to keep all.")
 		return
 	}
 	var out Kept
@@ -319,7 +319,7 @@ type Domain struct {
 	Addresses []string `json:"addresses" example:"203.0.113.10"`
 	// Portal are the IP addresses of this portal they were compared with.
 	Portal []string `json:"portal" example:"203.0.113.10"`
-	Says   string   `json:"says" example:"Addresses under it lead to this portal."`
+	Says   string   `json:"says" example:"Subdomains point to this portal."`
 }
 
 // domain handles POST /api/v1/admin/settings/sites/check-domain.
@@ -343,7 +343,7 @@ func (d Deps) domain(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Domain{Domain: strings.TrimSuffix(strings.ToLower(strings.TrimSpace(in.Domain)), "."), Addresses: []string{}, Portal: []string{}}
 	if site.ValidateHostname(out.Domain) != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "This is not a domain. It should look like pages.example.net.")
+		httpjson.WriteError(w, http.StatusBadRequest, "This is not a valid domain. Enter a domain like pages.example.net.")
 		return
 	}
 	if msg := (siteconfig.Settings{PagesDomain: out.Domain}).Refused(d.PortalHost); msg != "" {
@@ -357,7 +357,7 @@ func (d Deps) domain(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		reqlog.Failed(r, "settings: looking up a pages domain failed", err)
 		d.record(r, auditDomain, map[string]any{"domain": out.Domain}, "the lookup failed")
-		httpjson.WriteError(w, http.StatusServiceUnavailable, "It could not be checked, because the name service did not answer. Try again.")
+		httpjson.WriteError(w, http.StatusServiceUnavailable, "The address could not be checked because the DNS server did not respond. Try again.")
 		return
 	}
 	out.State, out.Says = judge(out, d.asked(ctx, out, own))
@@ -426,17 +426,17 @@ func judge(d Domain, got portalproof.Outcome) (state, says string) {
 	shared := slices.ContainsFunc(d.Addresses, func(a string) bool { return slices.Contains(d.Portal, a) })
 	switch {
 	case len(d.Addresses) == 0:
-		return "nowhere", "Addresses under it lead nowhere yet. Add a record for *." + d.Domain + " where the domain is managed."
+		return "nowhere", "No DNS record found for subdomains. Add a DNS record for *." + d.Domain + " at your DNS provider."
 	case got == portalproof.This:
-		return "here", "Addresses under it lead to this portal."
+		return "here", "Subdomains point to this portal."
 	case !shared:
-		return "elsewhere", "Addresses under it lead somewhere else, to " + strings.Join(d.Addresses, " and ") + "."
+		return "elsewhere", "Subdomains point to a different address: " + strings.Join(d.Addresses, " and ") + "."
 	case got == portalproof.Another:
-		return "another", "Something else answers at addresses under it, although they lead to the address of this portal. " +
-			"It is another portal, or a server in front of this one that does not pass on this domain yet."
+		return "another", "Subdomains point to the address of this portal, but another server responds. " +
+			"Check whether a proxy in front of the portal forwards this domain."
 	case got == portalproof.NoCertificate:
-		return "unconfirmed", "Addresses under it lead to the address of this portal. Whether it is this portal that answers could not be checked, because there is no valid certificate for *." + d.Domain + " yet."
+		return "unconfirmed", "Subdomains point to the address of this portal. The connection could not be checked because there is no valid certificate for *." + d.Domain + " yet."
 	default:
-		return "unconfirmed", "Addresses under it lead to the address of this portal. Whether it is this portal that answers could not be checked, because nothing answered. Open an address under it to see."
+		return "unconfirmed", "Subdomains point to the address of this portal, but it did not respond to the check. Open a subdomain in your browser to test it."
 	}
 }

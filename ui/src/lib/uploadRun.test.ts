@@ -28,7 +28,7 @@ describe("UploadRun", () => {
     open.get("a")!.fail(new TypeError("Failed to fetch"));
     await tick();
     expect(states()).toEqual({ a: "failed", b: "sending", c: "sending" });
-    expect(run.get().files[0]!.why).toBe("The connection dropped");
+    expect(run.get().files[0]!.why).toBe("The connection was lost");
     open.get("b")!.done();
     open.get("c")!.done();
     await tick();

@@ -18,12 +18,12 @@ const NONE = "None";
 const Result = ({ run }: { run: IndexRun }) => <Status word={run.result_name} tone={TONES[run.result]} />;
 
 const COLUMNS: ListColumn<IndexRun>[] = [
-  dayColumn("at", "When", (r) => r.at),
+  dayColumn("at", "Time", (r) => r.at),
   { id: "st", label: "Result", text: (r) => r.result_name, cell: (r) => <Result run={r} />, width: 110, order: "text" },
-  { id: "why", label: "Why it failed", text: (r) => r.reason_name || NONE, width: 240 },
-  { id: "kind", label: "Kind", text: (r) => r.kind_name, width: 130, order: "text" },
-  { id: "by", label: "Why it ran", text: (r) => r.trigger_name, width: 200 },
-  { id: "tries", label: "Tries", text: (r) => plural(r.tries, "try", "tries"), width: 84, order: "amount", number: true },
+  { id: "why", label: "Reason for failure", text: (r) => r.reason_name || NONE, width: 240 },
+  { id: "kind", label: "Type", text: (r) => r.kind_name, width: 130, order: "text" },
+  { id: "by", label: "Trigger", text: (r) => r.trigger_name, width: 200 },
+  { id: "tries", label: "Attempts", text: (r) => plural(r.tries, "try", "tries"), width: 84, order: "amount", number: true },
 ];
 
 const rowOf = (r: IndexRun, go: (path: string) => void): ListRow => {
@@ -33,7 +33,7 @@ const rowOf = (r: IndexRun, go: (path: string) => void): ListRow => {
     name: itemName(r),
     ...(path && { href: inBase(path), onOpen: () => go(path) }),
     line: [<Result key="st" run={r} />, r.kind_name, r.reason_name || r.trigger_name],
-    only: r.item_id ? [{ filter: "item", value: `${r.kind}/${r.item_id}`, label: "Only runs of this item", icon: ListFilter }] : [],
+    only: r.item_id ? [{ filter: "item", value: `${r.kind}/${r.item_id}`, label: "Show only runs of this item", icon: ListFilter }] : [],
   };
 };
 
@@ -60,10 +60,10 @@ export function Runs({ currentPath, onNavigate, asked }: TabProps & { asked: num
       <ListPage
         {...list}
         within
-        title="Every run"
+        title="Indexing runs"
         nouns={["run", "runs"]}
         icon={DatabaseZap}
-        intro="Each time something was indexed."
+        intro="All runs that indexed content."
         state={state}
         onState={onState}
         startSort={{ key: "at", dir: "desc" }}
@@ -75,15 +75,15 @@ export function Runs({ currentPath, onNavigate, asked }: TabProps & { asked: num
         atLeast={list.total >= 10_000}
         allAtLeast={(list.all ?? 0) >= 10_000}
         filters={[
-          { id: "kind", label: "Kind", options: list.choices("kind") },
+          { id: "kind", label: "Type", options: list.choices("kind") },
           { id: "st", label: "Result", options: list.choices("st") },
-          { id: "why", label: "Why it failed", options: list.choices("why") },
-          { id: "by", label: "Why it ran", options: list.choices("by") },
-          { id: "at", label: "When", kind: "days", options: list.choices("at") },
+          { id: "why", label: "Reason for failure", options: list.choices("why") },
+          { id: "by", label: "Trigger", options: list.choices("by") },
+          { id: "at", label: "Time", kind: "days", options: list.choices("at") },
           ...(item.length > 0 ? [{ id: "item", label: "Item", options: item.map((value) => ({ value, label: nameOf(value, list.rows) })) }] : []),
         ]}
         searchLabel="Search by name"
-        empty="When something is saved or changed, it is indexed and listed here."
+        empty="Runs appear here when content is saved or changed."
       />
     </div>
   );

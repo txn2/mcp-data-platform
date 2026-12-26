@@ -39,12 +39,12 @@ export function ChangedFiles({ site, to, from, none, failed, words = WORDS, link
       {first.all > FEW && (
         <div className="flex flex-wrap items-center gap-2">
           <Which first={first} change={change} words={words} onChange={(next) => { setChange(next); setMost(FEW); }} />
-          <SearchInput value={q} onChange={(e) => { setQ(e.target.value); setMost(FEW); }} placeholder="Find a file" aria-label="Find a file" className="min-w-40 flex-1" />
+          <SearchInput value={q} onChange={(e) => { setQ(e.target.value); setMost(FEW); }} placeholder="Search files" aria-label="Search files" className="min-w-40 flex-1" />
         </div>
       )}
-      <ul aria-label="Files that are different">
+      <ul aria-label="Changed files">
         {files.slice(0, most).map((f) => <Row key={f.path} change={f.change} word={words[f.change]}>{link?.(f) ?? f.path}</Row>)}
-        {files.length === 0 && <li className="py-1.5 text-muted-foreground">No file matches “{q.trim()}”.</li>}
+        {files.length === 0 && <li className="py-1.5 text-muted-foreground">No files match “{q.trim()}”.</li>}
       </ul>
       {files.length > 0 && <ShowMore left={first.total - Math.min(most, files.length)} busy={read.isFetchingNextPage} onMore={showMore} />}
     </section>
@@ -53,7 +53,7 @@ export function ChangedFiles({ site, to, from, none, failed, words = WORDS, link
 
 function Unread({ error, still, busy, onRetry }: { error: Error | null; still?: string; busy: boolean; onRetry: () => void }) {
   if (!error) return <Loading label="Comparing the releases"><LoadingRows rows={3} /></Loading>;
-  return <Note tone="error" title="The releases could not be compared.">{error.message} {still} <Button type="button" variant="link" className="px-1" busy={busy && "Comparing…"} onClick={onRetry}>Compare again</Button></Note>;
+  return <Note tone="error" title="The releases could not be compared">{error.message} {still} <Button type="button" variant="link" className="px-1" busy={busy && "Comparing…"} onClick={onRetry}>Compare again</Button></Note>;
 }
 
 interface ChangedProps {
@@ -75,7 +75,7 @@ function Which({ first, change, words, onChange }: { first: { all: number; filte
   const said = (k: FileChange) => (counts.has(k) ? `${words[k]}, ${sayCount(counts.get(k)!)}` : words[k]);
   return (
     <Select value={change || ALL} onValueChange={(v) => onChange(v === ALL ? "" : (v as FileChange))}>
-      <SelectTrigger aria-label="Which files"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label="Files to show"><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>All, {sayCount(first.all)}</SelectItem>
         {ORDER.filter((k) => k === change || counts.get(k)).map((k) => <SelectItem key={k} value={k}>{said(k)}</SelectItem>)}
@@ -91,5 +91,5 @@ function Row({ change, word, children }: { change: FileChange; word: string; chi
 
 function ShowMore({ left, busy, onMore }: { left: number; busy: boolean; onMore: () => void }) {
   if (left <= 0) return null;
-  return <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" busy={busy && "Loading…"} onClick={onMore}>Show {sayCount(Math.min(MORE, left))} more{left > MORE && `. ${sayCount(left - MORE)} are left`}</Button>;
+  return <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" busy={busy && "Loading…"} onClick={onMore}>Show {sayCount(Math.min(MORE, left))} more{left > MORE && ` (${sayCount(left - MORE)} remaining)`}</Button>;
 }

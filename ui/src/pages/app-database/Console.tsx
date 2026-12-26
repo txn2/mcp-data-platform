@@ -41,14 +41,14 @@ function LimitsCard({ connection, onSettings }: Pick<DatabaseProps, "connection"
           const { statement_timeout_seconds: seconds, statement_timeout_source: whose, max_rows: rows, max_rows_source: rowsWhose } = read as Limited;
           return (
             <Facts className="[&>div]:block">
-              <Fact label="Longest query">{seconds === undefined ? "Not known" : `${spell(seconds)}${from(whose)}`}</Fact>
-              <Fact label="Most rows in one result">{rows === undefined ? "Not known" : `${sayCount(rows)}${from(rowsWhose)}`}</Fact>
+              <Fact label="Query timeout">{seconds === undefined ? "Unknown" : `${spell(seconds)}${from(whose)}`}</Fact>
+              <Fact label="Maximum rows">{rows === undefined ? "Unknown" : `${sayCount(rows)}${from(rowsWhose)}`}</Fact>
             </Facts>
           );
         }}
       </Loaded>
-      <p className="text-xs text-muted-foreground">They hold here and for automations. An automation can set a shorter time for a query, but not a longer one.</p>
-      <div><Button variant="link" className="-ml-1 px-1" onClick={onSettings}>Change them in the settings</Button></div>
+      <p className="text-xs text-muted-foreground">These limits apply here and to automations. Automations can set a shorter timeout.</p>
+      <div><Button variant="link" className="-ml-1 px-1" onClick={onSettings}>Edit limits in the settings</Button></div>
     </Part>
   );
 }
@@ -85,7 +85,7 @@ function useEditor(name: string) {
   return { visit, box, at, put };
 }
 
-/** Runs one text at a time. A run that changed something turns "Read only" on again. */
+/** Runs one text at a time. A run that changed something turns "Read-only" on again. */
 function useRunning(name: string, keep: (sql: string, readOnly: boolean) => void) {
   const run = useRunSql(name);
   const [readOnly, setReadOnly] = useState(true);
@@ -100,7 +100,7 @@ function useRunning(name: string, keep: (sql: string, readOnly: boolean) => void
       (answer) => {
         setOutcome({ sql, readOnly, answer });
         if (answer.committed) setReadOnly(true);
-        if (!result.current) toast({ text: answer.error ? "The query failed." : "The query is done." });
+        if (!result.current) toast({ text: answer.error ? "The query failed." : "Query completed." });
       },
       (error: Outcome["error"]) => setOutcome({ sql, readOnly, error }),
     ).finally(() => result.current?.scrollIntoView({ block: "nearest" }));
@@ -134,19 +134,19 @@ function Editor({ name, editor: { visit, box, at, put }, problem, onText, onRun 
           rows={7}
           value={visit.text}
           onChange={onText}
-          missing="Write a query."
+          missing="Enter a query."
           check={sqlProblem}
           error={problem}
-          help="Several queries are separated by a semicolon. They run together: if one fails, nothing is saved. Up to 1 MB."
+          help="Separate queries with semicolons. They run in one transaction: if one fails, no changes are saved. Up to 1 MB."
         />
       </div>
       <div className="grid items-start gap-3 sm:grid-cols-2">
-        <PickOneField label="Put in a table or column" empty="Choose a name" source={names(name)} value={null} onChange={(id) => id && put(putIn(visit.text, textIn(id), at.current))} />
+        <PickOneField label="Insert table or column" empty="Choose a name" source={names(name)} value={null} onChange={(id) => id && put(putIn(visit.text, textIn(id), at.current))} />
         {visit.ran.length > 0 && (
           <PickOneField
-            label="Use one that you ran before"
+            label="Recent queries"
             empty="Choose a query"
-            source={{ word: ["query", "queries"], placeholder: "Search what you ran", items: visit.ran.map((r, i) => ({ id: String(i), name: r.sql.replace(/\s+/g, " ").slice(0, 90), detail: `${r.readOnly ? "Read only" : "Changes were allowed"}, ${sayWhen(new Date(r.at))}`, icon: History })) }}
+            source={{ word: ["query", "queries"], placeholder: "Search recent queries", items: visit.ran.map((r, i) => ({ id: String(i), name: r.sql.replace(/\s+/g, " ").slice(0, 90), detail: `${r.readOnly ? "Read-only" : "With changes"}, ${sayWhen(new Date(r.at))}`, icon: History })) }}
             value={null}
             onChange={(id) => id && put(visit.ran[Number(id)]!.sql)}
           />
@@ -156,13 +156,13 @@ function Editor({ name, editor: { visit, box, at, put }, problem, onText, onRun 
   );
 }
 
-const problemOf = (sql: string) => sqlProblem(sql) || (splitSql(sql).length === 0 ? "Write a query." : "");
+const problemOf = (sql: string) => sqlProblem(sql) || (splitSql(sql).length === 0 ? "Enter a query." : "");
 
 function RunLine({ running, onRun }: { running: boolean; onRun: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button onClick={onRun} disabled={running}><Play aria-hidden />{running ? "Running" : "Run"}</Button>
-      <span className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">The portal keeps the text of the SQL in its record of events, with the values in it.</span>
+      <span className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">The full SQL text, including values, is recorded in Events.</span>
     </div>
   );
 }
@@ -176,7 +176,7 @@ export function Console({ connection, go }: DatabaseProps) {
   const [asking, setAsking] = useState(false);
   const [tried, setTried] = useState(false);
   const settings = useConnectionSettings(connection).data as Limited | undefined;
-  const locked = settings?.config.read_only === true;
+  const locked = settings?.config?.read_only === true;
   const reads = locked || readOnly;
   const problem = problemOf(visit.text);
   const onRun = () => {
@@ -192,9 +192,9 @@ export function Console({ connection, go }: DatabaseProps) {
       <Part
         title="Query"
         className={reads ? undefined : "border-warn"}
-        action={<SwitchField label="Read only" value={reads} onChange={setReadOnly} reason={locked ? "This connection is read only. That is set in its settings." : undefined} />}
+        action={<SwitchField label="Read-only" value={reads} onChange={setReadOnly} reason={locked ? "This connection is set to read-only in its settings." : undefined} />}
       >
-        {!reads && <Note tone="warn" title="Changes are saved in the real database.">The applications that use it see them at once. There is no undo.</Note>}
+        {!reads && <Note tone="warn" title="Changes are saved in the real database.">Changes are visible to applications immediately and cannot be undone.</Note>}
         <Editor name={name} editor={editor} problem={tried ? problem : undefined} onText={(text) => { setTried(false); visit.setText(text); }} onRun={onRun} />
         <RunLine running={running} onRun={onRun} />
       </Part>

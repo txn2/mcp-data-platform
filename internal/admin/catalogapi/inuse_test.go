@@ -31,9 +31,9 @@ func TestDelete_ACatalogOfTheConfigurationFile(t *testing.T) {
 			t.Fatalf("%d %s, want %q", res.Code, res.Body.String(), want)
 		}
 	}
-	refused("web-store uses “Shop, version 3”. Move it to another version first, then you can delete it. web-store is set in the configuration file of the server, so it is changed there.")
+	refused("web-store uses “Shop, version 3”. To delete this version, move it to another version first. web-store is set in the configuration file of the server, so it is changed there.")
 	users = []apicatalog.UsingConnection{webStore, {Kind: "graphql", Name: "crm", File: true}, {Kind: "api", Name: "till"}}
-	refused("web-store, crm and till use “Shop, version 3”. Move them to another version first, then you can delete it. web-store and crm are set in the configuration file of the server, so they are changed there.")
+	refused("web-store, crm and till use “Shop, version 3”. To delete this version, move them to another version first. web-store and crm are set in the configuration file of the server, so they are changed there.")
 
 	broken = errors.New("no database")
 	if res := doJSON(t, mux, http.MethodDelete, "/api/v1/admin/api-catalogs/shop-3", nil); res.Code != http.StatusInternalServerError {
@@ -64,7 +64,7 @@ func TestBuiltInCatalogsAreNotChanged(t *testing.T) {
 		{http.MethodDelete, at + "/specs/default", nil},
 	} {
 		res := doJSON(t, mux, one.method, one.path, one.body)
-		if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "belongs to the portal") {
+		if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "This is the catalog of the portal itself.") {
 			t.Errorf("%s %s: %d %s", one.method, one.path, res.Code, res.Body.String())
 		}
 	}

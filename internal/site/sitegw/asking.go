@@ -129,7 +129,7 @@ func (a *Access) ask(w http.ResponseWriter, r *http.Request, route *site.Route) 
 func (a *Access) record(w http.ResponseWriter, r *http.Request, route *site.Route, v epform.Viewer, target string) {
 	message := strings.TrimSpace(strings.ReplaceAll(r.FormValue(pageframe.AskField), "\r\n", "\n"))
 	if n := utf8.RuneCountInString(message); n > pageframe.AskLimit {
-		a.refuse(w, r, route, v, refusal{target: target, problem: fmt.Sprintf("Your message has %d characters. It can have at most %d.", n, pageframe.AskLimit)})
+		a.refuse(w, r, route, v, refusal{target: target, problem: fmt.Sprintf("Your message has %d characters. The limit is %d.", n, pageframe.AskLimit)})
 		return
 	}
 	if v.UserID == "" || v.Email == "" || v.EmailUnverified {

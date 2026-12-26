@@ -65,7 +65,7 @@ export function FilterChoices(props: ChoicesProps) {
   };
   return (
     <>
-      {all.length > MANY && <Input type="search" aria-label={`Find in ${filter.label}`} placeholder="Find" className="m-1 w-[calc(100%-0.5rem)]" value={find} onChange={(e) => setFind(e.target.value)} />}
+      {all.length > MANY && <Input type="search" aria-label={`Search ${filter.label}`} placeholder="Search" className="m-1 w-[calc(100%-0.5rem)]" value={find} onChange={(e) => setFind(e.target.value)} />}
       <div role={one ? "radiogroup" : "group"} aria-label={filter.label}>
         {shown.map((o) => (
           <label key={o.value} className={CHOICE}>
@@ -77,7 +77,7 @@ export function FilterChoices(props: ChoicesProps) {
             {o.count !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{sayCount(o.count)}</span>}
           </label>
         ))}
-        {shown.length === 0 && <div className="p-2 text-muted-foreground">Nothing by that name.</div>}
+        {shown.length === 0 && <div className="p-2 text-muted-foreground">No results.</div>}
       </div>
       {filter.kind === "days" && <Days value={chosen.find((v) => readDays(v))} onChange={onChange} />}
     </>
@@ -91,10 +91,10 @@ function Days({ value, onChange }: { value?: string; onChange: (values: string[]
   const set = (a: string, b: string) => { if (whole(a) && whole(b)) onChange(writeDays(a, b)); };
   return (
     <div className="flex flex-wrap gap-x-2 gap-y-1.5 border-t p-2 text-xs text-muted-foreground">
-      <div className="basis-full">Or choose the days</div>
+      <div className="basis-full">Custom range</div>
       <label className="min-w-0 flex-1">First<Input type="date" value={from} onChange={(e) => set(e.target.value, to)} /></label>
       <label className="min-w-0 flex-1">Last<Input type="date" value={to} onChange={(e) => set(from, e.target.value)} /></label>
-      <div role="status" className="basis-full empty:hidden">{from && to && from > to ? `The first day is after the last, so you see ${sayDays(`${from}..${to}`)}.` : ""}</div>
+      <div role="status" className="basis-full empty:hidden">{from && to && from > to ? `The start date is after the end date. Showing ${sayDays(`${from}..${to}`)}.` : ""}</div>
     </div>
   );
 }

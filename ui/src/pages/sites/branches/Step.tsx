@@ -31,13 +31,13 @@ export function ShowMore({ total, shown, onShown }: { total: number; shown: numb
   if (total <= shown) return null;
   const next = Math.min(MORE, total - shown);
   const after = total - shown - next;
-  return <div><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => onShown(shown + MORE)}>Show {next} more{after > 0 && `. ${sayCount(after)} are left`}</Button></div>;
+  return <div><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => onShown(shown + MORE)}>Show {next} more{after > 0 && ` (${sayCount(after)} remaining)`}</Button></div>;
 }
 
 /** The rows that are done, shown again when asked for. */
 export function ShowFinished({ n, word, shown, onShown }: { n: number; word: string; shown: boolean; onShown: (shown: boolean) => void }) {
   if (n === 0) return null;
-  const words = shown ? `Show only open ${word}s` : `Show the ${n === 1 ? `finished ${word}` : plural(n, `finished ${word}`)} too`;
+  const words = shown ? `Show only open ${word}s` : `Show ${n === 1 ? `finished ${word}` : plural(n, `finished ${word}`)}`;
   return <div><Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={shown} onClick={() => onShown(!shown)}>{words}</Button></div>;
 }
 

@@ -52,7 +52,7 @@ type registered struct {
 // register registers the platform at s. A client whose answer the platform
 // cannot use is deleted again.
 func (f *fetcher) register(ctx context.Context, req Request, s *server) (*Client, error) {
-	const what = "registration address"
+	const what = "registration URL"
 	asked := authMethod(s.TokenAuthMethods)
 	if asked == "" {
 		return nil, notOffered(hostOf(req.Endpoint))
@@ -70,7 +70,7 @@ func (f *fetcher) register(ctx context.Context, req Request, s *server) (*Client
 		if code := connoauth.ErrorCode(got.Error); code != "" {
 			said = " " + code
 		}
-		return nil, failed("The sign-in service on %s refused to register the platform (%d%s).", hostOf(s.RegistrationEndpoint), resp.status, said)
+		return nil, failed("The sign-in service on %s rejected the registration (%d%s).", hostOf(s.RegistrationEndpoint), resp.status, said)
 	}
 	c, bad := got.client(asked, s.RegistrationEndpoint)
 	if readErr != nil || bad != "" {
@@ -111,7 +111,7 @@ func (r registered) client(asked, endpoint string) (c *Client, bad string) {
 		c.AccessToken, c.Config.Registration.ClientURI = r.AccessToken, r.ClientURI
 	}
 	if !usable(r.ClientID) {
-		return c, ": its id cannot be used"
+		return c, ": its client ID is not valid"
 	}
 	if r.AuthMethod != "" {
 		asked = r.AuthMethod
@@ -130,13 +130,13 @@ func (r registered) authenticate(c *connoauth.Config, method string) (bad string
 		c.EndpointAuthStyle = oauth2.AuthStyleInHeader
 	case authPost:
 	default:
-		return ": it asks for a way of signing in the platform does not have"
+		return ": it requires an authentication method that is not supported"
 	}
 	if r.ClientSecret == "" {
 		return ""
 	}
 	if !usable(r.ClientSecret) {
-		return ": its secret cannot be used"
+		return ": its client secret is not valid"
 	}
 	c.ClientSecret = r.ClientSecret
 	if r.SecretExpiresAt > 0 {

@@ -8,7 +8,7 @@ const CUT = 300;
 /** What the prompt is for. */
 export function Description({ p }: { p: PromptDetail }) {
   const [all, setAll] = useState(false);
-  if (!p.description) return <p className="text-muted-foreground">No description.{p.can.edit && " Assistants choose a prompt by its description, so it is worth writing one."}</p>;
+  if (!p.description) return <p className="text-muted-foreground">No description.{p.can.edit && " Assistants use the description to choose a prompt."}</p>;
   const long = p.description.length > CUT;
   return (
     <div className="max-w-205">

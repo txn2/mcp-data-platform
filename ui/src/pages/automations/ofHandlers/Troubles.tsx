@@ -55,7 +55,7 @@ function Cannot(props: Props) {
   const { handler: h, off } = props;
   const last = h.type === "schedule" ? lastOf(h) : undefined;
   return (
-    <Note tone="error" title={isGone(h) ? "Nothing starts this any more." : `The ${kindName(h.type)} cannot start the automation.`}>
+    <Note tone="error" title={isGone(h) ? "Nothing starts this automation." : `The ${kindName(h.type)} cannot start the automation.`}>
       <span className="wrap-anywhere">{off ? "The automation is turned off." : said(h.cannot_run ?? "It was deleted")}</span>{last && <> It last started it <When at={last} />.</>}{" "}
       <Fix {...props} />
     </Note>

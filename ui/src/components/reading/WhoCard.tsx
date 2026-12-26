@@ -29,8 +29,8 @@ export function WhoCard({ kind, id, noun, mine, onShare, publicPage }: Props) {
   const read = useWhoCanOpen(kind, id);
   const others = read.data ? read.data.people.filter((p) => !p.owner).length + read.data.personas.length : 0;
   return (
-    <FactCard title="Who can open it" count={others || undefined} action={onShare && <CardAct about={`this ${noun}`} onClick={onShare}>Share…</CardAct>}>
-      {read.isError && <NotLoaded small what="Who can open it" onRetry={() => void read.refetch()} />}
+    <FactCard title="Visible to" count={others || undefined} action={onShare && <CardAct about={`this ${noun}`} onClick={onShare}>Share…</CardAct>}>
+      {read.isError && <NotLoaded small what="Visible to" onRetry={() => void read.refetch()} />}
       {read.isPending && <LoadingRows rows={3} />}
       {read.data && <Listed who={read.data} noun={noun} mine={mine} publicPage={publicPage} />}
     </FactCard>
@@ -55,7 +55,7 @@ function rowsOf(who: WhoCanOpen, names: Record<string, string | undefined>, publ
   }));
   const open: Row[] = [
     ...(who.everyone ? [{ id: "everyone", said: "everyone", line: <AccessLine picture={<KindPicture icon={Users} size="large" />} name="Everyone who signs in" /> }] : []),
-    ...(who.link ? [{ id: "link", said: "link", line: <AccessLine picture={<KindPicture icon={Link} size="large" />} name="Anyone with the public link" detail="Also without signing in">{publicPage && <CardAct about="the public link" onClick={() => copyLink(publicPage)}>Copy</CardAct>}</AccessLine> }] : []),
+    ...(who.link ? [{ id: "link", said: "link", line: <AccessLine picture={<KindPicture icon={Link} size="large" />} name="Anyone with the public link" detail="No sign-in required">{publicPage && <CardAct about="the public link" onClick={() => copyLink(publicPage)}>Copy</CardAct>}</AccessLine> }] : []),
   ];
   return [...open, ...people, ...personas];
 }
@@ -64,8 +64,8 @@ function Listed({ who, noun, mine, publicPage }: { who: WhoCanOpen; noun: string
   const [find, setFind] = useState("");
   const names = useNames(who.people.map((p) => p.email));
   if (!who.named) {
-    const more = who.counted ? `${plural(Math.max(0, who.total - 1), "other person", "other people")} can open it.` : "Its owner decides who can open it.";
-    return <p className="text-muted-foreground">You can open this {noun}. {more}{who.link && " Anyone with the public link can open it too."}</p>;
+    const more = who.counted ? `${plural(Math.max(0, who.total - 1), "other person", "other people")} can open it.` : "The owner manages access.";
+    return <p className="text-muted-foreground">You have access {noun}. {more}{who.link && " Anyone with the public link can open it too."}</p>;
   }
   const rows = rowsOf(who, names, publicPage);
   const word = find.trim().toLowerCase();
@@ -74,10 +74,10 @@ function Listed({ who, noun, mine, publicPage }: { who: WhoCanOpen; noun: string
   return (
     <>
       {rows.length > SEARCHED_FROM && <SearchInput value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search people and personas" placeholder="Search people and personas" />}
-      {found.length === 0 && <p className="text-muted-foreground">Nobody here fits “{find.trim()}”.</p>}
-      <Few key={word} of={found} keyOf={(r) => r.id} label="Who can open it">{(r) => r.line}</Few>
+      {found.length === 0 && <p className="text-muted-foreground">No results for “{find.trim()}”.</p>}
+      <Few key={word} of={found} keyOf={(r) => r.id} label="Visible to">{(r) => r.line}</Few>
       {more > 0 && !who.everyone && <p className="text-muted-foreground">And {plural(more, "more person", "more people")}.</p>}
-      {rows.length === 1 && <p className="text-muted-foreground">{mine ? "Not shared with anyone." : "It is not shared with anyone else."} Administrators can also open it.</p>}
+      {rows.length === 1 && <p className="text-muted-foreground">{mine ? "Not shared." : "Not shared with anyone else."} Administrators also have access.</p>}
     </>
   );
 }

@@ -54,7 +54,7 @@ func TestTheListOfViewsThatCannotBeRead(t *testing.T) {
 		Mount(Config{Store: tc.store, Lists: tc.store, Stars: tc.stars, Shares: fakeShares{}})(mux, access.New(access.Config{}))
 		rec := call(mux, owner, http.MethodGet, "/api/v1/portal/views/list", "")
 		assert.Equal(t, http.StatusInternalServerError, rec.Code, name)
-		assert.Contains(t, rec.Body.String(), "the view could not be read", name)
+		assert.Contains(t, rec.Body.String(), "the view could not be loaded", name)
 		assert.NotContains(t, rec.Body.String(), "boom", name)
 		if name == "requests" {
 			assert.Equal(t, http.StatusInternalServerError, call(mux, owner, http.MethodGet, "/api/v1/portal/views/v1", "").Code)

@@ -8,11 +8,11 @@ export type CatalogPart = "tables" | "glossary" | "tags" | "domains" | "data-pro
 const CATALOG = "/knowledge/catalog";
 
 export const CATALOG_PARTS: { id: CatalogPart; label: string; about: string }[] = [
-  { id: "tables", label: "Tables", about: "Tables and columns from every connection you can open, with their descriptions, owners and tags. Assistants use these descriptions too." },
-  { id: "glossary", label: "Glossary", about: "Definitions of business terms, such as “return” or “net sales”, organized in groups. Assistants use these definitions too." },
-  { id: "tags", label: "Tags", about: "Use tags to label tables and columns, such as “checked” or “personal data”. Assets and Resources have separate tags." },
-  { id: "domains", label: "Domains", about: "A domain is one area of the business, such as Finance or Marketing. Each table can belong to one domain." },
-  { id: "data-products", label: "Data products", about: "A data product is a set of related tables that has an owner and is ready to use." },
+  { id: "tables", label: "Tables", about: "Tables and columns from your connections, with their descriptions, owners and tags. Assistants use this information." },
+  { id: "glossary", label: "Glossary", about: "Definitions of business terms, organized in groups. Assistants use these definitions." },
+  { id: "tags", label: "Tags", about: "A tag marks tables and columns that have something in common, such as personal data. Assets and resources have separate tags." },
+  { id: "domains", label: "Domains", about: "A domain groups the tables of one part of the business, such as Sales or Stock. A table can belong to one domain." },
+  { id: "data-products", label: "Data products", about: "A data product is a set of tables that belong together and that a team keeps correct." },
 ];
 
 export const partLabel = (part: CatalogPart) => CATALOG_PARTS.find((p) => p.id === part)!.label;
@@ -54,11 +54,11 @@ export const isOperation = (type: string) => type.endsWith("_operation");
 
 export const TYPES: Record<string, { word: string; help: string }> = {
   table: { word: "Table", help: "Rows and columns" },
-  view: { word: "View", help: "A saved query that is read like a table" },
-  registered_table: { word: "Table from a file", help: "Rows of a file or an asset" },
-  webhook_table: { word: "Table of what was sent in", help: "Rows that another system sends" },
-  api_operation: { word: "API operation", help: "Something that a service can be asked" },
-  graphql_operation: { word: "GraphQL operation", help: "Something that a service can be asked" },
+  view: { word: "View", help: "A saved query that works like a table" },
+  registered_table: { word: "Table from a file", help: "Data from a file or an asset" },
+  webhook_table: { word: "Webhook table", help: "Events sent by another system" },
+  api_operation: { word: "API operation", help: "An operation of a connected API" },
+  graphql_operation: { word: "GraphQL operation", help: "An operation of a connected API" },
 };
 
 export const typeWord = (type: string) => TYPES[type]?.word ?? "Table";

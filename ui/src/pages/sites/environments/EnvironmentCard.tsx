@@ -61,7 +61,7 @@ export function EnvironmentCard(props: CardProps) {
 }
 
 const NO_PICTURE = {
-  offline: [Ban, "Offline"], redirect: [ArrowRight, "Redirects"], empty: [CircleDashed, "No release yet"], wait: [Hourglass, "The picture is being made"], none: [ImageOff, "No picture could be made"],
+  offline: [Ban, "Offline"], redirect: [ArrowRight, "Redirects"], empty: [CircleDashed, "No release yet"], wait: [Hourglass, "Creating preview"], none: [ImageOff, "No preview available"],
 } as const;
 
 function pictureState(e: SiteEnvironment, failed: boolean): keyof typeof NO_PICTURE | "" {
@@ -81,7 +81,7 @@ function Picture({ site, environment: e }: Pick<CardProps, "site" | "environment
     return <div className={cn(box, "grid place-content-center justify-items-center gap-1.5 border-dashed text-muted-foreground max-md:h-20")}><Sign aria-hidden className="size-5.5" /><span>{words}</span></div>;
   }
   const lost = () => setFailed(e.release);
-  return <AuthImg src={pictureOf(site.name, e.name, e.release)} alt={`Picture of the start page in ${e.name}`} className={cn(box, "object-cover object-top")} onLoadFailed={lost} onError={lost} />;
+  return <AuthImg src={pictureOf(site.name, e.name, e.release)} alt={`Preview of the home page in ${e.name}`} className={cn(box, "object-cover object-top")} onLoadFailed={lost} onError={lost} />;
 }
 
 /** What it says of one environment that waits for an approval. */
@@ -91,9 +91,9 @@ const useWaiting = (site: Site, name: string) =>
 const NoteOf = ({ text }: { text?: string }) => <p className={cn("line-clamp-2 wrap-anywhere", !text && "text-muted-foreground")}>{text || "No note"}</p>;
 
 function sayEmpty(site: Site, name: string): string {
-  if (isReadOnly(site)) return `This branch never had a release in ${name}.`;
+  if (isReadOnly(site)) return `This branch had no release in ${name}.`;
   const before = environmentBefore(site, name);
-  return before ? `Promote a release from ${before.name} to start.` : "New releases arrive here first.";
+  return before ? `Promote a release from ${before.name}.` : "New releases are published here first.";
 }
 
 function Release({ site, environment: e, facts }: CardProps) {
@@ -111,7 +111,7 @@ function Behind({ site, environment: e, facts }: Pick<CardProps, "site" | "envir
   const waiting = useWaiting(site, e.name);
   const before = environmentBefore(site, e.name);
   if (!before || waiting || statusOf(e) !== "online") return null;
-  if (facts?.behind) return <Badge variant="secondary">{plural(facts.behind.releases, "release")} behind {facts.behind.of}</Badge>;
+  if (facts?.behind?.releases) return <Badge variant="secondary">{plural(facts.behind.releases, "release")} behind {facts.behind.of}</Badge>;
   return before.release === e.release ? <Badge variant="secondary">Same as {before.name}</Badge> : null;
 }
 
@@ -121,7 +121,7 @@ function States({ site, environment: e, onNavigate }: CardProps) {
   return (
     <>
       {status === "offline" && (
-        <Note tone="error" title="Visitors see this message:">
+        <Note tone="error" title="Message shown to visitors:">
           <p className="wrap-anywhere whitespace-pre-line">{e.message || SAY_OFFLINE}</p>
           {e.back_at && <p className="text-muted-foreground">Expected back: {sayBack(new Date(e.back_at))}</p>}
           <Since words="Offline since" environment={e} />
@@ -129,13 +129,13 @@ function States({ site, environment: e, onNavigate }: CardProps) {
         </Note>
       )}
       {status === "redirect" && (
-        <Note tone="warn" title="Visitors are sent to another website">
-          <p><WebLink address={e.redirect_to ?? ""} />{e.keep_path && ", to the same page there"}.</p>
+        <Note tone="warn" title="Visitors are redirected to another website">
+          <p><WebLink address={e.redirect_to ?? ""} />{e.keep_path && "(same page)"}.</p>
           <Since words="Since" environment={e} />
           <BringOnline site={site} environment={e} />
         </Note>
       )}
-      {e.warning && <Note tone="warn"><p>{e.warning}</p>{e.application && <PageLink to={`/applications/${encodeURIComponent(e.application.name)}`} onNavigate={onNavigate}>Open the application</PageLink>}</Note>}
+      {e.warning && <Note tone="warn"><p>{e.warning}</p>{e.application && <PageLink to={`/applications/${encodeURIComponent(e.application.name)}`} onNavigate={onNavigate}>Open application</PageLink>}</Note>}
       <Unmade site={site} environment={e} onNavigate={onNavigate} />
     </>
   );
@@ -163,7 +163,7 @@ function Unmade({ site, environment: e, onNavigate }: Pick<CardProps, "site" | "
   const { data } = useSiteFolders(site.name, site.permissions.manage && has);
   const failures = data?.pages.find((p) => p.environment === e.name)?.failures.length ?? 0;
   if (failures === 0) return null;
-  return <Note tone="error" title={`${plural(failures, "page")} could not be made from the content folder.`}>Visitors see the last version that worked. <PageLink to={toSite(site.name, "/media")} onNavigate={onNavigate}>Open Content</PageLink></Note>;
+  return <Note tone="error" title={`${plural(failures, "page")} could not be created from the content folder.`}>Visitors see the last version that worked. <PageLink to={toSite(site.name, "/media")} onNavigate={onNavigate}>Open Content</PageLink></Note>;
 }
 
 /** The one thing to do next: publish in the first one, promote in the others. */
@@ -181,7 +181,7 @@ function PublishNext({ site, environment: e }: CardProps) {
   return (
     <>
       <Ended site={site.name} />
-      <Button type="button" variant={e.release ? "outline" : "default"} className="justify-self-start max-md:w-full" onClick={() => ask({ kind: "publish" })}><Upload aria-hidden />{e.release ? "Publish files…" : "Publish the first files…"}</Button>
+      <Button type="button" variant={e.release ? "outline" : "default"} className="justify-self-start max-md:w-full" onClick={() => ask({ kind: "publish" })}><Upload aria-hidden />Publish files…</Button>
     </>
   );
 }
@@ -210,7 +210,7 @@ function Running({ site, job }: { site: string; job: SiteJob }) {
   const ask = useSiteDialog();
   // The card shows the new release as soon as it is there.
   const now = useSiteJob(site, job.id).data ?? job;
-  return <Working title={job.kind === "crawl" ? "Copying a website" : "Publishing a new release"} about={job.kind === "crawl" && now.step === 1 ? `${plural(now.pages, "page")} so far` : phaseWords(now)[now.step - 1]} onShow={() => ask({ kind: dialogOf(job), job: job.id })} />;
+  return <Working title={job.kind === "crawl" ? "Copying website" : "Publishing a new release"} about={job.kind === "crawl" && now.step === 1 ? `${plural(now.pages, "page")} so far` : phaseWords(now)[now.step - 1]} onShow={() => ask({ kind: dialogOf(job), job: job.id })} />;
 }
 
 function Working({ title, about, onShow }: { title: string; about?: string; onShow: () => void }) {
@@ -230,8 +230,8 @@ function Ended({ site }: { site: string }) {
   if (!job) return null;
   const copy = job.kind === "crawl";
   const good = job.status === "done";
-  const words = good ? `${bareAddress(job.source)} is copied.` : job.status === "stopped" ? "The work was stopped." : copy ? "The website was not copied." : "Nothing was published.";
-  return <Note tone={good ? "plain" : "error"} title={words}><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => ask({ kind: dialogOf(job), job: job.id })}>{good ? "Show the result" : "Show why"}</Button></Note>;
+  const words = good ? `${bareAddress(job.source)} was copied.` : job.status === "stopped" ? "Publishing was stopped." : copy ? "The website was not copied." : "Nothing was published.";
+  return <Note tone={good ? "plain" : "error"} title={words}><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => ask({ kind: dialogOf(job), job: job.id })}>{good ? "Show result" : "Show details"}</Button></Note>;
 }
 
 /** Where it is, who can open it, and who may put a release in it. */
@@ -245,8 +245,8 @@ function Details({ site, environment: e, facts, internal }: CardProps) {
       {phone && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide details" : "Show details"}</Button>}
       {(!phone || open) && (
         <dl className="grid border-t">
-          <Row label="Address">{address ? <span className="flex min-w-0 items-center gap-1">{e.release ? <WebLink address={address} cut /> : <span className="min-w-0 text-muted-foreground wrap-anywhere">{bareAddress(address)}</span>}<CopyButton text={address} what="The address" label={`Copy the address of ${e.name}`} /></span> : <span className="text-muted-foreground">None yet</span>}</Row>
-          <Row label="Open to"><OpenTo environment={e} facts={facts} internal={internal} />{mayChange(site) && <Button type="button" variant="link" className="px-1" aria-label={`Share ${e.name}`} onClick={() => ask({ kind: "share", environment: e.name })}>Share…</Button>}</Row>
+          <Row label="Address">{address ? <span className="flex min-w-0 items-center gap-1">{e.release ? <WebLink address={address} cut /> : <span className="min-w-0 text-muted-foreground wrap-anywhere">{bareAddress(address)}</span>}<CopyButton text={address} what="The address" label={`Copy address of ${e.name}`} /></span> : <span className="text-muted-foreground">None</span>}</Row>
+          <Row label="Visible to"><OpenTo environment={e} facts={facts} internal={internal} />{mayChange(site) && <Button type="button" variant="link" className="px-1" aria-label={`Share ${e.name}`} onClick={() => ask({ kind: "share", environment: e.name })}>Share…</Button>}</Row>
           <Row label="Releases by">{e.who_may_release === "people" ? "People only" : "People and assistants"}</Row>
         </dl>
       )}

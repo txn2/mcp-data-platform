@@ -36,7 +36,7 @@ export function resetOAuthClientsMock() {
   clients = seed();
 }
 
-const SOURCES: Record<string, string> = { portal: "An administrator", registered_itself: "Itself", configuration: "The configuration file", removed_configuration: "Removed from the configuration file" };
+const SOURCES: Record<string, string> = { portal: "Administrator", registered_itself: "Itself", configuration: "Configuration file", removed_configuration: "Removed from the configuration file" };
 const byName = (a: OAuthClient, b: OAuthClient) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 const text = (a?: string, b?: string) => (a ?? "").localeCompare(b ?? "");
 
@@ -47,7 +47,7 @@ const list: MockList<OAuthClient> = {
   filters: { state: (c) => [c.state], source: (c) => [c.source], last_used: (c) => [lastUsed(c.last_used_at)] },
   sorts: { name: byName, added: (a, b) => text(a.added_at, b.added_at), people: (a, b) => a.people - b.people, last: (a, b) => text(a.last_used_at, b.last_used_at) },
   order: byName,
-  labels: { state: (v) => (v === "revoked" ? "Revoked" : "Works"), source: (v) => SOURCES[v] ?? v, last_used: (v) => LAST_USED[v] ?? v },
+  labels: { state: (v) => (v === "revoked" ? "Revoked" : "Working"), source: (v) => SOURCES[v] ?? v, last_used: (v) => LAST_USED[v] ?? v },
 };
 
 /** The client a request changes, or the refusal of it. */

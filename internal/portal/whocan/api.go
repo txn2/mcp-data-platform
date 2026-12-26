@@ -107,7 +107,7 @@ func Write(w http.ResponseWriter, r *http.Request, named, counted bool, read fun
 	out, err := read(r.Context())
 	if err != nil {
 		reqlog.Failed(r, "who can open an item", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "who can open this could not be read; try again")
+		httpjson.WriteError(w, http.StatusInternalServerError, "the access list could not be loaded; try again")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out.For(named, counted))

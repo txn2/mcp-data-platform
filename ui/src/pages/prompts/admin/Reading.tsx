@@ -15,9 +15,9 @@ export const Part = ({ title, children }: { title: string; children: ReactNode }
 export function Values({ values }: { values: PromptValue[] }) {
   if (values.length === 0) return null;
   return (
-    <Part title="Values it asks for">
+    <Part title="Input values">
       <ul className="grid grid-cols-[minmax(0,1fr)]">
-        {values.map((v) => <li key={v.name} className="flex justify-between gap-3 border-b py-1.5 last:border-b-0"><span className="grid min-w-0"><b className="font-mono text-code wrap-anywhere">{v.name}</b>{v.description && <span className="text-muted-foreground wrap-anywhere">{v.description}</span>}</span><span className="shrink-0 text-muted-foreground">{v.required ? "Needed" : "Optional"}</span></li>)}
+        {values.map((v) => <li key={v.name} className="flex justify-between gap-3 border-b py-1.5 last:border-b-0"><span className="grid min-w-0"><b className="font-mono text-code wrap-anywhere">{v.name}</b>{v.description && <span className="text-muted-foreground wrap-anywhere">{v.description}</span>}</span><span className="shrink-0 text-muted-foreground">{v.required ? "Required" : "Optional"}</span></li>)}
       </ul>
     </Part>
   );
@@ -40,7 +40,7 @@ export function ToRead({ reading: { prompt, failed, retry } }: { reading: Readin
   if (!prompt) return failed ? <NotLoaded small what="The text" onRetry={retry} /> : <Loading />;
   return (
     <>
-      <Part title="What the assistant is told"><Told text={prompt.content} values={prompt.arguments} /></Part>
+      <Part title="Prompt text"><Told text={prompt.content} values={prompt.arguments} /></Part>
       <Values values={prompt.arguments} />
     </>
   );

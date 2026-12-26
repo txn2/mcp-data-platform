@@ -187,7 +187,7 @@ export function patchItem(x: StoredItem, p: WorkPatch): string | undefined {
 export function patchEpic(e: StoredEpic, p: WorkPatch): { refused?: string; moved?: string[] } {
   const open = items.filter((x) => x.epic === e.id && x.state !== "closed" && !x.archived_at);
   const closes = p.status === "closed" || p.status === "archived";
-  if (closes && p.open !== undefined && p.open !== open.length) return { refused: `${e.title} holds ${open.length} open work items now, not ${p.open}. Nothing was changed.` };
+  if (closes && p.open !== undefined && p.open !== open.length) return { refused: `${e.title} now has ${open.length} open work items, not ${p.open}. Nothing was changed.` };
   if (closes && e.perpetual && !epics.some((o) => o !== e && o.project === e.project && o.perpetual && o.status === "active")) return { refused: "a project keeps one ongoing epic" };
   const to = p.move_open_to ? findEpic(e.project, p.move_open_to) : undefined;
   if (to) for (const x of open) x.epic = to.id;

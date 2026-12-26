@@ -49,7 +49,7 @@ func TestTurnOffRefused(t *testing.T) {
 	}}
 	require.NoError(t, TurnOffRefused(t.Context(), store, sources))
 	require.Len(t, store.off, 2)
-	assert.Contains(t, store.off["writes"], "the query may only read")
+	assert.Equal(t, "the query may only read", store.off["writes"])
 	assert.Contains(t, store.off["unknown operation"], `datahub has no operation "drop"`)
 
 	store.err = errors.New("the database is away")

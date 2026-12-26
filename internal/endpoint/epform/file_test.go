@@ -98,20 +98,20 @@ func TestCheck_Files(t *testing.T) {
 	}
 	big := Upload{Field: "photos", Name: "big.png", Data: append(append([]byte{}, pngBytes...), make([]byte, 100)...)}
 	refusedOn(t, "photos", "is larger than 100 B.", big)
-	refusedOn(t, "photos", "is application/pdf, which cannot be sent here.", pdfNamedPNG)
+	refusedOn(t, "photos", "has the type application/pdf, which is not accepted.", pdfNamedPNG)
 	three := Upload{Field: "photos", Name: "x.png", Data: pngBytes}
-	refusedOn(t, "photos", "Up to 2 files can be sent.", three, three, three)
-	refusedOn(t, "photos", "Choose a file.")
-	refusedOn(t, "elsewhere", "no such field", Upload{Field: "elsewhere", Name: "a.png", Data: pngBytes}, three)
-	refusedOn(t, "name", "takes no files", Upload{Field: "name", Name: "a.png", Data: pngBytes}, three)
+	refusedOn(t, "photos", "You can upload up to 2 files.", three, three, three)
+	refusedOn(t, "photos", "Select a file.")
+	refusedOn(t, "elsewhere", "This form does not have this field.", Upload{Field: "elsewhere", Name: "a.png", Data: pngBytes}, three)
+	refusedOn(t, "name", "This field does not accept files.", Upload{Field: "name", Name: "a.png", Data: pngBytes}, three)
 
 	_, errs, _ = Check(spec, issued, map[string][]string{"name": {"Ann"}, "photos": {"a.png"}}, []Upload{three}, later)
-	assert.Equal(t, "This takes files.", errs["photos"])
+	assert.Equal(t, "Upload a file here.", errs["photos"])
 
 	one := Spec{Fields: []Field{{Name: "cv", Type: TypeFile}}}
 	one.normalize()
 	_, errs, _ = Check(one, issued, nil, []Upload{{Field: "cv", Data: pngBytes}, {Field: "cv", Data: pngBytes}}, later)
-	assert.Equal(t, "Up to 1 file can be sent.", errs["cv"])
+	assert.Equal(t, "You can upload up to 1 file.", errs["cv"])
 	_, errs, _ = Check(one, issued, nil, []Upload{{Field: "cv", Data: append(bytes.Repeat([]byte("a"), int(DefaultMaxFileBytes)), 'a')}}, later)
 	assert.Contains(t, errs["cv"], "a file is larger than")
 }

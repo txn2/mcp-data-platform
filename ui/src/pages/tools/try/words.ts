@@ -14,15 +14,15 @@ export function labelOf(name: string): string {
 
 export const EFFECT_NOTES: Record<ToolEffect, { title: string; text: string } | null> = {
   reads: null,
-  adds: { title: "This runs for real and adds data.", text: "The portal cannot undo it." },
-  changes: { title: "This runs for real and can change or delete data.", text: "The portal cannot undo it." },
-  unstated: { title: "This runs for real.", text: "The tool does not say whether it changes data." },
+  adds: { title: "This call adds real data.", text: "It cannot be undone in the portal." },
+  changes: { title: "This call can change or delete real data.", text: "It cannot be undone in the portal." },
+  unstated: { title: "This is a real call.", text: "This tool does not state whether it changes data." },
 };
 
 /** Why these values cannot be sent with the rights of a persona, or nothing. */
 export function personaRefused({ run_as: { never, argument, refused, why } }: Pick<ToolPage, "run_as">, values: Record<string, unknown>): string | undefined {
   const asked = argument === undefined ? undefined : values[argument];
-  return never || (typeof asked === "string" && refused.includes(asked)) ? (why ?? "This cannot be run with the rights of a persona.") : undefined;
+  return never || (typeof asked === "string" && refused.includes(asked)) ? (why ?? "This tool cannot be run as a persona.") : undefined;
 }
 
 const said = (v: unknown): string => {

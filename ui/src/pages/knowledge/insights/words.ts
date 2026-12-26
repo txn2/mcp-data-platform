@@ -6,27 +6,27 @@ import type { Option } from "@/components/ui/choice-field";
 // and a form never name the same thing differently.
 
 export const STATUS: Record<InsightStatus, { word: string; help: string }> = {
-  waiting: { word: "Waiting for approval", help: "Nobody has reviewed it yet" },
-  approved: { word: "Approved", help: "A reviewer agrees. It is not written into a page or the catalog yet" },
-  applied: { word: "Applied", help: "It is written into a page or the catalog" },
-  declined: { word: "Declined", help: "A reviewer did not agree. The reason is with it" },
-  outdated: { word: "Outdated", help: "Something newer replaced it" },
+  waiting: { word: "Waiting for approval", help: "Not reviewed yet" },
+  approved: { word: "Approved", help: "Approved, but not yet added to a page or the catalog" },
+  applied: { word: "Applied", help: "Added to a page or the catalog" },
+  declined: { word: "Declined", help: "Declined by a reviewer" },
+  outdated: { word: "Outdated", help: "Replaced or no longer correct" },
 };
 
 export const KIND: Record<InsightKind, { word: string; help: string }> = {
-  correction: { word: "Correction", help: "A mistake in the data or in its description" },
-  business_context: { word: "Business context", help: "A definition or the reason behind a rule" },
-  data_quality: { word: "Data quality", help: "Numbers that are missing, late or wrong" },
-  usage_guidance: { word: "How to use it", help: "Which table or column to use, and how to use it" },
-  relationship: { word: "Connection", help: "How two tables belong together" },
+  correction: { word: "Correction", help: "An error in the data or its description" },
+  business_context: { word: "Business context", help: "A definition or business rule" },
+  data_quality: { word: "Data quality", help: "Missing, late or incorrect data" },
+  usage_guidance: { word: "Usage", help: "Which table or column to use, and how" },
+  relationship: { word: "Connection", help: "How two tables are related" },
   enhancement: { word: "Suggestion", help: "An idea to improve the data" },
   general: { word: "General", help: "Anything else" },
 };
 
 export const SURE: Record<Sureness, { word: string; help: string }> = {
-  high: { word: "High", help: "Whoever found it had no doubt" },
-  medium: { word: "Medium", help: "Probably right" },
-  low: { word: "Low", help: "A guess worth checking" },
+  high: { word: "High", help: "Confirmed by the source" },
+  medium: { word: "Medium", help: "Probably correct" },
+  low: { word: "Low", help: "Needs to be checked" },
 };
 
 type Words = Record<string, { word: string; help: string }>;
@@ -41,23 +41,23 @@ export const KINDS: Option<InsightKind>[] = (Object.keys(KIND) as InsightKind[])
 
 /** What a change proposed with an insight would do. */
 const SUGGESTED: Record<string, string> = {
-  update_description: "Change the description",
+  update_description: "Edit the description",
   add_tag: "Add a tag",
-  remove_tag: "Take off a tag",
+  remove_tag: "Remove a tag",
   delete_tag: "Delete the tag",
   add_glossary_term: "Add a term",
-  flag_quality_issue: "Note a problem with the data",
-  raise_incident: "Note a problem with the data",
-  resolve_incident: "Close a noted problem",
+  flag_quality_issue: "Report a data problem",
+  raise_incident: "Report a data problem",
+  resolve_incident: "Close a data problem",
   add_documentation: "Add a link",
-  add_curated_query: "Keep a query as an example",
+  add_curated_query: "Add an example query",
   add_context_document: "Add a note",
-  update_context_document: "Change a note",
-  remove_context_document: "Take away a note",
+  update_context_document: "Edit a note",
+  remove_context_document: "Remove a note",
   set_structured_property: "Add a fact",
   set_custom_property: "Add a fact",
-  remove_structured_property: "Take away a fact",
-  remove_custom_property: "Take away a fact",
+  remove_structured_property: "Remove a fact",
+  remove_custom_property: "Remove a fact",
   add_prompt: "Add a prompt",
 };
 

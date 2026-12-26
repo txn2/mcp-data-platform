@@ -16,7 +16,7 @@ import (
 
 // ErrNotThere is an operation or a shape that does not exist, or that the
 // caller may not use: the two answer alike.
-var ErrNotThere = errors.New("this operation is not here any more")
+var ErrNotThere = errors.New("this operation no longer exists")
 
 // Reader reads one connection or one catalog for the caller of ctx.
 type Reader interface {

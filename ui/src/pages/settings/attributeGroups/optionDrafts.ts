@@ -36,11 +36,11 @@ export function optionProblems(options: OptionDraft[]): Record<string, string> {
   const problems: Record<string, string> = {};
   const seen = new Map<string, string>();
   for (const o of options.filter((x) => !isBlank(x))) {
-    if (!bare(o.label)) problems[o.id] = "This option needs a name with a letter or number.";
-    else if ([...o.label.trim()].length > LONGEST) problems[o.id] = `The name of an option can have up to ${LONGEST} characters.`;
+    if (!bare(o.label)) problems[o.id] = "Enter a name with at least one letter or number.";
+    else if ([...o.label.trim()].length > LONGEST) problems[o.id] = `An option name can have up to ${LONGEST} characters.`;
     for (const s of [o.label, ...spellings(o.also)]) {
       const at = seen.get(bare(s));
-      if (bare(s) && at !== undefined && at !== o.id) problems[o.id] ??= `“${s.trim().slice(0, 60)}” is on two options. Remove it from one of them.`;
+      if (bare(s) && at !== undefined && at !== o.id) problems[o.id] ??= `“${s.trim().slice(0, 60)}” is used by two options. Remove it from one of them.`;
       seen.set(bare(s), o.id);
     }
   }
@@ -61,6 +61,6 @@ export function optionsInput(options: OptionDraft[]): Pick<AttributeInput, "opti
 export function sayLosses(options: OptionDraft[], saved: AttributeOption[], held: (n: number) => string): string[] {
   const nameOf = (key: string) => options.find((o) => o.key === key)?.label ?? key;
   const merged = options.filter((o) => o.into).map((o) => `“${o.label}” becomes “${nameOf(o.into!)}”${o.uses ? ` on ${held(o.uses)}` : ""}. This cannot be undone.`);
-  const retired = options.filter((o) => !o.into && o.retired && o.uses && !saved.find((s) => s.key === o.key)?.retired).map((o) => `${held(o.uses)} ${o.uses === 1 ? "keeps" : "keep"} “${o.label}”. Nobody can choose it any more.`);
+  const retired = options.filter((o) => !o.into && o.retired && o.uses && !saved.find((s) => s.key === o.key)?.retired).map((o) => `${held(o.uses)} ${o.uses === 1 ? "keeps" : "keep"} “${o.label}”. It can no longer be chosen.`);
   return [...merged, ...retired];
 }

@@ -20,16 +20,16 @@ import { WORDS } from "./words";
 /** Somebody else saved while this was written: whose text goes on. */
 function SavedFirst({ state: { clash, text, value, replace } }: { state: WritingState }) {
   const [compare, setCompare] = useState(false);
-  const name = useName(clash?.by) || clash?.by || "Somebody";
+  const name = useName(clash?.by) || clash?.by || "Someone";
   if (!clash) return null;
   return (
     <div role="alert">
-      <Note tone="warn" title={<><bdi>{name}</bdi> saved this text while you were writing.</>}>
-        <p>Yours is not saved yet. If you save it, it replaces theirs. Theirs stays under “Earlier versions”.</p>
-        {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="From theirs to yours" before={text.value} after={value} /></div>}
+      <Note tone="warn" title={<><bdi>{name}</bdi> saved a new version while you were editing.</>}>
+        <p>Your changes are not saved yet. If you save, they replace the new version. The new version is kept under “Earlier versions”.</p>
+        {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="Changes from the new version to yours" before={text.value} after={value} /></div>}
         <div className="mt-1.5 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide the difference" : "Show the difference"}</Button>
-          <Button type="button" variant="outline" onClick={() => replace(null, `The field has the text of ${name} now`)}>Take theirs</Button>
+          <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide differences" : "Show differences"}</Button>
+          <Button type="button" variant="outline" onClick={() => replace(null, `The version of ${name} was copied to the field`)}>Use the new version</Button>
         </div>
       </Note>
     </div>
@@ -38,7 +38,7 @@ function SavedFirst({ state: { clash, text, value, replace } }: { state: Writing
 
 function sayState({ saving, dirty }: WritingState) {
   if (saving) return "";
-  return dirty ? "Not saved yet" : "";
+  return dirty ? "Not saved" : "";
 }
 
 /** Save, which stays in view under a long text. */
@@ -47,9 +47,9 @@ function SaveBar({ state, onDiscard }: { state: WritingState; onDiscard: () => v
   const nothing = !dirty && !clash;
   return (
     <div role="region" aria-label="Save" className="sticky -bottom-3 z-10 -mx-3 grid grid-cols-[minmax(0,1fr)] gap-2 border-t bg-background px-3 py-2.5 sm:-bottom-6 sm:-mx-6 sm:px-6">
-      {failed && <Note tone="error" title="It was not saved.">{failed.charAt(0).toUpperCase()}{failed.slice(1)} Your text is still here.</Note>}
+      {failed && <Note tone="error" title="The text could not be saved.">{failed.charAt(0).toUpperCase()}{failed.slice(1)} Your text is still in the field.</Note>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" busy={saving && "Saving…"} disabled={nothing || (waits && !saving)} onClick={save}>{failed ? "Try again" : clash ? "Save mine" : "Save"}</Button>
+        <Button type="button" busy={saving && "Saving…"} disabled={nothing || (waits && !saving)} onClick={save}>{failed ? "Try again" : clash ? "Save my version" : "Save"}</Button>
         <Button type="button" variant="outline" disabled={!dirty || saving} onClick={onDiscard}>Discard changes</Button>
         <span role="status" className="text-muted-foreground">{sayState(state)}</span>
       </div>
@@ -64,20 +64,20 @@ function BackQuestion({ state: { text, dirty, write }, onClose }: { state: Writi
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={original ? "Use the original text again?" : "Delete this text?"}
+      title={original ? "Restore the original text?" : "Delete this text?"}
       description={
         <div className="grid gap-2">
-          <p>{original ? "Assistants read the original in their next conversation:" : "Assistants get no text from you any more."}</p>
+          <p>{original ? "Assistants use the original text from their next conversation:" : "Assistants no longer receive a text from you."}</p>
           {original && <blockquote className="max-h-60 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap text-foreground wrap-anywhere">{original}</blockquote>}
-          <p>The present text stays under “Earlier versions”.{dirty && " What you have not saved is lost."}</p>
+          <p>The current text is kept under “Earlier versions”.{dirty && " Unsaved changes are lost."}</p>
         </div>
       }
-      confirmLabel={original ? "Use the original" : "Delete the text"}
-      cancelLabel="Keep the text"
+      confirmLabel={original ? "Restore original" : "Delete text"}
+      cancelLabel="Cancel"
       destructive={!original}
       onConfirm={() => {
         onClose();
-        void write(undefined, original ? "Assistants read the original text in their next conversation." : "The text is deleted.");
+        void write(undefined, original ? "The original text was restored. Assistants use it from their next conversation." : "The text was deleted.");
       }}
     />
   );
@@ -94,11 +94,11 @@ function Menu({ state, name, onNavigate, onBack }: Props & { state: WritingState
   const canGoBack = text.editable && text.origin === "portal";
   return (
     <ActionMenu
-      label={`More for ${WORDS[name].title}`}
+      label={`More actions for ${WORDS[name].title}`}
       groups={[
         [
-          { id: "copy", label: "Copy the text", icon: Copy, reason: value ? undefined : "Nothing is written.", onSelect: () => copyText(value, "The text") },
-          { id: "log", label: "Open the Change log", icon: History, onSelect: () => onNavigate(WORDS[name].log) },
+          { id: "copy", label: "Copy text", icon: Copy, reason: value ? undefined : "There is no text.", onSelect: () => copyText(value, "The text") },
+          { id: "log", label: "Open change log", icon: History, onSelect: () => onNavigate(WORDS[name].log) },
         ],
         ...(canGoBack && text.original ? [[back]] : []),
       ]}
@@ -122,7 +122,7 @@ function Page({ name, text, onNavigate, onRetry }: Props & { text: PlatformText;
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <WhatTheyGet name={name} text={state.text} value={value} dirty={dirty} onRetry={onRetry} go={onNavigate} />
           {editable && <WhatToWrite name={name} go={onNavigate} />}
-          {editable && <Versions name={name} original={original} value={value} editable={editable} onUse={(text) => replace(text, "The earlier text is in the field. Press “Save” to use it.")} go={onNavigate} />}
+          {editable && <Versions name={name} original={original} value={value} editable={editable} onUse={(text) => replace(text, "The earlier version was copied to the field. Select “Save” to use it.")} go={onNavigate} />}
         </div>
       </div>
       {editable && <SaveBar state={state} onDiscard={() => setAsks("discard")} />}
@@ -131,9 +131,9 @@ function Page({ name, text, onNavigate, onRetry }: Props & { text: PlatformText;
         open={asks === "discard"}
         onOpenChange={(open) => !open && setAsks("")}
         title="Discard your changes?"
-        description="The text goes back to how it was last saved."
+        description="The last saved text is restored."
         confirmLabel="Discard changes"
-        cancelLabel="Keep writing"
+        cancelLabel="Keep editing"
         onConfirm={() => {
           setAsks("");
           replace(null, "Changes discarded");
@@ -160,7 +160,7 @@ export function PlatformTextPage({ name, onNavigate }: Props) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <PageHeader title={WORDS[name].title} subtitle={WORDS[name].intro} />
-      {text.isError ? <NotLoaded what="The text" still="Assistants still read it as it was last saved." onRetry={again} /> : <Opening name={name} />}
+      {text.isError ? <NotLoaded what="The text" still="Assistants still use the last saved text." onRetry={again} /> : <Opening name={name} />}
     </div>
   );
 }

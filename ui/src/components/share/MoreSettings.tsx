@@ -51,7 +51,7 @@ export function MoreSettings(props: Props) {
       </Button>
       {open && props.editorsShare !== undefined && <EditorsShare assetId={props.assetId} on={props.editorsShare} />}
       {open && posts.length > 0 && <Links title="Posted to channels">{posts.map((p) => <PostRow key={p.id} post={p} channels={props.channels} onStop={props.onStop} />)}</Links>}
-      {open && otherLinks.length > 0 && <Links title="Older links that still work">{otherLinks.map((l) => <OtherRow key={l.id} link={l} onStop={props.onStop} />)}</Links>}
+      {open && otherLinks.length > 0 && <Links title="Active older links">{otherLinks.map((l) => <OtherRow key={l.id} link={l} onStop={props.onStop} />)}</Links>}
     </div>
   );
 }
@@ -61,8 +61,8 @@ function EditorsShare({ assetId, on }: { assetId: string; on: boolean }) {
   const change = (next: boolean) => set.mutate(next, { onSuccess: () => toast({ text: next ? "Editors can add people" : "Only you can add people" }) });
   return (
     <div className="grid min-w-0 gap-2">
-      <CheckField label="Editors can add people" help="Anyone who can edit this can share it with others. The people they add can only view." value={on} onChange={(next) => { if (!set.isPending) change(next); }} />
-      {set.error && <Note tone="error" title="It was not saved.">{set.error.message}</Note>}
+      <CheckField label="Editors can add people" help="Editors can share this item. People they add can only view." value={on} onChange={(next) => { if (!set.isPending) change(next); }} />
+      {set.error && <Note tone="error" title="The setting could not be saved">{set.error.message}</Note>}
     </div>
   );
 }
@@ -81,7 +81,7 @@ const SIGNS: Record<string, typeof Hash> = { Email: Mail, Webhook };
 function PostRow({ post, channels, onStop }: { post: Share; channels: PortalChannel[]; onStop: Props["onStop"] }) {
   const where = postedWhere(post.posted_to ?? "", channels);
   const name = where.channel || "a channel";
-  const open = generalMode(post) === "public" ? `Anyone can open it${post.expires_at ? ` until ${sayDay(post.expires_at)}` : ""}` : "People sign in to open it";
+  const open = generalMode(post) === "public" ? `Public${post.expires_at ? ` until ${sayDay(post.expires_at)}` : ""}` : "Sign-in required";
   return (
     <li data-testid="posted-row">
       <AccessLine
@@ -89,7 +89,7 @@ function PostRow({ post, channels, onStop }: { post: Share; channels: PortalChan
         name={where.channel || "A channel"}
         detail={<>{[where.kind, `posted ${sayWhen(new Date(post.created_at))}`, opened(post.access_count)].filter(Boolean).join(" · ")}<br />{open}</>}
       >
-        <Button type="button" variant="ghost" aria-label={`Stop link… in ${name}`} onClick={() => onStop(post, name)}>Stop link…</Button>
+        <Button type="button" variant="ghost" aria-label={`Turn off link in ${name}`} onClick={() => onStop(post, name)}>Turn off link…</Button>
       </AccessLine>
     </li>
   );
@@ -100,7 +100,7 @@ function OtherRow({ link, onStop }: { link: Share; onStop: Props["onStop"] }) {
   return (
     <li data-testid="other-link">
       <AccessLine picture={<KindPicture icon={Link} size="large" />} name={MODES[generalMode(link)].label} detail={times.charAt(0).toUpperCase() + times.slice(1)}>
-        <Button type="button" variant="ghost" aria-label={`Stop link… made ${sayWhen(new Date(link.created_at))}`} onClick={() => onStop(link)}>Stop link…</Button>
+        <Button type="button" variant="ghost" aria-label={`Turn off link created ${sayWhen(new Date(link.created_at))}`} onClick={() => onStop(link)}>Turn off link…</Button>
       </AccessLine>
     </li>
   );

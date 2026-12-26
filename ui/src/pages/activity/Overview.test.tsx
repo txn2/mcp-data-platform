@@ -31,7 +31,7 @@ describe("The reader's activity in numbers (#3310)", () => {
   it("compares the calls with the time before, and leads to the ones that failed", async () => {
     const sent = open();
     expect(screen.getByRole("heading", { level: 1, name: "Activity" })).toBeInTheDocument();
-    expect(await screen.findByText(/The numbers go back 90 days/)).toBeInTheDocument();
+    expect(await screen.findByText(/Data is kept for 90 days/)).toBeInTheDocument();
     expect(sent.some((s) => s.path.startsWith(`${SUMMARY}?f.at=7d`))).toBe(true);
     fireEvent.click(await screen.findByRole("link", { name: /, show Failed$/ }));
     await waitFor(() => expect(sent.some((s) => s.path.includes("/calls/list?") && s.path.includes("f.result=failed") && /f\.at=\d{4}-\d\d-\d\d\.\.\d{4}-\d\d-\d\d/.test(decodeURIComponent(s.path)))).toBe(true));
@@ -61,22 +61,22 @@ describe("The reader's activity in numbers (#3310)", () => {
 
   it("says that nothing ran in this time, and offers a longer one", async () => {
     const sent = open("?at=24h", answer({}));
-    expect(await screen.findByText("No calls in this time.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing earlier is kept to compare with.")).toBeInTheDocument();
+    expect(await screen.findAllByText("No calls in this period.")).not.toHaveLength(0);
+    expect(screen.getByText("No earlier data to compare with.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 30 days" }));
     await waitFor(() => expect(sent.some((s) => s.path.startsWith(`${SUMMARY}?f.at=30d`))).toBe(true));
   });
 
   it("tells a person who never ran anything how to begin", async () => {
     open("", answer({ ever: false }));
-    expect(await screen.findByText("Nothing has run for you yet")).toBeInTheDocument();
+    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "How to connect an assistant" })).toBeInTheDocument();
   });
 
   it("says what did not load, and what still works", async () => {
     open("", http.get(SUMMARY, () => HttpResponse.json({ detail: "away" }, { status: 503 })));
-    expect(await screen.findByText(/Your numbers could not be loaded/)).toBeInTheDocument();
-    expect(screen.getByText(/Sessions and Calls still work/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your activity could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByText(/The Sessions and Calls tabs are still available\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });

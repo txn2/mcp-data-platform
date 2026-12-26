@@ -27,7 +27,7 @@ export function reachOf(chips: Recipient[]): Reach {
 }
 
 /** The sentence an editor who adds people reads (#2940). */
-export const editorAdds = (owner: string): string => `People you add can view. ${owner}, the owner, decides who can edit.`;
+export const editorAdds = (owner: string): string => `People you add can view. Only the owner, ${owner}, can give edit access.`;
 
 /**
  * AddingPeople is what is settled for everyone being added (#2291): what they
@@ -48,7 +48,7 @@ export function AddingPeople({ draft, onDraft, isFile, owner }: {
     <>
       {refused.length > 0 && (
         <Note tone="error">
-          {refused.map((c) => <p key={c.key} data-testid="share-refusal"><b><bdi>{c.name}</bdi></b> was not added. {draft.refused[c.key]}</p>)}
+          {refused.map((c) => <p key={c.key} data-testid="share-refusal"><b><bdi>{c.name}</bdi></b> could not be added. {draft.refused[c.key]}</p>)}
         </Note>
       )}
       {guests.length > 0 && (
@@ -56,23 +56,23 @@ export function AddingPeople({ draft, onDraft, isFile, owner }: {
       )}
       {owner !== undefined && <p className="text-muted-foreground">{editorAdds(owner)}</p>}
       {owner === undefined && !onlyGuests && <TheyCan value={draft.permission} guests={guests.length > 0} onChange={(permission) => onDraft({ ...draft, permission })} />}
-      <CheckField label="Tell them" help={<span data-testid="tell-them">{tellThem(reachOf(draft.chips), draft.notify)}</span>} value={draft.notify} onChange={(notify) => onDraft({ ...draft, notify })} />
+      <CheckField label="Notify people" help={<span data-testid="tell-them">{tellThem(reachOf(draft.chips), draft.notify)}</span>} value={draft.notify} onChange={(notify) => onDraft({ ...draft, notify })} />
       {draft.notify && <TextAreaField label="Message" max={MAX_MESSAGE} value={draft.message} onChange={(message) => onDraft({ ...draft, message })} />}
     </>
   );
 }
 
 const DOES: Record<SharePermission, string> = {
-  viewer: "They can open it, save a copy and leave feedback.",
-  editor: "They can change it and save new versions.",
+  viewer: "Can open it, save a copy and leave feedback.",
+  editor: "Can edit it and save new versions.",
 };
 
 function TheyCan({ value, guests, onChange }: { value: SharePermission; guests: boolean; onChange: (p: SharePermission) => void }) {
-  const roles = SHARE_ROLES.map((r) => (r.value === "editor" && guests ? { ...r, help: `${r.help} Guests can still only view.` } : r));
+  const roles = SHARE_ROLES.map((r) => (r.value === "editor" && guests ? { ...r, help: `${r.help} Guests can only view.` } : r));
   return (
     <div className="grid min-w-0 justify-items-start gap-1">
-      <span className="font-semibold">They can</span>
-      <AccessRoleMenu label="What they can do" roles={roles} value={value} onChange={(v) => onChange(v as SharePermission)} className="w-full justify-between" />
+      <span className="font-semibold">Role</span>
+      <AccessRoleMenu label="Role" roles={roles} value={value} onChange={(v) => onChange(v as SharePermission)} className="w-full justify-between" />
       <span className="text-xs text-muted-foreground">{DOES[value]}</span>
     </div>
   );

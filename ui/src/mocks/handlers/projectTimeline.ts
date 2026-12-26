@@ -22,7 +22,7 @@ const ago = (days: number, hour: number, minute = 0) => {
 };
 
 let n = 0;
-const line = (at: string, kind: string, what: string, actor: string, said: TimelinePart[], more: Partial<TimelineLine> = {}): TimelineLine => ({ id: `t${++n}`, at, kind, what: `${kind}:${what}`, actor, said, project: "prj_web", project_name: "Northwind website", ...more });
+const line = (at: string, kind: string, what: string, actor: string, said: TimelinePart[], more: Partial<TimelineLine> = {}): TimelineLine => ({ id: `t${++n}`, at, kind, what: `${kind}:${what}`, ...(actor && { actor }), ...(said.length > 0 && { said }), project: "prj_web", project_name: "Northwind website", ...more });
 
 const site = (release: number) => ({ name: "northwind-www", path: `/portal/sites/northwind-www/releases/${release}`, detail: `release ${release}` });
 const item = (ref: string, title: string) => ({ name: `${ref} ${title}`, path: `/portal/projects/prj_web/work/${ref}` });
@@ -38,7 +38,7 @@ function runDay(days: number, runs: number, failed: number): TimelineLine {
 }
 
 const LABELS: Record<string, string> = {
-  "work:close": "closed", "work:create": "created", "work:due": "moved the day", "site:release": "released", "site:roll_back": "rolled back",
+  "work:close": "closed", "work:create": "created", "work:due": "changed the due date", "site:release": "released", "site:roll_back": "rolled back",
   "application:release": "released", "automation:save": "saved", "automation:ran": "ran", "asset:save": "saved a new version", "knowledge_page:save": "saved", "project:create": "created", "project:link": "added", "project:member": "changed the team", "resource:add": "added", "prompt:save": "saved",
 };
 
@@ -46,7 +46,7 @@ const WEB: TimelineLine[] = [
   ...Array.from({ length: 28 }, (_, i) => runDay(i, i < 9 ? 24 : 1, i === 1 ? 3 : i === 4 ? 1 : 0)),
   line(ago(0, 0, 40), "site", "release", SARAH, [{ text: "released " }, site(14), { text: " to live" }], { note: "Opening hours for the first week, and the new map." }),
   line(ago(0, 0, 25), "work", "close", MARCUS, [{ text: "closed " }, item("WEB-5", "Check the map on a phone"), { text: " as done" }]),
-  line(ago(1, 16, 12), "work", "due", SARAH, [{ text: "moved the day of " }, item("WEB-3", "Order the photos"), { text: " to " }, { day: "2027-01-04" }]),
+  line(ago(1, 16, 12), "work", "due", SARAH, [{ text: "changed the due date of " }, item("WEB-3", "Order the photos"), { text: " to " }, { day: "2027-01-04" }]),
   line(ago(1, 15, 5), "work", "create", LISA, [{ text: "created " }, item("WEB-9", "Print the price tags")]),
   line(ago(2, 11, 5), "site", "roll_back", SARAH, [{ text: "rolled " }, { name: "northwind-www", path: "/portal/sites/northwind-www" }, { text: " back to release 12" }], { wrong: true, note: "The form did not send." }),
   line(ago(3, 14, 30), "application", "release", MARCUS, [{ text: "released " }, { name: "booking", path: "/portal/applications/app-shop/releases", detail: "release 5" }, { text: " to live" }], { agent: true }),
@@ -80,7 +80,7 @@ function period(q: URLSearchParams): [number, number] {
 }
 
 const nameOf = (email = "") => { const u = mockDirectoryUsers.find((x) => x.email === email); return u ? `${u.first_name} ${u.last_name}` : ""; };
-const textOf = (l: TimelineLine) => `${l.runs?.name ?? ""} ${nameOf(l.actor)} ${l.said.map((p) => `${p.text ?? ""}${p.name ?? ""}`).join("")} ${l.note ?? ""}`.toLowerCase();
+const textOf = (l: TimelineLine) => `${l.runs?.name ?? ""} ${nameOf(l.actor)} ${(l.said ?? []).map((p) => `${p.text ?? ""}${p.name ?? ""}`).join("")} ${l.note ?? ""}`.toLowerCase();
 
 function within(id: string, q: URLSearchParams): TimelineLine[] {
   const [from, to] = period(q);

@@ -27,7 +27,7 @@ const fromMenu = (menu: string, item: string | RegExp) => async (page: Page) => 
 
 /** Opens a window from the settings of an environment. */
 const fromSettings = (name: RegExp) => async (page: Page) => {
-  await fromMenu("More for prod", "Settings…")(page);
+  await fromMenu("More actions for prod", "Settings…")(page);
   await page.getByRole("button", { name }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^(Save|Request approval)$/ }).waitFor();
 };
@@ -46,15 +46,15 @@ const inState = (route: ScreenshotRoute, key: string, value: string): Screenshot
 
 /** Takes a picture of the start page of dev, and waits for what was found. */
 const pictureTaken = async (page: Page) => {
-  await fromMenu("More for dev", "Take a picture of a page…")(page);
-  await page.getByRole("button", { name: "Take the picture" }).click();
-  await page.getByRole("dialog", { name: /^Picture of/ }).waitFor({ timeout: 20_000 });
+  await fromMenu("More actions for dev", "Take a screenshot…")(page);
+  await page.getByRole("button", { name: "Take screenshot" }).click();
+  await page.getByRole("dialog", { name: /^Screenshot of/ }).waitFor({ timeout: 20_000 });
 };
 
 /** Checks a list that has a page, a redirect and what is not there. */
 const addressesChecked = async (page: Page) => {
-  await fromMenu("More for prod", "Check a list of addresses…")(page);
-  await page.getByLabel(/^Addresses, one on each line/).fill("/\n/about\n/shop.html\n/nowhere");
+  await fromMenu("More actions for prod", "Check a list of addresses…")(page);
+  await page.getByLabel(/^Addresses, one per line/).fill("/\n/about\n/shop.html\n/nowhere");
   await page.getByRole("button", { name: "Check addresses" }).click();
   await page.getByText(/^\d+ of 4 addresses (is|are) not found$/).first().waitFor({ timeout: 20_000 });
 };
@@ -73,41 +73,41 @@ export const siteRoutes: ScreenshotRoute[] = [
   site("site-environments-redirect", "/portal/sites/old-shop"),
   site("site-first-steps", "/portal/sites/careers"),
   site("site-about-edit", SITE, inWindow("Edit description and owner")),
-  site("site-copy-of", SITE, fromMenu("More for this site", /^New site from this…/)),
-  site("site-delete", SITE, fromMenu("More for this site", /^Delete/)),
+  site("site-copy-of", SITE, fromMenu("More actions", /^Duplicate site…/)),
+  site("site-delete", SITE, fromMenu("More actions", /^Delete/)),
   site("site-publish", SITE, inWindow("Publish files…")),
-  site("site-copy-website", SITE, fromMenu("More for this site", /^Copy a website into dev…/)),
+  site("site-copy-website", SITE, fromMenu("More actions", /^Copy an existing website…/)),
   site("site-promote", SITE, inWindow(/^Promote release 41 to prod/)),
-  site("site-rollback", SITE, fromMenu("More for prod", "Roll back…")),
-  site("site-offline", SITE, fromMenu("More for prod", "Take offline…")),
-  site("site-redirect", SITE, fromMenu("More for prod", "Redirect to another website…")),
+  site("site-rollback", SITE, fromMenu("More actions for prod", "Roll back…")),
+  site("site-offline", SITE, fromMenu("More actions for prod", "Take offline…")),
+  site("site-redirect", SITE, fromMenu("More actions for prod", "Redirect to another website…")),
   site("site-environment-add", SITE, inWindow("Add environment…")),
-  site("site-environment-rename", SITE, fromMenu("More for stage", "Rename…")),
-  site("site-environment-remove", SITE, fromMenu("More for stage", "Remove…")),
-  site("site-main-address", SITE, inWindow("Change the main address")),
-  site("site-settings", SITE, fromMenu("More for prod", "Settings…")),
-  site("site-settings-open", SITE, fromSettings(/Open to$/)),
+  site("site-environment-rename", SITE, fromMenu("More actions for stage", "Rename…")),
+  site("site-environment-remove", SITE, fromMenu("More actions for stage", "Remove…")),
+  site("site-main-address", SITE, inWindow("Change main address")),
+  site("site-settings", SITE, fromMenu("More actions for prod", "Settings…")),
+  site("site-settings-open", SITE, fromSettings(/Visible to$/)),
   site("site-settings-releases", SITE, fromSettings(/Releases to keep$/)),
-  site("site-capture", SITE, fromMenu("More for dev", "Take a picture of a page…")),
+  site("site-capture", SITE, fromMenu("More actions for dev", "Take a screenshot…")),
   site("site-capture-result", SITE, pictureTaken),
-  site("site-addresses", SITE, fromMenu("More for prod", "Check a list of addresses…")),
+  site("site-addresses", SITE, fromMenu("More actions for prod", "Check a list of addresses…")),
   site("site-addresses-result", SITE, addressesChecked),
 
   site("site-files", `${SITE}/files`),
   site("site-files-upload", `${SITE}/files`, inWindow("Upload…")),
   site("site-files-new", `${SITE}/files`, inWindow("New file…")),
   site("site-file", `${SITE}/file/index.html`),
-  site("site-file-move", `${SITE}/files`, fromMenu("More for contact.html", "Rename or move…")),
-  site("site-file-delete", `${SITE}/files`, fromMenu("More for contact.html", "Delete…")),
+  site("site-file-move", `${SITE}/files`, fromMenu("More actions for contact.html", "Rename or move…")),
+  site("site-file-delete", `${SITE}/files`, fromMenu("More actions for contact.html", "Delete…")),
 
   site("site-media", `${SITE}/media`),
   site("site-media-add", `${SITE}/media`, inWindow(/^Add folder/)),
-  site("site-media-remove", `${SITE}/media`, fromMenu("More for /photos/", "Remove from site…")),
+  site("site-media-remove", `${SITE}/media`, fromMenu("More actions for /photos/", "Remove from site…")),
 
   site("site-releases", `${SITE}/releases`),
   site("site-release", `${SITE}/releases/42`),
   site("site-release-deleted", `${SITE}/releases/12`),
-  site("site-release-download", `${SITE}/releases/42`, fromMenu("More for release 42", "Download…")),
+  site("site-release-download", `${SITE}/releases/42`, fromMenu("More actions for release 42", "Download…")),
   site("site-release-compare", `${SITE}/releases/42`, inWindow(/^Compared with release 41/)),
   site("site-release-change", `${SITE}/releases/42`, inWindow(/^index\.html/)),
   site("site-release-typecheck-errors", `${SITE}/releases/40`),
@@ -122,13 +122,13 @@ export const siteRoutes: ScreenshotRoute[] = [
   site("site-branch-compare", `${BRANCH}/release`, inWindow(/^Compare… ?index\.html/)),
   site("site-branch-old-link", `${BRANCH}/release`, inWindow(/^Choose… ?\/jobs/)),
   site("site-branch-release", `${BRANCH}/release`, inWindow("Release into marketing…")),
-  site("site-branch-close", BRANCH, inWindow("Close the branch…")),
+  site("site-branch-close", BRANCH, inWindow("Close branch…")),
 
   site("site-access", `${SITE}/access`),
   site("site-share", `${SITE}/access`, inWindow("Share…")),
-  site("site-access-check", `${SITE}/access`, inWindow("Check one person…")),
-  site("site-access-change", `${SITE}/access`, fromMenu("More for Amanda Lee", "Change access…")),
-  site("site-access-remove", `${SITE}/access`, fromMenu("More for Priya Patel", "Remove access…")),
+  site("site-access-check", `${SITE}/access`, inWindow("Check access…")),
+  site("site-access-change", `${SITE}/access`, fromMenu("More actions for Amanda Lee", "Change access…")),
+  site("site-access-remove", `${SITE}/access`, fromMenu("More actions for Priya Patel", "Remove access…")),
 
   site("site-domains", `${SITE}/domains`),
   site("site-domain-add", `${SITE}/domains`, inWindow("Add domain…")),

@@ -22,7 +22,7 @@ function Line({ run, tool, on, onShow, onUse }: { run: Run; tool: ToolPage; on: 
         <span className="line-clamp-2 wrap-anywhere">{sayValues(run.values)}</span>
         <span className="flex flex-wrap items-center gap-x-2"><EndMark end={run.end} /><span className="text-muted-foreground">{[sayRun(run, tool, true), at].filter(Boolean).join(" · ")}</span></span>
       </Button>
-      <Button type="button" variant="link" className="shrink-0 px-1" aria-label={`Use these values, from the run at ${at}`} onClick={onUse}>Use these values</Button>
+      <Button type="button" variant="link" className="shrink-0 px-1" aria-label={`Use these values from the run at ${at}`} onClick={onUse}>Use these values</Button>
     </li>
   );
 }
@@ -33,11 +33,11 @@ export function Runs({ tool, trying, go }: { tool: ToolPage; trying: Trying; go:
   const [all, setAll] = useState(false);
   if (runs.length === 0) return null;
   return (
-    <SectionCard title={withCount("Runs of this visit", runs.length)} action={<Button type="button" variant="link" className="px-1" onClick={trying.clearRuns}>Clear the list</Button>}>
+    <SectionCard title={withCount("Recent runs", runs.length)} action={<Button type="button" variant="link" className="px-1" onClick={trying.clearRuns}>Clear list</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        <ul aria-label="Runs">{(all ? runs : runs.slice(0, FIRST)).map((r) => <Line key={r.id} run={r} tool={tool} on={r === shown} onShow={() => trying.show(r.id)} onUse={() => trying.fill(r.values, r.persona, "The values of that run are filled in")} />)}</ul>
+        <ul aria-label="Runs">{(all ? runs : runs.slice(0, FIRST)).map((r) => <Line key={r.id} run={r} tool={tool} on={r === shown} onShow={() => trying.show(r.id)} onUse={() => trying.fill(r.values, r.persona, "The values of the run were filled in")} />)}</ul>
         {runs.length > FIRST && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sayCount(runs.length)}`}</Button>}
-        <p className="text-muted-foreground">This list is gone when you leave the tool.{tool.counted && <> <InnerLink inText to={callsPath("24h", { tool: tool.name })} go={go}>Events keeps every call</InnerLink></>}</p>
+        <p className="text-muted-foreground">This list is cleared when you leave the page.{tool.counted && <> <InnerLink inText to={callsPath("24h", { tool: tool.name })} go={go}>All calls are kept in Events</InnerLink></>}</p>
       </div>
     </SectionCard>
   );

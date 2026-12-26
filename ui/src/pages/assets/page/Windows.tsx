@@ -68,7 +68,7 @@ function GoBack({ to, thing: { id, asset, versions, pinned }, onClose, onBack }:
   const done = () => {
     onClose();
     onBack();
-    toastWithUndo(`Version ${to} is current again`, () => restore.mutateAsync(asset.current_version), () => {});
+    toastWithUndo(`Version ${to} was restored`, () => restore.mutateAsync(asset.current_version), () => {});
   };
   return <GoBackQuestion version={version} next={asset.current_version + 1} published={pinned} goBack={{ run: async (v) => { await restore.mutateAsync(v); } }} onClose={onClose} onDone={done} />;
 }

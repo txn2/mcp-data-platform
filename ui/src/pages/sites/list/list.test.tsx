@@ -21,7 +21,7 @@ describe("the list of sites", () => {
     const row = (await link("marketing")).closest("tr")!;
     expect(row).toHaveTextContent("www.example.com");
     expect((await link("marketing-new-look")).closest("tr")).toHaveTextContent("Branch of marketing");
-    expect((await link("marketing-new-look")).closest("tr")).toHaveTextContent("No address for visitors yet");
+    expect((await link("marketing-new-look")).closest("tr")).toHaveTextContent("No public address yet");
   });
 
   it("lists those that need attention, also from an address", async () => {
@@ -121,7 +121,7 @@ describe("a site as a whole", () => {
 
   it("starts another site from its files", async () => {
     open("/sites/marketing");
-    await menu("More for this site", /^New site from this…/);
+    await menu("More actions", /^Duplicate site…/);
     await fill(/^Name/, "marketing-copy");
     await act("Create site");
     await waitFor(() => expect(findSite("marketing-copy")).toBeDefined());
@@ -130,10 +130,10 @@ describe("a site as a whole", () => {
 
   it("is deleted only after its name is typed", async () => {
     const sent = open("/sites/spring-sale");
-    await menu("More for this site", /^Delete/);
+    await menu("More actions", /^Delete/);
     await fill(/^Type spring-sale to confirm/, "spring");
     await act("Delete site");
-    await reads("Type exactly: spring-sale");
+    await reads("Enter exactly: spring-sale");
     expect(changes(sent)).toEqual([]);
     await fill(/^Type spring-sale to confirm/, "spring-sale");
     await act("Delete site");
@@ -144,7 +144,7 @@ describe("a site as a whole", () => {
   it("does not offer to delete or change it to somebody who may only open it", async () => {
     begin(false);
     open("/sites/staff-handbook");
-    await menu("More for this site");
+    await menu("More actions");
     expect(screen.queryByRole("menuitem", { name: /^Delete|^Edit description|^New site from this/ })).toBeNull();
   });
 

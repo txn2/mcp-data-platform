@@ -9,7 +9,7 @@ export const NOUNS: Record<Show, [string, string]> = { all: ["domain", "domains"
 
 export const SETTINGS = "/admin/settings/sites";
 
-export const OPEN_WORDS: Record<AnyDomain["access"], string> = { anyone: "Anyone", sign_in: "People must sign in", endpoints: "Each endpoint decides" };
+export const OPEN_WORDS: Record<AnyDomain["access"], string> = { anyone: "Anyone", sign_in: "Sign-in required", endpoints: "Set for each endpoint" };
 
 /** "store-finder, prod", or the name of the application. */
 export const sayServes = (d: AnyDomain) => d.application ?? [d.site, d.environment].filter(Boolean).join(", ");
@@ -17,7 +17,7 @@ export const sayServes = (d: AnyDomain) => d.application ?? [d.site, d.environme
 /** What it is there: the main one, one that leads to it, or an address by itself. */
 export function sayRole(d: AnyDomain): string {
   if (d.opens === "application") return "Application";
-  if (!d.state) return d.hostname.split(".")[0] === d.site ? "Address for visitors" : "Address of one environment";
+  if (!d.state) return d.hostname.split(".")[0] === d.site ? "Main address" : "Environment address";
   if (d.primary) return "Main domain";
   return d.mode === "redirect" && d.redirects_to ? `Redirects to ${d.redirects_to}` : "Site";
 }
@@ -25,5 +25,5 @@ export function sayRole(d: AnyDomain): string {
 /** Where what it opens is changed. */
 export const whereOf = (d: AnyDomain, address = false) =>
   d.application
-    ? { label: "Open the application", icon: Boxes, to: `/applications/${encodeURIComponent(d.application)}` }
-    : address ? { label: "Open the site", icon: Globe, to: toSite(d.site!) } : { label: "Open the domains of the site", icon: Globe, to: toSite(d.site!, "/domains") };
+    ? { label: "Open application", icon: Boxes, to: `/applications/${encodeURIComponent(d.application)}` }
+    : address ? { label: "Open site", icon: Globe, to: toSite(d.site!) } : { label: "Open site domains", icon: Globe, to: toSite(d.site!, "/domains") };

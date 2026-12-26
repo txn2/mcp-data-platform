@@ -70,7 +70,7 @@ func TestNamedByLeavesOutWhatTheCallerCannotOpen(t *testing.T) {
 	got, err := NamedBy(routes)(r, make([]string, resolvedAtOnce+1))
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, calls.Load())
-	assert.Equal(t, map[string]Node{"mcp:asset:a": {Kind: "asset", Name: "A"}, "mcp:script:c": {Kind: "script", Name: "mcp:script:c", State: Deleted}}, got)
+	assert.Equal(t, map[string]Node{"mcp:asset:a": {Kind: "asset", Name: "A"}, "mcp:script:c": {Kind: "script", State: Deleted}}, got, "a reference is no name")
 	_, err = NamedBy(http.NotFoundHandler())(r, []string{"x"})
-	assert.Error(t, err, "a drawing with names missing is not a drawing")
+	assert.Error(t, err, "a network with names missing is not the network")
 }

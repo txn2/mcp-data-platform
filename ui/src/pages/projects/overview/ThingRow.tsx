@@ -14,6 +14,8 @@ import { changedAt, isFailing, KINDS, personOf, sayFacts, teamAccess } from "./t
 export interface RowProps {
   project: string;
   find: string;
+  /** Items of sub-projects are listed too. */
+  below?: boolean;
   onShare: (item: ListedItem) => void;
   onTakeOut: (item: ListedItem) => void;
   onNavigate: Navigate;
@@ -22,7 +24,7 @@ export interface RowProps {
 const SITE = {
   view: "Everyone on the team can view this site.",
   manage: "Everyone on the team can manage this site.",
-  none: "The team has no access of its own to this site. What is public, everyone can open.",
+  none: "The team does not have access to this site. Its public pages are available to everyone.",
 };
 
 /** One thing of the project: what it is, whose, and when it changed. */
@@ -71,20 +73,20 @@ function useSharing(i: ListedItem, project: string) {
   if (i.kind !== "site") return { shares: false };
   const access = teamAccess(i, project);
   const owns = admin || i.facts.owns === true;
-  return { access, shares: !i.below && (owns || i.facts.manages === true), reason: access?.level === "manage" && !owns ? "Only its owner or an administrator can" : undefined };
+  return { access, shares: !i.below && (owns || i.facts.manages === true), reason: access?.level === "manage" && !owns ? "Only the owner or an administrator can do this" : undefined };
 }
 
 function RowMenu({ item: i, path, project, onShare, onTakeOut }: Omit<RowProps, "find" | "onNavigate"> & { item: ListedItem; path: string }) {
   const { access, shares, reason } = useSharing(i, project);
   return (
     <ActionMenu
-      label={`More for ${i.name.slice(0, 80) || "this"}`}
+      label={`More actions for ${i.name.slice(0, 80) || "this"}`}
       heading={i.kind === "site" && <SiteAccess level={access?.level} />}
       groups={[
         path ? toOpen(path) : [],
         actions(
-          shares && { id: "share", label: access ? "Change what the team can do…" : "Share with the team…", icon: Share2, reason, onSelect: () => onShare(i) },
-          i.can_take_out && { id: "out", label: "Take it out of the project…", hint: "The item itself is not deleted", icon: X, onSelect: () => onTakeOut(i) },
+          shares && { id: "share", label: access ? "Change team access…" : "Share with team…", icon: Share2, reason, onSelect: () => onShare(i) },
+          i.can_take_out && { id: "out", label: "Remove from project…", hint: "The item itself is not deleted", icon: X, onSelect: () => onTakeOut(i) },
         ),
       ]}
     />

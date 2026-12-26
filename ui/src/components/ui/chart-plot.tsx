@@ -54,7 +54,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What a chart says about its moments, in the line above it, its table and to a
  * screen reader. */
 function wordsOf({ kind, moments, series, period, nothing, format = formatCount }: ChartProps) {
-  const none = (i: number) => (moments[i]!.missing || !nothing ? "not measured" : nothing.word);
+  const none = (i: number) => (moments[i]!.missing || !nothing ? "no data" : nothing.word);
   const at = (s: ChartSeries, i: number) => {
     const v = s.values[i] ?? null;
     return v === null ? none(i) : format(v);
@@ -63,7 +63,7 @@ function wordsOf({ kind, moments, series, period, nothing, format = formatCount 
     const measured = s.values.some((v) => v !== null);
     if (s.overall === undefined && measured) return format(total(s.values));
     if (s.overall !== undefined && s.overall !== null) return format(s.overall);
-    return nothing ? "" : "not measured";
+    return nothing ? "" : "no data";
   };
   const keyed = kind === "lines" || series.length > 1;
   const readings = (i: number | null): Reading[] =>
@@ -73,7 +73,7 @@ function wordsOf({ kind, moments, series, period, nothing, format = formatCount 
     at,
     readings,
     when: (i: number | null) => (i === null ? period : moments[i]!.name),
-    says: (i: number | null) => (i === null ? "Nothing chosen" : `${moments[i]!.name}: ${series.map((s) => `${s.name} ${at(s, i)}`).join(", ")}`),
+    says: (i: number | null) => (i === null ? "Nothing selected" : `${moments[i]!.name}: ${series.map((s) => `${s.name} ${at(s, i)}`).join(", ")}`),
   };
 }
 
@@ -131,14 +131,16 @@ function MomentLabels({ moments }: { moments: readonly ChartMoment[] }) {
   );
 }
 
+const NotMeasured = ({ moments, missingWhy = "" }: Pick<ChartProps, "moments" | "missingWhy">) => (moments.some((m) => m.missing) ? <ChartNote missing>{`No data. ${missingWhy}`.trim()}</ChartNote> : null);
+
 function Notes({ moments, series, step = "day", missingWhy, nothing }: ChartProps) {
   const empty = moments.map((m, i) => !m.missing && series.every((s) => (s.values[i] ?? null) === null));
   const some = nothing && empty.some(Boolean);
   const all = some && empty.every(Boolean);
   return (
     <>
-      {moments.some((m) => m.missing) && <ChartNote missing>Not measured. {missingWhy}</ChartNote>}
-      {some && <ChartNote>{all ? nothing.all : (nothing.some ?? `Where there is no line, there was ${nothing.word}.`)}</ChartNote>}
+      <NotMeasured moments={moments} missingWhy={missingWhy} />
+      {some && <ChartNote>{all ? nothing.all : (nothing.some ?? `Gaps in the line mean ${nothing.word}.`)}</ChartNote>}
       {moments[moments.length - 1]?.open && <ChartNote>{stillOpen(step)}</ChartNote>}
     </>
   );
@@ -181,7 +183,7 @@ function PlotTable(props: ChartProps & { words: ReturnType<typeof wordsOf> }) {
     cells: series.map((s) => (s.values[i] == null ? <span className="text-xs text-muted-foreground">{upper(words.none(i))}</span> : words.at(s, i))),
   }));
   // The newest first: that is what people look for.
-  return <ChartTable title={title} head="When" columns={series.map((s) => s.name)} rows={rows.reverse()} />;
+  return <ChartTable title={title} head="Time" columns={series.map((s) => s.name)} rows={rows.reverse()} />;
 }
 
 /** The numbers at the side, the lines behind, the bars or lines and the limit. */
@@ -230,7 +232,7 @@ export function Chart(props: ChartProps) {
   const words = wordsOf(props);
   const frame = { title, sub, loading, failed, onRetry, bare, height: height + 50 };
   if (count === 0) {
-    return <ChartFrame {...frame}><p className="py-2.5 text-muted-foreground">{props.nothing?.all ?? "Not measured in this time."}</p></ChartFrame>;
+    return <ChartFrame {...frame}><p className="py-2.5 text-muted-foreground">{props.nothing?.all ?? "No data in this period."}</p></ChartFrame>;
   }
   const { at, read } = state;
   const readout = (

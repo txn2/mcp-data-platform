@@ -192,9 +192,12 @@ func (s *Store) Get(ctx context.Context, name string) (*prompt.Prompt, error) {
 }
 
 // GetPersonal retrieves a personal prompt by its owner and name. Returns nil,
-// nil if not found.
+// nil if not found. Capitals in the address make no other owner (#3617): a
+// person who has two of the name under two spellings gets the one under the
+// spelling asked for, or the one written last.
 func (s *Store) GetPersonal(ctx context.Context, ownerEmail, name string) (*prompt.Prompt, error) {
-	query := promptSelect + ` WHERE owner_email = $1 AND name = $2 AND scope = 'personal'`
+	query := promptSelect + ` WHERE LOWER(owner_email) = LOWER($1) AND name = $2 AND scope = 'personal'
+		ORDER BY owner_email = $1 DESC, updated_at DESC, id LIMIT 1`
 	return s.queryOne(ctx, query, ownerEmail, name)
 }
 
@@ -462,7 +465,7 @@ func (w *where) flag(column string, value *bool) {
 func buildWhere(f prompt.ListFilter) (clause string, params []any) {
 	var w where
 	w.when(f.Scope != "", "scope = $%[1]d", f.Scope)
-	w.when(f.OwnerEmail != "", "owner_email = $%[1]d", f.OwnerEmail)
+	w.when(f.OwnerEmail != "", "LOWER(owner_email) = LOWER($%[1]d)", f.OwnerEmail)
 	w.flag("enabled", f.Enabled)
 	w.when(f.Status != "", "status = $%[1]d", f.Status)
 	w.when(len(f.Personas) > 0, "personas && $%[1]d", pq.Array(f.Personas))

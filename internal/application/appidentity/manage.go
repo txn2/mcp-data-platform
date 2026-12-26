@@ -150,7 +150,7 @@ func reachRefusal(err error) string {
 	msg := err.Error()
 	for _, w := range []string{"private", "loopback", "link-local", "blocked", "internal"} {
 		if strings.Contains(msg, w) {
-			return msg + "; an administrator allows a provider on the internal network under Admin > Settings > Sites, in Private address ranges"
+			return msg + "; an administrator can allow a provider on the internal network under Admin > Settings > Sites, in “Allowed private address ranges”"
 		}
 	}
 	return msg

@@ -5,7 +5,7 @@ import { toastWithUndo } from "@/api/changes";
 import { changePageRefs, savePage, usePageRefs, usePagesRefresh, writeOf, type PageRef } from "@/api/portal/hooks/pages";
 import type { KnowledgePage } from "@/api/portal/types";
 import { Button, IconButton } from "@/components/ui/button";
-import { Loading, NotLoaded } from "@/components/ui/say";
+import { Loading, LoadingRows, NotLoaded } from "@/components/ui/say";
 import { ItemLink } from "@/components/ui/values";
 import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
@@ -39,12 +39,12 @@ function useRefChanges(page: KnowledgePage) {
   return {
     takeOff: (ref: PageRef) => void run(async () => {
       const done = await changePageRefs(page.id, { remove: [ref.urn] });
-      return { text: `${quoted(ref.label)} is taken out`, undo: () => changePageRefs(page.id, { add: done.remove }) };
-    }, "It was not taken out"),
+      return { text: `${quoted(ref.label)} removed`, undo: () => changePageRefs(page.id, { add: done.remove }) };
+    }, "The item could not be removed"),
     takeOutLink: (ref: PageRef) => void run(async () => {
-      const now = await savePage(page.id, page.current_version, { ...writeOf(page), body: withoutLink(page.body, ref), change_summary: `Took out the link to ${quoted(ref.label)}` });
-      return { text: "The link is taken out of the text", undo: () => savePage(page.id, now.current_version, writeOf(page)) };
-    }, "The link was not taken out"),
+      const now = await savePage(page.id, page.current_version, { ...writeOf(page), body: withoutLink(page.body, ref), change_summary: `Removed the link to ${quoted(ref.label)}` });
+      return { text: "Link removed from the text", undo: () => savePage(page.id, now.current_version, writeOf(page)) };
+    }, "The link could not be removed"),
   };
 }
 
@@ -61,8 +61,8 @@ function Gone({ item, writes, changes }: LineProps) {
   const inText = item.source === "inline";
   return (
     <div className="grid justify-items-start">
-      <span className="text-warn">It no longer exists{inText && ". Its link is in the text"}</span>
-      {writes && inText && <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => changes.takeOutLink(item)}>Take the link out</Button>}
+      <span className="text-warn">It no longer exists{inText && ". The text still links to it"}</span>
+      {writes && inText && <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => changes.takeOutLink(item)}>Remove link</Button>}
     </div>
   );
 }
@@ -77,7 +77,7 @@ function RefLine(props: LineProps) {
         {path ? <ItemLink icon={icon} name={item.label} href={inBase(path)} onOpen={() => onNavigate(path)} /> : <bdi className="wrap-anywhere">{item.label}</bdi>}
         {!item.exists && <Gone {...props} />}
       </div>
-      {writes && item.source === "manual" && <IconButton label={`Take out ${quoted(item.label)}`} onClick={() => changes.takeOff(item)}><X aria-hidden /></IconButton>}
+      {writes && item.source === "manual" && <IconButton label={`Remove ${quoted(item.label)}`} onClick={() => changes.takeOff(item)}><X aria-hidden /></IconButton>}
     </li>
   );
 }
@@ -98,17 +98,17 @@ function Refs({ refs, page, writes, onNavigate }: { refs: PageRef[]; page: Knowl
   const changes = useRefChanges(page);
   const [find, setFind] = useState("");
   const shown = refs.filter((r) => r.label.toLowerCase().includes(find.trim().toLowerCase()));
-  if (refs.length === 0) return <p className="text-muted-foreground">{writes ? "Name the tables, reports and pages it is about. Then people and assistants find this page from there." : "Nothing yet."}</p>;
+  if (refs.length === 0) return <p className="text-muted-foreground">{writes ? "Add the tables, reports and pages this page is about, so that people and assistants can find it from there." : "No related items yet."}</p>;
   return (
     <>
       <FindAmong count={refs.length} from={FIND_FROM} value={find} onChange={setFind} />
-      {shown.length === 0 && <p role="status" className="text-muted-foreground">Nothing with this name.</p>}
+      {shown.length === 0 && <p role="status" className="text-muted-foreground">No results.</p>}
       {byKind(shown).map((g) => <OfOneKind key={g.kind} label={g.label} refs={g.refs} writes={writes} changes={changes} onNavigate={onNavigate} />)}
     </>
   );
 }
 
-const NotYet = ({ failed, onAgain }: { failed: boolean; onAgain: () => void }) => (failed ? <NotLoaded small what="What it refers to" still="The page itself is right." onRetry={onAgain} /> : <Loading />);
+const NotYet = ({ failed, onAgain }: { failed: boolean; onAgain: () => void }) => (failed ? <NotLoaded small what="Related items" onRetry={onAgain} /> : <Loading><LoadingRows rows={1} /></Loading>);
 
 const NONE: PageRef[] = [];
 
@@ -121,9 +121,9 @@ export function RefsCard({ page, writes, onNavigate }: { page: KnowledgePage; wr
   const adds = writes && data !== undefined;
   const add = <Button type="button" variant="link" className="px-1" onClick={() => setAdding(true)}><Plus aria-hidden />Add</Button>;
   return (
-    <Part title={<CountedTitle count={refs.length} act={adds && room > 0 && add}>It refers to</CountedTitle>}>
+    <Part title={<CountedTitle count={refs.length} act={adds && room > 0 && add}>Related items</CountedTitle>}>
       {data ? <Refs refs={refs} page={page} writes={writes} onNavigate={onNavigate} /> : <NotYet failed={isError} onAgain={() => void refetch()} />}
-      {adds && room <= 0 && <p className="text-muted-foreground">{REFS_MAX} are added, and there is no room for more. Take one out first.</p>}
+      {adds && room <= 0 && <p className="text-muted-foreground">{REFS_MAX} is the limit. Remove an item to add another.</p>}
       {adding && <AddRefs page={page.id} has={new Set(refs.map((r) => r.urn))} room={room} onClose={() => setAdding(false)} />}
     </Part>
   );

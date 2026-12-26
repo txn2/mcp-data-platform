@@ -10,7 +10,7 @@ import { SecretOf } from "../SecretOf";
 import { exampleOf, SYSTEM_NAMES, signingNow, signingOf, signsId, signsTime, type Signing } from "./hmac";
 import { wrongHeader } from "./checks";
 
-const SIGNED = [["body", "The body"], ["timestamp.body", "The time and the body"], ["id.timestamp.body", "An ID, the time and the body"]] as const;
+const SIGNED = [["body", "Body"], ["timestamp.body", "Timestamp and body"], ["id.timestamp.body", "ID, timestamp and body"]] as const;
 const isNamed = (signed: string) => SIGNED.some(([v]) => v === signed);
 
 /** What is signed: as the system does, one of three usual ways, or a text of its own. */
@@ -25,13 +25,13 @@ function SignedFields({ usual }: { usual: Signing }) {
   return (
     <>
       <ListField
-        label="What is signed" value={own ? "own" : signed || "same"} onChange={choose}
-        options={[{ value: "same", label: "As the system above" }, ...SIGNED.map(([value, label]) => ({ value, label })), { value: "own", label: "Something else" }]}
+        label="Signed content" value={own ? "own" : signed || "same"} onChange={choose}
+        options={[{ value: "same", label: "Default of the signature format" }, ...SIGNED.map(([value, label]) => ({ value, label })), { value: "own", label: "Custom" }]}
       />
       {own && (
         <TextOf
-          k="hmac_signed" label="Text that is signed" required max={300} code help="{id}, {timestamp} and {body} are filled in at each request."
-          check={(v) => (v.includes("{body}") ? "" : "It needs {body}, or the content is not protected.")}
+          k="hmac_signed" label="Format of the signed content" required max={300} code help="{id}, {timestamp} and {body} are replaced in each request."
+          check={(v) => (v.includes("{body}") ? "" : "{body} is required. Otherwise the content is not protected.")}
         />
       )}
     </>
@@ -42,11 +42,11 @@ function HeaderText({ usual }: { usual: Signing }) {
   const { config } = useEditor();
   return (
     <>
-      {!textOf(config, "hmac_header_pattern") && <TextOf k="hmac_prefix" label="Text before the signature" max={100} code help={usual.prefix ? `If empty, ${usual.prefix}` : "If empty, none."} />}
+      {!textOf(config, "hmac_header_pattern") && <TextOf k="hmac_prefix" label="Signature prefix" max={100} code help={usual.prefix ? `Default: ${usual.prefix}` : "Default: none."} />}
       {!usual.prefix && !textOf(config, "hmac_prefix") && (
         <TextOf
-          k="hmac_header_pattern" label="Whole text of the header" max={300} code
-          help="Only when it has more than a start and the signature, such as t={timestamp},v1={signature}." check={(v) => (v.includes("{signature}") ? "" : "It needs {signature}.")}
+          k="hmac_header_pattern" label="Header format" max={300} code
+          help="Required only if the header contains more than a prefix and the signature, such as t={timestamp},v1={signature}." check={(v) => (v.includes("{signature}") ? "" : "{signature} is required.")}
         />
       )}
     </>
@@ -61,15 +61,15 @@ function TimeAndId({ usual }: { usual: Signing }) {
     <>
       {signsTime(signed) && !sentInHeader && (
         <TextOf
-          k="hmac_timestamp_header" label="Header with the time" max={100} required={!usual.timeHeader} missing="Enter the header with the time. It is signed, so it has to be sent."
-          help={usual.timeHeader ? `If empty, ${usual.timeHeader}.` : "The time is signed, so it has to be sent."} check={wrongHeader}
+          k="hmac_timestamp_header" label="Timestamp header" max={100} required={!usual.timeHeader} missing="Enter the timestamp header. The timestamp is part of the signed content and must be sent."
+          help={usual.timeHeader ? `Default: ${usual.timeHeader}.` : "The timestamp is part of the signed content and must be sent."} check={wrongHeader}
         />
       )}
-      {signsTime(signed) && <ListOf k="hmac_timestamp_unit" label="The time is in" options={[["", "Seconds"], ["milliseconds", "Milliseconds"]]} />}
+      {signsTime(signed) && <ListOf k="hmac_timestamp_unit" label="Timestamp unit" options={[["", "Seconds"], ["milliseconds", "Milliseconds"]]} />}
       {signsId(signed) && (
         <TextOf
-          k="hmac_id_header" label="Header with the ID" max={100} required={!usual.idHeader} missing="Enter the header with the ID. It is signed, so it has to be sent."
-          help={usual.idHeader ? `If empty, ${usual.idHeader}.` : "The ID is signed, so it has to be sent."} check={wrongHeader}
+          k="hmac_id_header" label="ID header" max={100} required={!usual.idHeader} missing="Enter the ID header. The ID is part of the signed content and must be sent."
+          help={usual.idHeader ? `Default: ${usual.idHeader}.` : "The ID is part of the signed content and must be sent."} check={wrongHeader}
         />
       )}
     </>
@@ -84,18 +84,18 @@ export function HmacFields() {
   const fixed = system === "stripe" || system === "teams";
   return (
     <>
-      <SecretOf k="credential" label="Signing secret" help="The other system checks each request with it." required />
-      <ListOf k="hmac_preset" label="Sign as this system does" options={SYSTEM_NAMES} />
+      <SecretOf k="credential" label="Signing secret" help="The other system uses this secret to verify each request." required />
+      <ListOf k="hmac_preset" label="Signature format" options={SYSTEM_NAMES} />
       <FormFold label="More settings">
-        <TextOf k="hmac_signature_header" label="Header with the signature" max={100} help={`If empty, ${usual.header}.`} check={wrongHeader} />
+        <TextOf k="hmac_signature_header" label="Signature header" max={100} help={`Default: ${usual.header}.`} check={wrongHeader} />
         {!fixed && <HeaderText usual={usual} />}
         <SignedFields usual={usual} />
-        <ListOf k="hmac_encoding" label="The signature is written in" options={[["", "As the system above"], ["hex", "Hex"], ["base64", "Base64"]]} />
-        <ListOf k="hmac_algorithm" label="Method" options={[["", "SHA-256"], ["sha512", "SHA-512"], ["sha1", "SHA-1 (old)"]]} />
+        <ListOf k="hmac_encoding" label="Signature encoding" options={[["", "Default of the signature format"], ["hex", "Hex"], ["base64", "Base64"]]} />
+        <ListOf k="hmac_algorithm" label="Algorithm" options={[["", "SHA-256"], ["sha512", "SHA-512"], ["sha1", "SHA-1 (outdated)"]]} />
         <TimeAndId usual={usual} />
-        <ListOf k="hmac_secret_encoding" label="The secret is written in" options={[["", system === "teams" ? "Base64, as Microsoft Teams gives it" : "As it is"], ["base64", "Base64"]]} />
+        <ListOf k="hmac_secret_encoding" label="Secret encoding" options={[["", system === "teams" ? "Base64 (Microsoft Teams)" : "Plain text"], ["base64", "Base64"]]} />
       </FormFold>
-      <CodeBlock title="Example of what is sent" text={exampleOf(config)} />
+      <CodeBlock title="Example request" text={exampleOf(config)} />
     </>
   );
 }

@@ -37,7 +37,7 @@ export function useFileMenu(site: Site, { path, size, release, blocked }: MenuFi
   return {
     ask: setAsked,
     download: groups[0]!.find((a) => a.id === "download")!.onSelect,
-    menu: <ActionMenu label="More for this file" variant="outline" groups={[groups[0]!, off(groups[1]!)]} destructive={off(destructive)} />,
+    menu: <ActionMenu label="More actions for this file" variant="outline" groups={[groups[0]!, off(groups[1]!)]} destructive={off(destructive)} />,
     windows: (
       <>
         <DownloadStatus download={actions.download} />

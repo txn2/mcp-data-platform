@@ -93,11 +93,11 @@ func refusedSource(address string) string {
 		return ""
 	}
 	if len([]rune(address)) > maxSourceURL {
-		return "The address of the file is at most 2,000 characters."
+		return "The file URL can have up to 2,000 characters."
 	}
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return "It has to be a whole address, such as https://files.example.com/planet.pmtiles."
+		return "Enter a full URL, such as https://files.example.com/planet.pmtiles."
 	}
 	return ""
 }

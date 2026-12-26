@@ -63,7 +63,7 @@ function MonthsPart({ choice, onChange, lastDay }: PartProps & CronOptions) {
           onChange={(v) => onChange({ date: v === "last" ? "last" : Number(v) })}
           options={lastDay ? [{ value: "last", label: "The last day" }, ...dates] : dates}
         />
-        <ListField label="Which months" required className="w-64" value={choice.months} onChange={(months) => onChange({ months })} options={RHYTHMS} />
+        <ListField label="Months" required className="w-64" value={choice.months} onChange={(months) => onChange({ months })} options={RHYTHMS} />
       </div>
       {without.length > 0 && (
         <p className="text-xs text-muted-foreground">
@@ -82,7 +82,7 @@ function CronPart({ choice, onChange, problem }: PartProps) {
         label="Cron expression"
         required
         code
-        help="For people who know this format: minute, hour, day of the month, month, day of the week."
+        help="Format: minute, hour, day of the month, month, day of the week."
         value={choice.cron}
         check={() => problem}
         onChange={(cron) => onChange({ cron })}
@@ -162,7 +162,7 @@ export function ScheduleField({ value, onChange, zone, zoneField, ends, off, her
     <div className="@container min-w-0">
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
-          <SegmentField label="How often" required value={choice.kind} onChange={(kind) => take(withKind(choice, kind, options))} options={KINDS} />
+          <SegmentField label="Repeat" required value={choice.kind} onChange={(kind) => take(withKind(choice, kind, options))} options={KINDS} />
           <Parts choice={choice} now={now} lastDay={lastDay} onChange={(change) => take({ ...choice, ...change })} />
           {zoneField}
         </div>

@@ -53,7 +53,7 @@ function TableHistory({ refuse, readOnly, first = TABLE }: { refuse?: boolean; r
   const current = (what: string) => entries.find((e) => e.what === what)?.after;
   const putBack = async (e: HistoryEntry) => {
     await server();
-    setEntries((was) => [{ id: `n${was.length}`, at: at(0), who: you, kind: e.kind, did: did`put the ${e.what!} back`, what: e.what, before: current(e.what!), after: e.before }, ...was]);
+    setEntries((was) => [{ id: `n${was.length}`, at: at(0), who: you, kind: e.kind, did: did`restored the previous ${e.what!}`, what: e.what, before: current(e.what!), after: e.before }, ...was]);
   };
   return <History now={NOW} title="History" entries={entries} kinds={KINDS} none={NONE} current={current} onPutBack={readOnly ? undefined : putBack} />;
 }
@@ -65,7 +65,7 @@ const WORK: HistoryEntry[] = [
   { id: "w4", at: at(1600), who: { ...priya, kind: "assistant" }, kind: "link", did: did`linked the automation ${"Nightly store report"}`, opens: { label: "Nightly store report", href: "#nightly-store-report" } },
   { id: "w5", at: at(1660), who: lena, kind: "talk", did: [], talk: { resolved: { who: lena, at: at(1660) }, messages: [{ id: "m2", at: at(1700), who: lena, text: "Does this include the web shop?" }, { id: "m3", at: at(1680), who: priya, text: "No, it has its own table. I will say so in the description." }, { id: "m4", at: at(1660), who: lena, text: "Good, thank you." }] } },
   { id: "w6", at: at(2900), who: you, kind: "field", did: did`gave it to ${"Priya Shah"}`, what: "person", before: "", after: "Priya Shah" },
-  { id: "w7", at: at(2905), who: you, kind: "state", did: did`made this work item` },
+  { id: "w7", at: at(2905), who: you, kind: "state", did: did`created this work item` },
 ];
 
 function useNames(): { naming: Naming; names: Record<string, string> } {
@@ -96,15 +96,15 @@ function WorkHistory({ refuse }: { refuse?: boolean }) {
       setEntries((was) => was.map((e) => (e.id === id ? { ...e, talk: { messages: e.talk!.messages, resolved: { who: you, at: at(0) } } } : e)));
     },
   };
-  return <History now={NOW} title="Comments and history" entries={entries} none="Nothing has happened yet." kinds={[{ value: "talk", label: "Comments" }, { value: "state", label: "State" }, { value: "field", label: "Dates and people" }, { value: "link", label: "Links" }]} talk={talk} />;
+  return <History now={NOW} title="Comments and history" entries={entries} none="No changes yet." kinds={[{ value: "talk", label: "Comments" }, { value: "state", label: "State" }, { value: "field", label: "Dates and people" }, { value: "link", label: "Links" }]} talk={talk} />;
 }
 
 const run = (i: number, who = auto("The schedule"), status = "Done", why = `${39 + (i % 9)} s`): HistoryEntry => ({
   id: `r${i}`, at: at(12 + i * 30), who, kind: status === "Done" ? "ok" : status === "Failed" ? "bad" : "some", did: who.kind === "automation" ? did`started it` : did`started it by hand`,
   status, why, same: status === "Done" && who.kind === "automation" ? "done" : undefined, together: (n) => did`started it ${String(n)} times, all done`, opens: { label: "the run", href: `#run-${i}` },
 });
-const RUNS = Array.from({ length: 64 }, (_, i) => (i === 3 ? run(i, undefined, "Failed", "the warehouse did not answer") : i === 5 ? run(i, priya) : i === 40 ? run(i, undefined, "Done, with problems", "2 stores sent nothing") : run(i)));
-const RUN_KINDS = [{ value: "ok", label: "Done" }, { value: "some", label: "Done, with problems" }, { value: "bad", label: "Failed" }];
+const RUNS = Array.from({ length: 64 }, (_, i) => (i === 3 ? run(i, undefined, "Failed", "the warehouse did not answer") : i === 5 ? run(i, priya) : i === 40 ? run(i, undefined, "Completed with problems", "2 stores sent nothing") : run(i)));
+const RUN_KINDS = [{ value: "ok", label: "Done" }, { value: "some", label: "Completed with problems" }, { value: "bad", label: "Failed" }];
 
 function Runs({ refuse }: { refuse?: boolean }) {
   const [entries, setEntries] = useState(RUNS);

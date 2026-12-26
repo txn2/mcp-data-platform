@@ -240,7 +240,7 @@ func (i *items) promptLevel(ctx context.Context, actor project.Actor, id string)
 	if err != nil || pr == nil {
 		return attribute.None
 	}
-	owns := pr.Scope == prompt.ScopePersonal && pr.OwnerEmail != "" && strings.EqualFold(pr.OwnerEmail, actor.Email)
+	owns := pr.Scope == prompt.ScopePersonal && pr.OwnedBy(actor.Email)
 	return levelOf(i.checker.CanViewPrompt(ctx, user(actor), pr), actor.Admin || owns)
 }
 

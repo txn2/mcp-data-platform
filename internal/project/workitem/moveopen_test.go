@@ -68,7 +68,7 @@ func TestAnEpicClosesAndItsOpenWorkMoves(t *testing.T) {
 	_, err = s.UpdateEpic(ctx, dana, "WEB-3", "", closing)
 	var changed *ConflictError
 	require.ErrorAs(t, err, &changed)
-	assert.Equal(t, "Survey holds 3 open work items now, not 2. Nothing was changed.", changed.Msg)
+	assert.Equal(t, "Survey now has 3 open work items, not 2. Nothing was changed.", changed.Msg)
 
 	// The epic they move to was closed meanwhile.
 	read(mock, survey)

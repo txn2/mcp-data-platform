@@ -18,7 +18,7 @@ export function SchemaCard({ reference }: { reference: string }) {
   const { data, isError, refetch } = useSchemaText(reference, open);
   const name = data?.filename ?? placeOf(reference).path;
   return (
-    <Part title={<span className="flex flex-wrap items-center justify-between gap-2">Request and response<Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide it" : "Show it"}</Button></span>}>
+    <Part title={<span className="flex flex-wrap items-center justify-between gap-2">Request and response<Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Button></span>}>
       <p className="text-muted-foreground wrap-anywhere">{name}{data && `, ${formatBytes(data.size_bytes)}, version ${data.version}, from ${sayDateAndHour(new Date(data.updated_at))}`}</p>
       {open && <Text document={data} failed={isError} onAgain={() => void refetch()} />}
     </Part>
@@ -26,12 +26,12 @@ export function SchemaCard({ reference }: { reference: string }) {
 }
 
 function Text({ document, failed, onAgain }: { document?: SchemaDocument; failed: boolean; onAgain: () => void }) {
-  if (!document) return failed ? <NotLoaded small what="The text" onRetry={onAgain} /> : <Loading label="Loading the text" />;
+  if (!document) return failed ? <NotLoaded small what="The definition" onRetry={onAgain} /> : <Loading label="Loading" />;
   const { filename, content, mime_type: type } = document;
   return (
     <>
-      <CodeBlock title={`The text of ${filename}`} text={content} />
-      <div><Button type="button" variant="outline" onClick={() => saveBlob(new Blob([content], { type }), filename)}><Download aria-hidden />Download it</Button></div>
+      <CodeBlock title={`Content of ${filename}`} text={content} />
+      <div><Button type="button" variant="outline" onClick={() => saveBlob(new Blob([content], { type }), filename)}><Download aria-hidden />Download</Button></div>
     </>
   );
 }

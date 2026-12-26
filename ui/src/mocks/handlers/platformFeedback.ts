@@ -12,8 +12,8 @@ import { mockUndo } from "./shared";
 const FEEDBACK = "/api/v1/admin/platform-feedback";
 
 const STATUS: Record<PostStatus, string> = { open: "Open", planned: "Planned", done: "Shipped", declined: "Declined" };
-const DELIVERY: Record<string, string> = { failed: "Not delivered", waiting: "Waiting", sent: "Sent", none: "To no channel" };
-const BENEFIT: Record<BenefitKind | "", string> = { possible: "Something new becomes possible", fewer_steps: "Fewer steps", fewer_calls: "Fewer calls", fewer_tokens: "Fewer tokens", "": "Not said" };
+const DELIVERY: Record<string, string> = { failed: "Not delivered", waiting: "Waiting", sent: "Sent", none: "No channel" };
+const BENEFIT: Record<BenefitKind | "", string> = { possible: "New capability", fewer_steps: "Fewer steps", fewer_calls: "Fewer calls", fewer_tokens: "Fewer tokens", "": "Not specified" };
 const personaName = (name: string) => mockPersonas.find((p) => p.name === name)?.display_name ?? name;
 
 const mostReported = (a: MockPost, b: MockPost) => b.report_count - a.report_count || b.personas - a.personas || b.sessions - a.sessions;
@@ -43,14 +43,14 @@ const posts = () => (new URLSearchParams(window.location.search).get("feedback")
 
 const itemOf = ({ reports: _reports, channels: _channels, people: _people, has_channels: _has, ...item }: MockPost) => item;
 const find = (id: unknown) => mockPosts.find((p) => p.id === id);
-const missing = () => problem(404, "There is no such post.");
+const missing = () => problem(404, "This post was not found.");
 
 const NONE = { blocked: 0, improvement: 0 };
 const inWeek = (at: string) => Date.now() - Date.parse(at) <= 7 * 24 * 60 * 60_000;
 const count = (kind: MockPost["kind"], fits: (p: MockPost) => boolean) => posts().filter((p) => p.kind === kind && fits(p)).length;
 const each = (n: (kind: MockPost["kind"]) => number) => ({ blocked: n("blocked"), improvement: n("improvement") });
 
-const ALREADY: Record<PostStatus, string> = { open: "It is open already.", planned: "It is planned already.", done: "It is shipped in this release already.", declined: "It is declined for this reason already." };
+const ALREADY: Record<PostStatus, string> = { open: "The status is already Open.", planned: "The status is already Planned.", done: "The post is already marked as shipped in this release.", declined: "The post is already declined for this reason." };
 
 function refusalOf({ action, args = {} }: Mark) {
   if (action === "done" && !args.release?.trim()) return problem(400, "release: required when a post is marked shipped");
@@ -88,7 +88,7 @@ export const platformFeedbackHandlers = [
     const before = new Map<string, MockPost>();
     const answer = await bulkAnswer(change, (id) => {
       const p = find(id);
-      if (!p) return "There is no such post.";
+      if (!p) return "This post was not found.";
       if (p.status === action && (p.status_release ?? "") === (args.release ?? "") && (p.status_reason ?? "") === (args.reason ?? "")) return ALREADY[action];
       before.set(id, { ...p });
       Object.assign(p, { status: action, status_release: args.release, status_reason: args.reason, status_changed_by: "sarah.chen@example.com", status_changed_at: new Date().toISOString() });

@@ -28,14 +28,14 @@ interface Fixture {
 
 const f = (): Fixture => JSON.parse(env("KNOWLEDGE")) as Fixture;
 const base = () => `/portal/projects/${f().project}/knowledge`;
-const NOT_FOR_YOU = "You cannot open this";
-const HERE = "This page is not here";
+const NOT_FOR_YOU = "You do not have access to this item";
+const HERE = "Page not found";
 
 const reading = (page: Page, title: string) => page.getByRole("heading", { level: 2, name: title, exact: true });
 const side = (page: Page) => page.getByRole("region", { name: "All pages" });
 const pages = (page: Page) => side(page).getByRole("treegrid", { name: "Pages" });
 const inTree = (page: Page, title: string) => pages(page).getByRole("button", { name: title, exact: true });
-const text = (page: Page) => page.getByRole("region", { name: /^(Page|Opened here)$/ });
+const text = (page: Page) => page.getByRole("region", { name: /^(Page|Opened items)$/ });
 const link = (page: Page, name: string) => text(page).getByRole("link", { name, exact: true });
 const back = (page: Page, to: string) => page.getByRole("button", { name: `Back to ${to}`, exact: true });
 
@@ -48,7 +48,7 @@ async function stillInside(page: Page): Promise<void> {
 
 /** opened checks what was opened, in order, after where the reader started. */
 async function opened(page: Page, names: string[]): Promise<void> {
-  await page.getByRole("button", { name: /What you opened, in order/ }).click();
+  await page.getByRole("button", { name: /opened items$/ }).click();
   await expect(page.getByRole("menuitem")).toContainText(names);
   await page.keyboard.press("Escape");
 }
@@ -138,14 +138,14 @@ test("home is the page the reader started from, and a reload keeps the page and 
 test("the brief on the Overview opens the same way", async ({ page }) => {
   const x = f();
   await page.goto(`/portal/projects/${x.project}`);
-  const brief = page.getByRole("region", { name: "Brief" });
+  const brief = page.getByRole("region", { name: "About this project" });
   await expect(brief.getByRole("link", { name: x.assetName, exact: true })).toBeVisible();
   await expect(brief).not.toContainText(/mcp:|kp_/);
   await brief.getByRole("link", { name: "Positioning", exact: true }).click();
   await expect(back(page, "Overview")).toBeVisible();
   await link(page, "Audience notes").click();
   await expect(reading(page, "Audience notes")).toBeVisible();
-  await page.getByRole("button", { name: /What you opened, in order/ }).click();
+  await page.getByRole("button", { name: /opened items$/ }).click();
   await page.getByRole("menuitem", { name: /^Overview/ }).click();
   await expect(brief).toBeVisible();
   await expect(page.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
@@ -155,7 +155,7 @@ test("references read as names, and what the reader cannot open has neither a na
   const x = f();
   await openBrief(page);
   for (const name of ["Positioning", x.assetName, x.resourceName]) await expect(link(page, name)).toBeVisible();
-  await expect(text(page).getByText("an item you cannot open")).toHaveCount(2);
+  await expect(text(page).getByText("an item without access")).toHaveCount(2);
   await expect(text(page)).not.toContainText(/mcp:|kp_/);
   await namesNothingClosed(page);
 
@@ -184,30 +184,30 @@ test("the list nests pages, lists linked ones, searches and places a new page", 
   await page.keyboard.press("ArrowRight");
   await expect(row("Audience notes")).toBeVisible();
 
-  const linked = page.getByRole("region", { name: "From the rest of Knowledge" });
+  const linked = page.getByRole("region", { name: "Pages from Knowledge" });
   await expect(linked.getByRole("listitem")).toHaveCount(1);
   await linked.getByRole("button", { name: x.linkedName, exact: true }).click();
   await expect(reading(page, x.linkedName)).toBeVisible();
   await stillInside(page);
   await namesNothingClosed(page);
 
-  await row("Positioning").getByRole("button", { name: "More for Positioning" }).click();
-  await page.getByRole("menuitem", { name: /^Add a page under/ }).click();
+  await row("Positioning").getByRole("button", { name: "More actions for Positioning" }).click();
+  await page.getByRole("menuitem", { name: "Add sub-page" }).click();
   const dialog = page.getByRole("dialog", { name: "New page" });
   await dialog.getByRole("textbox", { name: "Title" }).fill("Competitors");
-  await dialog.getByRole("button", { name: "Create and write" }).click();
+  await dialog.getByRole("button", { name: "Create page" }).click();
   await expect(page).toHaveURL(/\/knowledge\/[^/?]+\?edit=1$/);
   await expect(row("Competitors")).toHaveAttribute("aria-level", "2");
 
   await openBrief(page);
   // Five pages are seen as a whole; the search comes with the sixth.
-  await expect(page.getByRole("searchbox", { name: "Find in all pages" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Add a page", exact: true }).click();
+  await expect(page.getByRole("searchbox", { name: "Search pages" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add page", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Title" }).fill("Prices");
-  await dialog.getByRole("button", { name: "Create and write" }).click();
+  await dialog.getByRole("button", { name: "Create page" }).click();
   await expect(row("Prices")).toHaveAttribute("aria-level", "1");
   await openBrief(page);
-  await page.getByRole("searchbox", { name: "Find in all pages" }).fill("told us");
+  await page.getByRole("searchbox", { name: "Search pages" }).fill("told us");
   // What is found takes the place of the list of pages.
   await expect(side(page).getByRole("button", { name: /Competitors/ })).toHaveCount(0);
   await expect(side(page).getByRole("button", { name: /Audience notes/ })).toBeVisible();
@@ -234,7 +234,7 @@ test("a Viewer is not offered Edit", async ({ page }) => {
   await link(page, "Positioning").click();
   await expect(reading(page, "Positioning")).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^(More for Positioning|Add a page)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(More actions for Positioning|Add page$)/ })).toHaveCount(0);
   await page.goto(`${page.url()}&edit=1`);
   await expect(reading(page, "Positioning")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Title" })).toHaveCount(0);

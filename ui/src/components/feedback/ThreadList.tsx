@@ -94,12 +94,12 @@ function Tools({ threads, view, hasMore, onView }: { threads: ThreadWithMeta[]; 
           onChange={(show) => onView({ show, count: STEP })}
           options={[{ value: "open", label: count("Open", open) }, { value: "closed", label: count("Closed", threads.length - open) }, { value: "all", label: "All" }]}
         />
-        {must > 0 && !hasMore && <span className="text-xs text-muted-foreground">{must === 1 ? "1 needs" : `${must} need`} closing</span>}
+        {must > 0 && !hasMore && <span className="text-xs text-muted-foreground">{must} must be resolved</span>}
       </div>
       {threads.length > FEW && (
         <div className="relative">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" aria-label="Find in feedback" placeholder="Find by words or person" className="pl-8" value={view.find} onChange={(e) => onView({ find: e.target.value, count: STEP })} />
+          <Input type="search" aria-label="Search feedback" placeholder="Search feedback" className="pl-8" value={view.find} onChange={(e) => onView({ find: e.target.value, count: STEP })} />
         </div>
       )}
     </>
@@ -117,17 +117,17 @@ function OnePassage({ threads, onAll }: { threads: ThreadWithMeta[]; onAll: () =
 }
 
 function nothingHere({ find, show }: ListView): string {
-  if (find.trim()) return `Nothing matches “${find.trim()}”.`;
-  return show === "open" ? "All feedback is resolved." : "Nothing here yet.";
+  if (find.trim()) return `No results for “${find.trim()}”.`;
+  return show === "open" ? "All feedback is resolved." : "No feedback yet.";
 }
 
 function Nothing({ owner, onAdd }: { owner: boolean; onAdd?: () => void }) {
   return (
     <div className="px-3 md:px-4">
-      <Say icon={MessageSquare} small title="Nothing has been said yet" actions={onAdd && <Button type="button" onClick={onAdd}><Plus aria-hidden />Add feedback</Button>}>
+      <Say icon={MessageSquare} small title="No feedback yet" actions={onAdd && <Button type="button" onClick={onAdd}><Plus aria-hidden />Add feedback</Button>}>
         {owner
-          ? "When someone asks a question or points out a mistake, it appears here and you are told. You can also leave a note yourself."
-          : "Ask a question, point out a mistake or say it is good. The owner is told, and answers here."}
+          ? "Questions and comments appear here, and you are notified about new ones."
+          : "Ask a question or leave a comment. The owner is notified."}
       </Say>
     </div>
   );
@@ -135,7 +135,7 @@ function Nothing({ owner, onAdd }: { owner: boolean; onAdd?: () => void }) {
 
 function Row({ thread: t, name, text, onSelect }: { thread: ThreadWithMeta; name: string; text: string; onSelect: () => void }) {
   const replies = Math.max(0, t.event_count - 1);
-  const facts = [replies > 0 && plural(replies, "reply", "replies"), needsClosing(t) && "needs closing", t.visibility === "shared" && "visitors can see it"].filter(Boolean);
+  const facts = [replies > 0 && plural(replies, "reply", "replies"), needsClosing(t) && "needs resolution", t.visibility === "shared" && "visible to visitors"].filter(Boolean);
   return (
     <li>
       <Button type="button" variant="ghost" data-thread={t.id} onClick={onSelect} className="-mx-1 grid h-auto w-[calc(100%+0.5rem)] grid-cols-[minmax(0,1fr)] items-stretch justify-stretch gap-0.5 px-1 py-2.5 text-left font-normal whitespace-normal">

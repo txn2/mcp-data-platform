@@ -112,7 +112,7 @@ func (h *Handler) setConnectionCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if kind != connectionKindAPI && kind != connectionKindGQL || in.CatalogID == "" {
-		writeError(w, http.StatusBadRequest, "Name a catalog, and a connection of the kind api or graphql.")
+		writeError(w, http.StatusBadRequest, "Choose a catalog and an API or GraphQL connection.")
 		return
 	}
 	if h.fileDeclaresConnection(kind, name) {
@@ -121,7 +121,7 @@ func (h *Handler) setConnectionCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	inst, err := h.deps.ConnectionStore.Get(r.Context(), kind, name)
 	if errors.Is(err, platform.ErrConnectionNotFound) {
-		writeError(w, http.StatusNotFound, "There is no such connection.")
+		writeError(w, http.StatusNotFound, "This connection was not found.")
 		return
 	}
 	if err != nil {

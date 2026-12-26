@@ -45,11 +45,11 @@ func TestIssue3328_AMoveSaysWhoGetsInAndWhoNoLonger(t *testing.T) {
 func TestIssue3328_ARelationHasWordsForEachSide(t *testing.T) {
 	w := newWork3259(t, "Needs")
 	other := project2892(t, w.lead, "Needed", "")
-	status, out := w.lead.rest(http.MethodPost, w.path("/relations"), jsonBody(t, map[string]any{"other": other, "label": "Needs", "label_other": "Is needed by"}))
+	status, out := w.lead.rest(http.MethodPost, w.path("/relations"), jsonBody(t, map[string]any{"other": other, "label": "Needs", "label_other": "Is required by"}))
 	if !succeeded(status) {
 		t.Fatalf("relating them: %d %v", status, out)
 	}
-	for at, want := range map[string][2]string{w.path(""): {"Needs", "Is needed by"}, "/api/v1/portal/projects/" + other: {"Is needed by", "Needs"}} {
+	for at, want := range map[string][2]string{w.path(""): {"Needs", "Is required by"}, "/api/v1/portal/projects/" + other: {"Is required by", "Needs"}} {
 		related := asList(w.lead.got(at)["related"])
 		if len(related) != 1 || related[0]["label"] != want[0] || related[0]["label_other"] != want[1] {
 			t.Errorf("%s reads %v, want %v", at, related, want)

@@ -64,7 +64,7 @@ type Act = (id: AssetDoing["what"], label: string, icon: Action["icon"]) => Acti
 
 /** What may be changed about it by whoever can edit it. */
 function changesOf(a: AssetRow, act: Act, tidies?: boolean): Action[] {
-  const outdated = { ...act("outdated", "Mark as outdated…", TriangleAlert), reason: a.status?.value === "deprecated" ? "It is outdated already" : undefined };
+  const outdated = { ...act("outdated", "Mark as outdated…", TriangleAlert), reason: a.status?.value === "deprecated" ? "Already marked as outdated" : undefined };
   return [...(tidies ? [outdated] : []), act("status", "Set status…", CircleCheck), act("tags", "Add tags…", Tag), ...(a.tags.length ? [act("untag", "Remove tags…", X)] : [])];
 }
 
@@ -102,16 +102,16 @@ function chosenActions(items: AssetRow[], { admin, tidies, more, shares }: Who, 
   const give = items.some((a) => mayGive(a, admin));
   const tagged = items.some((a) => a.may_change && a.tags.length > 0);
   const viewOnly = !change && "You have view-only access";
-  const owners = !give && "Only their owners can";
+  const owners = !give && "Only the owner can do this";
   const [tags, collection, status] = [act("tags", "Add tags…", Tag, viewOnly), act("collection", "Add to collection…", FolderOpen), act("status", "Set status…", CircleCheck, viewOnly)];
   if (more) {
     const share = shares ? [act("share", "Share…", Share2, owners)] : [];
-    return { actions: [[...more(items), status, tags], [...share, act("untag", "Remove tags…", X, !tagged && "None of them has a tag")]], destructive: [act("trash", "Move to Trash…", Trash2, owners)] };
+    return { actions: [[...more(items), status, tags], [...share, act("untag", "Remove tags…", X, !tagged && "The selected assets have no tags")]], destructive: [act("trash", "Move to Trash…", Trash2, owners)] };
   }
   return {
     actions: [
       ...(tidies ? [[act("outdated", "Mark as outdated…", TriangleAlert, viewOnly), collection], [status, tags]] : [[tags, collection, status]]),
-      [act("untag", "Remove tags…", X, viewOnly || (!tagged && "None of them has a tag")), act("project", "Add to project…", FolderPlus), ...(shares ? [act("share", "Share…", Share2, owners)] : [])],
+      [act("untag", "Remove tags…", X, viewOnly || (!tagged && "The selected assets have no tags")), act("project", "Add to project…", FolderPlus), ...(shares ? [act("share", "Share…", Share2, owners)] : [])],
     ],
     destructive: [act("trash", "Move to Trash…", Trash2, owners)],
   };
@@ -134,7 +134,7 @@ export function useAssetRows({ list, state, open, path, toAsset, admin, tidies, 
   const showsOnly = only && chosen.items.length > 0;
   const rows = showsOnly ? chosen.items : list.rows;
 
-  const onStar = (a: AssetRow) => star.mutate({ id: a.id, on: !a.starred }, { onError: (e) => toast({ text: `The star was not changed. ${e.message}` }) });
+  const onStar = (a: AssetRow) => star.mutate({ id: a.id, on: !a.starred }, { onError: (e) => toast({ text: `Your favorites could not be updated. ${e.message}` }) });
   const rowOf = (a: AssetRow): ListRow => ({
     id: a.id,
     name: a.name,
@@ -159,7 +159,7 @@ export function useAssetRows({ list, state, open, path, toAsset, admin, tidies, 
     ...chosenActions(chosen.items, who, onDo),
     only: showsOnly,
     onOnly: setOnly,
-    onAll: list.total <= MOST ? () => { allThatMatch(state, path, list.total).then((all) => chosen.onItems(all), (e: Error) => toast({ text: `They could not all be selected. ${e.message}` })); } : undefined,
+    onAll: list.total <= MOST ? () => { allThatMatch(state, path, list.total).then((all) => chosen.onItems(all), (e: Error) => toast({ text: `Not all assets could be selected. ${e.message}` })); } : undefined,
   };
 
   const away = chosen.items.filter((a) => !list.rows.some((r) => r.id === a.id)).length;

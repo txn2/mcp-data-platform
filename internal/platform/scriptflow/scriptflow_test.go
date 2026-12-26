@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.starlark.net/syntax"
 )
 
 // nodeByTitle finds the one node whose title starts with prefix.
@@ -717,13 +716,6 @@ platform.export("x", a["rows"] if run.params.get("first") else b["rows"])
 	require.Len(t, g.Params, 1)
 	assert.True(t, g.Params[0].Decides)
 	assert.Empty(t, g.Params[0].Reaches)
-}
-
-func TestElements_IsTheItemsOfATupleOrListOnly(t *testing.T) {
-	x := &syntax.Ident{Name: "x"}
-	assert.Equal(t, []syntax.Expr{x}, elements(&syntax.TupleExpr{List: []syntax.Expr{x}}))
-	assert.Equal(t, []syntax.Expr{x}, elements(&syntax.ListExpr{List: []syntax.Expr{x}}))
-	assert.Nil(t, elements(x))
 }
 
 // A box takes its caption from the function's docstring when no comment gives

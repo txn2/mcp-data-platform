@@ -15,14 +15,14 @@ import { FormSheet } from "../files/FileForms";
 const KINDS: { type: string; name: string; endings: string[] }[] = [
   { type: "text/csv", name: "Table (CSV)", endings: ["csv"] },
   { type: "text/tab-separated-values", name: "Table (TSV)", endings: ["tsv"] },
-  { type: "text/markdown", name: "Text page (Markdown)", endings: ["md", "markdown"] },
+  { type: "text/markdown", name: "Markdown", endings: ["md", "markdown"] },
   { type: "text/plain", name: "Plain text", endings: ["txt", "log"] },
   { type: "application/pdf", name: "PDF", endings: ["pdf"] },
-  { type: "image/png", name: "Picture (PNG)", endings: ["png"] },
-  { type: "image/jpeg", name: "Picture (JPEG)", endings: ["jpg", "jpeg"] },
-  { type: "image/gif", name: "Picture (GIF)", endings: ["gif"] },
-  { type: "image/webp", name: "Picture (WebP)", endings: ["webp"] },
-  { type: "image/svg+xml", name: "Drawing (SVG)", endings: ["svg"] },
+  { type: "image/png", name: "Image (PNG)", endings: ["png"] },
+  { type: "image/jpeg", name: "Image (JPEG)", endings: ["jpg", "jpeg"] },
+  { type: "image/gif", name: "Image (GIF)", endings: ["gif"] },
+  { type: "image/webp", name: "Image (WebP)", endings: ["webp"] },
+  { type: "image/svg+xml", name: "Image (SVG)", endings: ["svg"] },
   { type: "text/html", name: "Web page", endings: ["html", "htm"] },
   { type: "application/json", name: "JSON", endings: ["json"] },
   { type: "application/xml", name: "XML", endings: ["xml"] },
@@ -46,24 +46,24 @@ export function KindSheet({ file, onClose }: { file: Resource; onClose: () => vo
   const known = all.some((k) => k.type === file.mime_type);
   const [chosen, setChosen] = useState(known ? file.mime_type : OTHER);
   const [typed, setTyped] = useState(known ? "" : file.mime_type);
-  const state = useSending("The kind was not changed");
+  const state = useSending("The file type could not be changed");
   const type = chosen === OTHER ? typed.trim() : chosen;
   const done = () => {
     againFiles(qc);
-    toastWithUndo("The kind is changed", () => updateFile(file.id, { content_type: file.mime_type }), () => againFiles(qc));
+    toastWithUndo("File type changed", () => updateFile(file.id, { content_type: file.mime_type }), () => againFiles(qc));
     onClose();
   };
   return (
-    <FormSheet title="Change the file kind" about={<>“{file.display_name}”</>} act="Save" doing="Saving…" state={state} dirty={type !== file.mime_type} reason={type === file.mime_type ? "It is this kind now." : undefined} onClose={onClose} onSubmit={() => state.run(() => updateFile(file.id, { content_type: type }), { onDone: done })}>
+    <FormSheet title="Change file type" about={<>“{file.display_name}”</>} act="Save" doing="Saving…" state={state} dirty={type !== file.mime_type} reason={type === file.mime_type ? "This is the current type." : undefined} onClose={onClose} onSubmit={() => state.run(() => updateFile(file.id, { content_type: type }), { onDone: done })}>
       <ListField
-        label="Kind"
+        label="File type"
         required
-        help="The kind controls how the file is displayed and searched. The file is not changed."
+        help="The type controls how the file is displayed and searched. The content is not changed."
         value={chosen}
         onChange={setChosen}
-        options={[...all.map((k) => ({ value: k.type, label: k.name, help: k.type === fits ? `${k.type}, as its name says` : k.type })), { value: OTHER, label: "Another kind", help: "By its media type" }]}
+        options={[...all.map((k) => ({ value: k.type, label: k.name, help: k.type === fits ? `${k.type} (from the file name)` : k.type })), { value: OTHER, label: "Other", help: "Enter a media type" }]}
       />
-      {chosen === OTHER && <TextField label="Media type" required example="application/geo+json" value={typed} onChange={setTyped} check={(v) => (MEDIA_TYPE.test(v.trim()) ? "" : "Write it with a slash, such as application/geo+json.")} />}
+      {chosen === OTHER && <TextField label="Media type" required example="application/geo+json" value={typed} onChange={setTyped} check={(v) => (MEDIA_TYPE.test(v.trim()) ? "" : "Use the format type/subtype, such as application/geo+json.")} />}
     </FormSheet>
   );
 }

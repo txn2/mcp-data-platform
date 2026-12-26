@@ -46,3 +46,34 @@ func TestRecentsRealDB(t *testing.T) {
 	}
 	assert.Equal(t, map[string]int{"a1": -1, "c1": 2, "c2": 0}, got)
 }
+
+// An administrator opens every asset (#3626), so one they opened stays in their
+// own list, and a deleted one does not.
+func TestRecentsOfAnAdministratorRealDB(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO portal_assets (id, owner_id, owner_email, name, content_type, s3_bucket, s3_key) VALUES
+			('theirs', 'ben', 'ben@example.com', 'Payroll', 'text/csv', 'b', 'k'), ('gone', 'ben', 'ben@example.com', 'Old', 'text/csv', 'b', 'k')`,
+		`UPDATE portal_assets SET deleted_at = NOW() WHERE id = 'gone'`,
+		`INSERT INTO portal_collections (id, owner_id, owner_email, name) VALUES ('c1', 'ben', 'ben@example.com', 'Monday meeting')`,
+	} {
+		_, err := db.ExecContext(ctx, q)
+		require.NoError(t, err, q)
+	}
+	s := New(db, nil)
+	for id, kind := range map[string]Kind{"theirs": KindAsset, "gone": KindAsset, "c1": KindCollection} {
+		require.NoError(t, s.Star(ctx, "ada", kind, id))
+	}
+	for admin, want := range map[bool][]string{true: {"theirs", "c1"}, false: {}} {
+		reach := portaldomain.NewReach("ada", "ada@example.com", "", portaldomain.ScopeAll)
+		reach.Admin = admin
+		items, err := s.Favorites(ctx, "ada", reach, 8)
+		require.NoError(t, err)
+		got := []string{}
+		for _, it := range items {
+			got = append(got, it.ID)
+		}
+		assert.ElementsMatch(t, want, got, "administrator: %v", admin)
+	}
+}

@@ -20,7 +20,7 @@ test("every row of a file is reached, and a search looks through all of them", a
   await expect(table.getByRole("button", { name: "Open row 240", exact: true })).toHaveCount(1);
   await expect(table.getByText("201 to 240")).toBeVisible();
 
-  await table.getByRole("searchbox", { name: "Find in all rows" }).fill("47,062");
+  await table.getByRole("searchbox", { name: "Search all rows" }).fill("47,062");
   await expect(table.getByRole("button", { name: /^Open row/ })).toHaveCount(1);
   await expect(table.getByRole("button", { name: "Open row 7", exact: true })).toBeVisible();
   await expect(table.getByText("1 of 240 rows matches")).toBeVisible();
@@ -68,7 +68,7 @@ test("a PDF goes to the page that is typed and to each place a word is found", a
   await at.press("Enter");
   await expect(at).toHaveValue("3");
   await expect(pdf.getByRole("button", { name: "Next page" })).toBeDisabled();
-  await pdf.getByRole("searchbox", { name: "Find in this PDF" }).fill("returns");
+  await pdf.getByRole("searchbox", { name: "Search this PDF" }).fill("returns");
   const count = pdf.getByTestId("pdf-find-count");
   await expect(count).toHaveText(/^\d of [2-9]$/);
   const before = await count.textContent();
@@ -81,7 +81,7 @@ test("a PDF with a password says a wrong one is wrong, and opens with the right 
   const password = pdf.getByLabel("Password");
   await password.fill("shop");
   await pdf.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(pdf.getByRole("alert")).toHaveText("That password did not open it. Check capitals and try again.");
+  await expect(pdf.getByRole("alert")).toHaveText("Incorrect password. Try again.");
   await expect(password).toBeFocused();
   await password.fill("store");
   await password.press("Enter");
@@ -97,7 +97,7 @@ test("a JSON file is opened with the arrow keys and found by a value deep in it"
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await expect(tree.getByRole("treeitem", { expanded: true })).toHaveCount(1);
-  await json.getByRole("searchbox", { name: "Find a name or value" }).fill("Riverside");
+  await json.getByRole("searchbox", { name: "Search names and values" }).fill("Riverside");
   await expect(tree.getByText("Riverside")).toBeVisible();
 });
 
@@ -106,7 +106,7 @@ test("a picture is made larger and fitted again", async ({ page }) => {
   const width = async () => (await picture.getByRole("img").boundingBox())!.width;
   await expect(picture.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "true");
   const fitted = await width();
-  await picture.getByRole("button", { name: "Larger" }).click();
+  await picture.getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(width).toBeGreaterThan(fitted);
   await expect(picture.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "false");
   await picture.getByRole("button", { name: "Fit" }).click();
@@ -125,25 +125,25 @@ test("an animation is still until it is played, and is moved by hand", async ({ 
 test("a PDF that could not be made says why, and can be tried again", async ({ page }) => {
   const slides = part(page, "Slides");
   await slides.getByRole("button", { name: "Export PDF" }).click();
-  await expect(slides.getByText("The PDF could not be made.")).toBeVisible();
+  await expect(slides.getByText("The PDF could not be created.")).toBeVisible();
   await expect(slides.getByText(/The page took too long to draw/)).toBeVisible();
   await slides.getByRole("button", { name: "Try again" }).click();
-  await expect(slides.getByText("The PDF could not be made.")).toBeVisible();
+  await expect(slides.getByText("The PDF could not be created.")).toBeVisible();
   const making = part(page, "Making a PDF");
   await making.getByRole("button", { name: "Export PDF" }).click();
-  await expect(making.getByRole("progressbar", { name: "Making the PDF" })).toBeVisible();
+  await expect(making.getByRole("progressbar", { name: "Creating the PDF" })).toBeVisible();
   await expect(making.getByRole("button", { name: "Export PDF" })).toBeDisabled();
 });
 
 test("a file that cannot be drawn says what is wrong, and never shows nothing", async ({ page }) => {
   for (const [name, says] of [
     ["Damaged PDF", "This PDF is damaged"],
-    ["Diagram with a mistake", "This could not be drawn"],
-    ["Chart without its numbers", "The numbers for this chart could not be loaded"],
+    ["Diagram with a mistake", "This diagram could not be displayed"],
+    ["Chart without its numbers", "The data for this chart could not be loaded"],
     ["JSON with a mistake", "This is not valid JSON"],
     ["Workbook that cannot be read", "This workbook could not be read"],
-    ["Sound that does not play", "This browser cannot play it"],
-    ["Nothing in it", "This file is empty"],
+    ["Sound that does not play", "This browser cannot play the file"],
+    ["Empty", "This file is empty"],
   ] as const) {
     await expect(part(page, name).getByText(says)).toBeVisible();
   }

@@ -110,6 +110,8 @@ export function VegaLiteRenderer({ content, fileName, fit, dark, onDrawn }: Prop
           r.finalize();
           return;
         }
+        // Vega calls the group around the marks a symbol, which needs a name; each mark in it has its own.
+        el.querySelectorAll('[role="graphics-symbol"][aria-roledescription$="mark container"]').forEach((g) => g.setAttribute("role", "graphics-object"));
         if (fit) {
           const svg = el.querySelector("svg");
           svg?.setAttribute("width", "100%");

@@ -179,7 +179,7 @@ func TestConsent_AllowSendsTheCodeOnce(t *testing.T) {
 	if again.Code != http.StatusBadRequest || again.Header().Get("Location") != "" {
 		t.Fatalf("a second answer = %d %q, want the ended page", again.Code, again.Header().Get("Location"))
 	}
-	if !strings.Contains(again.Body.String(), "Nothing was connected") {
+	if !strings.Contains(again.Body.String(), "The application was not connected") {
 		t.Error("the second answer did not render the ended page")
 	}
 }
@@ -333,7 +333,7 @@ func TestConsent_Branding(t *testing.T) {
 	})
 	page := signIn(t, server)
 	body := page.Body.String()
-	for _, want := range []string{"Plexara", "https://cdn.example.net/light.svg", "/portal/brand/dark.svg", "It gave no name"} {
+	for _, want := range []string{"Plexara", "https://cdn.example.net/light.svg", "/portal/brand/dark.svg", "No name provided"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("branded page lacks %q", want)
 		}

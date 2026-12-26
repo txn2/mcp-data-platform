@@ -23,7 +23,7 @@ describe("ContentRenderer routing", () => {
 
     return waitFor(() => {
       expect(screen.getByRole("tree", { name: /json document/i })).toBeInTheDocument();
-      expect(screen.getByLabelText("Find a name or value")).toBeInTheDocument();
+      expect(screen.getByLabelText("Search names and values")).toBeInTheDocument();
     }, LAZY_RENDERER_WAIT);
   });
 
@@ -55,7 +55,7 @@ describe("ContentRenderer routing", () => {
 
     const img = await screen.findByAltText("chart.png", {}, LAZY_RENDERER_WAIT);
     expect(img).toHaveAttribute("src", CONTENT_URL);
-    expect(await screen.findByLabelText("Larger", {}, LAZY_RENDERER_WAIT)).toBeInTheDocument();
+    expect(await screen.findByLabelText("Zoom in", {}, LAZY_RENDERER_WAIT)).toBeInTheDocument();
   });
 
   it("renders audio and video players pointed at the content URL", async () => {
@@ -103,7 +103,7 @@ describe("ContentRenderer routing", () => {
       />,
     );
 
-    expect(screen.getByText(/no preview for this kind of file/i)).toBeInTheDocument();
+    expect(screen.getByText(/No preview available for this file type/i)).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "bundle.zip" })).toHaveTextContent("ZIP archive, 2 KB");
     expect(screen.getByRole("link", { name: /download/i })).toHaveAttribute("href", CONTENT_URL);
   });
@@ -141,7 +141,7 @@ describe("ContentRenderer routing", () => {
 
   it("falls back to the metadata card when a URL family has no URL", () => {
     render(<ContentRenderer contentType="image/png" fileName="chart.png" sizeBytes={10} />);
-    expect(screen.getByText(/no preview for this kind of file/i)).toBeInTheDocument();
+    expect(screen.getByText(/No preview available for this file type/i)).toBeInTheDocument();
   });
 
   // Every family's viewer is loaded on demand (#1355), so the table arrives a

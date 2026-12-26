@@ -62,11 +62,11 @@ func (s *postgresStore) SimilarActivePairs(ctx context.Context, createdBy string
 FROM %s a
 JOIN LATERAL (
     SELECT * FROM %s m
-    WHERE %s AND m.created_by = a.created_by AND m.id <> a.id
+    WHERE %s AND LOWER(m.created_by) = LOWER(a.created_by) AND m.id <> a.id
     ORDER BY m.embedding <=> a.embedding
     LIMIT %d
 ) b ON 1 - (a.embedding <=> b.embedding) >= $1
-WHERE %s AND a.created_by = $2
+WHERE %s AND LOWER(a.created_by) = LOWER($2)
 ORDER BY score DESC
 LIMIT %d`,
 		qualifiedRecordCols("a"), qualifiedRecordCols("b"),

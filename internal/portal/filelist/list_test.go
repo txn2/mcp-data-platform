@@ -45,29 +45,30 @@ func (s *site) reads(n int) {
 	}
 }
 
-// counted answers the numbers beside the list.
+// counted answers the numbers beside the list, of a list with every filter
+// open but the one by tag, or with a search, where that one is among them.
 func (s *site) counted() {
 	s.reads(24)
-	value := func(query string, values ...string) {
-		rows := sqlmock.NewRows([]string{"value", "count"})
-		for i, v := range values {
-			rows.AddRow(v, 9-i)
-		}
-		s.mock.ExpectQuery(query).WillReturnRows(rows)
+	columns := []string{"part", "value", "n"}
+	whole := sqlmock.NewRows(columns).AddRow(-1, "", 41).AddRow(0, "0", 1).AddRow(0, "1", 2).AddRow(0, "2", 3).
+		AddRow(1, "tables", 9).AddRow(2, "csv", 9).AddRow(3, "", 9).AddRow(3, "read", 8).AddRow(4, "0", 4).AddRow(5, "bob@example.com", 9).
+		AddRow(7, "", 9).AddRow(7, "bob@example.com", 8)
+	searched := sqlmock.NewRows(columns).AddRow(-1, "", 41).AddRow(8, "weekly", 9).AddRow(9, "0", 5).AddRow(2, "csv", 9)
+	s.mock.ExpectQuery(`\) AS f9_0`).WillReturnRows(searched)
+	s.mock.ExpectQuery(`::text AS v7`).WillReturnRows(whole)
+	s.mock.ExpectQuery(`unnest\(v0\)`).WillReturnRows(sqlmock.NewRows(columns).AddRow(-1, "", 62).AddRow(0, "weekly", 9))
+	s.mock.ExpectQuery(`^SELECT count\(\*\) FROM resources`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(62))
+}
+
+// page answers the files of the page: which they are, and then what is shown.
+func (s *site) page(rows *sqlmock.Rows, ids ...string) {
+	on := sqlmock.NewRows([]string{"id"})
+	for _, id := range ids {
+		on.AddRow(id)
 	}
-	value(`facet.v, ''\) AS value`, "weekly")
-	value(`resources.uploader_email\)\), ''\) AS value`, "bob@example.com")
-	value(`sh.shared_by\)\), ''\) AS value`, "", "bob@example.com")
-	value(`sh.may = 'editor'.* AS value`, "", "read")
-	value(`THEN 'tables'.* AS value`, "tables")
-	value(`THEN 'csv'.* AS value`, "csv")
-	rows := sqlmock.NewRows([]string{"hour", "day", "week"}).AddRow(1, 2, 3)
-	s.mock.ExpectQuery(`FILTER \(WHERE \(*resources.updated_at`).WillReturnRows(rows)
-	s.mock.ExpectQuery(`^SELECT count\(\*\) FILTER \(WHERE CASE`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(4))
-	s.mock.ExpectQuery(`^SELECT count\(\*\) FILTER \(WHERE \(\(resources.last_read_at`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(5))
-	s.mock.ExpectQuery(`^SELECT count\(\*\) FROM resources .* && `).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(41))
-	for range 2 {
-		s.mock.ExpectQuery(`^SELECT count\(\*\) FROM resources`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(62))
+	s.mock.ExpectQuery("^SELECT resources.id FROM resources").WillReturnRows(on)
+	if len(ids) > 0 {
+		s.mock.ExpectQuery("^SELECT resources.id, resources.display_name").WillReturnRows(rows)
 	}
 }
 
@@ -79,8 +80,6 @@ func links(t *testing.T, rows map[string]linkfilter.Row, trees ...[]project.Ref)
 	linkfilter.InstallRows(func(context.Context, string, []string) (map[string]linkfilter.Row, error) { return rows, nil })
 	linkfilter.InstallTrees(func(context.Context) ([][]project.Ref, error) { return trees, nil })
 }
-
-const rowsQuery = "^SELECT resources.id, resources.display_name"
 
 // Of a file that is only shared the reader is told neither its library nor its
 // folder, and may do with it what the share says.
@@ -94,7 +93,8 @@ func TestWhereAFileIsAndWhatMayBeDoneWithIt(t *testing.T) {
 	one(rows, "all", resource.ScopeGlobal, "", sharing{})
 	one(rows, "editable", resource.ScopeUser, "u-bob", sharing{"bob@example.com", "editor"})
 	one(rows, "readable", resource.ScopePersona, "finance", sharing{"bob@example.com", "viewer"})
-	s.mock.ExpectQuery(rowsQuery).WillReturnRows(rows)
+	// The files come in any order, and one is gone since.
+	s.page(rows, "own", "team", "gone", "all", "editable", "readable")
 	page := into[Page](t, s.get(t, "/list?f.tag=Weekly&sort=-size"))
 
 	type may struct {
@@ -139,7 +139,7 @@ func TestTheTextAroundTheWords(t *testing.T) {
 	links(t, nil)
 	s := newSite(t, boss())
 	s.counted()
-	s.mock.ExpectQuery(rowsQuery).WillReturnRows(one(one(sqlmock.NewRows(fileColumns), "a", resource.ScopeGlobal, "", sharing{}), "b", resource.ScopeUser, "u-gus", sharing{}))
+	s.page(one(one(sqlmock.NewRows(fileColumns), "b", resource.ScopeUser, "u-gus", sharing{}), "a", resource.ScopeGlobal, "", sharing{}), "a", "b")
 	s.mock.ExpectQuery("ts_headline").WillReturnRows(sqlmock.NewRows([]string{"id", "text"}).
 		AddRow("a", "the opening of the "+wordFrom+"harbor"+wordTo+" store").AddRow("b", "no word marked"))
 	page := into[Page](t, s.get(t, "/list?q=harbor"))
@@ -156,11 +156,43 @@ func TestAFilterByAProjectThatIsNotTheirs(t *testing.T) {
 	links(t, nil, []project.Ref{{ID: "p1", Name: "Harbor Street"}})
 	s := newSite(t, ann())
 	s.counted()
-	s.mock.ExpectQuery("pl.project_id = ANY").WillReturnRows(sqlmock.NewRows([]string{"id", "in"}).AddRow("a", "{p1}").AddRow("b", "{}"))
-	s.mock.ExpectQuery(rowsQuery).WillReturnRows(sqlmock.NewRows(fileColumns))
+	s.mock.ExpectQuery("in_projects").WillReturnRows(sqlmock.NewRows([]string{"projects", "count"}).AddRow("{p1}", 1).AddRow("{}", 1))
+	s.page(nil)
 	page := into[Page](t, s.get(t, "/list?f.project=secret"))
 	assert.Equal(t, []string{"project"}, page.Removed)
 	assert.Equal(t, []listquery.Value{{Value: "p1", Count: 1}, {Value: "none", Count: 1}}, unlabelled(page.Filters["project"]))
+}
+
+// The files are answered without waiting for the numbers, and the numbers
+// without the files.
+func TestThePartsOfAPage(t *testing.T) {
+	links(t, nil)
+	s := newSite(t, ann())
+	s.reads(2)
+	rows := sqlmock.NewRows(fileColumns)
+	for _, id := range []string{"a", "b", "c"} {
+		one(rows, id, resource.ScopeGlobal, "", sharing{})
+	}
+	s.page(rows, "a", "b", "c")
+	page := into[Page](t, s.get(t, "/list?only=rows&page=3&per_page=2"))
+	assert.Len(t, page.Items, 2)
+	assert.Equal(t, 7, page.Total, "the two pages before it, this one, and one more")
+	assert.True(t, page.Capped)
+	assert.Empty(t, page.Filters)
+
+	s = newSite(t, ann())
+	s.reads(1)
+	s.page(nil)
+	page = into[Page](t, s.get(t, "/list?only=rows"))
+	assert.NotNil(t, page.Items)
+	assert.False(t, page.Capped)
+
+	s = newSite(t, ann())
+	s.counted()
+	page = into[Page](t, s.get(t, "/list?only=counts&f.tag=weekly"))
+	assert.Empty(t, page.Items)
+	assert.Equal(t, 41, page.Total)
+	refused(t, s.get(t, "/list?only=numbers"), http.StatusBadRequest, "only is rows or counts")
 }
 
 func TestListRefusals(t *testing.T) {
@@ -192,12 +224,12 @@ func TestListRefusals(t *testing.T) {
 func TestAListThatCannotBeRead(t *testing.T) {
 	links(t, nil)
 	for name, expect := range map[string]func(*site){
-		"files": func(s *site) { s.mock.ExpectQuery(rowsQuery).WillReturnError(errors.New("secret")) },
-		"half file": func(s *site) {
-			s.mock.ExpectQuery(rowsQuery).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("a"))
+		"files": func(s *site) {
+			s.mock.ExpectQuery("^SELECT resources.id FROM resources").WillReturnError(errors.New("secret"))
 		},
+		"half file": func(s *site) { s.page(sqlmock.NewRows([]string{"id"}).AddRow("a"), "a") },
 		"text": func(s *site) {
-			s.mock.ExpectQuery(rowsQuery).WillReturnRows(one(sqlmock.NewRows(fileColumns), "a", resource.ScopeGlobal, "", sharing{}))
+			s.page(one(sqlmock.NewRows(fileColumns), "a", resource.ScopeGlobal, "", sharing{}), "a")
 			s.mock.ExpectQuery("ts_headline").WillReturnError(errors.New("secret"))
 		},
 	} {

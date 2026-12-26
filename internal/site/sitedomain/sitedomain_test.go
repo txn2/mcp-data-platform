@@ -78,7 +78,7 @@ func TestAddMoveAndRemove(t *testing.T) {
 		return err
 	}
 	assert.ErrorIs(t, move(sitetest.Jane, www, "gone"), site.ErrNoEnvironment)
-	assert.ErrorContains(t, move(sitetest.Jane, www, "dev"), "dev cannot have a domain")
+	assert.ErrorContains(t, move(sitetest.Jane, www, "dev"), "A domain cannot be added to dev")
 	assert.ErrorIs(t, move(sitetest.Jane, "none.example.org", "prod"), site.ErrNoDomain)
 	assert.ErrorIs(t, move(sitetest.Vi, www, "prod"), site.ErrNoDomain)
 	require.NoError(t, move(sitetest.Jane, www, site.EnvProd))
@@ -115,11 +115,11 @@ func TestPublicDomainsAreForTheOwnerAndWhereAnApprovalIsNeededForAnAdministrator
 	assert.ErrorContains(t, err, "Only the owner of the site or an administrator can do that.")
 	w.Store.Sites[sitetest.ShopID].Environment(site.EnvProd).RequiresApproval = true
 	_, err = w.d.Move(ctx, sitetest.Jane, www, site.EnvProd)
-	assert.ErrorContains(t, err, "needs an approval")
+	assert.ErrorContains(t, err, "requires approval before it can be made public")
 	_, err = w.d.Move(ctx, sitetest.Ada, www, site.EnvProd)
 	require.NoError(t, err)
 	_, err = w.d.Move(ctx, sitetest.Jane, www, sitetest.Stage)
-	assert.ErrorContains(t, err, "only an administrator can take a domain off it")
+	assert.ErrorContains(t, err, "only an administrator can remove a domain")
 	assert.ErrorIs(t, w.back(t, sitetest.Jane), undo.ErrChanged)
 
 	// Somebody who could not open it again has no way back from closing it.
@@ -141,9 +141,9 @@ func TestWhoHasADomain(t *testing.T) {
 		return err.Error()
 	}
 	assert.Equal(t, "This site already has this domain.", check(sitetest.Jane, sitetest.ShopID, www))
-	assert.Equal(t, "The site “shop” uses this domain. Its owner, jane@example.com, must remove it there first.", check(sitetest.Vi, "site_other", www))
+	assert.Equal(t, "The site “shop” already uses this domain. Its owner, jane@example.com, has to remove it first.", check(sitetest.Vi, "site_other", www))
 	assert.NotContains(t, check(sitetest.Joe, "site_other", www), "shop")
-	assert.Equal(t, "The application “helper” uses this domain. Remove it there first.", check(sitetest.Ada, "site_other", old))
+	assert.Equal(t, "The application “helper” already uses this domain. Remove it there first.", check(sitetest.Ada, "site_other", old))
 	assert.NotContains(t, check(sitetest.Joe, "site_other", old), "helper")
 	require.NoError(t, w.d.Check(ctx, sitetest.Joe, "site_other", "free.example.org"))
 
@@ -151,7 +151,7 @@ func TestWhoHasADomain(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "shop")
 	_, err = w.d.Set(ctx, sitetest.Ada, old, siteenv.DomainChange{})
-	assert.ErrorContains(t, err, "An application uses this domain")
+	assert.ErrorContains(t, err, "This domain is used by an application")
 	_, err = w.d.Remove(ctx, sitetest.Ada, old)
 	require.NoError(t, err)
 	_, err = w.d.Add(ctx, sitetest.Joe, sitesvc.DomainRequest{Hostname: www, Site: "none"}, siteenv.DomainRole{})

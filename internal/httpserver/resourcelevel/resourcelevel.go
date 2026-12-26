@@ -74,9 +74,9 @@ func byLevel(claims *resource.Claims, per *persona.Persona, perms persona.Portal
 // reads only, naming where an administrator turns uploads on.
 func uploadsOff(per *persona.Persona) string {
 	if per.External {
-		return fmt.Sprintf("uploads are not turned on for your persona (%s); an administrator turns them on with Resources: Read and upload to their own folder", per.Name)
+		return fmt.Sprintf("uploads are turned off for your persona (%s); an administrator can turn them on with the Resources setting “Read and add files to own folder”", per.Name)
 	}
-	return fmt.Sprintf("your persona (%s) reads Resources and uploads nothing; an administrator sets its Resources level to Own folder or Persona folders to let it upload", per.Name)
+	return fmt.Sprintf("your persona (%s) has view access to Resources and cannot upload files; an administrator can allow it with the Resources setting “Upload to own folder”", per.Name)
 }
 
 // RefusedError is a refusal for what the caller's persona allows: the resource

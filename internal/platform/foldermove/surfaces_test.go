@@ -44,7 +44,7 @@ func TestRoute(t *testing.T) {
 	status, out = post(t, l.mover(), admin(), fmt.Sprintf(across, ""))
 	assert.Equal(t, http.StatusConflict, status)
 	plan, _ := out["plan"].(map[string]any)
-	assert.Contains(t, out["error"], "1 site you cannot open")
+	assert.Contains(t, out["error"], "1 site you do not have access to")
 	status, out = post(t, l.mover(), admin(), fmt.Sprintf(across, fmt.Sprintf(`,"confirm":%q`, plan["confirm"])))
 	assert.Equal(t, http.StatusOK, status)
 	assert.Len(t, out["moved"], 3)
@@ -89,7 +89,7 @@ func TestRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "drafts/guide", out.To)
 	assert.Contains(t, out.Message, "It would be refused")
-	assert.Contains(t, out.Message, "would stop being served by 1 site you cannot open")
+	assert.Contains(t, out.Message, "would stop being served by 1 site you do not have access to")
 
 	call.Path, call.DryRun, call.Confirm = "brand", false, "wrong"
 	_, err = Run(ctx, toolMover{l.mover()}, call, nil, *admin())

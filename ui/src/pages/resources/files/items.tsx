@@ -33,7 +33,7 @@ export const foldersIn = (items: Item[]): FolderRow[] => items.flatMap((i) => (i
 /** How many files a change to these reaches. */
 export const reached = (items: Item[]) => items.reduce((n, i) => n + (i.kind === "file" ? 1 : i.row.files), 0);
 
-export const personName = ({ name, email }: Pick<FilePerson, "name" | "email">) => name || email || "Someone without a name";
+export const personName = ({ name, email }: Pick<FilePerson, "name" | "email">) => name || email || "Unknown person";
 
 /** What a list of files and folders is counted in. */
 export const nounOf = (items: Item[]): [string, string] => {

@@ -28,16 +28,16 @@ export function siteState(r: Timed, now = new Date()): SiteState | null {
     return { kind: "ended", variant: "muted", label: `Hidden since ${siteDay(r.visible_until, now)}` };
   }
   if (r.visible_from && Date.parse(r.visible_from) > at) {
-    return { kind: "waiting", variant: "info", label: `Shows ${siteTime(r.visible_from, now)}` };
+    return { kind: "waiting", variant: "info", label: `Visible ${siteTime(r.visible_from, now)}` };
   }
-  if (r.visible_until) return { kind: "showing", variant: "success", label: `Showing until ${siteDay(r.visible_until, now)}` };
+  if (r.visible_until) return { kind: "showing", variant: "success", label: `Visible until ${siteDay(r.visible_until, now)}` };
   return null;
 }
 
 /** sitesSentence says which sites make a page from a file, before a sentence on its times. */
 export function sitesSentence(on: Resource["on_sites"]): string {
   const names = on?.names ?? [];
-  if (names.length === 0) return "A site makes a page from this file.";
-  if (names.length === 1) return `The site ${names[0]} makes a page from this file.`;
-  return `The sites ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} make pages from this file.`;
+  if (names.length === 0) return "A site uses this file as a page.";
+  if (names.length === 1) return `The site ${names[0]} uses this file as a page.`;
+  return `The sites ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} use this file as a page.`;
 }

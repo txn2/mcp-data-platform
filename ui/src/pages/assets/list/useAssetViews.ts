@@ -25,9 +25,9 @@ export function useAssetViews(state: ListState, onNavigate: Navigate, onAsk: () 
         const saved = await save.mutateAsync({ id, list: questionOf(look), since: every.find((v) => v.id === id)?.updated_at });
         toast({ text: `View “${saved.name}” saved` });
       } catch (e) {
-        toast({ text: `The view was not saved. ${(e as Error).message}` });
+        toast({ text: `The view could not be saved. ${(e as Error).message}` });
       }
     },
-    more: [{ id: "all", label: "All views", hint: "To change, share or delete one", icon: ListFilter, onSelect: () => onNavigate("/views") }],
+    more: [{ id: "all", label: "All views", hint: "Edit, share or delete views", icon: ListFilter, onSelect: () => onNavigate("/views") }],
   };
 }

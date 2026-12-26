@@ -31,7 +31,7 @@ const (
 	nameLimit = 200
 	day       = 24 * time.Hour
 
-	nothing = "Nothing was connected"
+	nothing = "The application was not connected"
 )
 
 // Reach is what an application could do as the person.
@@ -102,42 +102,42 @@ func (p Pages) Ask(w http.ResponseWriter, q Question) {
 	case a.Soon:
 		next = left
 		minutes := max(1, int(left.Round(time.Minute)/time.Minute))
-		a.Warn = pageframe.Say("This question ends in " + count(minutes, "minute") + ", at " + timewords.Clock(ends, p.Of.Zone) + ". After that, start again in the application.")
+		a.Warn = pageframe.Say("This request expires in " + count(minutes, "minute") + ", at " + timewords.Clock(ends, p.Of.Zone) + ". After that, start again in the application.")
 	case p.soundsLikeUs(name):
 		ours := p.Of.Name()
-		advice := " That does not mean that it comes from " + ours + ". Allow it only if you started it yourself just now."
+		advice := " This does not mean that it belongs to " + ours + ". Allow it only if you started this request yourself."
 		if web(q.RedirectURI) {
-			advice = " That does not mean that it comes from " + ours + ". Look at where you go back to."
+			advice = " This does not mean that it belongs to " + ours + ". Check the return address."
 		}
 		a.Warn = pageframe.Say(pageframe.Bold("This name contains “"+ours+"”."), advice)
 	}
 	w.Header().Set("Refresh", strconv.Itoa(int(next/time.Second)+1)+"; url="+q.Post+"?consent_id="+url.QueryEscape(q.ID))
-	question.Serve(w, http.StatusOK, p.Of, pageframe.Page{Title: "Let this application act for you?", Body: a})
+	question.Serve(w, http.StatusOK, p.Of, pageframe.Page{Title: "Allow this application to access your account?", Body: a})
 }
 
 // Answered says what the answer did, and goes on to the application by
 // itself: back is its registered address with the answer in it.
 func (p Pages) Answered(w http.ResponseWriter, allowed bool, back string) {
-	where, by := pageframe.Bold(Destination(back)), "This goes on by itself. If it does not, press Go on."
-	on := pageframe.Action{Label: "Go on", Href: back, Primary: true}
+	where, by := pageframe.Bold(Destination(back)), "You are redirected automatically. If nothing happens, select Continue."
+	on := pageframe.Action{Label: "Continue", Href: back, Primary: true}
 	switch {
 	case web(back):
 	case loopback(back):
 		where.Text, where.Bold = "the program on this computer", false
 	default:
 		where.Text, where.Bold = "the app", false
-		by += " Your device may ask whether to open the app. Say yes."
+		by += " If your device asks whether to open the app, allow it."
 		on.Href, on.App = "", pageframe.AppLink(back)
 	}
-	c := pageframe.Card{Heading: "Not allowed", Lines: []pageframe.Line{
-		pageframe.Say("Nothing was connected. Now you go back to ", where, ", so that it knows."), pageframe.Say(by),
+	c := pageframe.Card{Heading: "Access not allowed", Lines: []pageframe.Line{
+		pageframe.Say("The application was not connected. Returning to ", where, "."), pageframe.Say(by),
 	}, Actions: []pageframe.Action{on}}
 	if allowed {
-		c.Heading = "Allowed"
-		c.Lines[0] = pageframe.Say("Now you go back to ", where, ", and the connection is made there.")
-		c.More = []pageframe.Line{pageframe.Say("To end a connection, ask an administrator.")}
+		c.Heading = "Access allowed"
+		c.Lines[0] = pageframe.Say("Returning to ", where, " to complete the connection.")
+		c.More = []pageframe.Line{pageframe.Say("To remove a connection, contact an administrator.")}
 		if help := p.Of.Brand.Help; help != "" {
-			c.More = []pageframe.Line{pageframe.Say("To end a connection, write to ", pageframe.Bold(help), ".")}
+			c.More = []pageframe.Line{pageframe.Say("To remove a connection, write to ", pageframe.Bold(help), ".")}
 		}
 	}
 	w.Header().Set("Refresh", strconv.Itoa(onAfter)+"; url="+back)
@@ -146,12 +146,12 @@ func (p Pages) Answered(w http.ResponseWriter, allowed bool, back string) {
 
 // Over says that a question can no longer be answered.
 func (p Pages) Over(w http.ResponseWriter) {
-	p.nothing(w, "This question was answered before, is older than 10 minutes, or was opened in another browser.", "Go back to the application and start again there.")
+	p.nothing(w, "This request was already answered, has expired or was opened in another browser.", "Go back to the application and start again there.")
 }
 
 // NotSignedIn says that the sign-in did not finish.
 func (p Pages) NotSignedIn(w http.ResponseWriter) {
-	p.nothing(w, "The sign-in was not finished.", "Go back to the application and start again there.")
+	p.nothing(w, "The sign-in was not completed.", "Go back to the application and start again there.")
 }
 
 func (p Pages) nothing(w http.ResponseWriter, lines ...string) {
@@ -166,23 +166,23 @@ func (p Pages) nothing(w http.ResponseWriter, lines ...string) {
 // those who make it.
 func (p Pages) Wrong(w http.ResponseWriter, reason string) {
 	pageframe.Show(w, http.StatusBadRequest, p.Of, pageframe.Card{Heading: nothing, Lines: []pageframe.Line{
-		pageframe.Say("The application did not ask in the right way. This is not your fault."),
-		pageframe.Say("Go back to it and start again. If it happens again, tell the people who make it: ", pageframe.Span{Text: reason, Bold: true, Mono: true}, "."),
+		pageframe.Say("The application sent an invalid request."),
+		pageframe.Say("Return to the application and start again. If the problem continues, report this error to its developer: ", pageframe.Span{Text: reason, Bold: true, Mono: true}, "."),
 	}})
 }
 
 // Withdrawn says that an administrator ended the application's access.
 func (p Pages) Withdrawn(w http.ResponseWriter) {
-	pageframe.Show(w, http.StatusBadRequest, p.Of, pageframe.Card{Heading: "This connection was ended", Lines: []pageframe.Line{
-		pageframe.Say("An administrator ended it, so the application has no access any more."),
-		p.Of.HelpLine("if you still need it.", "Ask an administrator if you still need it."),
+	pageframe.Show(w, http.StatusBadRequest, p.Of, pageframe.Card{Heading: "This connection was removed", Lines: []pageframe.Line{
+		pageframe.Say("An administrator removed the connection. The application no longer has access."),
+		p.Of.HelpLine("if you still need it.", "Contact an administrator if you still need it."),
 	}})
 }
 
 // Failed says that the platform could not go on, under a number the log has.
 func (p Pages) Failed(w http.ResponseWriter, r *http.Request, err error) {
-	pageframe.Show(w, http.StatusInternalServerError, p.Of, pageframe.Card{Heading: "Signing in could not start", Lines: []pageframe.Line{
-		pageframe.Say("The fault is on our side, not in your account. Go back to the application and start again there."),
+	pageframe.Show(w, http.StatusInternalServerError, p.Of, pageframe.Card{Heading: "Sign-in could not be started", Lines: []pageframe.Line{
+		pageframe.Say("Something went wrong on our side. Return to the application and start again."),
 		p.Of.FaultLine(refnumber.Fault(r, "connecting an application", err)),
 	}})
 }
@@ -276,7 +276,7 @@ func until(lasts time.Duration) string {
 	if lasts < day {
 		say = count(max(1, int(lasts/time.Hour)), "hour")
 	}
-	return say + " after its last use, or when an administrator ends it."
+	return say + " after its last use, or when an administrator removes it."
 }
 
 func count(n int, one string) string {
@@ -289,17 +289,17 @@ func count(n int, one string) string {
 // question is the page of Ask. The two answers look the same, so that nobody
 // is pushed, and the one that gives nothing away comes first.
 var question = pageframe.New(pageframe.CardParts + `{{if .Warn}}<div class="note" role="alert"><div>{{template "say" .Warn}}</div></div>{{end}}
-<h1>Let this application act for you?</h1>
+<h1>Allow this application to access your account?</h1>
 <p>You are signed in as <b>{{.Person}}</b>. <a href="{{.Other}}">Use another account</a></p>
 <dl class="facts">
-<div><dt>It calls itself</dt><dd>{{if .Client}}<b>{{.Client}}</b><span class="quiet">It chose this name. Nobody here has checked it.</span>{{else}}<b>It gave no name</b>{{end}}</dd></div>
-<div><dt>You go back to</dt><dd><b>{{.Back}}</b><details class="fold"><summary>Whole address</summary><span class="mono">{{.RedirectURI}}</span></details></dd></div>
-<div><dt>It could</dt><dd>{{if .Reach.Empty}}Nothing yet. This account has no access to anything here. If it gets some, the application gets it too.{{else}}<p>Do everything here that you may do through an assistant, in your name.{{if .Examples}} For example:{{end}}</p>{{if .Examples}}<ul class="plain">{{range .Examples}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .Names}}<details class="fold"><summary>Names of the connections</summary>{{range .Names}}<span><b>{{.Title}}</b><br>{{.Names}}</span>{{end}}</details>{{end}}{{end}}</dd></div>
-<div><dt>Until when</dt><dd>{{.Until}}</dd></div>
+<div><dt>Application</dt><dd>{{if .Client}}<b>{{.Client}}</b><span class="quiet">The name was provided by the application and has not been verified.</span>{{else}}<b>No name provided</b>{{end}}</dd></div>
+<div><dt>Return address</dt><dd><b>{{.Back}}</b><details class="fold"><summary>Full address</summary><span class="mono">{{.RedirectURI}}</span></details></dd></div>
+<div><dt>Permissions</dt><dd>{{if .Reach.Empty}}None at the moment, because your account has no access yet. The application will receive any access your account is given later.{{else}}<p>The application can do everything on your behalf that you can do through an assistant.{{if .Examples}} For example:{{end}}</p>{{if .Examples}}<ul class="plain">{{range .Examples}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .Names}}<details class="fold"><summary>Names of the connections</summary>{{range .Names}}<span><b>{{.Title}}</b><br>{{.Names}}</span>{{end}}</details>{{end}}{{end}}</dd></div>
+<div><dt>Access ends</dt><dd>{{.Until}}</dd></div>
 </dl>
-<p><b>Did you just ask for this?</b> If not, choose Do not allow.</p>
+<p><b>If you did not start this request</b>, select Do not allow.</p>
 <form method="post" action="{{.Post}}"><input type="hidden" name="consent_id" value="{{.ID}}"><div class="actions">
 <button class="btn" type="submit" name="decision" value="deny">Do not allow</button>
 <button class="btn" type="submit" name="decision" value="allow">Allow</button>
 </div></form>
-{{if not .Soon}}<p class="quiet">This question can be answered for 10 minutes.</p>{{end}}`)
+{{if not .Soon}}<p class="quiet">This request expires after 10 minutes.</p>{{end}}`)

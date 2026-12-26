@@ -29,15 +29,15 @@ export function usePlace(lines: CompareLine[]) {
 
 export type Place = ReturnType<typeof usePlace>;
 
-/** "1 of 3 places", with the way to the one before and the next one. */
+/** "1 of 3 changes", with the way to the one before and the next one. */
 export function PlaceSteps({ place }: { place: Place }) {
   if (place.count < 2) return null;
-  const count = plural(place.count, "place");
+  const count = plural(place.count, "change");
   return (
     <span className="flex items-center gap-1">
       <span role="status" className="text-muted-foreground">{place.at === null ? count : `${sayCount(place.at + 1)} of ${count}`}</span>
-      <IconButton label="The change before" onClick={() => place.step(-1)}><ChevronUp aria-hidden /></IconButton>
-      <IconButton label="The next change" onClick={() => place.step(1)}><ChevronDown aria-hidden /></IconButton>
+      <IconButton label="Previous change" onClick={() => place.step(-1)}><ChevronUp aria-hidden /></IconButton>
+      <IconButton label="Next change" onClick={() => place.step(1)}><ChevronDown aria-hidden /></IconButton>
     </span>
   );
 }
@@ -59,7 +59,7 @@ export function ChangedWords({ words, plain }: { words: Piece[]; plain?: boolean
 /** What changed in one written text, word by word, whole. */
 export function CompareText({ label, before, after }: { /** "What changed in the text" */ label: string; before: string; after: string }) {
   const words = React.useMemo(() => compareWords(before, after), [before, after]);
-  if (before === after) return <><p>The text is the same.</p><TextBox label={label}>{after}</TextBox></>;
+  if (before === after) return <><p>No text changes.</p><TextBox label={label}>{after}</TextBox></>;
   return (
     <>
       <p className="text-xs text-muted-foreground"><ins>Underlined</ins> was added, <del>struck out</del> was removed.</p>
@@ -121,8 +121,8 @@ export function ComparedLines({ label, lines, place, wrap, side = false, code = 
       </CodeBox>
       {parts.cut && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" onClick={() => { setWhole(true); box.current?.focus(); }}>Show the rest</Button>
-          <span className="text-muted-foreground">Not all lines are shown yet, to keep this quick.</span>
+          <Button type="button" variant="outline" onClick={() => { setWhole(true); box.current?.focus(); }}>Show all</Button>
+          <span className="text-muted-foreground">Some lines are not shown yet.</span>
         </div>
       )}
     </>
@@ -177,12 +177,12 @@ function BesideRows({ lines, from, to, here, hereRow, code }: RowsProps) {
 function Fold({ count, onOpen }: { count: number; onOpen: () => void }) {
   return (
     <div className="border-y py-0.5 pl-3 font-sans">
-      <Button type="button" variant="link" onClick={onOpen}>Show {plural(count, "line")} that {count === 1 ? "stays" : "stay"} the same</Button>
+      <Button type="button" variant="link" onClick={onOpen}>Show {plural(count, "line")} that {count === 1 ? "is" : "are"} unchanged</Button>
     </div>
   );
 }
 
-const SAME = "Both are the same. Nothing would change.";
+const SAME = "No differences.";
 
 /** What changed in code: a query, a script or a file in a request. */
 export function CompareCode({ title, before, after, none = SAME }: { title: string; before: string; after: string; none?: string }) {
@@ -193,7 +193,7 @@ export function CompareCode({ title, before, after, none = SAME }: { title: stri
   const { added, removed } = countChanges(lines);
   return (
     <DocumentCard title={title} sub={`${plural(added, "line")} added, ${sayCount(removed)} removed`} tools={<><PlaceSteps place={place} /><WrapButton {...wrapping} /></>}>
-      <ComparedLines label={`${title}, what changed`} lines={lines} place={place} wrap={wrapping.wrap} code />
+      <ComparedLines label={`${title}, changes`} lines={lines} place={place} wrap={wrapping.wrap} code />
     </DocumentCard>
   );
 }
@@ -232,7 +232,7 @@ export function CompareValues({ tooLarge, ...props }: CompareValuesProps) {
 
 function sayChanges(changed: number, same: number) {
   if (same === 0) return plural(changed, "change");
-  return `${plural(changed, "change")}, ${same} ${same === 1 ? "stays" : "stay"} the same`;
+  return `${plural(changed, "change")}, ${same} ${same === 1 ? "is" : "are"} unchanged`;
 }
 
 function Changes({ title, values, none = SAME }: Omit<CompareValuesProps, "tooLarge">) {
@@ -247,7 +247,7 @@ function Changes({ title, values, none = SAME }: Omit<CompareValuesProps, "tooLa
       title={title}
       titleRef={heading}
       sub={sayChanges(changed.length, values.length - changed.length)}
-      tools={!phone && changed.some(isLong) && <ShowAs label="Long texts" value={view} onChange={setView} options={[{ value: "one", label: "Together" }, { value: "two", label: "Side by side" }]} />}
+      tools={!phone && changed.some(isLong) && <ShowAs label="Layout" value={view} onChange={setView} options={[{ value: "one", label: "Inline" }, { value: "two", label: "Side by side" }]} />}
     >
       {(all ? changed : changed.slice(0, FIRST_CHANGES)).map((c) => <ChangedValue key={c.name} change={c} side={view === "two" && !phone} />)}
       {!all && changed.length > FIRST_CHANGES && (
@@ -290,7 +290,7 @@ function Together({ words }: { words: Piece[] }) {
   return (
     <>
       <p className={TEXT}><ChangedWords words={whole ? words : short.words} /></p>
-      {short.shortened && <div><Button type="button" variant="link" className="px-0" onClick={() => setWhole(!whole)}>{whole ? "Show only what changed" : "Show the whole text"}</Button></div>}
+      {short.shortened && <div><Button type="button" variant="link" className="px-0" onClick={() => setWhole(!whole)}>{whole ? "Show only changes" : "Show full text"}</Button></div>}
     </>
   );
 }

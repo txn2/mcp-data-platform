@@ -24,7 +24,7 @@ export function Long({ children, className }: { children: ReactNode; className?:
   return (
     <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-1", className)}>
       <div ref={box} className={folded ? "max-h-80 overflow-hidden mask-b-from-70%" : undefined} inert={folded}>{children}</div>
-      {long && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }

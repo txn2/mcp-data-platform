@@ -51,7 +51,7 @@ key is not repeated.
 
 The same request changes a connection that exists. Send `If-None-Match: *` when
 you mean a new one, and `If-Match` with the `version` you read when you change
-one: a save over somebody else's is then refused.
+one: a save over someone else's is then refused.
 
 A key the kind does not read is saved and ignored, and the answer's
 `warnings` names it, with the key it was likely meant as:
@@ -219,5 +219,5 @@ an account with, added as an `api` connection. `notify` does not send that mail
 | `200` with a warning naming a key | The key is not read: remove it, or move its value to the key named. |
 | `400` with `fields`, and a `type` ending in `enter-secret-again` | The address changed: send the credential itself in each field named, not `[REDACTED]`. |
 | `409` "declared in the platform configuration file" | The configuration file owns that connection; edit it there. |
-| `oauth_registration: automatic` is refused | The answer says why: the server registers nobody, or its sign-in details cannot be trusted. Leave the key out and enter a client id and secret. |
+| `oauth_registration: automatic` is refused | The answer says why: the server does not support registration, or its sign-in details cannot be trusted. Leave the key out and enter a client id and secret. |
 | Test fails after a save | Read the upstream's answer in the test result; fix the host, credential or sign-in. |

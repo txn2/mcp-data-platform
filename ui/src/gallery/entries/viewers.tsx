@@ -105,7 +105,7 @@ export const viewers: GalleryEntry = {
     { name: "Slides", show: () => <Served><HtmlRenderer content={DECK} pdfUrl={`${FILES}/failed/pdf`} /></Served> },
     { name: "Making a PDF", show: () => <Served><HtmlRenderer content="<!doctype html><title>Report</title><p>Weekly sales" pdfUrl={`${FILES}/slow/pdf`} /></Served> },
     { name: "Sound that does not play", show: () => <div className="w-full min-w-0"><ContentRenderer contentType="audio/mpeg" contentUrl="data:audio/mpeg;base64,AAAA" fileName="call.mp3" sizeBytes={3 * MB} /></div> },
-    { name: "Nothing in it", show: byText("text/plain", "empty.txt", "") },
+    { name: "Empty", show: byText("text/plain", "empty.txt", "") },
     { name: "No viewer for it", show: () => <Framed name="photos.zip"><NoPreview kind="ZIP archive" size={48 * MB} /></Framed> },
     { name: "Too large", show: () => <Framed name="history.csv"><TooLargeToShow size={141 * MB} limit={32 * MB} /></Framed> },
     { name: "Not loaded", show: () => <Framed name="lost.csv"><FileNotLoaded details="HTTP 500" onRetry={() => {}} /></Framed> },

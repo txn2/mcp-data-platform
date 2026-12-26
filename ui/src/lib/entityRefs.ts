@@ -158,7 +158,7 @@ export interface ResolvedRef {
 }
 
 /** What a reference reads as when the reader cannot open its item, or it is gone (#3048). */
-export const UNOPENED_REF = "an item you cannot open";
+export const UNOPENED_REF = "an item without access";
 
 /**
  * namedRef reports whether a resolution says what its item is called. The

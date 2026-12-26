@@ -13,7 +13,7 @@ import { toast } from "@/lib/toast";
 import { HostField, hostOf, OpenField, RoleField, roleBody, useTypedDomain, type Open, type Role } from "../domains/AddDomainFields";
 import { FormSheet } from "../FormSheet";
 
-const ONLY_DEV = "It has only dev, where people change the website.";
+const ONLY_DEV = "This site has only dev, which cannot have a domain.";
 
 const SITES: PickSource = {
   word: ["site", "sites"],
@@ -51,7 +51,7 @@ function SiteFields({ read, placed, onPlaced }: { read: ReturnType<typeof useSit
   const change = (part: Partial<Placed>) => onPlaced({ ...placed, ...part });
   return (
     <>
-      <ListField label="Environment to open" required help="dev cannot have a domain, because people change the website there." value={place.env} onChange={(environment) => change({ environment })} options={place.later.map((e) => ({ value: e, label: e }))} />
+      <ListField label="Environment" required help="The dev environment cannot have a domain." value={place.env} onChange={(environment) => change({ environment })} options={place.later.map((e) => ({ value: e, label: e }))} />
       {place.main && <RoleField main={place.main} lead={place.lead.map((d) => d.hostname)} value={placed.role} onChange={(role) => change({ role })} />}
       {!place.redirects && <OpenField environment={place.env} value={placed.open} onChange={(open) => change({ open })} asks={false} />}
     </>
@@ -72,7 +72,7 @@ export function AddAnyDomainSheet({ onClose, onAdded }: { onClose: () => void; o
   const add = useAddDomain();
   const refresh = useDomainsRefresh(site ?? undefined);
   const added = ({ hostname, undo }: DomainChanged) => {
-    const said = `${hostname} is added. Create its DNS record next.`;
+    const said = `${hostname} added. Create its DNS record next.`;
     if (undo) toastWithUndo(said, () => undoChange(undo), refresh);
     else toast({ text: said });
     refresh();
@@ -85,12 +85,12 @@ export function AddAnyDomainSheet({ onClose, onAdded }: { onClose: () => void; o
     add.mutate({ hostname: hostOf(typed, check), ...(forSite ? { site: site!, ...placeIn(read.data, placed).body } : { application: application! }) }, { onSuccess: added });
   };
   return (
-    <FormSheet title="Add a domain" act="Add domain" acting="Adding…" fault="The domain was not added" dirty={Boolean(typed || site || application)} busy={add.isPending} error={add.error} onSubmit={send} onClose={onClose}>
+    <FormSheet title="Add a domain" act="Add domain" acting="Adding…" fault="The domain could not be added" dirty={Boolean(typed || site || application)} busy={add.isPending} error={add.error} onSubmit={send} onClose={onClose}>
       <HostField value={typed} onChange={setTyped} check={check} />
-      <RadioField label="Opens" required value={opens} onChange={setOpens} options={[{ value: "site", label: "A site", help: "Its website opens at this domain." }, { value: "application", label: "An application", help: "Its pages and endpoints answer at this domain. Each endpoint decides who can open it." }]} />
+      <RadioField label="Use for" required value={opens} onChange={setOpens} options={[{ value: "site", label: "A site", help: "The website is available at this domain." }, { value: "application", label: "An application", help: "The pages and endpoints of the application are available at this domain. Access is set for each endpoint." }]} />
       {forSite
-        ? <PickOneField label="Site" required missing="Choose a site." source={SITES} value={site} known={known(site)} onChange={setSite} />
-        : <PickOneField label="Application" required missing="Choose an application." source={APPLICATIONS} value={application} known={known(application)} onChange={setApplication} />}
+        ? <PickOneField label="Site" required missing="Select a site." source={SITES} value={site} known={known(site)} onChange={setSite} />
+        : <PickOneField label="Application" required missing="Select an application." source={APPLICATIONS} value={application} known={known(application)} onChange={setApplication} />}
       {forSite && site && <SiteFields read={read} placed={placed} onPlaced={setPlaced} />}
     </FormSheet>
   );

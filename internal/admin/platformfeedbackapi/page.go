@@ -99,7 +99,7 @@ func (c *Config) page(w http.ResponseWriter, r *http.Request) {
 }
 
 func notThere(w http.ResponseWriter) {
-	httpjson.WriteError(w, http.StatusNotFound, "There is no such post.")
+	httpjson.WriteError(w, http.StatusNotFound, "This post was not found.")
 }
 
 var order = map[string]int{"failed": 0, "waiting": 1, "sent": 2, "inbox": 3}
@@ -340,7 +340,7 @@ func (c *Config) asked(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, out, err := c.countAsked(r.Context(), days)
 	if err != nil {
-		listanswer.Failed(w, r, "how often agents were asked", err)
+		listanswer.Failed(w, r, "the request counts", err)
 		return
 	}
 	out.Items, out.Counts = askedList.Of(rows, req)

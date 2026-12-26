@@ -904,7 +904,7 @@ func TestPortalPrompt_SystemRowsReadOnly(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "read-only")
+	assert.Contains(t, w.Body.String(), "defined in the server configuration and cannot be edited")
 	assert.Equal(t, "config body", store.prompts["sys"].Content)
 
 	req = withUser(httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/api/v1/portal/prompts/uuid-sys", http.NoBody), "admin@example.com", "admin")

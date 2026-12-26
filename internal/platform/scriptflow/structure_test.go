@@ -277,3 +277,27 @@ func TestStructure_DeepFanOutIsBounded(t *testing.T) {
 	assert.True(t, g.Structure.Truncated)
 	assert.LessOrEqual(t, len(g.Structure.Nodes), maxStructNodes)
 }
+
+// A stop says the message a failed run shows, without the code that fills it in.
+func TestStructure_AStopSaysItsMessage(t *testing.T) {
+	for _, c := range []struct{ call, want string }{
+		{`fail("There are no orders")`, "There are no orders"},
+		{`fail("No orders on %s: %d found" % (day, n))`, "No orders on …: … found"},
+		{`fail("No orders on {}".format(day))`, "No orders on …"},
+		{`fail("No orders on " + str(day) + ".")`, "No orders on …."},
+		{`fail(("Too many"))`, "Too many"},
+		{"# The shop is closed.\n    fail(str(day))", "The shop is closed."},
+		{`fail(str(day))`, ""},
+		{`fail(3)`, ""},
+	} {
+		g := deriveGraph("def main():\n    day = run.params[\"day\"]\n    n = 1\n    " + c.call + "\n")
+		require.True(t, g.OK, "%s: %v", c.call, g.Findings)
+		var got []string
+		for _, n := range g.Structure.Nodes {
+			if n.Kind == StructStop {
+				got = append(got, n.Caption)
+			}
+		}
+		assert.Equal(t, []string{c.want}, got, c.call)
+	}
+}

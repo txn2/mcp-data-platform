@@ -16,8 +16,8 @@ const FEW = 5;
 const ALL = "all";
 
 const ABOUT = {
-  mail: "The last 14 days, the newest 50. They are still in the mailbox. The portal does not try them again.",
-  other: "The last 14 days, the newest 50 for each reason. Repeats less than a minute apart are one entry. What was sent is not kept.",
+  mail: "The newest 50 of the last 14 days. The messages are still in the mailbox and are not processed again.",
+  other: "The newest 50 of the last 14 days for each reason. Repeats less than a minute apart are shown as one entry. The content is not stored.",
 };
 
 /** What a line is called: why, and for a message where it is. */
@@ -26,7 +26,7 @@ const nameOf = (line: RefusedLine, mail: boolean) => (mail ? (line.reason.split(
 function Lines({ lines, source, onOpen }: { lines: RefusedLine[]; source: SourcePage; onOpen: (line: RefusedLine) => void }) {
   const mail = source.kind === "imap";
   return (
-    <Few items={lines} few={FEW} label="Refused" idOf={(l) => l.id}>
+    <Few items={lines} few={FEW} label="Rejected" idOf={(l) => l.id}>
       {(line) => (
         <li className="flex items-center gap-3 border-b py-1.5 last:border-b-0">
           <div className="min-w-0 flex-1">
@@ -57,9 +57,9 @@ export function RefusedCard({ source }: { source: SourcePage }) {
   // A mailbox that read everything has nothing to say here.
   if (mail && read.data?.items.length === 0) return null;
   return (
-    <Part title={mail ? "Messages that could not be read" : "Refused"}>
-      <Loaded from={read} what="What was refused">
-        {({ items }) => (items.length === 0 ? <p>Nothing was refused in the last 14 days.</p> : (
+    <Part title={mail ? "Messages that could not be read" : "Rejected"}>
+      <Loaded from={read} what="The rejected requests">
+        {({ items }) => (items.length === 0 ? <p>No rejected requests in the last 14 days.</p> : (
           <>
             <Soft>{mail ? ABOUT.mail : ABOUT.other}</Soft>
             <Reason lines={items} value={reason} onChange={setReason} />

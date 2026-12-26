@@ -106,7 +106,7 @@ func (s *Service) withChosen(ctx context.Context, actor sitesvc.Actor, st *site.
 		return number, err
 	}
 	if number != devRelease(st) {
-		return 0, refused("Release %d does not have the redirects that you chose for missing pages. Release the newest one, or take the choices back first.", number)
+		return 0, refused("Release %d does not contain the redirects you selected for missing pages. Release the latest one or undo your choices first.", number)
 	}
 	here, err := s.pagesOf(ctx, st, *st.Environment(site.EnvDev))
 	if err != nil {

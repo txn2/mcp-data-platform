@@ -31,7 +31,7 @@ test("a card moves with the keys, says where it is, and can be put back", async 
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Space");
-  await expect(board.getByText("“Count the till at the back door once” is in Backlog, 1 of 5")).toBeVisible();
+  await expect(board.getByText("“Count the till at the back door once” moved to Backlog, 1 of 5")).toBeVisible();
   await expect(grip).toBeFocused();
   await board.getByRole("button", { name: "Undo" }).click();
   await expect(cards(page, "A board", "To Do").first()).toContainText("STORE-41");
@@ -39,8 +39,8 @@ test("a card moves with the keys, says where it is, and can be put back", async 
 
 test("the menu moves a card as well, and the cursor goes with it", async ({ page }) => {
   await cards(page, "A board", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
-  await expect(page.getByRole("menuitem", { name: "One up" })).toHaveAttribute("aria-disabled", "true");
-  await page.getByRole("menuitem", { name: "To Closed" }).click();
+  await expect(page.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("menuitem", { name: "Move to Closed" }).click();
   const moved = cards(page, "A board", "Closed").last();
   await expect(moved).toContainText("STORE-41");
   await expect(moved.getByRole("button", { name: "Count the till at the back door once", exact: true })).toBeFocused();
@@ -60,12 +60,12 @@ test("a refused move goes back, and the reason stays on the card until it is ans
   const board = specimen(page, "A move that is refused");
   await hold(page, true);
   await cards(page, "A move that is refused", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
-  await page.getByRole("menuitem", { name: "To Backlog" }).click();
+  await page.getByRole("menuitem", { name: "Move to Backlog" }).click();
   await expect(cards(page, "A move that is refused", "Backlog").last()).toContainText("STORE-41");
   await hold(page, false);
 
   const back = cards(page, "A move that is refused", "To Do").first();
-  await expect(back).toContainText("It went back to To Do. Jordan Lee changed its day a moment ago, so look at it first.");
+  await expect(back).toContainText("Moved back to To Do. Jordan Lee changed the due date a moment ago. Check it and try again.");
   await expect(back.getByRole("button", { name: "Count the till at the back door once", exact: true })).toBeFocused();
   await expect(board.getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(board.getByText("The reason stands on it.")).toHaveCount(0);
@@ -78,17 +78,17 @@ test("a refused move goes back, and the reason stays on the card until it is ans
 test("a question comes before the move, and without an answer nothing moves", async ({ page }) => {
   const move = async () => {
     await cards(page, "A board", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
-    await page.getByRole("menuitem", { name: "To Blocked" }).click();
+    await page.getByRole("menuitem", { name: "Move to Blocked" }).click();
   };
   await move();
-  const question = page.getByRole("dialog", { name: "Reason it is blocked" });
-  await question.getByRole("button", { name: "Leave it where it was" }).click();
+  const question = page.getByRole("dialog", { name: "Reason for blocking" });
+  await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toBeHidden();
   await expect(cards(page, "A board", "To Do").first()).toContainText("STORE-41");
   await expect(cards(page, "A board", "Blocked")).toHaveCount(2);
 
   await move();
-  await question.getByLabel("What it waits for").fill("The new drawer");
+  await question.getByLabel("Blocked by").fill("The new drawer");
   await question.getByRole("button", { name: "Move to Blocked" }).click();
   await expect(cards(page, "A board", "Blocked").last()).toContainText("The new drawer");
 });
@@ -98,7 +98,7 @@ test("a locked column says why, before and after someone tries", async ({ page }
   await expect(specimen(page, board).getByRole("group", { name: /^Signed off/ })).toContainText("Items move here only after approval.");
   const card = cards(page, board, "Open").first();
   await card.dragTo(cards(page, board, "Signed off").first(), { sourcePosition: { x: 60, y: 40 } });
-  await expect(cards(page, board, "Open").first()).toContainText("It stayed in Open. Items move here only after approval.");
+  await expect(cards(page, board, "Open").first()).toContainText("Items move here only after approval.");
   await expect(cards(page, board, "Signed off")).toHaveCount(1);
 });
 
@@ -108,7 +108,7 @@ test("200 cards show 20 in a column, and a card moved to the end is still seen",
   await expect(cards(page, "200 cards", "To Do").nth(20).getByRole("button").last()).toBeFocused();
 
   await cards(page, "200 cards", "Backlog").first().getByRole("button", { name: /^Move or open/ }).click();
-  await page.getByRole("menuitem", { name: "To the end" }).click();
+  await page.getByRole("menuitem", { name: "Move to bottom" }).click();
   await expect(cards(page, "200 cards", "Backlog").last()).toContainText("STORE-42");
 });
 
@@ -117,9 +117,9 @@ test("on a phone one column is on screen, and it follows the card", async ({ pag
   await page.reload();
   const board = specimen(page, "A board");
   await expect(board.getByRole("button", { name: /^To Do/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(board.getByRole("button", { name: /Space picks it up/ })).toHaveCount(0);
+  await expect(board.getByRole("button", { name: /Press Space to pick up/ })).toHaveCount(0);
   await board.getByRole("button", { name: /^Move or open Count the till/ }).click();
-  await page.getByRole("menuitem", { name: "To Backlog" }).click();
+  await page.getByRole("menuitem", { name: "Move to Backlog" }).click();
   await expect(board.getByRole("button", { name: /^Backlog/ })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page, "A board", "Backlog").last()).toContainText("STORE-41");
 });
@@ -140,23 +140,23 @@ test("the tree is walked, folded and changed with the keys", async ({ page }) =>
   await expect(at("Questions people ask")).toBeFocused();
 
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(specimen(page, "Pages").getByText("“Questions people ask” is under Stores, 3 of 3")).toBeVisible();
+  await expect(specimen(page, "Pages").getByText("“Questions people ask” is now under Stores, 3 of 3")).toBeVisible();
   await expect(at("Questions people ask")).toBeFocused();
   await page.keyboard.press("Alt+ArrowLeft");
-  await expect(specimen(page, "Pages").getByText("“Questions people ask” is at the top, 4 of 4")).toBeVisible();
+  await expect(specimen(page, "Pages").getByText("“Questions people ask” is now at the top level, 4 of 4")).toBeVisible();
 });
 
 test("a page goes under another one from the menu, never under itself", async ({ page }) => {
   const pages = specimen(page, "Pages");
-  await pages.getByRole("button", { name: "Move How we count, or add under it" }).click();
+  await pages.getByRole("button", { name: "Move or add to How we count" }).click();
   await page.getByRole("menuitem", { name: "Move to…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Where does “How we count” go?" });
-  await expect(dialog).toContainText("9 pages under it go with it.");
+  const dialog = page.getByRole("dialog", { name: "Move “How we count”" });
+  await expect(dialog).toContainText("9 pages below it will also be moved.");
   await expect(dialog.getByRole("radio", { name: /^Returns/ })).toHaveCount(0);
   await dialog.getByRole("searchbox").fill("stores");
   await dialog.getByRole("radio", { name: /^Stores/ }).check();
   await dialog.getByRole("button", { name: "Move here" }).click();
-  await expect(pages.getByText("“How we count” is under Stores, 3 of 3")).toBeVisible();
+  await expect(pages.getByText("“How we count” is now under Stores, 3 of 3")).toBeVisible();
   await expect(pages.getByRole("button", { name: "How we count", exact: true })).toBeFocused();
 });
 
@@ -164,9 +164,9 @@ test("a page is dragged onto another one, and refused with a reason", async ({ p
   const pages = specimen(page, "A page that is not moved");
   const row = (name: string) => pages.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
   await row("Questions people ask").dragTo(row("About this project"));
-  await expect(pages.getByText("It went back. Jordan Lee changed the order a moment ago.").last()).toBeVisible();
+  await expect(pages.getByText("Jordan Lee changed the order a moment ago.").last()).toBeVisible();
   await pages.getByRole("button", { name: "Try again" }).click();
-  await expect(pages.getByText("“Questions people ask” is under About this project, 1 of 1")).toBeVisible();
+  await expect(pages.getByText("“Questions people ask” is now under About this project, 1 of 1")).toBeVisible();
 });
 
 test("a page is found by its description, with what it stands under", async ({ page }) => {
@@ -175,7 +175,7 @@ test("a page is found by its description, with what it stands under", async ({ p
   await expect(pages.getByRole("row")).toHaveCount(2);
   await expect(pages.getByRole("status").filter({ hasText: "1 page" })).toBeVisible();
   await pages.getByRole("searchbox").fill("zebra");
-  await expect(pages.getByText("No page has that in its name or description.")).toBeVisible();
+  await expect(pages.getByText("No matching pages.")).toBeVisible();
 });
 
 test("on a phone a tree shows one level, with the way back", async ({ page }) => {
@@ -198,22 +198,22 @@ test("sections move, are named and are removed, and an item is taken out and put
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
-  await expect(list.getByText("“Start here” is section 2 of 4")).toBeVisible();
+  await expect(list.getByText("“Start here” is now section 2 of 4")).toBeVisible();
   expect(await names()).toEqual(["Numbers every week", "Start here", "When a store opens", "Old reports"]);
 
   await list.getByRole("button", { name: "Move or remove Store numbers" }).click();
-  await page.getByRole("menuitem", { name: "Take out of the collection" }).click();
-  await expect(list.getByText("“Store numbers” is no longer in the collection. It still exists.")).toBeVisible();
+  await page.getByRole("menuitem", { name: "Remove from the collection" }).click();
+  await expect(list.getByText("“Store numbers” removed from the collection. The item itself is not deleted.")).toBeVisible();
   await expect(list.getByRole("button", { name: "receipts_daily", exact: true })).toBeFocused();
   await list.getByRole("button", { name: "Undo" }).click();
   await expect(list.getByRole("button", { name: "Store numbers", exact: true })).toBeVisible();
 
-  await list.getByRole("button", { name: "More for the section When a store opens" }).click();
-  await page.getByRole("menuitem", { name: "Remove the section…" }).click();
-  const question = page.getByRole("dialog", { name: "Remove the section “When a store opens”?" });
-  await expect(question).toContainText("Its 3 items leave the collection. They still exist.");
+  await list.getByRole("button", { name: "More actions for section When a store opens" }).click();
+  await page.getByRole("menuitem", { name: "Remove section…" }).click();
+  const question = page.getByRole("dialog", { name: "Remove section “When a store opens”?" });
+  await expect(question).toContainText("Its 3 items are also removed from the collection. The items themselves are not deleted.");
   await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await question.getByRole("button", { name: "Remove the section" }).click();
+  await question.getByRole("button", { name: "Remove section" }).click();
   await expect(question).toBeHidden();
   await expect(list.getByRole("button", { name: /^Old reports/ })).toBeFocused();
 });
@@ -222,12 +222,12 @@ test("a refusal that nobody would see is also said where they are", async ({ pag
   const board = specimen(page, "A move that is refused");
   await hold(page, true);
   await cards(page, "A move that is refused", "To Do").first().getByRole("button", { name: /^Move or open/ }).click();
-  await page.getByRole("menuitem", { name: "To Backlog" }).click();
+  await page.getByRole("menuitem", { name: "Move to Backlog" }).click();
   await expect(cards(page, "A move that is refused", "Backlog").last().getByRole("button", { name: "Count the till at the back door once", exact: true })).toBeFocused();
   await expect(page.getByRole("menu")).toHaveCount(0);
   const elsewhere = specimen(page, "Sections to read").getByRole("button", { name: "Store numbers", exact: true });
   await elsewhere.focus();
   await hold(page, false);
-  await expect(board.getByText("“Count the till at the back door once” went back. The reason stands on it.")).toBeAttached();
+  await expect(board.getByText("“Count the till at the back door once” was moved back, because the move could not be saved.")).toBeAttached();
   await expect(elsewhere).toBeFocused();
 });

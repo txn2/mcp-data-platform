@@ -20,9 +20,9 @@ function namesIn(value: string): string[] {
 }
 
 function What({ isList, now, value }: { isList: boolean; now?: string; value: string }) {
-  if (isList) return <><p>Assistants are not told about these tools:</p>{namesIn(value).length ? <ToolList names={namesIn(value)} /> : <p>None. Every tool is shown.</p>}</>;
-  if (now === undefined) return <><p>It replaces the original text.</p><TextBox label="The text">{value}</TextBox></>;
-  return <><p>This changes in the text that is used now:</p><CompareText label="What changes in the text" before={now} after={value} /></>;
+  if (isList) return <><p>These tools are hidden from assistants:</p>{namesIn(value).length ? <ToolList names={namesIn(value)} /> : <p>None. All tools are shown.</p>}</>;
+  if (now === undefined) return <><p>This text replaces the original text.</p><TextBox label="Text">{value}</TextBox></>;
+  return <><p>Changes to the current text:</p><CompareText label="Changes to the current text" before={now} after={value} /></>;
 }
 
 function useSomebodyElse(change?: Change): string | undefined {
@@ -51,7 +51,7 @@ export function UseAgainQuestion({ change, use, state, onShow, onClose }: {
   const run = async () => {
     setFailed("");
     try {
-      const { change: made } = await again.mutateAsync({ key, value, ...used, said: `The ${what} is used again` });
+      const { change: made } = await again.mutateAsync({ key, value, ...used, said: `The ${what} was restored` });
       onClose();
       if (!made) return;
       const { position } = made.place;
@@ -66,15 +66,15 @@ export function UseAgainQuestion({ change, use, state, onShow, onClose }: {
     <ConfirmDialog
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      title={`Use the ${what} again?`}
-      confirmLabel={`Use this ${word}`}
-      cancelLabel="Keep what is used now"
-      error={failed || (theirs && `Nothing was changed: ${theirs} saved another ${word} since you opened this.`)}
+      title={`Restore the ${what}?`}
+      confirmLabel={`Restore ${word}`}
+      cancelLabel="Cancel"
+      error={failed || (theirs && `Nothing was changed, because ${theirs} saved another ${word} after you opened this page.`)}
       onConfirm={run}
       description={
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
           <What isList={Boolean(change.tools)} value={value} now={used.now} />
-          <p>Assistants get it in their next conversation. {used.now !== undefined && `The ${word} used until now stays in the change log.`}</p>
+          <p>Assistants use it from their next conversation. {used.now !== undefined && `The current ${word} is kept in the change log.`}</p>
         </div>
       }
     />

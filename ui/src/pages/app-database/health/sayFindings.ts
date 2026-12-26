@@ -23,59 +23,59 @@ function holdersOf(pids: number[]): string {
 type Say = (f: Finding, health: Health) => Said;
 
 /** "Warning from 5 minutes on." */
-const from = (f: Finding, unit: (n: number) => string) => (f.threshold ? ` ${f.level === "critical" ? "Critical" : "Warning"} from ${unit(f.threshold)} on.` : "");
+const from = (f: Finding, unit: (n: number) => string) => (f.threshold ? ` ${f.level === "critical" ? "Critical" : "Warning"} limit: ${unit(f.threshold)}.` : "");
 const percent = (n: number) => `${Math.round(n)}%`;
 
 /** Since when the database counts what is used. */
-const since = ({ server }: Health) => (server.stats_reset ? ` since the counting started on ${sayDate(new Date(server.stats_reset))}` : "");
+const since = ({ server }: Health) => (server.stats_reset ? ` since ${sayDate(new Date(server.stats_reset))}` : "");
 
 const SAY: Record<FindingKind, Say> = {
   idle_in_transaction: (f) => ({
-    title: `A session has kept a transaction open for ${spell(f.value)}`,
-    text: `It does nothing, but it still holds its locks. Others may have to wait for them, and old rows cannot be cleaned up.${from(f, spell)}`,
+    title: `A transaction has been open for ${spell(f.value)}`,
+    text: `It is idle but still holds locks. Other sessions may have to wait, and old rows cannot be cleaned up.${from(f, spell)}`,
   }),
   connections: (f, { connections: { total, max } }) => ({
     title: `${sayCount(total)} of ${sayCount(max)} connections are in use`,
-    text: `When all are in use, the database refuses new ones, and the applications that use it fail. Ending a session that is stuck frees one.${from(f, percent)}`,
+    text: `When all connections are in use, new connections are rejected and applications fail. End a stuck session to free a connection.${from(f, percent)}`,
   }),
   transaction_id_age: (f) => ({
     title: `The transaction ID age is ${formatCount(f.value)}`,
-    text: `Near 2.1 billion the database refuses to save anything. Cleaning up (vacuum) lowers it. A transaction that stays open for long keeps it from doing so.${from(f, formatCount)}`,
+    text: `Near 2.1 billion the database stops saving data. Vacuum lowers the value. Long-running transactions prevent this.${from(f, formatCount)}`,
     to: "maintenance",
   }),
   invalid_index: (f) => ({
-    title: `The index ${shortName(f.index)} cannot be used`,
-    text: `Building this index failed, so the database never reads it, but still updates it at every change of ${shortName(f.table)}. Remove it with a migration and create it again.`,
+    title: `The index ${shortName(f.index)} is not valid`,
+    text: `The index could not be created completely. It is not used for queries but still slows down changes to ${shortName(f.table)}. Remove it with a migration and create it again.`,
     to: "migrations",
   }),
   drift: (f) => ({
-    title: `${plural(f.value, "thing differs", "things differ")} from the migrations`,
-    text: `Someone or something changed the structure of the database without a migration. The next release can fail because of it.${from(f, (n) => plural(n, "difference"))}`,
+    title: `${plural(f.value, "difference")} from the migrations`,
+    text: `The database structure was changed without a migration. The next release can fail.${from(f, (n) => plural(n, "difference"))}`,
     to: "migrations",
   }),
   dead_tuples: (f) => ({
-    title: `${percent(f.value)} of the rows of ${shortName(f.table)} are dead`,
-    text: `They were changed or deleted and still take room. They come up faster than the database cleans them up, so the table grows and gets slower.${from(f, percent)}`,
+    title: `${percent(f.value)} of the rows of ${shortName(f.table)} are dead rows`,
+    text: `Dead rows are changed or deleted rows that still use disk space. They are created faster than the database removes them, so the table grows and becomes slower.${from(f, percent)}`,
     to: "maintenance",
   }),
-  long_running: (f) => ({ title: `A query has been running for ${spell(f.value)}`, text: "It holds its locks until it ends." }),
+  long_running: (f) => ({ title: `A query has been running for ${spell(f.value)}`, text: "It holds its locks until it finishes." }),
   blocking: (f) => ({
-    title: `Process ${f.pid} has been waiting for ${spell(f.value)}`,
+    title: `Process ${f.pid} has been blocked for ${spell(f.value)}`,
     text: `${holdersOf(f.blocked_by ?? [])} a lock that it needs.`,
   }),
   unused_index: (f, health) => ({
-    title: `The index ${shortName(f.index)} has not been used`,
-    text: `It takes ${formatBytes(f.size_bytes ?? 0)} and is updated at every change of ${shortName(f.table)}. Nothing has read it${since(health)}.`,
+    title: `The index ${shortName(f.index)} is not used`,
+    text: `It uses ${formatBytes(f.size_bytes ?? 0)} and slows down changes to ${shortName(f.table)}. It has not been read${since(health)}.`,
     to: "migrations",
   }),
   duplicate_index: (f) => ({
-    title: `Two indexes on ${shortName(f.table)} are the same`,
-    text: `${listed((f.indexes ?? []).map(shortName))} hold the same columns. One is enough.`,
+    title: `${shortName(f.table)} has two identical indexes`,
+    text: `${listed((f.indexes ?? []).map(shortName))} contain the same columns. Remove one of them.`,
     to: "migrations",
   }),
 };
 
-export const sayFinding = (finding: Finding, health: Health): Said => SAY[finding.kind]?.(finding, health) ?? { title: "Something was found that this page has no words for", text: "" };
+export const sayFinding = (finding: Finding, health: Health): Said => SAY[finding.kind]?.(finding, health) ?? { title: "Unknown finding", text: "" };
 
 export const findingId = ({ kind, pid, table, index }: Finding): string => [kind, pid, table, index].filter(Boolean).join(":");
 
@@ -94,21 +94,21 @@ export function sessionsOf(finding: Finding, health: Health): { own?: Session; h
 }
 
 const SECTIONS: Record<string, string> = {
-  server: "The size and the age of the database", extensions: "The extensions", connections: "The connections", tables: "The tables", indexes: "The indexes",
-  sessions: "The sessions", blocking: "Who waits for a lock", replication: "The copies of the database", statements: "The queries", drift: "The structure",
+  server: "Database size and age", extensions: "Extensions", connections: "Connections", tables: "Tables", indexes: "Indexes",
+  sessions: "Sessions", blocking: "Locks", replication: "Replication", statements: "Queries", drift: "Database structure",
 };
 /** A part that could not be read. */
-export const sectionName = (section: string): string => SECTIONS[section] ?? "A part of the database";
+export const sectionName = (section: string): string => SECTIONS[section] ?? "Part of the database";
 
 const FINE: [text: string, section: string, kinds: FindingKind[]][] = [
-  ["All indexes can be used, and none is there twice", "indexes", ["invalid_index", "duplicate_index"]],
-  ["All indexes are used", "indexes", ["unused_index"]],
-  ["Nobody waits for a lock", "blocking", ["blocking"]],
-  ["No session is stuck or runs long", "sessions", ["idle_in_transaction", "long_running"]],
-  ["No table has too many dead rows", "tables", ["dead_tuples"]],
-  ["Enough connections are free", "connections", ["connections"]],
-  ["The transaction ID age is low", "server", ["transaction_id_age"]],
-  ["The structure is as in the migrations", "drift", ["drift"]],
+  ["All indexes are valid, with no duplicates", "indexes", ["invalid_index", "duplicate_index"]],
+  ["All indexes are in use", "indexes", ["unused_index"]],
+  ["No blocked sessions", "blocking", ["blocking"]],
+  ["No stuck or long-running sessions", "sessions", ["idle_in_transaction", "long_running"]],
+  ["Dead rows are within the limits", "tables", ["dead_tuples"]],
+  ["Enough free connections", "connections", ["connections"]],
+  ["Transaction ID age is low", "server", ["transaction_id_age"]],
+  ["The structure matches the migrations", "drift", ["drift"]],
 ];
 
 /** What was read and is fine. A part that was not read is not in it. */
@@ -122,7 +122,7 @@ export function fineOf(health: Health): string[] {
 /** From where on a number is worth a warning: "Warning from 80% on", or "Critical from 95% on" once it is past that. */
 export function sayLimit(value: number, limits: AppDBThresholds | undefined, unit: (n: number) => string): string {
   if (!limits) return "";
-  if (limits.critical && limits.warning && value >= limits.warning) return `Critical from ${unit(limits.critical)} on`;
-  if (limits.warning) return `Warning from ${unit(limits.warning)} on`;
-  return limits.critical ? `Critical from ${unit(limits.critical)} on` : "";
+  if (limits.critical && limits.warning && value >= limits.warning) return `Critical at ${unit(limits.critical)}`;
+  if (limits.warning) return `Warning at ${unit(limits.warning)}`;
+  return limits.critical ? `Critical at ${unit(limits.critical)}` : "";
 }

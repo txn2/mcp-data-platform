@@ -356,7 +356,7 @@ func TestIssue3089_MoreThanAThousandIsRefused(t *testing.T) {
 	}
 	mine := create3089(t, c, folder3089("many"), "one.csv", "1")
 	status, out := c.rest(http.MethodPost, "/api/v1/resources/zip-links", jsonBody(t, map[string]any{"scope": "user", "ids": append(ids, mine.id)}))
-	if status != http.StatusBadRequest || !strings.Contains(asString(out["error"]), "up to 1,000 files picked one by one. This selection has 1002") {
+	if status != http.StatusBadRequest || !strings.Contains(asString(out["error"]), "up to 1,000 selected files at once. You selected 1002.") {
 		t.Errorf("the portal's zip of 1,002 answered %d %v", status, out)
 	}
 }

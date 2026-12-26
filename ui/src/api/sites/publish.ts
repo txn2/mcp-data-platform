@@ -9,7 +9,7 @@ import { post, query, siteKey, sitePath } from "./base";
 import type { SiteJob } from "./jobs";
 import { libraryName } from "./resourceFolders";
 
-// Making a release from files that exist already (#3383), or by copying a
+// Making a release from files that already exist (#3383), or by copying a
 // website (#3379).
 
 export interface UploadedFile {
@@ -53,7 +53,7 @@ export interface PublishFrom {
   note: string;
   /** A .zip file in Resources, by its id. */
   archive?: string;
-  from_bucket?: { connection: string; bucket: string; prefix: string };
+  from_bucket?: { connection: string; bucket: string; prefix?: string };
 }
 export const usePublishFrom = (site: string) => useMutation({ mutationFn: (b: PublishFrom) => post<SiteJob>(sitePath(site, "/publish"), b) });
 
@@ -63,7 +63,7 @@ interface ResourceRow {
   filename: string;
   library: string;
   library_name?: string;
-  path: string;
+  path?: string;
   size_bytes: number;
   updated_at: string;
 }

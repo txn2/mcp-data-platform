@@ -14,7 +14,7 @@ import { TextAreaField } from "@/components/ui/text-field";
 import type { PickSource } from "@/lib/picker";
 
 type Scope = "global" | "persona";
-const WHO: { value: Scope; label: string }[] = [{ value: "global", label: "Everyone" }, { value: "persona", label: "People with a certain persona" }];
+const WHO: { value: Scope; label: string }[] = [{ value: "global", label: "Everyone" }, { value: "persona", label: "People with a specific persona" }];
 
 function usePersonas(): PickSource {
   const { data, isPending, isError, refetch } = useSharePersonas();
@@ -37,7 +37,7 @@ export function OfferSheet({ prompt, onClose }: { prompt: PromptDetail; onClose:
   };
   const send = () => offer.mutate(undefined, {
     onSuccess: () => {
-      toastWithUndo("Your request is sent. The answer arrives in your Inbox.", () => takeOfferBack(prompt.id), () => void againPrompts(qc), "The request is taken back");
+      toastWithUndo("Request sent. The answer appears in your Inbox.", () => takeOfferBack(prompt.id), () => void againPrompts(qc), "Request withdrawn");
       onClose();
     },
   });
@@ -46,18 +46,18 @@ export function OfferSheet({ prompt, onClose }: { prompt: PromptDetail; onClose:
     <Sheet
       open
       kind="small"
-      title="Offer it to others"
-      about="An administrator reads your request and decides."
+      title="Make available to others"
+      about="An administrator will review your request."
       onClose={onClose}
       dirty={message.trim() !== "" || personas.length > 0}
       busy={offer.isPending}
       onSubmit={send}
-      failure={offer.error && !known && `The request was not sent: ${offer.error.message}`}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={offer.isPending && "Sending…"}>Send the request</Button></>}
+      failure={offer.error && !known && `The request could not be sent: ${offer.error.message}`}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={offer.isPending && "Sending…"}>Send request</Button></>}
     >
-      <RadioField label="Who should get it?" value={scope} onChange={change(setScope)} options={WHO} error={refused("scope")} />
-      {scope === "persona" && <PickManyField label="Personas" required missing="Choose at least one persona." source={source} value={personas} onChange={change(setPersonas)} error={refused("personas")} />}
-      <TextAreaField label="Message" rows={3} max={1000} help="What the prompt is good for, and what you tested." value={message} onChange={change(setMessage)} error={refused("message")} />
+      <RadioField label="Available to" value={scope} onChange={change(setScope)} options={WHO} error={refused("scope")} />
+      {scope === "persona" && <PickManyField label="Personas" required missing="Select at least one persona." source={source} value={personas} onChange={change(setPersonas)} error={refused("personas")} />}
+      <TextAreaField label="Message" rows={3} max={1000} help="Describe what the prompt is for and how you tested it." value={message} onChange={change(setMessage)} error={refused("message")} />
     </Sheet>
   );
 }

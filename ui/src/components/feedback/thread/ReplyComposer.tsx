@@ -44,7 +44,7 @@ interface Props {
 }
 
 /** What replying does to a closed thread, which only someone who may change its status opens again. */
-const closedNote = (mayResolve: boolean) => (mayResolve ? "This is closed. A reply opens it again." : "This is closed. Your reply is added, and it stays closed.");
+const closedNote = (mayResolve: boolean) => (mayResolve ? "This thread is closed. A reply reopens it." : "This thread is closed. Your reply does not reopen it.");
 
 /**
  * ReplyComposer is the reply box at the foot of a thread (#2532): one line
@@ -101,8 +101,8 @@ export function ReplyComposer({ threadId, thread, after, mayResolve, onPosted, o
 function NotPosted({ error }: { error: Error }) {
   const first = overtakenBy(error);
   const by = useName(first?.by);
-  if (first) return <Note tone="warn" title={`${by || first.by} wrote first, ${sayWhen(new Date(first.at))}.`}>Your text is still here and was not sent. Read theirs above, then send yours if it still fits.</Note>;
-  return <Note tone="error">It could not be posted: {whyNot(error)} Your text is still here.</Note>;
+  if (first) return <Note tone="warn" title={`${by || first.by} wrote first, ${sayWhen(new Date(first.at))}.`}>Your reply has not been sent. Check the new reply above, then send yours.</Note>;
+  return <Note tone="error">Your reply could not be posted: {whyNot(error)} Your text is kept.</Note>;
 }
 
 function Send({ busy, again, onResolve }: { busy: boolean; again: boolean; onResolve?: () => void }) {
@@ -123,7 +123,7 @@ function NotSet({ closed, busy, onRetry }: { closed: boolean; busy: boolean; onR
   return (
     <Note tone="warn">
       {closed ? "Your reply was posted, but the thread is still closed. " : "Your reply was posted, but the thread could not be resolved. It is still open. "}
-      <Button type="button" variant="link" disabled={busy} onClick={onRetry}>{closed ? "Open it again" : "Set to Resolved"}</Button>
+      <Button type="button" variant="link" disabled={busy} onClick={onRetry}>{closed ? "Reopen" : "Set to Resolved"}</Button>
     </Note>
   );
 }

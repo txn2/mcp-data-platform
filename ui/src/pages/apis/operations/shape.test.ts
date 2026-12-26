@@ -13,11 +13,11 @@ const rows = (name: string, ...open: string[]) => rowsOf(fieldsOf({ $ref: `#/sha
 describe("kindOf", () => {
   it.each([
     [{ type: "string" }, "Text"], [{ type: "integer" }, "Whole number"], [{ type: "boolean" }, "Yes or no"],
-    [{ type: "string", format: "date" }, "Day"], [{ type: "string", format: "date-time" }, "Date and time"],
+    [{ type: "string", format: "date" }, "Date"], [{ type: "string", format: "date-time" }, "Date and time"],
     [{ type: ["string", "null"] }, "Text"], [{ enum: ["a"] }, "Text"], [{}, "Any value"], [undefined, "Any value"],
-    [{ type: "array", items: { type: "string" } }, "List of texts"], [{ type: "array", items: { $ref: "#/shapes/Address" } }, "List of groups"],
-    [{ type: "array" }, "List"], [{ $ref: "#/shapes/Address" }, "Group"], [{ $ref: "#/shapes/not-read" }, "Group"],
-    [{ type: "object", additionalProperties: { type: "string" } }, "Group"], [{ oneOf: [{ type: "string" }, { type: "integer" }] }, "One of several kinds"],
+    [{ type: "array", items: { type: "string" } }, "List of texts"], [{ type: "array", items: { $ref: "#/shapes/Address" } }, "List of objects"],
+    [{ type: "array" }, "List"], [{ $ref: "#/shapes/Address" }, "Object"], [{ $ref: "#/shapes/not-read" }, "Object"],
+    [{ type: "object", additionalProperties: { type: "string" } }, "Object"], [{ oneOf: [{ type: "string" }, { type: "integer" }] }, "One of several types"],
     [{ $ref: "#/shapes/Loop" }, "Any value"],
   ])("says %j as %s", (schema, kind) => expect(kindOf(schema, shapes)).toBe(kind));
 });
@@ -36,7 +36,7 @@ describe("rowsOf", () => {
 
   it("names the shape that still has to be read", () => {
     const [row] = rowsOf(fieldsOf({ properties: { more: { type: "array", items: { $ref: "#/shapes/Elsewhere" } } } }, shapes), shapes, new Set(["/more"]));
-    expect(row).toMatchObject({ missing: "Elsewhere", open: false, kind: "List of groups" });
+    expect(row).toMatchObject({ missing: "Elsewhere", open: false, kind: "List of objects" });
   });
 
   it("joins the parts of a shape that is made of several", () => {
@@ -48,7 +48,7 @@ describe("rowsOf", () => {
 describe("sampleOf", () => {
   it("holds what is needed, and everything where nothing is", () => {
     expect(sampleOf({ $ref: "#/shapes/Address" }, shapes)).toEqual({ city: "<text>" });
-    expect(sampleOf({ properties: { n: { type: "integer" }, on: { type: "boolean" }, day: { type: "string", format: "date" }, s: { enum: ["new", "old"] } } }, shapes)).toEqual({ n: 0, on: false, day: "<day>", s: "new" });
+    expect(sampleOf({ properties: { n: { type: "integer" }, on: { type: "boolean" }, day: { type: "string", format: "date" }, s: { enum: ["new", "old"] } } }, shapes)).toEqual({ n: 0, on: false, day: "<date>", s: "new" });
   });
 
   it("comes to an end for a shape that needs itself", () => {

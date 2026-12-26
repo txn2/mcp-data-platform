@@ -158,5 +158,5 @@ export function unevenRows(short: number[], long: { row: number; extra: number }
   const one = long.length === 1 && long[0]!.extra === 1;
   const many = `${which(long.map((l) => l.row))} ${one ? "one too many" : "too many"}`;
   const said = few ? `${few} and ${many.charAt(0).toLowerCase()}${many.slice(1)}` : `${many} values`;
-  return `${said}. ${one ? "The extra value is" : "The extra values are"} shown when you open the row.`;
+  return `${said}. ${one ? "The extra value is" : "The extra values are"} shown in the row details.`;
 }

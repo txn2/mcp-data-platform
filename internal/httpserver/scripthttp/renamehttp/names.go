@@ -120,9 +120,9 @@ var errAnswered = errors.New("answered")
 func refuseDisplay(name string) string {
 	switch n := utf8.RuneCountInString(name); {
 	case n == 0:
-		return "Type a name."
+		return "Enter a name."
 	case n > script.MaxDisplayNameLen:
-		return fmt.Sprintf("The name can have at most %d characters, and this has %d.", script.MaxDisplayNameLen, n)
+		return fmt.Sprintf("The limit is %d characters. The name has %d.", script.MaxDisplayNameLen, n)
 	}
 	return ""
 }

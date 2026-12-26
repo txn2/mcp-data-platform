@@ -80,14 +80,14 @@ export function OperationList(props: ListProps) {
       <div className="grid gap-2 border-b p-3.5">
         <h2 id="operations" tabIndex={-1} className="font-semibold outline-none">Operations {page && <span className="font-normal text-muted-foreground">{n(page.all)}</span>}</h2>
         {start}
-        <SearchInput type="search" aria-label="Search the operations" placeholder={`Search, for example “${example}”`} value={look.q} onChange={(e) => onLook({ ...look, q: e.target.value })} />
+        <SearchInput type="search" aria-label="Search operations" placeholder={`Search, for example “${example}”`} value={look.q} onChange={(e) => onLook({ ...look, q: e.target.value })} />
         {mixed && (
           <SegmentedControl<Does>
-            label="What the operations do"
+            label="Filter operations"
             className="w-full"
             value={look.does}
             onChange={(does) => onLook({ ...look, does })}
-            options={[{ value: "", label: "All operations", text: "All" }, { value: "read", label: "Only those that read", text: `Read ${n(page.reads)}` }, { value: "change", label: "Only those that change data", text: `Change ${n(page.changes)}` }]}
+            options={[{ value: "", label: "All operations", text: "All" }, { value: "read", label: "Only operations that read data", text: `Read ${n(page.reads)}` }, { value: "change", label: "Only operations that change data", text: `Change ${n(page.changes)}` }]}
           />
         )}
       </div>
@@ -104,7 +104,7 @@ function Rows(props: ListProps) {
     <>
       <p role="status" className={cn("px-2 pt-1 text-muted-foreground", !isNarrowed(look) && "sr-only")}>{isNarrowed(look) && `${sayCount(page.total)} of ${plural(page.all, "operation")}`}</p>
       {page.total === 0
-        ? <Say icon={Search} title="No operation fits" actions={<Button type="button" variant="outline" onClick={() => onLook({ q: "", does: "" })}>Show all operations</Button>}>Search for another word, for example a topic or a part of the path.</Say>
+        ? <Say icon={Search} title="No operations match" actions={<Button type="button" variant="outline" onClick={() => onLook({ q: "", does: "" })}>View all operations</Button>}>Try another word, for example a topic or part of the path.</Say>
         : <Groups {...props} page={page} />}
     </>
   );
@@ -253,7 +253,7 @@ function Row({ op, on, href, onOpen }: { op: Operation; on: boolean; href: strin
         <span className="grid min-w-0 gap-0.5">
           <span className="line-clamp-2 font-semibold wrap-anywhere">{nameOf(op)}</span>
           {op.summary && <span className="line-clamp-2 text-muted-foreground wrap-anywhere">{op.path}</span>}
-          {op.deprecated && <span className="text-muted-foreground">Will be removed by the vendor</span>}
+          {op.deprecated && <span className="text-muted-foreground">Deprecated</span>}
         </span>
       </a>
     </li>

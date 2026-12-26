@@ -127,7 +127,7 @@ export function ViewerSays({ icon = TriangleAlert, title, children, actions, det
 }
 
 /** While the viewer, or the file, is on its way. */
-export const ViewerOpening = () => <Loading label="Opening the file" className="px-4" />;
+export const ViewerOpening = () => <Loading label="Loading the file" className="px-4" />;
 
 /** A file, or a part of one, that has nothing in it. */
 export function ViewerEmpty({ title = "This file is empty", children = "Add content to see it here.", testId }: { title?: string; children?: React.ReactNode; testId?: string }) {
@@ -145,8 +145,8 @@ function useWayOut(actions?: React.ReactNode, always = true) {
 export function NoPreview({ kind, size, actions }: { kind: string; size?: number; actions?: React.ReactNode }) {
   const way = useWayOut(actions, !actions);
   return (
-    <ViewerSays icon={FileQuestion} title="There is no preview for this kind of file" actions={way}>
-      {kind}{size ? `, ${formatBytes(size)}` : ""}. Download it to open it on your computer.
+    <ViewerSays icon={FileQuestion} title="No preview available for this file type" actions={way}>
+      {kind}{size ? `, ${formatBytes(size)}` : ""}. Download the file to open it.
     </ViewerSays>
   );
 }
@@ -156,7 +156,7 @@ export function TooLargeToShow({ size, limit, actions }: { size: number; limit: 
   const way = useWayOut(actions, !actions);
   return (
     <ViewerSays title="Too large to show here" actions={way}>
-      This file is {formatBytes(size)}. Up to {formatBytes(limit)} can be shown in the preview. Download it to open it on your computer.
+      This file is {formatBytes(size)}. Up to {formatBytes(limit)} can be shown in the preview. Download the file to open it.
     </ViewerSays>
   );
 }
@@ -164,10 +164,10 @@ export function TooLargeToShow({ size, limit, actions }: { size: number; limit: 
 /** The file did not arrive, or is gone. */
 export function FileNotLoaded({ gone = false, details, onRetry, actions }: { gone?: boolean; details?: string; onRetry?: () => void; actions?: React.ReactNode }) {
   const way = useWayOut(actions, !gone && !actions);
-  if (gone) return <ViewerSays error icon={FileX2} title="This file is no longer there" details={details}>It may have been deleted, or replaced by another version.</ViewerSays>;
+  if (gone) return <ViewerSays error icon={FileX2} title="File not found" details={details}>The file may have been deleted or replaced by another version.</ViewerSays>;
   return (
     <ViewerSays error title="This file could not be loaded" details={details} actions={<>{onRetry && <Button type="button" onClick={onRetry}>Try again</Button>}{way}</>}>
-      Your connection may have dropped. Nothing was changed.
+      Check your connection and try again.
     </ViewerSays>
   );
 }

@@ -13,7 +13,7 @@ describe("a button with a reason to be off", () => {
     const button = screen.getByRole("button", { name: "Save" });
     button.focus();
 
-    rerender(at("Nothing has changed."));
+    rerender(at("Try again in a moment."));
     expect(screen.getByRole("button", { name: "Save" })).toBe(button);
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute("aria-disabled", "true");

@@ -19,7 +19,7 @@ export function useGroupNameFree(name: string, id?: string) {
 
 export interface GroupFields {
   name: string;
-  description: string;
+  description?: string;
 }
 
 export const createGroup = (fields: GroupFields) => askPrompts<PromptGroup>("/prompt-collections", { method: "POST", body: JSON.stringify(fields) });

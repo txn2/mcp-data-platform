@@ -8,7 +8,7 @@ A prompt is a task you wrote down once: your AI assistant runs it by its name. *
 
 ![Prompts](../images/screenshots/light/user-prompts-light.webp#only-light)![Prompts](../images/screenshots/dark/user-prompts-dark.webp#only-dark)
 
-Both lists are in the groups of their **collections**, or in one list. The search looks through all prompts you can open, by what you mean and not only by the words you type. The filters are collection, status, owner, who it is for, how much it is used, project, tag and attributes, and what you chose stays in the address. **Copy the sentence that runs it** is in the menu of each row.
+Both lists are in the groups of their **collections**, or in one list. The search looks through all prompts you can open, by what you mean and not only by the words you type. The filters are collection, status, owner, who it is for, how much it is used, project, tag and attributes, and what you chose stays in the address. **Copy run instruction** is in the menu of each row.
 
 ![Prompt library](../images/screenshots/light/user-prompts-library-light.webp#only-light)![Prompt library](../images/screenshots/dark/user-prompts-library-dark.webp#only-dark)
 
@@ -18,7 +18,7 @@ The **Collections** tab makes, changes and deletes collections. Anyone can make 
 
 ## Writing a prompt
 
-**New prompt** opens a page with the name, a description, the text, and beside it the collection, tags, category and files. Something that is different each time, such as a district, is a value: write `{{district}}` in the text, or press **Insert a value…**. The page lists the values it finds in the text as you write, each with what to give and whether it is needed, and **Preview** shows the text with its values marked. A word in single braces, such as `{district}`, stays as it is; the page offers to make it a value. What you typed stays in your browser until it is saved.
+**New prompt** opens a page with the name, a description, the text, and beside it the collection, tags, category and files. Something that is different each time, such as a district, is a value: write `{{district}}` in the text, or press **Insert value…**. The page lists the values it finds in the text as you write, each with what to give and whether it is needed, and **Preview** shows the text with its values marked. A word in single braces, such as `{district}`, stays as it is; the page offers to make it a value. What you typed stays in your browser until it is saved.
 
 ![New prompt](../images/screenshots/light/user-prompt-create-light.webp#only-light)![New prompt](../images/screenshots/dark/user-prompt-create-dark.webp#only-dark)
 
@@ -26,7 +26,7 @@ The **Collections** tab makes, changes and deletes collections. Anyone can make 
 
 ![A prompt](../images/screenshots/light/user-prompt-view-light.webp#only-light)![A prompt](../images/screenshots/dark/user-prompt-view-dark.webp#only-dark)
 
-**Run it in a chat** has a field for each value and a sentence to copy into the chat with your assistant. Below it are the text, the files each assistant gets with it, the versions, and beside it who owns it, who it is for and how often it runs.
+**Run in a chat** has a field for each value and a sentence to copy into the chat with your assistant. Below it are the text, the files each assistant gets with it, the versions, and beside it who owns it, who it is for and how often it runs.
 
 | Status | What it means |
 |---|---|
@@ -56,11 +56,11 @@ A prompt holds [attributes](../server/attributes.md), set in the **Attributes** 
 
 ## Offering it to others
 
-**Offer it to others…** asks an administrator to offer your prompt to people with a certain persona, or to everyone. You can add a message, and take the request back. Until it is answered, the prompt stays yours alone. The answer comes to your Inbox, with the reason when it is refused.
+**Make available to others…** asks an administrator to offer your prompt to people with a certain persona, or to everyone. You can add a message, and take the request back. Until it is answered, the prompt stays yours alone. The answer comes to your Inbox, with the reason when it is refused.
 
 ## For administrators
 
-**Admin > Prompts** has the prompts of all people. **Requests** has what waits for an answer, oldest first: open one to read its text, what is new in it and the message, then approve it or refuse it with a reason. When somebody saved another text while you were reading, nothing is decided: the page shows what is new, and you decide again. The same holds when you approve a draft, give one to others or use an outdated prompt again: its text is shown first. **Owner has left** has the prompts whose owner no longer has an account; **Change the owner…** gives them a new one. An administrator can also write a prompt for everyone or for a persona, turn one off, and replace an outdated one with another. Several prompts can be changed at once; drafts and prompts that only their owner has are given to others one at a time, after you read them.
+**Admin > Prompts** has the prompts of all people. **Requests** has what waits for an answer, oldest first: open one to read its text, what is new in it and the message, then approve it or refuse it with a reason. When somebody saved another text while you were reading, nothing is decided: the page shows what is new, and you decide again. The same holds when you approve a draft, give one to others or use an outdated prompt again: its text is shown first. **Owner is no longer active** has the prompts whose owner no longer has an account; **Change owner…** gives them a new one. An administrator can also write a prompt for everyone or for a persona, turn one off, and replace an outdated one with another. Several prompts can be changed at once; drafts and prompts that only their owner has are given to others one at a time, after you read them.
 
 ## Personal naming and scope prefixes
 

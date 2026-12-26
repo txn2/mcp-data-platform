@@ -58,7 +58,7 @@ export function VersionViewDialog({ file, version: first, onClose, versions = []
               <VersionTags version={version} marks={{ current: currentVersion, published: publishedVersion }} />
               <VersionMade version={version} whoOf={whoOf} />
             </div>
-            {version.change_summary && <Scrolls label="What changed" className="max-h-21 wrap-anywhere">{version.change_summary}</Scrolls>}
+            {version.change_summary && <Scrolls label="Changes" className="max-h-21 wrap-anywhere">{version.change_summary}</Scrolls>}
           </div>
           <Steps versions={versions} at={n} onStep={setVersion} />
         </div>
@@ -83,9 +83,9 @@ function Footer({ version, versions, currentVersion, onCompare, onGoBack, onClos
   return (
     <div className="flex flex-wrap justify-end gap-2 max-md:*:flex-1">
       {onDownload && <Button type="button" variant="ghost" className="md:mr-auto" disabled={busy} onClick={onDownload}><Download aria-hidden />Download</Button>}
-      {onCompare && comparison && <Button type="button" variant="outline" onClick={() => onCompare(n)}>What changed</Button>}
+      {onCompare && comparison && <Button type="button" variant="outline" onClick={() => onCompare(n)}>Changes</Button>}
       {back
-        ? <Button type="button" className="max-md:basis-full" onClick={() => back(n)}>Go back to this version</Button>
+        ? <Button type="button" className="max-md:basis-full" onClick={() => back(n)}>Restore this version</Button>
         : <Button type="button" onClick={onClose}>Done</Button>}
     </div>
   );
@@ -103,14 +103,14 @@ function Steps({ versions, at, onStep }: { versions: FileVersion[]; at: number; 
   const newer = all[i - 1];
   return (
     <span className="flex">
-      <IconButton label="Older version" reason={!older && "This is the first one"} onClick={() => older && onStep(older)}><ArrowLeft aria-hidden /></IconButton>
-      <IconButton label="Newer version" reason={!newer && "This is the newest one"} onClick={() => newer && onStep(newer)}><ArrowRight aria-hidden /></IconButton>
+      <IconButton label="Older version" reason={!older && "This is the first version"} onClick={() => older && onStep(older)}><ArrowLeft aria-hidden /></IconButton>
+      <IconButton label="Newer version" reason={!newer && "This is the latest version"} onClick={() => newer && onStep(newer)}><ArrowRight aria-hidden /></IconButton>
     </span>
   );
 }
 
 function Body({ file, version: v, onDownload }: { file: StoredFile; version: FileVersion; onDownload: () => void }) {
-  if (v.size_bytes === 0) return <Say icon={FileText} title="This version is empty">It was saved with nothing in it.</Say>;
+  if (v.size_bytes === 0) return <Say icon={FileText} title="This version is empty">It has no content.</Say>;
   if (tooLarge(file, v)) {
     const limit = resolveRenderer({ contentType: v.content_type, fileName: file.name }).inlineLimit ?? 0;
     return (
@@ -131,7 +131,7 @@ function Text({ file, version: v }: { file: StoredFile; version: FileVersion }) 
   const copy = useCopyText(text.data ?? "", `version ${v.version}`, "Copy text");
   if (text.isError) {
     return (
-      <Say error icon={TriangleAlert} title={`Version ${v.version} could not be read.`} actions={<Button type="button" onClick={() => void text.refetch()}>Try again</Button>}>
+      <Say error icon={TriangleAlert} title={`Version ${v.version} could not be loaded.`} actions={<Button type="button" onClick={() => void text.refetch()}>Try again</Button>}>
         Try again, or open another version.
       </Say>
     );
@@ -140,7 +140,7 @@ function Text({ file, version: v }: { file: StoredFile; version: FileVersion }) 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <ShowAs label="Show as" value={mode} onChange={setMode} options={[{ value: "page", label: "Page" }, { value: "code", label: "Code" }]} />
+        <ShowAs label="View" value={mode} onChange={setMode} options={[{ value: "page", label: "Page" }, { value: "code", label: "Code" }]} />
         {mode === "page" && copy.button}
       </div>
       {copy.refused}

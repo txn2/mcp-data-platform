@@ -23,7 +23,7 @@ describe("a template", () => {
     await type(/^Name(?! in)/, "Refunds of our shop");
     const sheet = await dialog("Use this template");
     fireEvent.click(within(sheet).getByRole("button", { name: "Create the automation" }));
-    expect(await within(sheet).findByText("Choose a connection.")).toBeInTheDocument();
+    expect(await within(sheet).findByText("Select a connection.")).toBeInTheDocument();
     expect(sentTo(sent, "POST", /use$/)).toHaveLength(0);
     await choose(/^Connection to Stripe/, /acme-billing-test/);
     fireEvent.click(within(sheet).getByRole("button", { name: "Create the automation" }));

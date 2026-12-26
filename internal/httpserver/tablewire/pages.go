@@ -90,7 +90,7 @@ func tableConnections(lister *connreach.Lister, exec tableregister.Executor) fun
 			}
 			one := tablepage.Connection{Name: conn.Name, Description: conn.Description}
 			if target, ok := exec.ScratchTarget(conn.Name); !ok || !target.Configured() || !exec.AcceptsWrites(conn.Name) {
-				one.Reason = "It cannot hold tables"
+				one.Reason = "Scratch tables are not supported"
 			} else {
 				one.Catalog, one.Schema = target.Catalog, target.Schema
 			}

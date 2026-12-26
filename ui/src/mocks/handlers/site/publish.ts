@@ -32,7 +32,7 @@ function start(s: MockSite, files: Record<string, MockFile>, note: string, sourc
   });
 }
 
-const SKIPPED = [{ address: "/jobs/apply", reason: "Page not found (404)" }, { address: "/files/catalog-2019.pdf", reason: "The connection dropped" }, { address: "/member", reason: "The website refused to send it (403)" }];
+const SKIPPED = [{ address: "/jobs/apply", reason: "Page not found (404)" }, { address: "/files/catalog-2019.pdf", reason: "The connection was lost" }, { address: "/member", reason: "The website refused to send it (403)" }];
 const BUCKETS: Record<string, string[]> = { "web-files": ["campaign-pages", "company-websites", "media"], "data-lake": ["raw", "reports"] };
 const FOLDERS = ["store-finder/2026/", "store-finder/2025/", "store-finder/", "spring-sale/"];
 const ARCHIVES = [["zip_1", "store-finder-19.zip", 1_500_000, 2], ["zip_2", "store-finder-holidays.zip", 1_400_000, 21], ["zip_3", "press-kit.zip", 120_000_000, 34]] as const;

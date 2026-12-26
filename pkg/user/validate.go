@@ -32,6 +32,15 @@ func NormalizeEmail(email string) (string, error) {
 	return e, nil
 }
 
+// SameAddress reports whether two addresses are one person's: they differ in
+// letter case at most, as the directory keeps them and LOWER compares them in a
+// statement. Nobody has the empty address. strings.EqualFold is another rule:
+// it makes one address of two that LOWER keeps apart.
+func SameAddress(a, b string) bool {
+	lowA, lowB := strings.ToLower(a), strings.ToLower(b)
+	return lowA != "" && lowA == lowB
+}
+
 // ValidateName checks a first or last name length. An empty name is allowed:
 // names are optional, since a person may be known only by email until they
 // log in and their claims fill it in.

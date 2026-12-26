@@ -106,7 +106,7 @@ export function StoredFileLine({ file, now, onOpen, onDownload, actions, destruc
       actions={(onDownload || actions || destructive) && (
         <>
           {onDownload && <IconButton label={`Download ${name}`} onClick={onDownload}><Download /></IconButton>}
-          <ActionMenu label={`More for ${name}`} groups={[actions ?? []]} destructive={destructive} />
+          <ActionMenu label={`More actions for ${name}`} groups={[actions ?? []]} destructive={destructive} />
         </>
       )}
     />

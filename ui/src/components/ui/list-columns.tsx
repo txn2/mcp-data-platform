@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { SortControl } from "@/components/patterns/SortControl";
 import { useElementWidth } from "@/hooks/useElementWidth";
-import { alike, fitColumns, spreadColumns, type ListOrder, type ListState, type SortDir } from "@/lib/list";
+import { fitColumns, spreadColumns, type ListOrder, type ListState, type SortDir } from "@/lib/list";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { CHOICE } from "./list-filters";
@@ -11,7 +11,7 @@ import { ListPanel } from "./list-panel";
 export interface ListColumn<R> {
   id: string;
   label: string;
-  /** What it says, as plain text: whether every row says the same, and how wide it is, are read from it. */
+  /** What it says, as plain text. */
   text: (row: R) => string;
   /** How it is drawn, where that is more than its text. */
   cell?: (row: R) => React.ReactNode;
@@ -33,7 +33,6 @@ export interface FittedColumns<R> {
   shown: ListColumn<R>[];
   /** Wanted, and there is no room. */
   left: ListColumn<R>[];
-  same: ListColumn<R>[];
   widths: Record<string, number>;
 }
 
@@ -42,11 +41,9 @@ const NAME_MIN = { narrow: 190, wide: 230 };
 /** Room taken by what stands beside the columns: ticks, the menu and the frame. */
 const beside = (ticks: boolean) => (ticks ? 34 : 0) + 44;
 
-/** Which columns are drawn, and how wide, from the room there is and what the rows say. */
-export function useColumns<R>(box: React.RefObject<HTMLElement | null>, { columns, rows, nameOf, state, asked, ticks }: {
+/** Which columns are drawn, and how wide, from the room there is. */
+export function useColumns<R>(box: React.RefObject<HTMLElement | null>, { columns, state, asked, ticks }: {
   columns: ListColumn<R>[];
-  rows: R[];
-  nameOf: (row: R) => string;
   state: Pick<ListState, "flipped" | "sort">;
   /** The ones a person has just turned on, the last one first. */
   asked: string[];
@@ -54,13 +51,10 @@ export function useColumns<R>(box: React.RefObject<HTMLElement | null>, { column
 }): FittedColumns<R> {
   const width = useElementWidth(box, 1000);
   const on = columns.filter((c) => isOn(c, state.flipped));
-  const same = alike(on, rows, (c, r) => c.text(r)).filter((c) => !asked.includes(c.id));
   const room = width - beside(ticks);
   const nameMin = width < 780 ? NAME_MIN.narrow : NAME_MIN.wide;
-  const { shown, left } = fitColumns(on.filter((c) => !same.includes(c)), room - nameMin, [...asked, state.sort?.key]);
-  const longest = (of: (row: R) => string) => rows.reduce((most, r) => Math.max(most, of(r).length), 0);
-  const widths = spreadColumns(shown, room, { nameLetters: longest(nameOf), nameMin, letters: (c) => longest(c.text) });
-  return { shown, left, same, widths };
+  const { shown, left } = fitColumns(on, room - nameMin, [...asked, state.sort?.key]);
+  return { shown, left, widths: spreadColumns(shown, room, nameMin) };
 }
 
 type Sort = { key: string; dir: SortDir };
@@ -72,10 +66,7 @@ export function SortFields<R>({ columns, nameLabel, nameSorts = true, sort, onSo
   return <SortControl value={sort} onChange={onSort} orders={orders} options={[...(nameSorts ? [{ value: "name", label: nameLabel }] : []), ...ordered.map((c) => ({ value: c.id, label: c.label }))]} className={className} />;
 }
 
-function noteOf<R>(column: ListColumn<R>, { same, left }: FittedColumns<R>) {
-  if (same.includes(column)) return "Same on every row";
-  return left.includes(column) ? "Does not fit" : "";
-}
+const noteOf = <R,>(column: ListColumn<R>, { left }: FittedColumns<R>) => (left.includes(column) ? "Does not fit" : "");
 
 export function ColumnsButton<R>({ columns, fitted, nameLabel, nameSorts, sort, onSort, onTurn, onReset }: {
   columns: ListColumn<R>[];
@@ -104,9 +95,9 @@ export function ColumnsButton<R>({ columns, fitted, nameLabel, nameSorts, sort, 
         <SortFields columns={columns} nameLabel={nameLabel} nameSorts={nameSorts} sort={sort} onSort={onSort} />
       </div>
       <Line label={nameLabel} note="Always" checked disabled />
-      {columns.map((c) => <Line key={c.id} label={c.label} note={noteOf(c, fitted)} checked={fitted.shown.includes(c) || fitted.same.includes(c)} onTurn={(on) => turn(c, on)} />)}
+      {columns.map((c) => <Line key={c.id} label={c.label} note={noteOf(c, fitted)} checked={fitted.shown.includes(c)} onTurn={(on) => turn(c, on)} />)}
       <div role="status" className="px-2 py-1.5 text-xs text-muted-foreground empty:hidden">
-        {gone.length > 0 && `${gone.map((c) => c.label).join(" and ")} made room for it.`}
+        {gone.length > 0 && `${gone.map((c) => c.label).join(" and ")} hidden to make room.`}
         {gone.length === 0 && fitted.left.length > 0 && "Columns marked “Does not fit” are hidden. Select one to show it in place of another column."}
       </div>
     </ListPanel>

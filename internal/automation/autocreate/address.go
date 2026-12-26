@@ -61,7 +61,7 @@ type holder struct{ id, code, display, owner string }
 func (h holder) told(c *Caller, automation string) string {
 	switch {
 	case h.id == automation && (c.Admin || h.owner == c.Email):
-		return "This automation has this address already."
+		return "This automation already has this address."
 	case c.Admin || (h.owner != "" && h.owner == c.Email):
 		return fmt.Sprintf("“%s” has this address. Choose another name.", cmp.Or(h.display, h.code))
 	}

@@ -21,11 +21,11 @@ const OLD: OldNames = {
   sub: () => null,
 };
 
-const WHAT = "A collection groups related assets, such as every report for the monthly board meeting. You can share the whole group at once.";
+const WHAT = "A collection groups assets so that you can share them together.";
 const NONE: Record<string, [string, string]> = {
   "": ["No collections yet", WHAT],
-  mine: ["You have not made a collection yet", WHAT],
-  shared: ["No collection is shared with you yet", "Collections that other people share with you appear here."],
+  mine: ["No collections yet", WHAT],
+  shared: ["No shared collections", "Collections that other people share with you appear here."],
 };
 
 const noneIn = (scope: string) => NONE[scope] ?? NONE[""]!;
@@ -54,7 +54,7 @@ export function CollectionsPage({ currentPath, onNavigate }: PageProps) {
         total={rows.total}
         title="Collections"
         within="bar"
-        parts={<ScopeSwitch label="Whose collections" state={state} onState={onState} counts={data?.filters.scope ?? []} />}
+        parts={<ScopeSwitch label="Filter by owner" state={state} onState={onState} counts={data?.filters.scope ?? []} />}
         partFilter="scope"
         nouns={COLLECTIONS}
         icon={FolderOpen}
@@ -65,7 +65,7 @@ export function CollectionsPage({ currentPath, onNavigate }: PageProps) {
         rowOf={rows.rowOf}
         filters={[...collectionFilters(list.choices), ...termFilters(state.filters, groups)]}
         tools={<AttributeTermButton kind="collection" filters={state.filters} onFilters={(f) => onState({ ...state, page: 1, filters: f })} nouns={COLLECTIONS} total={list.total} />}
-        searchLabel="Try: reports for the bank"
+        searchLabel="Search collections"
         pictures
         views={views}
         selection={rows.selection}

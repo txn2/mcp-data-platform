@@ -61,7 +61,7 @@ function About({ thing, onDo, onNavigate }: Omit<Props, "publicPage">) {
       <LongText text={asset.description} none="No description yet." />
       {tags.length > 0 ? <TagList tags={tags} onOpen={list} limit={8} /> : <p className="text-muted-foreground">No tags</p>}
       <FactRows>
-        <FactRow label="Kind">{kind}</FactRow>
+        <FactRow label="Type">{kind}</FactRow>
         <FactRow label="Size">{formatBytes(asset.size_bytes)}</FactRow>
         <FactRow label="Owner">{mine ? "You" : <Person email={asset.owner_email} />}</FactRow>
         <FactRow label="Created"><When at={asset.created_at} /></FactRow>
@@ -100,7 +100,7 @@ function Standing({ thing, onDo }: Pick<Props, "thing" | "onDo">) {
   );
 }
 
-const readers = (to?: string) => (to ? `Readers see version ${to}` : "Readers see the newest version");
+const readers = (to?: string) => (to ? `Readers see version ${to}` : "Readers see the latest version");
 
 const WORDS: Record<AssetMarkEvent["kind"], (e: AssetMarkEvent) => string> = {
   status: (e) => (e.to ? statusWord(e.to) : "No status"),

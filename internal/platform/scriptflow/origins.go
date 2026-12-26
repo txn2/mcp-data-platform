@@ -2,6 +2,8 @@ package scriptflow
 
 import (
 	"go.starlark.net/syntax"
+
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/starcalls"
 )
 
 // origins is where a value came from: each origin (a step "op:<n>",
@@ -133,7 +135,7 @@ func (a *analyzer) assign(f *frame, lhs syntax.Expr, t origins, weak bool) {
 		}
 		f.env[l.Name] = t.clone()
 	case *syntax.TupleExpr, *syntax.ListExpr:
-		for _, x := range elements(l) {
+		for _, x := range starcalls.Items(l) {
 			a.assign(f, x, t, weak)
 		}
 	case *syntax.ParenExpr:
@@ -145,22 +147,11 @@ func (a *analyzer) assign(f *frame, lhs syntax.Expr, t origins, weak bool) {
 	}
 }
 
-// elements is the items of a tuple or list target.
-func elements(e syntax.Expr) []syntax.Expr {
-	switch e := e.(type) {
-	case *syntax.TupleExpr:
-		return e.List
-	case *syntax.ListExpr:
-		return e.List
-	}
-	return nil
-}
-
 // addToBase adds t to the variable an element or field store writes into,
 // wherever that variable lives: rows[i] = x and totals.update(x) change rows
 // and totals.
 func (a *analyzer) addToBase(f *frame, x syntax.Expr, t origins) {
-	id := baseIdent(x)
+	id := starcalls.Base(x)
 	if id == nil {
 		return
 	}
@@ -175,23 +166,4 @@ func (a *analyzer) addToBase(f *frame, x syntax.Expr, t origins) {
 		return
 	}
 	f.env[id.Name] = t.clone()
-}
-
-// baseIdent is the variable at the root of an index, field or parenthesized
-// expression.
-func baseIdent(x syntax.Expr) *syntax.Ident {
-	for {
-		switch e := x.(type) {
-		case *syntax.IndexExpr:
-			x = e.X
-		case *syntax.DotExpr:
-			x = e.X
-		case *syntax.ParenExpr:
-			x = e.X
-		case *syntax.Ident:
-			return e
-		default:
-			return nil
-		}
-	}
 }

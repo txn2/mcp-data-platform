@@ -28,10 +28,10 @@ function columnsOf(never: boolean): ListColumn<ScannedConnection>[] {
   const found = (r: ScannedConnection) => sayNumberFound(r)!;
   return [
     { id: "result", label: "Last scan", text: (r) => `${RESULTS[r.result].word} ${sayWhy(r, never).slice(0, 60)}`, cell: (r) => <ResultMark of={r} never={never} />, width: 300, order: "trouble" },
-    { id: "finished", label: "When", text: (r) => (r.finished_at ? sayWhen(new Date(r.finished_at)) : "Never"), cell: (r) => (r.finished_at ? <When at={r.finished_at} /> : <Gap kind="none">Never</Gap>), width: 116, order: "time" },
+    { id: "finished", label: "Time", text: (r) => (r.finished_at ? sayWhen(new Date(r.finished_at)) : "Never"), cell: (r) => (r.finished_at ? <When at={r.finished_at} /> : <Gap kind="none">Never</Gap>), width: 116, order: "time" },
     { id: "found", label: "Found", text: found, cell: (r) => (/^\d/.test(found(r)) ? found(r) : <Gap kind="none">{found(r)}</Gap>), width: 84, order: "amount", number: true },
     { id: "removed", label: "No longer found", text: removed, cell: (r) => quiet(removed(r), "None"), width: 130, order: "amount", number: true },
-    { id: "took", label: "Took", text: took, cell: (r) => quiet(took(r), "None"), width: 100, order: "amount" },
+    { id: "took", label: "Duration", text: took, cell: (r) => quiet(took(r), "None"), width: 100, order: "amount" },
     { id: "kind", label: "Type", text: (r) => kindWord(r.connection_kind), width: 90, order: "text" },
   ];
 }
@@ -73,12 +73,12 @@ export function ScansPage({ currentPath, onNavigate }: CatalogPartProps) {
     line: [<PhoneLine key="line" of={r} never={never} />],
     actions: [
       [
-        { id: "scan", label: "Scan this connection", icon: RefreshCw, reason: r.scanning && "It is being scanned", onSelect: () => scanning.start(r) },
-        { id: "leave-out", label: r.left_out.length > 0 ? "Leave out more…" : "Leave something out…", icon: EyeOff, onSelect: () => setLeaving(r) },
+        { id: "scan", label: "Scan this connection", icon: RefreshCw, reason: r.scanning && "A scan is already running", onSelect: () => scanning.start(r) },
+        { id: "leave-out", label: r.left_out.length > 0 ? "Exclude more…" : "Exclude…", icon: EyeOff, onSelect: () => setLeaving(r) },
       ],
       [
-        { id: "catalog", label: "Show what it has in the catalog", icon: Table2, reason: r.found + r.kept === 0 ? "The catalog has nothing of it" : undefined, onSelect: () => onNavigate(tablesPath(r.connection_kind, r.connection)) },
-        { id: "connection", label: "Open the connection", icon: Plug, onSelect: () => onNavigate(connectionPath(r.connection_kind, r.connection)) },
+        { id: "catalog", label: "View items in the catalog", icon: Table2, reason: r.found + r.kept === 0 ? "The catalog has no items of this connection" : undefined, onSelect: () => onNavigate(tablesPath(r.connection_kind, r.connection)) },
+        { id: "connection", label: "Open connection", icon: Plug, onSelect: () => onNavigate(connectionPath(r.connection_kind, r.connection)) },
       ],
     ],
   });
@@ -89,7 +89,7 @@ export function ScansPage({ currentPath, onNavigate }: CatalogPartProps) {
         {...list}
         within="bar"
         title="Scans"
-        holds="The connections"
+        holds="connections"
         nouns={["connection", "connections"]}
         icon={Plug}
         state={state}
@@ -108,12 +108,12 @@ export function ScansPage({ currentPath, onNavigate }: CatalogPartProps) {
           { id: "removed", label: "No longer found", kind: "only", options: list.choices("removed").filter((o) => o.value === "yes") },
         ]}
         searchLabel="Search connections"
-        more={list.total ? [[{ id: "file", label: "Download this list", hint: "A CSV file with every row of it", icon: Download, onSelect: () => file.save(scansFile(state), fileOfToday("catalog-scans")) }]] : undefined}
+        more={list.total ? [[{ id: "file", label: "Download list", hint: "CSV file with all rows", icon: Download, onSelect: () => file.save(scansFile(state), fileOfToday("catalog-scans")) }]] : undefined}
         notes={answer && answer.all > 0 && <ScanNotes answer={answer} scanning={scanning} onNavigate={onNavigate} />}
-        emptyTitle="No connection can be scanned"
+        emptyTitle="No connections to scan"
         empty={
           <>
-            <p>Connections to Trino, to APIs and to GraphQL services are scanned. Add one of these first.</p>
+            <p>Add a Trino, API or GraphQL connection first.</p>
             <p className="mt-3"><Button asChild variant="outline"><a href={inBase(connections)} onClick={openHere(() => onNavigate(connections))}>Open Connections</a></Button></p>
           </>
         }

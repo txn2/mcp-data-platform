@@ -17,10 +17,10 @@ const distinct = (all: (string | undefined)[]) => new Set(all.filter(Boolean)).s
 
 function sayWhere(items: Delivery[], nameOf: (email: string) => string): string {
   const only = items[0]!;
-  if (items.length === 1) return `It goes to ${only.to ? nameOf(only.to) : only.channel}.`;
+  if (items.length === 1) return `Recipient: ${only.to ? nameOf(only.to) : only.channel}.`;
   const people = distinct(items.map((d) => d.to));
   const channels = distinct(items.map((d) => (d.to ? undefined : d.channel)));
-  return `They go to ${[people && plural(people, "person", "people"), channels && plural(channels, "channel")].filter(Boolean).join(" and ")}, one after another.`;
+  return `Recipients: ${[people && plural(people, "person", "people"), channels && plural(channels, "channel")].filter(Boolean).join(" and ")}.`;
 }
 
 function Chosen({ items, nameOf }: { items: Delivery[]; nameOf: (email: string) => string }) {
@@ -31,8 +31,8 @@ function Chosen({ items, nameOf }: { items: Delivery[]; nameOf: (email: string) 
   return (
     <>
       <p>{sayWhere(ready, nameOf)}</p>
-      {old > 0 && <p>{old === 1 && ready.length === 1 ? "It is" : plural(old, "of them is", "of them are")} older than 7 days. The text may be out of date.</p>}
-      {rest > 0 && <p>{plural(rest, "message", "messages")} did not fail and {rest === 1 ? "is" : "are"} left alone.</p>}
+      {old > 0 && <p>{old === 1 && ready.length === 1 ? "It is" : plural(old, "of them is", "of them are")} older than 7 days and may be outdated.</p>}
+      {rest > 0 && <p>{plural(rest, "message", "messages")} did not fail and {rest === 1 ? "is" : "are"} not sent again.</p>}
       {refused.length > 0 && <p>{formatCount(refused.length)} cannot be sent again: {[...new Set(refused.map((d) => d.why_not))].join(" ")}</p>}
     </>
   );
@@ -57,8 +57,8 @@ export function SendAgain({ again, nameOf, onClose, onSent, onFailed }: {
   if (count === 0) {
     return (
       <ConfirmDialog
-        open onOpenChange={close} title="None of these can be sent again" confirmLabel="Show the failed ones" cancelLabel="Close" onConfirm={onFailed}
-        description="Only a message that failed can be sent again, and only while its channel still exists and is on."
+        open onOpenChange={close} title="These messages cannot be sent again" confirmLabel="Show failed messages" cancelLabel="Close" onConfirm={onFailed}
+        description="Only failed messages can be sent again. Channel messages also require that the channel still exists and is turned on."
       />
     );
   }
@@ -70,15 +70,15 @@ export function SendAgain({ again, nameOf, onClose, onSent, onFailed }: {
       if (done.batch) onSent(done.batch);
       if (done.skipped.length > 0) toast({ text: sayBulk(done, ["message is", "messages are"], "being sent again") });
     } catch (e) {
-      setFailed(`Nothing was sent again: ${whyNot(e)}`);
+      setFailed(`No messages were sent again: ${whyNot(e)}`);
     }
   };
   return (
     <ConfirmDialog
-      open onOpenChange={close} title={titleOf(count)} confirmLabel={count === 1 ? "Send it again" : `Send ${formatCount(count)}`} cancelLabel="Do not send" destructive={false} error={failed} onConfirm={run}
+      open onOpenChange={close} title={titleOf(count)} confirmLabel={count === 1 ? "Send again" : `Send ${formatCount(count)}`} cancelLabel="Cancel" destructive={false} error={failed} onConfirm={run}
       description={
         <div className="grid gap-2">
-          {"reason" in again ? <><p>These are all messages of the history with this reason: {again.reason.name}. They go out one after another.</p><p>If the cause is not repaired, they fail again.</p></> : <Chosen items={again.items} nameOf={nameOf} />}
+          {"reason" in again ? <><p>This includes all messages in the history with this reason: {again.reason.name}.</p><p>If the cause was not fixed, they will fail again.</p></> : <Chosen items={again.items} nameOf={nameOf} />}
           <p className="text-muted-foreground">People with an account already have these messages in their Inbox.</p>
         </div>
       }

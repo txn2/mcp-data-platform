@@ -15,7 +15,7 @@ import { Few } from "@/pages/connections/parts";
 // item (#3459).
 
 const ORDER = ["removed", "changed", "added"] as const;
-const WORDS = { removed: "Removed", changed: "Changed", added: "New" } as const;
+const WORDS = { removed: "Removed", changed: "Last changed", added: "New" } as const;
 
 /** "1 page and 2 automations changed, 3 pages new" */
 export function sayUpdate({ pages, automations, first }: KnowledgeReport): string {
@@ -25,7 +25,7 @@ export function sayUpdate({ pages, automations, first }: KnowledgeReport): strin
     const what = [p && plural(p, "page"), a && plural(a, "automation")].filter(Boolean).join(" and ");
     return what && (first ? what : `${what} ${change === "added" ? "new" : change}`);
   });
-  return parts.filter(Boolean).join(", ") || "Nothing";
+  return parts.filter(Boolean).join(", ") || "No changes";
 }
 
 const nameOf = (item: KnowledgeChangeItem) => item.title || item.name;
@@ -38,14 +38,14 @@ function whatItIs({ kind, change, version, from }: KnowledgeChangeItem): string 
 }
 
 function Text({ item }: { item: KnowledgeChangeItem }) {
-  if (item.before && item.after) return <CompareText label={`What changed in ${nameOf(item)}`} before={item.before.trim()} after={item.after.trim()} />;
-  return <TextBox label={`The text of ${nameOf(item)}`}>{(item.after || item.before || "").trim()}</TextBox>;
+  if (item.before && item.after) return <CompareText label={`Changes in ${nameOf(item)}`} before={item.before.trim()} after={item.after.trim()} />;
+  return <TextBox label={`Content of ${nameOf(item)}`}>{(item.after || item.before || "").trim()}</TextBox>;
 }
 
 function Item({ item }: { item: KnowledgeChangeItem }) {
   const [open, setOpen] = useState(false);
   const readable = Boolean(item.before || item.after);
-  const show = item.change === "changed" ? "What changed" : "Read it";
+  const show = item.change === "changed" ? "View changes" : "View content";
   return (
     <li className="border-b py-1.5 last:border-b-0">
       <div className="flex flex-wrap items-start gap-x-3">
@@ -66,10 +66,10 @@ export function UpdateItems({ report }: { report: KnowledgeReport }) {
   const out = [...report.held, ...report.skipped];
   return (
     <div className="grid gap-3">
-      <Few items={items} few={FEW} label="What the update changes" idOf={(i) => `${i.kind ?? "page"}/${i.name}`}>{(i) => <Item item={i} />}</Few>
+      <Few items={items} few={FEW} label="Changes in this update" idOf={(i) => `${i.kind ?? "page"}/${i.name}`}>{(i) => <Item item={i} />}</Few>
       {out.length > 0 && (
-        <section aria-label="Left out">
-          <h3 className="font-semibold">Left out</h3>
+        <section aria-label="Skipped">
+          <h3 className="font-semibold">Skipped</h3>
           <Few items={out} few={FEW} idOf={(f) => `${f.kind}/${f.name}`}>{(f) => <li className="border-b py-1.5 last:border-b-0"><b className="wrap-anywhere">{f.name}</b><span className="block text-muted-foreground wrap-anywhere">{f.reason}</span></li>}</Few>
         </section>
       )}
@@ -78,16 +78,16 @@ export function UpdateItems({ report }: { report: KnowledgeReport }) {
 }
 
 const CAME_TO: Record<KnowledgeChange["status"], { word: string; tone: Tone }> = {
-  applied: { word: "Used", tone: "ok" },
-  discarded: { word: "Not used", tone: "off" },
-  pending: { word: "Waits", tone: "warn" },
+  applied: { word: "Applied", tone: "ok" },
+  discarded: { word: "Dismissed", tone: "off" },
+  pending: { word: "Waiting for review", tone: "warn" },
 };
 
 function useWho({ status, decided_by, created_by }: KnowledgeChange): string {
   const applied = status === "applied";
   const person = decided_by || (applied ? created_by : "");
   const by = useName(person || undefined) ?? person;
-  return by ? `, by ${by}` : applied ? ", by itself" : "";
+  return by ? `, by ${by}` : applied ? ", automatically" : "";
 }
 
 export function EarlierUpdate({ update }: { update: KnowledgeChange }) {
@@ -100,7 +100,7 @@ export function EarlierUpdate({ update }: { update: KnowledgeChange }) {
       <Button type="button" variant="ghost" wrap aria-expanded={open} className="h-auto w-full justify-start gap-2 px-1 py-1.5 text-left font-normal" onClick={() => setOpen(!open)}>
         <Sign aria-hidden className="size-4 shrink-0 self-start" />
         <span className="min-w-0 flex-1 wrap-anywhere">
-          {update.report.first && "The first: "}{sayUpdate(update.report)}
+          {update.report.first && "First version: "}{sayUpdate(update.report)}
           <span className="block text-muted-foreground">{sayWhen(new Date(update.decided_at ?? update.created_at))}{who}</span>
         </span>
         <Status word={word} tone={tone} className="shrink-0" />

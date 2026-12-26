@@ -312,7 +312,7 @@ PKCE (Proof Key for Code Exchange) is **required** for all authorization request
 
 An administrator registers the programs that sign people in under **Admin > OAuth clients** (#2958), with no change to the configuration and no restart. A program that cannot use an API key or register itself connects this way.
 
-1. Select **Register a client**, give the program's name, and paste each redirect URI exactly as the program shows it. An address that differs at all is refused, another port on `localhost` included. It is `https`, or `http` on `localhost`, with no wildcard.
+1. Select **Register client**, enter the program's name, and paste each redirect URI exactly as the program shows it. An address that differs at all is refused, another port on `localhost` included. It is `https`, or `http` on `localhost`, with no wildcard.
 2. Copy the client ID and secret into the program. The secret is shown once and stored only as a hash.
 3. Connect from the program, which opens the platform's sign-in.
 

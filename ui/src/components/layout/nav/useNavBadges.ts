@@ -13,12 +13,12 @@ export interface NavBadge {
 
 /** inboxBadge counts what is waiting on the reader (#2907). */
 export function inboxBadge(waiting: number): NavBadge {
-  return { count: waiting, label: waiting === 1 ? "1 item needs you" : `${sayCount(waiting)} items need you` };
+  return { count: waiting, label: waiting === 1 ? "1 item needs your attention" : `${sayCount(waiting)} items need your attention` };
 }
 
-/** myWorkBadge counts the reader's work that is late or due today (#3261). */
+/** myWorkBadge counts the reader's work that is overdue or due today (#3261). */
 export function myWorkBadge(due: number): NavBadge {
-  return { count: due, label: `${sayCount(due)} late or due today` };
+  return { count: due, label: `${sayCount(due)} overdue or due today` };
 }
 
 /** insightsBadge counts what people and assistants found that waits for a review. */
@@ -42,7 +42,7 @@ export function useNavBadges(myWork = false): Record<string, NavBadge> {
   // Only somebody who reviews is answered how many insights wait (#3339).
   const knowledge = useWaitingInsights(useReviews());
 
-  // The work assigned to the reader that is late or due today (#3261).
+  // The work assigned to the reader that is overdue or due today (#3261).
   const due = useMyWorkCount(myWork).data?.due ?? 0;
 
   return {

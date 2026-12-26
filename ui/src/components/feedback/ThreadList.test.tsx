@@ -58,7 +58,7 @@ describe("ThreadList", () => {
   it("shows the open ones first, counts both, and finds by words", () => {
     render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[...many, thread({ id: "c", status: "wont_fix", first_message: "Settled" })]} />);
     expect(screen.getByLabelText("Open 27")).toBeChecked();
-    expect(screen.getByText("2 need closing")).toBeInTheDocument();
+    expect(screen.getByText("2 must be resolved")).toBeInTheDocument();
     expect(screen.queryByText("Settled")).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(20);
     fireEvent.click(screen.getByRole("button", { name: "Show 7 more" }));
@@ -66,23 +66,23 @@ describe("ThreadList", () => {
     fireEvent.click(screen.getByLabelText("Closed 1"));
     expect(screen.getByText("Settled")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nowhere" } });
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing matches “nowhere”.");
+    expect(screen.getByRole("status")).toHaveTextContent("No results for “nowhere”.");
   });
 
   it("counts nothing while there are older threads it has not read", () => {
     render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={many} hasMore />);
     expect(screen.getByLabelText("Open")).toBeChecked();
-    expect(screen.queryByText(/need closing/)).toBeNull();
+    expect(screen.queryByText(/must be resolved/)).toBeNull();
   });
 
   it("says what an owner and a reader can do when nothing has been said", () => {
     const add = vi.fn();
     const { rerender } = render(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[]} owner onAdd={add} />);
-    expect(screen.getByText(/You can also leave a note yourself/)).toBeInTheDocument();
+    expect(screen.getByText(/Questions and comments appear here, and you are notified about new ones\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add feedback" }));
     expect(add).toHaveBeenCalled();
     rerender(<ThreadList isLoading={false} onSelect={vi.fn()} threads={[]} />);
-    expect(screen.getByText(/The owner is told, and answers here/)).toBeInTheDocument();
+    expect(screen.getByText(/Ask a question or leave a comment\. The owner is notified\./)).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

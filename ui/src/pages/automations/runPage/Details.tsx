@@ -63,7 +63,7 @@ export function Details({ run, one }: { run: RunDetail; one: One }) {
     <DocumentCard title="Details">
       <dl>
         <Fact label="Started by"><StartedBy run={run} one={one} /></Fact>
-        <Fact label="Version"><ItemLink name={`${sayCount(run.version)}${run.version === one.row.version ? ", the present one" : ""}`} href={linkTo(version)} onOpen={() => one.go(version)} /></Fact>
+        <Fact label="Version"><ItemLink name={`${sayCount(run.version)}${run.version === one.row.version ? ", the current version" : ""}`} href={linkTo(version)} onOpen={() => one.go(version)} /></Fact>
         {run.environment && <Fact label="Environment">{run.environment}</Fact>}
         {took && <Fact label="Took">{took}</Fact>}
         {lateBy(run) && <Fact label="Planned for"><When at={run.fire_time!} /></Fact>}
@@ -119,8 +119,8 @@ export function Memory({ run }: { run: RunDetail }) {
   return (
     <DocumentCard title="Memory between runs">
       <Saved title="At the start" value={read} />
-      {run.state_written ? <Saved title={failed ? "Saved on the way" : "Saved at the end"} value={run.state_written} /> : <p className="text-muted-foreground">{afterwards(run)}</p>}
-      {run.state_written && failed && <p className="text-muted-foreground">The next run goes on from there.</p>}
+      {run.state_written ? <Saved title={failed ? "Saved during the run" : "Saved at the end"} value={run.state_written} /> : <p className="text-muted-foreground">{afterwards(run)}</p>}
+      {run.state_written && failed && <p className="text-muted-foreground">The next run continues from there.</p>}
     </DocumentCard>
   );
 }

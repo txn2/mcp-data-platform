@@ -22,6 +22,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/internal/namesort"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow"
+	"github.com/txn2/mcp-data-platform/internal/platform/scriptflow/graphcache"
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/pkg/persona"
@@ -38,7 +39,7 @@ const (
 // PortalUses are the uses of the platform itself, which a secret is allowed
 // for among its connections, with what a person reads for each.
 var PortalUses = map[string]string{
-	botcheck.SecretUse: "Bot checks of endpoints", scripttoken.SecretUse: "Tokens signed by automations",
+	botcheck.SecretUse: "Bot protection of endpoints", scripttoken.SecretUse: "Tokens signed by automations",
 	appidentity.SecretUse: "Sign-in to applications",
 }
 
@@ -214,19 +215,43 @@ func (f Finder) automations(ctx context.Context) (Uses, error) {
 
 // source adds the secrets an automation's source names.
 func (u Uses) source(source string, use Use) {
-	names := secretref.Names(source)
-	nodes := scriptflow.Derive(source).Nodes
-	for _, n := range nodes {
-		if name, ok := strings.CutPrefix(n.Subtitle, "key "); ok && n.Kind == scriptflow.KindToken && !n.Computed {
-			signing := use
-			signing.signs, signing.through = true, []string{scripttoken.SecretUse}
-			u.add(name, signing)
-		}
+	asks := asksOf(source)
+	for _, name := range asks.signs {
+		signing := use
+		signing.signs, signing.through = true, []string{scripttoken.SecretUse}
+		u.add(name, signing)
 	}
-	use.through = sends(nodes)
-	for _, name := range names {
+	use.through = asks.through
+	for _, name := range asks.names {
 		u.add(name, use)
 	}
+}
+
+// asks is what a source does with secrets: the ones it names, the ones it signs
+// tokens with, and the connections it sends through.
+type asks struct{ names, signs, through []string }
+
+// inSources is the asks of each source that was read, by its digest: they
+// depend on the source alone, so nothing kept is ever out of date.
+var inSources = graphcache.New[asks](maxSources)
+
+// maxSources is how many sources' asks are kept, a few names each.
+const maxSources = 4096
+
+func asksOf(source string) asks {
+	key := graphcache.KeyOf(source, nil)
+	if kept, ok := inSources.Get(key); ok {
+		return kept
+	}
+	nodes := scriptflow.Derive(source).Nodes
+	out := asks{names: secretref.Names(source), through: sends(nodes)}
+	for _, n := range nodes {
+		if name, ok := strings.CutPrefix(n.Subtitle, "key "); ok && n.Kind == scriptflow.KindToken && !n.Computed {
+			out.signs = append(out.signs, name)
+		}
+	}
+	inSources.Put(key, out)
+	return out
 }
 
 // sends are the connections the API steps name, nil when a step works its

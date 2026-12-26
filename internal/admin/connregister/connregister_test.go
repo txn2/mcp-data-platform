@@ -106,7 +106,7 @@ func TestCompleteRefusals(t *testing.T) {
 	w, r := post()
 	assert.False(t, begin(New(Config{Connections: &fakeConnections{}})).Complete(w, r, config, "a"))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "keeps no sign-ins")
+	assert.Contains(t, w.Body.String(), "does not store sign-ins")
 
 	// A sign-in that cannot be ended stops the save.
 	stored := &platform.ConnectionInstance{Config: automaticConfig(map[string]any{"method": "registered", "endpoint": "https://m.example/mcp"})}

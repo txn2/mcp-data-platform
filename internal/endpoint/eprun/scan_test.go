@@ -49,7 +49,7 @@ func TestScan_AFileThatIsNotCleanRefusesTheSubmission(t *testing.T) {
 	}{
 		"infected":     {filescantest.Start(t, filescantest.Detecting), infectedPNG, "was refused, because a virus was found in it.", "virus", "the file is infected: Test.File"},
 		"scanner down": {filescantest.Down(t), pngFile, "could not be checked for viruses. Try again later.", "unchecked", "the file scanner could not be reached"},
-		"too large":    {filescantest.Start(t, filescantest.Detecting), append(append([]byte{}, pngFile...), make([]byte, 3000)...), "is too large to be checked for viruses.", "too_large_to_check", "larger than the file scanner takes"},
+		"too large":    {filescantest.Start(t, filescantest.Detecting), append(append([]byte{}, pngFile...), make([]byte, 3000)...), "is too large to be checked for viruses.", "too_large_to_check", "too large for the file scanner"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, token, stored := scanFixture(t, scannedForm, tc.addr)

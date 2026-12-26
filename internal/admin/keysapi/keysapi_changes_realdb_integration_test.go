@@ -50,12 +50,12 @@ func TestAChangeThatCannotBeMadeChangesNothing_RealDB(t *testing.T) {
 	for body, says := range map[string]string{
 		`{"roles":[]}`:                                       "Choose at least one role.",
 		`{"persona":"vendors","roles":["dp_x"]}`:             "Choose a persona or roles, not both.",
-		`{"persona":"analyst"}`:                              "No role gives only this persona",
-		`{"roles":["not a role"]}`:                           "cannot be a role",
+		`{"persona":"analyst"}`:                              "No role is assigned only to this persona",
+		`{"roles":["not a role"]}`:                           "is not a valid role",
 		`{"roles":[` + many + `]}`:                           "Choose at most",
-		`{"contact":"nobody"}`:                               "not a whole email address",
-		`{"ends":"soon"}`:                                    "Choose a day.",
-		`{"ends":"2099-01-01","time_zone":"Mars/Base"}`:      "This time zone is not known.",
+		`{"contact":"nobody"}`:                               "not a valid email address",
+		`{"ends":"soon"}`:                                    "Choose a date.",
+		`{"ends":"2099-01-01","time_zone":"Mars/Base"}`:      "This time zone is not valid.",
 		`{"description":"` + strings.Repeat("x", 501) + `"}`: "more than 500 characters",
 		`{"description":`:                                    "invalid request body",
 	} {
@@ -69,7 +69,7 @@ func TestAChangeThatCannotBeMadeChangesNothing_RealDB(t *testing.T) {
 
 	var got detail
 	require.Equal(t, 409, p.call("POST", "/over/replace", "", "", &got))
-	assert.Equal(t, "It has ended. Make a new one.", got.Detail)
+	assert.Equal(t, "This key has expired. Create a new key.", got.Detail)
 	assert.Equal(t, 404, p.call("GET", "/none", "", "", nil))
 	assert.Equal(t, 404, p.call("PATCH", "/none", `{"description":"x"}`, "", nil))
 	assert.Equal(t, 404, p.call("POST", "/none/replace", "", "", nil))
@@ -120,12 +120,17 @@ func TestAToolIsNotGivenAKey_RealDB(t *testing.T) {
 	p.exec(`INSERT INTO api_keys (name, key_hash, roles) VALUES ('shop', 'h1', '["dp_analyst"]')`)
 	p.exec(`UPDATE api_keys SET was_contact = TRUE, contact = 'dana@example.com'`)
 	require.NoError(t, p.manager.SyncHashedKeys(context.Background()))
-	for path, body := range map[string]string{"": `{"name":"a","roles":["dp_analyst"],"ends":"never"}`, "/shop/replace": "", "/shop/confirm": ""} {
-		r := httptest.NewRequest("POST", "/api/v1/admin/api-keys"+path, strings.NewReader(body))
+	made, confirmed := `an administrator must create them in the portal, on Admin \u003e Keys`, `An administrator must confirm the key in the portal, on Admin \u003e Keys`
+	for path, c := range map[string]struct{ body, says string }{
+		"":              {`{"name":"a","roles":["dp_analyst"],"ends":"never"}`, made},
+		"/shop/replace": {"", made},
+		"/shop/confirm": {"", confirmed},
+	} {
+		r := httptest.NewRequest("POST", "/api/v1/admin/api-keys"+path, strings.NewReader(c.body))
 		w := httptest.NewRecorder()
 		p.mux.ServeHTTP(w, r.WithContext(selfcall.MarkTool(r.Context())))
 		assert.Equal(t, 403, w.Code, path)
-		assert.Regexp(t, `an administrator (makes|confirms) it in the portal, on Admin \\u003e Keys`, w.Body.String())
+		assert.Contains(t, w.Body.String(), c.says, path)
 	}
 	assert.Equal(t, []string{"shop", "shop-sync"}, p.names())
 	var hash string

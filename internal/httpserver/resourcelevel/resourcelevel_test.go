@@ -35,8 +35,8 @@ func TestApplyResourceLevel(t *testing.T) {
 	assert.True(t, errors.Is(err, resource.ErrForbidden), "shared writes nothing")
 	var refused *RefusedError
 	require.True(t, errors.As(err, &refused))
-	assert.Contains(t, refused.Refusal(), "your persona (shared) reads Resources and uploads nothing", "the refusal names the persona (#2744)")
-	assert.Contains(t, refused.Error(), "Own folder or Persona folders")
+	assert.Contains(t, refused.Refusal(), "your persona (shared) has view access to Resources and cannot upload files", "the refusal names the persona (#2744)")
+	assert.Contains(t, refused.Error(), "the Resources setting “Upload to own folder”")
 	_, err = Apply(context.Background(), claims("none", false), pr, http.MethodGet)
 	require.True(t, errors.As(err, &refused))
 	assert.Equal(t, "your persona (none) has no access to Resources", refused.Refusal())
@@ -89,7 +89,7 @@ func TestApplyExternalPersona(t *testing.T) {
 	// The refusal names the persona and the setting that turns uploads on (#2744).
 	var refused *RefusedError
 	require.True(t, errors.As(err, &refused))
-	assert.Equal(t, "uploads are not turned on for your persona (closed); an administrator turns them on with Resources: Read and upload to their own folder", refused.Refusal())
+	assert.Equal(t, "uploads are turned off for your persona (closed); an administrator can turn them on with the Resources setting “Read and add files to own folder”", refused.Refusal())
 
 	got, err = Apply(context.Background(), claims("agency"), pr, http.MethodPost)
 	require.NoError(t, err, "uploads let the person write to their own folder")

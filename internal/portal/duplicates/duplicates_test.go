@@ -118,7 +118,7 @@ func TestListRefusals(t *testing.T) {
 	p.groups.err = errors.New("relation secret")
 	w := p.get(t, "list", ann)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "The possible duplicates could not be read. Try again.")
+	assert.Contains(t, w.Body.String(), "The possible duplicates could not be loaded. Try again.")
 	assert.NotContains(t, w.Body.String(), "secret")
 }
 

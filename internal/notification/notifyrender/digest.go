@@ -24,14 +24,14 @@ func dailyLetter(ns []notification.Notification, f facts, inbox string) letter {
 	needs, rest := rowsOf(parts, f, stranger)
 	channel := oneChannel(ns)
 	day := f.now.In(zoneOr(f.zone)).Format(weekday)
-	l := letter{Heading: day, Button: "Open your Inbox", Link: inbox}
+	l := letter{Heading: day, Button: "Open Inbox", Link: inbox}
 	l.Subject, l.Sub = dailySummary(len(needs), len(rest))
 	if len(parts) == 1 && channel == "" && ns[0].Payload.ItemTitle != "" {
 		about := updates(len(ns)) + " about "
 		l.Subject = about + titled(ns[0].Payload.ItemTitle, lineName)
 		l.Sub = about + "one " + nounOf(ns[0].Payload) + "."
 		if len(needs) == 0 {
-			l.Sub += " Nothing needs you."
+			l.Sub += " No action needed."
 		}
 	}
 	l.Subject += ": " + day
@@ -44,10 +44,10 @@ func dailyLetter(ns []notification.Notification, f facts, inbox string) letter {
 	case stranger:
 		l.Sub = toRead(len(rest))
 		l.Button, l.Link = "", ""
-		l.Groups = []group{{Title: "From people (" + number(len(rest)) + ")", Rows: rest}}
-		l.After = []string{noAccountNeeded + " If a page asks who you are, ask there for a link that lets you in."}
+		l.Groups = []group{{Title: "Shared with you (" + number(len(rest)) + ")", Rows: rest}}
+		l.After = []string{noAccountNeeded + " If a page asks you to sign in, you can request a sign-in link there."}
 	default:
-		l.Groups = append(groupOf("Needs you", needs, inbox), groupOf("Good to know", rest, inbox)...)
+		l.Groups = append(groupOf("Action needed", needs, inbox), groupOf("Updates", rest, inbox)...)
 	}
 	if len(l.Groups) > 0 {
 		l.Pre = l.Groups[0].Rows[0].Text
@@ -103,13 +103,13 @@ func zoneOr(zone *time.Location) *time.Location {
 // dailySummary is the subject without its day, and the line under the heading.
 func dailySummary(needs, rest int) (subject, sub string) {
 	if needs == 0 {
-		return updates(rest), toRead(rest) + " Nothing needs you."
+		return updates(rest), toRead(rest) + " No action needed."
 	}
-	verb := " need you"
+	verb := " need your attention"
 	if needs == 1 {
-		verb = " needs you"
+		verb = " needs your attention"
 	}
-	subject = count(needs, "thing") + verb
+	subject = count(needs, "item") + verb
 	if rest > 0 {
 		subject += ", " + number(rest) + " more to read"
 	}
@@ -175,11 +175,11 @@ func rowOf(part []notification.Notification, f facts) (r row, needs bool) {
 		if all(part, notification.KindComment) {
 			what = " comments on "
 		}
-		r.Text = number(len(part)) + what + titled(last.Payload.ItemTitle, subjectName) + ", the last from " + f.who(last.Payload.Actor)
-		r.Do = "Read them"
+		r.Text = number(len(part)) + what + titled(last.Payload.ItemTitle, subjectName) + ", latest from " + f.who(last.Payload.Actor)
+		r.Do = "View"
 	}
 	if f.gone[aboutKey(last.Payload)] {
-		r.Extra, r.Do, r.Link = "It has been deleted since.", "", ""
+		r.Extra, r.Do, r.Link = "This item has been deleted.", "", ""
 		return r, false
 	}
 	if r.Link == "" {

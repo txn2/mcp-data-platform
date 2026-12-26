@@ -19,10 +19,10 @@ function Lately({ change }: Pick<Search, "change">) {
   const { words, forget } = useSearched(who);
   if (words.length === 0) return null;
   return (
-    <section aria-label="Searched lately" className={CARD}>
+    <section aria-label="Recent searches" className={CARD}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Searched lately</h2>
-        <Button type="button" variant="link" className="px-0" onClick={forget}>Forget these</Button>
+        <h2 className="font-semibold">Recent searches</h2>
+        <Button type="button" variant="link" className="px-0" onClick={forget}>Clear</Button>
       </div>
       <div className="flex flex-wrap gap-2">
         {words.map((w) => <Button key={w} type="button" variant="outline" className="max-w-full" onClick={() => change({ words: w })}><Clock aria-hidden /><bdi className="truncate">{w}</bdi></Button>)}
@@ -36,12 +36,12 @@ export function Before({ search, onNavigate }: { search: Search; onNavigate: Nav
   const writes = usePortalAccess().knowledge === "write";
   const { held, change } = search;
   if (held.isPending) return <div className={CARD}><Loading /></div>;
-  if (held.isError) return <div className={CARD}><NotLoaded small what="What can be searched" still="The search itself still works." onRetry={() => void held.refetch()} /></div>;
+  if (held.isError) return <div className={CARD}><NotLoaded small what="The search overview" still="You can still search." onRetry={() => void held.refetch()} /></div>;
   const kinds = FOUND_KINDS.flatMap((k) => held.data.find((h) => h.kind === k && h.count !== 0) ?? []);
   if (kinds.every((k) => k.count === undefined)) {
     return (
-      <Say icon={BookOpen} title="Nothing is written down yet" actions={writes && <Button type="button" onClick={() => onNavigate(NEW_PAGE)}><Plus aria-hidden />Write the first page</Button>}>
-        What people write, and what the catalog holds, can be found here.
+      <Say icon={BookOpen} title="Nothing to search yet" actions={writes && <Button type="button" onClick={() => onNavigate(NEW_PAGE)}><Plus aria-hidden />New page</Button>}>
+        Pages and catalog entries can be searched here.
       </Say>
     );
   }

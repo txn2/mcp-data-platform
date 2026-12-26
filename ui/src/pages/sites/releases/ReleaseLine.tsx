@@ -18,15 +18,15 @@ import { useReleaseMenu } from "./useReleaseMenu";
 export const Maker = ({ release: r }: { release: Pick<ReleaseRow, "created_by" | "by_agent"> }) => <>{r.by_agent && "an assistant for "}<PersonName email={r.created_by} /></>;
 
 /** When its files go, and because of which environment. */
-export function sayLeaving({ at, environment, keeps }: NonNullable<ReleaseRow["leaving"]>): string {
+export function sayLeaving({ at, environment, keeps = 0 }: NonNullable<ReleaseRow["leaving"]>): string {
   const why = keeps > 0 ? `, because ${environment || "the site"} keeps only its last ${plural(keeps, "release")}` : "";
-  return `Its files will be deleted ${sayWhen(new Date(at))}${why}`;
+  return `Files will be deleted ${sayWhen(new Date(at))}${why}`;
 }
 
 function Scripts({ check }: { check?: { status: CheckStatus; errors: number } }) {
   if (!check) return null;
   if (isChecking(check.status)) return <span className="flex items-center gap-1.5"><LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />Checking the scripts</span>;
-  return check.status === "errors" ? <span className="flex items-center gap-1.5 text-destructive"><TriangleAlert aria-hidden className="size-3.5 shrink-0" />The scripts have {plural(check.errors, "mistake")}</span> : null;
+  return check.status === "errors" ? <span className="flex items-center gap-1.5 text-destructive"><TriangleAlert aria-hidden className="size-3.5 shrink-0" />Scripts have {plural(check.errors, "mistake")}</span> : null;
 }
 
 /** One release in the list: its number, what it changed, and when and by whom. */
@@ -53,11 +53,11 @@ export function ReleaseLine({ site, release: r, check, find = "", search = "", o
         <Quiet className="wrap-anywhere">{sayChanges(r.changes)}{origin && `. ${origin}`}</Quiet>
         <Scripts check={check} />
         {find && r.match && <Quiet className="wrap-anywhere">In this release: {r.match}</Quiet>}
-        {r.deleted && <Quiet>The files of this release were deleted. The note is kept.</Quiet>}
+        {r.deleted && <Quiet>The files of this release were deleted.</Quiet>}
         {r.leaving && <span className="flex items-start gap-1.5 text-warn"><Clock aria-hidden className="mt-0.75 size-3.5 shrink-0" />{sayLeaving(r.leaving)}</span>}
       </div>
       <Quiet className="col-span-2 min-w-0 wrap-anywhere md:col-span-1"><When at={r.created_at} /><span className="md:hidden">, </span><span className="md:block"><Maker release={r} /></span></Quiet>
-      <span className="max-md:col-start-2 max-md:row-start-1"><ActionMenu label={`More for release ${r.number}`} groups={menu(r, { onOpen: () => onNavigate(to) })} /></span>
+      <span className="max-md:col-start-2 max-md:row-start-1"><ActionMenu label={`More actions for release ${r.number}`} groups={menu(r, { onOpen: () => onNavigate(to) })} /></span>
     </li>
   );
 }

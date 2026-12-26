@@ -59,7 +59,9 @@ const lexRankNormalization = 1 | 32
 // telling related text from unrelated. The candidates are materialized and
 // scored by exact distance, because an HNSW scan filters after its
 // nearest-neighbor step and a narrow reach would keep few or none of the rows
-// it returned. Rows come back as (id, score, total).
+// it returned. Rows come back as (id, score, total). A candidate without an
+// embedding is ranked by ftsquery.Waiting when its name holds every word, and by
+// its words alone otherwise.
 //
 // A ranking without an embedding keeps the rows holding any of the words, best
 // covered first (#2838). A Prefix ranking (#3251) keeps the rows holding every
@@ -117,6 +119,7 @@ const (
 // the embedding's placeholder number and prefix the Prefix query, or "".
 func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
 	words := Words{Param: text, FTS: r.FTS, Headline: r.Headline}
+	waiting := ftsquery.Waiting{Param: text, Name: "name"}
 	prefixed, prefixedCols, prefixedOf := "", "", ""
 	if prefix != "" {
 		prefixedCols = fmt.Sprintf(", %s @@ %s AS prefixed, %s @@ %s AS prefixed_head", r.FTS, prefix, r.Headline, prefix)
@@ -127,9 +130,10 @@ func hybridParts(r Ranking, text, prefix, preferred string, vec int) parts {
 	// distance and whether its text holds every word, in place of the
 	// columns they come from, and its headline only where that holds a word.
 	p := parts{
-		candidates: fmt.Sprintf("SELECT id, name%[1]s, CASE WHEN embedding IS NULL THEN 0.5 ELSE (2 - (embedding <=> $%[2]d)) / 2 END AS semantic, "+
+		candidates: fmt.Sprintf("SELECT id, name%[1]s, CASE WHEN embedding IS NOT NULL THEN (2 - (embedding <=> $%[2]d)) / 2 WHEN %[8]s AND %[9]s THEN %[10]s ELSE 0.5 END AS semantic, "+
 			"%[3]s AS whole%[7]s, CASE WHEN %[4]s THEN %[5]s END AS %[5]s FROM (%[6]s) r",
-			preferred, vec, words.Whole(), words.About(), r.Headline, r.Candidates, prefixedCols),
+			preferred, vec, words.Whole(), words.About(), r.Headline, r.Candidates, prefixedCols,
+			r.Headline+" @@ "+ftsquery.AllWords(text), waiting.Named(), waiting.Similarity()),
 		with: ", " + words.Asked("c WHERE "+r.Headline+" IS NOT NULL"),
 		from: fmt.Sprintf("(SELECT id, name%s%s, semantic, GREATEST(CASE WHEN %s IS NOT NULL THEN %s END, CASE WHEN whole THEN %s ELSE 0 END%s) AS lexical FROM c OFFSET 0) c",
 			preferred, prefixed, r.Headline, words.Part(), words.InText(), prefixedOf),

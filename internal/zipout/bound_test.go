@@ -10,5 +10,5 @@ import (
 func TestFolderTooLarge(t *testing.T) {
 	got := FolderTooLarge("raw", MaxFolderFiles+1)
 	assert.Contains(t, got, "up to 100,000 files")
-	assert.Contains(t, got, "The folder raw holds 100001")
+	assert.Contains(t, got, "The folder raw contains 100001")
 }

@@ -23,7 +23,7 @@ async function choose(page: Page, menu: string | RegExp, item: string) {
 async function runQuery(page: Page) {
   await page.getByRole("textbox", { name: "SQL" }).fill("SELECT r.name AS region, sum(o.total) AS revenue\nFROM warehouse.sales.orders AS o\nJOIN warehouse.sales.regions AS r ON r.id = o.region_id\nGROUP BY r.name");
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await page.getByRole("region", { name: "Answer" }).getByText("Worked").waitFor();
+  await page.getByRole("region", { name: "Result" }).getByText("Successful").waitFor();
 }
 
 export const dashboardRoutes: ScreenshotRoute[] = [
@@ -33,7 +33,7 @@ export const dashboardRoutes: ScreenshotRoute[] = [
   { slug: "admin-audit-apigateway-connection", path: `${DASHBOARD}/audit/api/acme-billing-api`, category: "admin" },
   { slug: "admin-audit-health", path: `${DASHBOARD}/audit/health`, category: "admin" },
   { slug: "admin-audit-indexing", path: `${DASHBOARD}/audit/indexing`, category: "admin" },
-  { slug: "admin-audit-indexing-remove", path: `${DASHBOARD}/audit/indexing`, category: "admin", beforeCapture: (page) => choose(page, "More for Query playbook for 2026.pdf", "Take it off this list…") },
+  { slug: "admin-audit-indexing-remove", path: `${DASHBOARD}/audit/indexing`, category: "admin", beforeCapture: (page) => choose(page, "More actions for Query playbook for 2026.pdf", "Remove from list…") },
   { slug: "admin-audit-events", path: `${DASHBOARD}/audit/events`, category: "admin" },
   {
     slug: "admin-audit-event-detail",
@@ -54,7 +54,7 @@ export const dashboardRoutes: ScreenshotRoute[] = [
       await page.getByRole("dialog").waitFor();
     },
   },
-  { slug: "admin-audit-delivery-again", path: `${DASHBOARD}/audit/delivery`, category: "admin", beforeCapture: over("button", "Send them again…") },
+  { slug: "admin-audit-delivery-again", path: `${DASHBOARD}/audit/delivery`, category: "admin", beforeCapture: over("button", "Send again…") },
 ];
 
 export const toolRoutes: ScreenshotRoute[] = [
@@ -80,13 +80,13 @@ export const toolRoutes: ScreenshotRoute[] = [
 export const platformTextRoutes: ScreenshotRoute[] = [
   { slug: "admin-description", path: "/portal/admin/description", category: "admin" },
   { slug: "admin-agent-instructions", path: "/portal/admin/agent-instructions", category: "admin" },
-  { slug: "admin-agent-instructions-whole", path: "/portal/admin/agent-instructions", category: "admin", beforeCapture: over("button", "See the whole text") },
+  { slug: "admin-agent-instructions-whole", path: "/portal/admin/agent-instructions", category: "admin", beforeCapture: over("button", "View full text") },
   {
     slug: "admin-agent-instructions-version",
     path: "/portal/admin/agent-instructions",
     category: "admin",
     beforeCapture: async (page) => {
-      await page.getByRole("button", { name: /^Read the version/ }).first().click();
+      await page.getByRole("button", { name: /^View the version/ }).first().click();
       await page.getByRole("dialog").waitFor();
     },
   },

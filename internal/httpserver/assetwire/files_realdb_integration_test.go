@@ -380,7 +380,7 @@ func TestRealDB_FileBulk(t *testing.T) {
 	d := bulk(`{"action":"move","ids":["mine1","mine2","team","secret"],"args":{"library":"mine","path":"archive/2026"}}`)
 	assert.ElementsMatch(t, []string{"mine1", "mine2"}, d.Applied)
 	require.Len(t, d.Skipped, 2)
-	assert.Contains(t, []string{d.Skipped[0].Reason, d.Skipped[1].Reason}, "You cannot change this file")
+	assert.Contains(t, []string{d.Skipped[0].Reason, d.Skipped[1].Reason}, "You do not have permission to edit this file")
 	assert.Equal(t, "2", s.one(t, `SELECT COUNT(*) FROM resources WHERE scope_id = 'sub-ann' AND path = 'archive/2026'`))
 	back(d)
 	assert.Equal(t, "reports/weekly", s.one(t, `SELECT path FROM resources WHERE id = 'mine1'`))

@@ -42,12 +42,12 @@ const PLAN: SectionPlan<Settings, Form, Facts> = {
   id: "webhooks",
   path: "/settings/webhook-alert",
   fields: [
-    { id: "sources", label: "Sources with their own levels", noUsual: true, say: (all: OwnLevels[]) => sayThings(all.map((o) => `${o.source}: ${sayOwn(o)}`)) },
+    { id: "sources", label: "Custom thresholds for a source", noUsual: true, say: (all: OwnLevels[]) => sayThings(all.map((o) => `${o.source}: ${sayOwn(o)}`)) },
     ...levelFields<Form>(SOURCE_LEVELS).map((f) => ({ ...f, from: "defaults" })),
-    { id: "refusals", label: "Events that could not be stored", from: "defaults", say },
+    { id: "refusals", label: "Events lost", from: "defaults", say },
     ...levelFields<Form>(SERVER_LEVELS),
-    { id: "drain_failing_minutes", label: "Moving events fails for", say },
-    { id: "not_reporting_seconds", label: "A server with waiting events does not report for", say },
+    { id: "drain_failing_minutes", label: "Event storage failing for", say },
+    { id: "not_reporting_seconds", label: "Server not reporting for", say },
   ],
   read: (s) => ({
     ...toldOf(s),
@@ -68,14 +68,14 @@ const PLAN: SectionPlan<Settings, Form, Facts> = {
     not_reporting_seconds: none(f.not_reporting_seconds),
   }),
   risks: (was, now) => [
-    ...nobodyRisk(was, now, "Nobody is told when webhooks are late, refused or lost."),
+    ...nobodyRisk(was, now, "No alerts are sent when webhooks are delayed, rejected or lost."),
     ...turnedOff(ALL_LEVELS, (id) => was[id as ServerLevel], (id) => now[id as ServerLevel]),
   ],
 };
 
 type State = ReturnType<typeof useAlert<Settings, Form, Facts>>;
 
-const ABOUT = "Leave a level empty to turn it off. People are told again when it is over.";
+const ABOUT = "Leave a threshold empty to turn it off. A follow-up message is sent when the problem is resolved.";
 
 export function Webhooks() {
   const s = useAlert(PLAN);
@@ -83,13 +83,13 @@ export function Webhooks() {
     <Section
       of={s}
       title="Webhooks"
-      about="When people are told that incoming webhooks arrive late, are refused or could be lost."
+      about="Alerts when incoming webhooks are delayed, rejected or lost."
       actions={<GoTo to={PLACES.webhooks} variant="outline">Open Webhooks</GoTo>}
-      trouble={s.nobody && <><b>Nobody is told.</b> Webhooks still shows what is wrong.</>}
+      trouble={s.nobody && <><b>No recipients.</b> Problems are still shown under Webhooks.</>}
       side={
         <>
           <ToldNow {...s.toldNow} />
-          <OverNow over={s.facts?.over} fine={s.facts?.sources?.length === 0 ? "There are no sources yet." : "Nothing."} failed={s.factsFailed} />
+          <OverNow over={s.facts?.over} fine={s.facts?.sources?.length === 0 ? "There are no sources yet." : "None."} failed={s.factsFailed} />
           <Unwatched sources={s.facts?.sources} />
         </>
       }
@@ -98,7 +98,7 @@ export function Webhooks() {
         <>
           <Sources s={s} />
           <ServerLevels s={s} />
-          <WhoIsTold {...s.who()} kind="Alerts" more="No alert holds the content of an event." />
+          <WhoIsTold {...s.who()} kind="Alerts" more="Alerts never include the content of an event." />
         </>
       )}
     </Section>
@@ -113,23 +113,23 @@ function Sources({ s }: { s: State }) {
   const now = Object.fromEntries(SOURCE_LEVELS.map((l) => [l.id, facts?.now?.[`defaults.${l.id}`]]));
   return (
     <>
-      <SettingsGroup title="When a source goes quiet, or needs its own levels">
+      <SettingsGroup title="Alerts for individual sources">
         <Setting {...s.setting("sources")} wide>
           <Things
             {...s.on("sources")}
             was={s.was?.sources}
             idOf={(o) => o.source}
-            row={(o) => ({ title: o.source, text: sayOwn(o), trouble: facts?.gone?.includes(o.source) && "This source does not exist any more" })}
-            add="Add a source"
-            none="All sources have the levels below. Nobody is told when a source goes quiet."
-            help="Nobody is told that a source has gone quiet unless it is listed here with a time."
+            row={(o) => ({ title: o.source, text: sayOwn(o), trouble: facts?.gone?.includes(o.source) && "This source no longer exists" })}
+            add="Add source"
+            none="All sources use the thresholds below. No alerts are sent when a source stops sending events."
+            help="Add source here to get an alert when it stops sending events, or to use different thresholds for it."
             form={(p) => <OwnLevelsForm {...p} sources={facts?.sources} all={form} />}
           />
         </Setting>
       </SettingsGroup>
       <Levels
-        title="Levels for every source"
-        about={`${ABOUT} Channels also get the alert again after their repeat time.`}
+        title="Thresholds for all sources"
+        about={`${ABOUT} Channels get the alert again after their repeat interval.`}
         specs={SOURCE_LEVELS}
         value={(id) => form[id as SourceLevel]}
         onChange={(id, level) => s.set({ [id]: level })}
@@ -137,7 +137,7 @@ function Sources({ s }: { s: State }) {
         now={now}
       >
         <Setting {...s.setting("refusals")} wide>
-          <DurationField {...s.on("refusals")} min={MINUTE} max={HOUR} units={["m"]} empty="Off" example="5 minutes" help="The buffer or the disk was full. One in this time is a warning. One in every minute of it is critical. Leave it empty to turn it off." />
+          <DurationField {...s.on("refusals")} min={MINUTE} max={HOUR} units={["m"]} empty="Off" example="5 minutes" help="Events could not be stored because the buffer or the disk was full. One lost event in this period is a warning. One in every minute of it is critical. Leave empty to turn off." />
         </Setting>
       </Levels>
     </>
@@ -148,8 +148,8 @@ function ServerLevels({ s }: { s: State }) {
   const form = s.form!;
   return (
     <Levels
-      title="Levels for each server that receives webhooks"
-      about="Events wait in a buffer on the disk of the server until they are in the file storage. If that takes too long, new events are refused."
+      title="Thresholds for each webhook server"
+      about="Events are held in a buffer on the server’s disk until they are saved to file storage. If the buffer fills up, new events are rejected."
       specs={SERVER_LEVELS}
       value={(id) => form[id as ServerLevel]}
       onChange={(id, level) => s.set({ [id]: level })}
@@ -157,10 +157,10 @@ function ServerLevels({ s }: { s: State }) {
       now={s.facts?.now}
     >
       <Setting {...s.setting("drain_failing_minutes")}>
-        <DurationField {...s.on("drain_failing_minutes")} min={MINUTE} max={DAY} units={["m", "h"]} empty="Off" example="5 minutes" help="Critical after this time, however often it was tried. Leave it empty to turn it off." />
+        <DurationField {...s.on("drain_failing_minutes")} min={MINUTE} max={DAY} units={["m", "h"]} empty="Off" example="5 minutes" help="Critical after this time, regardless of the number of attempts. Leave empty to turn off." />
       </Setting>
       <Setting {...s.setting("not_reporting_seconds")}>
-        <DurationField {...s.on("not_reporting_seconds")} min={1} max={DAY} units={["s", "m", "h"]} empty="Off" example="2 minutes" help="Critical after this time. Leave it empty to turn it off." />
+        <DurationField {...s.on("not_reporting_seconds")} min={1} max={DAY} units={["s", "m", "h"]} empty="Off" example="2 minutes" help="A server that has buffered events and does not report for this long is critical. Leave empty to turn off." />
       </Setting>
     </Levels>
   );
@@ -173,8 +173,8 @@ function Unwatched({ sources }: { sources?: SourceState[] }) {
   if (!sources?.length) return null;
   const quiet = sources.filter((x) => !x.watched).map((x) => x.name);
   return (
-    <Beside title="Nobody is told when these go quiet">
-      {quiet.length === 0 && <p>None. Every source has a time.</p>}
+    <Beside title="Sources without an inactivity alert">
+      {quiet.length === 0 && <p>None. Every source has an inactivity alert.</p>}
       {quiet.length > 0 && <ul>{quiet.slice(0, FIRST).map((name) => <li key={name} className="border-t py-1.5 wrap-anywhere last:pb-0">{name}</li>)}</ul>}
       {quiet.length > FIRST && <p className="text-xs text-muted-foreground">and {quiet.length - FIRST} more</p>}
     </Beside>

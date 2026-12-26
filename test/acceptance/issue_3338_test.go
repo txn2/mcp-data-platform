@@ -30,7 +30,7 @@ func TestIssue3338_ADeclinedInsightIsCorrectedAndSentAgain(t *testing.T) {
 	if one["status"] != "declined" || under(one, "decision", "note") != "What about Mondays?" {
 		t.Fatalf("after the decline: %v", one)
 	}
-	says(t, finder.does(http.StatusBadRequest, http.MethodPut, insightsAPI+"/"+id, asString(one["version"]), map[string]any{"text": one["text"]}), "Nothing is different from what was declined.")
+	says(t, finder.does(http.StatusBadRequest, http.MethodPut, insightsAPI+"/"+id, asString(one["version"]), map[string]any{"text": one["text"]}), "The text is the same as the declined version.")
 	again := finder.does(http.StatusOK, http.MethodPut, insightsAPI+"/"+id, asString(one["version"]), map[string]any{"text": "Acceptance 3338: the " + word + " load is done by 5 AM, on Mondays by 9."})
 	if again["status"] != "waiting" || under(again, "declined_before", "note") != "What about Mondays?" {
 		t.Errorf("sent again: %v", again)

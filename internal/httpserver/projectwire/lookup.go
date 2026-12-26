@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
@@ -102,15 +104,25 @@ func rowsOf(svc *project.Service, reg *persona.Registry, isAdmin func([]string) 
 }
 
 func readRows(ctx context.Context, svc *project.Service, a project.Actor, kind string, ids []string) (map[string]linkfilter.Row, error) {
-	projects, err := svc.ItemsProjects(ctx, a, kind, ids)
-	if err != nil {
-		return nil, fmt.Errorf("reading the projects of a list: %w", err)
-	}
+	var projects map[string][]project.Ref
 	groups := map[string][]attribute.GroupView{}
-	if svc.Attributes != nil {
-		if groups, err = svc.Attributes.Views(ctx, attribute.Who(a), kind, ids); err != nil {
-			return nil, fmt.Errorf("reading the attributes of a list: %w", err)
+	g, gctx := errgroup.WithContext(project.WithReadMemo(ctx))
+	g.Go(func() (err error) {
+		if projects, err = svc.ItemsProjects(gctx, a, kind, ids); err != nil {
+			return fmt.Errorf("reading the projects of a list: %w", err)
 		}
+		return nil
+	})
+	if svc.Attributes != nil {
+		g.Go(func() (err error) {
+			if groups, err = svc.Attributes.Views(gctx, attribute.Who(a), kind, ids); err != nil {
+				return fmt.Errorf("reading the attributes of a list: %w", err)
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, fmt.Errorf("reading the rows of a list: %w", err)
 	}
 	out := map[string]linkfilter.Row{}
 	for _, id := range ids {

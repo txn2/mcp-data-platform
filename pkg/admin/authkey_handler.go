@@ -126,7 +126,7 @@ func (h *Handler) createAuthKey(w http.ResponseWriter, r *http.Request) {
 	// conversation. An automation that gives an application's customers their
 	// keys goes on making them.
 	if selfcall.ByTool(r.Context()) && !selfcall.ByRun(r.Context()) {
-		writeError(w, http.StatusForbidden, "A key is shown once, so an administrator makes it in the portal, on Admin > Keys, or an automation makes it.")
+		writeError(w, http.StatusForbidden, "Keys are shown only once, so an administrator must create them in the portal, on Admin > Keys, or an automation creates them.")
 		return
 	}
 	var req authKeyCreateRequest
@@ -260,10 +260,10 @@ func writeAuthKeyIssueError(w http.ResponseWriter, name, userEmail string, err e
 		writeError(w, http.StatusBadRequest, fmt.Sprintf(
 			"no key can be issued against %q: the platform has no record of that person signing in, "+
 				"so it does not know what they authenticate as or what roles they hold. "+
-				"They can sign in once, or the key can be issued with roles of its own and no user_email.",
+				"Ask the person to sign in first, or create the key with roles and without user_email.",
 			userEmail))
 	case errors.Is(err, apikeyissue.ErrReservedName):
-		writeError(w, http.StatusBadRequest, "Names that begin with "+apikeyissue.SelfIssuedPrefix+" are only for keys that people make themselves.")
+		writeError(w, http.StatusBadRequest, "Names that start with "+apikeyissue.SelfIssuedPrefix+" are reserved for personal keys.")
 	case errors.Is(err, apikeyissue.ErrName):
 		writeError(w, http.StatusBadRequest, apikeyissue.NameRule+".")
 	case errors.Is(err, apikeyissue.ErrNoStore):

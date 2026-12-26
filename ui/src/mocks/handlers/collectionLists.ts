@@ -33,8 +33,8 @@ const collectionList: MockList<CollectionRow> = {
   sorts: { name: by((c) => c.name), owner: by((c) => c.owner_email), assets: by((c) => c.assets), updated: by((c) => c.updated_at), created: by((c) => c.created_at ?? "") },
   order: (a, b) => b.updated_at.localeCompare(a.updated_at),
   labels: {
-    project: (v) => assetProjects.find((p) => p.id === v)?.name ?? "In no project",
-    owner_state: (v) => ({ left: "The owner has left", key: "Made with a key", person: "A person" })[v] ?? v,
+    project: (v) => assetProjects.find((p) => p.id === v)?.name ?? "No project",
+    owner_state: (v) => ({ left: "Owner is no longer active", key: "Created with an API key", person: "A person" })[v] ?? v,
     assets: () => "No assets",
   },
 };
@@ -111,7 +111,7 @@ const whole = (c: Collection) => {
 async function change(request: Request, id: string, does: (c: Collection, sent: Sent) => void) {
   const c = collectionNamed(id);
   if (!c) return MISSING();
-  if (!mayEdit(c)) return problem(403, "you can view this collection but not change it");
+  if (!mayEdit(c)) return problem(403, "you do not have permission to edit this collection");
   const old = stale(request, c.updated_at, PEOPLE[0]!);
   if (old) return old;
   does(c, (await request.json()) as Sent);

@@ -11,8 +11,8 @@ describe("sanitizeFilename", () => {
   it("refuses what the server refuses", () => {
     expect(sanitizeFilename("").problem).toMatch(/no name/);
     expect(sanitizeFilename("dir/").problem).toMatch(/no name/);
-    expect(sanitizeFilename("()").problem).toMatch(/no characters/);
-    expect(sanitizeFilename("(.)").problem).toMatch(/no characters/);
+    expect(sanitizeFilename("()").problem).toMatch(/The file name has no valid characters\./);
+    expect(sanitizeFilename("(.)").problem).toMatch(/The file name has no valid characters\./);
     expect(sanitizeFilename("setup.EXE").problem).toBe("Files ending in .exe are not accepted.");
     expect(sanitizeFilename("run.sh").problem).toMatch(/\.sh/);
     expect(sanitizeFilename("Makefile")).toEqual({ filename: "makefile" });

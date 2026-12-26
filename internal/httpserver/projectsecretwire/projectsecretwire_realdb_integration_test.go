@@ -79,7 +79,7 @@ func TestProjectSecretsRealDB(t *testing.T) {
 		got[s.Name] = s.Reasons[0].Text
 	}
 	assert.Equal(t, map[string]string{
-		"app/booking/payments-key": "Stored by application booking", "mail-token": "Named by MAIL_TOKEN in booking/prod",
+		"app/booking/payments-key": "Stored by the application booking", "mail-token": "Used as MAIL_TOKEN in booking/prod",
 		"signin": "Client secret of the sign-in for booking/prod", "warehouse-password": "Sent by connection warehouse",
 		"registrar-login": "Linked by an administrator",
 	}, got)

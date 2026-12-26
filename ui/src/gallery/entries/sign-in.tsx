@@ -12,7 +12,7 @@ const nothing = () => {};
 /** Every key is refused here, but one that starts with "good". */
 async function tryKey(key: string) {
   await wait();
-  if (!key.startsWith("good")) throw new Error("This key does not work. It may be mistyped, or it was revoked. Press Show to check it.");
+  if (!key.startsWith("good")) throw new Error("This key is not valid. Check for typing errors or request a new key.");
 }
 
 function Page({ name = "Acme Data", help, children }: { name?: string; help?: string; children: ReactNode }) {
@@ -50,8 +50,8 @@ export const signIn: GalleryEntry = {
     { name: "With an account only", show: () => <In accessKey={undefined} /> },
     { name: "With a key only", show: () => <In account={undefined} /> },
     { name: "The address asked for the key", show: () => <In accessKey={{ onUse: tryKey, open: true }} /> },
-    { name: "On the way to an approval request", show: () => <In after="After that the approval request opens." /> },
-    { name: "Signed out", show: () => <In signedOut after="After that you are back where you were." /> },
+    { name: "On the way to an approval request", show: () => <In after="The approval request opens after you sign in." /> },
+    { name: "Signed out", show: () => <In signedOut after="You return to the same page after you sign in." /> },
     { name: "Refused by the organization", show: () => <In fault="denied" help="data-team@example.com" /> },
     { name: "Not set up correctly", show: () => <In fault="invalid" /> },
     { name: "Took too long", show: () => <In fault="slow" /> },

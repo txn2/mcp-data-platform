@@ -34,7 +34,7 @@ export interface MoveWords {
   moved: string;
   /** What comes before it after the name: "is in", "is". */
   is: string;
-  /** "It went back to Backlog." */
+  /** "The move to Backlog." */
   back: (from: string) => string;
 }
 
@@ -44,8 +44,8 @@ export function wordsFor(columns: { id: string; title: string }[]): MoveWords {
   return {
     at: (items, id) => `${titleOf(items.find((x) => x.id === id)?.in ?? "")}, ${countAt(items, id)}`,
     moved: "Moved to",
-    is: "is in",
-    back: (from) => `It went back to ${titleOf(from)}.`,
+    is: "moved to",
+    back: (from) => `Moved back to ${titleOf(from)}.`,
   };
 }
 
@@ -68,7 +68,7 @@ export interface MovesOptions<T, A> {
 const short = (name: string) => (name.length > 48 ? `${name.slice(0, 46)}…` : name);
 export const quoted = (name: string) => `“${short(name)}”`;
 
-const why = (e: unknown) => (e instanceof Error && e.message ? e.message : "It could not be saved.");
+const why = (e: unknown) => (e instanceof Error && e.message ? e.message : "The move could not be saved.");
 
 const without = <V>(all: Record<string, V>, id: string): Record<string, V> => {
   const { [id]: _gone, ...rest } = all;
@@ -139,7 +139,7 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
         focus(back);
       }
       requestAnimationFrame(() => {
-        if (!inView(box.current, id)) notify(`${quoted(nameOf(id))} went back. The reason stands on it.`);
+        if (!inView(box.current, id)) notify(`${quoted(nameOf(id))} was moved back, because the move could not be saved.`);
       });
     }
   };
@@ -151,12 +151,12 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
     focus(back);
     if (isThere(now.current, id, to)) {
       dismiss(id);
-      say("It is where it was");
+      say("Not moved");
       return;
     }
     const lock = from.in === to.in ? undefined : locked?.(to.in);
     if (lock) {
-      refuse(id, { text: `${words.back(from.in).replace("It went back to", "It stayed in")} ${lock}` });
+      refuse(id, { text: lock });
       return;
     }
     const question = from.in === to.in ? undefined : ask?.(id, to);
@@ -183,7 +183,7 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
         void move(id, held.to, back);
       } else if (!moving.some((m) => m.id === id)) {
         setHeld({ id, to: placeOf(saved, id) });
-        say(`Picked up. ${words.at(saved, id)}. Arrow keys move it, Space puts it down, Escape puts it back.`);
+        say(`Picked up. ${words.at(saved, id)}. Use the arrow keys to move, Space to drop, Escape to cancel.`);
         focus(back);
       }
     },
@@ -192,7 +192,7 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
       if (!held) return;
       focus(back);
       if (!to) {
-        say("It is at the end");
+        say("Already at the end");
         return;
       }
       setHeld({ id: held.id, to });
@@ -202,7 +202,7 @@ export function useMoves<T extends Placed, A = unknown>(options: MovesOptions<T,
     },
     putBack: (back?: string) => {
       setHeld(null);
-      say("Put back");
+      say("Move canceled");
       if (back) focus(back);
     },
   };

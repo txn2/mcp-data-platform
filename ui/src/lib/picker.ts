@@ -28,6 +28,12 @@ export interface PickItem {
   fresh?: string;
 }
 
+/** What a search found. `total` is how many there are when `items` is a part of them. */
+export interface Found {
+  items: PickItem[];
+  total?: number;
+}
+
 /** Where a picker's choices come from. Give `items`, or `search`, or `items` with `onSearch`. */
 export interface PickSource {
   /** What one is called, and several: ["tag", "tags"]. */
@@ -42,8 +48,11 @@ export interface PickSource {
   onRetry?: () => void;
   /** Told what is typed, for a page that asks the server through a hook. */
   onSearch?: (text: string) => void;
-  /** Asks the server. "" is for the start of the whole list. */
-  search?: (text: string, signal: AbortSignal) => Promise<{ items: PickItem[]; total?: number }>;
+  /** Asks the server. "" is for the start of the whole list. `partly` shows what
+   * is there already while the rest is on its way: later items go after them. */
+  search?: (text: string, signal: AbortSignal, partly?: (found: Found) => void) => Promise<Found>;
+  /** Always lists by group, the groups in the order of their first item. */
+  grouped?: boolean;
   /** Identifiers to put first, before anything is typed. */
   recent?: string[];
   recentTitle?: string;
@@ -165,7 +174,7 @@ function offerToAdd(source: PickSource, text: string): Offer | null {
   return made ? { ...made, adds: `${source.create!.label} “${made.name}”` } : null;
 }
 
-const everything = (source: PickSource) => (source.word[0] === "item" ? "Everything" : `Every ${source.word[0]}`);
+const everything = (source: PickSource) => (source.word[0] === "item" ? "All" : `Every ${source.word[0]}`);
 
 function recentOf(source: PickSource, items: PickItem[]): PickItem[] {
   return (source.recent ?? []).map((id) => items.find((i) => i.id === id)).filter((i): i is PickItem => i !== undefined);
@@ -184,14 +193,17 @@ function byGroup(items: PickItem[]): [string, PickItem[]][] {
 
 const MOST_GROUPS = 6;
 
+const inGroups = (items: PickItem[]): Section[] => byGroup(items).map(([title, offers]) => ({ title, offers, total: offers.length }));
+
 /** Before anything is typed: used recently, then the rest by group, a few of each. */
 function atRest(source: PickSource, items: PickItem[], total: number): Section[] {
   const recent = recentOf(source, items);
   const rest = items.filter((i) => !recent.includes(i));
   const groups = byGroup(rest);
   const title = recent.length ? everything(source) : "";
-  const top: Section[] = recent.length ? [{ title: source.recentTitle ?? "Used recently", offers: recent, total: recent.length }] : [];
+  const top: Section[] = recent.length ? [{ title: source.recentTitle ?? "Recently used", offers: recent, total: recent.length }] : [];
   if (groups.length === 0) return top;
+  if (source.grouped) return [...top, ...inGroups(rest)];
   // Too many groups to show some of each: one list, and Browse for the groups.
   if (groups.length > MOST_GROUPS) return [...top, { title: everything(source), offers: rest.slice(0, 12), total: total - recent.length }];
   if (groups.length === 1) return [...top, { title: groups[0]![0] || title, offers: rest.slice(0, 12), total: total - recent.length }];
@@ -219,6 +231,7 @@ export function listed(source: PickSource, items: PickItem[], text: string, serv
   const t = tidy(text);
   if (!t) return atRest(source, items, server?.total ?? items.length);
   const found = server ? items : matching(items, t);
+  if (source.grouped && found.length) return inGroups(found);
   return withAdd(source, t, addUnlessFound(source, found, t), foundOrNear(items, found, t, server?.total ?? found.length));
 }
 
@@ -247,10 +260,10 @@ export function putBack(now: string[], before: string[], ids: string[]): string[
   return out;
 }
 
-/** "Up to 20 tags. Remove 2 to go on.", or "" while it is within the limit. */
+/** "Up to 20 tags. Remove 2 to continue.", or "" while it is within the limit. */
 export function overLimit(count: number, max: number | undefined, word: [string, string]): string {
   if (max === undefined || count <= max) return "";
-  return `Up to ${plural(max, word[0], word[1])}. Remove ${count - max === 1 ? "one" : count - max} to go on.`;
+  return `Up to ${plural(max, word[0], word[1])}. Remove ${count - max === 1 ? "one" : count - max} to continue.`;
 }
 
 export interface Missed {
@@ -265,5 +278,5 @@ export interface Missed {
 /** "2 were added, 1 was there already, 3 were not added" */
 export function sayPasted(added: number, had: number, missed: number): string {
   const said = (n: number, rest: string) => (n ? `${n} ${n === 1 ? "was" : "were"} ${rest}` : "");
-  return [said(added, "added"), said(had, "there already"), said(missed, "not added")].filter(Boolean).join(", ");
+  return [said(added, "added"), said(had, "already added"), said(missed, "not added")].filter(Boolean).join(", ");
 }

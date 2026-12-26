@@ -26,7 +26,7 @@ interface Props {
 }
 
 const LETTER = /[\p{L}\p{N}]/u;
-export const nameProblem = (v: string) => (LETTER.test(v) ? "" : "Name needs at least one letter or number.");
+export const nameProblem = (v: string) => (LETTER.test(v) ? "" : "The name needs at least one letter or number.");
 
 const BLANK: GroupInput = { label: "", description: "", visibility: "readers", kinds: ["project"], on_every_project: false };
 const draftOf = (g?: CatalogGroup): GroupInput => (g ? { label: g.label, description: g.description, visibility: g.visibility, kinds: g.kinds, on_every_project: Boolean(g.on_every_project) } : BLANK);
@@ -39,14 +39,14 @@ export function GroupSheet({ group, version, onClose, onSaved, onOpen }: Props) 
   const [start] = useState(() => draftOf(group));
   const [draft, setDraft] = useState(start);
   const put = useSaveGroup();
-  const { send, busy, failure, alike, back } = useNamedSave({ group: group?.key, version, taken: "There is a group with this name already." });
+  const { send, busy, failure, alike, back } = useNamedSave({ group: group?.key, version, taken: "A group with this name already exists." });
   const set = (part: Partial<GroupInput>) => setDraft({ ...draft, ...part });
   const label = draft.label.trim();
   const submit = async (isNew = false) => {
     const input = { ...draft, label, description: draft.description.trim(), on_every_project: draft.kinds.includes("project") && draft.on_every_project, ...(isNew ? { new: true } : {}) };
     const saved = await send((v) => put.mutateAsync({ key: group?.key, version: v, input }));
     if (!saved) return;
-    toast({ text: group ? `${label} is saved` : `${label} is added. Add its attributes next` });
+    toast({ text: group ? `${label} was saved` : `${label} was added. You can now add attributes` });
     onSaved(saved.key);
   };
   return (
@@ -55,7 +55,7 @@ export function GroupSheet({ group, version, onClose, onSaved, onOpen }: Props) 
         open
         kind="side"
         onClose={onClose}
-        title={group ? "Edit the group" : "Add a group"}
+        title={group ? "Edit group" : "Add group"}
         about={group?.label}
         dirty={!sameValue(draft, start)}
         busy={busy}
@@ -64,18 +64,18 @@ export function GroupSheet({ group, version, onClose, onSaved, onOpen }: Props) 
         footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && (group ? "Saving…" : "Adding…")}>{group ? "Save" : "Add"}</Button></>}
       >
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-          <TextField label="Name" required missing="Type a name." max={80} example="Client project" check={nameProblem} value={draft.label} onChange={(v) => set({ label: v })} />
-          <TextAreaField label="What it is for" rows={2} max={500} help="People see it when they add the group to their work." value={draft.description} onChange={(description) => set({ description })} />
+          <TextField label="Name" required missing="Enter a name." max={80} example="Client project" check={nameProblem} value={draft.label} onChange={(v) => set({ label: v })} />
+          <TextAreaField label="Description" rows={2} max={500} help="Shown when people add the group to an item." value={draft.description} onChange={(description) => set({ description })} />
           <ChecksField
-            label="Where it can be used"
+            label="Available for"
             required
             value={draft.kinds}
             onChange={(kinds) => set({ kinds: inOrder(kinds) })}
-            options={ATTRIBUTE_KINDS.map((k) => ({ value: k, label: KINDS[k].many, help: `Seen by: ${seenBy(k)}${group?.uses?.[k] ? `. Filled in on ${sayCount(group.uses[k])}` : ""}` }))}
+            options={ATTRIBUTE_KINDS.map((k) => ({ value: k, label: KINDS[k].many, help: `Visible to: ${seenBy(k)}${group?.uses?.[k] ? `. Filled in on ${sayCount(group.uses[k])}` : ""}` }))}
           />
           <WhereNotes kinds={draft.kinds} group={group} />
-          {draft.kinds.includes("project") && <SwitchField label="Add it to every project" help="Otherwise a Lead adds it to the projects where it fits." value={draft.on_every_project} onChange={(on_every_project) => set({ on_every_project })} />}
-          <RadioField label="Who sees new attributes in it" value={draft.visibility} onChange={(visibility) => set({ visibility })} options={[...VISIBILITY]} />
+          {draft.kinds.includes("project") && <SwitchField label="Add to every project" help="If this is off, a Lead can add the group to individual projects." value={draft.on_every_project} onChange={(on_every_project) => set({ on_every_project })} />}
+          <RadioField label="Default visibility of new attributes" value={draft.visibility} onChange={(visibility) => set({ visibility })} options={[...VISIBILITY]} />
         </div>
       </Sheet>
       {alike && <Alike names={alike} typed={label} renamed={Boolean(group)} busy={busy} onOpen={onOpen} onNew={() => void submit(true)} onBack={back} />}
@@ -89,8 +89,8 @@ function WhereNotes({ kinds, group }: { kinds: AttributeKind[]; group?: CatalogG
   const items = gone.reduce((sum, k) => sum + group!.uses![k]!, 0);
   return (
     <>
-      {kinds.some((k) => EVERYONE.includes(k)) && <Note><b>Everyone who is signed in can see applications and automations.</b> Let only managers see a rate or a phone number.</Note>}
-      {gone.length > 0 && <Note tone="warn"><b>{listed(gone.map((k) => held(group!.uses![k]!, [k])))} {items === 1 ? "has" : "have"} something filled in.</b> It is kept, but no longer shown there.</Note>}
+      {kinds.some((k) => EVERYONE.includes(k)) && <Note><b>Everyone who is signed in can see applications and automations.</b> Limit sensitive fields, such as a rate or a phone number, to managers.</Note>}
+      {gone.length > 0 && <Note tone="warn"><b>{listed(gone.map((k) => held(group!.uses![k]!, [k])))} {items === 1 ? "has" : "have"} values.</b> The values are kept but no longer shown there.</Note>}
     </>
   );
 }

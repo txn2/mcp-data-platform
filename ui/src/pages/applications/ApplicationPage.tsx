@@ -7,10 +7,13 @@ import type { ApplicationDetail } from "@/api/applications/types";
 import { useVariables } from "@/api/applications/variables";
 import { useName } from "@/api/portal/hooks/names";
 import { DetailPage, type DetailTab } from "@/components/ui/detail";
+import { Loading } from "@/components/ui/say";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePlaceName } from "@/lib/goBack";
 import { EMPTY_LIST } from "@/lib/list";
 import { useAuthStore } from "@/stores/auth";
-import { DiagramTab } from "./diagram/DiagramTab";
+import { FlowShape } from "./flow/Drawing";
+import { FlowTab } from "./flow/FlowTab";
 import { Overview } from "./overview/Overview";
 import { Asked } from "./page/Asked";
 import { neverReleased, type AppPage, type Ask } from "./page/asks";
@@ -42,9 +45,23 @@ export function ApplicationPage(props: Props) {
   const { data, error, refetch } = useApplication(props.app);
   usePlaceName(data?.application.name);
   if (!data && isMissing(error)) return <DetailPage {...frameOf(props)} name="Application not found" gone={{ kind: "deleted", by: "Or the link to it is incomplete." }} />;
-  if (!data) return <DetailPage {...frameOf(props)} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
+  if (!data && error) return <DetailPage {...frameOf(props)} load="failed" onAgain={() => void refetch()} />;
+  if (!data) return <Waiting {...props} />;
   return <Whole {...props} detail={data} />;
 }
+
+const TABS = ([["flow", "Flow"], ["overview", "Overview"], ["parts", "Parts"], ["releases", "Releases"], ["variables", "Variables"], ["secrets", "Secrets"]] as const).map(([id, label]) => ({ id, label }));
+
+/** The page before the application is read: its tabs are there, and the open one has the shape of what comes. */
+const Waiting = (props: Props) => (
+  <DetailPage
+    {...frameOf(props)}
+    line={<Skeleton className="my-1 h-3 w-64 max-w-full" />}
+    tabs={TABS.map((t) => ({ ...t, content: <Loading label="Loading the application">{t.id === "flow" ? <FlowShape /> : <Skeleton className="h-40" />}</Loading> }))}
+    tab={props.tab}
+    onTab={(id) => props.onNavigate(pageOf(props.app, id as Tab))}
+  />
+);
 
 const NEVER = "Never released";
 
@@ -60,11 +77,11 @@ function statusOf(detail: ApplicationDetail, failedIn: string | undefined) {
 const problemsOf = ({ detail, id, go }: AppPage) =>
   (detail.findings ?? []).map((f, i) => ({
     id: `${f.kind}-${i}`,
-    title: f.blocks ? "It stops the next release." : "Problem.",
+    title: f.blocks ? "Fix this before the next release." : "Problem.",
     text: sentence(f.message),
     trouble: true,
-    act: "Show in the diagram",
-    onAct: () => go(pageOf(id, "diagram", f.node ? `?show=${encodeURIComponent(f.node)}` : "")),
+    act: "Show it in the flow",
+    onAct: () => go(pageOf(id, "flow", f.node ? `?show=${encodeURIComponent(f.node)}` : "")),
   }));
 
 /** How many there are of what only the owner and administrators see. */
@@ -74,16 +91,18 @@ function useCounts({ id, mayEdit }: Pick<AppPage, "id" | "mayEdit">) {
   return { variables, secrets };
 }
 
-function useTabs(page: AppPage, tab: Tab, currentPath: string): DetailTab[] {
+function useTabs(page: AppPage, currentPath: string): DetailTab[] {
   const { variables, secrets } = useCounts(page);
   const { application, parts, current_release } = page.detail;
-  return [
-    { id: "overview", label: "Overview", content: <Overview {...page} /> },
-    { id: "parts", label: "Parts", count: parts.length, content: tab === "diagram" ? <DiagramTab {...page} currentPath={currentPath} /> : <PartsTab {...page} currentPath={currentPath} /> },
-    { id: "releases", label: "Releases", count: Math.max(current_release?.number ?? 0, ...application.environments.map((e) => e.release)), content: <ReleasesTab {...page} currentPath={currentPath} /> },
-    { id: "variables", label: "Variables", count: variables, content: <VariablesTab {...page} /> },
-    { id: "secrets", label: "Secrets", count: secrets, content: <SecretsTab {...page} currentPath={currentPath} /> },
-  ].map((t) => ({ ...t, count: t.count || undefined }));
+  const own: Record<(typeof TABS)[number]["id"], Pick<DetailTab, "content" | "count">> = {
+    flow: { content: <FlowTab {...page} currentPath={currentPath} /> },
+    overview: { content: <Overview {...page} /> },
+    parts: { count: parts.length, content: <PartsTab {...page} currentPath={currentPath} /> },
+    releases: { count: Math.max(current_release?.number ?? 0, ...application.environments.map((e) => e.release)), content: <ReleasesTab {...page} currentPath={currentPath} /> },
+    variables: { count: variables, content: <VariablesTab {...page} /> },
+    secrets: { count: secrets, content: <SecretsTab {...page} currentPath={currentPath} /> },
+  };
+  return TABS.map((t) => ({ ...t, ...own[t.id], count: own[t.id].count || undefined }));
 }
 
 /** Who reads the page, and so what is offered. */
@@ -99,7 +118,7 @@ function Whole({ detail, ...props }: Props & { detail: ApplicationDetail }) {
   const [asked, ask] = useState<Ask | null>(null);
   const page: AppPage = { detail, id: a.id, ...useMayEdit(a.owner_email), go, ask };
   const owner = useName(a.owner_email) ?? a.owner_email;
-  const tabs = useTabs(page, tab, currentPath);
+  const tabs = useTabs(page, currentPath);
   const failedIn = useEnvironmentFacts(a.id).data?.find((e) => e.failed)?.name;
   const status = statusOf(detail, failedIn);
   return (
@@ -113,7 +132,7 @@ function Whole({ detail, ...props }: Props & { detail: ApplicationDetail }) {
         notice={<RunningWork {...page} />}
         needs={tab === "overview" ? problemsOf(page) : undefined}
         tabs={tabs}
-        tab={tab === "diagram" ? "parts" : tab}
+        tab={tab}
         onTab={(id) => go(pageOf(a.id, id as Tab))}
       />
       {asked && <Asked {...page} asked={asked} onClose={() => ask(null)} />}

@@ -78,14 +78,14 @@ var whatWords = [][2]string{
 	{"out", "removed from the team"},
 	{"role", "role changed"},
 	{"link", "linked"},
-	{"unlink", "taken out"},
-	{"state", "moved"},
+	{"unlink", "unlinked"},
+	{"state", "status changed"},
 	{"close", "closed"},
-	{"due", "day changed"},
+	{"due", "due date changed"},
 	{"rel", "released"},
 	{"back", "rolled back"},
 	{"env", "environment changed"},
-	{"gone", "deleted or brought back"},
+	{"gone", "deleted or restored"},
 	{whatRan, "runs"},
 	{"ver", "new version"},
 	{"edit", "changed"},
@@ -94,8 +94,8 @@ var whatWords = [][2]string{
 
 // whatOfKind is the names that differ for one kind.
 var whatOfKind = map[string]string{
-	KindWork + ":rel": "linked to another", KindWork + ":edit": "epic changed", KindProject + ":edit": "name, place or state changed",
-	project.KindPrompt + ":rel": "version put in use", project.KindAsset + ":rel": "version published",
+	KindWork + ":rel": "linked to another item", KindWork + ":edit": "epic changed", KindProject + ":edit": "name, location or status changed",
+	project.KindPrompt + ":rel": "current version changed", project.KindAsset + ":rel": "version published",
 }
 
 // rowColumns is what every source answers, in this order.

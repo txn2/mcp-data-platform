@@ -158,7 +158,8 @@ export function useFiles(place: FilePlace, state: ListState, look: LookIn) {
   if (shows === "people") return { ...base, ...people, rows: asItems<FilePerson>(people, personItem) };
   /** Everything that is listed, on every page. */
   const every = async () => [...first.folders.map(folderItem), ...(await allFilesThatMatch(state, where, files.total)).map(fileItem)];
-  return { ...base, ...withFirst(files, first, part), every };
+  // Until it is known how many there are, all of them cannot be selected.
+  return { ...base, ...withFirst(files, first, part), every: files.atLeast ? undefined : every };
 }
 
 const isMissing = (e: unknown) => (e as { status?: number } | null)?.status === 404;

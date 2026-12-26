@@ -87,7 +87,7 @@ func reasonOf(err error) string {
 	if errors.Is(err, ErrNotAllowed) {
 		return err.Error()
 	}
-	return "it could not be saved; try again"
+	return "the change could not be saved; try again"
 }
 
 // itemID is the id an item is linked under: the item itself, or what the

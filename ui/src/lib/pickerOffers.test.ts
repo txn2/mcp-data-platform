@@ -25,3 +25,26 @@ it("keeps the lines that still fit while the page asks for the next answer", () 
   expect(say()).toEqual([]);
   expect(result.current.loading).toBe(false);
 });
+
+it("shows what is found so far, and says that more is on its way", async () => {
+  let finish = (_: { items: typeof PRIYA[] }) => {};
+  const search: PickSource["search"] = (_, __, partly) => {
+    partly?.({ items: [PRIYA] });
+    return new Promise((done) => { finish = done; });
+  };
+  const { result } = renderHook(() => useOffers({ word: ["person", "people"], placeholder: "Search", search }, "", true));
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(result.current).toMatchObject({ items: [PRIYA], loading: true, failed: false });
+  await act(async () => finish({ items: [PRIYA, SAM] }));
+  expect(result.current).toMatchObject({ items: [PRIYA, SAM], loading: false });
+});
+
+it("keeps what was found so far when the rest cannot be read", async () => {
+  const search: PickSource["search"] = async (_, __, partly) => {
+    partly?.({ items: [PRIYA] });
+    throw new Error("down");
+  };
+  const { result } = renderHook(() => useOffers({ word: ["person", "people"], placeholder: "Search", search }, "", true));
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(result.current).toMatchObject({ items: [PRIYA], loading: false, failed: true });
+});

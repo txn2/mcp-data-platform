@@ -40,7 +40,7 @@ function timeOf(q: URLSearchParams): { from: number; to: number; step: number } 
     return { from: to - length, to, step };
   }
   const [from, to] = [Date.parse(`${q.get("from")}T00:00:00`), Date.parse(`${q.get("to")}T00:00:00`) + DAY];
-  if (from >= to) return "The last day is before the first.";
+  if (from >= to) return "The end date is before the start date.";
   if (from < Date.now() - KEPT * DAY) return `The numbers go back ${KEPT} days.`;
   return { from, to, step: to - from > 3 * DAY ? DAY : HOUR };
 }

@@ -78,11 +78,11 @@ func TestStagesOf(t *testing.T) {
 		return out
 	}
 	req := sitecapture.Request{}
-	assert.Equal(t, []string{"Opening the page", "Taking the picture"}, names(req))
+	assert.Equal(t, []string{"Opening the page", "Taking the screenshot"}, names(req))
 	req.Look.Steps, req.Look.Accessibility, req.Sizes = make([]sitecapture.Step, 1), true, []string{"phone", "desktop"}
-	assert.Equal(t, []string{"Opening the page", "Doing 1 step", "Taking 2 pictures", "Looking for accessibility problems"}, names(req))
+	assert.Equal(t, []string{"Opening the page", "Running 1 step", "Taking 2 screenshots", "Checking accessibility"}, names(req))
 	req.Look.Steps = make([]sitecapture.Step, 3)
-	assert.Equal(t, "Doing 3 steps", names(req)[1])
+	assert.Equal(t, "Running 3 steps", names(req)[1])
 }
 
 func TestListOneAndDelete(t *testing.T) {
@@ -102,7 +102,7 @@ func TestListOneAndDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "png", string(body))
 	_, err = s.Image(ctx, sitetest.ShopID, &list[0], 1)
-	assert.ErrorContains(t, err, "There is no such picture.")
+	assert.ErrorContains(t, err, "Screenshot not found.")
 	_, err = s.Image(ctx, "site_b", &list[0], 0)
 	assert.Error(t, err)
 

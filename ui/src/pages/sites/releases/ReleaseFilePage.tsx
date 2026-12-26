@@ -48,7 +48,7 @@ function Shown(props: ShownProps) {
   const save = () => void download.run(baseOf(path), saveDownload((signal) => readSiteFile(site.name, number, path, signal), baseOf(path)));
   const button = (words: string) => <Button type="button" variant="outline" onClick={save}><Download aria-hidden />{words}</Button>;
   if (file.isError) {
-    if (statusOf(file.error) === 403) return <Frame {...props}><Say icon={Lock} title="You cannot open the files of a release">Only people who can manage this site see them. Ask <PersonName email={site.owner_email} /> if you need one.</Say></Frame>;
+    if (statusOf(file.error) === 403) return <Frame {...props}><Say icon={Lock} title="You do not have access to release files">Release files are available to people who can manage this site. Contact <PersonName email={site.owner_email} /> for access.</Say></Frame>;
     if (statusOf(file.error) === 404 || statusOf(file.error) === 422) return <Gone {...props} />;
     return <Frame {...props}><NotLoaded what="The file" onRetry={() => void file.refetch()} /></Frame>;
   }
@@ -83,8 +83,8 @@ function About({ site, number, path, onNavigate }: ShownProps) {
   const folder = folderOf(path).slice(0, -1);
   return (
     <>
-      {kindOf(path).word}{folder && ` in the folder ${folder}`}, as it was in release {sayCount(number)}. It cannot be changed here.{" "}
-      {now && (now.file ? <PageLink to={toFile(site.name, path)} onNavigate={onNavigate}>Open the file in dev</PageLink> : "This file is no longer in dev.")}
+      {kindOf(path).word}{folder && ` in the folder ${folder}`}, version from release {sayCount(number)}. Read-only.{" "}
+      {now && (now.file ? <PageLink to={toFile(site.name, path)} onNavigate={onNavigate}>Open file in dev</PageLink> : "This file is no longer in dev.")}
     </>
   );
 }
@@ -99,7 +99,7 @@ function Change({ site, number, path, onNavigate }: ShownProps) {
   if (!base || !file) return null;
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>Show what changed</Button>
+      <Button type="button" variant="outline" onClick={() => setOpen(true)}>Show changes</Button>
       {open && <FileChangeSheet site={site.name} file={file} from={base} to={number} onClose={() => setOpen(false)} onNavigate={onNavigate} />}
     </>
   );
@@ -119,13 +119,13 @@ function Gone(props: ShownProps) {
   const { site, number, path, onNavigate } = props;
   const { data, isError, refetch } = useGoneFile(site.name, number, path, true);
   if (isError) return <Frame {...props}><NotLoaded what="The file" onRetry={() => void refetch()} /></Frame>;
-  if (!data) return <Frame {...props}><Loading label="Looking for the file"><LoadingRows rows={3} /></Loading></Frame>;
+  if (!data) return <Frame {...props}><Loading label="Searching for the file"><LoadingRows rows={3} /></Loading></Frame>;
   const last = data.last_in;
-  const open = last > 0 && <Button type="button" onClick={() => onNavigate(toFileIn(site.name, last, path))}>Open it in release {sayCount(last)}</Button>;
+  const open = last > 0 && <Button type="button" onClick={() => onNavigate(toFileIn(site.name, last, path))}>Open in release {sayCount(last)}</Button>;
   return (
     <Frame {...props}>
-      <Say icon={Search} title={`This file is not in release ${sayCount(number)}`} actions={open || <Button type="button" onClick={() => onNavigate(toRelease(site.name, number))}>Go to the release</Button>}>
-        <span className="wrap-anywhere">{path}</span> {last === 0 ? "is in no release whose files are kept." : last > number ? `was added in a later release. Release ${sayCount(last)} is the last one that has it.` : <>{data.deleted_in ? <>was deleted in release {sayCount(data.deleted_in)}{data.deleted_by && <> by <PersonName email={data.deleted_by} /></>}. </> : ""}Release {sayCount(last)} is the last one that has it.</>}
+      <Say icon={Search} title={`This file is not in release ${sayCount(number)}`} actions={open || <Button type="button" onClick={() => onNavigate(toRelease(site.name, number))}>Go to release</Button>}>
+        <span className="wrap-anywhere">{path}</span> {last === 0 ? "is not in any available release." : last > number ? `was added in a later release. Release ${sayCount(last)} is the latest release that contains it.` : <>{data.deleted_in ? <>was deleted in release {sayCount(data.deleted_in)}{data.deleted_by && <> by <PersonName email={data.deleted_by} /></>}. </> : ""}Release {sayCount(last)} is the latest release that contains it.</>}
       </Say>
     </Frame>
   );

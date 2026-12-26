@@ -28,7 +28,7 @@ export interface Tried {
 }
 
 const WORDS: Record<Standing, { word: string; tone: Tone }> = {
-  works: { word: "Works", tone: "ok" },
+  works: { word: "Working", tone: "ok" },
   failed: { word: "Not delivered", tone: "bad" },
   new: { word: "Nothing sent yet", tone: "wait" },
   off: { word: "Turned off", tone: "off" },
@@ -56,7 +56,7 @@ export function ChannelRow({ channel, state, off, tried, still, acts }: { channe
       <div className="flex items-start gap-1.5">
         {!still && <Button type="button" variant="outline" data-focus={`edit:${name}`} aria-label={`Edit ${name}`} onClick={acts.edit}>Edit</Button>}
         <ActionMenu
-          label={`More for ${name}`}
+          label={`More actions for ${name}`}
           groups={[change, [{ id: "history", label: "Delivery history", icon: History, onSelect: acts.history }]]}
           destructive={still ? [] : [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: acts.remove }]}
         />
@@ -66,9 +66,9 @@ export function ChannelRow({ channel, state, off, tried, still, acts }: { channe
 }
 
 function Trouble({ channel, state }: { channel: Channel; state?: ChannelState }) {
-  if (lostConnection(channel)) return <p className="text-destructive">Its connection does not exist any more, so nothing is delivered. Edit the channel and choose another one.</p>;
+  if (lostConnection(channel)) return <p className="text-destructive">The connection of this channel was deleted. Edit the channel and choose another connection.</p>;
   if (!state?.not_delivered) return null;
-  return <p className="text-destructive">{sayNotDelivered(state.not_delivered.reason)} <span className="text-xs text-muted-foreground">Tried <When at={state.not_delivered.at} /></span></p>;
+  return <p className="text-destructive">{sayNotDelivered(state.not_delivered.reason)} <span className="text-xs text-muted-foreground">Last attempt: <When at={state.not_delivered.at} /></span></p>;
 }
 
 const FIRST = 3;
@@ -77,23 +77,23 @@ function EmailOff({ people }: { people: string[] }) {
   const names = useNames(people);
   if (people.length === 0) return null;
   const more = people.length - FIRST;
-  return <p className="text-xs text-muted-foreground">{people.slice(0, FIRST).map((e) => names[e] ?? e).join(", ")}{more > 0 && ` and ${more} more`} turned these emails off.</p>;
+  return <p className="text-xs text-muted-foreground">{people.slice(0, FIRST).map((e) => names[e] ?? e).join(", ")}{more > 0 && ` and ${more} more`} turned off these emails.</p>;
 }
 
 function TestSaid({ tried: { running, result, failed } }: { tried: Tried }) {
   if (running) return <span className="text-muted-foreground">Sending a test…</span>;
-  if (failed) return <Said>The test was not sent. {failed}</Said>;
+  if (failed) return <Said>The test could not be sent. {failed}</Said>;
   if (result?.delivered) return <Said ok>The test was delivered.</Said>;
-  return <Said>The test was not delivered. {sayNotDelivered(result?.detail ?? "no reason")}</Said>;
+  return <Said>The test was not delivered. {sayNotDelivered(result?.detail ?? "no reason given")}</Said>;
 }
 
 function Numbers({ channel, state }: { channel: Channel; state?: ChannelState }) {
   const { last_delivered_at, sent_last_hour = 0, waiting = 0, held_back = 0 } = state ?? {};
   const lines: [string, ReactNode][] = [
     ["Last delivered", last_delivered_at ? <When key="at" at={last_delivered_at} /> : "Never"],
-    ["This hour", channel.max_per_hour ? `${sayCount(sent_last_hour)} of ${sayCount(channel.max_per_hour)}` : sayCount(sent_last_hour)],
+    ["Sent this hour", channel.max_per_hour ? `${sayCount(sent_last_hour)} of ${sayCount(channel.max_per_hour)}` : sayCount(sent_last_hour)],
     ...(waiting ? [[channel.mode === "daily" ? "Waiting for the next daily message" : "Waiting", sayCount(waiting)] as [string, ReactNode]] : []),
-    ...(held_back ? [["Same alert held back", sayCount(held_back)] as [string, ReactNode]] : []),
+    ...(held_back ? [["Suppressed repeats", sayCount(held_back)] as [string, ReactNode]] : []),
   ];
   return (
     <dl className="max-w-100 grid content-start gap-0.5 text-xs">

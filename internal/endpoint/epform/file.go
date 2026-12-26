@@ -148,13 +148,13 @@ func (f Field) accepts(ct string) bool {
 // them, or the message that refuses them. A file field takes no text value.
 func (f Field) checkFiles(values []string, files []Upload) (value any, refusal string) {
 	if first(values) != "" {
-		return nil, "This takes files."
+		return nil, "Upload a file here."
 	}
 	switch {
 	case len(files) == 0 && f.Required:
 		return nil, f.missing()
 	case len(files) > f.MaxFiles:
-		return nil, fmt.Sprintf("Up to %d %s can be sent.", f.MaxFiles, plural(f.MaxFiles, "file", "files"))
+		return nil, fmt.Sprintf("You can upload up to %d %s.", f.MaxFiles, plural(f.MaxFiles, "file", "files"))
 	}
 	out := make([]any, 0, len(files))
 	for _, u := range files {
@@ -163,7 +163,7 @@ func (f Field) checkFiles(values []string, files []Upload) (value any, refusal s
 		case FaultSize:
 			return nil, fmt.Sprintf("%s is larger than %s.", u.Label(), resource.DescribeUploadLimit(f.MaxBytes))
 		case FaultType:
-			return nil, fmt.Sprintf("%s is %s, which cannot be sent here.", u.Label(), ct)
+			return nil, fmt.Sprintf("%s has the type %s, which is not accepted.", u.Label(), ct)
 		}
 		out = append(out, map[string]any{FileKeyName: u.Name, FileKeyContentType: ct, FileKeySize: int64(len(u.Data))})
 	}

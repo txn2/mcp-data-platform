@@ -55,7 +55,7 @@ function Fixed({ id, label, says, fromFile, wide }: SettingProps) {
     <div data-setting={id} tabIndex={-1} className={cn("grid gap-0.5 outline-none", wide && "col-span-full")}>
       <span className="font-semibold">{label}</span>
       <span className="wrap-anywhere whitespace-pre-line">{says}</span>
-      {fromFile && <span className="text-xs text-muted-foreground"><Lock aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Set in the configuration file. Only someone who installs this platform can change it.</span>}
+      {fromFile && <span className="text-xs text-muted-foreground"><Lock aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Set in the server configuration file. It cannot be changed here.</span>}
     </div>
   );
 }
@@ -70,7 +70,7 @@ function Editable({ id, label, now, usual, inFile, wide, children }: SettingProp
     // The button goes away once the value is the usual one.
     box.current?.querySelector<HTMLElement>("input, textarea, [role=combobox], [role=switch]")?.focus();
   };
-  const says = [now, inFile && "It comes from the configuration file, until another value is saved here."].filter(Boolean);
+  const says = [now, inFile && "From the server configuration file. Saving another value here overrides it."].filter(Boolean);
   return (
     <div ref={box} data-setting={id} data-changed={changed.has(id) || undefined} className={cn("relative grid grid-cols-[minmax(0,1fr)] gap-1 **:scroll-mb-24", wide && "col-span-full", CHANGED)}>
       {children}
@@ -79,8 +79,8 @@ function Editable({ id, label, now, usual, inFile, wide, children }: SettingProp
           {says.map((s) => <span key={String(s)}>{s}</span>)}
           {usual && (
             <span>
-              {usual.inFile ? "The configuration file says" : "Usually"} {usual.says}.
-              <Button type="button" variant="link" size="xs" className="ml-1 px-1 md:h-6" aria-label={`Use that for ${label}`} onClick={put}>Use that</Button>
+              {usual.inFile ? "Value in the configuration file:" : "Default:"} {usual.says}.
+              <Button type="button" variant="link" size="xs" className="ml-1 px-1 md:h-6" aria-label={`Reset ${label}`} onClick={put}>Reset</Button>
             </span>
           )}
         </div>

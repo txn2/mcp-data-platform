@@ -39,7 +39,7 @@ function HowTo({ name }: { name: string }) {
       <span className="mt-2 block"><Button type="button" variant="link" className="px-1" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the steps" : "How to add such a form"}</Button></span>
       {open && (
         <span className="mt-1 grid gap-1 text-left">
-          <span>1. Choose the connections above.</span>
+          <span>1. Select the connections above.</span>
           <span>2. Ask an assistant: “Add a form to {name} where people enter the password of their supplier account.”</span>
           <span>3. Release the application. The secrets that people enter are listed here.</span>
         </span>
@@ -56,9 +56,9 @@ function DeleteSecret({ id, secret, nameOf, onClose }: { id: string; secret: App
       open
       onOpenChange={(open) => !open && onClose()}
       title={`Delete the secret “${secret.secret}”${who ? ` of ${who}` : ""}?`}
-      description={<p>The secret is deleted permanently. {who ? `Automations that use it for ${who} fail until ${who} enters it in the application again.` : "Automations that use it fail until somebody enters it in the application again."}</p>}
+      description={<p>The secret is deleted permanently. {who ? `Automations that use it for ${who} fail until ${who} enters it in the application again.` : "Automations that use it fail until someone enters it in the application again."}</p>}
       confirmLabel="Delete secret"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={async () => { await remove.mutateAsync(secret); onClose(); }}
     />
@@ -71,10 +71,10 @@ export function SecretsTab({ currentPath, ...page }: AppPage & { currentPath: st
   const [state, onState] = useListAddress(currentPath, go);
   const list = useSecretList(id, state, mayEdit);
   const [gone, setGone] = useState<AppSecret | null>(null);
-  if (!mayEdit) return <OwnerOnly what="secrets">People enter them in the application itself. Nobody can read them in the portal.</OwnerOnly>;
+  if (!mayEdit) return <OwnerOnly what="secrets">People enter them in the application itself. They cannot be viewed in the portal.</OwnerOnly>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      {list.query.data && <ReceivingConnections {...page} settings={list.query.data} used={(list.all ?? 0) > 0} />}
+      <ReceivingConnections {...page} settings={list.query.data} used={(list.all ?? 0) > 0} />
       <ListPage<Row>
         {...list}
         rows={list.rows.map(withId)}

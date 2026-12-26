@@ -91,9 +91,9 @@ func (e *AnsweredError) Error() string {
 	case StatusApproved, StatusDeclined:
 		return "this request was already " + e.Request.Status
 	case StatusWithdrawn:
-		return "the person took this request back"
+		return "this request was withdrawn"
 	}
-	return "this request ended without an answer"
+	return "this request has expired"
 }
 
 // Request is one request for access.

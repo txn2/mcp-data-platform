@@ -23,7 +23,7 @@ export function SourceFiles({ project, onTakeOut, onNavigate }: { project: strin
   const sources = list.data?.pages.flatMap((p) => p.items).filter((i) => i.facts.kept) ?? [];
   if (sources.length === 0) return null;
   return (
-    <PartCard title="Files saved by webhooks">
+    <PartCard title="Webhook files">
       <p className="-mt-1.5 text-muted-foreground">These files are added automatically.</p>
       <ul>{sources.map((i) => <Source key={i.id} item={i} onTakeOut={onTakeOut} onNavigate={onNavigate} />)}</ul>
     </PartCard>
@@ -40,9 +40,9 @@ function Source({ item: i, onTakeOut, onNavigate }: { item: ListedItem; onTakeOu
       <Webhook aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 py-0.5">
         {folder ? <LinkTo to={folder} onNavigate={onNavigate} className="font-medium">{name}</LinkTo> : <span className="font-medium">{name}</span>}
-        <p className="text-xs text-muted-foreground">{keeps}{files > 0 ? <>{plural(files, "file")}, {formatBytes(size)}.{at && <> The last one <When at={at} /></>}</> : "No files yet"}</p>
+        <p className="text-xs text-muted-foreground">{keeps}{files > 0 ? <>{plural(files, "file")}, {formatBytes(size)}.{at && <> Latest file <When at={at} /></>}</> : "No files yet"}</p>
       </div>
-      {i.can_take_out && <ActionMenu label={`More for ${i.name.slice(0, 80)}`} groups={[[{ id: "out", label: "Take it out of the project…", hint: "The source goes on working", icon: X, onSelect: () => onTakeOut(i) }]]} />}
+      {i.can_take_out && <ActionMenu label={`More actions for ${i.name.slice(0, 80)}`} groups={[[{ id: "out", label: "Remove from project…", hint: "The webhook is not deleted", icon: X, onSelect: () => onTakeOut(i) }]]} />}
     </li>
   );
 }

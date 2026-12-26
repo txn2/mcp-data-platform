@@ -28,6 +28,6 @@ func TestHolds(t *testing.T) {
 		}
 	}
 	assert.Greater(t, seen, 200)
-	assert.Equal(t, "Runs of automations", Holds("script_runs"))
+	assert.Equal(t, "Automation runs", Holds("script_runs"))
 	assert.Empty(t, Holds("made_by_hand"))
 }

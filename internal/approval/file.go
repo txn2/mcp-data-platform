@@ -289,7 +289,7 @@ func mayDecideFile(actor Actor, r *Request) error {
 	case actor.Admin:
 		return nil
 	case strings.EqualFold(actor.Email, r.RequesterEmail) || r.needs(actor.Email):
-		return fmt.Errorf("your automation needs this version, so somebody else it names, or an administrator, decides it: %w", ErrNotAllowed)
+		return fmt.Errorf("your automation needs this version, so another approver or an administrator has to decide: %w", ErrNotAllowed)
 	case !namedApprover(actor, r):
 		return fmt.Errorf("only %s decide this request: %w", strings.Join(append(slices.Clone(r.Approvers), "an administrator"), " or "), ErrNotAllowed)
 	}

@@ -5,35 +5,37 @@ import { failing, fitsPhone, openAdmin } from "./helpers/access";
 
 test("a source that refuses everything leads to what was refused and what to do", async ({ page }) => {
   await openAdmin(page, "webhooks", "Webhooks");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
   await page.getByRole("button", { name: /^Show all \d+$/ }).first().click();
-  await page.getByRole("button", { name: "Show them, the refused requests of stock-counts" }).click();
-  await expect(page.getByRole("tab", { name: "Refused" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "View the rejected requests of stock-counts" }).click();
+  await expect(page.getByRole("tab", { name: "Rejected" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("main").getByRole("table").getByRole("link").first().click();
-  await expect(page.getByText("What to do:")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Solution:")).toBeVisible();
 });
 
 test("the numbers of the last seven days are one press away", async ({ page }) => {
   await openAdmin(page, "webhooks?tab=requests", "Webhooks");
   await page.getByRole("button", { name: /^(7 days|Last 7 days)/ }).click();
   await expect(page).toHaveURL(/at=7d/);
-  await expect(page.getByRole("heading", { name: "What came in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Received events" })).toBeVisible();
 });
 
 test("a source is turned off after a question, and on again with Undo", async ({ page }) => {
   await openAdmin(page, "webhooks/supplier-prices", "supplier-prices");
-  await page.getByRole("button", { name: "More for this source" }).press("Enter");
+  await page.getByRole("button", { name: "More actions" }).press("Enter");
   await page.getByRole("menuitem", { name: /^Turn off/ }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Turn off" }).press("Enter");
-  await expect(page.getByText("supplier-prices is turned off")).toBeVisible();
+  await expect(page.getByText("supplier-prices was turned off")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).press("Enter");
-  await expect(page.getByText("It is turned off.")).toHaveCount(0);
+  await expect(page.getByText("This source is turned off.")).toHaveCount(0);
 });
 
 test("a change that was not saved keeps what was typed", async ({ page }) => {
   await failing(page, "PUT", "/webhooks/sources/");
   await openAdmin(page, "webhooks/email-events/edit", "email-events");
   await page.getByRole("button", { name: "Settings", exact: true }).last().click();
-  const most = page.getByLabel(/^Requests in a minute/);
+  const most = page.getByLabel(/^Rate limit/);
   await most.fill("4321");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/the database did not answer/).first()).toBeVisible();

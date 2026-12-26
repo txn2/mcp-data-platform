@@ -21,7 +21,7 @@ const LOOK = { q: EMPTY_LIST.q, sort: EMPTY_LIST.sort, flipped: EMPTY_LIST.flipp
 
 const viewsFor = (me: string): ListView[] => [
   { id: "attention", name: "Needs attention", look: { ...LOOK, filters: { state: NEEDS_ATTENTION } } },
-  { id: "mine", name: "Made by me", look: { ...LOOK, filters: { made_by: [me] } } },
+  { id: "mine", name: "Created by me", look: { ...LOOK, filters: { made_by: [me] } } },
 ];
 
 /** The tables that were made from files (#3430). */
@@ -42,21 +42,21 @@ export function ScratchTablesPage({ currentPath, onNavigate }: { currentPath: st
         title="Scratch tables"
         nouns={["table", "tables"]}
         icon={Table2}
-        intro="Tables made from files, so that people and assistants can ask questions about them. Everyone who has the connection can read them."
+        intro="Tables created from files, for queries by people and assistants. Everyone with access to the connection can read them."
         state={state}
         onState={onState}
         startSort={{ key: "made", dir: "desc" }}
         nameLabel="Table"
         columns={COLUMNS}
-        rowOf={rowOf(onNavigate, keep, admin)}
+        rowOf={rowOf(onNavigate, keep)}
         wraps
         filters={filtersOf(list)}
-        searchLabel="Search by table, file or person"
+        searchLabel="Search tables"
         views={views}
         parts={admin && <Parts at={LIST} onNavigate={onNavigate} />}
-        action={canMake && <Button type="button" onClick={() => setMaking(true)}><Plus aria-hidden />Make a table</Button>}
-        emptyTitle="There are no tables yet"
-        empty={canMake ? "Choose a CSV, JSON lines or Parquet file, and make a table from it." : "When someone makes a table from a file, you find it here."}
+        action={canMake && <Button type="button" onClick={() => setMaking(true)}><Plus aria-hidden />New table</Button>}
+        emptyTitle="No scratch tables yet"
+        empty={canMake ? "Create a table from a CSV, JSON lines or Parquet file." : "Tables created from files appear here."}
       />
       {keep.question}
       {making && <MakeTableSheet onClose={() => setMaking(false)} onMade={(id) => onNavigate(pageOf(id))} />}

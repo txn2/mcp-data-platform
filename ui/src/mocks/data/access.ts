@@ -168,4 +168,4 @@ export const mockAdministers = (personas: { name: string }[]) => personas.some((
 export const mockDifference = (before: string[], after: string[]) => ({ gains: after.filter((x) => !before.includes(x)), loses: before.filter((x) => !after.includes(x)) });
 
 /** What a persona or a role called something else is refused with. */
-export const mockLastAdministrator = "Nobody would be an administrator. Add the persona “Administrator” to someone else first.";
+export const mockLastAdministrator = "At least one administrator is required. Assign the persona “Administrator” to another person first.";

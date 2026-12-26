@@ -58,7 +58,7 @@ func onlyThePersona(ctx context.Context, t *testing.T) *middleware.UserInfo {
 	assert.Equal(t, "u-dana", u.UserID)
 	assert.Equal(t, "dana@example.com", u.Email)
 	assert.Equal(t, []string{persona.AssignedRole("analyst")}, u.Roles)
-	assert.Equal(t, "Tried out with the rights of the persona Analyst", u.Purpose)
+	assert.Equal(t, "Tested with the permissions of the persona Analyst", u.Purpose)
 	assert.Equal(t, middleware.SourceAdmin, middleware.GetSource(ctx))
 	assert.Empty(t, middleware.GetToken(ctx), "no credential to pass on")
 	assert.Nil(t, ctx.Value(leaked{}), "nothing of the request")

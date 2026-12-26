@@ -1,7 +1,7 @@
 import * as React from "react";
 
 import { useLatest } from "@/lib/useLatest";
-import { finds, tidy, type PickItem, type PickSource } from "./picker";
+import { finds, tidy, type Found, type PickItem, type PickSource } from "./picker";
 
 /** What a source offers for the text typed, wherever it comes from. */
 export interface Offers {
@@ -17,6 +17,8 @@ const WAIT = 200;
 
 interface Answer {
   text: string;
+  /** More is on its way. */
+  partly: boolean;
   items: PickItem[];
   total: number;
 }
@@ -31,13 +33,14 @@ function useSearch(source: PickSource, text: string, on: boolean) {
   React.useEffect(() => {
     if (!asks) return;
     const stop = new AbortController();
+    const show = (partly: boolean) => ({ items, total }: Found) => {
+      if (stop.signal.aborted) return;
+      setAnswer({ text, partly, items, total: total ?? items.length });
+      setFailed(null);
+    };
     const ask = () => {
-      search.current?.(text, stop.signal).then(
-        ({ items, total }) => {
-          if (stop.signal.aborted) return;
-          setAnswer({ text, items, total: total ?? items.length });
-          setFailed(null);
-        },
+      search.current?.(text, stop.signal, show(true)).then(
+        show(false),
         () => { if (!stop.signal.aborted) setFailed(text); },
       );
     };
@@ -103,5 +106,6 @@ export function useOffers(given: PickSource, typed: string, on: boolean): Offers
   const { answer, failed, retry } = useSearch(source, text, on);
   const told = useTelling(source, text, on);
   if (!source.search) return ofPage(source, text, told);
-  return ofServer({ failed, retry }, answer?.text === text, answer?.items ?? [], answer?.total ?? 0, text);
+  const offers = ofServer({ failed, retry }, answer?.text === text, answer?.items ?? [], answer?.total ?? 0, text);
+  return { ...offers, loading: offers.loading || (answer?.partly === true && !failed) };
 }

@@ -77,6 +77,7 @@ func TestAuditStoreAdapter_Log(t *testing.T) {
 		Source:            "mcp",
 		EnrichmentApplied: true,
 		Authorized:        true,
+		WorkEnded:         true,
 	}
 
 	err := adapter.Log(context.Background(), event)
@@ -104,6 +105,7 @@ func TestAuditStoreAdapter_Log(t *testing.T) {
 	assert.Equal(t, "mcp", logged.Source)
 	assert.True(t, logged.EnrichmentApplied)
 	assert.True(t, logged.Authorized)
+	assert.True(t, logged.WorkEnded)
 
 	// Verify sensitive parameters are sanitized
 	assert.Equal(t, "[REDACTED]", logged.Parameters["password"])

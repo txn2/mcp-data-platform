@@ -100,7 +100,7 @@ function useRows({ columns, rows, numbers, more, asShown }: Pick<DataTableProps,
  * The table every table file is read in: CSV, a workbook's sheet, records and
  * Parquet. The table is for finding a row; the row's own window is for reading it.
  */
-export function DataTable({ name, columns, rows, numbers, one = "row", searchLabel = "Find in all rows", lead, options, note, tabs, download, more, asShown, testId }: DataTableProps) {
+export function DataTable({ name, columns, rows, numbers, one = "row", searchLabel = "Search all rows", lead, options, note, tabs, download, more, asShown, testId }: DataTableProps) {
   const t = useRows({ columns, rows, numbers, more, asShown });
   // Which row is open, by its place among the rows found.
   const [open, setOpen] = useState<number | null>(null);
@@ -132,7 +132,7 @@ export function DataTable({ name, columns, rows, numbers, one = "row", searchLab
         {options}
       </>}
       foot={<>
-        <span role="status">{t.waiting ? `Reading the ${one}s…` : said}</span>
+        <span role="status">{t.waiting ? `Loading ${one}s…` : said}</span>
         <Pages from={from} to={from + drawn.length} count={t.count} one={one} onGo={(by) => goTo(t.page + by)} waiting={t.waiting} />
       </>}
     >
@@ -170,8 +170,8 @@ function OpenRow({ columns, kinds, shown, open, one, onShow }: { columns: string
 
 function NoMatch({ query, count, one, onClear }: { query: string; count: number; one: string; onClear: () => void }) {
   return (
-    <ViewerSays icon={SearchX} title={`No ${one} matches`} actions={<Button type="button" variant="outline" onClick={onClear}>Clear the search</Button>}>
-      Nothing in the {plural(count, one)} contains “{query.trim()}”.
+    <ViewerSays icon={SearchX} title={`No matching ${one}s`} actions={<Button type="button" variant="outline" onClick={onClear}>Clear search</Button>}>
+      No match in the {plural(count, one)} for “{query.trim()}”.
     </ViewerSays>
   );
 }

@@ -78,7 +78,7 @@ export function History(props: HistoryProps) {
       {loading || failed ? (
         <>
           <h3 id={id} ref={heading} tabIndex={-1} className="font-semibold outline-none">{title}</h3>
-          {loading ? <Loading /> : <NotLoaded small what="The history" still="The rest of the page is right." onRetry={onRetry && again} />}
+          {loading ? <Loading /> : <NotLoaded small what="The history" still="The rest of the page is not affected." onRetry={onRetry && again} />}
         </>
       ) : <Loaded {...props} id={id} heading={heading} />}
     </div>
@@ -100,7 +100,7 @@ function useShown(entries: HistoryEntry[]) {
 
 type Shown = ReturnType<typeof useShown>;
 
-function Loaded({ title, entries, kinds, none, end = "This is the beginning.", fresh, older, onPutBack, current, talk, now, id, heading }: HistoryProps & { id: string; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function Loaded({ title, entries, kinds, none, end = "No earlier entries.", fresh, older, onPutBack, current, talk, now, id, heading }: HistoryProps & { id: string; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const shown = useShown(entries);
   const clock = useClock(now);
   const { open, flip, drafts, draft } = useOpened();
@@ -180,8 +180,8 @@ function Matches({ shown, of, onAll }: { shown: Shown; of: number; onAll: () => 
   if (!shown.filtered) return null;
   return (
     <p role="status" className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
-      {shown.kept ? `${shown.kept.toLocaleString("en-US")} of ${of.toLocaleString("en-US")}` : "Nothing matches."}
-      <Button type="button" variant="ghost" className="text-link" onClick={onAll}>Show everything</Button>
+      {shown.kept ? `${shown.kept.toLocaleString("en-US")} of ${of.toLocaleString("en-US")}` : "No results."}
+      <Button type="button" variant="ghost" className="text-link" onClick={onAll}>Clear filters</Button>
     </p>
   );
 }
@@ -213,16 +213,16 @@ function Tools({ entries, kinds, shown, find }: { entries: HistoryEntry[]; kinds
         <input
           ref={find}
           type="search"
-          aria-label="Find in this history"
-          placeholder="Find a word or a person"
+          aria-label="Search history"
+          placeholder="Search history"
           className={cn(boxClass, "pl-8")}
           value={filter.words}
           onChange={(e) => look({ words: e.target.value })}
           onKeyDown={(e) => { if (e.key === "Escape" && filter.words) { e.stopPropagation(); look({ words: "" }); } }}
         />
       </div>
-      <Filter label="What" all="Everything" value={filter.kind} options={kinds} onChange={(kind) => look({ kind })} />
-      <Filter label="Who" all="Everyone" value={filter.who} options={actors.slice(0, PEOPLE).map(({ key, who }) => ({ value: key, label: actorName(who) + (who.kind === "assistant" ? " with an assistant" : "") }))} onChange={(who) => look({ who })} more={actors.length - PEOPLE} />
+      <Filter label="Type" all="All types" value={filter.kind} options={kinds} onChange={(kind) => look({ kind })} />
+      <Filter label="Person" all="Everyone" value={filter.who} options={actors.slice(0, PEOPLE).map(({ key, who }) => ({ value: key, label: actorName(who) + (who.kind === "assistant" ? " with an assistant" : "") }))} onChange={(who) => look({ who })} more={actors.length - PEOPLE} />
     </>
   );
 }
@@ -236,7 +236,7 @@ function Filter({ label, all, value, options, onChange, more = 0 }: { label: str
       <SelectContent>
         <SelectItem value={ALL}>{all}</SelectItem>
         {options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-        {more > 0 && <SelectItem value="more" disabled>and {more} more. Type a name in Find.</SelectItem>}
+        {more > 0 && <SelectItem value="more" disabled>and {more} more. Enter a name in the search field.</SelectItem>}
       </SelectContent>
     </Select>
   );
@@ -265,10 +265,10 @@ function Bottom({ shown, older, list, end }: { shown: Shown; older?: () => Promi
     setState("busy");
     older!().then(() => { target.current = from; shown.more(); setState(""); }, () => setState("failed"));
   };
-  const words = shown.left > 0 ? `Show ${Math.min(STEP, shown.left)} older. ${shown.left.toLocaleString("en-US")} are left` : "Show older";
+  const words = shown.left > 0 ? `Show ${Math.min(STEP, shown.left)} older (${shown.left.toLocaleString("en-US")} remaining)` : "Show older";
   return (
     <div className="grid justify-items-center gap-1.5">
-      {state === "failed" && <p role="alert" className="text-destructive">The next ones could not be loaded.</p>}
+      {state === "failed" && <p role="alert" className="text-destructive">More entries could not be loaded.</p>}
       <Button type="button" variant="outline" busy={state === "busy" && "Loading…"} onClick={more}>{state === "failed" ? "Try again" : words}</Button>
     </div>
   );
@@ -403,7 +403,7 @@ function ReadChange(props: RowProps) {
     return () => { here = false; };
   }, [tries, read]);
   if (got === null) return <p role="status" className="text-muted-foreground">Loading…</p>;
-  if (got === "failed") return <p role="alert" className="text-destructive">What it was before could not be loaded. <Button type="button" variant="link" className="px-1" onClick={() => { setGot(null); setTries(tries + 1); }}>Try again</Button></p>;
+  if (got === "failed") return <p role="alert" className="text-destructive">The previous value could not be loaded. <Button type="button" variant="link" className="px-1" onClick={() => { setGot(null); setTries(tries + 1); }}>Try again</Button></p>;
   return <Change {...props} line={{ ...props.line, entry: { ...entry, ...got } }} />;
 }
 
@@ -416,8 +416,8 @@ function Change({ line: { entry }, onPutBack, current }: RowProps) {
       <BeforeAfter before={before} after={after} />
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {onPutBack && what && (already
-          ? <span className="text-muted-foreground">The {what} is already as it was before this.</span>
-          : <Button type="button" variant="outline" wrap onClick={() => onPutBack(entry)}>Put the {what} back as before this</Button>)}
+          ? <span className="text-muted-foreground">The {what} already has the previous value.</span>
+          : <Button type="button" variant="outline" wrap onClick={() => onPutBack(entry)}>Restore previous {what}</Button>)}
         {entry.opens && <Button asChild variant="ghost" wrap className="text-link"><Lead to={entry.opens} className="">Open {entry.opens.label}</Lead></Button>}
       </div>
     </>
@@ -448,7 +448,7 @@ const whose = (who: Actor) => (who.you ? "your change" : `${actorName(who)}’s 
 function alsoTaken(later: HistoryEntry[], now: Date): string {
   const some = later.slice(0, 3).map((e) => `${whose(e.who)}, ${sayWhen(new Date(e.at), now)}`).join("; ");
   const rest = later.length > 3 ? `; and ${later.length - 3} more` : "";
-  return `This also takes back ${later.length === 1 ? "a newer change" : `${later.length} newer changes`}: ${some}${rest}. `;
+  return `This also reverts ${later.length === 1 ? "a newer change" : `${later.length} newer changes`}: ${some}${rest}. `;
 }
 
 const valueNow = (entry: HistoryEntry, later: HistoryEntry[], current: HistoryProps["current"]) => current?.(entry.what!) ?? (later[0] ?? entry).after ?? "";
@@ -470,20 +470,20 @@ function PutBack({ entry, entries, now, current, onPutBack, onDone, onClose }: {
     <Sheet
       open
       kind="small"
-      title={`Put the ${what} back?`}
+      title={`Restore the ${what}?`}
       dirty={false}
       busy={busy}
       onClose={onClose}
-      failure={failed && `It was not put back: ${failed} Nothing has changed.`}
-      footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="button" busy={busy && "Putting it back…"} onClick={go}>{failed ? "Try again" : "Put it back"}</Button></>}
+      failure={failed && `The previous value could not be restored: ${failed}`}
+      footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="button" busy={busy && "Restoring…"} onClick={go}>{failed ? "Try again" : "Restore"}</Button></>}
     >
       <div>
-        {later.length > asked && <Note tone="warn" title={`${actorName(later[0]!.who)} changed the ${what} while you were reading.`} className="mb-3">It is in the list now.</Note>}
-        <p className="text-muted-foreground">It is now</p>
+        {later.length > asked && <Note tone="warn" title={`${actorName(later[0]!.who)} just changed the ${what}.`} className="mb-3">The change was added to the list.</Note>}
+        <p className="text-muted-foreground">Current value:</p>
         <Value text={valueNow(entry, later, current)} />
-        <p className="text-muted-foreground">It becomes what it was before {whose(entry.who)} of {sayWhen(new Date(entry.at), now)}</p>
+        <p className="text-muted-foreground">Restores the value from before {whose(entry.who)} of {sayWhen(new Date(entry.at), now)}</p>
         <Value text={entry.before ?? ""} />
-        <p>{later.length > 0 && alsoTaken(later, now)}All of it stays in this history.</p>
+        <p>{later.length > 0 && alsoTaken(later, now)}All changes are kept in the history.</p>
       </div>
     </Sheet>
   );

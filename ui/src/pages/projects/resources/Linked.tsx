@@ -40,7 +40,7 @@ export function Linked({ project, may, find, hidden, onLink, onTakeOut, onNaviga
   const { items, total } = allOf(list);
   if (find && total === 0) return null;
   return (
-    <PartCard title="Linked from elsewhere" count={total || undefined} side={may.write && <Button type="button" variant="outline" data-focus="link" onClick={onLink}><Link aria-hidden />Link a file or folder</Button>}>
+    <PartCard title="Linked files" count={total || undefined} side={may.write && <Button type="button" variant="outline" data-focus="link" onClick={onLink}><Link aria-hidden />Link a file or folder</Button>}>
       {list.data && <p className="-mt-1.5 text-muted-foreground">{whatItIs(items.length > 0, may.write)}</p>}
       <NotYet list={list} />
       <ul className="empty:hidden">{items.map((i) => <Row key={`${i.kind}:${i.id}`} item={i} find={find} download={download} onTakeOut={onTakeOut} onNavigate={onNavigate} />)}</ul>
@@ -52,18 +52,18 @@ export function Linked({ project, may, find, hidden, onLink, onTakeOut, onNaviga
 }
 
 function NotYet({ list }: { list: ReturnType<typeof useLinkedHere> }) {
-  if (list.isLoadingError) return <NotLoaded small what="What is linked" still="The files above are not touched by this." onRetry={() => void list.refetch()} />;
+  if (list.isLoadingError) return <NotLoaded small what="The linked files" onRetry={() => void list.refetch()} />;
   return list.isPending && <LoadingRows rows={3} />;
 }
 
 const MoreOf = ({ list }: { list: ReturnType<typeof useLinkedHere> }) => list.hasNextPage && <Button type="button" variant="link" className="-ml-1 w-fit px-1" busy={list.isFetchingNextPage && "Loading…"} onClick={() => void list.fetchNextPage()}>Show more</Button>;
 
 function whatItIs(some: boolean, write: boolean): string {
-  if (some) return "Linked files stay in their own library, which controls who can open them.";
-  return write ? "You can link a file or folder of another library here. It is not copied." : "Nothing is linked.";
+  if (some) return "Linked files stay in their original library, which controls access to them.";
+  return write ? "Link files or folders from other libraries. They are not copied." : "No linked files.";
 }
 
-const Hidden = ({ n }: { n: number }) => n > 0 && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock aria-hidden className="size-3.5 shrink-0" />{n === 1 ? "1 more is linked that you cannot open. Its name is not shown to you." : `${n} more are linked that you cannot open. Their names are not shown to you.`}</p>;
+const Hidden = ({ n }: { n: number }) => n > 0 && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock aria-hidden className="size-3.5 shrink-0" />{n === 1 ? "1 linked item is hidden, because you do not have access." : `${n} linked items are hidden, because you do not have access.`}</p>;
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -95,15 +95,15 @@ function RowMenu({ item: i, name, kept, download, out, onNavigate }: { item: Lis
   const path = i.path ? inApp(i.path) : kept;
   return (
     <ActionMenu
-      label={`More for ${name.slice(0, 80)}`}
+      label={`More actions for ${name.slice(0, 80)}`}
       groups={[
         actions(
           { id: "tab", label: "Open in a new tab", icon: ExternalLink, onSelect: () => void window.open(inBase(path), "_blank", "noopener") },
-          i.kind === "resource" && { id: "where", label: "Show where it is kept", icon: FolderOpen, onSelect: () => onNavigate(kept) },
+          i.kind === "resource" && { id: "where", label: "Show in library", icon: FolderOpen, onSelect: () => onNavigate(kept) },
           i.kind === "resource" && { id: "down", label: "Download", icon: Download, onSelect: () => void download.run(name, downloadFile({ id: i.id, filename: name })) },
           { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(window.location.origin + inBase(path)) },
         ),
-        actions(Boolean(out) && { id: "out", label: "Take it out of the project…", hint: "The item itself is not deleted", icon: X, onSelect: out! }),
+        actions(Boolean(out) && { id: "out", label: "Remove from project…", hint: "The item itself is not deleted", icon: X, onSelect: out! }),
       ]}
     />
   );

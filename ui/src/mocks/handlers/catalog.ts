@@ -69,7 +69,7 @@ function changedFacts(facts: Record<string, string>, { action, item, was }: Item
 function changedList(list: unknown[], change: ItemChange): unknown[] | string {
   const { action, item, aspect, was } = change;
   const at = indexIn(list, aspect, item);
-  if (action === "add") return at >= 0 ? "It is there already." : [...list, item];
+  if (action === "add") return at >= 0 ? "It is already there." : [...list, item];
   if (at < 0 || (was && !same(list[at], was))) return MEANWHILE;
   return action === "remove" ? list.filter((_, i) => i !== at) : list.map((x, i) => (i === at ? item : x));
 }

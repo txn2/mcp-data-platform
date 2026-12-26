@@ -15,7 +15,7 @@ export interface Told {
 
 type Said = Pick<HistoryEntry, "kind" | "did" | "what" | "before" | "after" | "read">;
 
-const STATUS: Record<string, string> = { open: "opened it again", closed: "closed it", active: "made it active again", archived: "archived it" };
+const STATUS: Record<string, string> = { open: "reopened the epic", closed: "closed the epic", active: "reactivated the epic", archived: "archived the epic" };
 
 const day = (value: string) => (value ? sayDay(value) : "");
 
@@ -28,26 +28,26 @@ function textSaid({ from, to }: WorkChange, { id }: Told, what: "title" | "descr
 function personSaid({ from, to }: WorkChange, { epic, whoIs }: Told): Said {
   const name = (email: string) => (email ? (whoIs(email).you ? "You" : whoIs(email).name || email) : "");
   const words = (): SentencePart[] => {
-    if (!to) return epic ? did`left it with nobody to look after it` : did`gave it to nobody`;
+    if (!to) return epic ? did`removed the owner` : did`removed the assignee`;
     const said = name(to) === "You" ? "you" : name(to);
-    return epic ? did`asked ${said} to look after it` : did`gave it to ${said}`;
+    return epic ? did`made ${said} the owner` : did`assigned it to ${said}`;
   };
   return { kind: "field", did: words(), what: "person", before: name(from), after: name(to) };
 }
 
 /** What each change says. Anything the server adds later is said plainly. */
 const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
-  work_created: () => ({ kind: "state", did: did`made this work item` }),
-  epic_created: () => ({ kind: "state", did: did`made this epic` }),
+  work_created: () => ({ kind: "state", did: did`created this work item` }),
+  epic_created: () => ({ kind: "state", did: did`created this epic` }),
   work_state: ({ from, to }) => ({ kind: "state", did: did`moved it to ${stateOf(to as WorkState).title}`, what: "state", before: stateOf(from as WorkState).title, after: stateOf(to as WorkState).title }),
-  epic_status: ({ to }) => ({ kind: "state", did: did`${STATUS[to] ?? "changed its state"}` }),
+  epic_status: ({ to }) => ({ kind: "state", did: did`${STATUS[to] ?? "changed the status"}` }),
   work_archived: () => ({ kind: "state", did: did`archived it` }),
   work_restored: () => ({ kind: "state", did: did`restored it from the archive` }),
   work_assigned: personSaid,
   epic_owner: personSaid,
-  work_due: ({ from, to }) => ({ kind: "field", did: to ? did`set the day to ${day(to)}` : did`took the day away`, what: "day", before: day(from), after: day(to) }),
+  work_due: ({ from, to }) => ({ kind: "field", did: to ? did`set the due date to ${day(to)}` : did`removed the due date`, what: "day", before: day(from), after: day(to) }),
   work_moved: ({ from, to }, { epics }) => {
-    const name = (id: string) => epics.find((e) => e.id === id || e.reference === id)?.title ?? "an epic that is gone";
+    const name = (id: string) => epics.find((e) => e.id === id || e.reference === id)?.title ?? "a deleted epic";
     return { kind: "field", did: did`moved it to the epic ${short(name(to))}`, what: "epic", before: name(from), after: name(to) };
   },
   work_renamed: (c, told) => textSaid(c, told, "title"),

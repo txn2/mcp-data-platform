@@ -42,7 +42,7 @@ func TestRealDB_TellsTheOwnersOnce(t *testing.T) {
 	require.Len(t, got, 1, "not the person who deleted it, nor the owner of an asset in Trash")
 	p := got["bob@example.com "+notification.CategoryMessage]
 	assert.Equal(t, `An asset, which your asset "The report" uses, was moved to Trash by ann@example.com. `+
-		`"The logo", which your asset "The report" uses, was moved to Trash by ann@example.com. It can be restored for a while; ask for it if you need it.`, p.Message)
+		`"The logo", which your asset "The report" uses, was moved to Trash by ann@example.com. It can still be restored. Contact them if you need it.`, p.Message)
 	assert.Equal(t, "https://data.example.com/portal/assets/report", p.Link)
 
 	clear(got)

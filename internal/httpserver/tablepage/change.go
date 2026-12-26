@@ -67,11 +67,11 @@ func (a *api) changeable(w http.ResponseWriter, r *http.Request) (tablelist.View
 		return v, nil, nil
 	}
 	if t.Source.Kind == tableregister.KindWebhook {
-		httpjson.WriteError(w, http.StatusConflict, "This table belongs to a webhook. It is changed and removed with the webhook.")
+		httpjson.WriteError(w, http.StatusConflict, "This table belongs to a webhook. Edit or delete the webhook instead.")
 		return v, nil, nil
 	}
 	if !t.MayChange {
-		httpjson.WriteError(w, http.StatusForbidden, "Only the person who made this table and administrators can change it.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only the person who created this table and administrators can edit it.")
 		return v, nil, nil
 	}
 	reg, err := a.Store.Registrations.Get(r.Context(), t.ID)
@@ -93,7 +93,7 @@ func (a *api) remake(w http.ResponseWriter, r *http.Request, c tableregister.Cal
 	}
 	src, ok := a.file(r, c, t.Source.Kind, t.Source.ID)
 	if !ok {
-		httpjson.WriteError(w, http.StatusForbidden, "You cannot change the file of this table.")
+		httpjson.WriteError(w, http.StatusForbidden, "You do not have edit access to the file of this table.")
 		return false
 	}
 	if _, err := a.Tables.Remake(r.Context(), c, t.ID, src, ch); err != nil {
@@ -194,7 +194,7 @@ func (a *api) change(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (in.Columns != nil || in.Header != nil) && !a.isCSV(r, v.Caller, t) {
-		httpjson.WriteError(w, http.StatusConflict, "Names and types can be set for CSV files only. The other formats carry their own.")
+		httpjson.WriteError(w, http.StatusConflict, "Column names and types can be set for CSV files only.")
 		return
 	}
 	// One write records all of it, so a part never stands without the rest.

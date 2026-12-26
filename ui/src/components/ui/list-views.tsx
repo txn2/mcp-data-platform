@@ -65,11 +65,11 @@ function viewActions({ views, state, onState }: MenuProps, name: (naming: Naming
   const remove = (view: ListView) => {
     void views.onDelete?.(view.id);
     onState({ ...state, view: null });
-    toast({ text: `View “${view.name}” deleted. The list stays as it is.`, undo: views.onRestore && (() => void views.onRestore?.(view)) });
+    toast({ text: `View “${view.name}” deleted. The current list is not changed.`, undo: views.onRestore && (() => void views.onRestore?.(view)) });
   };
-  const change: Action[] = mine && views.onRename ? [{ id: "rename", label: "Rename this view…", icon: Pencil, onSelect: () => name({ kind: "rename", view: mine }) }] : [];
-  const save: Action[] = views.onSave || views.onAsk ? [{ id: "save", label: "Save this list as a view…", icon: Plus, reason: nothingChosen(state) ? "Search, filter or sort first" : undefined, onSelect: () => (views.onAsk ? views.onAsk() : name({ kind: "new" })) }] : [];
-  const drop: Action[] = mine && views.onDelete ? [{ id: "delete", label: "Delete this view", icon: Trash2, onSelect: () => remove(mine) }] : [];
+  const change: Action[] = mine && views.onRename ? [{ id: "rename", label: "Rename view…", icon: Pencil, onSelect: () => name({ kind: "rename", view: mine }) }] : [];
+  const save: Action[] = views.onSave || views.onAsk ? [{ id: "save", label: "Save view…", icon: Plus, reason: nothingChosen(state) ? "Set a search, filter or sort order first" : undefined, onSelect: () => (views.onAsk ? views.onAsk() : name({ kind: "new" })) }] : [];
+  const drop: Action[] = mine && views.onDelete ? [{ id: "delete", label: "Delete view", icon: Trash2, onSelect: () => remove(mine) }] : [];
   return { groups: [[...change, ...save], views.more ?? []], destructive: drop };
 }
 
@@ -92,7 +92,7 @@ export function ViewsMenu({ nouns, says, ...menu }: MenuProps & {
         choices={{
           value: state.view ?? "",
           onChange: (id) => onState(openView(state, every.find((v) => v.id === id) ?? null)),
-          sections: [{ options: [{ value: "", label: `All ${nouns[1]}` }, ...options(views.ready)] }, { label: "Saved by you", options: options(own) }, ...(views.shared ?? []).map((s) => ({ label: s.label, options: options(s.views) }))],
+          sections: [{ options: [{ value: "", label: `All ${nouns[1]}` }, ...options(views.ready)] }, { label: "Your views", options: options(own) }, ...(views.shared ?? []).map((s) => ({ label: s.label, options: options(s.views) }))],
         }}
         {...viewActions(menu, setNaming)}
       />
@@ -108,15 +108,15 @@ function NameView({ naming, own, says, onClose, onName }: { naming: Naming; own:
     <PromptDialog
       open={naming !== null}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      title={renamed ? "Rename this view" : "Save this list as a view"}
+      title={renamed ? "Rename view" : "Save view"}
       fields={[{
         name: "name",
         label: "Name",
-        help: "Only you see it. A view saves the search, filters, sort order and columns.",
+        help: "Saves the search, filters, sort order and columns. Only visible to you.",
         defaultValue: renamed?.name,
         required: true,
         max: 80,
-        check: (name) => (taken(name) ? "You already have a view by that name. Type another one." : ""),
+        check: (name) => (taken(name) ? "You already have a view with this name. Enter another name." : ""),
       }]}
       confirmLabel={renamed ? "Rename" : "Save view"}
       onConfirm={async ({ name = "" }) => {
@@ -134,8 +134,8 @@ export function ViewChanged({ views, view, state, onState }: { views: ListViews;
   const mine = views.own?.some((v) => v.id === view.id);
   return (
     <>
-      <Button type="button" variant="link" onClick={() => onState(openView(state, view))}>Back to the saved view</Button>
-      {mine && views.onUpdate && <Button type="button" variant="link" onClick={() => void views.onUpdate?.(view.id, lookOf(state))}>Save the change</Button>}
+      <Button type="button" variant="link" onClick={() => onState(openView(state, view))}>Reset to saved view</Button>
+      {mine && views.onUpdate && <Button type="button" variant="link" onClick={() => void views.onUpdate?.(view.id, lookOf(state))}>Save changes</Button>}
     </>
   );
 }

@@ -36,8 +36,8 @@ const said = () => useToastState.getState().shown?.text;
 describe("health", () => {
   it("says what needs attention first, and ends a session only after a question", async () => {
     const sent = open("health");
-    expect(await screen.findByRole("heading", { name: /^The database is in trouble: \d things need attention$/ })).toBeInTheDocument();
-    fireEvent.click((await screen.findAllByRole("button", { name: "End the session…" }))[0]!);
+    expect(await screen.findByRole("heading", { name: /^The database has problems: \d items need attention$/ })).toBeInTheDocument();
+    fireEvent.click((await screen.findAllByRole("button", { name: "End session…" }))[0]!);
     expect(sent.some((s) => s.method === "POST")).toBe(false);
     const yes = await waitFor(() => within(asked()).getAllByRole("button").find((b) => /End/.test(b.textContent!))!);
     fireEvent.click(yes);
@@ -48,7 +48,7 @@ describe("health", () => {
   it("keeps the rest of the page when one part cannot be read", async () => {
     mockDatabase("acme-shop").health.errors = [{ section: "statements", error: "permission denied" }];
     open("health");
-    expect(await screen.findByText(/The database says: permission denied\. The rest of this page is right\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Database error: permission denied\. The other values on this page are correct\./)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: /^Tables/ })).toBeInTheDocument();
   });
 
@@ -58,9 +58,9 @@ describe("health", () => {
     health.status = "healthy";
     health.errors = [{ section: "indexes", error: "permission denied for view pg_stat_user_indexes" }];
     open("health");
-    expect(await screen.findByRole("heading", { name: "Nothing else needs attention" })).toBeInTheDocument();
-    expect(screen.queryByText("All indexes are used")).toBeNull();
-    expect(screen.getByText("Nobody waits for a lock")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No other problems found" })).toBeInTheDocument();
+    expect(screen.queryByText("All indexes are in use")).toBeNull();
+    expect(screen.getByText("No blocked sessions")).toBeInTheDocument();
   });
 
   it("says that the applications may have the same problem when nothing answers", async () => {
@@ -73,41 +73,41 @@ describe("health", () => {
 describe("migrations", () => {
   it("are tried only after saying that tables can be locked, and says that all was taken back", async () => {
     const sent = open("migrations", "?schema=shop");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Try them now…" }))[0]!);
-    expect(await screen.findByText("Until then the tables they change can be locked,")).toBeInTheDocument();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Test now…" }))[0]!);
+    expect(await screen.findByText("During the test, the changed tables can be locked,")).toBeInTheDocument();
     expect(sent.some((s) => s.path.includes("/migrations/plan"))).toBe(false);
-    fireEvent.click(within(asked()).getByRole("button", { name: /^Try (it|them)$/ }));
-    expect(await screen.findByText("Everything was taken back, so the database is as before.")).toBeInTheDocument();
+    fireEvent.click(within(asked()).getByRole("button", { name: /^Test (it|them|migration)/ }));
+    expect(await screen.findByText("All changes were rolled back.")).toBeInTheDocument();
   });
 
   it("name the statement that would fail", async () => {
     open("migrations", "?schema=shop_dev");
-    fireEvent.click((await screen.findAllByRole("button", { name: "Try them now…" }))[0]!);
-    fireEvent.click(await waitFor(() => within(asked()).getByRole("button", { name: /^Try/ })));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Test now…" }))[0]!);
+    fireEvent.click(await waitFor(() => within(asked()).getByRole("button", { name: /^Test/ })));
     expect(await screen.findByText("Migration 9 would fail.")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "What the database says" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "The statement that fails" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Database error" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Failed statement" })).toBeInTheDocument();
   });
 
   it("take over a schema made another way, or say why not", async () => {
     open("migrations", "?schema=members");
     expect(await screen.findByText("This schema has no migrations")).toBeInTheDocument();
-    await press(/take.*over/i);
-    fireEvent.click(await waitFor(() => within(asked()).getByRole("button", { name: "Take it over" })));
-    const not = await screen.findByRole("list", { name: "What cannot be written" });
+    await press("Import schema…");
+    fireEvent.click(await waitFor(() => within(asked()).getByRole("button", { name: "Import schema" })));
+    const not = await screen.findByRole("list", { name: "Unsupported objects" });
     expect(not).toHaveTextContent("points_total(integer)");
     expect(mockDatabase("acme-shop").schemas.find((s) => s.name === "members")!.migrations).toBe(0);
   });
 
   it("say so when the portal keeps none", async () => {
     open("migrations", "", http.get(`${AT}/schemas`, () => HttpResponse.json({ detail: "no" }, { status: 404 })));
-    expect(await screen.findByText("This portal keeps no migrations", undefined, { timeout: 9000 })).toBeInTheDocument();
+    expect(await screen.findByText("Migrations are not available on this server", undefined, { timeout: 9000 })).toBeInTheDocument();
   });
 });
 
 describe("the console", () => {
   const sql = (text: string) => fireEvent.change(screen.getByRole("textbox", { name: /^SQL/ }), { target: { value: text } });
-  const readOnly = () => screen.getByRole("switch", { name: /^Read only/ });
+  const readOnly = () => screen.getByRole("switch", { name: /^Read-only/ });
 
   it("only reads until somebody allows more, and shows what came back", async () => {
     const sent = open("console");
@@ -129,10 +129,10 @@ describe("the console", () => {
     await press("Run");
     await screen.findByText("Change the data of acme-shop?");
     expect(asked()).toHaveTextContent("1 of 2 queries changes the real database:");
-    expect(asked()).toHaveTextContent("There is no undo.");
-    expect(within(asked()).getByRole("list", { name: "What is run" })).toHaveTextContent("DELETE FROM coupons");
+    expect(asked()).toHaveTextContent("This cannot be undone.");
+    expect(within(asked()).getByRole("list", { name: "Queries to run" })).toHaveTextContent("DELETE FROM coupons");
     expect(sent.some((s) => s.path.endsWith("/console"))).toBe(false);
-    fireEvent.click(within(asked()).getByRole("button", { name: "Run it" }));
+    fireEvent.click(within(asked()).getByRole("button", { name: "Run" }));
     await screen.findByRole("list", { name: "Results" });
     await waitFor(() => expect(readOnly()).toBeChecked());
   });
@@ -142,14 +142,14 @@ describe("the console", () => {
     await screen.findByRole("textbox", { name: /^SQL/ });
     sql("SELECT 1");
     await press("Run");
-    expect(await screen.findByText("It is not known if the SQL ran.")).toBeInTheDocument();
+    expect(await screen.findByText("It is not known whether the query ran.")).toBeInTheDocument();
   });
 
   it("wants a query first", async () => {
     const sent = open("console");
     await screen.findByRole("textbox", { name: /^SQL/ });
     await press("Run");
-    expect(await screen.findByText("Write a query.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter a query.")).toBeInTheDocument();
     expect(sent.some((s) => s.method === "POST")).toBe(false);
   });
 });
@@ -160,11 +160,11 @@ const startsUpkeep = ({ method, path }: { method: string; path: string }) => met
 describe("maintenance", () => {
   it("makes a table smaller only after saying that nobody can use it meanwhile", async () => {
     const sent = open("maintenance", "?table=public.sessions");
-    await press(/smaller.*: run$/i);
-    await screen.findByText("Make this table smaller?");
-    expect(asked()).toHaveTextContent("Nobody can read or change the table until it is done.");
+    await press(/^Shrink table: run$/);
+    await screen.findByText("Shrink this table?");
+    expect(asked()).toHaveTextContent("The table cannot be read or changed until this is complete.");
     expect(sent.some(startsUpkeep)).toBe(false);
-    fireEvent.click(within(asked()).getByRole("button", { name: "Make it smaller" }));
+    fireEvent.click(within(asked()).getByRole("button", { name: "Shrink table" }));
     await waitFor(() => expect(sent.find(startsUpkeep)?.body).toMatchObject({ command: "vacuum_full", table: "public.sessions" }));
     await waitFor(() => expect(said()).toMatch(/in use|used/));
   });
@@ -177,7 +177,7 @@ describe("maintenance", () => {
 
   it("asks for the table when one is needed", async () => {
     const sent = open("maintenance");
-    await press("Make the table smaller: choose a table first");
+    await press("Shrink table: choose a table first");
     expect(await screen.findByRole("option", { name: /^orders/ })).toBeInTheDocument();
     expect(sent.some(startsUpkeep)).toBe(false);
   });

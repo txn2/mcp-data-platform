@@ -29,10 +29,10 @@ interface Props {
 function WhatChanged({ d, at, onHide }: { d: SchemaDifference; at?: string; onHide: () => void }) {
   const changes = sayChanges(d);
   return (
-    <SectionCard title="What changed" action={<Button type="button" variant="link" onClick={onHide}>Hide</Button>}>
+    <SectionCard title="Schema changes" action={<Button type="button" variant="link" onClick={onHide}>Hide</Button>}>
       <div className="grid gap-3">
-        <p>{changes ? <>{at && <><When at={at} />: </>}{changes}.</> : "The schema was read. Its operations are the same as before."}</p>
-        <Difference d={d} todo="Check if they still work." />
+        <p>{changes ? <>{at && <><When at={at} />: </>}{changes}.</> : "The schema was refreshed. The operations have not changed."}</p>
+        <Difference d={d} todo="Check whether these items still work." />
       </div>
     </SectionCard>
   );
@@ -43,10 +43,10 @@ function UsedHere({ name, op, go }: { name: string; op: OperationDetail; go: Pro
   const { data, isPending, isError, refetch } = useSchemaUses(name);
   const callers = data?.operations?.find((o) => o.operation_id === op.id)?.used_by ?? [];
   return (
-    <Part title="Used here by">
-      {isPending && <Loading label="Loading what uses it"><LoadingRows rows={2} /></Loading>}
-      {isError && <NotLoaded small what="What uses it" onRetry={() => void refetch()} />}
-      {data && (callers.length ? <Callers callers={callers} onNavigate={go} /> : <p>Nothing. A call that an automation puts together while it runs is not found.</p>)}
+    <Part title="Used by">
+      {isPending && <Loading label="Loading uses"><LoadingRows rows={2} /></Loading>}
+      {isError && <NotLoaded small what="The list of uses" onRetry={() => void refetch()} />}
+      {data && (callers.length ? <Callers callers={callers} onNavigate={go} /> : <p>No known uses. Calls that automations create while they run are not detected.</p>)}
     </Part>
   );
 }
@@ -62,11 +62,11 @@ function useReading(name: string) {
   };
   const read = () => fresh.mutate({}, {
     onSuccess: (state) => {
-      if (state.error || state.error_kind) return toast({ text: "The schema was not read." });
-      const changes = state.difference && !state.difference.first && (sayChanges(state.difference) || "nothing changed");
-      done(state, changes ? `The schema is read: ${changes}.` : `The schema is read. Assistants can use ${plural(state.operation_count, "operation")}.`);
+      if (state.error || state.error_kind) return toast({ text: "The schema could not be loaded." });
+      const changes = state.difference && !state.difference.first && (sayChanges(state.difference) || "no changes");
+      done(state, changes ? `The schema was refreshed: ${changes}.` : `The schema was loaded. Assistants can use ${plural(state.operation_count, "operation")}.`);
     },
-    onError: (e) => toast({ text: `The schema was not read: ${e.message}` }),
+    onError: (e) => toast({ text: `The schema could not be loaded: ${e.message}` }),
   });
   return { fresh, read, done, shown, hide: () => setShown(null) };
 }
@@ -81,7 +81,7 @@ export function SchemaTab({ connection, currentPath, go }: Props) {
   if (!s) {
     return (
       <SectionCard title="Schema">
-        {asked.isError ? <NotLoaded small what="What the portal knows about this API" still="Calls may still work." onRetry={() => void asked.refetch()} /> : <Loading label="Loading the schema"><LoadingRows rows={6} /></Loading>}
+        {asked.isError ? <NotLoaded small what="The schema of this API" still="Calls may still work." onRetry={() => void asked.refetch()} /> : <Loading label="Loading the schema"><LoadingRows rows={6} /></Loading>}
       </SectionCard>
     );
   }
@@ -90,8 +90,8 @@ export function SchemaTab({ connection, currentPath, go }: Props) {
   return (
     <>
       {holdsOne(s) && s.operation_count > 0 ? <Operations connection={connection} currentPath={currentPath} go={go} about={about} /> : about}
-      {holdsOne(s) && s.operation_count === 0 && <p className="mt-3">The schema has no operations, so there is nothing that assistants can call.</p>}
-      {uploading && <SchemaUpload name={name} fresh={fresh} onClose={() => setUploading(false)} onUsed={(state) => { setUploading(false); done(state, `The uploaded schema is in use. It has ${plural(state.operation_count, "operation")}.`); }} />}
+      {holdsOne(s) && s.operation_count === 0 && <p className="mt-3">The schema has no operations that assistants can call.</p>}
+      {uploading && <SchemaUpload name={name} fresh={fresh} onClose={() => setUploading(false)} onUsed={(state) => { setUploading(false); done(state, `The uploaded schema is now in use. It has ${plural(state.operation_count, "operation")}.`); }} />}
     </>
   );
 }

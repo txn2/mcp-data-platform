@@ -29,7 +29,7 @@ const VIEWS: ListView[] = [
   { id: "failed", name: "Failed in the last 24 hours", look: { ...LOOK, filters: { at: ["24h"], result: ["failed"] } } },
 ];
 
-const introOf = (all: boolean, days?: number) => `A call is one query or one request to another system${all ? "" : " that you or your assistant ran"}. One that proved useful can be published, so that everyone’s assistant finds it.${days ? ` One that nobody used is deleted after ${plural(days, "day")}.` : ""}`;
+const introOf = (all: boolean, days?: number) => `A call is a query or a request to a connected system${all ? "" : " that you or your assistant ran"}. Publish useful calls so that assistants of other people can find them.${days ? ` Unused calls are deleted after ${plural(days, "day")}.` : ""}`;
 
 /** Every query and request (#3313): the reader's own, as a part of Activity, or everyone's with what waits for review. */
 export function CallsList({ all = false, currentPath, onNavigate }: { all?: boolean; currentPath: string; onNavigate: Navigate }) {
@@ -57,10 +57,10 @@ export function CallsList({ all = false, currentPath, onNavigate }: { all?: bool
         columns={columnsOf(all, list)}
         rowOf={(c) => rowOf(c, { all, list, onNavigate, review: review.actionsFor(c) })}
         filters={filtersOf(all, list)}
-        searchLabel="Search by what it was for or what ran"
+        searchLabel="Search by reason, query or request"
         views={views}
-        emptyTitle={waits && list.all === 0 ? "Nothing is waiting for review" : undefined}
-        empty="Queries and API requests that you or your assistants run are listed here. Those of automations are not."
+        emptyTitle={waits && list.all === 0 ? "No calls are waiting for review" : undefined}
+        empty="Queries and API requests that you or your assistants run appear here. Calls made by automations are not listed."
       />
       {review.sheet}
     </>
@@ -72,18 +72,18 @@ function useReviewing(all: boolean) {
   const { run } = useReview(all);
   const [asked, setAsked] = useState<{ act: Asking; call: CallRow } | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const first = ({ review, by }: FirstReview) => toast({ text: `Nothing was changed. ${by || "Someone else"} ${review} it first.` });
-  const putBack = (id: string) => void run(id, "put-back").catch((e: Error) => toast({ text: `It was not put back. ${e.message}` }));
+  const first = ({ review, by }: FirstReview) => toast({ text: `Nothing was changed, because ${by || "someone else"} ${review} this call first.` });
+  const putBack = (id: string) => void run(id, "put-back").catch((e: Error) => toast({ text: `The call could not be returned to the review list. ${e.message}` }));
   const actionsFor = (call: CallRow): Action[] => {
     if (call.review === "waiting") {
       return [
-        { id: "publish", label: "Publish for everyone…", icon: CircleCheck, onSelect: () => setAsked({ act: "promote", call }) },
+        { id: "publish", label: "Publish…", icon: CircleCheck, onSelect: () => setAsked({ act: "promote", call }) },
         { id: "decline", label: "Decline…", icon: Ban, onSelect: () => setAsked({ act: "reject", call }) },
       ];
     }
     if (!all && !decidedByOwner(call)) return [];
-    if (call.review === "published") return [{ id: "unpublish", label: "Take it back…", icon: Undo2, onSelect: () => setAsked({ act: "unpublish", call }) }];
-    return call.review === "declined" ? [{ id: "put-back", label: "Put it back for review", icon: Undo2, onSelect: () => putBack(call.id) }] : [];
+    if (call.review === "published") return [{ id: "unpublish", label: "Unpublish…", icon: Undo2, onSelect: () => setAsked({ act: "unpublish", call }) }];
+    return call.review === "declined" ? [{ id: "put-back", label: "Return to review", icon: Undo2, onSelect: () => putBack(call.id) }] : [];
   };
   const id = asked?.call.id ?? "";
   const sheet = asked && <ReviewSheet all={all} asking={asked.act} call={asked.call} note={notes[id] ?? ""} onNote={(note) => setNotes({ ...notes, [id]: note })} onClose={() => setAsked(null)} onFirst={first} />;
@@ -101,8 +101,8 @@ const again = (c: CallRow) => (c.reuse_count > 0 ? plural(c.reuse_count, "sessio
 
 function columnsOf(all: boolean, { nameOf: called }: List): ListColumn<CallRow>[] {
   const person: ListColumn<CallRow> = { id: "person", label: "Person", text: (c) => sayCaller(callerOf(c), called), width: 150, order: "text" };
-  const ran: ListColumn<CallRow> = { id: "ran", label: "What ran", text: (c) => inOneLine(whatRan(c)).slice(0, 60), cell: (c) => <span className="block truncate font-mono text-code">{inOneLine(whatRan(c)).slice(0, 200)}</span>, width: 250 };
-  const reuse: ListColumn<CallRow> = { id: "reuse", label: "Used again in", text: again, cell: (c) => (c.reuse_count > 0 ? again(c) : <Gap kind="none" />), width: 118, order: "amount" };
+  const ran: ListColumn<CallRow> = { id: "ran", label: "Query or request", text: (c) => inOneLine(whatRan(c)).slice(0, 60), cell: (c) => <span className="block truncate font-mono text-code">{inOneLine(whatRan(c)).slice(0, 200)}</span>, width: 250 };
+  const reuse: ListColumn<CallRow> = { id: "reuse", label: "Reused in", text: again, cell: (c) => (c.reuse_count > 0 ? again(c) : <Gap kind="none" />), width: 118, order: "amount" };
   // Where there is no room for both, how often it was used again says more to whoever reviews it.
   return [
     { id: "at", label: "When", text: (c) => sayWhen(new Date(c.created_at)), width: 112, order: "time" },
@@ -110,7 +110,7 @@ function columnsOf(all: boolean, { nameOf: called }: List): ListColumn<CallRow>[
     { id: "result", label: "Result", text: (c) => RESULTS[c.outcome].word, cell: (c) => <Result call={c} />, width: 104, order: "text" },
     { id: "connection", label: "Connection", text: (c) => c.connection || "None", width: 140, order: "text" },
     ...(all ? [reuse, ran] : [ran, reuse]),
-    { id: "kind", label: "Kind", text: (c) => KINDS[c.kind].word, width: 110, order: "text", hidden: true },
+    { id: "kind", label: "Type", text: (c) => KINDS[c.kind].word, width: 110, order: "text", hidden: true },
     { id: "review", label: "Published", text: sayReview, width: 150, order: "text", hidden: true },
   ];
 }
@@ -124,7 +124,7 @@ function filtersOf(all: boolean, { choices }: List): ListFilter[] {
     ...(all ? [{ id: "person", label: "Person", options: choices("person") }] : []),
     { id: "connection", label: "Connection", options: choices("connection") },
     { id: "result", label: "Result", options: helped(choices("result", (v) => RESULTS[v as CallRow["outcome"]]?.word), RESULTS) },
-    { id: "kind", label: "Kind", options: helped(choices("kind", (v) => KINDS[v as CallRow["kind"]]?.word), KINDS) },
+    { id: "kind", label: "Type", options: helped(choices("kind", (v) => KINDS[v as CallRow["kind"]]?.word), KINDS) },
     { id: "tool", label: "Tool", options: choices("tool") },
   ];
   // Reviewing is what an administrator comes here for.
@@ -141,7 +141,7 @@ interface RowOptions {
 function rowOf(c: CallRow, { all, list, review, onNavigate }: RowOptions): ListRow {
   const path = callPath(all, c.id);
   const { session_id: session } = c;
-  const copy = { id: "copy", label: c.kind === "api" ? "Copy the request" : "Copy the query", icon: Copy, onSelect: () => copyText(whatRan(c), c.kind === "api" ? "The request" : "The query") };
+  const copy = { id: "copy", label: c.kind === "api" ? "Copy request" : "Copy query", icon: Copy, onSelect: () => copyText(whatRan(c), c.kind === "api" ? "The request" : "The query") };
   return {
     id: c.id,
     name: nameOf(c),
@@ -151,10 +151,10 @@ function rowOf(c: CallRow, { all, list, review, onNavigate }: RowOptions): ListR
       <Result key="result" call={c} />,
       sayWhen(new Date(c.created_at)),
       c.connection,
-      c.reuse_count > 0 && `used again in ${again(c)}`,
+      c.reuse_count > 0 && `reused in ${again(c)}`,
       all && sayCaller(callerOf(c), list.nameOf),
       c.purpose ? inOneLine(whatRan(c)).slice(0, 80) : "no reason given",
     ].filter(Boolean),
-    actions: [[copy, ...(session ? [{ id: "session", label: "Open its session", icon: History, onSelect: () => onNavigate(sessionPath(all, session)) }] : [])], review],
+    actions: [[copy, ...(session ? [{ id: "session", label: "Open session", icon: History, onSelect: () => onNavigate(sessionPath(all, session)) }] : [])], review],
   };
 }

@@ -20,8 +20,8 @@ describe("work that takes a while", () => {
 
   it("says when it takes longer than usual", () => {
     expect(sayUsual("Usually 2 to 3 minutes.", 180, 270)).toBe("Usually 2 to 3 minutes.");
-    expect(sayUsual("Usually 2 to 3 minutes.", 180, 271)).toBe("This takes longer than usual. Usually 2 to 3 minutes.");
-    expect(sayUsual(undefined, 180, 271)).toBe("It has run for a while, and it is still working.");
+    expect(sayUsual("Usually 2 to 3 minutes.", 180, 271)).toBe("This is taking longer than usual. Usually 2 to 3 minutes.");
+    expect(sayUsual(undefined, 180, 271)).toBe("The job is still running.");
     expect(sayUsual(undefined, undefined, 9999)).toBe("");
   });
 

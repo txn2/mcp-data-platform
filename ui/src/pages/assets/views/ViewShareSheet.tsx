@@ -19,10 +19,10 @@ import type { PickItem } from "@/lib/picker";
 import { toast } from "@/lib/toast";
 import { quoted } from "../parts/words";
 
-const COPY = { placeholder: "Search people and personas", guestDetail: "Invite as a guest", footer: "Only people and personas of this portal can open a view." };
+const COPY = { placeholder: "Search people and personas", guestDetail: "Invite as a guest", footer: "Views can be shared only with people and personas in this portal." };
 const ROLES = [
   { value: "viewer", label: "Can view", help: "Open the view." },
-  { value: "editor", label: "Can edit", help: "Also change its name and filters." },
+  { value: "editor", label: "Can edit", help: "Can also edit its name and filters." },
 ] as const;
 
 type Kept = Record<string, SharePermission | "gone">;
@@ -35,15 +35,15 @@ function HasIt({ share, name, now, onChange }: { share: ViewShare; name: string;
   if (now === "gone") {
     return (
       <li className="flex items-center gap-2 border-b py-2 last:border-b-0">
-        <span className="min-w-0 flex-1 text-muted-foreground wrap-anywhere">{name} can no longer open it after you save.</span>
-        <Button type="button" variant="outline" onClick={() => onChange(share.permission)}>Keep</Button>
+        <span className="min-w-0 flex-1 text-muted-foreground wrap-anywhere">{name} will lose access when you save.</span>
+        <Button type="button" variant="outline" onClick={() => onChange(share.permission)}>Undo</Button>
       </li>
     );
   }
   return (
     <li className="border-b last:border-b-0">
       <AccessLine picture={persona ? <KindPicture icon={IdCard} size="large" /> : <PersonPicture name={name} email={email} size="large" />} name={<bdi className="font-semibold">{name}</bdi>} detail={persona ? "Persona" : name === email ? undefined : email}>
-        <AccessRoleMenu label={`What ${name} can do`} roles={[...ROLES]} value={now} quiet onChange={(v) => onChange(v as SharePermission)} remove={{ label: "Remove access", onSelect: () => onChange("gone") }} />
+        <AccessRoleMenu label={`Permission for ${name}`} roles={[...ROLES]} value={now} quiet onChange={(v) => onChange(v as SharePermission)} remove={{ label: "Remove access", onSelect: () => onChange("gone") }} />
       </AccessLine>
     </li>
   );
@@ -81,8 +81,8 @@ function HaveIt({ read, nameOf, kept, all, onKept }: { read: ReturnType<typeof u
     <section className="grid gap-1">
       <h3 className="font-semibold">People with access</h3>
       {read.isPending && <LoadingRows rows={2} />}
-      {read.isError && <NotLoaded small what="Who has access" onRetry={() => void read.refetch()} />}
-      {read.data && named.length === 0 && <p className="text-muted-foreground">{all ? "Everyone who signs in." : "Only you."}</p>}
+      {read.isError && <NotLoaded small what="The access list" onRetry={() => void read.refetch()} />}
+      {read.data && named.length === 0 && <p className="text-muted-foreground">{all ? "Everyone signed in." : "Only you."}</p>}
       {named.length > 0 && <ul aria-label="People with access">{named.map((s) => <HasIt key={s.id} share={s} name={nameOf(s)} now={kept[s.id] ?? s.permission} onChange={(v) => onKept({ ...kept, [s.id]: v })} />)}</ul>}
     </section>
   );
@@ -119,13 +119,13 @@ export function ViewShareSheet({ view, onClose }: { view: ViewRow; onClose: () =
       busy={save.isPending}
       failure={save.error && !save.isPending && <Note tone="error">{save.error.message}</Note>}
       onSubmit={send}
-      footer={<><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending && "Saving…"} reason={nothing ? "Nothing is changed yet" : undefined}>Save</Button></>}
+      footer={<><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending && "Saving…"} reason={nothing ? "No changes to save" : undefined}>Save</Button></>}
     >
       <PickManyField label="Give access to" source={source} known={chosen} value={chosen.map((i) => i.id)} onChange={(_, items) => setChosen(items)} />
-      {to.length > 0 && <RadioField required label="They" value={permission} onChange={setPermission} options={[...ROLES]} />}
+      {to.length > 0 && <RadioField required label="Permission" value={permission} onChange={setPermission} options={[...ROLES]} />}
       <HaveIt read={read} nameOf={nameOf} kept={kept} all={all} onKept={setKept} />
-      <SwitchField label="Everyone who signs in can open this view" value={all} onChange={setEveryone} reason={read.data ? undefined : "Who has access is not loaded yet."} />
-      <p className="text-muted-foreground">A view gives no access to assets. Each person sees only the assets they can already open.</p>
+      <SwitchField label="Everyone signed in can open this view" value={all} onChange={setEveryone} reason={read.data ? undefined : "The access list is still loading."} />
+      <p className="text-muted-foreground">Sharing a view does not share its assets. Each person sees only the assets they have access to.</p>
     </Sheet>
   );
 }

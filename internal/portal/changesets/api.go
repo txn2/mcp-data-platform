@@ -63,7 +63,7 @@ func (a *api) reader(w http.ResponseWriter, r *http.Request) (Reader, bool) {
 	case user == nil:
 		httpjson.WriteError(w, http.StatusUnauthorized, "authentication required")
 	case !a.access.HasApplyKnowledge(user):
-		httpjson.WriteError(w, http.StatusForbidden, "Only people who review insights can see what they changed.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only reviewers can view changesets.")
 	default:
 		return Reader{Email: user.Email, All: a.access.IsAdmin(user), Reaches: a.Reaches(user)}, true
 	}
@@ -77,17 +77,17 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	case bad:
 		httpjson.WriteError(w, http.StatusBadRequest, refused.Msg)
 	case stays && blocked.Block.Why == readOnly, errors.Is(err, knowledgepage.ErrProjectReadOnly):
-		httpjson.WriteError(w, http.StatusForbidden, "You can read the project of this page and not change it, so nothing was undone.")
+		httpjson.WriteError(w, http.StatusForbidden, "You do not have permission to edit the project of this page. The change was not undone.")
 	case stays:
 		httpjson.WriteError(w, http.StatusConflict, blocked.Error())
 	case errors.Is(err, knowledge.ErrChangesetAlreadyRolledBack):
-		httpjson.WriteError(w, http.StatusConflict, "This change was undone already.")
+		httpjson.WriteError(w, http.StatusConflict, "This change was already undone.")
 	case errors.Is(err, ErrNotThere):
-		httpjson.WriteError(w, http.StatusNotFound, "The address is not complete, or the change was never made.")
+		httpjson.WriteError(w, http.StatusNotFound, "The change was not found. Check the address.")
 	case errors.Is(err, context.Canceled):
 	default:
 		reqlog.FailedAt(r, "a request for changes to knowledge failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "It did not work. Nothing has changed.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "Something went wrong. No changes were made.")
 	}
 }
 
@@ -175,7 +175,7 @@ func (a *api) answer(w http.ResponseWriter, r *http.Request, who Reader, back []
 }
 
 // unnamed stands for something the caller cannot open.
-const unnamed = "Something you cannot open"
+const unnamed = "Item without access"
 
 // name puts names in the place of references.
 func (a *api) name(r *http.Request, parts []Part) error {
@@ -288,7 +288,7 @@ func (a *api) undo(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	if utf8.RuneCountInString(in.Reason) > maxReason {
-		httpjson.WriteError(w, http.StatusBadRequest, "The reason can have at most 2000 characters.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The reason can have up to 2,000 characters.")
 		return
 	}
 	back, err := a.Undo(r.Context(), who, r.PathValue(idParam), in.Reason)

@@ -26,9 +26,9 @@ const Picture = ({ a }: { a: Access }) =>
   a.kind === "person" ? <PersonPicture name={a.name} email={a.email ?? a.id} size="large" /> : <KindPicture icon={a.kind === "persona" ? IdCard : User} size="large" />;
 
 const PLAIN: Record<Access["kind"], (a: Access) => string> = {
-  person: (a) => (a.name ? (a.email ?? "") : "Has not set a name"),
+  person: (a) => (a.name ? (a.email ?? "") : "No name set"),
   persona: (a) => (a.people === undefined ? "Persona" : plural(a.people, "person", "people")),
-  guest: () => "Guest, has no account here",
+  guest: () => "Guest, no account",
   invited: () => "Invited, has not signed in",
 };
 
@@ -55,7 +55,7 @@ export function AccessRow({ a, roles, canChange = false, busy, fixed, onRole, on
       <AccessLine picture={<Picture a={a} />} name={<bdi>{nameOf(a)}</bdi>} detail={detail} below={Boolean(a.via) || (canChange && !a.owner)}>
         {a.via ? (
           <Button asChild variant="link" className="px-0 no-underline hover:underline md:px-1">
-            <a href={a.via.href} aria-label={`Change it there, in ${a.via.name}`} onClick={follow(a.via.onOpen)}>Change it there</a>
+            <a href={a.via.href} aria-label={`Manage in ${a.via.name}`} onClick={follow(a.via.onOpen)}>Manage</a>
           </Button>
         ) : (
           <Own {...{ a, role, roles, canChange, busy, fixed, onRole, onRemove, onHandOver }} />
@@ -75,7 +75,7 @@ function follow(open?: () => void) {
 }
 
 function Own({ a, role, roles, canChange, busy, fixed, onRole, onRemove, onHandOver }: Props & { role: string }) {
-  if (a.owner) return canChange && onHandOver ? <Button type="button" variant="ghost" onClick={onHandOver}>Hand over…</Button> : <span>Owner</span>;
+  if (a.owner) return canChange && onHandOver ? <Button type="button" variant="ghost" onClick={onHandOver}>Transfer ownership…</Button> : <span>Owner</span>;
   if (!canChange) return <span>{role}</span>;
   if (busy) return <span role="status" className="flex h-control items-center gap-1.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />{busy}</span>;
   return (

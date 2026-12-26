@@ -42,24 +42,24 @@ const mayChange = (i: Kept) => i.row.may_change;
 const mayMove = (i: Kept) => (i.kind === "file" ? i.row.may_move : i.row.may_change);
 const isLocked = (i: Kept) => i.kind === "file" && i.row.shared !== undefined;
 
-const NEEDS_FOLDER = "Files in “Shared with me” belong to other people";
+const NEEDS_FOLDER = "Not available for files shared with you";
 
 type Act = (what: FileDoing["what"], label: string, icon: Action["icon"], more?: Partial<Action>) => Action;
 
 /** What changes one folder. */
 function folderChanges({ row }: FolderItem, { admin }: Rights, act: Act): Action[][] {
   const change = row.may_change ? [
-    act("edit", "Rename or describe…", Pencil),
+    act("edit", "Name and description…", Pencil),
     act("move", "Move to…", FolderInput),
-    act("tags", "Add tags to all files in it…", Tag, row.files ? {} : { reason: "There are no files in it" }),
+    act("tags", "Add tags to all files…", Tag, row.files ? {} : { reason: "The folder is empty" }),
   ] : [];
-  return [change, admin && row.library === "global" ? [act("rights", "Who can change it…", KeyRound, { hint: "People and personas, besides administrators" })] : []];
+  return [change, admin && row.library === "global" ? [act("rights", "Edit access…", KeyRound, { hint: "Choose who can add and edit files" })] : []];
 }
 
 /** What changes one file. */
 function fileChanges({ row }: FileItem, { shares }: Rights, act: Act): Action[][] {
   const change = row.may_change ? [
-    act("edit", "Rename, describe or tag…", Pencil),
+    act("edit", "Name, description and tags…", Pencil),
     ...(row.may_move ? [act("move", "Move to…", FolderInput)] : []),
     act("version", "Upload a new version…", Upload),
   ] : [];
@@ -73,15 +73,15 @@ function changesOf(i: Kept, rights: Rights, onDo: Do): Action[][] {
 
 function actionsOf(i: Kept, rights: Rights, on: { onDo: Do; onDetails: () => void; onPlace: () => void; onDownload: () => void }): Pick<ListRow, "actions" | "destructive"> {
   const folder = i.kind === "folder";
-  const where: Action[] = rights.found && !(i.kind === "file" && i.row.library === "shared") ? [{ id: "where", label: "Show in its folder", icon: FolderOpen, onSelect: on.onPlace }] : [];
+  const where: Action[] = rights.found && !(i.kind === "file" && i.row.library === "shared") ? [{ id: "where", label: "Show in folder", icon: FolderOpen, onSelect: on.onPlace }] : [];
   const files = folder ? i.row.files : 1;
-  const none = files ? undefined : "There are no files in it";
+  const none = files ? undefined : "The folder is empty";
   return {
     actions: [
       [...where, { id: "details", label: "Details", icon: Info, onSelect: on.onDetails }, { id: "download", label: folder ? "Download as ZIP" : "Download", icon: Download, reason: none, onSelect: on.onDownload }],
       [
         ...(folder ? [] : [{ id: "reference", label: "Copy reference", hint: "For assistants and automations", icon: Copy, onSelect: () => copyText(`mcp:resource:${i.id}`, "The reference") }]),
-        { id: "dlink", label: "Copy download link…", hint: "Works without signing in", icon: Link, reason: none, onSelect: () => on.onDo("link", [i]) },
+        { id: "dlink", label: "Copy download link…", hint: "No sign-in required", icon: Link, reason: none, onSelect: () => on.onDo("link", [i]) },
       ],
       ...changesOf(i, rights, on.onDo),
     ],
@@ -89,16 +89,16 @@ function actionsOf(i: Kept, rights: Rights, on: { onDo: Do; onDetails: () => voi
   };
 }
 
-const NONE = "You can only read them";
+const NONE = "You have read-only access";
 
 /** Why each of these cannot be done with all that is chosen. */
 function whyNotAll(items: Kept[]) {
   const files = filesOf(items);
-  const folders = items.length > files.length && "Choose files alone for this";
+  const folders = items.length > files.length && "Available only for files";
   const read = !items.some(mayChange) && NONE;
   const move = !items.some(mayMove) && (items.every(isLocked) ? NEEDS_FOLDER : NONE);
   const zip = whyNoZip(items);
-  return { read, move, zip, project: folders, share: folders || (!files.some((f) => f.may_move) && move), untag: read || (!files.some((f) => f.tags.length) && "None of them has a tag") };
+  return { read, move, zip, project: folders, share: folders || (!files.some((f) => f.may_move) && move), untag: read || (!files.some((f) => f.tags.length) && "The selected files have no tags") };
 }
 
 /** What can be done with all that is chosen. */
@@ -126,7 +126,7 @@ function Marks({ item }: { item: Item }): ReactNode {
   );
 }
 
-const sayMay = ({ shared }: FileRow) => (shared?.may === "change" ? "You can change it" : `You can only read it${shared?.persona ? `, through your persona ${shared.persona}` : ""}`);
+const sayMay = ({ shared }: FileRow) => (shared?.may === "change" ? "Can edit" : `Can view${shared?.persona ? `, through your persona ${shared.persona}` : ""}`);
 
 const lineOf = (item: Item, nameOf: NameOf, shared: boolean): ReactNode[] => [
   ...(item.kind === "file" ? [kindOfFile(item.row)] : []),
@@ -186,7 +186,7 @@ function Opened({ kept, item: id, open, hrefOf, toFile, onTag, onDo, onDownload,
 
 /** Chooses all that is listed, while that is not more than can be changed at once. */
 const allOf = ({ every, total }: RowsOf, onItems: (items: Kept[]) => void) =>
-  (every && total <= MOST ? () => { every().then((all) => onItems(all.filter(isKept)), (e: Error) => toast({ text: `They could not all be selected. ${e.message}` })); } : undefined);
+  (every && total <= MOST ? () => { every().then((all) => onItems(all.filter(isKept)), (e: Error) => toast({ text: `Not all files could be selected. ${e.message}` })); } : undefined);
 
 /** The rows of a place in Resources and all that is done from them. The windows this opens are `windows`. */
 export function useFileRows(list: RowsOf) {
@@ -209,7 +209,7 @@ export function useFileRows(list: RowsOf) {
     if (isOneFile(items)) return void download.run(first!.name, downloadFile((first as { row: FileRow }).row), first!.id, "original");
     const said = whyNoZip(items);
     if (said) return toast({ text: said });
-    const out = (names: string[]) => { if (names.length) toast({ text: `Not in the ZIP file, because you cannot download ${names.length === 1 ? "it" : "them"}: ${names.join(", ")}` }); };
+    const out = (names: string[]) => { if (names.length) toast({ text: `Not included in the ZIP file, because you do not have access: ${names.join(", ")}` }); };
     void download.run(zipName(zipFolder(items, place.path)), downloadZip(items, from, out), "zip", "file");
   };
 

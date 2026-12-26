@@ -25,8 +25,8 @@ function WhereFields({ site, value, onChange }: { site: Site; value: Where; onCh
   const set = (part: Partial<Where>) => onChange({ ...value, ...part });
   return (
     <>
-      <ListField label="Environment to open" required help="dev cannot have a domain, because people change the website there." value={value.chosen} onChange={(chosen) => set({ chosen })} options={[...later.map((e) => ({ value: e, label: e })), { value: NEW, label: "A new environment…" }]} />
-      {isNew(value) && <TextField label="Name of the new environment" required max={Math.min(32, site.environment_name_room ?? 32)} example="test" missing="Type a name." help="Small letters, numbers and dashes. It opens nothing until you promote a release to it." value={value.fresh} onChange={(fresh) => set({ fresh })} check={(v) => nameProblem(site, slugOf(v))} />}
+      <ListField label="Environment" required help="The dev environment cannot have a domain." value={value.chosen} onChange={(chosen) => set({ chosen })} options={[...later.map((e) => ({ value: e, label: e })), { value: NEW, label: "A new environment…" }]} />
+      {isNew(value) && <TextField label="Name of the new environment" required max={Math.min(32, site.environment_name_room ?? 32)} example="test" missing="Enter a name." help="Lowercase letters, numbers and hyphens. The environment is empty until you promote a release to it." value={value.fresh} onChange={(fresh) => set({ fresh })} check={(v) => nameProblem(site, slugOf(v))} />}
       {isNew(value) && places.length > 1 && <ListField label="Position" required value={value.after} onChange={(after) => set({ after })} options={places.map((n) => ({ value: n, label: `After ${n}` }))} />}
     </>
   );
@@ -52,15 +52,15 @@ export function AddDomainSheet({ site, domains, onClose }: { site: Site; domains
   const asks = isPublic && gates.gated(environment);
   const send = () => add.mutate(
     { hostname: hostOf(typed, check), environment, after: isNew(where) ? where.after : undefined, ...roleBody(role, main !== undefined), public: isPublic, reason: asks ? reason.trim() : undefined },
-    { onSuccess: (d) => { onClose(); done(`${d.hostname} is added. Create its DNS record next.`, d.undo); } },
+    { onSuccess: (d) => { onClose(); done(`${d.hostname} added. Create its DNS record next.`, d.undo); } },
   );
   return (
-    <FormSheet title="Add a domain" about={site.name} act="Add domain" acting="Adding…" fault="The domain was not added" dirty={(typed + where.fresh + reason) !== ""} busy={add.isPending} error={add.error} onSubmit={send} onClose={onClose}>
+    <FormSheet title="Add a domain" about={site.name} act="Add domain" acting="Adding…" fault="The domain could not be added" dirty={(typed + where.fresh + reason) !== ""} busy={add.isPending} error={add.error} onSubmit={send} onClose={onClose}>
       <HostField value={typed} onChange={setTyped} check={check} />
       <WhereFields site={site} value={where} onChange={setWhere} />
       {main && <RoleField main={main} lead={there.filter((d) => d.mode === "redirect").map((d) => d.hostname)} value={role} onChange={setRole} />}
       {!redirects && <OpenField environment={environment || "the environment"} value={open} onChange={setOpen} asks={gates.gated(environment)} reason={gates.locked} />}
-      {asks && <TextAreaField label="Reason" required missing="Write a reason for the person who approves." max={REASON_MAX} value={reason} onChange={setReason} />}
+      {asks && <TextAreaField label="Reason" required missing="Enter a reason for the approver." max={REASON_MAX} value={reason} onChange={setReason} />}
     </FormSheet>
   );
 }

@@ -35,10 +35,10 @@ export function DownloadControl({ progress, onClick, onOriginal, disabled, title
     <SplitButton
       {...shared}
       busy={busy}
-      menuLabel="Choose what to download"
+      menuLabel="Download options"
       groups={[[
-        { id: "offline", label: "Offline copy", hint: "One file with its pictures and fonts inside. Works without the internet.", icon: Download, onSelect: onClick },
-        { id: "original", label: "Original file", hint: "Exactly as it was saved. Best for editing it.", icon: FileCode, onSelect: onOriginal },
+        { id: "offline", label: "Offline copy", hint: "A single file with images and fonts included. Works without an internet connection.", icon: Download, onSelect: onClick },
+        { id: "original", label: "Original file", hint: "The file as it was saved. Best for editing.", icon: FileCode, onSelect: onOriginal },
       ]]}
     >
       {face}

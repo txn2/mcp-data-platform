@@ -19,7 +19,7 @@ const (
 )
 
 // HoldsPortal refuses a pages domain the portal itself is under.
-const HoldsPortal = "The portal itself is under this domain. Pages there could read its sign-in. Use a domain that is only for pages."
+const HoldsPortal = "The portal uses this domain, so sites could access its sign-in data. Enter a separate domain for sites."
 
 // Refused is why the settings cannot be saved, in the words of the page, or
 // empty. 0 is a limit not given, for which the usual one applies. It is asked of
@@ -34,21 +34,21 @@ func (s Settings) Refused(portalHost string) string {
 		most  int64
 		span  string
 	}{
-		{"Most files in a release", int64(s.MaxFiles), maxFiles, "1 to 1,000,000"},
-		{"Most pages when a website is copied", int64(s.CrawlMaxPages), maxCrawlPages, "1 to 100,000"},
-		{"Largest file", s.MaxFileBytes, maxFileBytes, "1 byte to 1 TB"},
-		{"Largest release", s.MaxReleaseBytes, maxReleaseBytes, "1 byte to 10 TB"},
-		{"Largest copy of a website", s.CrawlMaxBytes, maxReleaseBytes, "1 byte to 10 TB"},
+		{"Maximum files per release", int64(s.MaxFiles), maxFiles, "1 to 1,000,000"},
+		{"Maximum pages per website copy", int64(s.CrawlMaxPages), maxCrawlPages, "1 to 100,000"},
+		{"Maximum file size", s.MaxFileBytes, maxFileBytes, "1 byte to 1 TB"},
+		{"Maximum release size", s.MaxReleaseBytes, maxReleaseBytes, "1 byte to 10 TB"},
+		{"Maximum size of a website copy", s.CrawlMaxBytes, maxReleaseBytes, "1 byte to 10 TB"},
 		{"Releases to keep", given(s.ReleasesKeep), maxReleasesKept, "1 to 100,000"},
-		{"Keep the figures of each minute for", given(s.TrafficMinuteHours), maxMinuteHours, "1 hour to 30 days"},
-		{"Keep the figures of each hour for", given(s.TrafficHourDays), maxHourDays, "1 day to 3,650 days"},
+		{"Keep per-minute data for", given(s.TrafficMinuteHours), maxMinuteHours, "1 hour to 30 days"},
+		{"Keep hourly data for", given(s.TrafficHourDays), maxHourDays, "1 day to 3,650 days"},
 	} {
 		if f.value < 0 || f.value > f.most {
-			return fmt.Sprintf("%s can be from %s.", f.name, f.span)
+			return fmt.Sprintf("%s must be from %s.", f.name, f.span)
 		}
 	}
 	if len(s.IdentityPrivateCIDRs) > maxPrivate {
-		return fmt.Sprintf("There can be at most %d private address ranges.", maxPrivate)
+		return fmt.Sprintf("You can add up to %d private address ranges.", maxPrivate)
 	}
 	return ""
 }

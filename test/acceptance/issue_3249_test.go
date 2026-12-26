@@ -519,7 +519,7 @@ func TestIssue3249_AServerThatRegistersNobodyAsksForAClient(t *testing.T) {
 	remove3249(t, c, name)
 	status, got := save3249(t, c, name, s.config(name))
 	detail, _ := got["detail"].(string)
-	if status != http.StatusBadRequest || !strings.HasSuffix(fmt.Sprint(got["type"]), "registration-not-offered") || !strings.Contains(detail, "choose Client id and secret") {
+	if status != http.StatusBadRequest || !strings.HasSuffix(fmt.Sprint(got["type"]), "registration-not-offered") || !strings.Contains(detail, "set Client registration to Manual") {
 		t.Errorf("a server that registers nobody answered %d %q", status, detail)
 	}
 	if code, _ := c.rest(http.MethodGet, path3249(name), http.NoBody); code != http.StatusNotFound {

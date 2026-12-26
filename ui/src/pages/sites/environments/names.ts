@@ -7,9 +7,9 @@ export const slugOf = (typed: string) => typed.toLowerCase().replace(/[^a-z0-9]+
 
 /** Why an environment cannot have the name, or "". */
 export function nameProblem(site: Site, name: string, now?: string): string {
-  if (!name) return "Start with a letter. Use small letters, numbers and dashes.";
+  if (!name) return "Start with a letter. Use lowercase letters, numbers and hyphens.";
   if (name === now) return "This is the current name.";
-  return site.environments.some((e) => e.name === name) ? "This site has an environment with this name." : "";
+  return site.environments.some((e) => e.name === name) ? "This site already has an environment with this name." : "";
 }
 
 /** "pages.example.net", or "" while sites get no address of their own. */

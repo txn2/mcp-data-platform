@@ -216,7 +216,8 @@ func TestFoldersAreFoundInTheLibrariesOneOpensRealDB(t *testing.T) {
 	w.exec(`INSERT INTO resources (id, scope, scope_id, path, filename, display_name, description, mime_type, size_bytes, s3_key, uri, uploader_sub)
 		VALUES ('r1', 'global', NULL, 'stores/Drawings/first', 'a.pdf', 'a', '', 'application/pdf', 10, 'k', 'u1', 's'),
 		       ('r2', 'persona', 'finance', 'drawings of pay', 'b.pdf', 'b', '', 'application/pdf', 5, 'k', 'u2', 's')`)
-	w.exec(`INSERT INTO resource_folders (scope, scope_id, path, created_by) VALUES ('user', 'sub-sam', 'my drawings', 'sam@example.com')`)
+	w.exec(`INSERT INTO resource_folders (scope, scope_id, path, created_by) VALUES ('user', 'sub-sam', 'my drawings', 'sam@example.com'), ('global', NULL, 'stores', ''),
+		('global', NULL, 'stores/Drawings', ''), ('global', NULL, 'stores/Drawings/first', ''), ('persona', 'finance', 'drawings of pay', '')`)
 	found := func(who project.Actor, q string) (out []string) {
 		t.Helper()
 		f, err := w.list.Folders(context.Background(), who, q)

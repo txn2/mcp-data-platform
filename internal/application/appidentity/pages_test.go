@@ -51,16 +51,16 @@ func TestNotSignedIn_TheLineToCopy(t *testing.T) {
 	q, binder := h.start("/orders")
 	w := h.callback(q, binder)
 	assert.Contains(t, w.Body.String(), "partner, December 22, 4:10 PM CST, SIGNIN-14")
-	assert.Contains(t, w.Body.String(), "Tell the people who gave you this address:")
+	assert.Contains(t, w.Body.String(), "Send this information to the person who gave you the address:")
 	assert.NotContains(t, w.Body.String(), "Try again", "trying again does not help")
 	h.svc.From.Brand.Help = "help@example.com"
 	q, binder = h.start("/orders")
-	assert.Contains(t, h.callback(q, binder).Body.String(), "Write to help@example.com and copy this into it:")
+	assert.Contains(t, h.callback(q, binder).Body.String(), "Write to help@example.com and include this information:")
 
 	h.store.fail = errDown
 	w = h.serve(window(StartURL("/orders")))
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-	assert.Contains(t, w.Body.String(), "If it goes on, write to help@example.com and copy this into it:")
+	assert.Contains(t, w.Body.String(), "If the problem continues, write to help@example.com and include this information:")
 	assert.Contains(t, w.Body.String(), "SIGNIN-20")
 	assert.Contains(t, w.Body.String(), "return_to=%2Forders", "trying again comes back to the page they wanted")
 	assert.NotContains(t, w.Body.String(), errDown.Error())
@@ -73,13 +73,13 @@ func TestSignedOut_TheProvidersOwn(t *testing.T) {
 	h.idp.signOut = "https://idp.example.com/logout?ui=1"
 	w := h.serve(window(PathSignOut))
 	assert.Contains(t, w.Body.String(), `href="https://idp.example.com/logout?client_id=partner-dev&amp;ui=1"`)
-	assert.Contains(t, w.Body.String(), "You are signed out of partner.")
+	assert.Contains(t, w.Body.String(), "You have signed out of partner.")
 	for _, none := range []string{"", "javascript:alert(1)", "/logout"} {
 		h = newHarness(t)
 		h.idp.signOut = none
 		w = h.serve(window(PathSignOut))
-		assert.NotContains(t, w.Body.String(), "Sign out there too", none)
-		assert.Contains(t, w.Body.String(), "close the browser too", none)
+		assert.NotContains(t, w.Body.String(), "Sign out there", none)
+		assert.Contains(t, w.Body.String(), "close the browser as well", none)
 	}
 }
 
@@ -93,19 +93,19 @@ func TestText_AProgramGetsWhatItGot(t *testing.T) {
 		plain  string
 		page   string
 	}{
-		"nothing there": {func(w http.ResponseWriter, r *http.Request) { h.svc.Serve(w, r, h.target()) }, http.StatusNotFound, "404 page not found\n", "This page does not exist"},
+		"nothing there": {func(w http.ResponseWriter, r *http.Request) { h.svc.Serve(w, r, h.target()) }, http.StatusNotFound, "404 page not found\n", "Page not found"},
 		"ended": {
 			func(w http.ResponseWriter, r *http.Request) { h.svc.Ended(w, r, h.target()) }, http.StatusUnauthorized,
-			"your sign-in has ended; open this page again\n", "Your sign-in ended while the page was open.",
+			"your sign-in has ended; open this page again\n", "Your session has expired. Sign in to return to this page.",
 		},
 		"not stored": {
 			func(w http.ResponseWriter, r *http.Request) { h.svc.notStored(w, r, h.target(), errDown) }, http.StatusServiceUnavailable,
-			"the account could not be confirmed; try again in a moment\n", "This was not saved",
+			"the account could not be confirmed; try again in a moment\n", "Your choice could not be saved",
 		},
 		"not started": {
 			func(w http.ResponseWriter, r *http.Request) {
 				h.svc.oursOr(w, r, h.target(), &trouble{kind: ours, said: "the sign-in could not be started", returnTo: "/"}, errDown)
-			}, http.StatusServiceUnavailable, "the sign-in could not be started\n", "The fault is on our side, not in your account.",
+			}, http.StatusServiceUnavailable, "the sign-in could not be started\n", "Something went wrong on our side.",
 		},
 	} {
 		w := httptest.NewRecorder()
@@ -136,7 +136,7 @@ func TestCapturePage_LeadsBack(t *testing.T) {
 	assert.NotContains(t, draw(captureView{}), "Not now")
 	h.svc.From = pageframe.Deployment{Portal: "https://data.example.com/portal/", Brand: pageframe.Brand{Name: "Harbor Stores"}}
 	assert.Contains(t, draw(captureView{}), `href="https://data.example.com/portal/sites/site_1">Not now`)
-	assert.Contains(t, draw(captureView{Changed: true}), "has changed since you opened this page. Nothing was saved.")
+	assert.Contains(t, draw(captureView{Changed: true}), "has changed since you opened this page. Your choice was not saved.")
 	done := draw(captureView{Confirmed: true})
 	assert.Contains(t, done, `>Back to Harbor Stores</a>`)
 	assert.NotContains(t, done, "<form")

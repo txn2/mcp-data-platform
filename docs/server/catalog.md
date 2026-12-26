@@ -152,8 +152,8 @@ The **Settings** tab holds the two settings, stored in the database:
 
 - **How often**: every hour, every 6 or 12 hours, once a day, or another time
   from 5 minutes to 30 days (`6h` or `90m` in the API).
-- **What is left out**: for a connection, the prefixes that stay out of the
-  catalog. For Trino a prefix is a catalog (`hive`), a schema (`hive.tmp`) or a
+- **Excluded from scans**: for a connection, the prefixes that are not added to
+  the catalog. For Trino a prefix is a catalog (`hive`), a schema (`hive.tmp`) or a
   table (`hive.tmp.scratch`); for GraphQL, `mutation` leaves
   out every mutation. The next scan leaves the excluded datasets out and marks
   any it cataloged before as removed.

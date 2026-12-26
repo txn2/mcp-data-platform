@@ -34,7 +34,7 @@ const QUERY = object({
   timeout_seconds: { type: "integer", description: "When to stop the query.", default: 120, minimum: 1, maximum: 300 },
   format: { type: "string", description: "How the rows are written.", enum: ["json", "csv", "markdown"], default: "json" },
 }, "sql");
-const TABLE = object({ connection: CONNECTION, catalog: text("The catalog of the table."), schema: text("The schema of the table."), table: text("The name of the table."), include_sample: { type: "boolean", description: "Add five rows of the table.", default: false } }, "catalog", "schema", "table");
+const TABLE = object({ connection: CONNECTION, catalog: text("The catalog of the table."), schema: text("The schema of the table."), table: text("The table name."), include_sample: { type: "boolean", description: "Add five rows of the table.", default: false } }, "catalog", "schema", "table");
 const FILE = object({
   action: { type: "string", description: "What to do with the file.", enum: ["get", "put", "copy", "delete"] },
   connection: text("Where the file is."), bucket: text("The bucket."), key: text("The path of the file.", { maxLength: 1024 }), content: text("What to write, for put."), target_key: text("The new path, for copy."),
@@ -90,7 +90,7 @@ const MADE: Made[] = [
   ["crm_list_opportunities", "List opportunities", "mcp", "unstated", "Lists the sales opportunities of an account.", object({ account_id: ID, stage: text("Only this stage.", { enum: ["prospecting", "qualification", "proposal", "closed_won", "closed_lost"] }) }, "account_id"), "acme-crm-gateway"],
   ["crm__delete_note", "Delete a note", "mcp", "changes", "Deletes a note.", object({ note: ID }, "note"), "crm"],
   ["crm__delete_account", "Delete an account", "mcp", "changes", "Deletes an account with everything in it.", object({ account: ID }, "account"), "crm"],
-  ["crm__add_note", "Add a note", "mcp", "adds", "Adds a note to an account.", object({ account: ID, text: text("The note.") }, "account", "text"), "crm"],
+  ["crm__add_note", "Add note", "mcp", "adds", "Adds a note to an account.", object({ account: ID, text: text("The note.") }, "account", "text"), "crm"],
   ["shop__list_orders", "List orders", "mcp", "reads", "Lists the orders of the shop.", object({ day: text("Only this day.", { format: "date" }) }), "shop"],
   ["shop__cancel_order", "Cancel an order", "mcp", "changes", "Cancels an order and pays it back.", object({ order: ID }, "order"), "shop"],
   ["calendar__list_events", "List events", "mcp", "reads", "Lists the events of a calendar between two days.", object({ calendar_id: ID, from: text("The first day.", { format: "date" }), to: text("The last day.", { format: "date" }) }, "from", "to"), "calendar"],
@@ -147,7 +147,7 @@ export const mockToolTitle = (name: string) => MADE.find((m) => m[0] === name)?.
 export const mockTitleOf = (name: string) => formatToolName(name, mockToolTitle(name));
 export const mayUse = (name: string) => accessOf(name, MADE.find((m) => m[0] === name)?.[6]).filter((a) => a.may).map((a) => a.persona);
 
-const OWNERS = "Automations run with the rights of the person who owns them, so “Run as” cannot show what a persona would get. Choose your own access.";
+const OWNERS = "Automations run with the permissions of the person who owns them, so “Run as” cannot show what a persona would get. Choose your own access.";
 const RUN_AS: Record<string, RunAsLimits> = {
   run_script: { never: true, refused: [], why: OWNERS },
   manage_script: { never: false, argument: "command", refused: ["delete", "run", "save"], why: OWNERS },

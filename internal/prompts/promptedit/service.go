@@ -84,9 +84,9 @@ func refuse(status int, field, format string, args ...any) error {
 }
 
 // ErrNotFound is a prompt that is not there, or that the person cannot open.
-var ErrNotFound = &RefusedError{Status: http.StatusNotFound, Msg: "This prompt does not exist any more, or you cannot open it."}
+var ErrNotFound = &RefusedError{Status: http.StatusNotFound, Msg: "This prompt no longer exists or you do not have access to it."}
 
-const noAccessAnyMore = "You may not change this prompt any more."
+const noAccessAnyMore = "You no longer have permission to edit this prompt."
 
 // load is the prompt id, when the actor may open it.
 func (s *Service) load(ctx context.Context, a Actor, id string) (*prompt.Prompt, error) {
@@ -101,7 +101,7 @@ func (s *Service) load(ctx context.Context, a Actor, id string) (*prompt.Prompt,
 }
 
 func (a Actor) owns(pr *prompt.Prompt) bool {
-	return a.Email != "" && strings.EqualFold(pr.OwnerEmail, a.Email) && pr.Source != prompt.SourceSystem
+	return pr.OwnedBy(a.Email) && pr.Source != prompt.SourceSystem
 }
 
 func (a Actor) opens(pr *prompt.Prompt) bool {
@@ -121,11 +121,11 @@ func (s *Service) changeable(ctx context.Context, a Actor, id string) (*prompt.P
 	}
 	switch {
 	case pr.Source == prompt.SourceSystem:
-		return nil, refuse(http.StatusForbidden, "", "This prompt belongs to the setup of the portal and cannot be changed here.")
+		return nil, refuse(http.StatusForbidden, "", "This prompt is defined in the server configuration and cannot be edited here.")
 	case a.Admin, a.owns(pr) && pr.Scope == prompt.ScopePersonal:
 		return pr, nil
 	case a.owns(pr):
-		return nil, refuse(http.StatusForbidden, "", "Only an administrator can change a prompt of the library.")
+		return nil, refuse(http.StatusForbidden, "", "Only an administrator can edit prompts in the library.")
 	}
 	return nil, refuse(http.StatusForbidden, "", noAccessAnyMore)
 }
@@ -139,7 +139,7 @@ func wellNamed(name string) bool { return prompt.ValidateName(name) == nil }
 // refuses with the same sentence.
 func (s *Service) Available(ctx context.Context, a Actor, pr *prompt.Prompt) (reason string, err error) {
 	if !wellNamed(pr.Name) {
-		return "Use small letters, numbers, - and _ only, up to 128, and start with a letter or a number.", nil
+		return "Use up to 128 lowercase letters, numbers, - and _. Start with a letter or number.", nil
 	}
 	library := pr.Scope != prompt.ScopePersonal
 	var dup *prompt.Prompt
@@ -154,11 +154,11 @@ func (s *Service) Available(ctx context.Context, a Actor, pr *prompt.Prompt) (re
 	case dup == nil || dup.ID == pr.ID:
 		return "", nil
 	case library:
-		return "The library has a prompt with this name. Choose another one.", nil
+		return "The library already has a prompt with this name. Enter another name.", nil
 	case strings.EqualFold(pr.OwnerEmail, a.Email):
-		return "You have a prompt with this name. Choose another one.", nil
+		return "You already have a prompt with this name. Enter another name.", nil
 	}
-	return "There is a prompt with this name. Choose another one.", nil
+	return "A prompt with this name already exists. Enter another name.", nil
 }
 
 func (s *Service) nameFree(ctx context.Context, a Actor, pr *prompt.Prompt) error {
@@ -201,16 +201,16 @@ func (s *Service) reachable(ctx context.Context, pr *prompt.Prompt, scope string
 	if err != nil || len(files) == 0 {
 		return err
 	}
-	return refuse(http.StatusConflict, field, "Not everyone can open the file “%s”, which is attached to this prompt. Detach it, or let more people open it.", files[0])
+	return refuse(http.StatusConflict, field, "The attached file “%s” is not available to everyone with access to the prompt. Remove it or give more people access.", files[0])
 }
 
 func (s *Service) checkPersonas(field string, personas []string) error {
 	if len(personas) == 0 {
-		return refuse(http.StatusBadRequest, field, "Choose at least one persona.")
+		return refuse(http.StatusBadRequest, field, "Select at least one persona.")
 	}
 	for _, p := range personas {
 		if s.PersonaExists != nil && !s.PersonaExists(p) {
-			return refuse(http.StatusBadRequest, field, "There is no persona “%s”.", p)
+			return refuse(http.StatusBadRequest, field, "The persona “%s” does not exist.", p)
 		}
 	}
 	return nil
@@ -220,13 +220,13 @@ func (s *Service) checkPersonas(field string, personas []string) error {
 func (s *Service) person(ctx context.Context, field, email string) (string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
-		return "", refuse(http.StatusBadRequest, field, "Choose a person.")
+		return "", refuse(http.StatusBadRequest, field, "Select a person.")
 	}
 	var found string
 	err := s.DB.QueryRowContext(ctx, `SELECT u.email FROM users u
 		WHERE u.email = COALESCE((SELECT a.email FROM user_aliases a WHERE a.alias = $1), $1) AND NOT u.no_access`, email).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", refuse(http.StatusBadRequest, field, "Nobody with this address can sign in. Choose another person.")
+		return "", refuse(http.StatusBadRequest, field, "There is no active account with this address. Select another person.")
 	}
 	if err != nil {
 		return "", fmt.Errorf("reading a person: %w", err)
@@ -255,7 +255,7 @@ func failed(err error, doing string) error {
 	case errors.Is(err, prompt.ErrLimit):
 		return refuse(http.StatusBadRequest, "", "%s", err.Error())
 	case errors.Is(err, prompt.ErrNameTaken):
-		return refuse(http.StatusConflict, "name", "There is a prompt with this name. Choose another one.")
+		return refuse(http.StatusConflict, "name", "A prompt with this name already exists. Enter another name.")
 	case errors.Is(err, prompt.ErrAttachmentScope), errors.Is(err, prompt.ErrVersionConflict):
 		return refuse(http.StatusConflict, "", "%s", err.Error())
 	}

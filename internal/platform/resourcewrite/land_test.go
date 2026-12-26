@@ -195,7 +195,7 @@ func TestCreateOnlyRefusesAnAddressThatHoldsAFile(t *testing.T) {
 	err := lf.lander.CheckResourceDestination(context.Background(), dest)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, resourcewrite.ErrRefused)
-	assert.Equal(t, "A file named orders.csv is already in datasets. Choose another name.", err.Error())
+	assert.Equal(t, "A file named orders.csv already exists in datasets. Enter another name.", err.Error())
 
 	_, err = lf.lander.LandResource(context.Background(), dest, strings.NewReader("id\n2\n"), "text/csv")
 	var exists *resourcewrite.ExistsError

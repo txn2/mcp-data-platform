@@ -13,7 +13,7 @@ export function ToolList({ title, names }: { title?: string; names: string[] }) 
         {names.map((name) => (
           <li key={name} className="wrap-anywhere">
             <code className="font-mono text-code">{name}</code>
-            {name.includes("*") && <span className="text-muted-foreground"> every tool whose name fits</span>}
+            {name.includes("*") && <span className="text-muted-foreground"> all tools that match this name</span>}
           </li>
         ))}
       </ul>
@@ -21,7 +21,7 @@ export function ToolList({ title, names }: { title?: string; names: string[] }) 
   );
 }
 
-const sayAll = (n: number) => (n === 1 ? "Show the tool that was hidden after it" : `Show all ${n} that were hidden after it`);
+const sayAll = (n: number) => (n === 1 ? "Show the other tool that was hidden" : `Show all ${n} hidden tools`);
 
 /** Which tools a change hid and which it showed again. The whole list is one press away, where it is more than that. */
 export function ToolNames({ tools: { hidden, shown, all } }: { tools: NonNullable<ChangeDetail["tools"]> }) {
@@ -29,11 +29,11 @@ export function ToolNames({ tools: { hidden, shown, all } }: { tools: NonNullabl
   const same = hidden.length === 0 && shown.length === 0;
   return (
     <>
-      {same && <p>It was saved, but nothing was changed.</p>}
+      {same && <p>Saved without changes.</p>}
       <ToolList title="Hidden with this change" names={hidden} />
-      <ToolList title="Shown again" names={shown} />
-      {whole && <ToolList title="All that were hidden after it" names={all} />}
-      {all.length > hidden.length && <div><Button type="button" variant="link" className="px-0" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Hide the whole list" : sayAll(all.length)}</Button></div>}
+      <ToolList title="Shown with this change" names={shown} />
+      {whole && <ToolList title="All hidden tools after this change" names={all} />}
+      {all.length > hidden.length && <div><Button type="button" variant="link" className="px-0" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Hide list" : sayAll(all.length)}</Button></div>}
     </>
   );
 }

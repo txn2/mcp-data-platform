@@ -58,8 +58,8 @@ export function useDraftGuard() {
             onClose={() => setAsked(null)}
             footer={
               <>
-                <Button type="button" variant="outline" onClick={() => { setAsked(null); asked.go(); }}>Throw away</Button>
-                <Button type="button" onClick={() => setAsked(null)}>Keep writing</Button>
+                <Button type="button" variant="outline" onClick={() => { setAsked(null); asked.go(); }}>Discard</Button>
+                <Button type="button" onClick={() => setAsked(null)}>Keep editing</Button>
               </>
             }
           >

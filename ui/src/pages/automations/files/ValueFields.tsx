@@ -18,7 +18,7 @@ function Value({ row, onChange }: { row: ValueRow; onChange: (row: ValueRow) => 
     case "yes": return <ListField label="Value" required options={YES_NO} value={row.text} onChange={set} />;
     case "day": return <DateField label="Value" required value={row.text} onChange={set} />;
     case "group": return <TextAreaField label="Value" code required rows={Math.min(8, row.text.split("\n").length + 1)} value={row.text} onChange={set} check={check} />;
-    case "number": return <TextField label="Value" required value={row.text} onChange={set} check={check} missing="Type a number, such as 12 or 0.5." />;
+    case "number": return <TextField label="Value" required value={row.text} onChange={set} check={check} missing="Enter a number, such as 12 or 0.5." />;
     default: return <TextField label="Value" value={row.text} onChange={set} />;
   }
 }
@@ -27,8 +27,8 @@ function OneValue({ row, rows, onChange, onRemove }: { row: ValueRow; rows: Valu
   return (
     <div role="group" aria-label={row.name || "New value"} className="grid gap-2">
       <div className="grid grid-cols-[minmax(0,1fr)_8.5rem_auto] items-start gap-2">
-        <TextField label="Name" code required missing="Type a name." value={row.name} onChange={(name) => onChange({ ...row, name })} check={(name) => wrongName(rows, { ...row, name })} />
-        <ListField label="Kind" required options={KINDS} value={row.kind} onChange={(kind) => onChange(turned(row, kind))} />
+        <TextField label="Name" code required missing="Enter a name." value={row.name} onChange={(name) => onChange({ ...row, name })} check={(name) => wrongName(rows, { ...row, name })} />
+        <ListField label="Type" required options={KINDS} value={row.kind} onChange={(kind) => onChange(turned(row, kind))} />
         <IconButton label={`Take ${row.name || "this value"} out`} className="mt-6" onClick={onRemove}><X aria-hidden /></IconButton>
       </div>
       <Value row={row} onChange={onChange} />

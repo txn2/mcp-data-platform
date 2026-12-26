@@ -37,7 +37,7 @@ function useSaving(onSave: Props["onSave"]) {
       setFailed(whyNot(e));
     }
   };
-  return { busy, save, failure: failed ? <Note tone="error" title="It was not saved">{failed}</Note> : undefined };
+  return { busy, save, failure: failed ? <Note tone="error" title="The change could not be saved">{failed}</Note> : undefined };
 }
 
 function Ask({ title, go, posts, dirty, saving, onSubmit, onClose, children }: { title: string; go: string; posts: Post[]; dirty: boolean; saving: ReturnType<typeof useSaving>; onSubmit: () => void; onClose: () => void; children: ReactNode }) {
@@ -61,12 +61,12 @@ function Ask({ title, go, posts, dirty, saving, onSubmit, onClose, children }: {
 
 const itemOf = ({ version, current, since }: Release): PickItem => ({
   id: version, name: version, icon: Package,
-  detail: current ? "This portal runs it" : since && `Installed here on ${sayDate(new Date(since))}`,
+  detail: current ? "Current version of this portal" : since && `Installed here on ${sayDate(new Date(since))}`,
 });
 
 function typed(text: string): PickItem | null {
   const version = text.trim();
-  return version && [...version].length <= RELEASE_MAX ? { id: version, name: version, icon: Package, detail: "Not among the releases that are known" } : null;
+  return version && [...version].length <= RELEASE_MAX ? { id: version, name: version, icon: Package, detail: "Not in the list of known releases" } : null;
 }
 
 /** Asks which release has what the posts asked for. */
@@ -80,14 +80,14 @@ export function ShipSheet({ posts, onSave, onClose }: Props) {
       <PickOneField
         label="Release"
         required
-        missing="Choose the release, or type it."
-        help="The release that has the change. An agent that reports the same thing again is told this release, and its report is not counted. If the change does not help, mark the post as open again."
+        missing="Choose a release, or enter one."
+        help="The release that contains the change. Agents that report the same problem again are informed about this release, and their reports are not counted. If the change does not solve the problem, mark the post as open again."
         value={release}
         onChange={setRelease}
         known={release ? [{ id: release, name: release, icon: Package }] : []}
         source={{
           word: ["release", "releases"],
-          placeholder: "Search releases, or type one",
+          placeholder: "Search releases, or enter one",
           items: data?.map(itemOf),
           loading: !data && !isError,
           failed: isError && !data,
@@ -106,12 +106,12 @@ export function DeclineSheet({ posts, onSave, onClose }: Props) {
   const [reason, setReason] = useState(was);
   const saving = useSaving(onSave);
   return (
-    <Ask title={posts.length === 1 ? "Decline this post" : `Decline ${posts.length} posts`} go="Decline" posts={posts} dirty={reason !== was} saving={saving} onSubmit={() => void saving.save({ reason: reason.trim() })} onClose={onClose}>
+    <Ask title={posts.length === 1 ? "Decline post" : `Decline ${posts.length} posts`} go="Decline" posts={posts} dirty={reason !== was} saving={saving} onSubmit={() => void saving.save({ reason: reason.trim() })} onClose={onClose}>
       <TextAreaField
         label="Reason"
         required
-        missing="Type a reason."
-        help="An agent that reports the same thing again gets this text, and its report is not counted. Say what it can do instead."
+        missing="Enter a reason."
+        help="Agents that report the same problem again receive this text, and their reports are not counted. Explain what they can do instead."
         max={REASON_MAX}
         value={reason}
         onChange={setReason}

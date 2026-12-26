@@ -61,7 +61,7 @@ var pages = []struct{ path, words string }{
 	{"/portal/admin/storage", "Open Storage"},
 	{"/portal/admin/webhooks", "Open Webhooks"},
 	{"/portal/admin/api-catalogs", "Open API catalogs"},
-	{"/portal/admin/platform-feedback", "Open the feedback"},
+	{"/portal/admin/platform-feedback", "Open feedback"},
 	{"/runs/", seeRun},
 	{"/portal/assets/", openReport},
 	{"/view/", openReport},
@@ -92,7 +92,7 @@ func messageLetter(n notification.Notification, f facts) letter {
 	}
 	switch {
 	case people.Automation != "":
-		l.Paras = []para{say("Sent by "+who+", by the automation ", bold(people.Automation), ".")}
+		l.Paras = []para{say("Sent by "+who+" from the automation ", bold(people.Automation), ".")}
 	case l.Body != "":
 		l.Paras = []para{say(who + " wrote:")}
 	default:
@@ -115,9 +115,9 @@ func (r *Renderer) RenderDocument(n notification.Notification, files []notificat
 		l.Files = append(l.Files, fileLine{Name: file.Name, Note: size(len(file.Data))})
 	}
 	for _, link := range links {
-		note := "open it in the portal"
+		note := "open in the portal"
 		if link.URL == "" {
-			note = "it could not be sent"
+			note = "could not be sent"
 		}
 		l.Files = append(l.Files, fileLine{Name: link.Name, Note: note, URL: link.URL})
 	}

@@ -286,7 +286,7 @@ export function usePicker(options: PickerOptions) {
   const arrive = () => { if (!open && !wasPutThere()) start(); };
 
   const unselected = stuck
-    ? `“${tidy(text).slice(0, 60)}” was not selected${!many && chosen[0] ? `, so it is still ${chosen[0].name}` : ""}. Choose from the list, or clear it.`
+    ? `“${tidy(text).slice(0, 60)}” is not in the list${!many && chosen[0] ? `. The selection is still ${chosen[0].name}` : ""}. Select an item from the list or clear the field.`
     : "";
 
   return {

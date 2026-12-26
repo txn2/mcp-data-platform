@@ -65,8 +65,8 @@ function Earlier({ thing, old, onCurrent, onCompare, onGoBack }: Props & { old: 
       title={`You are viewing version ${old}${version ? "," : "."}`}
       actions={
         <>
-          <Act onClick={onCurrent}>Back to the current version</Act>
-          {thing.can && version && <Act onClick={() => onGoBack(old)}>Go back to version {old}…</Act>}
+          <Act onClick={onCurrent}>Back to current version</Act>
+          {thing.can && version && <Act onClick={() => onGoBack(old)}>Restore version {old}…</Act>}
           {version && <Act onClick={() => onCompare({ from: old, to: thing.asset.current_version })}>Compare</Act>}
         </>
       }
@@ -86,11 +86,11 @@ function Waiting({ thing, state, onCompare, onNavigate }: Props & { state: FileA
       actions={
         <>
           {version && n > 1 && <Act onClick={() => onCompare({ from: n - 1, to: n })}>See the changes</Act>}
-          {state.request_id && <Act onClick={() => onNavigate(`/approvals/${encodeURIComponent(state.request_id!)}`)}>Decide in the Inbox</Act>}
+          {state.request_id && <Act onClick={() => onNavigate(`/approvals/${encodeURIComponent(state.request_id!)}`)}>Review in Inbox</Act>}
         </>
       }
     >
-      {version && <>{who} saved the version <When at={version.created_at} />. </>}The automation reads it after someone approves it. People already see version {n}.
+      {version && <>{who} saved the version <When at={version.created_at} />. </>}The automation uses it after approval. Readers already see version {n}.
     </TopNote>
   );
 }
@@ -106,8 +106,8 @@ function Refused({ thing, pinned, newer, onLook, actions }: Props & { pinned: nu
   const last = Math.max(now, newer.latest_version);
   return (
     <div role="alert">
-      <TopNote tone="warn" title={`Nothing was changed. There is a version ${last} now, and you looked at version ${newer.version}.`} actions={now === last ? actions : <Act onClick={onLook}>Show me version {last}</Act>}>
-        {last === newer.latest_version && <Saver newer={newer} />} Readers still see version {pinned}.
+      <TopNote tone="warn" title={`Nothing was changed, because version ${last} was saved in the meantime. You were viewing version ${newer.version}.`} actions={now === last ? actions : <Act onClick={onLook}>View version {last}</Act>}>
+        {last === newer.latest_version && <Saver newer={newer} />} Readers currently see version {pinned}.
       </TopNote>
     </div>
   );
@@ -116,12 +116,12 @@ function Refused({ thing, pinned, newer, onLook, actions }: Props & { pinned: nu
 function Kept(props: Props & { pinned: number }) {
   const { thing, old, pinned, busy, newer, onDo, onReaders } = props;
   const now = thing.asset.current_version;
-  if (thing.released) return <TopNote title={`Readers see version ${thing.asset.released_version}.`}>The release of its application sets it. The newest version is {now}.</TopNote>;
+  if (thing.released) return <TopNote title={`Readers see version ${thing.asset.released_version}.`}>The version is set by the application’s release. The latest version is {now}.</TopNote>;
   // Only the version on the page is offered: nobody publishes what they have not seen.
   const show = !old && <Act busy={busy && "Changing…"} onClick={() => onReaders(now)}>Show version {now} to readers</Act>;
   const change = <Act onClick={() => onDo("readers")}>Change…</Act>;
   if (newer) return <Refused {...props} newer={newer} actions={<><Act onClick={() => props.onCompare({ from: newer.version, to: now })}>See the changes</Act>{show}{change}</>} />;
-  return <TopNote title={`Readers see version ${pinned}.`} actions={<>{show}{change}</>}>The newest version is {now}.</TopNote>;
+  return <TopNote title={`Readers see version ${pinned}.`} actions={<>{show}{change}</>}>The latest version is {now}.</TopNote>;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -141,13 +141,13 @@ function CheckedNote({ thing, onDo, onCompare, check }: Props & { check: NonNull
   if (check.changed_since_verified) {
     return (
       <TopNote title="This asset changed after it was verified." actions={<>{thing.history && <Act onClick={() => onCompare({ from: check.verified_version, to: asset.current_version })}>See the changes</Act>}{again}</>}>
-        {who} verified version {check.verified_version}. {!mayVerify && "An administrator, or someone whose persona can verify assets, can verify it again."}
+        {who} verified version {check.verified_version}. {!mayVerify && "An administrator or a person with permission to verify assets can verify it again."}
       </TopNote>
     );
   }
   const left = daysLeft(check.expires_at);
   if (left > SOON_DAYS) return null;
-  return <TopNote title={left <= 1 ? "The verification ends today." : `The verification ends in ${plural(left, "day")}.`} actions={again} />;
+  return <TopNote title={left <= 1 ? "The verification expires today." : `The verification expires in ${plural(left, "day")}.`} actions={again} />;
 }
 
 function Incomplete({ thing }: Props) {
@@ -155,7 +155,7 @@ function Incomplete({ thing }: Props) {
   if (!isTruncated(asset.tags)) return null;
   const cut = truncationOf(versions?.find((v) => v.version === asset.current_version)?.metadata);
   return (
-    <TopNote tone="warn" title="This asset is not complete.">
+    <TopNote tone="warn" title="This asset is incomplete.">
       The export stopped at {cut && cut.limit > 0 ? `the limit of ${sayCount(cut.limit)} ${cut.unit}` : "a limit"}.
     </TopNote>
   );

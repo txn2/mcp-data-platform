@@ -27,12 +27,12 @@ interface Written {
 }
 
 const basedOnFull = ({ contract: c }: FullAutomation): Based<Written> => ({
-  value: { name: c.display_name || c.name, category: c.category ?? "", tags: c.tags ?? [], text: c.description },
+  value: { name: c.display_name || c.name, category: c.category ?? "", tags: c.tags ?? [], text: c.description ?? "" },
   versions: { automation: String(c.version) },
 });
 
 const toFacts = ({ name, category, tags, text }: Written): Facts & { display_name: string } => ({ display_name: name.trim(), category, tags, description: text.trim() });
-const asItem = (icon: PickItem["icon"], count?: number) => (name: string): PickItem => ({ id: name, name, icon, detail: count === undefined ? "New. Nothing has it yet" : plural(count, "automation") });
+const asItem = (icon: PickItem["icon"], count?: number) => (name: string): PickItem => ({ id: name, name, icon, detail: count === undefined ? "New" : plural(count, "automation") });
 
 /** What is in use already, and what a person makes up. */
 function useSources(): { categories: PickSource; tags: PickSource } {
@@ -59,8 +59,8 @@ function Before({ value, change }: { value: Written; change: (part: Partial<Writ
   const { categories, tags } = useSources();
   return (
     <div className="grid max-w-160 gap-3">
-      <TextField label="Name" required missing="Type a name." max={NAME_MAX} value={value.name} onChange={(name) => change({ name })} />
-      <PickOneField label="Category" help="The kind of work it belongs to. The list of automations can be filtered by it." source={categories} known={known(value.category ? [value.category] : [], Folder)} value={value.category || null} onChange={(id) => change({ category: id ?? "" })} />
+      <TextField label="Name" required missing="Enter a name." max={NAME_MAX} value={value.name} onChange={(name) => change({ name })} />
+      <PickOneField label="Category" help="You can filter the list of automations by category." source={categories} known={known(value.category ? [value.category] : [], Folder)} value={value.category || null} onChange={(id) => change({ category: id ?? "" })} />
       <PickManyField label="Tags" max={TAGS_MAX} source={tags} known={known(value.tags, Tag)} value={value.tags} onChange={(list) => change({ tags: list })} />
     </div>
   );
@@ -69,9 +69,9 @@ function Before({ value, change }: { value: Written; change: (part: Partial<Writ
 /** Headings without text, and how long it has become. */
 function Under({ text }: { text: string }) {
   const [empty, size] = [emptyHeadings(text), bytesOf(text)];
-  if (size > MOST) return <p role="alert" className="text-destructive">This is {formatBytes(size)}. {formatBytes(MOST)} is the most. Take some text out.</p>;
+  if (size > MOST) return <p role="alert" className="text-destructive">This is {formatBytes(size)}. {formatBytes(MOST)} is the limit. Shorten the text.</p>;
   if (empty.length > 0) return <p className="text-muted-foreground">{empty.length === 1 ? `${quoted(empty[0]!)} has` : `${empty.length} headings have`} no text yet.</p>;
-  if (size >= LONG_TEXT) return <p className="text-muted-foreground">This is {formatBytes(size)}, which is long for a description. Background can go on a Knowledge page, with a link here.</p>;
+  if (size >= LONG_TEXT) return <p className="text-muted-foreground">This is {formatBytes(size)}, which is long for a description. Move background information to a Knowledge page and link to it here.</p>;
   return null;
 }
 
@@ -92,14 +92,14 @@ export function WriteAbout({ one: { id, full, row, nameOf }, onDone }: { one: On
       title={`Edit ${quoted(start.value.name, 80)}`}
       label="Description"
       word="description"
-      who="Everyone who is signed in can read it. People and assistants find the automation by these words."
+      who="Everyone who is signed in can read it. People and assistants use it to find the automation."
       draftKey={`automation:${id}`}
       start={start}
       max={MOST}
       onSend={send}
       onRead={async () => basedOnFull(await qc.fetchQuery({ ...fullQuery(id), staleTime: 0 }))}
       onDone={onDone}
-      refused={`You cannot change this automation any more. Copy your text before you leave, and ask ${row.owner ? nameOf(row.owner) : "an administrator"}.`}
+      refused={`You can no longer change this automation. Copy your text before you leave, and ask ${row.owner ? nameOf(row.owner) : "an administrator"}.`}
       before={(value, change) => (
         <>
           <Before value={value} change={change} />

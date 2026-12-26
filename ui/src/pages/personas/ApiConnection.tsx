@@ -12,7 +12,7 @@ import { decideRoute, isDeny, isOpen, isOwn, modeOf, nameOfOperation, namesOneCa
 
 const AT_ONCE = 30;
 const MORE = 100;
-const MODES: { value: Mode; label: string }[] = [{ value: "all", label: "Everything" }, { value: "read", label: "Only reading" }, { value: "rules", label: "By rules" }];
+const MODES: { value: Mode; label: string }[] = [{ value: "all", label: "Allow all" }, { value: "read", label: "Read-only" }, { value: "rules", label: "Custom rules" }];
 const OWN: { value: Own; label: string }[] = [{ value: "allow", label: "Allow" }, { value: "", label: "No rule" }, { value: "deny", label: "Deny" }];
 
 interface ConnectionProps {
@@ -28,9 +28,9 @@ interface ConnectionProps {
 }
 
 function sayAllowed(open: number, all: number, mode: Mode): string {
-  if (all === 0) return mode === "all" ? "Everything is allowed. Its operations are not known" : "Its operations are not known. The rules still count";
-  if (all === 1) return open === 1 ? "Its only operation is allowed" : "Its only operation is closed";
-  if (open === 0) return `None of ${sayCount(all)} operations is allowed`;
+  if (all === 0) return mode === "all" ? "Everything is allowed. The list of operations is not available" : "The list of operations is not available. Rules still apply";
+  if (all === 1) return open === 1 ? "Its only operation is allowed" : "Its only operation is blocked";
+  if (open === 0) return `None of ${sayCount(all)} operations are allowed`;
   return open === all ? `All ${sayCount(all)} operations are allowed` : `${sayCount(open)} of ${sayCount(all)} operations are allowed`;
 }
 
@@ -52,12 +52,12 @@ export function ApiConnection({ api, shown, narrowed, rules, onMode, onOwn, onAd
           <Fold aria-hidden className="text-muted-foreground" />
           <span className="min-w-0 wrap-anywhere"><span className="font-semibold">{api.name}</span><span className="block font-normal text-muted-foreground">{narrowed ? `${plural(shown.length, "operation")} found` : sayAllowed(allowed, api.operations.length, mode)}</span></span>
         </Button>
-        {onMode && !narrowed && <RuleChoice label={`What is allowed on ${api.name}`} value={mode} options={MODES} onChange={choose} className="max-md:ml-3" />}
+        {onMode && !narrowed && <RuleChoice label={`Permissions for ${api.name}`} value={mode} options={MODES} onChange={choose} className="max-md:ml-3" />}
       </div>
       {open && (
         <div className="border-t px-3">
           {api.operations.length === 0 ? (
-            <div className="grid justify-items-start gap-2 py-2.5"><p>No API catalog describes this connection, so there is no list to choose from. A rule can still name its paths.</p>{onAdd && <Button type="button" variant="outline" onClick={onAdd}>Add a rule</Button>}</div>
+            <div className="grid justify-items-start gap-2 py-2.5"><p>This connection has no API catalog, so its operations cannot be listed. You can still add rules for paths.</p>{onAdd && <Button type="button" variant="outline" onClick={onAdd}>Add rule</Button>}</div>
           ) : (
             <ul>{shown.slice(0, most).map((o) => <Row key={`${o.method} ${o.path}`} o={o} api={api} rules={rules} onOwn={onOwn} />)}</ul>
           )}
@@ -89,9 +89,9 @@ function Why({ o, api, rules }: { o: Operation; api: Api; rules: APIRouteRule[] 
   const rule = by && !isOwn(by, api.name, o) ? sayRule(by) : "";
   switch (kind) {
     case "open": return <Mark ok word="Allowed" why={`${api.name} has no rules`} />;
-    case "allow": return <Mark ok word="Allowed" why={single(true) ? "Except for single calls that a rule denies" : rule} />;
+    case "allow": return <Mark ok word="Allowed" why={single(true) ? "Except calls denied by a rule" : rule} />;
     case "deny": return <Mark word="Denied" why={rule} />;
-    default: return <Mark word="Closed" why={single(false) ? "Except for single calls that a rule allows" : "No rule allows it"} />;
+    default: return <Mark word="Blocked" why={single(false) ? "Except calls allowed by a rule" : "No rule allows it"} />;
   }
 }
 

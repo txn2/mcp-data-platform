@@ -127,7 +127,7 @@ The Catalog tab shows what is known about each table, with the terms, tags,
 domains and data products that describe them, rather than the page that holds a
 fact.
 
-![Knowledge: the corpus graph](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![Knowledge: the corpus graph](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
+![Knowledge: the links of one page](../images/screenshots/light/user-knowledge-graph-light.webp#only-light)![Knowledge: the links of one page](../images/screenshots/dark/user-knowledge-graph-dark.webp#only-dark)
 
 ### Delivered insights say when they are checkable
 
@@ -377,16 +377,16 @@ Both fields are omitted entirely when `thread_ids` is not supplied, so a capture
 
 The loop closes with SME validation, and the Inbox's Waiting for you keeps what is open in front of the people who must act, so nothing is dropped.
 
-**Asking for validation.** The item's owner or an editor (or an administrator, or on a General thread a person the General feedback list reaches) asks the feedback's author to confirm it was resolved correctly: **Ask if it is fixed** on the thread in the portal, or `manage_feedback action=request_validation`, both through `POST /api/v1/portal/threads/{id}/validation-request` (#2908). It is refused when the author can no longer open what the thread is about.
+**Asking for validation.** The item's owner or an editor (or an administrator, or on a General thread a person the General feedback list reaches) asks the feedback's author to confirm it was resolved correctly: **Request confirmation** on the thread in the portal, or `manage_feedback action=request_validation`, both through `POST /api/v1/portal/threads/{id}/validation-request` (#2908). It is refused when the author can no longer open what the thread is about.
 
-**Validation response.** The author confirms or disputes it: **Yes, it is fixed** or **No…** in their Waiting for you, `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation`. Each records a `validation_result` event and sets `validation_state`; **disputing re-opens the thread** so it is waiting on its owner again. Only the feedback author (or an admin) may respond.
+**Validation response.** The author confirms or disputes it: **Yes, fixed** or **No…** in their Waiting for you, `manage_feedback action=respond_validation` (with `validation_result` = `validated`|`disputed` and an optional `validation_reason`), or `POST /api/v1/portal/threads/{id}/validation`. Each records a `validation_result` event and sets `validation_state`; **disputing re-opens the thread** so it is waiting on its owner again. Only the feedback author (or an admin) may respond.
 
 **Worklists.** Two self-scoped routes, which the Inbox's Waiting for you and `manage_feedback list` read:
 
 - `GET /api/v1/portal/worklist/practitioner`: open, resolution-required threads across every asset and collection the caller owns or can edit, and General threads when the General feedback list reaches them.
 - `GET /api/v1/portal/worklist/sme` — threads awaiting the caller's validation (validation requests routed back to them).
 
-**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows it where an asset's or collection's threads are listed ("N of M people have approved this" in the feedback panel, "Signed off by N of M" in Waiting for you), and nothing on an item shared with nobody (#2908).
+**Sign-off aggregation.** `GET /api/v1/portal/assets/{id}/signoff` and `.../collections/{id}/signoff` return `signed_off` (N: distinct users who left an approval event on the asset's threads) of `stakeholders` (M: the owner plus active share grantees; a share to a persona adds no one). The portal shows it where an asset's or collection's threads are listed ("N of M people have approved this" in the feedback panel, "Approved by N of M" in Waiting for you), and nothing on an item shared with nobody (#2908).
 
 ## AI Agent Guidance
 

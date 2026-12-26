@@ -27,7 +27,7 @@ test("Find reaches a line that is not shown, goes on with Enter, and gives the c
   await page.keyboard.type("till number");
   await expect(many.getByText("1 of 1")).toBeVisible();
   await expect(many.getByText("no till number")).toBeInViewport();
-  const field = page.getByRole("searchbox", { name: "Find a word in All it printed" });
+  const field = page.getByRole("searchbox", { name: /^Search / });
   await field.fill("Store 001");
   await expect(many.getByText("1 of 244")).toBeVisible();
   await page.keyboard.press("Enter");
@@ -43,11 +43,11 @@ test("Find reaches a line that is not shown, goes on with Enter, and gives the c
 });
 
 test("Open in full shows all of it, and Back returns to the button", async ({ page }) => {
-  const open = part(page, "A run").getByRole("button", { name: "Open in full" });
+  const open = part(page, "A run").getByRole("button", { name: "Open full screen" });
   await open.click();
   const full = page.getByRole("dialog", { name: "Source" });
   await expect(full.getByText('return {"stores"')).toBeVisible();
-  await full.getByRole("button", { name: "Back to the page" }).click();
+  await full.getByRole("button", { name: "Exit full screen" }).click();
   await expect(full).toHaveCount(0);
   await expect(open).toBeFocused();
 });
@@ -75,31 +75,31 @@ test("List and Text show the same answer, and keep the cursor", async ({ page })
 test("the changes are stepped through one by one, and round again", async ({ page }) => {
   const query = part(page, "Changed code");
   await expect(query.getByText("3 lines added, 3 removed")).toBeVisible();
-  const next = query.getByRole("button", { name: "The next change" });
-  for (const said of ["1 of 3 places", "2 of 3 places", "3 of 3 places", "1 of 3 places"]) {
+  const next = query.getByRole("button", { name: "Next change" });
+  for (const said of ["1 of 3 changes", "2 of 3 changes", "3 of 3 changes", "1 of 3 changes"]) {
     await next.click();
     await expect(query.getByText(said)).toBeVisible();
   }
-  await query.getByRole("button", { name: "The change before" }).click();
-  await expect(query.getByText("3 of 3 places")).toBeVisible();
+  await query.getByRole("button", { name: "Previous change" }).click();
+  await expect(query.getByText("3 of 3 changes")).toBeVisible();
 });
 
 test("lines that stay the same unfold, and the cursor stays in the code", async ({ page }) => {
-  const query = page.getByRole("group", { name: "A long query, what changed" });
-  await query.getByRole("button", { name: "Show 37 lines that stay the same" }).click();
+  const query = page.getByRole("group", { name: "A long query, changes" });
+  await query.getByRole("button", { name: "Show 37 lines that are unchanged" }).click();
   await expect(query.getByText("max(column_5) as column_5,")).toBeVisible();
   await expect(query).toBeFocused();
 });
 
 test("a description is changed in its place, and leaving asks first", async ({ page }) => {
   const text = part(page, "A description");
-  const change = text.getByRole("button", { name: "Change: Description" });
+  const change = text.getByRole("button", { name: /^(Edit|Add text): Description$/ });
   await change.click();
   const field = text.getByRole("textbox", { name: "Description" });
   await expect(field).toBeFocused();
   await field.fill("Shorter.");
   await page.keyboard.press("Escape");
-  const question = page.getByRole("dialog", { name: "Leave without saving the description?" });
+  const question = page.getByRole("dialog", { name: "Discard changes to description?" });
   await question.getByRole("button", { name: "Keep editing" }).click();
   await expect(field).toHaveValue("Shorter.");
   await field.press("ControlOrMeta+Enter");
@@ -109,28 +109,28 @@ test("a description is changed in its place, and leaving asks first", async ({ p
 
 test("a text that could not be saved is still there, and can be sent again", async ({ page }) => {
   const text = part(page, "Saving fails");
-  await text.getByRole("button", { name: "Change: Description" }).click();
+  await text.getByRole("button", { name: /^(Edit|Add text): Description$/ }).click();
   await text.getByRole("textbox").fill("Mine.");
   await text.getByRole("button", { name: "Save" }).click();
-  await expect(text.getByRole("alert")).toContainText("It was not saved");
+  await expect(text.getByRole("alert")).toContainText("Your changes could not be saved");
   await expect(text.getByRole("textbox")).toHaveValue("Mine.");
   await expect(text.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("when someone else saved first, their change is shown and the reader chooses", async ({ page }) => {
-  const text = part(page, "Someone else saved first");
-  await text.getByRole("button", { name: "Change: Description" }).click();
+  const text = part(page, "This project was changed");
+  await text.getByRole("button", { name: /^(Edit|Add text): Description$/ }).click();
   await text.getByRole("textbox").fill("Mine.");
   await text.getByRole("button", { name: "Save" }).click();
   await expect(text.getByText("Jordan Lee saved another text a minute ago")).toBeVisible();
   await expect(text.locator("ins", { hasText: "and the web shop" })).toBeVisible();
-  await text.getByRole("button", { name: "Keep mine" }).click();
+  await text.getByRole("button", { name: "Use my version" }).click();
   await expect(text.getByText("Mine.")).toBeVisible();
 });
 
 test("a refused copy gives the text, selected", async ({ page }) => {
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("refused")); });
   await page.getByRole("button", { name: "Copy: Address" }).click();
-  await expect(page.getByText("It could not be copied. It is selected here, so copy it yourself.")).toBeVisible();
+  await expect(page.getByText("The text could not be copied automatically. It is selected, so you can copy it manually.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Address, to copy" })).toBeFocused();
 });

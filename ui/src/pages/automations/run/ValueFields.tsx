@@ -81,10 +81,10 @@ function ConnectionValue({ param: p, value, onChange, automation, error }: Field
     loading: isPending,
     failed: isError,
     onRetry: () => void refetch(),
-    whenEmpty: data?.note || "No connection to choose. An administrator can give access to one.",
+    whenEmpty: data?.note || "No connection available. An administrator can give access to one.",
   }), [data, isPending, isError, refetch]);
   const chosen = typeof value === "string" && value !== "" ? value : null;
-  return <PickOneField label={nameOf(p)} required={p.required} help={helpOf(p)} missing="Choose a connection." error={error} source={source} known={chosen ? [{ id: chosen, name: chosen, icon: Plug }] : []} value={chosen} onChange={(v) => onChange(v ?? undefined)} />;
+  return <PickOneField label={nameOf(p)} required={p.required} help={helpOf(p)} missing="Select a connection." error={error} source={source} known={chosen ? [{ id: chosen, name: chosen, icon: Plug }] : []} value={chosen} onChange={(v) => onChange(v ?? undefined)} />;
 }
 
 function NumberValue({ param: p, value, onChange, error }: FieldOf) {

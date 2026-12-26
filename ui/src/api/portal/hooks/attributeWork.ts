@@ -16,7 +16,7 @@ export interface FoundItem {
   path?: string;
   facts: Record<string, unknown>;
   /** Why it is here. Without a project it holds the value itself. */
-  reasons: AttributeReason[];
+  reasons?: AttributeReason[];
 }
 
 export interface FoundWork extends ServerList<FoundItem> {

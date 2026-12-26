@@ -13,7 +13,7 @@ import { Copies } from "./Copies";
 import { minutesSince, sayLength } from "./length";
 import { SiteTraffic } from "./SiteTraffic";
 
-const SHAPE: Shape = { figures: [], rows: [{ titles: ["What it depends on"], height: 160 }, { titles: ["Running copies"], height: 260 }, { titles: ["Site traffic by copy"], height: 180 }] };
+const SHAPE: Shape = { figures: [], rows: [{ titles: ["Connected systems"], height: 160 }, { titles: ["Instances"], height: 260 }, { titles: ["Site traffic by instance"], height: 180 }] };
 
 const SIGNS = {
   answers: { icon: CircleCheck, tone: "text-ok" },
@@ -23,9 +23,9 @@ const SIGNS = {
 
 function says({ name, state, since }: HealthSystem): string {
   const known = SYSTEMS[name];
-  if (state === "not_set_up") return "Not set up";
-  if (state === "answers") return known?.about ?? "It answers";
-  return `${since ? `Has not answered for ${sayLength(Math.max(1, minutesSince(since)))}` : "Does not answer"}. ${known?.without ?? ""}`;
+  if (state === "not_set_up") return "Not configured";
+  if (state === "answers") return known?.about ?? "Working";
+  return `${since ? `Not responding for ${sayLength(Math.max(1, minutesSince(since)))}` : "Not responding"}. ${known?.without ?? ""}`;
 }
 
 function System({ system }: { system: HealthSystem }) {
@@ -42,14 +42,14 @@ function System({ system }: { system: HealthSystem }) {
 export function HealthTab({ place: { range, at }, onNavigate }: TabProps) {
   const read = useHealth(at);
   return (
-    <Numbers read={read} what="The state of the platform" shape={SHAPE} still="This page was answered, so the platform runs.">
+    <Numbers read={read} what="The platform status" shape={SHAPE} still="The platform itself is running.">
       {({ systems, metrics, copies, sites }) => (
         <>
-          <ChartFrame title="What it depends on" sub="Asked about once a minute by every copy" height={160}>
+          <ChartFrame title="Connected systems" sub="Checked about once a minute by each instance" height={160}>
             <ul className="grid gap-x-6 gap-y-3 py-1 sm:grid-cols-2 xl:grid-cols-3">{systems.map((s) => <System key={s.name} system={s} />)}</ul>
           </ChartFrame>
-          {metrics === "off" && <NoMetrics what="Numbers about each copy" />}
-          {metrics === "no_answer" && <Note tone="warn" title="The metrics server did not answer.">So nothing is known about each copy now. This page was answered by one, so the platform runs.</Note>}
+          {metrics === "off" && <NoMetrics what="Data for each instance" />}
+          {metrics === "no_answer" && <Note tone="warn" title="The metrics server did not respond.">The status of each instance is unknown. The platform itself is running.</Note>}
           {metrics === "on" && <Copies copies={copies} at={at} period={sayRange(range, today())} />}
           <SiteTraffic sites={sites} period={sayRange(range, today())} onNavigate={onNavigate} />
         </>

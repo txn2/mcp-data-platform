@@ -11,7 +11,7 @@ test("why it failed comes before what was sent, and that before who", async ({ p
   await page.getByRole("list", { name: rows }).getByRole("button").first().click();
   const drawer = page.getByRole("dialog", { name: "Run a query, Warehouse" });
   const tops = [];
-  for (const text of ["Why it failed", "What was sent", "About this call"]) tops.push((await drawer.getByText(text, { exact: true }).boundingBox())!.y);
+  for (const text of ["Why it failed", "Request", "About this call"]) tops.push((await drawer.getByText(text, { exact: true }).boundingBox())!.y);
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expect(drawer.getByText("Record", { exact: true })).toBeHidden();
   await drawer.getByRole("button", { name: "Show technical details" }).click();
@@ -24,7 +24,7 @@ test("the list is gone through without closing, and closing goes back to the row
   const drawer = page.getByRole("dialog");
   await expect(drawer.getByRole("button", { name: "Previous" })).toHaveAttribute("aria-disabled", "true");
   await drawer.getByText("JSON", { exact: true }).click();
-  await expect(drawer.getByRole("region", { name: "What was sent" }).last()).toContainText('"limit": 100');
+  await expect(drawer.getByRole("region", { name: "Request" }).last()).toContainText('"limit": 100');
   await page.keyboard.press("j");
   await expect(drawer.getByRole("heading", { name: "Save an asset" })).toBeVisible();
   await expect(drawer.getByText("2 of 8")).toBeVisible();

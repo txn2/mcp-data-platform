@@ -150,18 +150,18 @@ export const sizeOf = (files: Picked[]): number => files.reduce((sum, f) => sum 
 export function sayRules({ maxSize, maxCount, endingsSay }: UploadRules): string {
   const kinds = endingsSay ? `${endingsSay.charAt(0).toUpperCase()}${endingsSay.slice(1)}. ` : "";
   const each = formatBytes(maxSize);
-  return maxCount === 1 ? `${kinds}At most ${each}.` : `${kinds}Up to ${plural(maxCount, "file")}, each at most ${each}.`;
+  return maxCount === 1 ? `${kinds}At most ${each}.` : `${kinds}Up to ${plural(maxCount, "file")}, up to ${each} each.`;
 }
 
 const sizeSay = (f: Picked) => (f.size ? formatBytes(f.size) : "Empty, 0 bytes");
 
 function sayReady(f: UploadFile): string {
   const size = sizeSay(f);
-  if (f.take === "skip") return `${size}. ${f.twice ? "Left out, it is on this list twice" : "Left out, the one there stays"}`;
+  if (f.take === "skip") return `${size}. ${f.twice ? "Skipped, because it is on the list twice" : "Skipped, the existing file is kept"}`;
   const twice = f.twice ? "This name is on the list twice. " : "";
-  if (f.take === "both") return `${size}. ${twice}Will be called ${f.as}`;
-  if (f.clash) return `${size}. ${twice}${f.as === pathOf(f) ? "This name is taken" : `${f.as} is there already`}`;
-  return f.as === pathOf(f) ? size : `${size}. Will be called ${f.as}`;
+  if (f.take === "both") return `${size}. ${twice}Will be named ${f.as}`;
+  if (f.clash) return `${size}. ${twice}${f.as === pathOf(f) ? "A file with this name already exists" : `${f.as} already exists`}`;
+  return f.as === pathOf(f) ? size : `${size}. Will be named ${f.as}`;
 }
 
 export interface UploadWords {
@@ -182,8 +182,8 @@ function sayDone(f: UploadFile, { versions, form }: UploadWords): string {
 export function sayFile(f: UploadFile, words: UploadWords = {}): { text: string; tone: "plain" | "bad" | "ok" } {
   switch (f.state) {
     case "refused": return { text: `${f.why}. This file will be skipped.`, tone: "bad" };
-    case "failed": return { text: f.why || "It did not arrive", tone: "bad" };
-    case "stopped": return { text: "Stopped, not uploaded", tone: "plain" };
+    case "failed": return { text: f.why || "Upload failed", tone: "bad" };
+    case "stopped": return { text: "Canceled", tone: "plain" };
     case "waiting": return { text: `Waiting, ${sizeSay(f)}`, tone: "plain" };
     case "sending": return { text: f.size ? `${formatBytes(f.size * f.share)} of ${formatBytes(f.size)}` : sizeSay(f), tone: "plain" };
     case "done": return { text: sayDone(f, words), tone: "ok" };
@@ -213,13 +213,13 @@ export function groupsOf(files: UploadFile[], { form, over }: UploadWords & { /*
     group("next", nextTitle(moving, form), list, (f) => f.state === "waiting" || (f.state === "ready" && !asks(f) && !left(f))),
     group("done", form ? "Sent" : "Added", list, (f) => f.state === "done"),
     group("stopped", "Stopped", list, (f) => f.state === "stopped"),
-    group("out", "Left out", list, left),
+    group("out", "Skipped", list, left),
   ].filter((g) => g.files.length > 0);
 }
 
 function nextTitle(moving: boolean, form?: boolean): string {
   if (moving) return "Waiting";
-  return form ? "Chosen" : "Ready to upload";
+  return form ? "Selected" : "Ready to upload";
 }
 
 /** How far all of it is. */
@@ -233,18 +233,18 @@ export function progressOf(files: UploadFile[]): { done: number; of: number; byt
 export function sayResult(files: UploadFile[], words: UploadWords): { title: string; rest: string; bad: boolean } {
   const failed = files.filter((f) => f.state === "failed").length;
   const stopped = files.filter((f) => f.state === "stopped").length;
-  if (words.form) return { title: "Your answers are not sent yet.", rest: `${plural(failed + stopped, "file is", "files are")} missing.`, bad: true };
+  if (words.form) return { title: "Your form has not been sent yet.", rest: `${plural(failed + stopped, "file is", "files are")} missing.`, bad: true };
   const done = files.filter((f) => f.state === "done");
   const fresh = done.filter((f) => f.clash && f.take === "new").length;
   const added = done.length - fresh;
   const parts = [
     added > 0 && `${plural(added, "file")} added`,
-    fresh > 0 && `${fresh.toLocaleString("en-US")} ${words.versions ? "got a new version" : "replaced"}`,
-    done.length === 0 && "Nothing was uploaded",
+    fresh > 0 && `${fresh.toLocaleString("en-US")} ${words.versions ? "updated to a new version" : "replaced"}`,
+    done.length === 0 && "No files uploaded",
   ].filter(Boolean);
   const rest = [
     failed > 0 && `${failed.toLocaleString("en-US")} could not be uploaded.`,
-    stopped > 0 && `${stopped.toLocaleString("en-US")} you stopped.`,
+    stopped > 0 && `${stopped.toLocaleString("en-US")} canceled.`,
   ].filter(Boolean);
   return { title: `${parts.join(", ")}.`, rest: rest.join(" "), bad: failed > 0 };
 }

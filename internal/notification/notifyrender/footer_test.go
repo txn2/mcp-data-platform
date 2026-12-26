@@ -81,7 +81,7 @@ func TestRender_NothingConfiguredLeavesNothing(t *testing.T) {
 	if strings.Contains(email.HTML, "Need help") || strings.Contains(email.HTML, "is run by") || strings.Count(email.HTML, `class="mf-small"`) != 1 {
 		t.Errorf("a footer line nobody configured is drawn:\n%s", email.HTML)
 	}
-	if want := "\n--\nYou get this because an administrator sent a test to this address.\nACME Data Platform\n"; !strings.HasSuffix(email.Text, want) {
+	if want := "\n--\nYou are receiving this email because an administrator sent a test to this address.\nACME Data Platform\n"; !strings.HasSuffix(email.Text, want) {
 		t.Errorf("the text part ends with %q", email.Text[max(0, len(email.Text)-160):])
 	}
 }
@@ -173,7 +173,7 @@ func TestRender_ADeliveryListCarriesNoUnsubscribe(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		for part, body := range map[string]string{"html": e.HTML, "text": e.Text} {
-			has := strings.Contains(strings.ToLower(body), "unsubscribe") || strings.Contains(body, "/portal/settings")
+			has := strings.Contains(body, "/notifications/unsubscribe") || strings.Contains(body, "/portal/settings")
 			if has != wantFooter {
 				t.Errorf("%s %s part: footer present = %v, want %v", name, part, has, wantFooter)
 			}

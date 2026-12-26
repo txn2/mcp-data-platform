@@ -12,9 +12,9 @@ import (
 // Reason is a kind of failure, in words for a person.
 type Reason struct {
 	Value string `json:"value" example:"no_answer"`
-	Name  string `json:"name" example:"The mail server does not answer"`
+	Name  string `json:"name" example:"The mail server did not respond"`
 	// Help is what to do about it.
-	Help string `json:"help,omitempty" example:"Check the server in the settings, and whether it is running."`
+	Help string `json:"help,omitempty" example:"Check the server address in the settings and that the server is running."`
 	// Where is the place that helps: email, channels or person. Empty when
 	// there is none.
 	Where string `json:"where,omitempty" example:"email" enums:"email,channels,person"`
@@ -44,25 +44,25 @@ func mailSaid(k mailfail.Kind) string { return said("%" + k.Sentence()) }
 var Reasons = []Reason{
 	{Value: "channel_gone", Name: "The channel was deleted", Help: "Choose another channel in the automation.", Where: inChannels, is: []string{said(`channel "%" no longer exists`)}},
 	{Value: "channel_off", Name: "The channel is turned off", Help: "Turn the channel on, then send it again.", Where: inChannels, is: []string{said(`channel "%" is disabled`)}},
-	{Value: "expired", Name: "Not sent within 7 days", Help: "It waited because no mail server was set up or turned on.", Where: inEmail, is: []string{said("not sent within % days")}},
-	{Value: "file", Name: "A file in it was not found clean", Help: "Check the file, then send it again.", is: []string{said("attachment % was not sent: %")}},
+	{Value: "expired", Name: "Not sent within 7 days", Help: "No mail server was set up or turned on.", Where: inEmail, is: []string{said("not sent within % days")}},
+	{Value: "file", Name: "An attachment did not pass the virus scan", Help: "Check the file, then send it again.", is: []string{said("attachment % was not sent: %")}},
 	{
-		Value: "channel_no_answer", Name: "The channel’s service does not answer", Help: "Check the connection that the channel uses.", Where: inChannels,
+		Value: "channel_no_answer", Name: "The channel’s service did not respond", Help: "Check the connection that the channel uses.", Where: inChannels,
 		is: []string{toChannel + " AND " + said("%reaching the upstream%")},
 	},
-	{Value: "channel_refused", Name: "The channel’s service refused it", Help: "Check the connection that the channel uses.", Where: inChannels, is: []string{toChannel}},
+	{Value: "channel_refused", Name: "The channel’s service rejected the message", Help: "Check the connection that the channel uses.", Where: inChannels, is: []string{toChannel}},
 	{
-		Value: "address", Name: "The mail server refused the address", Help: "Check the address in the person’s account.", Where: atPerson,
+		Value: "address", Name: "The mail server rejected the recipient address", Help: "Check the address in the person’s account.", Where: atPerson,
 		is: []string{mailSaid(mailfail.Recipient), said("%: 550 5.1%")},
 	},
-	{Value: "sign_in", Name: "The mail server refused the sign-in", Help: "Enter the password of the mail server again.", Where: inEmail, is: []string{mailSaid(mailfail.SignIn), said("%: 535 %")}},
+	{Value: "sign_in", Name: "The mail server rejected the sign-in", Help: "Check the username and password of the mail server.", Where: inEmail, is: []string{mailSaid(mailfail.SignIn), said("%: 535 %")}},
 	{
-		Value: "no_answer", Name: "The mail server does not answer", Help: "Check the server in the settings, and whether it is running.", Where: inEmail,
+		Value: "no_answer", Name: "The mail server did not respond", Help: "Check the server address in the settings and that the server is running.", Where: inEmail,
 		is: []string{mailSaid(mailfail.Unreachable), mailSaid(mailfail.TooLong), said("%dial tcp%"), said("%i/o timeout%")},
 	},
-	{Value: "sender", Name: "The mail server refused the sender", Help: "Check the address that emails are sent from.", Where: inEmail, is: []string{mailSaid(mailfail.Sender)}},
-	{Value: "encryption", Name: "The connection to the mail server could not be protected", Help: "Check the connection and the port in the settings.", Where: inEmail, is: []string{mailSaid(mailfail.Encryption)}},
-	{Value: otherReason, Name: "Another reason", Help: "The log of the server says more."},
+	{Value: "sender", Name: "The mail server rejected the sender address", Help: "Check the sender address in the settings.", Where: inEmail, is: []string{mailSaid(mailfail.Sender)}},
+	{Value: "encryption", Name: "The encrypted connection to the mail server failed", Help: "Check the encryption and the port in the settings.", Where: inEmail, is: []string{mailSaid(mailfail.Encryption)}},
+	{Value: otherReason, Name: "Other reason", Help: "See the server log for details."},
 }
 
 const otherReason = "other"
@@ -94,12 +94,12 @@ var failedFor = "CASE WHEN n.status = 'failed' THEN " + reasonSQL + " ELSE '' EN
 
 // refusals are why a message cannot be sent again.
 var refusals = map[string]string{
-	"not_failed": "It did not fail.",
+	"not_failed": "The message did not fail.",
 	"gone":       "Its channel was deleted.",
 	"off":        "Its channel is turned off.",
-	"no_access":  "The person has no access any more.",
-	"message":    "The message it is about was deleted.",
-	"decided":    "The request it is about was decided since.",
+	"no_access":  "The recipient no longer has access.",
+	"message":    "The original message was deleted.",
+	"decided":    "The request was already decided.",
 }
 
 // refusalSQL is the key of refusals for a message, empty for one that can be

@@ -218,7 +218,7 @@ func TestTry_AsPersona(t *testing.T) {
 	assert.Equal(t, "alex@example.com", row.UserEmail)
 	assert.Equal(t, "u-alex", row.UserID)
 	assert.Equal(t, "analyst", row.Persona)
-	assert.Equal(t, "Tried out with the rights of the persona Analyst", row.Purpose)
+	assert.Equal(t, "Tested with the permissions of the persona Analyst", row.Purpose)
 	assert.Equal(t, middleware.SourceAdmin, row.Source)
 }
 
@@ -257,9 +257,9 @@ func TestTry_RefusedBeforeARun(t *testing.T) {
 
 func TestTry_SaysWithWhoseRights(t *testing.T) {
 	p := start(t)
-	const starts = " An automation it may have started runs with the rights of its owner."
-	assert.Equal(t, "The call had your own access."+starts, p.try(t, "trino_query", `{}`).Rights)
-	as := "The call had the rights of the persona “Analyst”. What belongs to you, your sign-in at a connection among it, was still yours."
+	const starts = " Automations started by this call run with the permissions of their owner."
+	assert.Equal(t, "The call used your permissions."+starts, p.try(t, "trino_query", `{}`).Rights)
+	as := "The call used the permissions of the persona “Analyst”, but your own content and sign-ins."
 	assert.Equal(t, as+starts, p.try(t, "trino_query", `{"arguments":{"connection":"sales"},"persona":"analyst"}`).Rights)
 	assert.Equal(t, as, p.try(t, "manage_site", `{"arguments":{"command":"list"},"persona":"analyst"}`).Rights)
 

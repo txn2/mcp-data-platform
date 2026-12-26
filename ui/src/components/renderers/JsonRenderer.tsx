@@ -12,7 +12,7 @@ const CodeView = lazy(() => import("./CodeRenderer").then((m) => ({ default: m.C
 
 type View = "outline" | "text";
 
-const VIEWS: { value: View; label: string }[] = [{ value: "outline", label: "Outline" }, { value: "text", label: "As written" }];
+const VIEWS: { value: View; label: string }[] = [{ value: "outline", label: "Outline" }, { value: "text", label: "Source" }];
 
 interface JsonRendererProps {
   content: string;
@@ -41,15 +41,15 @@ export function JsonRenderer({ content, fileName }: JsonRendererProps) {
   };
   const name = fileName || "JSON";
   if (content.trim() === "") return <ViewerFrame name={name}><ViewerEmpty /></ViewerFrame>;
-  const lead = <ShowAs key={view} label="Shown as" value={view} onChange={show} options={VIEWS} focus={chose} />;
+  const lead = <ShowAs key={view} label="View" value={view} onChange={show} options={VIEWS} focus={chose} />;
 
   if (view === "text") return <AsWritten content={content} parsed={parsed} fileName={fileName} name={name} lead={lead} />;
   if ("mistake" in parsed) {
     const line = /line (\d+)/.exec(parsed.mistake)?.[1];
     return (
       <ViewerFrame name={name} tools={lead}>
-        <ViewerSays error title="This is not valid JSON" details={parsed.mistake} actions={<Button type="button" onClick={() => show("text")}>See it as written</Button>}>
-          There is a mistake in it{line && ` near line ${line}`}. The text is still shown under As written.
+        <ViewerSays error title="This is not valid JSON" details={parsed.mistake} actions={<Button type="button" onClick={() => show("text")}>View source</Button>}>
+          There is an error{line && ` near line ${line}`}. Open Source to see the text.
         </ViewerSays>
       </ViewerFrame>
     );
@@ -69,13 +69,13 @@ function Outline({ name, data, lead }: { name: string; data: JsonValue; lead: Re
   return (
     <ViewerFrame
       name={name}
-      note={tree.truncated && <Note>This file is too long to show in full here. The first part is shown. All of it is under As written.</Note>}
+      note={tree.truncated && <Note>This file is too long to show in full. Open Source to see all of it.</Note>}
       tools={<>
         {lead}
-        <ViewerFind label="Find a name or value" value={tree.query} onChange={tree.look} at={tree.at + 1} count={tree.matchCount} onStep={tree.step} />
+        <ViewerFind label="Search names and values" value={tree.query} onChange={tree.look} at={tree.at + 1} count={tree.matchCount} onStep={tree.step} />
         <span className="ml-auto flex">
-          <Button type="button" variant="ghost" onClick={tree.closeAll}>Close all</Button>
-          <Button type="button" variant="ghost" onClick={tree.openAll}>Open all</Button>
+          <Button type="button" variant="ghost" onClick={tree.closeAll}>Collapse all</Button>
+          <Button type="button" variant="ghost" onClick={tree.openAll}>Expand all</Button>
         </span>
       </>}
       bodyRef={box}
@@ -94,7 +94,7 @@ function Chosen({ data, path, words }: { data: JsonValue; path: string; words: s
   const where = useCopyText(path, "the path", "Copy path");
   return (
     <>
-      <span className="min-w-0 flex-[1_1_10rem] font-mono wrap-anywhere" title={path}>{words || "All of the file"}</span>
+      <span className="min-w-0 flex-[1_1_10rem] font-mono wrap-anywhere" title={path}>{words || "Entire file"}</span>
       <span className="flex">{value.button}{where.button}</span>
       {(value.refused || where.refused) && <div className="basis-full pb-2">{value.refused || where.refused}</div>}
     </>
@@ -106,10 +106,10 @@ function AsWritten({ content, parsed, fileName, name, lead }: { content: string;
   const [tidy, setTidy] = useState(false);
   const tidied = useMemo(() => ("value" in parsed ? JSON.stringify(parsed.value, null, 2) : content), [parsed, content]);
   const tools = tidied !== content.trim() && (
-    <Button type="button" variant="ghost" aria-pressed={tidy} className="aria-pressed:bg-selected aria-pressed:text-link" onClick={() => setTidy(!tidy)}>One value on each line</Button>
+    <Button type="button" variant="ghost" aria-pressed={tidy} className="aria-pressed:bg-selected aria-pressed:text-link" onClick={() => setTidy(!tidy)}>One value per line</Button>
   );
   return (
-    <Suspense fallback={<ViewerFrame name={name} tools={lead}><Loading label="Opening the text" className="px-4" /></ViewerFrame>}>
+    <Suspense fallback={<ViewerFrame name={name} tools={lead}><Loading label="Loading the text" className="px-4" /></ViewerFrame>}>
       <CodeView content={tidy ? tidied : content} language="json" fileName={fileName} lead={<>{lead}{tools}</>} />
     </Suspense>
   );

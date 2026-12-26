@@ -6,6 +6,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,11 +21,6 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/graph"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 )
-
-// drawings are the routes that read the graph.
-var drawings = []string{
-	"/around?ref=" + page + "p1", "/everything", "/way?from=" + page + "p1&to=" + url.QueryEscape(orders), "/reach?ref=" + page + "p1",
-}
 
 // linked is p1, which refers to p2 and to the table orders, with a named that
 // answers what a test wants.
@@ -52,19 +49,12 @@ func all(_ *http.Request, refs []string) (map[string]graph.Node, error) {
 	return out, nil
 }
 
-func TestEveryRouteNeedsASignInAndAnItem_RealDB(t *testing.T) {
+func TestTheNetworkNeedsASignInAndAReference_RealDB(t *testing.T) {
 	mux, _ := linked(t, all)
-	for _, path := range drawings {
-		assert.Equal(t, http.StatusUnauthorized, ask(t, mux, "", path, nil), path)
-	}
-	for path, param := range map[string]string{
-		"/around": "ref", "/reach?ref=p1": "ref", "/way?to=" + page + "p1": "from", "/way?from=" + page + "p1&to=p2": "to",
-	} {
-		var p struct{ Detail string }
-		assert.Equal(t, http.StatusBadRequest, ask(t, mux, "ann", path, &p), path)
-		assert.Equal(t, param+" must be a reference such as mcp:knowledge_page:kp_1", p.Detail)
-	}
-	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ann", "/reach?ref="+page+"none", nil))
+	assert.Equal(t, http.StatusUnauthorized, ask(t, mux, "", "/everything", nil))
+	var p struct{ Detail string }
+	assert.Equal(t, http.StatusBadRequest, ask(t, mux, "ann", "/everything?ref=p1", &p))
+	assert.Equal(t, "ref must be a reference such as mcp:knowledge_page:kp_1", p.Detail)
 }
 
 // When a part cannot be read there is no drawing: one with items missing would
@@ -72,14 +62,12 @@ func TestEveryRouteNeedsASignInAndAnItem_RealDB(t *testing.T) {
 func TestNoHalfDrawing_RealDB(t *testing.T) {
 	refused := func(t *testing.T, mux http.Handler) {
 		t.Helper()
-		for _, path := range drawings {
-			var p struct{ Detail string }
-			assert.Equal(t, http.StatusInternalServerError, ask(t, mux, "ann", path, &p), path)
-			assert.Equal(t, "the graph could not be read", p.Detail, path)
-		}
+		var p struct{ Detail string }
+		assert.Equal(t, http.StatusInternalServerError, ask(t, mux, "ann", "/everything", &p))
+		assert.Equal(t, "the graph could not be read", p.Detail)
 	}
 	for part, table := range map[string]string{
-		"the pages": "portal_knowledge_pages", "the links": "prompt_script_attachments", "what was deleted": "portal_collections",
+		"the pages": "portal_knowledge_pages", "the links": "prompt_script_attachments", "what was deleted": "resources",
 	} {
 		t.Run(part, func(t *testing.T) {
 			mux, db := linked(t, all)
@@ -94,18 +82,6 @@ func TestNoHalfDrawing_RealDB(t *testing.T) {
 		})
 		refused(t, mux)
 	})
-	t.Run("the links between the items of the last step", func(t *testing.T) {
-		var db *sql.DB
-		var mux *http.ServeMux
-		mux, db = linked(t, func(r *http.Request, refs []string) (map[string]graph.Node, error) {
-			_, err := db.Exec(`ALTER TABLE prompt_script_attachments RENAME TO gone`)
-			require.NoError(t, err)
-			return all(r, refs)
-		})
-		var p struct{ Detail string }
-		assert.Equal(t, http.StatusInternalServerError, ask(t, mux, "ann", drawings[0], &p))
-		assert.Equal(t, "the graph could not be read", p.Detail)
-	})
 }
 
 // Whoever closed the page is not told anything, and it is no fault.
@@ -119,34 +95,62 @@ func TestSomebodyLeft_RealDB(t *testing.T) {
 	assert.Empty(t, w.Body.String())
 }
 
-func TestADeletedPageStaysInTheDrawing_RealDB(t *testing.T) {
+func TestADeletedPageThatIsLinkedStays_RealDB(t *testing.T) {
 	mux, db := linked(t, all)
 	_, err := db.Exec(`UPDATE portal_knowledge_pages SET deleted_at = NOW() WHERE id = 'p2'`)
 	require.NoError(t, err)
-	var d graph.Drawing
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?ref="+page+"p1", &d))
+	var d graph.Network
+	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything", &d))
 	at := nodes(d.Nodes)
 	assert.Equal(t, graph.Deleted, at[page+"p2"].State)
 	assert.Empty(t, at[page+"p1"].State)
 }
 
-// An item with more links than a drawing holds says that there is more.
-func TestMoreThanADrawingHolds_RealDB(t *testing.T) {
+// With more items than fit, the ones nearest to a page are kept, an item that
+// was asked for is always there, and the answer says that there are more.
+func TestMoreItemsThanFit_RealDB(t *testing.T) {
 	mux, db := linked(t, all)
-	_, err := db.Exec(`INSERT INTO knowledge_page_entity_refs (id, page_id, target_type, entity_urn, source)
-		SELECT 'm' || n, 'p1', 'catalog', 'mcp:tag:t' || n, 'inline' FROM generate_series(1, 6100) n`)
-	require.NoError(t, err)
-	var d graph.Drawing
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?ref="+page+"p1", &d))
+	for _, q := range []string{
+		`INSERT INTO knowledge_page_entity_refs (id, page_id, target_type, entity_urn, source) SELECT 'm' || n, 'p1', 'catalog', 'mcp:tag:t' || n, 'inline' FROM generate_series(1, 1400) n`,
+		`INSERT INTO catalog_lineage (source_ref, target_ref, writer_kind) SELECT 'mcp:dataset:(trino,w,a.far.t' || n || ')', 'mcp:dataset:(trino,w,a.far.t' || n + 1 || ')', 'sql' FROM generate_series(1, 400) n`,
+	} {
+		_, err := db.Exec(q)
+		require.NoError(t, err)
+	}
+	const last = "mcp:dataset:(trino,w,a.far.t401)"
+	var d graph.Network
+	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything", &d))
 	assert.True(t, d.Cut)
-	assert.Len(t, d.Nodes, 1500)
+	require.Len(t, d.Nodes, 1500)
 	at := nodes(d.Nodes)
+	for n := range 1400 {
+		require.Contains(t, at, fmt.Sprintf("mcp:tag:t%d", n+1))
+	}
+	assert.NotContains(t, at, last)
 	for _, e := range d.Edges {
 		require.Contains(t, at, e.From)
-		require.Contains(t, at, e.To, "no link leads to an item that is not drawn")
+		require.Contains(t, at, e.To, "no link leads to an item that is not in the answer")
 	}
-	var n graph.Reach
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/reach?ref="+page+"p1", &n))
-	assert.True(t, n.More)
-	assert.False(t, strings.Contains(d.Nodes[0].Ref, "tag"), "the item in the middle comes first")
+	d = graph.Network{}
+	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything?ref="+url.QueryEscape(last), &d))
+	assert.Equal(t, last, d.Nodes[0].Ref)
+	assert.Contains(t, nodes(d.Nodes), "mcp:dataset:(trino,w,a.far.t400)", "with what it is linked with")
+	assert.Len(t, d.Nodes, 1500)
+}
+
+// Items the caller cannot open do not take the place of those they can.
+func TestHiddenItemsLeaveRoom_RealDB(t *testing.T) {
+	mux, db := linked(t, func(r *http.Request, refs []string) (map[string]graph.Node, error) {
+		out, _ := all(r, refs)
+		maps.DeleteFunc(out, func(ref string, _ graph.Node) bool { return strings.Contains(ref, ":hidden") })
+		return out, nil
+	})
+	_, err := db.Exec(`INSERT INTO knowledge_page_entity_refs (id, page_id, target_type, entity_urn, source)
+		SELECT k || n, 'p1', 'catalog', 'mcp:tag:' || k || n, 'inline' FROM generate_series(1, 1300) n, unnest(ARRAY['hidden','open']) k`)
+	require.NoError(t, err)
+	var d graph.Network
+	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything", &d))
+	assert.Len(t, d.Nodes, 1303)
+	assert.False(t, d.Cut)
+	assert.Equal(t, 1300, nodes(d.Nodes)[page+"p1"].Hidden)
 }

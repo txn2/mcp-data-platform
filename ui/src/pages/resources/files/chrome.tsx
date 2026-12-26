@@ -15,7 +15,7 @@ import type { Where } from "./where";
 // What stands around the list of files: where a search looks, what can be done
 // with the place, and what is said when there is nothing.
 
-export const searchLabel = (look: LookIn, name: string, only: boolean) => `Search in ${look === "library" ? (only ? "these files" : name) : look === "all" ? "all of Resources" : "this folder"}`;
+export const searchLabel = (look: LookIn, name: string, only: boolean) => look === "all" ? "Search all resources" : `Search in ${look === "library" ? (only ? "these files" : name) : "this folder"}`;
 
 /** Which files the search goes through. */
 export function LookSwitch({ look, place, name, only, onLook }: { look: LookIn; place: FilePlace; name: string; only: boolean; onLook: (look: LookIn) => void }) {
@@ -27,8 +27,8 @@ export function LookSwitch({ look, place, name, only, onLook }: { look: LookIn; 
   if (!place.library || options.length < 2) return null;
   return (
     <>
-      <span aria-hidden className="text-muted-foreground max-md:hidden">Look in</span>
-      <SegmentedControl label="Look in" value={look} onChange={onLook} options={options} className="max-md:w-full max-md:*:grow max-md:*:px-2" />
+      <span aria-hidden className="text-muted-foreground max-md:hidden">Search in</span>
+      <SegmentedControl label="Search in" value={look} onChange={onLook} options={options} className="max-md:w-full max-md:*:grow max-md:*:px-2" />
     </>
   );
 }
@@ -42,12 +42,12 @@ export function nounsOf({ shows, rows }: FileListing, library: string): Nouns {
 
 export function emptyWords(where: Where, limit: number): { title: string; text: string } {
   const { place: { library, path }, mayAdd, name } = where;
-  if (library === "shared") return { title: "Nothing is shared with you yet", text: "When somebody shares a file with you, it appears here." };
-  if (library === "outside") return { title: "Nobody outside has sent a file yet", text: "When a supplier or a partner uploads a file, their folder appears here." };
-  if (library === "colleagues") return { title: "Nobody else has files of their own", text: "Folders of colleagues appear here once they upload a file." };
-  if (isPerson(library) && !path) return { title: "Nothing here yet", text: `Files that ${name} uploads appear here.` };
-  if (path) return { title: "This folder is empty", text: mayAdd ? `Drop files here, or upload them. Up to ${formatBytes(limit)} each.` : "Files that somebody adds to it appear here." };
-  return { title: "No files yet", text: mayAdd ? "Files are kept in folders, such as “contracts” or “photos”. Upload some, or make a folder first." : "Files that somebody adds appear here." };
+  if (library === "shared") return { title: "No shared files", text: "Files that other people share with you appear here." };
+  if (library === "outside") return { title: "No files from external people yet", text: "Files uploaded by suppliers and partners appear here." };
+  if (library === "colleagues") return { title: "No personal files yet", text: "Each person’s folder appears here after their first upload." };
+  if (isPerson(library) && !path) return { title: "No files yet", text: `Files uploaded by ${name} appear here.` };
+  if (path) return { title: "This folder is empty", text: mayAdd ? `Drag files here or upload them. Up to ${formatBytes(limit)} each.` : "Files added to this folder appear here." };
+  return { title: "No files yet", text: mayAdd ? "Upload files, or create a folder first." : "Added files appear here." };
 }
 
 export type Window = "folder" | "link" | "links" | null;
@@ -64,8 +64,8 @@ interface OfPlace {
 
 /** Links that programs upload with: who may add files makes them, and whoever has some sees them. */
 function linkActions({ where: { mayAdd }, links = 0, onWindow }: OfPlace): Action[] {
-  const make: Action = { id: "link-new", label: "New link for a program…", hint: "Lets a program upload files to this folder without signing in", icon: Link, onSelect: () => onWindow("link") };
-  const all: Action = { id: "links", label: "Links for programs", hint: links ? `${links} working now` : "None working now", icon: List, onSelect: () => onWindow("links") };
+  const make: Action = { id: "link-new", label: "New upload link…", hint: "For programs that upload files to this folder", icon: Link, onSelect: () => onWindow("link") };
+  const all: Action = { id: "links", label: "Upload links", hint: links ? `${links} active` : "None active", icon: List, onSelect: () => onWindow("links") };
   if (mayAdd) return [make, all];
   return links > 0 ? [all] : [];
 }
@@ -77,8 +77,8 @@ export function placeActions(of: OfPlace): Action[][] {
   return [
     [
       ...(mayAdd && phone ? [{ id: "folder", label: "New folder…", icon: FolderPlus, reason, onSelect: () => onWindow("folder") }] : []),
-      ...(mayAdd ? [{ id: "share-upload", label: "Upload and share…", hint: "Choose people after the upload", icon: Share2, onSelect: onUpload }] : []),
-      ...(onRights ? [{ id: "rights", label: "Who can change it…", hint: "People and personas, besides administrators", icon: KeyRound, onSelect: onRights }] : []),
+      ...(mayAdd ? [{ id: "share-upload", label: "Upload and share…", hint: "Share the files after the upload", icon: Share2, onSelect: onUpload }] : []),
+      ...(onRights ? [{ id: "rights", label: "Edit access…", hint: "Choose who can add and edit files", icon: KeyRound, onSelect: onRights }] : []),
     ],
     linkActions(of),
   ];

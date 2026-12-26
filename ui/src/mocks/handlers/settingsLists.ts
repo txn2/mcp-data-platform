@@ -44,7 +44,7 @@ const channelHandlers = [
   http.post(`${ADMIN}/notification-channels/:name/test`, ({ params }) => HttpResponse.json(params.name === "store-ops" ? { delivered: false, detail: "upstream answered HTTP 200: not_in_channel" } : { delivered: true })),
   http.get(`${ADMIN}/settings/channels/chats`, ({ request }) =>
     new URL(request.url).searchParams.get("connection") === "calendar"
-      ? refused(503, "The service did not answer.")
+      ? refused(503, "The service did not respond.")
       : HttpResponse.json({ chats: [{ id: "C1", name: "store-ops" }, { id: "C2", name: "ops-alerts" }, { id: "C3", name: "management", private: true }] }),
   ),
 ];
@@ -164,8 +164,8 @@ const botCheckHandlers = [
   }),
   http.post(`${ADMIN}/settings/bot-checks/try`, async ({ request }) => {
     const { provider } = (await request.json()) as { provider: string };
-    if (provider === "pow") return HttpResponse.json({ challenge: { token: "a-puzzle-for-this-browser", difficulty: 8 }, says: "Your browser solves the same puzzle that a visitor's does. This shows how long it takes here; a slow phone takes longer.", answered: [] });
-    return HttpResponse.json(mockSays("wrongkey") ? { secret_works: false, says: "The provider does not know this secret key.", answered: ["invalid-input-secret"] } : { secret_works: true, says: "The provider knows the secret key. The site key was not tried: a provider checks it only when a visitor's browser shows its box.", answered: [] });
+    if (provider === "pow") return HttpResponse.json({ challenge: { token: "a-puzzle-for-this-browser", difficulty: 8 }, says: "Your browser solves the same challenge as the browser of a visitor. Slow phones can take longer than your device.", answered: [] });
+    return HttpResponse.json(mockSays("wrongkey") ? { secret_works: false, says: "The provider rejected the secret key. Check that it is correct.", answered: ["invalid-input-secret"] } : { secret_works: true, says: "The secret key is valid. The site key was not tested because the provider checks it only when the check is shown in a browser.", answered: [] });
   }),
 ];
 

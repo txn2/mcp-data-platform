@@ -56,13 +56,13 @@ func TestIssue3534_AFormThatIsNotThereGetsAPage(t *testing.T) {
 	name := endpointName("acc-3534-nobody")
 	status, _, page := page3289(t, baseURL()+"/forms/"+name, "")
 	oneCard(t, "no form", page)
-	if status != http.StatusNotFound || !strings.Contains(page, "There is no form here") || strings.Contains(page, name) {
+	if status != http.StatusNotFound || !strings.Contains(page, "Form not found") || strings.Contains(page, name) {
 		t.Errorf("no form in a browser: %d\n%.600s", status, page)
 	}
 	if got := endpointRequest(t, baseURL(), http.MethodGet, "/forms/"+name, nil, ""); got.status != http.StatusNotFound || strings.Contains(got.body, "<html") {
 		t.Errorf("no form for a program: %d %.200s", got.status, got.body)
 	}
-	if status, _, page := page3289(t, baseURL()+"/forms/_preview/acc-3534-over", ""); status < http.StatusBadRequest || !strings.Contains(page, "This preview has ended") {
+	if status, _, page := page3289(t, baseURL()+"/forms/_preview/acc-3534-over", ""); status < http.StatusBadRequest || !strings.Contains(page, "This preview has expired") {
 		t.Errorf("a preview that is over: %d\n%.600s", status, page)
 	}
 }

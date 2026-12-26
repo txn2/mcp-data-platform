@@ -130,9 +130,9 @@ func (w *wire) notSent(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if mail.NotSentInARow == 1 {
-		return "The last email was not sent", nil
+		return "The last email could not be sent", nil
 	}
-	return fmt.Sprintf("The last %d emails were not sent", mail.NotSentInARow), nil
+	return fmt.Sprintf("The last %d emails could not be sent", mail.NotSentInARow), nil
 }
 
 // notFetched says that regions of the maps could not be fetched.
@@ -142,11 +142,11 @@ func (w *wire) notFetched(ctx context.Context) (string, error) {
 	case err != nil || n == 0:
 		return "", err
 	case n == 1:
-		return "One region was not fetched", nil
+		return "1 region could not be downloaded", nil
 	case n == 2:
-		return "Two regions were not fetched", nil
+		return "2 regions could not be downloaded", nil
 	default:
-		return fmt.Sprintf("%d regions were not fetched", n), nil
+		return fmt.Sprintf("%d regions could not be downloaded", n), nil
 	}
 }
 
@@ -156,7 +156,7 @@ func (w *wire) cleanup(ctx context.Context) (string, error) {
 	if err != nil || sites.LastCleanup == nil || sites.LastCleanup.Failed == 0 {
 		return "", err
 	}
-	return "The last cleanup did not finish", nil
+	return "The last cleanup was not completed", nil
 }
 
 // feedbackSeed is who hears of a new post before an administrator chose
@@ -187,5 +187,5 @@ func (w *wire) reachesNobody(ctx context.Context) (string, error) {
 	if len(list.Recipients.Channels) > 0 || len(alerts.Told(ctx, list.Recipients)) > 0 {
 		return "", nil
 	}
-	return "A new post reaches nobody", nil
+	return "New posts have no recipients", nil
 }

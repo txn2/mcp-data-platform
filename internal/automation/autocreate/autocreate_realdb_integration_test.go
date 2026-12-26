@@ -113,7 +113,7 @@ func TestAddressFree_RealDB(t *testing.T) {
 	assert.Contains(t, ask("name="), "Type the last part")
 	who.Email = "sam@example.com"
 	assert.Contains(t, ask("name=stock"), "“Check stock” has this address. Choose another name.")
-	assert.Contains(t, ask("name=stock&automation="+id), "This automation has this address already.")
+	assert.Contains(t, ask("name=stock&automation="+id), "This automation already has this address.")
 	who.Email, who.Admin = "alex@example.com", true
 	assert.Contains(t, ask("name=stock"), "“Check stock” has this address")
 	who = nil

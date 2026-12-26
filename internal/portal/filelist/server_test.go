@@ -148,7 +148,7 @@ func TestEveryRouteAsksWhoItIs(t *testing.T) {
 		s := newSite(t, ann())
 		refused(t, s.ask(t, route.method, route.target, "{}", nil), http.StatusUnauthorized, "authentication required")
 		s.refuse = resource.ErrForbidden
-		refused(t, s.ask(t, route.method, route.target, "{}", signed), http.StatusForbidden, "your persona does not open Resources")
+		refused(t, s.ask(t, route.method, route.target, "{}", signed), http.StatusForbidden, "your persona does not have access to Resources")
 		s.refuse = errors.New("secret")
 		refused(t, s.ask(t, route.method, route.target, "{}", signed), http.StatusInternalServerError, "could not be read")
 		assert.NoError(t, s.mock.ExpectationsWereMet())

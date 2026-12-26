@@ -16,7 +16,7 @@ const WORDS: Record<JobState, string> = {
   waiting: "Waiting",
   running: "Running",
   done: "Done",
-  problems: "Done, with problems",
+  problems: "Completed with problems",
   failed: "Failed",
   late: "Failed",
   stopped: "Stopped",
@@ -47,7 +47,7 @@ const SLOW = 1.5;
 /** What to expect: the usual time, and that this one is taking longer when it is. */
 export function sayUsual(usual: string | undefined, most: number | undefined, seconds: number): string {
   if (most === undefined || seconds <= most * SLOW) return usual ?? "";
-  return usual ? `This takes longer than usual. ${usual}` : "It has run for a while, and it is still working.";
+  return usual ? `This is taking longer than usual. ${usual}` : "The job is still running.";
 }
 
 const IN: Partial<Record<JobState, string>> = { done: "in", problems: "in" };

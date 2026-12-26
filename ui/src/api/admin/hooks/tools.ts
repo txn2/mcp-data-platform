@@ -68,7 +68,7 @@ export interface ToolPage extends ToolRow, ToolFacts {
   original: string;
   original_from: "tool" | "file";
   text_key: string;
-  text_version: string;
+  text_version?: string;
   arguments: unknown;
   /** Arguments the platform adds, which the tool does not get. */
   added: string[];
@@ -175,7 +175,7 @@ export interface HidingRules {
   /** The tools the configuration file lists as the only ones shown. */
   only: string[];
   read_only: boolean;
-  version: string;
+  version?: string;
   changed_by?: string;
   changed_at?: string;
 }

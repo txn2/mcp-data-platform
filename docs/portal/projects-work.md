@@ -19,11 +19,11 @@ Open a project and choose **Work** (#3260). It has three views, **Board**, **Lis
 - that its day has passed, such as **Was due yesterday**;
 - **Not on the team** when the person who does it can no longer open the project.
 
-Each column is in the order the team put its cards in. Closed holds what was closed in the last 14 days; **Show 3 closed earlier** at its foot shows the rest, and **Only the last 14 days** goes back. On a phone the board shows one column at a time, and the buttons above it pick the column.
+Each column is in the order the team put its cards in. Closed holds what was closed in the last 14 days; **Show 3 closed earlier** at its foot shows the rest, and **Show only the last 14 days** goes back. On a phone the board shows one column at a time, and the buttons above it pick the column.
 
-**List.** The epics, each with its progress and its work items below it. Epics that are closed or archived are shown with **Also closed and archived epics**.
+**List.** The epics, each with its progress and its work items below it. Epics that are closed or archived are shown with **Show closed and archived epics**.
 
-**Finding work.** The box finds a word of a title or a number. **Yours** and **Late** are one press each, and **Filters** holds the epic, the person, the day and the state. What you choose is kept in the page's address, so **Copy link** gives someone else the same view, and coming back from an item returns to it.
+**Finding work.** The box finds a word of a title or a number. **Mine** and **Overdue** are buttons beside it, and **Filters** holds the epic, the person, the day and the state. What you choose is kept in the page's address, so **Copy link** gives someone else the same view, and coming back from an item returns to it.
 
 The page reads itself again every 15 seconds while it is in view, so what someone else moves appears without reloading.
 
@@ -32,7 +32,7 @@ The page reads itself again every 15 seconds while it is in view, so what someon
 A Member or a Lead moves a work item in any of these ways:
 
 - drag the card to another place or another column;
-- open the card's menu and choose **To Backlog**, **To Do**, **To Blocked** or **To Closed**, or **To the top**, **One up**, **One down** or **To the end** of its column;
+- open the card's menu and choose **To Backlog**, **To Do**, **To Blocked** or **To Closed**, or **Move to top**, **One up**, **One down** or **Move to bottom** of its column;
 - with the keyboard: press **Space** on the card's handle to pick it up, move it with the arrow keys, and press **Space** to drop it or **Esc** to put it back. A screen reader hears each step;
 - in the list, in My work and on the item's page: press its state and choose another.
 
@@ -40,8 +40,8 @@ The same menu gives the item to someone, sets its day, copies its number and arc
 
 Two states ask a question first:
 
-- **Blocked** asks for the **Reason it is blocked**: a sentence, or another work item of the project. **Leave it where it was** changes nothing.
-- **Closed** asks **How did it end?**: **Done** or **Dropped**, with an optional note that goes into the item's discussion.
+- **Blocked** asks for the **Reason for blocking**: a sentence, or another work item of the project. **Cancel** changes nothing.
+- **Closed** asks **Close work item**: **Done** or **Dropped**, with an optional note that goes into the item's discussion.
 
 The card moves at once, and **Undo** takes the move back. If someone changed the item since you read it, the move is refused, the card goes back, and the message says who changed it and how.
 
@@ -53,9 +53,9 @@ The card moves at once, and **Undo** takes the move back. If someone changed the
 
 ## A work item's page
 
-Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the day, the epic, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The menu has **New one like it…**, the number to copy, and **Archive…**.
+Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the day, the epic, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The menu has **Duplicate…**, the number to copy, and **Archive…**.
 
-If someone else saves the title or description while you are writing, your text stays. The page says who changed it and shows the differences, and you choose **Save mine** or **Take theirs**.
+If someone else saves the title or description while you are writing, your text stays. The page says who changed it and shows the differences, and you choose **Save mine** or **Use the new version**.
 
 **Comments and history** is one list, by day: what people wrote and every change of the state, the person, the day, the epic and the text, with who made it and whether an assistant made it for them. An older title or description can be put back from there. Comments can be answered and can mention people on the team.
 
@@ -65,7 +65,7 @@ If someone else saves the title or description while you are writing, your text 
 
 An epic's page shows its description, its work items, how much of it is closed, who looks after it and its end date. It says which items are late and which are due after the epic ends.
 
-**Close…** ends an epic with an end date. When work in it is still open, the page asks which epic to move that work to, and moves and closes in one step. **Archive…** ends an ongoing one. **Open it again** and **Make it active again** take that back. A project keeps at least one ongoing epic, so the only one cannot be archived; the page says so.
+**Close…** ends an epic with an end date. When work in it is still open, the page asks which epic to move that work to, and moves and closes in one step. **Archive…** ends an ongoing one. **Reopen** and **Reactivate** take that back. A project keeps at least one ongoing epic, so the only one cannot be archived; the page says so.
 
 ## The archive
 
@@ -84,13 +84,13 @@ An archived item's page says so, and by whom and when. It can be read but not ch
 
 ## Viewers
 
-A Viewer sees the board, the list, the archive and every page, and joins discussions. The page says "You can read all of it and join the discussions. To change work, ask a Lead to make you a Member." There is nothing to press that would be refused.
+A Viewer sees the board, the list, the archive and every page, and joins discussions. The page says "You can view work items and comment. To make changes, ask a lead to make you a member." There is nothing to press that would be refused.
 
 ## My work
 
-**My work** in the navigation lists the open work items assigned to you in every project you can open (#3261), under **Late**, **Today**, **In the next 7 days**, **Later** and **Without a day**. On a wide screen, **Group** arranges them by project or by state instead. **Closed in the last 14 days** is at the foot.
+**My work** in the navigation lists the open work items assigned to you in every project you can open (#3261), under **Overdue**, **Today**, **Next 7 days**, **Later** and **No due date**. On a wide screen, **Group** arranges them by project or by state instead. **Closed in the last 14 days** is at the foot.
 
-**Late or today** and **Blocked** show only those, **Projects** keeps the projects you choose, and the box finds a title, a number, a project or an epic. Change the state or the day of an item in its row; Blocked and Closed ask the same questions as on the board.
+**Due or overdue** and **Blocked** show only those, **Projects** keeps the projects you choose, and the box finds a title, a number, a project or an epic. Change the state or the day of an item in its row; Blocked and Closed ask the same questions as on the board.
 
 The navigation shows how many of your work items are late or due today, read again every 15 seconds while the page is in view. It shows nothing when there are none. Nobody is sent a message when work is assigned or changes.
 

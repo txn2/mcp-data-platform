@@ -15,7 +15,7 @@ async function signIn(page: Page, keyName: string): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env(keyName));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -44,7 +44,7 @@ test("a site's manager reads them under the domain that is being connected", asy
   await expect(page.getByRole("listitem", { name: env("DNS_DOMAIN") })).toBeVisible();
   await readThem(page);
   await page.goto(`/portal/sites/${env("DNS_SITE_EMPTY")}/domains`);
-  await expect(page.getByText("This site has no domain yet")).toBeVisible();
+  await expect(page.getByText("No domains yet")).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
 });
 
@@ -62,7 +62,7 @@ test("an administrator reads them on the site and in the setting", async ({ page
   await readThem(page);
 
   await page.goto("/portal/admin/settings/sites");
-  await expect(page.getByRole("textbox", { name: "Instructions for adding a domain" })).toHaveValue(new RegExp(env("DNS_TARGET").replace(/\./g, "\\.")));
+  await expect(page.getByRole("textbox", { name: "Custom domain instructions" })).toHaveValue(new RegExp(env("DNS_TARGET").replace(/\./g, "\\.")));
   const preview = page.getByRole("region", { name: "Preview" });
   await expect(preview.getByText(env("DNS_TARGET"))).toBeVisible();
   await expect(preview.locator("script, img")).toHaveCount(0);
@@ -80,8 +80,8 @@ test("with none saved an administrator follows the link", async ({ page }) => {
   await signIn(page, "DNS_ADMIN_KEY");
   for (const path of ["/portal/admin/domains", `/portal/sites/${env("DNS_SITE")}/domains`]) {
     await page.goto(path);
-    await page.getByRole("link", { name: "Open the settings for sites" }).first().click();
+    await page.getByRole("link", { name: "Open site settings" }).first().click();
     await expect(page).toHaveURL(/\/admin\/settings\/sites$/);
-    await expect(page.getByRole("textbox", { name: "Instructions for adding a domain" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Custom domain instructions" })).toBeVisible();
   }
 });

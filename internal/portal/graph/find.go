@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/bulkroute"
 	"github.com/txn2/mcp-data-platform/internal/refscheme"
@@ -45,8 +46,12 @@ func NamedBy(routes http.Handler) Named {
 				return nil, errors.New("the names of the items of the graph could not be read")
 			}
 			for _, ref := range got.Refs {
-				if ref.Accessible {
-					out[ref.URN] = Node{Kind: ref.Type, Name: ref.Label, State: map[bool]string{false: Deleted}[ref.Exists]}
+				switch {
+				case ref.Accessible && ref.Exists:
+					out[ref.URN] = Node{Kind: ref.Type, Name: ref.Label}
+				case ref.Accessible:
+					// What is gone has no name but its reference.
+					out[ref.URN] = Node{Kind: ref.Type, Name: strings.TrimPrefix(ref.Label, ref.URN), State: Deleted}
 				}
 			}
 		}

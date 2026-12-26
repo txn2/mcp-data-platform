@@ -20,15 +20,15 @@ const (
 func approvalLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	what := capital(p.ItemTitle)
-	waits, until := "It waits until you or someone else answers", "It waits until someone answers."
+	waits, until := "The request is waiting for you or another approver", "Waiting for approval."
 	if !p.Until.IsZero() {
-		waits += ", until " + f.day(p.Until) + " at the latest"
-		until = "It waits until " + f.day(p.Until) + fullStop
+		waits += ". It expires on " + f.day(p.Until)
+		until = "Expires on " + f.day(p.Until) + fullStop
 	}
 	return letter{
-		Person: p.Actor, Subject: f.who(p.Actor) + " needs your approval: " + cut(oneLine(what), shorterName),
-		Pre: until, Heading: what, Paras: []para{say(f.full(p.Actor) + " asks for approval of this. " + waits + fullStop)},
-		Quote: cut(p.Message, quoteLength), Button: "Look at it and answer", Do: "Answer", Extra: quotedIf(oneLine(p.Message)), Needs: true,
+		Person: p.Actor, Subject: f.who(p.Actor) + " requests your approval: " + cut(oneLine(what), shorterName),
+		Pre: until, Heading: what, Paras: []para{say(f.full(p.Actor) + " requests approval. " + waits + fullStop)},
+		Quote: cut(p.Message, quoteLength), Button: "Review request", Do: review, Extra: quotedIf(oneLine(p.Message)), Needs: true,
 	}
 }
 
@@ -39,26 +39,26 @@ func approvedLetter(n notification.Notification, f facts) letter {
 	l := letter{Person: p.Actor, Button: openIt, Quote: cut(p.Message, quoteLength), Do: seeIt}
 	wrote := fullStop
 	if l.Quote != "" {
-		wrote = ", and wrote:"
+		wrote = " with this comment:"
 	}
 	name := cut(oneLine(what), subjectName)
 	switch p.Status {
 	case answerApproved:
-		l.Subject, l.Pre, l.Heading = "Approved: "+name, who+" said yes.", "Your request was approved"
+		l.Subject, l.Pre, l.Heading = "Approved: "+name, "Approved by "+who+fullStop, "Your request was approved"
 		l.Paras = []para{say(f.full(p.Actor)+" approved ", bold(what), wrote)}
 	case answerDenied:
-		l.Subject, l.Pre, l.Heading = "Not approved: "+name, who+" said no.", "Your request was not approved"
-		l.Paras = []para{say(f.full(p.Actor)+" did not approve ", bold(what), wrote)}
+		l.Subject, l.Pre, l.Heading = "Declined: "+name, "Declined by "+who+fullStop, "Your request was declined"
+		l.Paras = []para{say(f.full(p.Actor)+" declined ", bold(what), wrote)}
 	case answerExpired:
 		l.Person = ""
-		l.Subject, l.Pre, l.Heading = "Nobody answered: "+name, "Your request has ended.", "Nobody answered your request"
+		l.Subject, l.Pre, l.Heading = "Expired: "+name, "Your request has expired.", "Your request has expired"
 		l.Paras = []para{
-			say("Your request “", bold(what), "” has ended, because nobody answered it in time. What you asked for was not done."),
-			say("Do you still need it? Run the automation again, and tell someone who can answer."),
+			say("Your request “", bold(what), "” expired because it was not answered in time. No changes were made."),
+			say("If you still need it, run the automation again and contact an approver."),
 		}
 		l.Quote = ""
 	default:
-		l.Subject, l.Pre, l.Heading = "Answered: "+name, who+" answered your request.", "Your request was answered"
+		l.Subject, l.Pre, l.Heading = "Update: "+name, who+" responded to your request.", "Update on your request"
 		l.Paras, l.Quote = []para{say(p.Message)}, ""
 	}
 	return l
@@ -67,17 +67,17 @@ func approvedLetter(n notification.Notification, f facts) letter {
 // accessLetter asks an owner, or an administrator, to let someone in (#2090).
 func accessLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
-	verb := " wants to open "
+	verb := " requests access to "
 	if p.Access == accessEditor {
-		verb = " wants to change "
+		verb = " requests edit access to "
 	}
-	first := f.full(p.Actor) + " asks for access"
+	first := f.full(p.Actor) + " requests access"
 	if p.About != nil && nouns[p.About.Kind] != "" {
 		first += " to this " + nouns[p.About.Kind]
 	}
 	first += fullStop
 	if p.About != nil && mine(p.About.Owner, n.Recipient) {
-		first += " It is yours, so you decide."
+		first += " You receive this request because you are the owner."
 	}
 	quote, heading := cut(p.Message, quoteLength), p.ItemTitle
 	if itemName(p, 0) == wholePortal {
@@ -85,8 +85,8 @@ func accessLetter(n notification.Notification, f facts) letter {
 	}
 	return letter{
 		Person: p.Actor, Subject: f.who(p.Actor) + verb + itemName(p, subjectName),
-		Pre: firstOf(quotedIf(oneLine(quote)), "Answer yes or no."), Heading: heading, Paras: []para{say(first)},
-		Quote: quote, Button: "Answer the request", Do: "Answer", Extra: quotedIf(oneLine(quote)), Needs: true,
+		Pre: firstOf(quotedIf(oneLine(quote)), "Approve or decline this request."), Heading: heading, Paras: []para{say(first)},
+		Quote: quote, Button: "Review request", Do: review, Extra: quotedIf(oneLine(quote)), Needs: true,
 	}
 }
 
@@ -120,27 +120,27 @@ func admittedLetter(n notification.Notification, f facts) letter {
 	l := letter{Person: p.Actor, Do: openIt}
 	switch p.Status {
 	case answerApproved:
-		first := f.full(p.Actor) + " said yes to your request."
+		first := f.full(p.Actor) + " approved your request."
 		if may := allows(p.Access, ""); may != "" {
 			first += " " + may
 		}
-		l.Subject, l.Pre, l.Heading = "Yes: you can open "+name, who+" said yes.", "You can open "+itemName(p, 0)
+		l.Subject, l.Pre, l.Heading = "Access granted: "+name, "Approved by "+who+fullStop, "You now have access to "+itemName(p, 0)
 		l.Paras, l.Button = []para{say(first)}, openIt
 	case answerDeclined:
-		l.Subject, l.Pre, l.Heading = "No: you cannot open "+name, who+" said no.", "You cannot open "+itemName(p, 0)
+		l.Subject, l.Pre, l.Heading = "Access declined: "+name, "Declined by "+who+fullStop, "Access to "+itemName(p, 0)+" was declined"
 		l.Quote = cut(p.Message, quoteLength)
-		first := " said no to your request."
+		first := " declined your request."
 		if l.Quote != "" {
-			first = " said no to your request, and wrote:"
+			first = " declined your request with this comment:"
 		}
 		l.Paras = []para{say(f.full(p.Actor) + first)}
-		l.More = []para{say("Do you still need it? Write to them.")}
+		l.More = []para{say("If you still need access, contact them.")}
 	case answerPending:
-		l.Subject, l.Heading = "Waiting again: your request to open "+name, "Your request waits again"
-		l.Pre = who + " took the answer back."
-		l.Paras = []para{say(f.full(p.Actor)+" took back the answer to your request to open ", bold(p.ItemTitle), ". It waits again.")}
+		l.Subject, l.Heading = "Pending again: your request for "+name, "Your request is pending again"
+		l.Pre = who + " withdrew the decision."
+		l.Paras = []para{say(f.full(p.Actor)+" withdrew the decision on your request for access to ", bold(p.ItemTitle), ". The request is pending again.")}
 	default:
-		l.Subject, l.Pre, l.Heading = "Answered: your request to open "+name, who+" answered it.", "Your request was answered"
+		l.Subject, l.Pre, l.Heading = "Update: your request for "+name, who+" responded to it.", "Update on your request"
 		l.Paras, l.Button = []para{say(p.Message)}, openIt
 	}
 	return l
@@ -149,20 +149,17 @@ func admittedLetter(n notification.Notification, f facts) letter {
 // waitingLetter is a queue that has waited too long: requests for an answer
 // (#2437) or insights for a review (#803).
 func waitingLetter(q *notification.ReviewQueue, one, forWhat, more, button string) letter {
-	l := letter{Subject: capital(one) + "s wait" + forWhat, Button: button, Do: button, Needs: true}
+	l := letter{Subject: capital(one) + "s waiting" + forWhat, Button: button, Do: button, Needs: true}
 	if q != nil && q.Pending > 0 {
-		waits := " wait"
-		if q.Pending == 1 {
-			waits = " waits"
-		}
+		waits := " waiting"
 		l.Subject = count(q.Pending, one) + waits + forWhat
 	}
 	l.Heading = l.Subject
 	if q != nil && q.OldestAgeDays > 0 {
-		l.Pre = "The oldest has waited for " + count(q.OldestAgeDays, "day") + fullStop
+		l.Pre = "The oldest has been waiting for " + count(q.OldestAgeDays, "day") + fullStop
 		first := l.Pre
 		if q.StaleCount > 1 && q.StaleAfterDays > 0 {
-			first += " " + number(q.StaleCount) + " have waited for " + count(q.StaleAfterDays, "day") + " or more."
+			first += " " + number(q.StaleCount) + " have been waiting for " + count(q.StaleAfterDays, "day") + " or more."
 		}
 		l.Paras = append(l.Paras, say(first))
 	}
@@ -173,19 +170,19 @@ func waitingLetter(q *notification.ReviewQueue, one, forWhat, more, button strin
 }
 
 func approvalsLetter(n notification.Notification, _ facts) letter {
-	return waitingLetter(n.Payload.Review, "request", " for an answer", "", "Open Approvals")
+	return waitingLetter(n.Payload.Review, "request", " for a decision", "", "Open Approvals")
 }
 
 func insightsLetter(n notification.Notification, _ facts) letter {
 	return waitingLetter(n.Payload.Review, "insight", " for review",
-		"They become part of the shared knowledge when someone has reviewed them.", "Review them")
+		"Approved insights can be added to the shared knowledge.", "Review insights")
 }
 
 // insightLetter is what a reviewer decided about an insight (#3339).
 func insightLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	quote := cut(p.Message, quoteLength)
-	l := letter{Person: p.Actor, Quote: quote, Button: "Open the insight", Do: seeIt}
+	l := letter{Person: p.Actor, Quote: quote, Button: "View insight", Do: seeIt}
 	name := titled(p.ItemTitle, subjectName)
 	verb, tail := " marked your insight “", "” as outdated."
 	var more string
@@ -193,11 +190,11 @@ func insightLetter(n notification.Notification, f facts) letter {
 	case answerApproved:
 		l.Subject, l.Heading = "Approved: your insight "+name, "Your insight was approved"
 		verb, tail = " approved your insight “", "”."
-		more = "A reviewer agrees that it is true. After it is added to a page or the catalog, everyone can find it."
+		more = "It will be available to everyone after it has been added to a page or the catalog."
 	case answerDeclined:
-		l.Subject, l.Heading = "Not approved: your insight "+name, "Your insight was not approved"
-		verb, tail = " did not approve your insight “", "”."
-		more = "Your assistant no longer uses it. You can correct it and send it again."
+		l.Subject, l.Heading = "Declined: your insight "+name, "Your insight was declined"
+		verb, tail = " declined your insight “", "”."
+		more = "Your assistant no longer uses it. You can edit it and submit it again."
 	default:
 		l.Subject, l.Heading = "Outdated: your insight "+name, "Your insight is outdated"
 		more = "It no longer appears in search."
@@ -211,16 +208,16 @@ func insightLetter(n notification.Notification, f facts) letter {
 func verifyLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	l := letter{
-		Subject: "Verify again soon: " + titled(p.ItemTitle, subjectName), Pre: "After that it loses its Verified badge.",
-		Heading: p.ItemTitle, Paras: []para{say(firstOf(p.Message, "This asset loses its Verified badge soon."))},
-		Button: openAsset, Do: "Verify it again", Needs: true,
+		Subject: "Verification expires soon: " + titled(p.ItemTitle, subjectName), Pre: "The Verified badge will be removed when the verification expires.",
+		Heading: p.ItemTitle, Paras: []para{say(firstOf(p.Message, "The verification of this asset expires soon."))},
+		Button: openAsset, Do: "Verify", Needs: true,
 	}
 	if !p.Until.IsZero() {
 		day := f.day(p.Until)
-		l.Subject = "Verify again before " + day + ": " + titled(p.ItemTitle, subjectName)
-		l.Paras = []para{say("This asset loses its Verified badge on " + day + fullStop)}
+		l.Subject = "Verification expires on " + day + ": " + titled(p.ItemTitle, subjectName)
+		l.Paras = []para{say("The verification of this asset expires on " + day + ". The Verified badge will then be removed.")}
 	}
-	l.More = []para{say("Is it still right? Then verify it again.")}
+	l.More = []para{say("If the content is still correct, verify it again.")}
 	return l
 }
 
@@ -229,7 +226,7 @@ func verifyLetter(n notification.Notification, f facts) letter {
 func goneLetter(n notification.Notification, _ facts) letter {
 	p := n.Payload
 	return letter{
-		Subject: "Something was deleted that " + titled(p.ItemTitle, shorterName) + " uses", Pre: oneLine(p.Message),
+		Subject: "An item used by " + titled(p.ItemTitle, shorterName) + " was deleted", Pre: oneLine(p.Message),
 		Heading: p.ItemTitle, Paras: []para{say(p.Message)}, Button: openAsset, Extra: oneLine(p.Message), Do: openAsset,
 	}
 }
@@ -243,17 +240,17 @@ func addressLetter(n notification.Notification, f facts) letter {
 	if !n.CreatedAt.IsZero() {
 		when = " " + f.on(n.CreatedAt) + fullStop
 	}
-	tell := " Tell an administrator now. They can remove it."
+	tell := " Contact an administrator to have it removed."
 	if f.help != "" {
-		tell = " Tell an administrator now, or write to " + f.help + ". They can remove it."
+		tell = " Contact an administrator or write to " + f.help + " to have it removed."
 	}
 	return letter{
-		Subject: heading, Pre: "If this was not expected, tell an administrator now.", Heading: heading,
+		Subject: heading, Pre: "If you did not expect this, contact an administrator.", Heading: heading,
 		Paras: []para{
 			say(f.full(p.Actor)+", an administrator, added ", bold(p.ItemTitle), when),
-			say("Whoever signs in with that address now opens your account: everything you own, " +
-				"everything that was shared with you, and your personas."),
-			say(bold("You do not know this address?"), tell),
+			say("Anyone who signs in with this address has access to your account, including everything you own, " +
+				"everything shared with you and your personas."),
+			say(bold("If you do not recognize this address:"), tell),
 		},
 	}
 }
@@ -263,17 +260,17 @@ func addressLetter(n notification.Notification, f facts) letter {
 func libraryLetter(n notification.Notification, _ facts) letter {
 	p := n.Payload
 	names := strings.Split(p.Message, ", ")
-	subject, use := number(len(names))+" of your automations use", "These automations of yours use it: "
+	subject, use := number(len(names))+" of your automations use", "Your automations that use it: "
 	if len(names) == 1 {
-		subject, use = "1 of your automations uses", "This automation of yours uses it: "
+		subject, use = "1 of your automations uses", "Your automation that uses it: "
 	}
 	return letter{
-		Subject: subject + " a library that is no longer trusted", Pre: "They still run, with the versions they have.",
+		Subject: subject + " a library that is no longer trusted", Pre: "They continue to run with their current version.",
 		Heading: "The library " + quoted(p.ItemTitle) + " is no longer trusted",
 		Paras: []para{
 			say(use, bold(p.Message), fullStop),
-			say("They still run, with the versions they have. They cannot take a newer version until an administrator trusts the library again."),
+			say("They continue to run with their current version. They cannot be updated to a newer version until an administrator trusts the library again."),
 		},
-		Button: "Open the automation", Do: "Open the automation",
+		Button: "Open automation", Do: "Open automation",
 	}
 }

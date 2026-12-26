@@ -175,9 +175,9 @@ func TestRenameEnvironment(t *testing.T) {
 	for _, tc := range []struct{ from, to, want string }{
 		{site.EnvDev, "x", "cannot be renamed"},
 		{envProd, "x", "cannot be renamed"},
-		{"qa", site.EnvDev, "the platform keeps"},
-		{"qa", envProd, "the platform keeps"},
-		{"qa", site.EnvAlias, "the platform keeps"},
+		{"qa", site.EnvDev, "is a reserved name"},
+		{"qa", envProd, "is a reserved name"},
+		{"qa", site.EnvAlias, "is a reserved name"},
 		{"qa", "stage", "already has an environment"},
 		{"qa", "bad--name", "environment name"},
 		{"qa", "a23456789012345678901234567890123", "at most 32"},

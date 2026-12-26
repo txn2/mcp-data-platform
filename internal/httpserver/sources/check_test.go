@@ -21,8 +21,8 @@ func TestTrinoSource_RunsOnlyReads(t *testing.T) {
 	}
 	for _, sql := range []string{"DELETE FROM stores WHERE id = :id", "SELECT :id; DROP TABLE stores"} {
 		_, err := s.Execute(context.Background(), "query", params(sql))
-		require.ErrorContains(t, err, "only one query that reads")
-		require.ErrorContains(t, s.Check("query", params(sql)), "only one query that reads")
+		require.ErrorContains(t, err, "only a single read-only statement")
+		require.ErrorContains(t, s.Check("query", params(sql)), "only a single read-only statement")
 	}
 	assert.Empty(t, ran)
 

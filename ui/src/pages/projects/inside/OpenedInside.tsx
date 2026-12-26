@@ -23,7 +23,7 @@ import { OpenedContent } from "./OpenedContent";
 import type { Opened, Trail } from "./trail";
 import { KEPT, useOpened, type OpenedThing, type Thing } from "./useOpened";
 
-const CANNOT = "Something you cannot open";
+const CANNOT = "Item without access";
 const short = (name: string) => (name.length > 48 ? `${name.slice(0, 46)}…` : name);
 const nameOf = (o: OpenedThing) => (o.thing === null ? CANNOT : (o.thing?.name ?? "…"));
 
@@ -54,7 +54,7 @@ export function OpenedInside(props: InsideProps) {
   const key = `${last.what.kind}:${last.what.id}`;
   useEffect(() => title.current?.focus({ preventScroll: true }), [key]);
   return (
-    <Card role="region" aria-label="Opened here" className="gap-2 px-3.5 py-3">
+    <Card role="region" aria-label="Opened items" className="gap-2 px-3.5 py-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3">
         <Button type="button" variant="link" className="-ml-1 max-w-full px-1" title={`Back to ${back}`} onClick={() => trail.to(opened.length - 1)}><ArrowLeft aria-hidden /><span className="truncate">Back to {short(back)}</span></Button>
         {opened.length > 1 && <Steps opened={opened} home={home} onGo={trail.to} />}
@@ -67,14 +67,14 @@ export function OpenedInside(props: InsideProps) {
 function Steps({ opened, home, onGo }: { opened: OpenedThing[]; home: InsideProps["home"]; onGo: (n: number) => void }) {
   const steps: Action[] = opened.map((o, i) => ({
     id: String(i + 1), label: nameOf(o), icon: o.thing === null ? Lock : KEPT[o.what.kind].icon,
-    ...(i === opened.length - 1 && { hint: "You are here" }),
+    ...(i === opened.length - 1 && { hint: "Current" }),
     onSelect: () => { if (i < opened.length - 1) onGo(i + 1); },
   }));
   return (
     <TextMenu
-      label={`${opened.length} opened. What you opened, in order`}
+      label={`${opened.length} opened items`}
       text={<><History aria-hidden />{opened.length} opened<ChevronDown aria-hidden /></>}
-      groups={[[{ id: "0", label: home.name, icon: home.icon === "overview" ? House : BookOpen, hint: "Where you started", onSelect: () => onGo(0) }, ...steps]]}
+      groups={[[{ id: "0", label: home.name, icon: home.icon === "overview" ? House : BookOpen, hint: "Starting point", onSelect: () => onGo(0) }, ...steps]]}
     />
   );
 }
@@ -82,14 +82,14 @@ function Steps({ opened, home, onGo }: { opened: OpenedThing[]; home: InsideProp
 function One({ last, titleRef, asked, ...props }: InsideProps & { last: OpenedThing; titleRef: React.Ref<HTMLHeadingElement> }) {
   const { thing, failed, again } = last;
   const hidden = (text: string) => <h2 ref={titleRef} tabIndex={-1} className="sr-only">{text}</h2>;
-  if (failed) return <>{hidden("It could not be loaded")}<NotLoaded what="What you opened" still="Go back, or try again." onRetry={again} /></>;
+  if (failed) return <>{hidden("The item could not be loaded")}<NotLoaded what="This item" still="Go back, or try again." onRetry={again} /></>;
   if (thing === undefined) return <>{hidden("Loading")}<LoadingRows rows={7} /></>;
   if (thing === null) {
     return (
       <>
-        {hidden("You cannot open this")}
-        <Say icon={Lock} title="You cannot open this">
-          It was deleted, or it is not for you.{asked && <> <PersonName email={asked} /> changed the page with the link last, and may know who maintains it.</>}
+        {hidden("You do not have access to this item")}
+        <Say icon={Lock} title="You do not have access to this item">
+          It was deleted, or it is not shared with you.{asked && <> <PersonName email={asked} /> last edited the page with this link and may be able to help.</>}
         </Say>
       </>
     );
@@ -129,7 +129,7 @@ function Read({ what, thing, titleRef, project, may, trail, own, onNavigate }: I
 function About({ thing, place }: { thing: Thing; place: string }) {
   return (
     <p className="text-muted-foreground">
-      {thing.about && `${thing.about} · `}{place && `Kept in ${place}. `}<PersonName email={thing.by} /> {thing.did} <When at={thing.at} />{thing.page && ` · version ${thing.page.current_version}`}
+      {thing.about && `${thing.about} · `}{place && `Stored in ${place}. `}<PersonName email={thing.by} /> {thing.did} <When at={thing.at} />{thing.page && ` · version ${thing.page.current_version}`}
     </p>
   );
 }
@@ -143,18 +143,18 @@ function More({ project, what, mine, may, onFull }: { project: string; what: Ope
   const here = data?.here.some((h) => h.kind === what.kind && h.id === what.id);
   const put = () => add.mutate([item], {
     onSuccess: ({ skipped }) => {
-      if (skipped[0]) toast({ text: `It was not added: ${skipped[0].reason}` });
-      else toastWithUndo("It is in this project now", () => takeBackItems(project, [item]), () => void refresh(), "It is not in the project any more");
+      if (skipped[0]) toast({ text: `The item could not be added: ${skipped[0].reason}` });
+      else toastWithUndo("Added to this project", () => takeBackItems(project, [item]), () => void refresh(), "Removed from the project");
     },
-    onError: (e) => toast({ text: `It was not added: ${e.message}` }),
+    onError: (e) => toast({ text: `The item could not be added: ${e.message}` }),
   });
   return (
     <ActionMenu
-      label="More for this"
+      label="More actions for this item"
       groups={[actions(
-        { id: "link", label: "Copy link", hint: "To the thing itself", icon: Link, onSelect: () => copyLink(inBase(KEPT[what.kind].path(what.id))) },
+        { id: "link", label: "Copy link", hint: "Link to the original item", icon: Link, onSelect: () => copyLink(inBase(KEPT[what.kind].path(what.id))) },
         onFull && { id: "full", label: "Full screen", icon: Maximize2, onSelect: onFull },
-        !mine && may.write && data !== undefined && { id: "add", label: "Add to this project", icon: Plus, reason: here ? "It is in this project" : undefined, onSelect: put },
+        !mine && may.write && data !== undefined && { id: "add", label: "Add to this project", icon: Plus, reason: here ? "Already in this project" : undefined, onSelect: put },
       )]}
     />
   );

@@ -24,7 +24,7 @@ const TITLE = "Memory between runs";
 type Uses = { reads_state?: boolean; saves_state?: boolean };
 
 function sayUse({ reads_state: reads, saves_state: saves }: Uses): string {
-  if (reads && saves) return "Each run reads it at its start. It saves it when it has worked, or when the code saves its place. So the next run goes on where this one stopped.";
+  if (reads && saves) return "Each run reads it at its start. It saves the memory when it ends without an error, or when the code saves it. The next run continues from there.";
   return reads ? "The code reads it. It does not save it at the end of a run." : "The code saves it and never reads it.";
 }
 
@@ -35,14 +35,14 @@ function Written({ one, memory: m, nameOf }: { one: One; memory: Memory; nameOf:
   const times = m.revision === 1 ? "once" : `${sayCount(m.revision)} times`;
   return (
     <p className="text-xs text-muted-foreground">
-      {run ? <>Saved by <ItemLink name={m.updated_at ? `the run of ${sayDateAndHour(new Date(m.updated_at))}` : "a run"} href={linkTo(run)} onOpen={() => one.go(run)} /></> : <>{m.updated_by ? nameOf(m.updated_by) : "Somebody"} {values ? "changed" : "cleared"} it {m.updated_at && <When at={m.updated_at} />}</>}. Written {times} so far{values > 0 && `, ${formatBytes(sizeOf(m.state))} of 64 KB`}.
+      {run ? <>Saved by <ItemLink name={m.updated_at ? `the run of ${sayDateAndHour(new Date(m.updated_at))}` : "a run"} href={linkTo(run)} onOpen={() => one.go(run)} /></> : <>{m.updated_by ? nameOf(m.updated_by) : "Someone"} {values ? "changed" : "cleared"} it {m.updated_at && <When at={m.updated_at} />}</>}. Written {times} so far{values > 0 && `, ${formatBytes(sizeOf(m.state))} of 64 KB`}.
     </p>
   );
 }
 
 type Asked = "edit" | "clear" | "back" | null;
 
-const RUNS_NOW = "It is running now. If that run saves its memory at the end, it fails. The files that it wrote stay.";
+const RUNS_NOW = "It is running now. If that run saves its memory at the end, it fails. The files that it wrote are kept.";
 
 /** Clearing it, and putting back what was there before the last change by hand. */
 function Question({ one: { id, row }, memory: m, asked, onClose }: { one: One; memory: Memory; asked: Asked; onClose: () => void }) {
@@ -58,10 +58,10 @@ function Question({ one: { id, row }, memory: m, asked, onClose }: { one: One; m
   };
   const running = row.state === "running" && <p>{RUNS_NOW}</p>;
   if (asked === "clear") {
-    return <ConfirmDialog open onOpenChange={onClose} title="Clear the memory?" confirmLabel="Clear" busyLabel="Clearing…" destructive description={<div className="grid gap-2"><p>The next run starts from the beginning, as if it had never run.</p>{running}<p>You can put the present memory back until it is changed again.</p></div>} onConfirm={() => act(() => clearMemory(id), "The memory is empty", "It was not cleared.")} />;
+    return <ConfirmDialog open onOpenChange={onClose} title="Clear the memory?" confirmLabel="Clear" busyLabel="Clearing…" destructive description={<div className="grid gap-2"><p>The next run starts from the beginning, as if it had never run.</p>{running}<p>You can restore the current memory until it is changed again.</p></div>} onConfirm={() => act(() => clearMemory(id), "The memory is empty", "It was not cleared.")} />;
   }
   const old = m.replaced!;
-  return <ConfirmDialog open onOpenChange={onClose} title="Put the old memory back?" confirmLabel="Put it back" busyLabel="Putting it back…" description={<div className="grid gap-2"><p>The next run then goes on from {sayDateAndHour(new Date(old.at))}. What the runs since then did may be done again.</p>{running}</div>} onConfirm={() => act(() => saveMemory(id, old.state, m.revision), "The old memory is back", "It was not put back.")} />;
+  return <ConfirmDialog open onOpenChange={onClose} title="Restore the previous memory?" confirmLabel="Restore" busyLabel="Restoring…" description={<div className="grid gap-2"><p>The next run then goes on from {sayDateAndHour(new Date(old.at))}. What the runs since then did may be done again.</p>{running}</div>} onConfirm={() => act(() => saveMemory(id, old.state, m.revision), "The previous memory was restored", "The memory was not restored.")} />;
 }
 
 function Before({ memory: { replaced }, nameOf, onBack }: { memory: Memory; nameOf: (email: string) => string; onBack: () => void }) {
@@ -70,8 +70,8 @@ function Before({ memory: { replaced }, nameOf, onBack }: { memory: Memory; name
   const who = nameOf(replaced.by);
   return (
     <div className="grid justify-items-start gap-2">
-      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>What it was before {who === "You" ? "you" : who} changed it</Button>
-      {open && <><div className="w-full"><JsonBlock title="Before" value={replaced.state} /></div><Button type="button" variant="outline" onClick={onBack}>Put it back…</Button></>}
+      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>Previous memory {who === "You" ? "you" : who} changed it</Button>
+      {open && <><div className="w-full"><JsonBlock title="Before" value={replaced.state} /></div><Button type="button" variant="outline" onClick={onBack}>Restore…</Button></>}
     </div>
   );
 }
@@ -81,8 +81,8 @@ function About({ memory: m, uses, values }: { memory: Memory; uses: Uses; values
   const used = uses.reads_state || uses.saves_state;
   return (
     <>
-      {used ? <p className="text-muted-foreground">{sayUse(uses)}</p> : <Note title="The code does not use it any more">An older version did. You can clear it.</Note>}
-      {m.revision === 0 && <p>Nothing is saved yet.{uses.saves_state && " The first run that works saves something."}</p>}
+      {used ? <p className="text-muted-foreground">{sayUse(uses)}</p> : <Note title="The code no longer uses it">An older version did. You can clear it.</Note>}
+      {m.revision === 0 && <p>Nothing is saved yet.{uses.saves_state && " The memory is saved after the first successful run."}</p>}
       {m.revision > 0 && values === 0 && <p><b className="font-semibold">It is empty.</b> The next run starts from the beginning.</p>}
     </>
   );
@@ -99,7 +99,7 @@ function Held({ one, memory: m, uses }: { one: One; memory: Memory; uses: Uses }
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <About memory={m} uses={uses} values={values} />
           {m.revision > 0 && <Written one={one} memory={m} nameOf={nameOf} />}
-          {one.row.state === "running" && <Note title="It is running now">That run has read the memory already. A change that you make now is for the next run. If this run saves its memory after your change, it fails. The files that it wrote stay.</Note>}
+          {one.row.state === "running" && <Note title="It is running now">That run has read the memory already. A change that you make now is for the next run. If this run saves its memory after your change, it fails. The files that it wrote are kept.</Note>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => setAsked("edit")}>{values ? "Edit…" : "Fill in…"}</Button>
             {values > 0 && <Button type="button" variant="outline" onClick={() => setAsked("clear")}>Clear…</Button>}
@@ -107,7 +107,7 @@ function Held({ one, memory: m, uses }: { one: One; memory: Memory; uses: Uses }
           <Before memory={m} nameOf={nameOf} onBack={() => setAsked("back")} />
         </div>
       </DocumentCard>
-      {values > 0 && <JsonBlock title="What it remembers" value={m.state} />}
+      {values > 0 && <JsonBlock title="Memory" value={m.state} />}
       {asked === "edit" ? <EditMemory one={one} memory={m} onClose={close} /> : asked && <Question one={one} memory={m} asked={asked} onClose={close} />}
     </>
   );

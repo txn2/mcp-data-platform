@@ -1,10 +1,8 @@
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
 
 import { useUnreadNotificationCount, useWaiting } from "@/api/portal/hooks";
 import { PageHeader } from "@/components/patterns/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { sayCount } from "@/lib/values";
@@ -27,7 +25,8 @@ const TABS: { id: InboxTab; label: React.ReactNode; feedback?: boolean }[] = [
 /**
  * The Inbox (#3306 to #3309): what needs the reader, what is being said, and
  * what they were told. The address names the tab, what is searched for in it,
- * and the conversation that is open.
+ * and the conversation that is open. What only one tab can do stands in that
+ * tab, so that the tabs do not move when another is opened (#3625).
  */
 export function InboxPage({ currentPath, onNavigate }: { currentPath: string; onNavigate: Navigate }) {
   // Recent and General are read through the Feedback area.
@@ -43,9 +42,9 @@ export function InboxPage({ currentPath, onNavigate }: { currentPath: string; on
   const shown = useMemo(() => TABS.filter((t) => talks || !t.feedback), [talks]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <PageHeader title="Inbox" actions={at.tab === "general" && <Button type="button" onClick={() => setWriting(true)}><Plus />New post</Button>} />
+      <PageHeader title="Inbox" />
       <Tabs value={at.tab} onValueChange={(t) => at.onTab(t as InboxTab)} className="gap-3">
-        <TabsList aria-label="Parts of the Inbox">
+        <TabsList aria-label="Inbox sections">
           {shown.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}<Count n={counts[t.id]} /></TabsTrigger>)}
         </TabsList>
         <TabsContent value="waiting"><WaitingTab open={at.open} onConversation={at.onConversation} onNavigate={onNavigate} /></TabsContent>

@@ -33,9 +33,9 @@ export const columnsOf = (doing: RowDoing): ListColumn<Shown>[] => [
 /** Where each thing to know about an application is put right. */
 const OPENS: Partial<Record<NoteKind, { label: (n: AppNote) => string; icon: LucideIcon; to: (app: string) => string }>> = {
   problems: { label: () => "Open the problems", icon: CircleAlert, to: (app) => pageOf(app) },
-  blocked: { label: () => "Open what stops the release", icon: TriangleAlert, to: (app) => pageOf(app) },
+  blocked: { label: () => "Open the problems", icon: TriangleAlert, to: (app) => pageOf(app) },
   unreleased: { label: () => "Open the unreleased parts", icon: ListTree, to: (app) => pageOf(app, "parts", "?changed=yes") },
-  failed_migration: { label: () => "Open the failed migration", icon: CircleAlert, to: (app) => pageOf(app) },
+  failed_migration: { label: () => "Open the failed migration", icon: CircleAlert, to: (app) => pageOf(app, "overview") },
   migrations: { label: ({ environment }) => `Open the migrations waiting in ${environment}`, icon: ScrollText, to: (app) => pageOf(app, "releases") },
 };
 
@@ -85,7 +85,7 @@ export const filtersOf = (list: List): ListFilter[] => [
   { id: "project", label: "Project", options: list.choices("project", (v) => (v === "none" ? NO_PROJECT : undefined)) },
   { id: "schema", label: "Database", options: list.choices("schema", (v) => (v === "yes" ? "With a database" : "Without a database")) },
   { id: "updated", label: "Updated", kind: "days", options: list.choices("updated") },
-  { id: "attention", label: "Needs attention", kind: "only", elsewhere: true, options: list.choices("attention", (v) => (v === "yes" ? "Needs attention" : "Needs nothing")) },
+  { id: "attention", label: "Needs attention", kind: "only", elsewhere: true, options: list.choices("attention", (v) => (v === "yes" ? "Needs attention" : "No action needed")) },
   ...attributeFilters(list),
 ];
 

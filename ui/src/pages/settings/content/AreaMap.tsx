@@ -36,7 +36,7 @@ export function AreaMap({ area, onDraw }: { area: MapBounds | null; onDraw?: (ed
   return (
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground">{onDraw && `Drag on the map to draw the area.${area ? "" : " Then you can zoom in and draw it more exactly."}`}</span>
+        <span className="text-muted-foreground">{onDraw && `Drag on the map to select an area.${area ? "" : " Then zoom in to adjust it."}`}</span>
         <span className="flex gap-1.5">
           <Button type="button" variant="outline" disabled={isClosest(view)} onClick={() => setView(closer(view, area))}><ZoomIn aria-hidden />Zoom in</Button>
           <Button type="button" variant="outline" disabled={width === WORLD.width} onClick={() => setView(farther(view))}><ZoomOut aria-hidden />Zoom out</Button>

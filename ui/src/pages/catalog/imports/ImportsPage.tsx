@@ -38,7 +38,7 @@ function PhoneLine({ of: r, by: who }: { of: DataHubImport; by: string }) {
   return (
     <span className="grid gap-0.5">
       <Went of={r} />
-      <span><When at={r.started_at} /> · {who}{r.report && ` · ${plural(r.report.aspects_written, "detail")} written · ${sayNumber(r.not_imported)} not imported`}</span>
+      <span><When at={r.started_at} /> · {who}{r.report && ` · ${plural(r.report.aspects_written, "detail")} imported · ${sayNumber(r.not_imported)} skipped`}</span>
     </span>
   );
 }
@@ -47,7 +47,7 @@ const by = (r: DataHubImport, list: List) => (byPortal(r.started_by) ? PORTAL : 
 
 function columnsOf(list: List): ListColumn<DataHubImport>[] {
   const number = (of: (r: DataHubImport) => number) => ({
-    text: (r: DataHubImport) => (r.report ? sayNumber(of(r)) : "Not known"),
+    text: (r: DataHubImport) => (r.report ? sayNumber(of(r)) : "Unknown"),
     cell: (r: DataHubImport) => (r.report ? sayNumber(of(r)) : <Gap kind="unknown" />),
     order: "amount" as const,
     number: true,
@@ -55,8 +55,8 @@ function columnsOf(list: List): ListColumn<DataHubImport>[] {
   return [
     { id: "started", label: "Started", text: (r) => sayWhen(new Date(r.started_at)), cell: (r) => <When at={r.started_at} />, width: 116, order: "time" },
     { id: "status", label: "Result", text: (r) => `${STATUS[r.status].word} ${(r.error ?? "").slice(0, 50)}`, cell: (r) => <Went of={r} />, width: 230 },
-    { id: "written", label: "Details written", ...number((r) => r.report!.aspects_written), width: 124 },
-    { id: "not_imported", label: "Not imported", ...number((r) => r.not_imported), width: 116 },
+    { id: "written", label: "Details imported", ...number((r) => r.report!.aspects_written), width: 124 },
+    { id: "not_imported", label: "Skipped", ...number((r) => r.not_imported), width: 116 },
     { id: "by", label: "Started by", text: (r) => by(r, list), width: 130 },
   ];
 }
@@ -66,12 +66,12 @@ function OfConfigured({ list }: { list: List }) {
   const answer = list.query.data;
   if (!answer?.configured) return null;
   const name = <bdi className="wrap-anywhere">{bare(answer.configured)}</bdi>;
-  if (answer.configured_imported) return <p className="text-muted-foreground">The DataHub in the configuration of this portal is {name}. It was imported. The portal does not import it again by itself.</p>;
+  if (answer.configured_imported) return <p className="text-muted-foreground">{name} is set in the configuration of this portal and has been imported. It is not imported again automatically.</p>;
   if (answer.items.some(isOn)) return null;
-  return <Note><b>{name} is in the configuration of this portal.</b> The portal imports it by itself after the next scan of the connections. You can also start now.</Note>;
+  return <Note><b>{name} is set in the configuration of this portal.</b> It is imported automatically after the next scan. You can also start the import now.</Note>;
 }
 
-const ENDS: Partial<Record<ImportStatus, string>> = { finished: "is finished", failed: "failed", stopped: "was stopped", interrupted: "was interrupted" };
+const ENDS: Partial<Record<ImportStatus, string>> = { finished: "is complete", failed: "failed", stopped: "was stopped", interrupted: "was interrupted" };
 
 /** Says that an import has ended that was seen running, unless its panel is open and says so itself. */
 function useEnds(rows: DataHubImport[], open: string | null) {
@@ -104,7 +104,7 @@ export function ImportsPage({ currentPath, onNavigate }: CatalogPartProps) {
     line: [<PhoneLine key="line" of={r} by={by(r, list)} />],
     actions: [[
       { id: "again", label: "Import again…", icon: Download, reason: running ? "Another import is running" : undefined, onSelect: () => setAsked({ like: r }) },
-      ...(r.not_imported > 0 ? [{ id: "skipped", label: "Download what was not imported", icon: Download, onSelect: () => file.save(skippedPath(r.id), skippedName(r)) }] : []),
+      ...(r.not_imported > 0 ? [{ id: "skipped", label: "Download skipped items", icon: Download, onSelect: () => file.save(skippedPath(r.id), skippedName(r)) }] : []),
     ]],
   });
 
@@ -114,7 +114,7 @@ export function ImportsPage({ currentPath, onNavigate }: CatalogPartProps) {
         {...list}
         within="bar"
         title="Imports"
-        holds="The imports"
+        holds="imports"
         nouns={["import", "imports"]}
         icon={Download}
         state={state}
@@ -126,17 +126,17 @@ export function ImportsPage({ currentPath, onNavigate }: CatalogPartProps) {
         rowOf={rowOf}
         open={open.id}
         wraps
-        action={<Button type="button" reason={running && "An import is running. Only one can run at a time."} onClick={() => setAsked({})}><Download aria-hidden />Import from DataHub…</Button>}
+        action={<Button type="button" reason={running && "An import is already running."} onClick={() => setAsked({})}><Download aria-hidden />Import from DataHub…</Button>}
         filters={[
           { id: "status", label: "Result", options: list.choices("status", (v) => STATUS[v as ImportStatus]?.word).map((o) => ({ ...o, help: STATUS[o.value as ImportStatus]?.help })) },
           { id: "started_by", label: "Started by", options: list.choices("started_by", (v) => (byPortal(v) ? PORTAL : undefined)) },
           { id: "started", label: "Started", kind: "days", options: list.choices("started") },
         ]}
         searchLabel="Search imports"
-        more={list.total ? [[{ id: "file", label: "Download this list", hint: "A CSV file with every row of it", icon: Download, onSelect: () => file.save(importsFile(state), fileOfToday("catalog-imports")) }]] : undefined}
+        more={list.total ? [[{ id: "file", label: "Download list", hint: "CSV file with all rows", icon: Download, onSelect: () => file.save(importsFile(state), fileOfToday("catalog-imports")) }]] : undefined}
         notes={<OfConfigured list={list} />}
-        emptyTitle="Nothing has been imported yet"
-        empty="If your organization uses DataHub, its descriptions, tags, owners and glossary can be copied into this catalog."
+        emptyTitle="No imports yet"
+        empty="Import descriptions, tags, owners and the glossary from DataHub into this catalog."
       />
       {open.id && <ImportSheet {...one} id={open.id} running={running} onImport={(like) => setAsked({ like })} onNavigate={onNavigate} />}
       {asked && <ImportForm configured={list.query.data?.configured} like={asked.like} onStarted={open.onOpen} onClose={() => setAsked(null)} />}

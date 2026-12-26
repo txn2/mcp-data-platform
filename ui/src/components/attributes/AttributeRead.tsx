@@ -32,7 +32,7 @@ export function AttributeRead({ view }: { view: AttributeView }) {
       {rest.length === 0
         ? <One view={view} value={first} short={long && !all} />
         : <ul className="grid gap-1">{(all ? view.values : view.values.slice(0, FEW)).map((v, i) => <li key={v.id ?? i}><One view={view} value={v} /></li>)}</ul>}
-      {(long || view.values.length > FEW) && <Whole all={all} of={view.label} more={long ? "Show all of it" : `Show all ${view.values.length}`} onAll={setAll} />}
+      {(long || view.values.length > FEW) && <Whole all={all} of={view.label} more={long ? "Show more" : `Show all ${view.values.length}`} onAll={setAll} />}
     </>
   );
 }
@@ -40,7 +40,7 @@ export function AttributeRead({ view }: { view: AttributeView }) {
 const isLong = ({ text = "" }: AttributeValue) => text.length > LONG;
 
 const Unset = ({ needed }: { needed?: boolean }) => (needed
-  ? <span className="flex items-start gap-1.5 text-warn"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />Needed, and not filled in yet</span>
+  ? <span className="flex items-start gap-1.5 text-warn"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />Required, not set</span>
   : <span className="text-muted-foreground">Not set</span>);
 
 const Whole = ({ all, of, more, onAll }: { all: boolean; of: string; more: string; onAll: (all: boolean) => void }) => (
@@ -48,19 +48,19 @@ const Whole = ({ all, of, more, onAll }: { all: boolean; of: string; more: strin
 );
 
 function One({ view, value: v, short }: { view: AttributeView; value: AttributeValue; short?: boolean }) {
-  if (v.hidden) return <><span className="flex items-start gap-1.5"><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />A connection you cannot open</span><span className="block text-muted-foreground">{view.set_by ? <><PersonName email={view.set_by} /> chose it. Ask them, or an administrator, if you need it.</> : "Ask an administrator if you need it."}</span></>;
+  if (v.hidden) return <><span className="flex items-start gap-1.5"><Lock aria-hidden className="mt-0.5 size-4 shrink-0" />A connection you do not have access to</span><span className="block text-muted-foreground">{view.set_by ? <><PersonName email={view.set_by} /> selected it. Contact them or an administrator for access.</> : "Contact an administrator for access."}</span></>;
   return (
     <>
       {v.label && <span className="mr-1.5 text-muted-foreground">{v.label}</span>}
       <Words view={view} value={v} short={short} />
-      {v.retired && <span className="block text-muted-foreground">An administrator took this choice off the list. It stays until you choose another.</span>}
+      {v.retired && <span className="block text-muted-foreground">This option is no longer available. It is kept until you select another one.</span>}
     </>
   );
 }
 
 function Words({ view, value, short }: { view: AttributeView; value: AttributeValue; short?: boolean }) {
   const text = value.text ?? "";
-  if (view.type === "person") return <><Person email={text} />{value.left && <span className="block text-muted-foreground">Can no longer sign in here</span>}</>;
+  if (view.type === "person") return <><Person email={text} />{value.left && <span className="block text-muted-foreground">Account closed</span>}</>;
   const href = LINKS[view.type]?.(text);
   if (href) return <a className={LINK} href={href} {...(view.type === "link" && { target: "_blank", rel: "noopener noreferrer" })}>{text}</a>;
   return <span className={cn("whitespace-pre-line wrap-anywhere", short && "line-clamp-3")}>{plainValue(view, value)}</span>;

@@ -48,7 +48,7 @@ function useTaking({ connection, d, set }: CallProps) {
       set({ ...start, ...(typeof known === "string" ? { json: JSON.stringify(sent, null, 2) } : { ...known, ...blank, json: null }) });
       setFrom({ ...call, values_kept: kept });
     } catch (e) {
-      setFailed(`This call could not be read: ${(e as Error).message}`);
+      setFailed(`This call could not be loaded: ${(e as Error).message}`);
     }
   };
   return { from, failed, take };
@@ -65,15 +65,15 @@ function StartFrom(props: CallProps) {
   return (
     <div className="grid gap-1.5">
       <PickOneField
-        label="Start from a call that was made"
+        label="Copy from a recent call"
         source={{
-          word: ["call", "calls"], placeholder: "Search the calls of the last 7 days", onSearch: setText, loading: read.isPending, failed: read.isError, onRetry: () => void read.refetch(), total: read.data?.total,
-          items: calls.map((c): PickItem => ({ id: c.id, name: c.operation, icon: Activity, detail: [`${nameOf(c.person)}, ${sayWhen(new Date(c.at))}`, c.values_kept ? c.line : "What was sent was not kept"].filter(Boolean).join(". ") })),
+          word: ["call", "calls"], placeholder: "Search calls of the last 7 days", onSearch: setText, loading: read.isPending, failed: read.isError, onRetry: () => void read.refetch(), total: read.data?.total,
+          items: calls.map((c): PickItem => ({ id: c.id, name: c.operation, icon: Activity, detail: [`${nameOf(c.person)}, ${sayWhen(new Date(c.at))}`, c.values_kept ? c.line : "Request data was not stored"].filter(Boolean).join(". ") })),
         }}
         value={null}
         onChange={(id) => { const call = calls.find((c) => c.id === id); if (call) void take(call); }}
       />
-      {from && <p role="status" className="text-muted-foreground wrap-anywhere">Filled in from {from.operation} by {nameOf(from.person)}, {sayWhen(new Date(from.at))}.{!from.values_kept && <b> What was sent was not kept, so fill in the values yourself.</b>}</p>}
+      {from && <p role="status" className="text-muted-foreground wrap-anywhere">Filled in from {from.operation} by {nameOf(from.person)}, {sayWhen(new Date(from.at))}.{!from.values_kept && <b> The request data was not stored, so enter the values yourself.</b>}</p>}
       {failed && <Note tone="error">{failed}</Note>}
     </div>
   );
@@ -86,10 +86,10 @@ function Who({ d, set }: CallProps) {
   const known = d.who ? [personas.find((p) => p.id === d.who) ?? { id: d.who, name: name ?? d.who, email: d.who }] : [];
   return (
     <PickOneField
-      label="Who makes the call"
+      label="Caller"
       required
-      missing="Choose a person or a persona."
-      help="Choose a person, or a persona to test for all of its people."
+      missing="Select a person or a persona."
+      help="Choose a person, or a persona to test for everyone who has it."
       source={{ ...people, word: ["person or persona", "people and personas"], placeholder: "Search people and personas" }}
       known={known}
       value={d.who}
@@ -98,7 +98,7 @@ function Who({ d, set }: CallProps) {
   );
 }
 
-const lineItem = (text: string): PickItem | null => (isLine(text) ? { id: text.trim(), name: text.trim(), detail: "Typed", icon: FileCode, fresh: "Typed" } : null);
+const lineItem = (text: string): PickItem | null => (isLine(text) ? { id: text.trim(), name: text.trim(), detail: "Entered", icon: FileCode, fresh: "Entered" } : null);
 
 function Operation({ connection, d, set, op }: CallProps) {
   const source = useOperationSource(connection);
@@ -108,25 +108,25 @@ function Operation({ connection, d, set, op }: CallProps) {
       <PickOneField
         label="Operation"
         required
-        missing="Choose an operation, or type a method and a path."
-        source={{ ...source, placeholder: "Search operations, or type POST /path", accept: lineItem, hint: "Or type a method and a path, such as GET /orders/10482." }}
+        missing="Choose an operation, or enter a method and a path."
+        source={{ ...source, placeholder: "Search operations, or enter POST /path", accept: lineItem, hint: "You can also enter a method and a path, such as GET /orders/10482." }}
         known={value ? [{ id: value, name: value }] : []}
         value={value}
         onChange={(id) => set({ ...(id && isLine(id) ? { op: null, line: id } : { op: id ? { id, spec: "" } : null, line: "" }), given: {}, typed: null, body: "" })}
       />
       {d.op && (op ? <Inputs op={op} typed={typedOf(d, op)} files={{}} pick={() => () => undefined} set={(id) => (v) => set({ typed: { ...typedOf(d, op), [id]: v } })} /> : <Loading />)}
-      {d.line && <TextAreaField label="What is sent" code rows={6} help="As JSON. Leave it empty if the call sends nothing." value={d.body} onChange={(body) => set({ body })} check={jsonProblem} />}
+      {d.line && <TextAreaField label="Request body" code rows={6} help="JSON. Leave empty if the call has no body." value={d.body} onChange={(body) => set({ body })} check={jsonProblem} />}
     </>
   );
 }
 
-const Sql = ({ d, set }: CallProps) => <TextAreaField label="SQL" required missing="Write the SQL." code rows={6} max={100_000} value={d.sql} onChange={(sql) => set({ sql })} />;
+const Sql = ({ d, set }: CallProps) => <TextAreaField label="SQL" required missing="Enter an SQL statement." code rows={6} max={100_000} value={d.sql} onChange={(sql) => set({ sql })} />;
 
 function Query({ d, set }: CallProps) {
   return (
     <>
-      <TextAreaField label="Query" required missing="Write the query." code rows={6} max={100_000} value={d.query} onChange={(query) => set({ query })} />
-      <TextAreaField label="Variables" code rows={3} max={100_000} help={'As JSON, such as {"id": "4711"}.'} value={d.variables} onChange={(variables) => set({ variables })} check={(v) => objectProblem(v, "the variables")} />
+      <TextAreaField label="Query" required missing="Enter a query." code rows={6} max={100_000} value={d.query} onChange={(query) => set({ query })} />
+      <TextAreaField label="Variables" code rows={3} max={100_000} help={'JSON, such as {"id": "4711"}.'} value={d.variables} onChange={(variables) => set({ variables })} check={(v) => objectProblem(v, "the variables")} />
     </>
   );
 }
@@ -144,7 +144,7 @@ const FORMS = { sql: Sql, query: Query, operation: Operation };
 function Sent(props: CallProps) {
   const { connection, d, set } = props;
   const written = writtenAs(connection.kind);
-  if (d.json !== null || written === "json") return <TextAreaField label={written === "json" ? "What is sent, as JSON" : "The call as JSON"} required missing="Write the call." code rows={12} value={d.json ?? ""} onChange={(json) => set({ json })} check={(v) => callProblem(connection.kind, v)} />;
+  if (d.json !== null || written === "json") return <TextAreaField label={written === "json" ? "Arguments (JSON)" : "Call (JSON)"} required missing="Enter the call." code rows={12} value={d.json ?? ""} onChange={(json) => set({ json })} check={(v) => callProblem(connection.kind, v)} />;
   const Fields = FORMS[written];
   return <Fields {...props} />;
 }
@@ -171,7 +171,7 @@ function WaySwitch({ connection, d, set, op }: CallProps) {
     }
   };
   if (writtenAs(connection.kind) === "json") return null;
-  return <SegmentField label="How to write the call" value={d.json === null ? "form" : "json"} onChange={change} options={WAYS} error={problem || undefined} />;
+  return <SegmentField label="Input format" value={d.json === null ? "form" : "json"} onChange={change} options={WAYS} error={problem || undefined} />;
 }
 
 /** An answer like the ones that the operation gives. */
@@ -182,16 +182,16 @@ function Answer({ connection, d, set, op }: CallProps) {
     <div className="grid justify-items-start gap-1.5">
       <TextAreaField
         className="w-full"
-        label="An answer to change"
+        label="Example response"
         code
         rows={5}
         max={200_000}
-        help={`For transforms: the answer as the portal gets it, as JSON${connection.kind === "api" ? ", with its status and body" : ""}. Without it, the test only says which transforms would work.`}
+        help={`For transforms: the original response as JSON${connection.kind === "api" ? ", with its status and body" : ""}. Without it, the test shows only which transforms would apply.`}
         value={d.answer}
         onChange={(answer) => set({ answer })}
-        check={(v) => objectProblem(v, "the answer")}
+        check={(v) => objectProblem(v, "the response")}
       />
-      {op && op.kind !== "graphql" && <Button type="button" variant="link" className="px-0" onClick={() => set({ answer: JSON.stringify(exampleOf(op), null, 2) })}>Use an example answer</Button>}
+      {op && op.kind !== "graphql" && <Button type="button" variant="link" className="px-0" onClick={() => set({ answer: JSON.stringify(exampleOf(op), null, 2) })}>Use example response</Button>}
     </div>
   );
 }
@@ -200,18 +200,18 @@ function Answer({ connection, d, set, op }: CallProps) {
 export function CallForm({ busy, onTest, ...props }: CallProps & { busy: boolean; onTest: () => void }) {
   const { d, set } = props;
   return (
-    <SectionCard title="The call">
+    <SectionCard title="Call">
       <Form onSubmit={onTest}>
         <StartFrom {...props} />
         <Who {...props} />
         <WaySwitch {...props} />
         <Sent {...props} />
         <Tool {...props} />
-        <DateTimeField label="When" value={d.at} onChange={(at) => set({ at })} help="Leave it empty to test for now. Some handlers decide by the time. Their code gets it in UTC." />
+        <DateTimeField label="Date and time" value={d.at} onChange={(at) => set({ at })} help="Leave empty to use the current time. Use this to test handlers that depend on the time. Their code receives the time in UTC." />
         <Answer {...props} />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" busy={busy && "Testing…"}><Play aria-hidden />Test</Button>
-          <span className="text-muted-foreground">Nothing is sent to the service.</span>
+          <span className="text-muted-foreground">The service is not called.</span>
         </div>
       </Form>
     </SectionCard>

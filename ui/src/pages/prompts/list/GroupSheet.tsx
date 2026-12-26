@@ -38,15 +38,15 @@ function useGroupForm(was: PromptGroup, onClose: () => void) {
     setDraft({ ...draft, ...next });
     if (save.isError) save.reset();
   };
-  const submit = () => save.mutate({ name: draft.name.trim(), description: draft.description.trim() }, {
+  const submit = () => save.mutate({ name: draft.name.trim(), description: (draft.description ?? "").trim() }, {
     onSuccess: (made) => {
-      toast({ text: isNew ? `${quoted(made.name)} is created. Move prompts into it from their list.` : "The collection is saved" });
+      toast({ text: isNew ? `${quoted(made.name)} created. You can now move prompts into it.` : "Collection saved" });
       onClose();
     },
     onError: (e) => void first.caught(e).then((clash) => clash && save.reset()),
   });
   const refused = refusedField(save.error) === "name" ? save.error?.message : undefined;
-  const failure = save.error && !refused ? `The collection was not saved: ${save.error.message}` : undefined;
+  const failure = save.error && !refused ? `The collection could not be saved: ${save.error.message}` : undefined;
   return { isNew, draft, change, submit, busy: save.isPending, refused, clash: first.note, failure, dirty: draft.name !== was.name || draft.description !== was.description };
 }
 
@@ -58,16 +58,16 @@ export function GroupSheet({ group = EMPTY, onClose }: { group?: PromptGroup; on
     <Sheet
       open
       kind="small"
-      title={isNew ? "New collection" : "Change the collection"}
+      title={isNew ? "New collection" : "Edit collection"}
       onClose={onClose}
       dirty={dirty}
       busy={busy}
       onSubmit={submit}
       failure={clash ?? failure}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash ? "Choose first which values to keep." : undefined} busy={busy && "Saving…"}>{isNew ? "Create the collection" : "Save"}</Button></>}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" reason={clash ? "First choose which values to keep." : undefined} busy={busy && "Saving…"}>{isNew ? "Create collection" : "Save"}</Button></>}
     >
-      <TextField label="Name" required missing="Type a name." max={128} example="Weekly reporting" value={draft.name} onChange={(name) => change({ name })} check={() => (free?.available === false ? (free.reason ?? "") : "")} error={refused} />
-      <TextAreaField label="Description" rows={3} max={2000} help="What belongs in it. People see this above its prompts." value={draft.description} onChange={(description) => change({ description })} />
+      <TextField label="Name" required missing="Enter a name." max={128} example="Weekly reporting" value={draft.name} onChange={(name) => change({ name })} check={() => (free?.available === false ? (free.reason ?? "") : "")} error={refused} />
+      <TextAreaField label="Description" rows={3} max={2000} help="Shown above the prompts of the collection." value={draft.description ?? ""} onChange={(description) => change({ description })} />
     </Sheet>
   );
 }

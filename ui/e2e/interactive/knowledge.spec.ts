@@ -66,24 +66,48 @@ test("a change is undone with a reason", async ({ page }) => {
   await button(page, "Undo this change…").click();
   const ask = page.getByRole("dialog", { name: "Undo this change?" });
   await ask.getByRole("textbox").fill("It is only true in stores.");
-  await ask.getByRole("button", { name: "Undo it" }).click();
+  await ask.getByRole("button", { name: "Undo change" }).click();
   await expect(main(page).getByText(/Undone|was undone/).first()).toBeVisible();
 });
 
-test("the graph goes from one item to the next, and its address opens the same", async ({ page }) => {
+test("the graph opens on everything, shows the links of one item, and its address opens the same", async ({ page }) => {
+  await open(page, "/portal/knowledge/graph");
+  const details = page.getByRole("complementary", { name: "Details" });
+  await expect(details.getByRole("heading", { name: /items, .* links$/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Search items" }).fill("Daily sales: start");
+  await page.getByRole("option", { name: /^Daily sales: start here/ }).click();
+  await expect(details.getByRole("heading", { name: "Daily sales: start here" })).toBeVisible();
+  await button(page, "Show only links of this item").click();
+  await button(page, "2 steps").click();
+  await expect(page).toHaveURL(/around=.*steps=2/);
+  await page.reload();
+  await expect(details.getByRole("heading", { name: "Daily sales: start here" })).toBeVisible();
+  await expect(button(page, "2 steps")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Table").click();
+  await expect(page.getByRole("table", { name: "Items of the graph" })).toBeVisible();
+});
+
+test("the graph is moved with the mouse, and a press on an item selects it", async ({ page }) => {
   await open(page, `/portal/knowledge/graph?around=${encodeURIComponent("mcp:knowledge_page:kp-seed-2")}`);
-  await expect(page.getByRole("region", { name: /^Around “/ })).toBeVisible();
-  await button(page, /Find the way to something else/).click();
-  await expect(page.getByRole("combobox", { name: "To" })).toBeVisible();
-  await page.goto("/portal/knowledge/graph?show=all");
-  await expect(page.getByRole("region", { name: "Everything" })).toBeVisible();
+  const drawing = page.getByRole("application");
+  await expect(drawing).toBeVisible();
+  const box = (await drawing.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  // The item in the center, before and after the drawing was moved.
+  await page.mouse.move(x, y + 8);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y + 48, { steps: 4 });
+  await page.mouse.up();
+  await expect(page).not.toHaveURL(/item=/);
+  await page.mouse.click(x + 80, y + 48);
+  await expect(page).toHaveURL(/item=mcp%3Aknowledge_page%3Akp-seed-2/);
 });
 
 test("a table is described column by column, and the description is taken back", async ({ page }) => {
   await open(page, RECEIPTS);
   await expect(title(page, "receipts_daily")).toBeVisible();
-  await button(page, "Describe tax").click();
-  await page.getByRole("textbox", { name: "What tax means" }).fill("The sales tax, in US dollars.");
+  await button(page, "Add description for tax").click();
+  await page.getByRole("textbox", { name: "Description of tax" }).fill("The sales tax, in US dollars.");
   await button(page, "Save").click();
   await expect(main(page).getByText("The sales tax, in US dollars.")).toBeVisible();
   await button(page, "Undo").click();

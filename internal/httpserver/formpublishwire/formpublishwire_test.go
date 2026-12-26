@@ -96,7 +96,7 @@ func TestNotifier(t *testing.T) {
 	assert.Equal(t, approval.StatusDenied, b.decided[2].Status)
 	r.Status = approval.StatusExpired
 	n.Decided(context.Background(), r)
-	assert.Contains(t, b.decided[3].Message, "Nobody decided it in 7 days.")
+	assert.Contains(t, b.decided[3].Message, "The request expired after 7 days.")
 	until := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
 	r.ExpiresAt = &until
 	n.Requested(context.Background(), r, nil)

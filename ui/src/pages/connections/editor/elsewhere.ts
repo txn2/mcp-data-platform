@@ -78,7 +78,7 @@ export function elsewhere(was: Config, now: Config): Elsewhere | "" {
 export const placeText = (config: Config): string => asText([...Object.keys(PLACES), "standalone"].map((k) => config[k] ?? null));
 
 export const WHY_AGAIN: Record<Elsewhere, string> = {
-  address: "The address changed. A stored value is only sent to the address it was saved for, so enter it again.",
-  host: "Calls may go to one more host. A stored value is only sent where it was saved for, so enter it again.",
-  protection: "The connection is less protected than before, or trusts another certificate. A stored value is only sent the way it was saved for, so enter it again.",
+  address: "The address was changed. Enter this value again. Stored values are sent only to the address they were saved for.",
+  host: "Another host was added. Enter this value again. Stored values are sent only to the hosts they were saved for.",
+  protection: "The encryption settings were changed. Enter this value again. Stored values are used only with the settings they were saved for.",
 };

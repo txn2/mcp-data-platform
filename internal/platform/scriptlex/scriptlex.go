@@ -11,6 +11,7 @@ package scriptlex
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,10 @@ type Finding struct {
 // the parser produce a message that names a token rather than the mistake — so
 // catching them on the text gives the author a specific answer either way.
 type sourcePattern struct {
-	re       *regexp.Regexp
+	re *regexp.Regexp
+	// has are pieces of text of which every match holds one. Looking for those
+	// is far quicker than the pattern, and most sources have none.
+	has      []string
 	severity string
 	message  string
 	hint     string
@@ -47,36 +51,42 @@ type sourcePattern struct {
 var sourcePatterns = []sourcePattern{
 	{
 		re:       regexp.MustCompile(`(?m)^\s*(?:import\s+\w|from\s+\w+\s+import\b)`),
+		has:      []string{"import"},
 		severity: SeverityError,
 		message:  "`import` is not available",
 		hint:     "There is no module system. Data comes from `platform.query`; `json`, `xml` and `date` are already predeclared.",
 	},
 	{
 		re:       regexp.MustCompile(`(?m)^\s*(?:try|except|finally)\s*:`),
+		has:      []string{"try", "except", "finally"},
 		severity: SeverityError,
 		message:  "`try`/`except` does not exist",
 		hint:     "Errors fail the run by design, so a failure is recorded rather than hidden. Check a value before using it, or stop deliberately with `fail(\"message\")`.",
 	},
 	{
 		re:       regexp.MustCompile(`\bf"|\bf'`),
+		has:      []string{`f"`, `f'`},
 		severity: SeverityWarning,
 		message:  "f-strings are not supported",
 		hint:     "Use `\"total: {}\".format(n)` or `\"total: %d\" % n`.",
 	},
 	{
 		re:       regexp.MustCompile(`\b(?:datetime|time\.time|date\.today|now\(\))`),
+		has:      []string{"datetime", "time.time", "date.today", "now()"},
 		severity: SeverityWarning,
 		message:  "there is no clock in a script",
 		hint:     "Reading a clock would make the run unreproducible. The fire time is pinned on `run.fire_time`; derive dates from it with `date.of(run.fire_time)` and the `date` helpers.",
 	},
 	{
 		re:       regexp.MustCompile(`\brandom\.\w`),
+		has:      []string{"random."},
 		severity: SeverityWarning,
 		message:  "there is no randomness in a script",
 		hint:     "A random value would make the run unreproducible. Derive what you need from `run.run_id` or from the data itself.",
 	},
 	{
 		re:       regexp.MustCompile(`\b(?:open|__import__)\s*\(|\bos\.\w|\brequests\.\w`),
+		has:      []string{"open", "__import__", "os.", "requests."},
 		severity: SeverityWarning,
 		message:  "there is no filesystem or network access in a script",
 		hint:     "The platform is the only outside world a script has: read with `platform.query`, write with `platform.export`, and reach anything else — an external API, an object store, another tool — with `platform.call(tool, args)` through a configured connection.",
@@ -97,7 +107,9 @@ var sourcePatterns = []sourcePattern{
 // this scanner cannot tell those apart, so blocking would refuse to store a
 // legitimate query with no way around it.
 type secretPattern struct {
-	re       *regexp.Regexp
+	re *regexp.Regexp
+	// has is as for a sourcePattern, in small letters.
+	has      []string
 	message  string
 	severity string
 }
@@ -107,13 +119,13 @@ type secretPattern struct {
 // an ERROR: a script carrying an inline credential does not get to run while
 // someone decides whether it was serious.
 var secretPatterns = []secretPattern{
-	{regexp.MustCompile(`-{5}BEGIN [A-Z ]*PRIVATE KEY-{5}`), "a private key is embedded in the source", SeverityError},
-	{regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), "an AWS access key id is embedded in the source", SeverityError},
-	{regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{20,}`), "a GitHub token is embedded in the source", SeverityError},
-	{regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`), "a Slack token is embedded in the source", SeverityError},
-	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`), "a JSON Web Token is embedded in the source", SeverityError},
-	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s:/@"']+:[^\s:/@"']+@`), "a URL with embedded credentials is in the source", SeverityError},
-	{regexp.MustCompile(`(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*=\s*["'][^"']{6,}["']`), "a credential-shaped assignment is in the source; if this is a SQL predicate rather than a credential, it is fine", SeverityWarning},
+	{regexp.MustCompile(`-{5}BEGIN [A-Z ]*PRIVATE KEY-{5}`), []string{"private key"}, "a private key is embedded in the source", SeverityError},
+	{regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), []string{"akia"}, "an AWS access key id is embedded in the source", SeverityError},
+	{regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{20,}`), []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}, "a GitHub token is embedded in the source", SeverityError},
+	{regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`), []string{"xox"}, "a Slack token is embedded in the source", SeverityError},
+	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`), []string{"eyj"}, "a JSON Web Token is embedded in the source", SeverityError},
+	{regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s:/@"']+:[^\s:/@"']+@`), []string{"://"}, "a URL with embedded credentials is in the source", SeverityError},
+	{regexp.MustCompile(`(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*=\s*["'][^"']{6,}["']`), []string{"password", "passwd", "secret", "api", "access"}, "a credential-shaped assignment is in the source; if this is a SQL predicate rather than a credential, it is fine", SeverityWarning},
 }
 
 // secretHint is the one corrective action for every secret finding.
@@ -126,15 +138,16 @@ func Scan(source string) []Finding {
 	var findings []Finding
 	code := CodeOnly(source)
 	for _, p := range sourcePatterns {
-		if loc := p.re.FindStringIndex(code); loc != nil {
+		if loc := first(p.re, code, code, p.has); loc != nil {
 			findings = append(findings, Finding{
 				Severity: p.severity, Line: lineOf(code, loc[0]),
 				Message: p.message, Hint: p.hint,
 			})
 		}
 	}
+	small := strings.ToLower(source)
 	for _, p := range secretPatterns {
-		if loc := p.re.FindStringIndex(source); loc != nil {
+		if loc := first(p.re, source, small, p.has); loc != nil {
 			findings = append(findings, Finding{
 				Severity: p.severity, Line: lineOf(source, loc[0]),
 				Message: p.message, Hint: secretHint,
@@ -142,6 +155,15 @@ func Scan(source string) []Finding {
 		}
 	}
 	return findings
+}
+
+// first is where re first matches source, nil when it does not or when text, the
+// same source as has is written, holds none of has.
+func first(re *regexp.Regexp, source, text string, has []string) []int {
+	if !slices.ContainsFunc(has, func(piece string) bool { return strings.Contains(text, piece) }) {
+		return nil
+	}
+	return re.FindStringIndex(source)
 }
 
 // lineOf reports the 1-based line containing byte offset off.

@@ -20,9 +20,9 @@ it("does not call other work by one of these names", () => expect(actionIn("CREA
 it("says why it was not done, and what an index build may leave behind", () => {
   const done = { id: "1", at: "", by: "", done: false, duration_ms: 0 };
   expect(sayWhy({ ...done, command: "vacuum", reason: "table_in_use" })).toContain("was not started");
-  expect(sayWhy({ ...done, command: "reindex", reason: "too_long" })).toMatch(/10 minutes.*may have stayed behind/);
-  expect(sayWhy({ ...done, command: "reindex", reason: "table_in_use" })).not.toContain("stayed behind");
-  expect(sayWhy({ ...done, command: "vacuum" })).toBe("It was not done.");
+  expect(sayWhy({ ...done, command: "reindex", reason: "too_long" })).toMatch(/10 minutes.*invalid index may remain/);
+  expect(sayWhy({ ...done, command: "reindex", reason: "table_in_use" })).not.toContain("may remain");
+  expect(sayWhy({ ...done, command: "vacuum" })).toBe("The operation was not completed.");
 });
 
 it("spells a time out", () => {

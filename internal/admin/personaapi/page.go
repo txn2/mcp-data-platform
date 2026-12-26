@@ -323,7 +323,7 @@ var members = listquery.Memory[Member]{
 	Default: byShownName,
 	Labels: map[string]func(string) string{"view": func(v string) string {
 		return map[string]string{
-			"everyone": "Everyone", "by_role": "By a role", "by_hand": "Added by hand", "also": "Also has another", "not_counted": "Not counted yet",
+			"everyone": "Everyone", "by_role": "By role", "by_hand": "Added by hand", "also": "Has other personas", "not_counted": "Not signed in yet",
 		}[v]
 	}},
 }
@@ -353,7 +353,7 @@ func (h *handler) members(w http.ResponseWriter, r *http.Request) {
 	}
 	among := r.URL.Query()["among"]
 	if len(among) > maxPeople {
-		h.fail(w, r, invalid(fmt.Sprintf("Ask for up to %d people at once.", maxPeople)))
+		h.fail(w, r, invalid(fmt.Sprintf("Request up to %d people at once.", maxPeople)))
 		return
 	}
 	p, all, err := h.membersOf(r.Context(), r.PathValue(pathName))
@@ -449,7 +449,7 @@ func (h *handler) memberOf(v *view, p *persona.Persona, e people.Entry, has bool
 	if g, ok := given[e.Email]; ok {
 		m.ByHand = &g
 	} else {
-		m.NotRemovable = "The role " + strings.Join(m.Roles, " or ") + " gives it. Take the role away in your sign-in system, or on the page of the person"
+		m.NotRemovable = "The role " + strings.Join(m.Roles, " or ") + " assigns this persona. Remove the role in your sign-in system or on the page of the user"
 	}
 	return m
 }
@@ -481,7 +481,7 @@ func (h *handler) member(w http.ResponseWriter, r *http.Request) {
 	m := all[i]
 	if m.NotRemovable == "" {
 		m.NotRemovable, err = h.refusedFor(r.Context(), people.Change{
-			Refusal: "Nobody would be an administrator. Add another person to this persona first.",
+			Refusal: "At least one administrator is required. Add another person to this persona first.",
 			People: func(s *people.Snapshot) {
 				s.Assigned[record] = slices.DeleteFunc(slices.Clone(s.Assigned[record]), func(have string) bool { return have == name })
 			},

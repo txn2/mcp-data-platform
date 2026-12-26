@@ -29,7 +29,7 @@ function menuOf({ row, can, writes, writer, admin, ask }: One, onSwitch: (on: bo
     { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => ask("project") },
   ];
   const copy: Action[] = row.library || !writer ? [] : [{ id: "copy", label: "Make a copy…", icon: Copy, onSelect: () => ask("copy") }];
-  const owner: Action[] = admin ? [{ id: "owner", label: row.owner ? "Another owner…" : "Choose an owner…", icon: User, onSelect: () => ask("owner") }] : [];
+  const owner: Action[] = admin ? [{ id: "owner", label: row.owner ? "Another owner…" : "Select an owner…", icon: User, onSelect: () => ask("owner") }] : [];
   const off = row.state === "off";
   const turn: Action[] = row.library || row.state === "outdated" ? [] : [off ? { id: "on", label: "Turn on", icon: Play, onSelect: () => onSwitch(true) } : { id: "off", label: "Turn off…", icon: Ban, onSelect: () => ask("off") }];
   return can ? [[link, ...change, ...copy, ...owner], turn] : [[link, ...copy]];
@@ -59,7 +59,7 @@ export function Head({ one, onSwitch }: { one: One; onSwitch: (on: boolean) => v
       actions={
         <>
           <RunButton one={one} />
-          <ActionMenu label="More for this automation" groups={menuOf(one, onSwitch)} destructive={can ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => ask("delete") }] : []} />
+          <ActionMenu label="More actions for this automation" groups={menuOf(one, onSwitch)} destructive={can ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => ask("delete") }] : []} />
         </>
       }
     />

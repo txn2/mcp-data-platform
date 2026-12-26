@@ -29,7 +29,7 @@ export function NeedsYou({ needs }: { needs: Need[] }) {
   }, [all]);
   if (needs.length === 0) return null;
   return (
-    <div role="group" aria-label="Needs you" className="grid justify-items-start gap-1.5">
+    <div role="group" aria-label="Needs attention" className="grid justify-items-start gap-1.5">
       <ul ref={list} className="grid w-full gap-1.5">
         {(all ? needs : needs.slice(0, FEW)).map((n) => {
           const Sign = n.trouble ? TriangleAlert : CircleCheck;

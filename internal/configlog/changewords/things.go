@@ -89,7 +89,7 @@ func ToolOf(key string) string {
 func ToolKey(tool string) string { return toolPrefix + tool + toolSuffix }
 
 var kindWords = map[string]string{
-	Setting: "Setting", Connection: "Connection", Persona: "Persona", ToolText: "Description of a tool",
+	Setting: "Setting", Connection: "Connection", Persona: "Persona", ToolText: "Tool description",
 	HiddenTools: "Hidden tools", Instructions: "Agent instructions", Description: wordDescription, Other: "Other text",
 }
 
@@ -108,16 +108,16 @@ var sections = map[string]section{
 	"api_changes":           {"API changes", settingsPage + "api-changes"},
 	"appdb_health":          {"Application databases", settingsPage + "application-databases"},
 	"approval_queue_alert":  {"Approvals", settingsPage + "approvals-queue"},
-	"connection_auth_alert": {"Connection revocations", settingsPage + "connection-revocations"},
+	"connection_auth_alert": {"Connection sign-in", settingsPage + "connection-revocations"},
 	"review_queue_alert":    {"Knowledge review", settingsPage + "knowledge-review"},
-	"script_run_alert":      {"Run failures", settingsPage + "run-failures"},
+	"script_run_alert":      {"Failed runs", settingsPage + "run-failures"},
 	"storage":               {"Storage", settingsPage + "storage"},
 	"webhook_alert":         {"Webhooks", settingsPage + "webhooks"},
 	"maps":                  {"Maps", settingsPage + "maps"},
 	"sites":                 {"Sites", settingsPage + "sites"},
-	"portal_embeds":         {"Embed hosts", settingsPage + "embed-hosts"},
+	"portal_embeds":         {"Embedded content", settingsPage + "embed-hosts"},
 	"resources":             {"Resources", settingsPage + "resources"},
-	"file_scan":             {"File scanner", settingsPage + "file-scanner"},
+	"file_scan":             {"Virus scanner", settingsPage + "file-scanner"},
 	keyPersonas:             {"Personas", settingsPage + "personas"},
 	"access_requests":       {"Access requests", settingsPage + "access-requests"},
 	"draft_limits":          {"Draft limits", settingsPage + "draft-limits"},

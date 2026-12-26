@@ -27,7 +27,7 @@ const LINK = "inline min-h-6 font-medium text-link wrap-anywhere hover:underline
 export function TimeLine(props: LineProps) {
   const { line } = props;
   const { label, icon: Icon } = kindOf(line.kind);
-  const beside = [line.project !== props.project && `In the sub-project “${line.project_name}”`, line.before_link && "Before this item was added to the project"].filter(Boolean).join(". ");
+  const beside = [line.project !== props.project && `In the sub-project “${line.project_name}”`, line.before_link && "Before the item was added to the project"].filter(Boolean).join(". ");
   return (
     <li tabIndex={-1} data-line className="grid grid-cols-[4.5rem_1.25rem_minmax(0,1fr)] gap-x-2 border-t py-2 outline-none max-md:grid-cols-[auto_1fr]">
       <span className="text-xs text-muted-foreground tabular-nums md:pt-0.5">{!line.runs && <time dateTime={line.at}>{sayHour(new Date(line.at))}</time>}</span>
@@ -51,10 +51,10 @@ function Change({ line, typed, onNavigate }: LineProps) {
       <p className="wrap-anywhere">
         <b className="font-semibold">{line.actor ? <PersonName email={line.actor} /> : "This portal"}</b>
         {line.agent && <span className="text-muted-foreground"> with an assistant</span>}{" "}
-        {line.said.map((p, i) => <Part key={i} part={p} typed={typed} onNavigate={onNavigate} />)}
+        {line.said?.map((p, i) => <Part key={i} part={p} typed={typed} onNavigate={onNavigate} />)}
       </p>
       {note && <p className={`whitespace-pre-line text-muted-foreground wrap-anywhere ${long && !all ? "line-clamp-3" : ""}`}>“<Marked text={note} find={typed} />”</p>}
-      {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 px-1 md:h-6" onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -70,7 +70,7 @@ function Part({ part, typed, onNavigate }: { part: TimelinePart; typed: string; 
 /** "ran 25 times. 3 failed, 9:00 AM to 11:00 AM" */
 function sayFailed({ runs, failed, failed_from: from, failed_to: to }: RunDay): string {
   if (failed === 0) return "";
-  const said = failed === runs ? (failed === 1 ? "It failed" : "All failed") : `${sayCount(failed)} failed`;
+  const said = failed === runs ? (failed === 1 ? "Failed" : "All failed") : `${sayCount(failed)} failed`;
   if (runs === 1 || !from || !to) return said;
   const [a, b] = [sayHour(new Date(from)), sayHour(new Date(to))];
   return `${said}, ${a === b ? `at ${a}` : `${a} to ${b}`}`;
@@ -92,7 +92,7 @@ function Runs({ line, runs, typed, project, sub, onNavigate }: LineProps & { run
 }
 
 const FEW = 5;
-const HOW: Record<string, string> = { schedule: "On its schedule", event: "Started by an event", watch: "Started by a change it watches" };
+const HOW: Record<string, string> = { schedule: "Scheduled", event: "Started by an event", watch: "Started by a change" };
 
 function RunList({ project, runs, sub, onNavigate }: { project: string; runs: RunDay; sub: boolean; onNavigate: Navigate }) {
   const read = useTimelineRuns(project, runs, sub);
@@ -106,7 +106,7 @@ function RunList({ project, runs, sub, onNavigate }: { project: string; runs: Ru
       <ul className="border-l-2 pl-3">{shown.map((r) => <li key={r.id} className="flex flex-wrap items-baseline gap-x-2 py-0.5"><Run run={r} onNavigate={onNavigate} /></li>)}</ul>
       {list.length > shown.length && <Button type="button" variant="link" className="px-1" onClick={() => setAll(true)}>Show all {sayCount(list.length)}</Button>}
       {all && total > list.length && <p className="text-xs text-muted-foreground">These are {sayCount(list.length)} of {sayCount(total)} runs.</p>}
-      {runs.path && <LinkTo to={inApp(runs.path)} onNavigate={onNavigate} className="text-xs text-link max-md:inline-flex max-md:min-h-11 max-md:items-center">Open the automation</LinkTo>}
+      {runs.path && <LinkTo to={inApp(runs.path)} onNavigate={onNavigate} className="text-xs text-link max-md:inline-flex max-md:min-h-11 max-md:items-center">Open automation</LinkTo>}
     </>
   );
 }

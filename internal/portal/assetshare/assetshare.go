@@ -62,7 +62,7 @@ const (
 	errNotFound = "asset not found"
 	errStore    = "the asset's sharing could not be read or changed"
 	// ErrNotSharer refuses a caller who may not share the asset.
-	ErrNotSharer = "only the owner can share this asset, and the people they let edit it when they allow that"
+	ErrNotSharer = "only the owner can share this asset, or editors if the owner allows it"
 )
 
 // ErrEditorGrant refuses an editor anything but a person or group who can view.

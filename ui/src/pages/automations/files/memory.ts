@@ -52,8 +52,8 @@ const loses = (digits: string) => digits.replace(/^-|\.\d+$/g, "").length > 15 &
 /** "" for what fits a number. */
 export function wrongNumber(text: string): string {
   const typed = text.trim();
-  if (!NUMBER.test(typed)) return /^-?\d+,\d+$/.test(typed) ? "Type a number with a point, such as 1.5." : "Type a number, such as 12 or 0.5.";
-  return loses(plain(typed)) ? "This number is too long to be kept exactly. Choose Text as its kind." : "";
+  if (!NUMBER.test(typed)) return /^-?\d+,\d+$/.test(typed) ? "Enter a number with a point, such as 1.5." : "Enter a number, such as 12 or 0.5.";
+  return loses(plain(typed)) ? "This number is too long to be saved exactly. Select Text as its type." : "";
 }
 
 const TOKENS = /"(?:[^"\\]|\\.)*"(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}[\]]|\n/g;
@@ -98,7 +98,7 @@ function unreadable(text: string, message: string): string {
   const line = text.slice(0, at).split("\n").length;
   if (at >= text.trimEnd().length) return `Something is missing at the end, in line ${line}: a bracket or a quotation mark.`;
   const near = text.slice(at, at + 12).split("\n")[0];
-  return `Line ${line} is not right, near ${near}. Often a comma or a quotation mark is missing before it, or there is one comma too many.`;
+  return `Line ${line} is not right, near ${near}. Check for a missing comma or quotation mark before it, or an extra comma.`;
 }
 
 function read(text: string): { value?: unknown; wrong: string } {
@@ -124,7 +124,7 @@ export function wrongText(text: string): string {
 
 export const wrongName = (rows: ValueRow[], row: ValueRow): string => (rows.some((r) => r.id !== row.id && r.name.trim() === row.name.trim()) ? "Another value has this name." : "");
 
-const WRONG: Partial<Record<Kind, (text: string) => string>> = { number: wrongNumber, group: wrongGroup, day: (text) => (DAY.test(text) ? "" : "Choose a day.") };
+const WRONG: Partial<Record<Kind, (text: string) => string>> = { number: wrongNumber, group: wrongGroup, day: (text) => (DAY.test(text) ? "" : "Select a day.") };
 export const wrongValue = ({ kind, text }: ValueRow): string => WRONG[kind]?.(text) ?? "";
 
 const VALUE: Record<Kind, (text: string) => unknown> = {
@@ -154,7 +154,7 @@ export const sizeOf = (values: MemoryValues): number => new Blob([JSON.stringify
 
 export function tooLarge(values: MemoryValues): string {
   const size = sizeOf(values);
-  return size > MOST_BYTES ? `This is ${formatBytes(size)}, and 64 KB is the most. Take ${formatBytes(size - MOST_BYTES)} out. A table is better kept in a file.` : "";
+  return size > MOST_BYTES ? `This is ${formatBytes(size)}, and the limit is 64 KB. Remove ${formatBytes(size - MOST_BYTES)} or more. Store a table in a file instead.` : "";
 }
 
 const said = (values: MemoryValues, name: string) => (name in values ? JSON.stringify(values[name]) : "Not there");

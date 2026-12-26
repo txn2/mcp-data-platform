@@ -26,7 +26,7 @@ export function CopySheet({ site, asked, onClose, onNavigate }: DialogProps) {
   const set = useSendings((s) => s.follow);
   if (id && (!again || followed)) {
     return <JobWindow site={site} id={id} copy onClose={onClose} onAgain={(job) => { set(site.name, undefined); setAgain(job); }} done={(job) => ({
-      result: { title: `${bare(job.source)} is copied`, text: `Release ${sayCount(job.release)} in dev has ${plural(job.pages, "page")}, ${formatBytes(job.bytes)}.` },
+      result: { title: `${bare(job.source)} was copied`, text: `Release ${sayCount(job.release)} in dev has ${plural(job.pages, "page")}, ${formatBytes(job.bytes)}.` },
       actions: <OpenDev site={site} />,
       more: <CopyResult site={site} job={job} />,
     })} />;
@@ -40,7 +40,7 @@ const complete = (address: string) => (/^[a-z][a-z0-9+.-]*:/i.test(address) ? ad
 export function addressProblem(typed: string): string {
   const address = typed.trim();
   if (address.length > LONGEST) return "This address is too long. It can have up to 2,048 characters.";
-  return /^https?:\/\/[^/\s.]+(\.[^/\s.]+)+(\/\S*)?$/i.test(complete(address)) ? "" : "This is not a complete web address.";
+  return /^https?:\/\/[^/\s.]+(\.[^/\s.]+)+(\/\S*)?$/i.test(complete(address)) ? "" : "Enter a complete web address.";
 }
 
 function CopyForm({ site, address: before = "", onClose, onStarted }: { site: Site; address?: string; onClose: () => void; onStarted: (job: string) => void }) {
@@ -50,10 +50,10 @@ function CopyForm({ site, address: before = "", onClose, onStarted }: { site: Si
   const limits = useSiteLimits().data?.limits;
   const release = environmentOf(site, DEV)?.release ?? 0;
   return (
-    <FormSheet title="Copy a website into dev" about={quoted(site.name)} act="Start copying" acting="Starting…" fault="Copying was not started" dirty={address !== before || note !== ""} busy={copy.isPending} error={copy.error} onSubmit={() => copy.mutate({ url: complete(address.trim()), note: note.trim() }, { onSuccess: (job) => onStarted(job.id) })} onClose={onClose}>
-      <p>The pages, pictures and files of the website are copied into release {sayCount(release + 1)} in dev. The website itself does not change.</p>
-      <TextField label="Address of the website" required missing="Type the address of the website." example="https://www.example.org" check={addressProblem} value={address} onChange={setAddress} help={`Copying starts at this page and follows its links on the same website.${limits ? ` Up to ${plural(limits.crawl_max_pages, "page")} and ${formatBytes(limits.crawl_max_bytes)}.` : ""}`} />
-      <TextField label="Note for the release" max={NOTE_MAX} help="If you leave this empty, the note names the copied website." value={note} onChange={setNote} />
+    <FormSheet title="Copy an existing website" about={quoted(site.name)} act="Start copying" acting="Starting…" fault="The website could not be copied" dirty={address !== before || note !== ""} busy={copy.isPending} error={copy.error} onSubmit={() => copy.mutate({ url: complete(address.trim()), note: note.trim() }, { onSuccess: (job) => onStarted(job.id) })} onClose={onClose}>
+      <p>The pages, images and files of the website are copied to release {sayCount(release + 1)} in dev. The original website is not changed.</p>
+      <TextField label="Website address" required missing="Enter the address of the website." example="https://www.example.org" check={addressProblem} value={address} onChange={setAddress} help={`Copying starts at this page and follows links on the same website.${limits ? ` Up to ${plural(limits.crawl_max_pages, "page")} and ${formatBytes(limits.crawl_max_bytes)}.` : ""}`} />
+      <TextField label="Release note" max={NOTE_MAX} help="Leave empty to use the website address." value={note} onChange={setNote} />
     </FormSheet>
   );
 }

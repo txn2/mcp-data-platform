@@ -9,15 +9,15 @@ import { personasOf } from "./words";
 export type Approval = "approve" | "again";
 
 const WORDS: Record<Approval, { title: string; button: string; busy: string; did: string; now: string }> = {
-  approve: { title: "Approve the prompt", button: "Approve", busy: "Approving…", did: "approved", now: "is approved" },
-  again: { title: "Use the prompt again", button: "Use it again", busy: "Saving…", did: "in use again", now: "is in use again" },
+  approve: { title: "Approve prompt", button: "Approve", busy: "Approving…", did: "approved", now: "was approved" },
+  again: { title: "Reactivate prompt", button: "Reactivate", busy: "Saving…", did: "reactivated", now: "was reactivated" },
 };
 
 /** Who can run it once it is approved. */
 function sayWho(p: PromptRow, personaOf: (name: string) => string): string {
-  if (!p.enabled) return "It is turned off. Nobody can run it until you turn it on.";
-  if (p.scope === "global") return "Everyone can use it, and it stands in the library.";
-  if (p.scope === "persona") return `People with ${personasOf(p.personas, personaOf)} can use it, and it stands in the library.`;
+  if (!p.enabled) return "The prompt is turned off. It cannot be run until you turn it on.";
+  if (p.scope === "global") return "It is available to everyone in the library.";
+  if (p.scope === "persona") return `It is available in the library to people with ${personasOf(p.personas, personaOf)}.`;
   return `${p.shared_with?.length ? "Its owner and the people it is shared with" : "Only its owner"} can use it.`;
 }
 
@@ -36,8 +36,8 @@ export function ApproveSheet({ what, row, personaOf, onClose, onDone }: { what: 
     <Sheet
       {...same}
       onSubmit={approve}
-      failure={error && `Nothing was changed: ${error.message}`}
-      footer={<>{cancel}<Button type="submit" reason={!prompt && "Its text is not here to read yet."} busy={busy && words.busy}>{words.button}</Button></>}
+      failure={error && `The change could not be saved: ${error.message}`}
+      footer={<>{cancel}<Button type="submit" reason={!prompt && "The text is still loading."} busy={busy && words.busy}>{words.button}</Button></>}
     >
       <p>{who}</p>
       <ToRead reading={reading} />

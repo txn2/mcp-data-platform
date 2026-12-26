@@ -249,7 +249,7 @@ func (s *Store) rows(ctx context.Context, who Reader, of string, searching bool)
 	where := sq.And{sq.Eq{"m.dimension": memory.DimensionKnowledge}}
 	switch of {
 	case Mine:
-		where = append(where, sq.Eq{"m.created_by": who.Email}, sq.NotEq{"m.created_by": ""})
+		where = append(where, memory.WrittenBy("m.created_by", who.Email))
 	case Review:
 		where = append(where, sq.Eq{"m.status": []string{memory.StatusActive, memory.StatusStale}})
 	}

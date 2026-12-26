@@ -25,29 +25,29 @@ export function RemoveQuestion({ project, line, name, personaName, onClose, onRe
   const go = () => off.mutate(ref, {
     onSuccess: () => {
       onRemoved();
-      toastWithUndo(`${name} removed`, losesLead(change.data?.you) ? undefined : () => setTeam(project, [{ ...ref, role: line.role }]), () => void refresh(), `${name} ${line.persona ? "are" : "is"} on the team again`);
+      toastWithUndo(`${name} removed`, losesLead(change.data?.you) ? undefined : () => setTeam(project, [{ ...ref, role: line.role }]), () => void refresh(), `${name} added to the team again`);
     },
   });
   return (
-    <AskSheet title={`Remove ${line.persona ? name.replace(/^E/, "e") : name}?`} act="Remove" danger busy={off.isPending && "Removing…"} failure={off.error && `${name} was not removed. ${off.error.message}`} onClose={onClose} onAct={go}>
-      {line.unknown_persona ? <p>The persona was deleted, so nobody loses anything.</p> : change.data ? <Loss change={change.data} line={line} project={project} personaName={personaName} /> : change.isError ? <p>What it changes for others could not be worked out. You can still go on.</p> : <LoadingRows rows={2} />}
+    <AskSheet title={`Remove ${line.persona ? name.replace(/^E/, "e") : name}?`} act="Remove" danger busy={off.isPending && "Removing…"} failure={off.error && `${name} could not be removed. ${off.error.message}`} onClose={onClose} onAct={go}>
+      {line.unknown_persona ? <p>The persona was deleted, so no one loses access.</p> : change.data ? <Loss change={change.data} line={line} project={project} personaName={personaName} /> : change.isError ? <p>The effect on other people could not be determined. You can still continue.</p> : <LoadingRows rows={2} />}
     </AskSheet>
   );
 }
 
 function Loss({ change, line, project, personaName }: { change: TeamChange; line: TeamLine; project: string; personaName: (p: string) => string }) {
-  const lead = losesLead(change.you) && <li><b>You are a Lead only through this line.</b> Without it you could no longer change the team.</li>;
+  const lead = losesLead(change.you) && <li><b>You are a lead only through this entry.</b> Without it you can no longer manage the team.</li>;
   if (line.persona) return <ul className="grid list-disc gap-1 pl-4.5"><PersonaLoses change={change} />{lead}</ul>;
   const still = stillHas(change, line);
   const from = still && sayFrom(still, project, personaName);
   return (
     <ul className="grid list-disc gap-1 pl-4.5">
       {still
-        ? <li>They still see it as {roleName(still.role ?? "")}{from && `, ${from}`}.</li>
-        : <><li>They no longer see the project, its work, pages and files.</li><li>They can no longer open sites that are shared with this team.</li></>}
+        ? <li>They keep access as {roleName(still.role ?? "")}{from && `, ${from}`}.</li>
+        : <><li>They lose access to the project and its work items, pages and files.</li><li>They lose access to sites shared with this team.</li></>}
       {lead}
-      <li>Work items that are assigned to them keep their name.</li>
-      <li>What they made stays.</li>
+      <li>Work items stay assigned to them.</li>
+      <li>Their content is kept.</li>
     </ul>
   );
 }
@@ -63,8 +63,8 @@ function PersonaLoses({ change: { drops, shifts } }: { change: TeamChange }) {
   const less = shifts.filter((s) => s.less && s.then.role);
   return (
     <>
-      {drops > 0 && <li>This way in ends for {plural(drops, "person", "people")}. They no longer see the project, its work, pages and files, or sites that are shared with this team.</li>}
-      <li>Whoever is on the team another way stays: named here, in another persona, or in a project above.{less.length > 0 && ` ${names(less.map(shiftName))} can do less then.`}</li>
+      {drops > 0 && <li>{plural(drops, "person loses", "people lose")} access to the project and to sites shared with this team.</li>}
+      <li>People who have access in another way keep it.{less.length > 0 && ` ${names(less.map(shiftName))} will have less access.`}</li>
     </>
   );
 }
@@ -73,8 +73,8 @@ function PersonaLoses({ change: { drops, shifts } }: { change: TeamChange }) {
 export function LowerQuestion({ line, name, role, then, mine, onClose, onAct }: Pick<Asked, "line" | "name" | "onClose"> & { role: ProjectRole; /** What the reader would be. */ then?: string; mine: boolean; onAct: () => void }) {
   const left = then ? aRole(then) : "";
   return (
-    <AskSheet title={mine ? `Make yourself ${left}?` : `Make ${line.persona ? name.replace(/^E/, "e") : name} ${aRole(role)}?`} act={mine ? `Become ${left}` : `Make them ${roleName(role)}s`} no="Stay a Lead" onClose={onClose} onAct={onAct}>
-      <p>{!mine && <><b>You are a Lead only through this line.</b> {left ? `You would be ${left}. ` : ""}</>}You could no longer change the team{then === "viewer" ? ", add work or write pages" : " or the project’s name"}. Only another Lead can change this back.</p>
+    <AskSheet title={mine ? `Change your role to ${roleName(then ?? role)}?` : `Change the role of ${line.persona ? name.replace(/^E/, "e") : name} to ${roleName(role)}?`} act="Change role" no="Cancel" onClose={onClose} onAct={onAct}>
+      <p>{!mine && <><b>You are a lead only through this entry.</b> {left ? `You would become ${left}. ` : ""}</>}You could no longer manage the team{then === "viewer" ? ", add work items or edit pages" : " or rename the project"}. Only another lead can change this back.</p>
     </AskSheet>
   );
 }

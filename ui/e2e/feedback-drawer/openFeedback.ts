@@ -6,6 +6,6 @@ export async function openFeedback(page: Page): Promise<void> {
     await page.getByRole("main").getByRole("button", { name: /^Feedback( \d+)?$/ }).first().click();
     return;
   }
-  await page.getByRole("button", { name: "More for this asset" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: /^Feedback/ }).click();
 }

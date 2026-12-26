@@ -24,8 +24,8 @@ function useSavedOver(k: string, help: React.ReactNode) {
   const { connection, config, start } = useEditor();
   const over = connection?.over_limit?.find((o) => o.key === k);
   if (!over) return {};
-  if (asText(config[k]) !== asText(start[k])) return { help: <>{help} <span className="block font-semibold text-warn">After you save, you cannot go back to the earlier value. It is over the limit of {over.most}.</span></> };
-  return { max: undefined, help: <>{help} <span className="block font-semibold text-warn">The saved value is over the limit of {over.most}. It works, and can stay.</span></> };
+  if (asText(config[k]) !== asText(start[k])) return { help: <>{help} <span className="block font-semibold text-warn">The previous value is above the limit of {over.most}. After you save, you cannot return to it.</span></> };
+  return { max: undefined, help: <>{help} <span className="block font-semibold text-warn">The saved value is above the limit of {over.most}. It still works and is kept.</span></> };
 }
 
 export function NumberOf({ k, ...field }: Bound<typeof NumberField>) {

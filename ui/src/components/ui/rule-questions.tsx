@@ -25,23 +25,22 @@ function Start({ kind, hits, items, set }: Omit<Props, "question" | "onClose" | 
   return (
     <div className="grid gap-2">
       <p>{set.about}. {kind.says(items.filter((i) => decide(kind, now, i.id).ok).length, items.length)}</p>
-      {hits.length > 0 && <p>It replaces the {plural(hits.length, "rule")} you have now.</p>}
-      <Named label="Opens" items={opens} />
-      <Named label="Closes" items={closes} />
-      <p className="text-muted-foreground">Nothing applies until you save.</p>
+      {hits.length > 0 && <p>This replaces the {plural(hits.length, "rule")} you have now.</p>}
+      <Named label={kind.open ? "Includes" : "Allows"} items={opens} />
+      <Named label={kind.open ? "Excludes" : "Denies"} items={closes} />
+      <p className="text-muted-foreground">Changes apply after you save.</p>
     </div>
   );
 }
 
 const SAYS = {
-  open: { one: "leaves it out. To read it, that rule has to go.", many: "leave it out. To read it, they have to go." },
-  closed: { one: "denies it, and a rule that denies always wins. To allow it, that rule has to go.", many: "deny it, and a rule that denies always wins. To allow it, they have to go." },
+  open: { one: "excludes it. Remove the rule to include it.", many: "exclude it. Remove the rules to include it." },
+  closed: { one: "denies it. Remove the rule to allow it.", many: "deny it. Remove the rules to allow it." },
 };
 
-function Others({ without, items, are }: { without: string; items: RuleItem[]; are: string }) {
+function Others({ kind, items }: { kind: RuleKind; items: RuleItem[] }) {
   if (!items.length) return null;
-  const count = items.length === 1 ? "one more is" : `${items.length.toLocaleString("en-US")} more are`;
-  return <p>Without {without}, {count} {are} too: {sayItems(items, 6)}.</p>;
+  return <p>This also {kind.open ? "includes" : "allows"} {items.length.toLocaleString("en-US")} more: {sayItems(items, 6)}.</p>;
 }
 
 function Clash({ kind, hits, items, item }: Omit<Props, "question" | "onClose" | "onAnswer"> & { item: RuleItem }) {
@@ -56,19 +55,19 @@ function Clash({ kind, hits, items, item }: Omit<Props, "question" | "onClose" |
         {gone.map((r, i) => <React.Fragment key={r.pattern}>{i > 0 && " and "}<code className="font-mono">{r.pattern}</code></React.Fragment>)}{" "}
         {SAYS[kind.open ? "open" : "closed"][several ? "many" : "one"]}
       </p>
-      <Others without={several ? "them" : "the rule"} items={others} are={kind.open ? "read" : "open"} />
+      <Others kind={kind} items={others} />
     </div>
   );
 }
 
 function wordsOf({ kind, hits, items }: Props, question: RuleQuestion) {
-  if (question.ask === "start") return { title: `Start from “${question.set.name}”?`, description: <Start kind={kind} hits={hits} items={items} set={question.set} />, confirmLabel: "Use these rules" };
-  if (question.ask === "drop") return { title: "Discard your changes?", description: "The rules go back to how they were last saved.", confirmLabel: "Discard changes", cancelLabel: "Keep editing" };
+  if (question.ask === "start") return { title: `Start from “${question.set.name}”?`, description: <Start kind={kind} hits={hits} items={items} set={question.set} />, confirmLabel: "Use this set" };
+  if (question.ask === "drop") return { title: "Discard your changes?", description: "The rules are reset to the last saved version.", confirmLabel: "Discard changes", cancelLabel: "Keep editing" };
   const n = inTheWay(hits, question.item.id).length;
   return {
-    title: `${kind.open ? "Read" : "Allow"} “${question.item.id}”?`,
+    title: `${kind.open ? "Include" : "Allow"} “${question.item.id}”?`,
     description: <Clash kind={kind} hits={hits} items={items} item={question.item} />,
-    confirmLabel: n > 1 ? `Remove ${n} rules` : "Remove the rule",
+    confirmLabel: n > 1 ? `Remove ${n} rules` : "Remove rule",
   };
 }
 

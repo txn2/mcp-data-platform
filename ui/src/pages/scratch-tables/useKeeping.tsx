@@ -18,10 +18,10 @@ const named = (row: ScratchRow) => `“${row.name}”`;
 
 /** What the table did after it was told to update. */
 export function sayUpdated(before: ScratchRow, after: ScratchRow): string {
-  if (after.state === "making") return "It is being made again";
-  if (after.state === "updating") return `${named(after)} is being ${before.version === after.newest_version ? "made again" : "updated"}`;
-  if (after.version !== before.version) return `${named(after)} shows version ${sayCount(after.version)}`;
-  return "The table is made again from the file";
+  if (after.state === "making") return "The table is being recreated";
+  if (after.state === "updating") return `${named(after)} is being ${before.version === after.newest_version ? "recreated" : "updated"}`;
+  if (after.version !== before.version) return `${named(after)} now shows version ${sayCount(after.version)}`;
+  return "The table is recreated from the file";
 }
 
 /** Updating, correcting and removing a table, the same from the list and from its page. */
@@ -40,21 +40,21 @@ export function useKeeping({ onRemoved }: { onRemoved?: () => void } = {}) {
       const error = e as Error;
       // The file has to be corrected first, and nobody knew until now.
       if (typeOfProblem(error) === CSV_NEEDS_REPAIR) ask(row, error.message);
-      else toast({ text: `The table was not updated. ${error.message}` });
+      else toast({ text: `The table could not be updated. ${error.message}` });
     } finally {
       setBusy(null);
       againTables(qc, row);
     }
   };
   const correct = async (row: Row) => {
-    const after = await updateTable(row.id, true, row.base_version).catch((e: Error) => { throw new Error(`The file was not corrected. ${e.message}`); }).finally(() => againTables(qc, row, true));
+    const after = await updateTable(row.id, true, row.base_version).catch((e: Error) => { throw new Error(`The file could not be corrected. ${e.message}`); }).finally(() => againTables(qc, row, true));
     setAsked(null);
     toast({ text: sayUpdated(row, after) });
   };
   const remove = async (row: Row) => {
-    const { left } = await removeTable(row.id, row.base_version).catch((e: Error) => { throw new Error(`The table was not removed. ${e.message}`); });
+    const { left } = await removeTable(row.id, row.base_version).catch((e: Error) => { throw new Error(`The table could not be removed. ${e.message}`); });
     setAsked(null);
-    toast({ text: left ? `${named(row)} is out of the list, but its connection did not delete it. An administrator can remove it under Reconcile.` : `${named(row)} is removed` });
+    toast({ text: left ? `${named(row)} was removed from the list, but could not be deleted from the database. An administrator can remove it under Reconcile.` : `${named(row)} was removed` });
     onRemoved?.();
     againTables(qc, row);
   };
@@ -81,14 +81,14 @@ function CorrectQuestion({ row, reason, onClose, onYes }: { row: ScratchRow; rea
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title="Correct the file and update the table?"
+      title="Fix the file and update the table?"
       description={
         <div className="grid gap-2">
-          <p>{reason} The line breaks become spaces. The corrected file is saved as version {sayCount(row.newest_version + 1)}, and version {sayCount(row.newest_version)} stays in the list of versions.</p>
-          {row.follows && <p>Later versions with the same problem are corrected too.</p>}
+          <p>{reason} Line breaks are replaced with spaces. The corrected file is saved as version {sayCount(row.newest_version + 1)}, and version {sayCount(row.newest_version)} stays in the version history.</p>
+          {row.follows && <p>Later versions with the same problem are corrected automatically.</p>}
         </div>
       }
-      confirmLabel="Correct and update"
+      confirmLabel="Fix and update"
       busyLabel="Correcting…"
       onConfirm={onYes}
     />
@@ -105,12 +105,12 @@ function RemoveQuestion({ row, onClose, onYes }: { row: ScratchRow; onClose: () 
       name={row.name}
       description={
         <div className="grid gap-2">
-          <p>{row.source.missing ? "Its file is gone already." : "The file stays as it is."} {data && <Users used={data.used_by} />} Queries with its name stop working. This cannot be undone.</p>
-          {isError && <NotLoaded small what="What uses the table" onRetry={() => void refetch()} />}
+          <p>{row.source.missing ? "The source file was already deleted." : "The file is kept."} {data && <Users used={data.used_by} />} Queries that use it will fail. This cannot be undone.</p>
+          {isError && <NotLoaded small what="The list of items that use this table" onRetry={() => void refetch()} />}
         </div>
       }
       checking={isPending}
-      confirmLabel="Remove the table"
+      confirmLabel="Remove table"
       busyLabel="Removing…"
       destructive
       onConfirm={onYes}
@@ -124,7 +124,7 @@ function Users({ used }: { used: ScratchDetail["used_by"] }): ReactNode {
   const seen = first && (used.data.length === 1
     ? <b>The {first.kind} “{first.name}” uses this table and will stop working.</b>
     : <b>{sayKinds(used.data)} use this table and will stop working.</b>);
-  return <>{seen ?? "Nothing is known to use it."}{used.hidden > 0 && ` ${sayHidden(used, first ? "more " : "")} that you cannot open ${used.hidden === 1 ? "uses" : "use"} it${first ? " too" : ""}.`}</>;
+  return <>{seen ?? "No other items use it."}{used.hidden > 0 && ` ${sayHidden(used, first ? "more " : "")} you do not have access to ${used.hidden === 1 ? "uses" : "use"} it${first ? " too" : ""}.`}</>;
 }
 
 function sayKinds(users: ScratchDetail["used_by"]["data"]): string {

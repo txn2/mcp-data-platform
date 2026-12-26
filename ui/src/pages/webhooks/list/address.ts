@@ -5,7 +5,7 @@ import { PAGE } from "../words";
 // The parts of the page Webhooks. A source can have any name, so a part is in
 // the query and not in the path (#3490).
 
-export const PARTS = { sources: "Sources", requests: "Requests", refused: "Refused", servers: "Servers" } as const;
+export const PARTS = { sources: "Sources", requests: "Requests", refused: "Rejected", servers: "Servers" } as const;
 export type Part = keyof typeof PARTS;
 
 export const USUAL: TimeRange = { key: "24h" };

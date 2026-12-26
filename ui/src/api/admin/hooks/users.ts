@@ -38,7 +38,7 @@ export interface AccessUser {
   personas: HeldPersona[];
   roles: string[];
   roles_added: string[];
-  no_access?: { by: string; at: string };
+  no_access?: { by: string; at?: string };
   last_sign_in?: string;
   administrator: boolean;
   version: string;
@@ -68,7 +68,7 @@ export interface UserAddress {
 
 export interface UserPage extends AccessUser {
   /** Added by hand, and without effect. */
-  not_counted: { persona: string; display_name: string; assigned_by: string; assigned_at: string; why: "not_confirmed" | "deleted" | "external" }[];
+  not_counted: { persona: string; display_name: string; assigned_by: string; assigned_at?: string; why: "not_confirmed" | "deleted" | "external" }[];
   sign_in_roles: UserRole[];
   here_roles: UserRole[];
   addresses: UserAddress[];
@@ -165,7 +165,7 @@ interface AddressMoves {
 export interface AddressAnswer {
   address: string;
   moves: AddressMoves;
-  refused?: { code: string; detail: string; alias?: { signed_in: boolean; held_by?: string; last_seen_at?: string } };
+  refused?: { code: string; detail?: string; alias?: { signed_in: boolean; held_by?: string; last_seen_at?: string } };
 }
 
 const PEOPLE = ["people"] as const;

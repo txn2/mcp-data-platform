@@ -1,6 +1,7 @@
 import { AccessPart } from "../access/AccessPart";
 import { RunsPart } from "../ofRuns/RunsPart";
 import { CodePart } from "../code/CodePart";
+import { FlowPart } from "../flow/FlowPart";
 import { FilesPart } from "../files/FilesPart";
 import { HandlersPart } from "../ofHandlers/HandlersPart";
 import { UsedByPart } from "../libraries/UsedByPart";
@@ -28,6 +29,7 @@ export function PartOf({ tab, part, run, one, onEdit }: Props) {
   if (tab === "access") return <AccessPart one={one} />;
   if (tab === "submissions") return <SubmissionsPart one={one} />;
   if (tab === "files") return <FilesPart one={one} />;
+  if (tab === "flow") return <FlowPart one={one} />;
   if (tab === "code") return <CodePart one={one} part={part} />;
   return <Overview one={one} onEdit={onEdit} />;
 }

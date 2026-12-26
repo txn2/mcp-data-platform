@@ -142,7 +142,7 @@ func (a *ListAPI) list(w http.ResponseWriter, r *http.Request, email string) {
 		out.Items, err = a.items(r.Context(), l, req)
 	}
 	if err != nil {
-		listFailed(w, r, "your notifications could not be read", err)
+		listFailed(w, r, "your notifications could not be loaded", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
@@ -200,7 +200,7 @@ func (a *ListAPI) markUnread(w http.ResponseWriter, r *http.Request, email strin
 	n, err := changed(a.DB.ExecContext(r.Context(),
 		`UPDATE notifications SET read_at = NULL WHERE recipient = $1 AND id = ANY($2) AND read_at IS NOT NULL`, email, pq.Array(req.IDs)))
 	if err != nil {
-		listFailed(w, r, "it was not saved; try again", err)
+		listFailed(w, r, "the change could not be saved; try again", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, MarkReadResponse{Marked: n})
@@ -221,7 +221,7 @@ func (a *ListAPI) markUnread(w http.ResponseWriter, r *http.Request, email strin
 func (a *ListAPI) readAll(w http.ResponseWriter, r *http.Request, email string) {
 	out, err := a.markAll(r, email)
 	if err != nil {
-		listFailed(w, r, "it was not saved; try again", err)
+		listFailed(w, r, "the change could not be saved; try again", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

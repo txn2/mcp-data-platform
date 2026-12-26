@@ -81,7 +81,7 @@ type Item struct {
 	// Error what was kept of it. A message that waits has them after a try
 	// that failed.
 	Reason     string `json:"reason,omitempty" example:"no_answer"`
-	ReasonName string `json:"reason_name,omitempty" example:"The mail server does not answer"`
+	ReasonName string `json:"reason_name,omitempty" example:"The mail server did not respond"`
 	Error      string `json:"error,omitempty" example:"No mail server answers at this address and port."`
 	// CanResend says that it can be sent again, and WhyNot why a failed one
 	// cannot.

@@ -305,7 +305,7 @@ func TestAccessIsChangedForSeveralAndTakenBack_RealDB(t *testing.T) {
 	var said problem
 	all := `{"people":["ada@example.com","ben@example.com"],"no_access":true}`
 	c = check(all)
-	assert.Contains(t, c.Refused, "Nobody would be an administrator")
+	assert.Contains(t, c.Refused, "At least one administrator is required")
 	require.Equal(t, 409, s.call("POST", "/access", all, "", &said))
 	assert.Equal(t, c.Refused, said.Detail)
 	assert.False(t, s.svc.Resolver.NoAccess("ben@example.com"), "refused for one is refused for all")

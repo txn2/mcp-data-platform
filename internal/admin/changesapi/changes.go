@@ -136,7 +136,7 @@ func search(text string, titles toollist.Titles) sq.Sqlizer {
 }
 
 // actionWords is what a person reads for each action.
-var actionWords = map[string]string{Created: "Created", Changed: "Changed", Deleted: "Deleted", Original: "Back to the original"}
+var actionWords = map[string]string{Created: "Created", Changed: "Changed", Deleted: "Deleted", Original: "Original restored"}
 
 func actionsNamed(word string) []string {
 	out := []string{}
@@ -277,20 +277,23 @@ func (o *Change) say(fields []string, titles toollist.Titles) {
 func (o *Change) summary() string {
 	switch {
 	case o.Action == Original:
-		return "The text written here was deleted"
+		return "The custom text was deleted"
 	case o.Kind == changewords.HiddenTools:
 		hidden, shown := toolsMoved(o.before, o.value)
 		return said(hidden, shown)
 	case o.Kind == changewords.Other:
-		return "A text of an earlier version of the platform"
+		return "Text from an earlier version of the platform"
 	case changewords.HoldsText(o.Kind):
 		return textSummary(o.before, o.value)
 	case len(o.Fields) == 0:
-		return "Nothing changed"
+		return noChanges
 	default:
 		return strings.Join(o.Fields, ", ")
 	}
 }
+
+// noChanges is the summary of a version that says the same as the one before.
+const noChanges = "No changes"
 
 func said(hidden, shown []string) string {
 	parts := []string{}
@@ -301,7 +304,7 @@ func said(hidden, shown []string) string {
 		parts = append(parts, strconv.Itoa(len(shown))+" shown again")
 	}
 	if len(parts) == 0 {
-		return "No difference"
+		return noChanges
 	}
 	return strings.Join(parts, ", ")
 }
@@ -313,13 +316,13 @@ func textSummary(before, after *string) string {
 	}
 	switch d := now - words(before); {
 	case after != nil && *after == *before:
-		return "No difference"
+		return noChanges
 	case d > 0:
 		return counted(d, wordOfText) + " more"
 	case d < 0:
 		return counted(-d, wordOfText) + " fewer"
 	default:
-		return "Other words, same length"
+		return "Text changed, same length"
 	}
 }
 

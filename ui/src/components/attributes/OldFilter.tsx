@@ -13,9 +13,9 @@ export function OldFilter({ currentPath, nameOf, nouns, onNavigate }: { currentP
   if (old.length === 0) return null;
   query.delete("old");
   return (
-    <Note title={`The link also had a filter by ${old.map((id) => `“${nameOf(id) ?? plainName(id)}”`).join(" and ")} that does not exist any more.`}>
-      <p>The list can show more {nouns} than the link was made for.</p>
-      <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`${route}${query.size ? `?${query}` : ""}`, { replace: true })}>Close this note</Button>
+    <Note title={`This link included a filter by ${old.map((id) => `“${nameOf(id) ?? plainName(id)}”`).join(" and ")} that no longer exists.`}>
+      <p>The filter was removed, so the list can show more {nouns} than expected.</p>
+      <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`${route}${query.size ? `?${query}` : ""}`, { replace: true })}>Close</Button>
     </Note>
   );
 }

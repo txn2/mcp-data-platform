@@ -76,12 +76,15 @@ const headlineFTS = `headline_fts`
 const chunkTable = "portal_knowledge_page_embedding_chunks"
 
 // bestChunkScore is the page-level semantic score: the similarity of the page's
-// best-matching chunk, 0 for a page with none. It is for a ranking that starts
+// best-matching chunk (bestChunk), 0 for a page with none. It is for a ranking that starts
 // from a page rather than from the chunks nearest the query. Correlated per page
 // and bounded by that page's chunk count, so it costs a few rows a page rather
 // than a scan.
-const bestChunkScore = "COALESCE((SELECT MAX(1 - (c.embedding <=> $1)) FROM " + chunkTable +
-	" c WHERE c.page_id = " + pagesTable + ".id), 0)"
+const bestChunkScore = "COALESCE(" + bestChunk + ", 0)"
+
+// bestChunk is bestChunkScore with NULL for a page with no chunks.
+const bestChunk = "(SELECT MAX(1 - (c.embedding <=> $1)) FROM " + chunkTable +
+	" c WHERE c.page_id = " + pagesTable + ".id)"
 
 // chunkFanout multiplies the requested page limit to size the vector arm's chunk
 // scan. The ANN scan ranks CHUNKS, and several chunks of one page can occupy the
@@ -122,13 +125,15 @@ func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredPage
 // page-granular while a match anywhere in a large page counts (#1242), and by
 // the words of the query it holds (sqlrank.Words, #3188). A page the index scan
 // found takes its similarity from that scan; only one found by its words alone
-// has its chunks read for it.
+// has its chunks read for it. One that has no chunks yet and whose title holds
+// every word is ranked by ftsquery.Waiting (#3616).
 func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([]ScoredPage, error) {
 	limit := q.EffectiveLimit()
 	args := []any{pgvector.NewVector(q.Embedding), q.QueryText}
 	scope, scopeArgs := vendorPredicate(ctx, len(args)+1)
 	live := "deleted_at IS NULL AND " + OrdinaryPages + scope
 	words := sqlrank.Words{Param: "$2", FTS: ftsExpr, Headline: headlineFTS}
+	waiting := ftsquery.Waiting{Param: "$2", Name: "title"}
 
 	// #nosec G201 -- column list, tables and FTS columns are constants; the
 	// predicate uses only parameterized placeholders ($1 vector, $2 text); limit
@@ -142,20 +147,20 @@ func (s *postgresStore) searchPagesHybrid(ctx context.Context, q SearchQuery) ([
 	// dozen of them are estimated dear enough to read every page instead.
 	found := fmt.Sprintf("(SELECT * FROM %[1]s WHERE id = found.page_id AND %[2]s OFFSET 0) %[1]s", pagesTable, live)
 	query := fmt.Sprintf(
-		"WITH worded AS MATERIALIZED (SELECT id, CASE WHEN %[1]s THEN ts_rank_cd(%[2]s, %[3]s) END AS dense, CASE WHEN %[4]s THEN %[5]s END AS %[5]s "+
+		"WITH worded AS MATERIALIZED (SELECT id, title, CASE WHEN %[1]s THEN ts_rank_cd(%[2]s, %[3]s) END AS dense, CASE WHEN %[4]s THEN %[5]s END AS %[5]s "+
 			"FROM %[6]s WHERE (%[1]s OR %[4]s) AND %[7]s), %[8]s, "+
-			"matched AS (SELECT id, lexical, COALESCE(dense, 0) AS dense FROM (SELECT id, dense, "+
+			"matched AS (SELECT id, lexical, COALESCE(dense, 0) AS dense, CASE WHEN lexical = 1 AND %[17]s THEN %[18]s END AS named FROM (SELECT id, title, dense, "+
 			"GREATEST(CASE WHEN %[5]s IS NOT NULL THEN %[9]s END, CASE WHEN dense IS NOT NULL THEN %[10]s END) AS lexical FROM worded OFFSET 0) p WHERE %[11]s) "+
 			"SELECT %[12]s, %[13]s AS score "+
-			"FROM (SELECT COALESCE(v.page_id, w.id) AS page_id, near, lexical FROM "+
+			"FROM (SELECT COALESCE(v.page_id, w.id) AS page_id, near, lexical, named FROM "+
 			"(SELECT page_id, 1 - MIN(distance) AS near FROM (%[14]s) c GROUP BY page_id) v "+
-			"FULL JOIN (SELECT id, lexical, ROW_NUMBER() OVER (ORDER BY lexical DESC, dense DESC, id) AS place FROM matched) w "+
+			"FULL JOIN (SELECT id, lexical, named, ROW_NUMBER() OVER (ORDER BY lexical DESC, named DESC NULLS LAST, dense DESC, id) AS place FROM matched) w "+
 			"ON w.id = v.page_id WHERE near IS NOT NULL OR place <= %[15]d) found "+
 			"CROSS JOIN LATERAL %[16]s ORDER BY score DESC, id LIMIT %[15]d",
 		words.Whole(), ftsExpr, ftsquery.AllWords("$2"), words.About(), headlineFTS, pagesTable, live,
 		words.Asked("worded WHERE "+headlineFTS+" IS NOT NULL"), words.Part(), words.InText(), words.Counts("lexical"),
-		pageColumns, sqlrank.Blend("(COALESCE(near, "+bestChunkScore+") + 1) / 2", "COALESCE(lexical, 0)"),
-		nearestChunks("page_id, embedding <=> $1 AS distance", limit), limit, found)
+		pageColumns, sqlrank.Blend("(COALESCE(near, "+bestChunk+", named, 0) + 1) / 2", "COALESCE(lexical, 0)"),
+		nearestChunks("page_id, embedding <=> $1 AS distance", limit), limit, found, waiting.Named(), waiting.Cosine())
 	return s.scored(ctx, "hybrid", query, append(args, scopeArgs...))
 }
 

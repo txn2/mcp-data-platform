@@ -20,7 +20,7 @@ const fromRow = async (page: Page, name: string, item: string) => {
 
 test("a word finds files in every library, and each says where it is", async ({ page }) => {
   await open(page, "/lib/global/documentation");
-  await page.getByRole("searchbox", { name: "Search in all of Resources" }).fill("runbook");
+  await page.getByRole("searchbox", { name: "Search all resources" }).fill("runbook");
   await expect(page).toHaveURL(/q=runbook/);
   await expect(rowOf(page, "ETL Runbook")).toContainText("runbooks");
   await page.getByRole("link", { name: "ETL Runbook", exact: true }).click();
@@ -45,11 +45,11 @@ test("files are uploaded into the folder that is open", async ({ page }) => {
   await page.getByRole("button", { name: "Upload", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Upload to “documentation”" });
   const chooser = page.waitForEvent("filechooser");
-  await sheet.getByRole("button", { name: /Choose files/ }).click();
+  await sheet.getByRole("button", { name: /Select files/ }).click();
   await (await chooser).setFiles([{ name: "opening-hours.csv", mimeType: "text/csv", buffer: Buffer.from("store,from,to\nHarbor Street,8,20\n") }]);
   await expect(sheet.getByText("opening-hours.csv").first()).toBeVisible();
   await sheet.getByRole("button", { name: /^Upload/ }).click();
-  await sheet.getByRole("button", { name: "Show them" }).click();
+  await sheet.getByRole("button", { name: "Show files" }).click();
   await expect(page.getByRole("link", { name: /opening.hours/i }).first()).toBeVisible();
 });
 
@@ -82,7 +82,7 @@ test("a new version keeps the address, and the one before stays", async ({ page 
   const chooser = page.waitForEvent("filechooser");
   await sheet.getByRole("button", { name: "Choose a file" }).click();
   await (await chooser).setFiles([{ name: "sql-style-guide.md", mimeType: "text/markdown", buffer: Buffer.from("# SQL Style Guide\n\nOne word: short.\n") }]);
-  await sheet.getByRole("button", { name: "Make it the new version" }).click();
+  await sheet.getByRole("button", { name: "Upload new version" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/resources\/res-001/);
   await expect(page.getByRole("button", { name: "Open version 3" })).toBeVisible();

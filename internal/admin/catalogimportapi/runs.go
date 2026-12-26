@@ -41,14 +41,14 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request, configured bool,
 	if err == nil {
 		return true
 	}
-	kind, msg := problemAddress, "The portal did not reach DataHub at this address. Check the address."
+	kind, msg := problemAddress, "DataHub could not be reached at this address. Check the address."
 	switch refused := errors.Is(err, catalogimport.ErrToken); {
 	case refused && configured:
-		kind, msg = problemRefused, "DataHub did not accept the token in the configuration of this portal. Change it there, or choose “Another one” and type a token."
+		kind, msg = problemRefused, "DataHub rejected the token in the configuration of this portal. Change it there, or choose “Other DataHub” and enter a token."
 	case refused:
-		kind, msg = problemRefused, "DataHub did not accept this token. Make a new one there and type it here."
+		kind, msg = problemRefused, "DataHub rejected this token. Create a new token in DataHub and enter it here."
 	case configured:
-		msg = "The portal did not reach the DataHub in its configuration. Try again later, or check the address in the configuration."
+		msg = "The DataHub in the configuration of this portal could not be reached. Try again later, or check the address in the configuration."
 	}
 	slog.WarnContext(r.Context(), "catalog import: DataHub was not usable", "error", logsan.SanitizeForLog(apiknowledge.Scrub(err.Error(), asked)))
 	p := httpjson.Problem(http.StatusBadRequest, msg)
@@ -128,7 +128,7 @@ func written(r RunRow) int {
 
 var runRows = listquery.Memory[RunRow]{
 	Text: func(r RunRow) []string {
-		return []string{r.SourceURL, cmp.Or(startedBy(r), "The portal"), statusLabels[r.Status], r.Error}
+		return []string{r.SourceURL, cmp.Or(startedBy(r), "Portal"), statusLabels[r.Status], r.Error}
 	},
 	Filters: map[string]func(RunRow) []string{
 		"status":     func(r RunRow) []string { return []string{r.Status} },
@@ -137,7 +137,7 @@ var runRows = listquery.Memory[RunRow]{
 	Times: map[string]func(RunRow) time.Time{"started": func(r RunRow) time.Time { return r.StartedAt }},
 	Labels: map[string]func(string) string{
 		"status":     func(v string) string { return cmp.Or(statusLabels[v], v) },
-		"started_by": func(v string) string { return cmp.Or(v, "The portal") },
+		"started_by": func(v string) string { return cmp.Or(v, "Portal") },
 	},
 	Sorts: map[string]func(a, b RunRow) int{
 		"started":      func(a, b RunRow) int { return a.StartedAt.Compare(b.StartedAt) },
@@ -225,14 +225,14 @@ func (h *handler) exportRuns(w http.ResponseWriter, r *http.Request) {
 
 var runColumns = []string{
 	"Started", "Finished", "DataHub", "Status", "Started by", "Tables read", "Tables imported", "Written",
-	"Already the same", "Kept as they were", "Not imported", "Problem",
+	"Already up to date", "Kept", "Skipped", "Problem",
 }
 
 func (r RunRow) cells() []string {
 	rep := cmp.Or(r.Report, &catalogimport.Report{})
 	return []string{
 		csvcell.Time(&r.StartedAt), csvcell.Time(r.FinishedAt), r.SourceURL, cmp.Or(statusLabels[r.Status], r.Status),
-		cmp.Or(startedBy(r), "The portal"), strconv.Itoa(rep.Datasets.Read), strconv.Itoa(rep.Datasets.Imported),
+		cmp.Or(startedBy(r), "Portal"), strconv.Itoa(rep.Datasets.Read), strconv.Itoa(rep.Datasets.Imported),
 		strconv.Itoa(rep.AspectsWritten), strconv.Itoa(rep.AspectsUnchanged), strconv.Itoa(rep.AspectsKept),
 		strconv.Itoa(r.NotImported), r.Error,
 	}
@@ -323,7 +323,7 @@ func (h *handler) stop(w http.ResponseWriter, r *http.Request) {
 	err := h.cfg.Runner.StopRun(r.Context(), r.PathValue("id"), h.author(r))
 	switch {
 	case errors.Is(err, catalogimport.ErrNoRun):
-		httpjson.WriteError(w, http.StatusConflict, "This import is not running any more.")
+		httpjson.WriteError(w, http.StatusConflict, "This import is no longer running.")
 	case err != nil:
 		httpjson.WriteError(w, http.StatusInternalServerError, "stopping the import failed")
 	default:

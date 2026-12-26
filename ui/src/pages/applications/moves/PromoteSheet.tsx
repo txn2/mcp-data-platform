@@ -37,7 +37,7 @@ export function PromotionChanges({ move }: { move: Move }) {
           </section>
         )}
       {(migrations.shared_with?.length ?? 0) > 0 && apply.length > 0 && <Note tone="warn" title={`The migrations also change the tables of ${migrations.shared_with!.join(" and ")}.`}>{to} shares its tables with it.</Note>}
-      {apply.length > 0 && <p>A migration changes the tables people use now. Going back to an earlier release reverses it only where that is possible, and data in new columns is lost then.</p>}
+      {apply.length > 0 && <p>A migration changes the tables in use. Rolling back to an earlier release reverses it only where that is possible, and data in new columns is lost.</p>}
       <p className="text-muted-foreground">No data is copied. {to} keeps its variables and its data.</p>
     </>
   );
@@ -52,7 +52,7 @@ function After({ job, move, page, onAgain, onClose }: { job: Job; move: Move; pa
       {migrations && <Button type="button" onClick={() => page.go(migrations)}>Open the migrations</Button>}
       {job.status === "failed" && !failed && <Button type="button" onClick={onAgain}>Try again</Button>}
       <Button type="button" variant={done ? "default" : "outline"} onClick={onClose}>Close</Button>
-      {done && move.running > 0 && <Button type="button" variant="outline" onClick={() => page.ask({ is: "rollback", environment: move.environment, to: move.running })}>Go back to release {move.running}…</Button>}
+      {done && move.running > 0 && <Button type="button" variant="outline" onClick={() => page.ask({ is: "rollback", environment: move.environment, to: move.running })}>Roll back to release {move.running}…</Button>}
     </>
   );
 }
@@ -69,8 +69,8 @@ function Newer({ newer, from, to, applied, runs }: { newer: NewerVersion; from: 
   const { version, latest_version: latest } = newer;
   const made = useMadeBy(newer);
   return applied.length > 0
-    ? <Note tone="warn" title={`${from} got release ${latest} while the migrations of release ${version} were applied.`}>{sayApplied(applied, to)} Nothing else was moved. {runs}{made} Read below what it changes, and decide again.</Note>
-    : <Note tone="warn" title={`${from} has release ${latest} now. Nothing was promoted.`}>You were asked about release {version}.{made} Read below what it changes, and decide again.</Note>;
+    ? <Note tone="warn" title={`${from} got release ${latest} while the migrations of release ${version} were applied.`}>{sayApplied(applied, to)} Nothing else changed. {runs}{made} Review the changes below, then try again.</Note>
+    : <Note tone="warn" title={`${from} has release ${latest} now. Nothing was promoted.`}>This window was about release {version}.{made} Review the changes below, then try again.</Note>;
 }
 
 /** Said when the window was closed before it ended. */

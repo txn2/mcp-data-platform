@@ -21,11 +21,10 @@ import (
 // name it arrived with kept, and no replica restarts. A person sees the files
 // in Resources under the source's attachments folder, named as sent.
 //
-// The third sentence (RegisterManagedResource with an address url.Parse
-// refuses returns and logs one sanitized line) has no surface left that can
-// file such an address once names are made safe; it is
-// TestRegisterSkipsURIThatWouldPanicTheSDK (internal/platform/resourcelayer)
-// and TestRegisterManagedResource (pkg/platform).
+// No surface can file an address url.Parse refuses once names are made safe.
+// That one filed before does not break anything is
+// TestMCPManagedResourceMiddleware_ListLeavesOut (pkg/middleware) and
+// TestManagedResourceCallbacks (pkg/platform).
 //
 // Wire forms: the admin API takes the source as one JSON object (config.imap's
 // folders and allow_senders arrays of strings, the only form their schema

@@ -31,7 +31,7 @@ export function ChangeForm({ page, typed, top, onSaved, onDone }: ChangeFormProp
     const now = await savePage(page.id, Number(was.versions.page), toWrite(value));
     onSaved?.();
     await refresh();
-    toastWithUndo("Saved. Assistants use it from now on", () => savePage(page.id, now.current_version, toWrite(was.value)), () => void refresh());
+    toastWithUndo("Saved", () => savePage(page.id, now.current_version, toWrite(was.value)), () => void refresh());
   };
   return <PageForm page={page.id} title={`Edit ${quoted(page.title)}`} draftKey={`knowledge-page:${page.id}`} start={basedOnPage(page)} typed={typed} top={top} onSend={send} onRead={() => readPage(page.id).then(basedOnPage)} onDone={onDone} />;
 }

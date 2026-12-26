@@ -236,8 +236,8 @@ export const readWorkVersion = (id: string, version: string) => apiFetch<{ title
 
 export interface TeamPerson {
   email: string;
-  name: string;
-  role: ProjectRole;
+  name?: string;
+  role?: ProjectRole;
 }
 
 /** Everyone work can be given to, also those on the team through a persona. */

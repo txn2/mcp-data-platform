@@ -27,7 +27,7 @@ const (
 	base         = "/api/v1/portal/trash"
 	errNotFound  = "not found"
 	errSignIn    = "authentication required"
-	errTooLarge  = "this file is too large to show here: restore it to open it"
+	errTooLarge  = "this file is too large to preview; restore it to open it"
 	previewBytes = 25 << 20
 )
 

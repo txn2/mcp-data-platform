@@ -11,7 +11,7 @@ import { sayDate } from "@/lib/values";
 const LONGEST = 60;
 const HOUR_MS = 3_600_000;
 const NO_END = "none";
-const TAKEN = "You have a key with this name. Choose another one.";
+const TAKEN = "You already have a key with this name. Choose another name.";
 
 /** Hours, or no end. */
 const LASTS = [
@@ -20,7 +20,7 @@ const LASTS = [
   { value: "720", label: "30 days" },
   { value: "2160", label: "90 days" },
   { value: "8760", label: "1 year" },
-  { value: NO_END, label: "No end" },
+  { value: NO_END, label: "No expiration" },
 ] as const;
 type Lasts = (typeof LASTS)[number]["value"];
 
@@ -30,8 +30,8 @@ function wrongName(name: string) {
 }
 
 function endText(lasts: Lasts) {
-  if (lasts === NO_END) return "It works until you revoke it. If someone finds it, they can use it until then.";
-  return `Until ${sayDate(new Date(Date.now() + Number(lasts) * HOUR_MS))}. After that, the program needs a new key.`;
+  if (lasts === NO_END) return "The key stays valid until you revoke it. An expiration date is safer.";
+  return `Expires on ${sayDate(new Date(Date.now() + Number(lasts) * HOUR_MS))}. After that, the program needs a new key.`;
 }
 
 const isTaken = (error: Error | null) => error instanceof ApiError && error.status === 409 && /named/.test(error.message);
@@ -47,21 +47,21 @@ export function MakeKey({ onClose, onMade }: { onClose: () => void; onMade: (key
     <Sheet
       open
       kind="small"
-      title="Make a key"
+      title="New API key"
       onClose={onClose}
       dirty={name !== ""}
       busy={create.isPending}
       onSubmit={send}
-      failure={create.error && !taken ? `The key was not made: ${create.error.message}` : undefined}
-      footer={<SheetButtons busy={create.isPending} doing="Making…" onClose={onClose}>Make the key</SheetButtons>}
+      failure={create.error && !taken ? `The key could not be created: ${create.error.message}` : undefined}
+      footer={<SheetButtons busy={create.isPending} doing="Creating…" onClose={onClose}>Create key</SheetButtons>}
     >
       <TextField
         label="Name"
         required
         max={LONGEST}
         example="Spreadsheet on my laptop"
-        missing="Type a name."
-        help="Name the program that will use it, so that you know later which key to revoke."
+        missing="Enter a name."
+        help="Use the name of the program, so that you can identify the key later."
         check={wrongName}
         error={taken ? TAKEN : undefined}
         value={name}
@@ -70,7 +70,7 @@ export function MakeKey({ onClose, onMade }: { onClose: () => void; onMade: (key
           if (create.isError) create.reset();
         }}
       />
-      <ListField label="It works for" required options={[...LASTS]} value={lasts} onChange={setLasts} help={endText(lasts)} />
+      <ListField label="Expiration" required options={[...LASTS]} value={lasts} onChange={setLasts} help={endText(lasts)} />
     </Sheet>
   );
 }

@@ -78,13 +78,13 @@ func ownDays(first, last string, zone *time.Location, today, hour time.Time) (Pe
 	oldest := today.AddDate(0, 0, -KeptDays)
 	switch {
 	case err != nil || errTo != nil:
-		return Period{}, &PeriodError{Msg: "Choose a first and a last day."}
+		return Period{}, &PeriodError{Msg: "Select a start and an end date."}
 	case to.Before(from):
-		return Period{}, &PeriodError{Msg: "The last day is before the first. Swap them, or choose a later one."}
+		return Period{}, &PeriodError{Msg: "The end date is before the start date."}
 	case from.Before(oldest):
-		return Period{}, &PeriodError{Msg: fmt.Sprintf("The numbers go back %d days, to %s. Choose a later first day.", KeptDays, oldest.Format("January 2"))}
+		return Period{}, &PeriodError{Msg: fmt.Sprintf("Statistics are available for the last %d days, since %s. Select a later start date.", KeptDays, oldest.Format("January 2"))}
 	case from.After(today):
-		return Period{}, &PeriodError{Msg: "The first day has not begun yet. Choose an earlier one."}
+		return Period{}, &PeriodError{Msg: "The start date is in the future. Select an earlier date."}
 	}
 	end := to.AddDate(0, 0, 1)
 	if end.After(hour) {

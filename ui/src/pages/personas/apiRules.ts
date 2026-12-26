@@ -124,15 +124,15 @@ export function sayRule(r: APIRouteRule): string {
 export function sayReach(r: APIRouteRule, apis: Api[], off: string[]): string {
   const about = apis.filter((a) => isFor(r, a.name));
   if (about.length === 0) {
-    if (off.some((name) => isFor(r, name))) return "The persona may not use this connection, so the rule does nothing";
-    return isPlain(r.connection) ? "There is no connection with this name" : "Fits no connection today";
+    if (off.some((name) => isFor(r, name))) return "The persona cannot use this connection, so the rule has no effect";
+    return isPlain(r.connection) ? "No connection has this name" : "Matches no connection now";
   }
   const operations = about.flatMap((a) => a.operations);
-  if (operations.length === 0) return "Its operations are not known";
+  if (operations.length === 0) return "The list of operations is not available";
   const n = operations.filter((o) => covers(r, o)).length;
   if (n > 0) return `${plural(n, "operation")}${about.length > 1 ? ` on ${plural(about.length, "connection")}` : ""}`;
   const calls = operations.filter((o) => namesOneCall(r, o));
-  return calls.length > 0 ? `Fits single calls of ${calls.slice(0, 2).map((o) => `“${nameOfOperation(o)}”`).join(" and ")}` : "Fits no operation today";
+  return calls.length > 0 ? `Matches some calls of ${calls.slice(0, 2).map((o) => `“${nameOfOperation(o)}”`).join(" and ")}` : "Matches no operation now";
 }
 
 export interface Opened {
@@ -148,12 +148,12 @@ export const differenceFor = (api: Api, was: APIRouteRule[], now: APIRouteRule[]
 export const routeChanges = (apis: Api[], was: APIRouteRule[], now: APIRouteRule[]): Changed[] =>
   apis.flatMap((api) => {
     const { opens, closes } = differenceFor(api, was, now);
-    return [[opens, "more"] as const, [closes, "less"] as const].filter(([l]) => l.length > 0).map(([l, word]) => ({ id: `${api.name} ${word}`, text: `${api.name}: ${plural(l.length, "operation")} ${word}`, names: l.map(nameOfOperation) }));
+    return [[opens, "allowed"] as const, [closes, "blocked"] as const].filter(([l]) => l.length > 0).map(([l, word]) => ({ id: `${api.name} ${word}`, text: `${api.name}: ${plural(l.length, "operation")} ${word}`, names: l.map(nameOfOperation) }));
   });
 
 /** Why this cannot be a path, or "". */
 export function wrongPath(path: string): string {
-  if (/[\s,]/.test(path)) return "A path has no spaces or commas. Add one at a time.";
-  if (!path.startsWith("/")) return "A path starts with a slash, such as /orders.";
+  if (/[\s,]/.test(path)) return "A path cannot contain spaces or commas. Add one path at a time.";
+  if (!path.startsWith("/")) return "A path must start with a slash, such as /orders.";
   return readPattern(path).wrong ?? "";
 }

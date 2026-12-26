@@ -112,7 +112,7 @@ func (who Reader) opens(r *records.Record) bool {
 
 // found reports whether the insight is the reader's own. Nobody without an
 // address has one.
-func (who Reader) found(r *records.Record) bool { return who.Email != "" && r.By == who.Email }
+func (who Reader) found(r *records.Record) bool { return r.WrittenBy(who.Email) }
 
 // One is an insight on its own page.
 func (s *Store) One(ctx context.Context, who Reader, id string, name Naming) (*Item, error) {

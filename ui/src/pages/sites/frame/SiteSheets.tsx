@@ -62,18 +62,18 @@ export function AboutSheet({ site, facts, onClose }: DialogProps) {
       ...(moved && owner && { owner_email: owner, keep_previous_owner: keep }),
     }, { onSuccess: ({ undo }) => { onClose(); done("Changes saved", undo); }, onError: (e) => void saved.caught(e) });
   return (
-    <FormSheet title="Edit description and owner" about={site.name} act="Save" acting="Saving…" fault="The changes were not saved" dirty={description !== site.description || moved} busy={change.isPending} error={change.error} note={saved.note} onSubmit={send} onClose={onClose}>
-      <TextAreaField label="Description" help="Say what the site is for. People see the description in the list and in search results." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
+    <FormSheet title="Edit description and owner" about={site.name} act="Save" acting="Saving…" fault="The changes could not be saved" dirty={description !== site.description || moved} busy={change.isPending} error={change.error} note={saved.note} onSubmit={send} onClose={onClose}>
+      <TextAreaField label="Description" help="Shown in the list of sites and in search results." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
       <PickOneField
         label="Owner"
         required
-        help="Only the owner and administrators can add people who manage the site and make a domain public. Only an administrator can delete the site."
+        help="The owner can add people who manage the site and make domains public. Only an administrator can delete the site."
         source={people}
         known={[{ id: site.owner_email, name: before, email: site.owner_email }]}
         value={owner}
         onChange={setOwner}
       />
-      {moved && owner && <CheckField label={`${mine ? "You" : before} can still manage the site`} help={`If this is off, ${mine ? "you" : before} can no longer open the private addresses of the site.`} value={keep} onChange={setKeep} />}
+      {moved && owner && <CheckField label={`${mine ? "You" : before} can still manage the site`} help={`Otherwise ${mine ? "you lose" : `${before} loses`} access to the private addresses of the site.`} value={keep} onChange={setKeep} />}
     </FormSheet>
   );
 }
@@ -99,16 +99,16 @@ export function LikeSheet({ site, onClose, onNavigate }: DialogProps) {
         void qc.invalidateQueries({ queryKey: SITES });
         onClose();
         onNavigate(toSite(made.name));
-        toast({ text: `${quoted(made.name)} is created` });
+        toast({ text: `${quoted(made.name)} created` });
       },
     });
   return (
-    <FormSheet title="New site from this" about={site.name} act="Create site" acting="Copying the files…" fault="The site was not created" dirty={name !== ""} busy={make.isPending} error={make.error} onSubmit={send} onClose={onClose}>
-      <p>The new site belongs to you, and only you can open it at first. Later changes to one site do not reach the other. Domains, applications and the people the site is shared with are not copied.</p>
+    <FormSheet title="Duplicate site" about={site.name} act="Create site" acting="Copying the files…" fault="The site could not be created" dirty={name !== ""} busy={make.isPending} error={make.error} onSubmit={send} onClose={onClose}>
+      <p>You will own the new site, and it is private until you share it. Domains, applications and access are not copied.</p>
       <CheckedField label="Name" required example="Harbor events" help="The name is part of the address and cannot be changed later." value={name} onChange={(v) => { make.reset(); setName(v); }} refusal={check?.refusal} />
       <NameResult check={check} />
       {plan.isError && <p role="alert" className="text-destructive">{wordsOf(plan.error)}</p>}
-      {starts.length > 0 && <RadioField label="Copy the files of" value={chosen} onChange={setFrom} options={starts.map((s) => ({ value: s.environment, label: s.environment, help: `Release ${s.release}, ${plural(s.files, "file")}` }))} />}
+      {starts.length > 0 && <RadioField label="Copy files from" value={chosen} onChange={setFrom} options={starts.map((s) => ({ value: s.environment, label: s.environment, help: `Release ${s.release}, ${plural(s.files, "file")}` }))} />}
     </FormSheet>
   );
 }
@@ -143,16 +143,16 @@ export function DeleteSheet({ site, facts, onClose, onNavigate }: DialogProps) {
         onNavigate("/sites");
         qc.removeQueries({ queryKey: ["sites", site.name] });
         void qc.invalidateQueries({ queryKey: SITES });
-        toast({ text: `${quoted(site.name)} is deleted` });
+        toast({ text: `${quoted(site.name)} deleted` });
       },
     });
   return (
-    <FormSheet title={`Delete the site ${quoted(site.name)}?`} act="Delete site" acting="Deleting…" fault="The site was not deleted" danger dirty={typed !== ""} busy={remove.isPending} error={remove.error} onSubmit={send} onClose={onClose}>
-      <p role="status">{facts ? sayGone(facts.releases) : "Counting the releases…"}</p>
+    <FormSheet title={`Delete site ${quoted(site.name)}?`} act="Delete site" acting="Deleting…" fault="The site could not be deleted" danger dirty={typed !== ""} busy={remove.isPending} error={remove.error} onSubmit={send} onClose={onClose}>
+      <p role="status">{facts ? sayGone(facts.releases) : "Loading releases…"}</p>
       <Addresses list={addresses} />
       {(site.applications ?? []).length > 0 && <p>{plural(site.applications!.length, "application")} {site.applications!.length === 1 ? "uses" : "use"} this site: {site.applications!.map((a) => a.name).join(", ")}.</p>}
       {branches > 0 && <p>{plural(branches, "open branch", "open branches")} can no longer be released into it.</p>}
-      <TextField label={`Type ${site.name} to confirm`} required missing="Type the name of the site." value={typed} onChange={setTyped} check={(v) => (v.trim() === site.name ? "" : `Type exactly: ${site.name}`)} />
+      <TextField label={`Type ${site.name} to confirm`} required missing="Enter the name of the site." value={typed} onChange={setTyped} check={(v) => (v.trim() === site.name ? "" : `Enter exactly: ${site.name}`)} />
     </FormSheet>
   );
 }
@@ -161,9 +161,9 @@ export function CloseBranchSheet({ site, onClose }: DialogProps) {
   const done = useSiteDone(site.name);
   const close = useMutation({ mutationFn: () => post(sitePath(site.name, "/branch/close")) });
   return (
-    <AskSheet title={`Close the branch ${quoted(site.name)}?`} act="Close branch" no="Keep it open" danger busy={close.isPending && "Closing…"} failure={close.error && `The branch was not closed: ${close.error.message}`} onClose={onClose} onAct={() => close.mutate(undefined, { onSuccess: () => { onClose(); done("The branch is closed"); } })}>
-      <p>The branch is not released into {site.branch?.original ?? "the site it came from"}. After closing, it can no longer be changed or released.</p>
-      <p>Its releases and files can still be read.</p>
+    <AskSheet title={`Close branch ${quoted(site.name)}?`} act="Close branch" no="Cancel" danger busy={close.isPending && "Closing…"} failure={close.error && `The branch could not be closed: ${close.error.message}`} onClose={onClose} onAct={() => close.mutate(undefined, { onSuccess: () => { onClose(); done("Branch closed"); } })}>
+      <p>The branch will not be released into {site.branch?.original ?? "the site it came from"}. After closing, it can no longer be changed or released.</p>
+      <p>You can still view its releases and files.</p>
     </AskSheet>
   );
 }

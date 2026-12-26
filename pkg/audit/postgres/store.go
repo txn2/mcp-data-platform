@@ -108,7 +108,7 @@ func New(db *sql.DB, cfg Config) *Store {
 
 // Log records an audit event. A background export is recorded when it is handed
 // over and again under the same id when its work ends, in either order: the row
-// keeps how the work ended, which is the longer of the two.
+// keeps how the work ended (audit.Event.WorkEnded).
 func (s *Store) Log(ctx context.Context, event audit.Event) error {
 	params, err := json.Marshal(event.Parameters)
 	if err != nil {
@@ -124,7 +124,7 @@ func (s *Store) Log(ctx context.Context, event audit.Event) error {
 			duration_ms = EXCLUDED.duration_ms, parameters = EXCLUDED.parameters, success = EXCLUDED.success,
 			error_message = EXCLUDED.error_message, error_category = EXCLUDED.error_category,
 			response_chars = EXCLUDED.response_chars, content_blocks = EXCLUDED.content_blocks
-		WHERE EXCLUDED.duration_ms >= audit_logs.duration_ms
+		WHERE $41::boolean
 	`
 
 	_, err = s.db.ExecContext(ctx, query, storable([]any{
@@ -168,6 +168,7 @@ func (s *Store) Log(ctx context.Context, event audit.Event) error {
 		event.ArgumentsNotKept,
 		event.KeyName,
 		pq.Array(append([]string{}, event.Secrets...)),
+		event.WorkEnded,
 	})...)
 	if err != nil {
 		return fmt.Errorf("inserting audit log: %w", err)

@@ -53,7 +53,7 @@ export function useLastChoice(currentPath: string, onState: (s: ListState) => vo
 /** `read` is for a person who may not write automations. */
 const EMPTY: Record<Show, { title: string; text: string; read?: string }> = {
   all: { title: "No automations yet", text: "Create the first one, start from a template, or ask your AI assistant to write one.", read: "The automations of this portal appear here." },
-  yours: { title: "You have no automations yet", text: "Automate a report or an export that you make again and again. You can also ask your AI assistant to write the automation.", read: MAY_NOT_WRITE },
+  yours: { title: "You have no automations yet", text: "Create an automation for a report or an export that you make regularly. You can also ask your AI assistant to write it.", read: MAY_NOT_WRITE },
   attention: { title: "No automation needs attention", text: "The last run of each automation is done, or someone has looked at the failure." },
 };
 
@@ -86,7 +86,7 @@ export function ShowSwitch({ now, all, count, onShow }: { now: Show; all: number
       options={[
         { value: "yours", label: "Yours", text: `Yours ${sayCount(count("yours"))}` },
         { value: "all", label: "All", text: `All ${sayCount(all)}` },
-        { value: "attention", label: "Those that cannot run, or failed and nobody looked", text: `Need attention ${sayCount(count("attention"))}` },
+        { value: "attention", label: "Automations that cannot run, or that failed and were not looked at", text: `Need attention ${sayCount(count("attention"))}` },
       ]}
     />
   );

@@ -40,10 +40,10 @@ const (
 	filterConn    = "conn"
 )
 
-var statusWords = map[string]string{statusShown: "Shown", statusHidden: "Hidden", statusFailing: "Fails often", statusChanged: "Description changed here"}
+var statusWords = map[string]string{statusShown: "Shown", statusHidden: "Hidden", statusFailing: "Frequent errors", statusChanged: "Description changed here"}
 
 var effectWords = map[string]string{
-	effectReads: "Only reads", effectAdds: "Adds", effectChanges: "Can change or delete", effectUnstated: "Not stated",
+	effectReads: "Read-only", effectAdds: "Adds", effectChanges: "Can change or delete", effectUnstated: "Not stated",
 }
 
 var effectOrder = []string{effectReads, effectAdds, effectChanges, effectUnstated}
@@ -78,7 +78,7 @@ func connectionOf(t Tool) string {
 func connectionName(value string) string {
 	switch value {
 	case connChosen:
-		return "Chosen with each call"
+		return "Chosen in each call"
 	case connNone:
 		return "None"
 	default:

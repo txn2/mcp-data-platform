@@ -60,11 +60,11 @@ const DRAWN = 400;
 const wordsIn = (nodes: TreeNode[]): MoveWords => ({
   at: (items: Placed[], id) => {
     const above = nodes.find((x) => x.id === items.find((y) => y.id === id)?.in);
-    return `${above ? `under ${above.title}` : "at the top"}, ${countAt(items, id)}`;
+    return `${above ? `under ${above.title}` : "at the top level"}, ${countAt(items, id)}`;
   },
   moved: "Now",
-  is: "is",
-  back: () => "It went back.",
+  is: "is now",
+  back: () => "The move was undone.",
 });
 
 /** On the middle of a row it goes under it. Near an edge it goes beside it, and an open one has only its first page below it. */
@@ -171,7 +171,7 @@ function goTo(key: string, rows: TreeRow<TreeNode>[], i: number, fold: (open: bo
 }
 
 /** What is said when Alt with an arrow leads nowhere. */
-const ENDS: Record<string, string> = { ArrowUp: "It is the first", ArrowDown: "It is the last", ArrowLeft: "It is at the top", ArrowRight: "Nothing stands above it to go under" };
+const ENDS: Record<string, string> = { ArrowUp: "Already first", ArrowDown: "Already last", ArrowLeft: "Already at the top level", ArrowRight: "There is no item above to move it under" };
 
 /** The whole tree, for a window wide enough for its levels. */
 function Rows({ label, tree, drag, text, open, onFold }: { label: string; tree: TreeShared; drag: Drag; text: string; open: ReadonlySet<string>; onFold: (id: string, open: boolean) => void }) {
@@ -288,9 +288,9 @@ function Head({ label, count, noun, onAdd }: { label: string; count: number; nou
     <>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{label} <span className="text-sm font-normal text-muted-foreground">{count.toLocaleString("en-US")}</span></h3>
-        {onAdd && <IconButton label={`Add a ${noun.one}`} onClick={() => onAdd("")}><Plus aria-hidden /></IconButton>}
+        {onAdd && <IconButton label={`Add ${noun.one}`} onClick={() => onAdd("")}><Plus aria-hidden /></IconButton>}
       </div>
-      {count === 0 && <p className="text-muted-foreground">No {noun.many} yet.{onAdd && " Add the first one."}</p>}
+      {count === 0 && <p className="text-muted-foreground">No {noun.many} yet.</p>}
     </>
   );
 }
@@ -300,7 +300,7 @@ function Found({ nodes, noun, text, onText }: { nodes: TreeNode[]; noun: TreeNou
   return (
     <>
       <TreeSearch noun={noun} value={text} onChange={onText} />
-      {text.trim() && <p role="status" className="text-xs text-muted-foreground">{n ? `${n} ${n === 1 ? noun.one : noun.many}` : `No ${noun.one} has that in its name or description.`}</p>}
+      {text.trim() && <p role="status" className="text-xs text-muted-foreground">{n ? `${n} ${n === 1 ? noun.one : noun.many}` : `No matching ${noun.many}.`}</p>}
     </>
   );
 }
@@ -330,11 +330,11 @@ function RowMenu({ node: { id, title }, noun, moves, stop, first, more = {}, onA
     { id: "to", label: "Move to…", icon: ArrowRight, onSelect: onChoose },
     ...stepActions(others, id, (to) => void moves.move(id, to, `open-${id}`), ["up", "down"]),
   ];
-  const add: Action[] = onAdd ? [{ id: "add", label: `Add a ${noun.one} under it`, icon: Plus, onSelect: () => onAdd(id) }] : [];
+  const add: Action[] = onAdd ? [{ id: "add", label: `Add sub-${noun.one}`, icon: Plus, onSelect: () => onAdd(id) }] : [];
   return (
     <ActionMenu
       tabIndex={stop}
-      label={more.actions || more.destructive ? `More for ${title}` : `Move ${title}, or add under it`}
+      label={more.actions || more.destructive ? `More actions for ${title}` : `Move or add to ${title}`}
       groups={[more.actions ?? [], move, add].filter((g) => g.length > 0)}
       destructive={more.destructive}
     />

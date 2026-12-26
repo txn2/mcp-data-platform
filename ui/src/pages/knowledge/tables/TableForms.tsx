@@ -32,31 +32,31 @@ export function OwnerForm({ table, writing, onClose }: TableFormProps) {
   const twice = person && owners.some((o) => o.owner.toLowerCase() === person.id && (o.type ?? "") === role);
   return (
     <SmallForm
-      title="Who looks after it?"
+      title="Add owner"
       about={table.name}
       dirty={person !== null}
       label="Add"
       doing="Adding…"
-      failed="Nothing was added"
+      failed="The owner could not be added"
       onClose={onClose}
-      say={sayMeanwhile} onSend={() => writing.change({ reference: table.reference, aspect: "owners", action: "add", item: { owner: person!.id, type: role } satisfies Owner }, `${person!.name} looks after it now`)}
+      say={sayMeanwhile} onSend={() => writing.change({ reference: table.reference, aspect: "owners", action: "add", item: { owner: person!.id, type: role } satisfies Owner }, `${person!.name} added as owner`)}
     >
-      <PickOneField label="Person" required missing="Choose a person." source={people} value={person?.id ?? null} known={person ? [person] : []} onChange={(_, item) => setPerson(item)} error={twice ? `${person.name} is ${roleOf(role).toLowerCase()} already. Choose another role below.` : undefined} />
-      <RadioField label="As" value={role} onChange={setRole} options={ROLES} />
+      <PickOneField label="Person" required missing="Select a person." source={people} value={person?.id ?? null} known={person ? [person] : []} onChange={(_, item) => setPerson(item)} error={twice ? `${person.name} is already ${roleOf(role).toLowerCase()}. Select another role.` : undefined} />
+      <RadioField label="Role" value={role} onChange={setRole} options={ROLES} />
     </SmallForm>
   );
 }
 
-const DOMAIN_NEW = ["It is in no domain now", "It is in"];
+const DOMAIN_NEW = ["Domain removed", "Added to"];
 
 export function DomainForm({ table, nameOf, writing, onClose }: TableFormProps) {
   const was = table.aspects.domain ?? null;
   const [domain, setDomain] = useState<PickItem | null>(was ? chosenItem("domain", was, nameOf(was)) : null);
   const id = domain?.id ?? null;
-  const send = () => (id === was ? Promise.resolve() : writing.write(table.reference, "domain", id, versionOf(table.versions, "domain"), domain ? `${DOMAIN_NEW[1]} ${domain.name} now` : DOMAIN_NEW[0]!));
+  const send = () => (id === was ? Promise.resolve() : writing.write(table.reference, "domain", id, versionOf(table.versions, "domain"), domain ? `${DOMAIN_NEW[1]} ${domain.name}` : DOMAIN_NEW[0]!));
   return (
-    <SmallForm title="Which domain is it in?" about={table.name} dirty={id !== was} label="Save" doing="Saving…" failed="It was not saved" onClose={onClose} say={sayMeanwhile} onSend={send}>
-      <PickOneField label="Domain" help="One at most. Leave it empty for none." source={DOMAINS} value={id} known={domain ? [domain] : []} onChange={(_, item) => setDomain(item)} />
+    <SmallForm title="Set domain" about={table.name} dirty={id !== was} label="Save" doing="Saving…" failed="Your changes could not be saved" onClose={onClose} say={sayMeanwhile} onSend={send}>
+      <PickOneField label="Domain" help="A table can belong to one domain. Leave empty for none." source={DOMAINS} value={id} known={domain ? [domain] : []} onChange={(_, item) => setDomain(item)} />
     </SmallForm>
   );
 }
@@ -69,11 +69,11 @@ function ManyForm({ table, nameOf, writing, onClose, part }: TableFormProps & { 
   const [chosen, setChosen] = useState(was);
   const tags = part === "tags";
   const known = was.map((id) => (tags ? chosenItem("tag", id, id) : chosenItem("glossary_term", id, nameOf(id))));
-  const send = () => (sameWords(was, chosen) ? Promise.resolve() : writing.write(table.reference, part, chosen.length ? chosen : null, versionOf(table.versions, part), tags ? "The tags are saved" : "The terms are saved"));
+  const send = () => (sameWords(was, chosen) ? Promise.resolve() : writing.write(table.reference, part, chosen.length ? chosen : null, versionOf(table.versions, part), tags ? "Tags saved" : "Terms saved"));
   return (
-    <SmallForm title={tags ? "Tags" : "Terms"} about={table.name} dirty={!sameWords(was, chosen)} label="Save" doing="Saving…" failed="They were not saved" onClose={onClose} say={sayMeanwhile} onSend={send}>
+    <SmallForm title={tags ? "Tags" : "Terms"} about={table.name} dirty={!sameWords(was, chosen)} label="Save" doing="Saving…" failed="Your changes could not be saved" onClose={onClose} say={sayMeanwhile} onSend={send}>
       {tags
-        ? <PickManyField label="Tags" help="A word that is not in the list becomes a new tag. It says so before you choose it." source={TAGS} value={chosen} known={known} onChange={setChosen} max={MANY} />
+        ? <PickManyField label="Tags" help="Select existing tags or enter a new one." source={TAGS} value={chosen} known={known} onChange={setChosen} max={MANY} />
         : <PickManyField label="Terms from the glossary" source={TERMS} value={chosen} known={known} onChange={setChosen} max={MANY} />}
     </SmallForm>
   );
@@ -88,12 +88,12 @@ export function useWordSource(what: "facts" | "headings", taken: string[] = []):
   const [one, many] = what === "facts" ? ["name", "names"] : ["heading", "headings"];
   return {
     word: [one!, many!],
-    placeholder: `Search ${many}, or type a new one`,
-    items: (data ?? []).map(({ value, count }) => ({ id: value, name: value, detail: `On ${plural(count, "other table")}`, reason: taken.includes(value) ? "It is there already. Change it with its pencil" : undefined })),
+    placeholder: `Search ${many} or enter a new one`,
+    items: (data ?? []).map(({ value, count }) => ({ id: value, name: value, detail: `On ${plural(count, "other table")}`, reason: taken.includes(value) ? "Already added. Edit the existing entry instead" : undefined })),
     loading: isPending,
     failed: isError,
     onRetry: () => void refetch(),
-    create: { label: `Use the new ${one}`, make: (name) => (name.trim() && !taken.includes(name.trim()) && [...name.trim()].length <= NAME_MAX ? { id: name.trim(), name: name.trim(), detail: `A new ${one}`, fresh: "New" } : null) },
+    create: { label: `Create ${one}`, make: (name) => (name.trim() && !taken.includes(name.trim()) && [...name.trim()].length <= NAME_MAX ? { id: name.trim(), name: name.trim(), detail: `New ${one}`, fresh: "New" } : null) },
   };
 }
 
@@ -102,8 +102,8 @@ export function FactForm({ fact, ...props }: TableFormProps & { fact?: string })
   return fact === undefined ? <NewFact {...props} /> : <ChangeFact {...props} fact={fact} />;
 }
 
-const aboutFact = { label: "Save", doing: "Saving…", failed: "It was not saved", say: sayMeanwhile };
-const valueField = { required: true, missing: "Write something, or cancel.", max: FACT_MAX, example: "5:10 AM" };
+const aboutFact = { label: "Save", doing: "Saving…", failed: "Your changes could not be saved", say: sayMeanwhile };
+const valueField = { required: true, missing: "Enter a value.", max: FACT_MAX, example: "5:10 AM" };
 
 function NewFact({ table, writing, onClose }: TableFormProps) {
   const [name, setName] = useState<string | null>(null);
@@ -111,9 +111,9 @@ function NewFact({ table, writing, onClose }: TableFormProps) {
   const names = useWordSource("facts", Object.keys(table.aspects.custom_properties ?? {}));
   const send = () => writing.change({ reference: table.reference, aspect: "custom_properties", action: "add", item: { name: name!, value: value.trim() } }, "Saved");
   return (
-    <SmallForm {...aboutFact} title="Add a fact" about={table.name} dirty={value !== "" || name !== null} onClose={onClose} onSend={send}>
-      <PickOneField label="Name" required missing="Choose or type a name." source={names} value={name} known={name ? [{ id: name, name }] : []} onChange={(id) => setName(id)} />
-      <TextField {...valueField} label="What to say" value={value} onChange={setValue} />
+    <SmallForm {...aboutFact} title="Add information" about={table.name} dirty={value !== "" || name !== null} onClose={onClose} onSend={send}>
+      <PickOneField label="Name" required missing="Select or enter a name." source={names} value={name} known={name ? [{ id: name, name }] : []} onChange={(id) => setName(id)} />
+      <TextField {...valueField} label="Value" value={value} onChange={setValue} />
     </SmallForm>
   );
 }
@@ -124,7 +124,7 @@ function ChangeFact({ table, writing, onClose, fact }: TableFormProps & { fact: 
   const item = { name: fact, value: value.trim() };
   const send = () => (item.value === was ? Promise.resolve() : writing.change({ reference: table.reference, aspect: "custom_properties", action: "set", item, was: { name: fact, value: was } }, "Saved"));
   return (
-    <SmallForm {...aboutFact} title={`Change “${fact}”`} about={table.name} dirty={value !== was} onClose={onClose} onSend={send}>
+    <SmallForm {...aboutFact} title={`Edit “${fact}”`} about={table.name} dirty={value !== was} onClose={onClose} onSend={send}>
       <TextField {...valueField} label="Value" value={value} onChange={setValue} />
     </SmallForm>
   );

@@ -25,14 +25,14 @@ export function PageLoading() {
 }
 
 export function PageNotLoaded({ onRetry }: { onRetry: () => void }) {
-  return <PageCard><NotLoaded what="The page" still="The list is right." onRetry={onRetry} /></PageCard>;
+  return <PageCard><NotLoaded what="The page" onRetry={onRetry} /></PageCard>;
 }
 
 export function PageGone({ onFirst }: { onFirst?: () => void }) {
   return (
     <PageCard>
-      <Say title={<h2 tabIndex={-1} data-focus="page" className="outline-none">This page is not here</h2>} actions={onFirst && <Button type="button" onClick={onFirst}>Go to the first page</Button>}>
-        This page was deleted, or you do not have access. Choose another one from the list, or look for a word.
+      <Say title={<h2 tabIndex={-1} data-focus="page" className="outline-none">Page not found</h2>} actions={onFirst && <Button type="button" onClick={onFirst}>Go to first page</Button>}>
+        This page was deleted, or you do not have access to it.
       </Say>
     </PageCard>
   );
@@ -91,10 +91,10 @@ export interface PageAsks {
 }
 
 function PageMenu({ path, brief, write, asks }: { path: string; brief: boolean; write: boolean; asks: PageAsks }) {
-  const others = write ? actions({ id: "add", label: "Add a page under it…", icon: Plus, onSelect: asks.onAdd }, !brief && { id: "to", label: "Move to…", icon: ArrowRight, onSelect: asks.onMove }) : [];
+  const others = write ? actions({ id: "add", label: "Add sub-page…", icon: Plus, onSelect: asks.onAdd }, !brief && { id: "to", label: "Move to…", icon: ArrowRight, onSelect: asks.onMove }) : [];
   return (
     <ActionMenu
-      label="More for this page"
+      label="More actions for this page"
       groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(path)) }], others]}
       destructive={write && !brief ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: asks.onDelete }] : []}
     />
@@ -111,15 +111,15 @@ export function OwnReading({ project, page, brief, write, asks, onFollow }: { pr
         title={page.title}
         about={<>
           <span><PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /></span><span aria-hidden>·</span>
-          <Button type="button" variant="link" className="-ml-1 px-1 font-normal md:h-6.5" title="See what changed, and go back" aria-label={`Version ${page.version}. See what changed, and go back`} onClick={asks.onVersions}>version {page.version}</Button>
+          <Button type="button" variant="link" className="-ml-1 px-1 font-normal md:h-6.5" title="Version history" aria-label={`Version ${page.version}, version history`} onClick={asks.onVersions}>version {page.version}</Button>
         </>}
       >
         {write && <Button type="button" variant="outline" data-focus="edit" onClick={asks.onEdit}><Pencil aria-hidden />Edit</Button>}
         <PageMenu path={toPage(project, page.id)} brief={brief} write={write} asks={asks} />
       </Head>
       <OnThisPage text={page.body} body={body} />
-      {empty ? <p className="text-muted-foreground">Nothing is written here yet.</p> : <div ref={body}><PageText body={page.body} onFollow={onFollow} /></div>}
-      {empty && write && <Button type="button" className="self-start justify-self-start" onClick={asks.onEdit}><Pencil aria-hidden />Write it</Button>}
+      {empty ? <p className="text-muted-foreground">This page is empty.</p> : <div ref={body}><PageText body={page.body} onFollow={onFollow} /></div>}
+      {empty && write && <Button type="button" className="self-start justify-self-start" onClick={asks.onEdit}><Pencil aria-hidden />Add text</Button>}
       <UsedBy project={project} items={page.used_by} onFollow={onFollow} />
       <Comments page={page.id} lead={write} />
     </PageCard>
@@ -132,16 +132,16 @@ export function LinkedReading({ row, page, takes, onTakeOut, onFollow, onNavigat
   const path = inApp(row.path) || `/knowledge/pages/${encodeURIComponent(row.id)}`;
   return (
     <PageCard>
-      <Head title={page.title} about={<span><span className="wrap-anywhere">Kept in {keptIn(row)}.</span> <PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /> · version {page.current_version}</span>}>
+      <Head title={page.title} about={<span><span className="wrap-anywhere">Stored in {keptIn(row)}.</span> <PersonName email={page.updated_by ?? ""} /> changed it <When at={page.updated_at} /> · version {page.current_version}</span>}>
         <Button type="button" variant="outline" onClick={() => onNavigate(path)}><ExternalLink aria-hidden />Open in Knowledge</Button>
         <ActionMenu
-          label="More for this page"
+          label="More actions for this page"
           groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(path)) }]]}
-          destructive={takes ? [{ id: "out", label: "Take out of this project…", icon: X, onSelect: onTakeOut }] : []}
+          destructive={takes ? [{ id: "out", label: "Remove from project…", icon: X, onSelect: onTakeOut }] : []}
         />
       </Head>
       <OnThisPage text={page.body} body={body} />
-      {page.body.trim() ? <div ref={body}><PageText body={page.body} vendor={Boolean(page.vendor_catalog)} onFollow={onFollow} /></div> : <p className="text-muted-foreground">Nothing is written here yet.</p>}
+      {page.body.trim() ? <div ref={body}><PageText body={page.body} vendor={Boolean(page.vendor_catalog)} onFollow={onFollow} /></div> : <p className="text-muted-foreground">This page is empty.</p>}
       <Comments page={page.id} lead={false} />
     </PageCard>
   );

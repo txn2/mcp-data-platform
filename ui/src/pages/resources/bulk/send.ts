@@ -99,7 +99,7 @@ function settle(xhr: XMLHttpRequest, replaces: boolean): SendResult {
     const outcome = readOutcome(body);
     // Every create names what it did. An answer that names nothing is not one
     // this client can report as stored, so it is shown as the failure it is.
-    if (!outcome && !replaces) return { ok: false, status: xhr.status, error: "The server did not say what it did with this file." };
+    if (!outcome && !replaces) return { ok: false, status: xhr.status, error: "The upload result is unknown. Check whether the file was added." };
     return { ok: true, status: xhr.status, outcome, ...(body.id && { id: body.id }) };
   }
   return { ok: false, status: xhr.status, error: body.error || xhr.statusText || `HTTP ${xhr.status}` };
@@ -132,7 +132,7 @@ export function sendFile(
     };
     xhr.onload = () => resolve(settle(xhr, replaces !== undefined));
     xhr.onerror = () =>
-      resolve({ ok: false, status: 0, error: "The connection closed before the server answered." });
+      resolve({ ok: false, status: 0, error: "The connection was lost during the upload." });
     xhr.onabort = () => resolve({ ok: false, status: 0, error: "Stopped" });
     signal?.addEventListener("abort", () => xhr.abort());
     xhr.send(form);

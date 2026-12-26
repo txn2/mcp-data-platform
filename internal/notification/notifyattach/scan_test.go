@@ -21,7 +21,7 @@ func TestScan(t *testing.T) {
 	infected := filescantest.Start(t, filescantest.Says(filescantest.Infected))
 	const (
 		found      = "the file is infected: Test.File"
-		oversize   = "the file was not scanned: the file is larger than the file scanner takes"
+		oversize   = "the file was not scanned: the file is too large for the file scanner"
 		unreadable = "the file was not scanned: the file could not be read"
 	)
 	for name, tc := range map[string]struct {

@@ -36,13 +36,13 @@ function useOwner(rows: PromptRow[]) {
   const names = useNames(rows.flatMap((r) => [r.owner, r.shared_by]));
   return (p: PromptRow) => {
     if (p.system) return PORTAL;
-    return p.mine ? "You" : (names[p.owner.toLowerCase()] ?? (p.owner || "Not known"));
+    return p.mine ? "You" : (names[p.owner.toLowerCase()] ?? (p.owner || "Unknown"));
   };
 }
 
 const EMPTY: Record<"mine" | "library", { title: string; text: string }> = {
-  mine: { title: "You have no prompts yet", text: "Write a task down once, and run it again by its name. Or look for one in the library." },
-  library: { title: "The library is empty", text: "A prompt appears here when an administrator approves it for everyone or for your persona. The owner asks for that on the page of the prompt." },
+  mine: { title: "No prompts yet", text: "Save an instruction as a prompt to reuse it, or choose one from the library." },
+  library: { title: "No prompts in the library yet", text: "Prompts approved for everyone or for your persona appear here." },
 };
 
 /** Which prompts the list holds: a tab, or both tabs while something is searched for or one collection is open. */
@@ -72,8 +72,8 @@ const bulkActions = (picked: PromptRow[], onMove: () => void, onAdd: () => void)
   const stuck = picked.length > 0 && picked.every((p) => !p.may_change);
   const first = picked.find((p) => !p.system) ?? picked[0];
   return [[
-    { id: "move", label: "Move to a collection…", icon: Folder, reason: stuck && first ? whyNotMine(first) : undefined, onSelect: onMove },
-    { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: onAdd },
+    { id: "move", label: "Move to collection…", icon: Folder, reason: stuck && first ? whyNotMine(first) : undefined, onSelect: onMove },
+    { id: "project", label: "Add to project…", icon: FolderPlus, onSelect: onAdd },
   ]];
 };
 
@@ -113,7 +113,7 @@ export function PromptList({ own, currentPath, onNavigate, tabs, action }: Props
         title="Prompts"
         nouns={["prompt", "prompts"]}
         icon={MessageSquareText}
-        intro="A prompt is a task you wrote down once. Tell your AI assistant to run it by its name."
+        intro="Saved instructions for your assistant. Ask your assistant to run a prompt by its name."
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
@@ -129,14 +129,14 @@ export function PromptList({ own, currentPath, onNavigate, tabs, action }: Props
         narrowedBy={byAttributes(own.terms, own.onTerms)}
         notes={<>
           <Which {...shown} />
-          {!used && <p className="text-muted-foreground">Runs and last run are not known yet.</p>}
+          {!used && <p className="text-muted-foreground">Run statistics are not available yet.</p>}
           <AttributeChips kind="prompt" terms={own.terms} onChange={own.onTerms} />
-          {removed.length > 0 && <Note>This link also asked for something that you cannot open. That filter was removed, so more prompts are shown.</Note>}
+          {removed.length > 0 && <Note>This link included a filter for an item you do not have access to. The filter was removed.</Note>}
         </>}
         selection={{ ids: chosen.ids, onChange: chosen.onChange, max: chosen.max, actions: bulkActions(chosen.chosen(), () => setDoing({ what: "move", rows: chosen.chosen() }), () => setDoing({ what: "project", rows: chosen.chosen() })) }}
         action={action}
         emptyTitle={EMPTY[tab].title}
-        empty={<>{EMPTY[tab].text} {tab === "mine" && <Button type="button" variant="link" className="px-1" onClick={() => own.onTab("library")}><BookOpen aria-hidden />Open the library</Button>}</>}
+        empty={<>{EMPTY[tab].text} {tab === "mine" && <Button type="button" variant="link" className="px-1" onClick={() => own.onTab("library")}><BookOpen aria-hidden />Open library</Button>}</>}
       />
       {doing && <Sheets doing={doing} onClose={() => setDoing(null)} onMoved={() => chosen.onChange(new Set())} onNavigate={onNavigate} />}
     </>
@@ -156,15 +156,15 @@ function Sheets({ doing: { what, rows }, onClose, onMoved, onNavigate }: { doing
 
 const Order = ({ own }: { own: Own }) => (
   <SegmentedControl
-    label="Order of the list"
+    label="Group by"
     value={own.grouped ? "group" : "one"}
     onChange={(v) => own.onGrouped(v === "group")}
-    options={[{ value: "group", label: "By collection", text: "By collection" }, { value: "one", label: "One list", text: "One list" }]}
+    options={[{ value: "group", label: "Collection", text: "Collection" }, { value: "one", label: "None", text: "None" }]}
   />
 );
 
 /** Which prompts are shown while that is not one of the tabs. */
 function Which({ searching, one, several }: Shown) {
-  if (searching) return <p className="text-muted-foreground">Results come from your prompts and from the library.</p>;
-  return one ? <p className="text-muted-foreground">All prompts of {several ? "these collections" : "this collection"}: yours and those of the library.</p> : null;
+  if (searching) return <p className="text-muted-foreground">Results include your prompts and the library.</p>;
+  return one ? <p className="text-muted-foreground">All prompts of {several ? "these collections" : "this collection"}, including the library.</p> : null;
 }

@@ -24,7 +24,7 @@ test("it stays while it runs and says why it failed", async ({ page }) => {
   await expect(question.getByRole("button", { name: "Deleting…" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(question).toBeVisible();
-  await expect(question.getByRole("alert")).toContainText("Nothing was deleted");
+  await expect(question.getByRole("alert")).toContainText("The collection could not be deleted");
   await expect(question.getByRole("button", { name: "Try again" })).toBeFocused();
 });
 
@@ -62,7 +62,7 @@ test("a used name is refused in the field, and typed text is not lost", async ({
   await page.keyboard.press("Enter");
   await expect(dialog.getByRole("alert")).toContainText("already have a collection called Returns by region");
   await page.keyboard.press("Escape");
-  await page.getByRole("alertdialog", { name: "Throw away what you typed?" }).getByRole("button", { name: "Keep typing" }).click();
+  await page.getByRole("alertdialog", { name: "Discard your changes?" }).getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog.getByLabel("Name")).toHaveValue("Returns by region");
 });
 

@@ -11,7 +11,7 @@ import { messageOf } from "@/pages/knowledge/parts/sending";
 function sayAll(total: number, counts: { value: string; count: number }[]): string {
   const of = (result: string) => counts.find((c) => c.value === result)?.count ?? 0;
   const [failed, partly] = [of("failed"), of("partly")];
-  return [`All ${plural(total, "connection")} are scanned.`, failed > 0 && `${plural(failed, "connection")} failed.`, partly > 0 && `${partly} ${partly === 1 ? "was" : "were"} only partly read.`].filter(Boolean).join(" ");
+  return [`${plural(total, "connection")} scanned.`, failed > 0 && `${plural(failed, "connection")} failed.`, partly > 0 && `${partly} incomplete.`].filter(Boolean).join(" ");
 }
 
 /** Says how a scan ended that was seen running here. */

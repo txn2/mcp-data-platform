@@ -259,7 +259,7 @@ func TestIssue3378_ASiteTellsEachPersonWhatTheyCanOpen(t *testing.T) {
 		{"command": "delete"},
 	} {
 		there, none := tool(s.name, args), tool(nobodys3378, args)
-		if !strings.Contains(there, "no such site") || strings.ReplaceAll(there, s.name, nobodys3378) != none {
+		if !strings.Contains(there, "no such site, or it is not shared with you") || strings.ReplaceAll(there, s.name, nobodys3378) != none {
 			t.Errorf("manage_site %v tells a hidden site from none:\n%s\n%s", args["command"], there, none)
 		}
 	}

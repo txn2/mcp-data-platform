@@ -10,13 +10,13 @@ import { sayCannot, sayConditions, sayFailed, sayLast, sayProtected, sayWho, som
 
 startWithMocks();
 
-const rowOf = async (name: string) => (await screen.findByRole("switch", { name: `${name}, on or off` })).closest("li") as HTMLElement;
+const rowOf = async (name: string) => (await screen.findByRole("switch", { name: `Turn ${name} on or off` })).closest("li") as HTMLElement;
 const one = (id: string) => connectionHandlerStore.one(id)!;
 
 describe("the handlers of a connection", () => {
   it("shows what each kind does, and which one needs a look", async () => {
     open("/api/shop/handlers");
-    expect(within(await rowOf("No deletions at night")).getByText("Version 4 waits for approval.")).toBeInTheDocument();
+    expect(within(await rowOf("No deletions at night")).getByText("Version 4 is waiting for approval.")).toBeInTheDocument();
     expect(within(await rowOf("Check refunds")).getByText("2 failures in the last 24 hours.")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Transforms" })).toBeInTheDocument();
   });
@@ -25,9 +25,9 @@ describe("the handlers of a connection", () => {
     const sent = open("/api/shop/handlers");
     fireEvent.click(within(await rowOf("Check refunds")).getByRole("switch"));
     const asked = await screen.findByRole("dialog", { name: "Turn off this policy?" });
-    expect(within(asked).getByText(/calls that it would refuse or hold go through/)).toBeInTheDocument();
+    expect(within(asked).getByText(/calls that it would reject or hold are sent/)).toBeInTheDocument();
     fireEvent.click(within(asked).getByRole("button", { name: "Turn off" }));
-    await waitFor(() => expect(said()).toBe("The policy is off"));
+    await waitFor(() => expect(said()).toBe("The policy was turned off"));
     undo();
     await waitFor(() => expect(sentTo(sent, "POST", /conh-1\/enable$/)).toHaveLength(1));
   });
@@ -35,16 +35,16 @@ describe("the handlers of a connection", () => {
   it("moves a transform, and says where it runs", async () => {
     const sent = open("/api/shop/handlers");
     await press("Move Hide phone numbers down");
-    await waitFor(() => expect(said()).toBe("“Hide phone numbers” runs last now"));
+    await waitFor(() => expect(said()).toBe("“Hide phone numbers” now runs last"));
     expect(sentTo(sent, "PUT", /order$/)[0]?.body).toEqual({ ids: ["conh-4", "conh-3"] });
   });
 
   it("approves a version with a clear word about whose rights it has", async () => {
     open("/api/shop/handlers");
     await press("Approve version 4…");
-    expect(await screen.findByText("It then runs with your rights,")).toBeInTheDocument();
+    expect(await screen.findByText("The version then runs with your permissions,")).toBeInTheDocument();
     await press("Approve");
-    await waitFor(() => expect(said()).toMatch(/^Version 4 is approved/));
+    await waitFor(() => expect(said()).toMatch(/^Version 4 was approved/));
   });
 
   it("approves only the version that was shown, and shows what a newer one changed first", async () => {
@@ -52,29 +52,29 @@ describe("the handlers of a connection", () => {
     await press("Approve version 4…");
     connectionHandlerStore.saveVersion("conh-night");
     await press("Approve");
-    expect(await screen.findByText(/There is a version 5 now, and you read version 4/)).toBeInTheDocument();
+    expect(await screen.findByText(/There is a version 5 now/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "What version 5 changed" })).toBeInTheDocument();
     expect(one("conh-2")).toMatchObject({ running_version: 3 });
     await press("Approve version 5");
-    await waitFor(() => expect(said()).toMatch(/^Version 5 is approved/));
+    await waitFor(() => expect(said()).toMatch(/^Version 5 was approved/));
     expect(sentTo(sent, "PUT", /conh-2$/).map((s) => s.body)).toEqual([{ approve: true, version: 4 }, { approve: true, version: 5 }]);
   });
 
   it("asks again in the form when a newer version was saved meanwhile", async () => {
     const sent = open("/api/shop/handlers");
     await rowOf("No deletions at night");
-    await chooseIn("More for No deletions at night", "Change…");
+    await chooseIn("More actions for No deletions at night", "Edit…");
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Approve version 4/ }));
     connectionHandlerStore.saveVersion("conh-night");
     await press("Save");
-    expect(await screen.findByText(/There is a version 5 now, and you read version 4/)).toBeInTheDocument();
+    expect(await screen.findByText(/There is a version 5 now/)).toBeInTheDocument();
     const again = await screen.findByRole("checkbox", { name: /^Approve version 5/ });
     expect(again).not.toBeChecked();
     expect(await screen.findByRole("heading", { name: "What version 5 changed" })).toBeInTheDocument();
     await waitFor(() => expect(again).toBeEnabled());
     fireEvent.click(again);
     await press("Save");
-    await waitFor(() => expect(said()).toMatch(/^Saved/));
+    await waitFor(() => expect(said()).toMatch(/^The changes were saved/));
     expect(sentTo(sent, "PUT", /conh-2$/).map((s) => s.body)).toMatchObject([{ approve: true, version: 4 }, { approve: true, version: 5 }]);
   });
 
@@ -82,24 +82,24 @@ describe("the handlers of a connection", () => {
     const sent = open("/api/shop/handlers");
     await rowOf("No deletions at night");
     const change = async () => {
-      await chooseIn("More for No deletions at night", "Change…");
+      await chooseIn("More actions for No deletions at night", "Edit…");
       await screen.findByRole("button", { name: "Save" });
       connectionHandlerStore.change(one("conh-2"), { timeout_ms: 7000 });
       await press("Save");
-      return within((await screen.findByRole("button", { name: "Keep mine" })).closest<HTMLElement>("[data-slot=saved-first]")!);
+      return within((await screen.findByRole("button", { name: "Use my values" })).closest<HTMLElement>("[data-slot=saved-first]")!);
     };
     const first = await change();
-    expect(first.getByText("Longest time now")).toBeInTheDocument();
+    expect(first.getByText("Timeout now")).toBeInTheDocument();
     expect(first.getByText("7 seconds")).toBeInTheDocument();
     expect(one("conh-2").timeout_ms).toBe(7000);
-    await press("Keep mine");
+    await press("Use my values");
     await press("Save");
-    await waitFor(() => expect(said()).toMatch(/^Saved/));
+    await waitFor(() => expect(said()).toMatch(/^The changes were saved/));
     expect(one("conh-2").timeout_ms).toBe(2000);
     expect(sentTo(sent, "PUT", /conh-2$/)).toHaveLength(2);
 
     await change();
-    await press("Take theirs");
+    await press("Use their values");
     await press("Save");
     await waitFor(() => expect(sentTo(sent, "PUT", /conh-2$/)).toHaveLength(4));
     expect(one("conh-2").timeout_ms).toBe(7000);
@@ -108,16 +108,16 @@ describe("the handlers of a connection", () => {
   it("deletes one, and puts it back", async () => {
     const sent = open("/api/shop/handlers");
     await rowOf("Tell the team about refunds");
-    await chooseIn("More for Tell the team about refunds", "Delete…");
+    await chooseIn("More actions for Tell the team about refunds", "Delete…");
     await press("Delete");
-    await waitFor(() => expect(said()).toBe("The watch is deleted"));
+    await waitFor(() => expect(said()).toBe("The watch was deleted"));
     undo();
     await waitFor(() => expect(sentTo(sent, "POST", /conh-tell\/handlers$/)[0]?.body).toMatchObject({ kind: "watch", args: { channel: "store-refunds" } }));
   });
 
   it("adds a policy, which says in one sentence what it will do", async () => {
     const sent = open("/api/courier/handlers", http.get("/api/v1/portal/connections/courier/handlers", () => HttpResponse.json({ connection: "courier", data: [] })));
-    expect(await screen.findByText("No handlers on this connection")).toBeInTheDocument();
+    expect(await screen.findByText("No handlers yet")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("button", { name: "Add handler…" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /^policy/i }));
     await press("Add policy");
@@ -126,13 +126,13 @@ describe("the handlers of a connection", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Everyone/ }));
     await type(/^Limit in dollars/, "250");
     await press("Add policy");
-    await waitFor(() => expect(said()).toBe("The policy is added. It works on the next call."));
+    await waitFor(() => expect(said()).toBe("The policy was added. It applies from the next call."));
     expect(sentTo(sent, "POST", /conh-refunds\/handlers$/)[0]?.body).toMatchObject({ kind: "policy", connection: "courier", everyone: true, args: { limit: 250 }, on_failure: "hold", timeout_ms: 2000 });
   });
 
   it("can be tried again when they did not load, and says that they still work", async () => {
     open("/api/shop/handlers", http.get("/api/v1/portal/connections/shop/handlers", () => HttpResponse.json({ detail: "no" }, { status: 500 })));
-    expect(await screen.findByText(/They still work on the calls/)).toBeInTheDocument();
+    expect(await screen.findByText(/The handlers still work/)).toBeInTheDocument();
   });
 });
 
@@ -170,9 +170,9 @@ describe("what a handler is sent as", () => {
 
 describe("a handler in words", () => {
   it("says what happens while it cannot run, and what happened when it failed", () => {
-    expect(sayCannot({ kind: "policy", on_failure: "deny" })).toBe("Each of these calls is refused");
-    expect(sayCannot({ kind: "policy", on_failure: "hold" })).toBe("Each of these calls waits for an administrator");
-    expect(sayCannot({ kind: "transform", on_failure: "original" })).toBe("People get the answers unchanged");
+    expect(sayCannot({ kind: "policy", on_failure: "deny" })).toBe("These calls are rejected");
+    expect(sayCannot({ kind: "policy", on_failure: "hold" })).toBe("These calls wait for an administrator");
+    expect(sayCannot({ kind: "transform", on_failure: "original" })).toBe("The original responses are returned");
     expect(sayFailed({ kind: "transform", on_failure: "fail" })).toBe("These calls failed.");
     expect(sayFailed({ kind: "watch", on_failure: "" })).toBe("");
   });
@@ -184,7 +184,7 @@ describe("a handler in words", () => {
     expect(sayWho({ personas: [], users: [] }, String)).toBe("Everyone");
     expect(sayConditions([{ in: "body", name: "currency", equals: "USD" }])).toBe(", only when currency is USD");
     expect(sayProtected(["hive.hr.employees.phone"])).toBe("Protects phone");
-    expect(sayLast(one("conh-1"))).toBe("12 calls, 3 waited, 1 refused, 2 failures");
+    expect(sayLast(one("conh-1"))).toBe("12 calls, 3 waited, 1 rejected, 2 failures");
     expect(sayLast({ kind: "watch", stats: undefined } as never)).toBe("No runs");
   });
 });

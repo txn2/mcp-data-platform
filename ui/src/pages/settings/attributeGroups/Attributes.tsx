@@ -36,7 +36,7 @@ const SEARCHED_FROM = 10;
 export function Attributes() {
   const s = useListSection<Listed>("attributes");
   return (
-    <Section of={s} title="Attributes" about="Details that people fill in on projects and other work, such as a billing code. Lists can be filtered and searched by them.">
+    <Section of={s} title="Attributes" about="Extra fields for projects and other work, such as a billing code. People can filter and search by them.">
       {({ groups = [] }) => <Catalog groups={groups} still={s.still} versionOf={s.versionOf} />}
     </Section>
   );
@@ -61,7 +61,7 @@ function useChanges(versionOf: VersionOf) {
   const saveAttribute = useSaveAttribute();
   const deleteGroup = useDeleteGroup();
   const order = async ({ key, label }: { key: string; label: string }, before: string[], to: number, send: (keys: string[]) => Promise<unknown>) => {
-    const failed = (err: unknown) => toast({ text: `${label} was not moved. ${saySaveFailed(err)}` });
+    const failed = (err: unknown) => toast({ text: `${label} could not be moved. ${saySaveFailed(err)}` });
     const after = moved(before, key, to);
     try {
       await send(after);
@@ -74,24 +74,24 @@ function useChanges(versionOf: VersionOf) {
   const retire = async (g: CatalogGroup, a: AttributeDefinition, retired: boolean) => {
     const now = await readSection<Listed, object>("attributes");
     const fresh = now.settings.groups.find((x) => x.key === g.key)?.attributes.find((x) => x.key === a.key);
-    if (!fresh) throw new Error(`${a.label} was deleted meanwhile.`);
+    if (!fresh) throw new Error(`${a.label} was deleted by someone else.`);
     await saveAttribute.mutateAsync({ group: g.key, key: a.key, version: now.versions?.[g.key]?.version, input: inputOf(draftOf(g, { ...fresh, retired })) });
   };
   const reuse = async (g: CatalogGroup, a: AttributeDefinition) => {
     try {
       await retire(g, a, false);
-      toast({ text: `${a.label} can be filled in again`, undo: () => void retire(g, a, true).catch((err) => toast({ text: `It was not retired. ${saySaveFailed(err)}` })) });
+      toast({ text: `${a.label} can be used again`, undo: () => void retire(g, a, true).catch((err) => toast({ text: `The attribute could not be retired. ${saySaveFailed(err)}` })) });
     } catch (err) {
-      toast({ text: `${a.label} was not changed. ${saySaveFailed(err)}` });
+      toast({ text: `${a.label} could not be changed. ${saySaveFailed(err)}` });
     }
   };
   const stopUse = async (g: CatalogGroup, a: AttributeDefinition) => {
     await retire(g, a, true);
-    toast({ text: `${a.label} is retired`, undo: () => void reuse(g, a) });
+    toast({ text: `${a.label} was retired`, undo: () => void reuse(g, a) });
   };
   const remove = async (g: CatalogGroup) => {
     await deleteGroup.mutateAsync({ key: g.key, version: versionOf(g.key) });
-    toast({ text: `${g.label} is deleted` });
+    toast({ text: `${g.label} was deleted` });
   };
   return { orderGroups, orderAttributes, order, reuse, stopUse, remove };
 }
@@ -135,12 +135,12 @@ function Catalog({ groups, still, versionOf }: CatalogProps) {
     setOpen((now) => [...now, key]);
     close(key);
   };
-  const add = still ? null : <Button type="button" data-focus="add" onClick={() => setSheet({ what: "group" })}><Plus aria-hidden />Add a group</Button>;
+  const add = still ? null : <Button type="button" data-focus="add" onClick={() => setSheet({ what: "group" })}><Plus aria-hidden />Add group</Button>;
   return (
     <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <Head own={own} add={own.length > 0 && add} fold={groups.length > 0 && !searching && <Fold all={groups.map((g) => g.key)} open={open} setOpen={setOpen} />} />
-      {countOf(own) >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search the attributes and options" placeholder="Search the attributes and options" value={text} onChange={(e) => setText(e.target.value)} />}
-      {own.length === 0 && <Say icon={Tag} title="Add details to your work" actions={add}>A group holds details such as a billing code, a contact or a review date. People fill them in on projects and other work, and find the work by them.</Say>}
+      {countOf(own) >= SEARCHED_FROM && <SearchInput type="search" className="max-w-100" aria-label="Search attributes and options" placeholder="Search attributes and options" value={text} onChange={(e) => setText(e.target.value)} />}
+      {own.length === 0 && <Say icon={Tag} title="No attributes yet" actions={add}>A group contains related fields, such as a billing code, a contact or a review date. People fill them in on projects and other work, and can filter by them.</Say>}
       <NothingFound groups={groups} text={text} onClear={() => setText("")} />
       <SortableList keys={keys} onMove={moveGroup}>
         {groups.map((g) => {
@@ -169,7 +169,7 @@ const toggled = (open: string[], key: string) => (open.includes(key) ? open.filt
 function Head({ own, add, fold }: { own: CatalogGroup[]; add: ReactNode; fold: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-base font-semibold">{own.length ? `${plural(own.length, "group")} with ${plural(countOf(own), "attribute")}` : "No groups of your own"}</h2>
+      <h2 className="text-base font-semibold">{own.length ? `${plural(own.length, "group")} with ${plural(countOf(own), "attribute")}` : "No custom groups"}</h2>
       <div className="flex gap-1.5">{fold}{add}</div>
     </div>
   );
@@ -177,12 +177,12 @@ function Head({ own, add, fold }: { own: CatalogGroup[]; add: ReactNode; fold: R
 
 function Fold({ all, open, setOpen }: { all: string[]; open: string[]; setOpen: (open: string[]) => void }) {
   const isOpen = all.every((k) => open.includes(k));
-  return <Button type="button" variant="link" onClick={() => setOpen(isOpen ? [] : all)}>{isOpen ? "Close all" : "Open all"}</Button>;
+  return <Button type="button" variant="link" onClick={() => setOpen(isOpen ? [] : all)}>{isOpen ? "Collapse all" : "Expand all"}</Button>;
 }
 
 function NothingFound({ groups, text, onClear }: { groups: CatalogGroup[]; text: string; onClear: () => void }) {
   if (!text.trim() || groups.some((g) => found(g, text))) return null;
-  return <p role="status">Nothing matches “{text.trim().slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={onClear}>Show all</Button></p>;
+  return <p role="status">No results for “{text.trim().slice(0, 60)}”. <Button type="button" variant="link" className="px-1" onClick={onClear}>Show all</Button></p>;
 }
 
 interface EditingProps {
@@ -209,9 +209,9 @@ function Question({ asked, onClose, changes }: { asked: Asked; onClose: () => vo
   if (q.what === "delete") {
     const { can, title, text } = sayDelete(q.group);
     if (!can) return <ConfirmDialog {...same} title={title} description={text} confirmLabel="Close" onConfirm={() => Promise.resolve(onClose())} />;
-    return <ConfirmDialog {...same} title={title} description={text} confirmLabel="Delete the group" cancelLabel="Keep it" destructive onConfirm={() => changes.remove(q.group).then(onClose)} />;
+    return <ConfirmDialog {...same} title={title} description={text} confirmLabel="Delete group" cancelLabel="Cancel" destructive onConfirm={() => changes.remove(q.group).then(onClose)} />;
   }
   const { group, attribute: a } = q;
-  const keeps = a.uses ? `${held(a.uses, group.kinds)} ${a.uses === 1 ? "keeps" : "keep"} what is filled in, and people still see it.` : "Nothing has it filled in.";
-  return <ConfirmDialog {...same} title={`Retire ${a.label}?`} description={`${keeps} Nobody can fill it in from now on. You can use it again later.`} confirmLabel="Retire it" cancelLabel="Keep it" onConfirm={() => changes.stopUse(group, a).then(onClose)} />;
+  const keeps = a.uses ? `${held(a.uses, group.kinds)} ${a.uses === 1 ? "keeps its value" : "keep their values"}, and people still see it.` : "It has no values.";
+  return <ConfirmDialog {...same} title={`Retire ${a.label}?`} description={`${keeps} It can no longer be filled in. You can restore it later.`} confirmLabel="Retire" cancelLabel="Cancel" onConfirm={() => changes.stopUse(group, a).then(onClose)} />;
 }

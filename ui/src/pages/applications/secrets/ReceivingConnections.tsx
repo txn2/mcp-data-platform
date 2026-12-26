@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PickManyField } from "@/components/ui/picker";
 import { Note } from "@/components/ui/say";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet } from "@/components/ui/sheet";
 import type { AppPage } from "../page/asks";
 import { Buttons, refusal } from "../work/buttons";
@@ -50,7 +51,7 @@ function ConnectionsSheet({ id, detail, settings, used, onClose }: AppPage & { s
       busy={save.isPending}
       onSubmit={() => save.mutate({ connections: chosen, old: namesOf(first.based), version: first.based.version }, { onSuccess: onClose, onError: (e) => void first.caught(e).then((clash) => clash && save.reset()) })}
       failure={first.note ?? refusal("The connections were not saved.", save.error)}
-      footer={<Buttons onClose={onClose} act="Save" busy={save.isPending} again={save.isError} reason={first.note ? "Choose first which values to keep." : undefined} />}
+      footer={<Buttons onClose={onClose} act="Save" busy={save.isPending} again={save.isError} reason={first.note ? "Select which values to keep first." : undefined} />}
     >
       <PickManyField
         label="Connections"
@@ -66,32 +67,43 @@ function ConnectionsSheet({ id, detail, settings, used, onClose }: AppPage & { s
   );
 }
 
-/** Where the secrets of the application may go. No other connection gets one. */
-export function ReceivingConnections({ settings, used, ...page }: AppPage & { settings: SecretConnections; used: boolean }) {
-  const [editing, setEditing] = useState(false);
+/** The chosen connections, or the way to choose the first one. */
+function Chosen({ connections, onChoose }: { connections: NonNullable<SecretConnections["connections"]>; onChoose: () => void }) {
   const [all, setAll] = useState(false);
-  const connections = settings.connections ?? [];
+  if (connections.length === 0) {
+    return (
+      <div className="mt-2 grid justify-items-start gap-2">
+        <p><b>Select a connection first.</b> Until then, secrets cannot be entered in this application.</p>
+        <Button type="button" onClick={onChoose}>Select connections…</Button>
+      </div>
+    );
+  }
   return (
-    <SectionCard title="Connections that can receive the secrets" action={connections.length > 0 && <Button type="button" variant="ghost" aria-label="Edit the connections" onClick={() => setEditing(true)}>Edit…</Button>}>
-      <p className="max-w-[80ch] text-muted-foreground">Each secret can be sent to any of these connections, and to no other. Nobody can see a secret in the portal.</p>
-      {connections.length === 0 ? (
-        <div className="mt-2 grid justify-items-start gap-2">
-          <p><b>Choose a connection first.</b> Until then, nobody can enter a secret in this application.</p>
-          <Button type="button" onClick={() => setEditing(true)}>Choose connections…</Button>
-        </div>
-      ) : (
-        <ul className="mt-1 divide-y">
-          {(all ? connections : connections.slice(0, FEW)).map((c) => (
-            <li key={c.name} className="flex items-start gap-2 py-2">
-              <Cable aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 wrap-anywhere">{c.name}{!c.available && <span className="block text-xs text-muted-foreground">It was deleted, or you may not use it. If it was deleted, remove it from the list.</span>}</span>
-              {!c.available && <Badge variant="outline" className="text-warn">Not available</Badge>}
-            </li>
-          ))}
-        </ul>
-      )}
+    <>
+      <ul className="mt-1 divide-y">
+        {(all ? connections : connections.slice(0, FEW)).map((c) => (
+          <li key={c.name} className="flex items-start gap-2 py-2">
+            <Cable aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 wrap-anywhere">{c.name}{!c.available && <span className="block text-xs text-muted-foreground">It was deleted, or you may not use it. If it was deleted, remove it from the list.</span>}</span>
+            {!c.available && <Badge variant="outline" className="text-warn">Not available</Badge>}
+          </li>
+        ))}
+      </ul>
       {connections.length > FEW && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${connections.length}`}</Button>}
-      {editing && <ConnectionsSheet {...page} settings={settings} used={used} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+/** Where the secrets of the application may go. No other connection gets one. */
+export function ReceivingConnections({ settings, used, ...page }: AppPage & { settings?: SecretConnections; used: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const connections = settings?.connections ?? [];
+  const edit = () => setEditing(true);
+  return (
+    <SectionCard title="Connections that can receive the secrets" action={connections.length > 0 && <Button type="button" variant="ghost" aria-label="Edit the connections" onClick={edit}>Edit…</Button>}>
+      <p className="max-w-[80ch] text-muted-foreground">Each secret can be sent to any of these connections, and to no other. Secrets cannot be viewed in the portal.</p>
+      {settings ? <Chosen connections={connections} onChoose={edit} /> : <div className="mt-1 flex h-9 items-center"><Skeleton className="h-3 w-40" /></div>}
+      {editing && settings && <ConnectionsSheet {...page} settings={settings} used={used} onClose={() => setEditing(false)} />}
     </SectionCard>
   );
 }

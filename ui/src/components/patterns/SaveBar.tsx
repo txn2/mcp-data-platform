@@ -8,12 +8,12 @@ function sayOpen(open: OpenField[], fine: string): string {
   const needed = open.filter((f) => f.needed).length;
   const wrong = open.length - needed;
   const change = `${wrong === 1 ? "needs" : "need"} a change`;
-  if (needed) return `${needed} still needed${wrong ? `, ${wrong} ${change}` : ""}`;
+  if (needed) return `${needed} required${wrong ? `, ${wrong} ${change}` : ""}`;
   return wrong ? `${plural(wrong, "field")} ${change}` : fine;
 }
 
 function sayChanges(changes: string[]): string {
-  if (changes.length === 0) return "You have not changed anything.";
+  if (changes.length === 0) return "No changes.";
   return `Changed: ${changes.slice(0, NAMED).join(", ")}${changes.length > NAMED ? ` and ${changes.length - NAMED} more` : ""}`;
 }
 
@@ -35,7 +35,7 @@ interface Props {
 }
 
 /** The end of a long editor: saving stays in view, with what is changed or still missing. */
-export function SaveBar({ add, isNew, dirty, busy, busyText = "", changes, open, fine = "Everything needed is here.", onSave, onCancel }: Props) {
+export function SaveBar({ add, isNew, dirty, busy, busyText = "", changes, open, fine = "Ready to save.", onSave, onCancel }: Props) {
   const state = isNew ? sayOpen(open, fine) : sayChanges(changes);
   return (
     <div data-slot="save-bar" className="sticky -bottom-3 z-10 -mx-3 sm:-bottom-6 flex flex-wrap items-center gap-2 border-t bg-background px-3 py-2.5">

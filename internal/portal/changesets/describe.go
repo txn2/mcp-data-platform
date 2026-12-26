@@ -324,7 +324,7 @@ func (p *place) how() string {
 		return p.pageHow()
 	}
 	if tables := p.elsewhere(); len(tables) > 0 {
-		return "Taken off " + count(len(tables), "table", "tables")
+		return "Removed from " + count(len(tables), "table", "tables")
 	}
 	out := p.wrote()
 	for _, a := range p.asked() {
@@ -333,7 +333,7 @@ func (p *place) how() string {
 		}
 	}
 	if len(out) == 0 {
-		return "Nothing was different"
+		return "No changes"
 	}
 	return strings.Join(out, comma)
 }
@@ -377,7 +377,7 @@ func (p *place) pageHow() string {
 		out = append(out, count(n, "reference", "references")+" changed")
 	}
 	if len(out) == 0 {
-		return "Nothing was different"
+		return "No changes"
 	}
 	return strings.Join(out, comma)
 }

@@ -48,8 +48,8 @@ const linkTo = (thread: Thread) => `${window.location.origin}${window.location.p
 /** What can be done with a thread, in the order it is offered. */
 function actionsOf({ thread, mayModerate, onLearn, ask }: HeaderProps & { thread: Thread }, change: (next: Changes) => void, external: boolean, onCopy: () => void, onShow: () => void): Action[] {
   const all: (Action | false | undefined)[] = [
-    onLearn && { id: "learn", label: "Send to Knowledge", hint: "So agents can use what was learned", icon: BookOpen, onSelect: onLearn },
-    ask && { id: "ask", label: "Ask if it is fixed", hint: `${ask.name} gets a message`, icon: CircleCheck, onSelect: ask.onAsk },
+    onLearn && { id: "learn", label: "Send to Knowledge", hint: "Suggest this as an insight", icon: BookOpen, onSelect: onLearn },
+    ask && { id: "ask", label: "Request confirmation", hint: `${ask.name} will be notified`, icon: CircleCheck, onSelect: ask.onAsk },
     { id: "copy", label: "Copy link", icon: Link, onSelect: onCopy },
     // An external person is not offered who sees it (#2227).
     mayModerate && !external && visitors(thread, () => change({ visibility: "internal" }), onShow),
@@ -62,13 +62,13 @@ type Changes = Partial<Pick<Thread, "visibility" | "requires_resolution">>;
 
 const visitors = (thread: Thread, onHide: () => void, onShow: () => void): Action =>
   thread.visibility === "shared"
-    ? { id: "visitors", label: "Hide from visitors", hint: "Only people here with access will see it", icon: Lock, onSelect: onHide }
-    : { id: "visitors", label: "Let visitors see it", hint: "Anyone with a link to this item", icon: Globe, onSelect: onShow };
+    ? { id: "visitors", label: "Hide from visitors", hint: "Visible only to people with access", icon: Lock, onSelect: onHide }
+    : { id: "visitors", label: "Show to visitors", hint: "Visible to anyone with a link", icon: Globe, onSelect: onShow };
 
 const mustClose = ({ requires_resolution: must }: Thread, change: (next: Changes) => void): Action => ({
   id: "must",
-  label: must ? "It does not have to be closed" : "It must be closed",
-  hint: must ? "Takes it out of the owner’s Inbox" : "Keeps it in the owner’s Inbox until it is",
+  label: must ? "Do not require resolution" : "Require resolution",
+  hint: must ? "Removes it from the owner’s Inbox" : "Keeps it in the owner’s Inbox until it is resolved",
   icon: Flag,
   onSelect: () => change({ requires_resolution: !must }),
 });
@@ -84,12 +84,12 @@ function More(props: HeaderProps & { thread: Thread }) {
   return (
     <>
       <span role="status" className="text-xs whitespace-nowrap text-muted-foreground empty:hidden">{said(link.copied, update.isError)}</span>
-      <ActionMenu label="More for this thread" groups={[actions]} destructive={onDelete ? [{ id: "delete", label: "Delete", icon: Trash2, onSelect: onDelete }] : undefined} />
+      <ActionMenu label="More actions for this thread" groups={[actions]} destructive={onDelete ? [{ id: "delete", label: "Delete", icon: Trash2, onSelect: onDelete }] : undefined} />
       {showing && (
         <LetVisitorsSee
           messages={messages}
           busy={update.isPending}
-          failure={update.isError && `It was not changed: ${whyNot(update.error)}`}
+          failure={update.isError && `The thread could not be changed: ${whyNot(update.error)}`}
           onClose={() => setShowing(false)}
           onYes={() => change({ visibility: "shared" }, () => setShowing(false))}
         />
@@ -104,7 +104,7 @@ function LetVisitorsSee({ messages, busy, failure, onClose, onYes }: { messages:
     <Sheet
       open
       kind="small"
-      title="Let visitors see this conversation?"
+      title="Show this conversation to visitors?"
       dirty={false}
       busy={busy}
       onClose={onClose}
@@ -112,17 +112,17 @@ function LetVisitorsSee({ messages, busy, failure, onClose, onYes }: { messages:
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="button" busy={busy && "Saving…"} onClick={onYes}>Let visitors see it</Button>
+          <Button type="button" busy={busy && "Saving…"} onClick={onYes}>Show to visitors</Button>
         </>
       }
     >
-      <p>Anyone with a link to this item can read {messages > 1 ? `all ${messages} messages` : "it"}, with the names of the people who wrote them.</p>
+      <p>Anyone with a link to this item will be able to read {messages > 1 ? `all ${messages} messages` : "it"}, with the names of the people who wrote them.</p>
     </Sheet>
   );
 }
 
 function said(copied: string, failed: boolean): string {
-  if (failed) return "Not changed";
+  if (failed) return "The thread could not be changed";
   if (copied === "yes") return "Link copied";
-  return copied === "no" ? "Not copied" : "";
+  return copied === "no" ? "The link could not be copied" : "";
 }

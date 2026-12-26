@@ -11,7 +11,7 @@ export function useCopyAsAsset(p: PromptDetail) {
   const [saved, setSaved] = useState("");
   const save = () => create.mutate(
     { name: titleOf(p), description: p.description || `The text of the prompt “${titleOf(p)}”`, content_type: "text/markdown", content: p.content, tags: p.category ? ["prompt", p.category] : ["prompt"] },
-    { onSuccess: (asset) => setSaved(asset.id), onError: (e) => toast({ text: `No copy was saved: ${e.message}` }) },
+    { onSuccess: (asset) => setSaved(asset.id), onError: (e) => toast({ text: `The copy could not be saved: ${e.message}` }) },
   );
   return { saved, save };
 }

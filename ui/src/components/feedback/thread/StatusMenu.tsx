@@ -25,7 +25,7 @@ export function StatusMenu({ status, disabled, onChange }: { status: ThreadStatu
               <span className="font-medium">{STATUS_LABEL[s]}</span>
               <span className="text-xs text-muted-foreground">{STATUS_ABOUT[s]}</span>
             </span>
-            {s === status && <><Check aria-hidden className="mt-0.5" /><span className="sr-only">Chosen</span></>}
+            {s === status && <><Check aria-hidden className="mt-0.5" /><span className="sr-only">Selected</span></>}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -81,7 +81,7 @@ func (r *related) add(p project.Ref, lookup string, why Reason) {
 // application adds what a linked application stores and names.
 func (r *related) application(p project.Ref, app Application) {
 	for _, s := range app.Stored {
-		r.add(p, s.Name, Reason{Why: WhyStored, Text: "Stored by application " + app.Name, Application: app.Name})
+		r.add(p, s.Name, Reason{Why: WhyStored, Text: "Stored by the application " + app.Name, Application: app.Name})
 	}
 	for _, n := range app.Names {
 		where := app.Name
@@ -90,7 +90,7 @@ func (r *related) application(p project.Ref, app Application) {
 		}
 		why := Reason{Why: WhySignIn, Text: "Client secret of the sign-in for " + where, Application: app.Name, Environment: n.Environment}
 		if n.Variable != "" {
-			why.Why, why.Variable, why.Text = WhyVariable, n.Variable, "Named by "+n.Variable+" in "+where
+			why.Why, why.Variable, why.Text = WhyVariable, n.Variable, "Used as "+n.Variable+" in "+where
 		}
 		r.add(p, n.Secret, why)
 	}

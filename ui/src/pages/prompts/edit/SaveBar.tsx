@@ -5,35 +5,35 @@ import { Note } from "@/components/ui/say";
 import { copyText } from "@/lib/copyLink";
 import type { About, PromptWriting } from "./usePromptWriting";
 
-const NOTHING = "Nothing changed yet";
+const NOTHING = "No changes";
 
 function sayState({ busy, dirty }: PromptWriting, fresh: boolean): string {
   if (busy) return "";
-  if (dirty) return "Not saved yet. A copy stays in this browser";
+  if (dirty) return "Unsaved changes. A copy is kept in this browser";
   return fresh ? "" : NOTHING;
 }
 
 /** Who can use a new prompt of an administrator once it is made. */
 function sayUse({ value: { scope, enabled } }: PromptWriting): string {
-  if (!enabled) return "It is turned off at first.";
-  if (scope === "personal") return "Only its owner can use it.";
-  return scope === "global" ? "Everyone can use it at once." : "People with the chosen personas can use it at once.";
+  if (!enabled) return "The prompt will be turned off.";
+  if (scope === "personal") return "Available only to the owner.";
+  return scope === "global" ? "Available to everyone immediately." : "Available to people with the selected personas immediately.";
 }
 
 function sayButton({ failure }: PromptWriting, fresh: boolean): string {
   if (failure) return "Try again";
-  return fresh ? "Create the prompt" : "Save";
+  return fresh ? "Create prompt" : "Save";
 }
 
 function NotSaved({ failure }: PromptWriting) {
   if (!failure) return null;
-  return <Note tone="error" title="It was not saved">{failure.refused ? "You may not change this prompt any more. Copy your text before you leave." : <>{failure.why} Everything you wrote is still here.</>}</Note>;
+  return <Note tone="error" title="Your changes could not be saved">{failure.refused ? "You no longer have permission to edit this prompt. Copy your text before you leave." : <>{failure.why} Your text is kept.</>}</Note>;
 }
 
 /** The main button. Not while something is asked first, and not where the answer would be no again. */
 function Main({ writing, fresh }: { writing: PromptWriting; fresh: boolean }) {
   const { failure, clash, busy, value } = writing;
-  if (failure?.refused) return <Button type="button" variant="outline" onClick={() => copyText(value.text, "The text")}><Copy aria-hidden />Copy the text</Button>;
+  if (failure?.refused) return <Button type="button" variant="outline" onClick={() => copyText(value.text, "The text")}><Copy aria-hidden />Copy text</Button>;
   return clash ? null : <Button type="submit" reason={!fresh && !writing.dirty ? NOTHING : undefined} busy={busy && "Saving…"}>{sayButton(writing, fresh)}</Button>;
 }
 

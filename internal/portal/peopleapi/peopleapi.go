@@ -213,7 +213,7 @@ func (h *handler) shareSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.cfg.Access.Portal(user).External {
-		httpjson.WriteError(w, http.StatusForbidden, "whom an asset is shared with is not shown to an external account")
+		httpjson.WriteError(w, http.StatusForbidden, "external accounts cannot view who an asset is shared with")
 		return
 	}
 	shares, err := h.cfg.Shares.ListByAsset(r.Context(), a.ID)

@@ -41,7 +41,7 @@ const DESCRIPTIONS: MockList<ApiDescription> = {
 
 const person = (r: DataHubImport) => (r.started_by.startsWith("platform (") ? "" : r.started_by);
 const IMPORTS: MockList<DataHubImport> = {
-  text: (r) => [r.source_url, person(r) || "The portal", r.status, r.error],
+  text: (r) => [r.source_url, person(r) || "Portal", r.status, r.error],
   times: { started: (r) => r.started_at },
   filters: { status: (r) => [r.status], started_by: (r) => [person(r)] },
   sorts: { started: by((r) => r.started_at), name: by((r) => r.source_url), written: by((r) => r.report?.aspects_written ?? 0), not_imported: by((r) => r.not_imported) },
@@ -71,7 +71,7 @@ export const catalogAdminHandlers = [
   }),
   http.post(`${PATH}/scans`, async ({ request }) => {
     const text = await request.text();
-    if (!startScan(text ? (JSON.parse(text) as ConnectionName) : undefined)) return refused(404, "This connection cannot be scanned. It was deleted, or it does not start.");
+    if (!startScan(text ? (JSON.parse(text) as ConnectionName) : undefined)) return refused(404, "This connection cannot be scanned. It was deleted or could not be started.");
     return HttpResponse.json({ status: "requested" }, { status: 202 });
   }),
   http.get(`${PATH}/settings`, () => HttpResponse.json(scanSettings())),
@@ -96,8 +96,8 @@ export const catalogAdminHandlers = [
   http.post(`${PATH}/imports`, async ({ request }) => {
     const { url, token } = (await request.json()) as { url?: string; token?: string };
     const { configured } = importsNow();
-    if (url?.includes("nowhere")) return refused(400, "The portal did not reach DataHub at this address. Check the address.", { type: `${PROBLEM}datahub-address` });
-    if (url && token?.startsWith("wrong")) return refused(400, "DataHub did not accept this token. Make a new one there and type it here.", { type: `${PROBLEM}datahub-token` });
+    if (url?.includes("nowhere")) return refused(400, "DataHub could not be reached at this address. Check the address.", { type: `${PROBLEM}datahub-address` });
+    if (url && token?.startsWith("wrong")) return refused(400, "DataHub rejected this token. Create a new token in DataHub and enter it here.", { type: `${PROBLEM}datahub-token` });
     const started = startImport(url ?? configured ?? "");
     return started ? HttpResponse.json(started, { status: 202 }) : refused(409, "an import is running");
   }),
@@ -105,7 +105,7 @@ export const catalogAdminHandlers = [
     const one = importOf(params.id);
     return one ? HttpResponse.json(one) : noImport();
   }),
-  http.post(`${PATH}/imports/:id/stop`, ({ params }) => (stopImport(String(params.id)) ? HttpResponse.json({ status: "stopping" }, { status: 202 }) : refused(409, "This import is not running any more."))),
+  http.post(`${PATH}/imports/:id/stop`, ({ params }) => (stopImport(String(params.id)) ? HttpResponse.json({ status: "stopping" }, { status: 202 }) : refused(409, "This import is no longer running."))),
   http.get(`${PATH}/imports/:id/skipped`, ({ params, request }) => {
     const one = importOf(params.id);
     return one ? mockList(request, skippedBy(one), SKIPPED) : noImport();

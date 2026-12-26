@@ -18,9 +18,9 @@ export interface LevelFacts {
 /** What is over a level now. `fine` says how things are when nothing is. */
 export function OverNow({ over, fine, failed }: { over?: OverLevel[]; fine: string; failed: boolean }) {
   return (
-    <Beside title="Over a level now" failed={failed}>
+    <Beside title="Current alerts" failed={failed}>
       {!over?.length && <p>{fine}</p>}
-      <Lines label="What is over a level" lines={(over ?? []).map((o) => ({ id: o.key, title: o.title, text: <>{o.level === "critical" ? "Critical" : "Warning"}, since <When at={o.since} /></> }))} />
+      <Lines label="Current alerts" lines={(over ?? []).map((o) => ({ id: o.key, title: o.title, text: <>{o.level === "critical" ? "Critical" : "Warning"}, since <When at={o.since} /></> }))} />
     </Beside>
   );
 }

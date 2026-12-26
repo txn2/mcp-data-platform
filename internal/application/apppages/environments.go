@@ -147,7 +147,7 @@ func (p *pages) preview(w http.ResponseWriter, r *http.Request) {
 func (p *pages) toMove(w http.ResponseWriter, r *http.Request) (*application.Application, bool) {
 	a, actor, ok := p.opened(w, r)
 	if ok && !actor.Admin {
-		httpjson.WriteError(w, http.StatusForbidden, "Administrators promote and roll back releases.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only administrators can promote and roll back releases.")
 		return nil, false
 	}
 	return a, ok

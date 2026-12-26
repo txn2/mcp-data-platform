@@ -19,7 +19,7 @@ export interface AccessVerdict {
   reasons: AccessReason[];
 }
 
-/** "Can they open it?": yes or no for one person and one thing, with every reason. */
+/** "Check access": yes or no for one person and one thing, with every reason. */
 export function AccessCheck({ source, onItem, ...found }: {
   /** The person's name. */
   who: string;
@@ -36,8 +36,8 @@ export function AccessCheck({ source, onItem, ...found }: {
   const { item } = found;
   return (
     <section className={CARD}>
-      <h3 className="text-base font-semibold">Can they open it?</h3>
-      <PickOneField label="Item" required help="Anything in the portal." source={source} value={item?.id ?? null} known={item ? [item] : undefined} onChange={(_, chosen) => onItem(chosen)} />
+      <h3 className="text-base font-semibold">Check access</h3>
+      <PickOneField label="Item" required help="Search for any item in the portal." source={source} value={item?.id ?? null} known={item ? [item] : undefined} onChange={(_, chosen) => onItem(chosen)} />
       <Found {...found} />
     </section>
   );
@@ -53,9 +53,9 @@ interface FoundProps {
 }
 
 function Found({ who, item, verdict, failed, onRetry, onShare }: FoundProps) {
-  if (!item) return <p className="text-xs text-muted-foreground">Select an item to see whether this person can open it and why.</p>;
-  if (failed) return <NotLoaded small what="The answer" onRetry={onRetry} />;
-  if (!verdict) return <Loading label="Looking"><div className="h-20 rounded-md bg-muted" /></Loading>;
+  if (!item) return <p className="text-xs text-muted-foreground">Select an item to check this person’s access.</p>;
+  if (failed) return <NotLoaded small what="The result" onRetry={onRetry} />;
+  if (!verdict) return <Loading label="Checking access"><div className="h-20 rounded-md bg-muted" /></Loading>;
   return verdict.opens ? <Yes who={who} item={item} verdict={verdict} /> : <No who={who} item={item} onShare={onShare} />;
 }
 
@@ -65,9 +65,9 @@ const SIGN = "mr-1 inline size-4 align-text-bottom";
 function Yes({ who, item, verdict: { changes, reasons } }: { who: string; item: PickItem; verdict: AccessVerdict }) {
   return (
     <div role="status" className={cn(ANSWER, "border-ok")}>
-      <p><CircleCheck aria-hidden className={cn(SIGN, "text-ok")} /><b>Yes.</b> <bdi>{who}</bdi> {changes ? "can change" : "can open"} “<bdi>{item.name}</bdi>”.</p>
+      <p><CircleCheck aria-hidden className={cn(SIGN, "text-ok")} /><b>Yes.</b> <bdi>{who}</bdi> {changes ? "can edit" : "can open"} “<bdi>{item.name}</bdi>”.</p>
       <ul className="grid list-disc gap-1 pl-5">{reasons.map((r) => <li key={`${r.what}/${r.name}`}>{r.what} {r.href ? <ItemLink name={r.name} href={r.href} onOpen={r.onOpen} /> : <bdi>{r.name}</bdi>}</li>)}</ul>
-      {reasons.length > 1 && <p className="text-xs text-muted-foreground">Taking one of these away is not enough. {reasons.length === 2 ? "The other still opens it." : "The others still open it."}</p>}
+      {reasons.length > 1 && <p className="text-xs text-muted-foreground">Removing one of these does not remove access. {reasons.length === 2 ? "The other still gives access." : "The others still give access."}</p>}
     </div>
   );
 }
@@ -76,8 +76,8 @@ function No({ who, item, onShare }: { who: string; item: PickItem; onShare?: (it
   return (
     <div role="status" className={ANSWER}>
       <p><Ban aria-hidden className={cn(SIGN, "text-muted-foreground")} /><b>No.</b> <bdi>{who}</bdi> cannot open “<bdi>{item.name}</bdi>”.</p>
-      <p className="text-xs text-muted-foreground">Nobody shared it with them, and none of their personas or projects includes it.</p>
-      {onShare && <Button type="button" variant="outline" onClick={() => onShare(item)}>Share it with them</Button>}
+      <p className="text-xs text-muted-foreground">The item is not shared with this person, their personas or their projects.</p>
+      {onShare && <Button type="button" variant="outline" onClick={() => onShare(item)}>Share</Button>}
     </div>
   );
 }
@@ -95,9 +95,9 @@ export function AccessSummary({ who, items, tools, ofTools, personas }: { who: s
   const n = (x: number) => x.toLocaleString("en-US");
   return (
     <section className={CARD}>
-      <h3 className="text-base font-semibold">In short</h3>
+      <h3 className="text-base font-semibold">Summary</h3>
       <p className="text-base wrap-anywhere">
-        <b><bdi>{who}</bdi></b> {personas.length ? <>can open <b>{n(items)} {items === 1 ? "item" : "items"}</b> and use <b>{n(tools)} of {n(ofTools)} tools</b>.</> : "can open only what someone shares with them."}
+        <b><bdi>{who}</bdi></b> {personas.length ? <>can open <b>{n(items)} {items === 1 ? "item" : "items"}</b> and use <b>{n(tools)} of {n(ofTools)} tools</b>.</> : "can open only items shared with them."}
       </p>
       <div>
         <h4 className="text-xs font-semibold">Personas <span className="font-normal text-muted-foreground">{personas.length}</span></h4>
@@ -105,11 +105,11 @@ export function AccessSummary({ who, items, tools, ofTools, personas }: { who: s
           {personas.map((p) => (
             <li key={p.name} className="flex items-center border-b last:border-b-0">
               <div className="min-w-0 flex-1"><AccessLine picture={<KindPicture icon={IdCard} size="large" />} name={<bdi>{p.name}</bdi>} detail={p.from} /></div>
-              {p.onTake && <IconButton label={`Take ${p.name} away`} onClick={p.onTake}><X aria-hidden /></IconButton>}
+              {p.onTake && <IconButton label={`Remove ${p.name}`} onClick={p.onTake}><X aria-hidden /></IconButton>}
             </li>
           ))}
         </ul>
-        <p className="mt-1.5 text-xs text-muted-foreground">{personas.length ? "Permissions from all personas are combined." : "None yet. Without one, no tool can be used."}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">{personas.length ? "Permissions from all personas are combined." : "No personas. A persona is required to use tools."}</p>
       </div>
     </section>
   );

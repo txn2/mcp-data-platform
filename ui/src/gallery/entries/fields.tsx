@@ -120,13 +120,13 @@ export const fields: GalleryEntry = {
           <Held<"team" | "all" | "some" | null> start="team">
             {(v, set) => (
               <RadioField
-                label="Who can open it"
+                label="Visible to"
                 required
                 value={v}
                 onChange={set}
                 options={[
                   { value: "team", label: "The project’s team", help: "Everyone who can open the project." },
-                  { value: "all", label: "Everyone who signs in" },
+                  { value: "all", label: "Everyone signed in" },
                   { value: "some", label: "Only the people you name" },
                 ]}
                 under={{ some: <span>A picker for people goes here.</span> }}
@@ -137,7 +137,7 @@ export const fields: GalleryEntry = {
           <Held<string | null> start={null}>{(v, set) => <ListField label="First day of the week" value={v} onChange={set} options={["Monday", "Saturday", "Sunday"].map((d) => ({ value: d, label: d }))} />}</Held>
           <Taking />
           <Held<"rows" | "tiles"> start="tiles">{(v, set) => <TilesField label="Shown as" value={v} onChange={set} options={[{ value: "rows", label: "Rows", drawing: <span className="grid w-10 gap-1">{[1, 2, 3].map((n) => <span key={n} className="h-1.5 rounded-sm bg-current" />)}</span> }, { value: "tiles", label: "Pictures", drawing: <span className="grid w-10 grid-cols-2 gap-1">{[1, 2, 3, 4].map((n) => <span key={n} className="h-3 rounded-sm bg-current" />)}</span> }]} />}</Held>
-          <Held start="new">{(v, set) => <ul aria-label="Which one to keep" className="divide-y rounded-md border">{[["new", "Weekly sales by store"], ["old", LONG_NAME]].map(([id, name]) => <li key={id} className="flex items-center gap-2 p-2"><RowRadio name="keep" label={`Keep “${name}”`} checked={v === id} onChoose={() => set(id!)} /><span className="min-w-0 wrap-anywhere">{name}</span></li>)}</ul>}</Held>
+          <Held start="new">{(v, set) => <ul aria-label="Asset to keep" className="divide-y rounded-md border">{[["new", "Weekly sales by store"], ["old", LONG_NAME]].map(([id, name]) => <li key={id} className="flex items-center gap-2 p-2"><RowRadio name="keep" label={`Keep “${name}”`} checked={v === id} onChoose={() => set(id!)} /><span className="min-w-0 wrap-anywhere">{name}</span></li>)}</ul>}</Held>
           <Held<boolean> start>{(v, set) => <div className="flex items-center justify-between gap-3 border-y py-2"><b>Weekly sales</b><SwitchField alone label="Weekly sales, on or off" value={v} onChange={set} /></div>}</Held>
           <Held start="now">{(v, set) => <Table><TableHeader><TableRow><TableHead>Emails</TableHead><TableHead>At once</TableHead><TableHead>No email</TableHead></TableRow></TableHeader><TableBody><TableRow><TableCell>Shares</TableCell>{["now", "off"].map((m) => <TableCell key={m}><RadioMark name="shares" label={`Shares: ${m === "now" ? "At once" : "No email"}`} checked={v === m} onChoose={() => set(m)} /></TableCell>)}</TableRow></TableBody></Table>}</Held>
         </>
@@ -160,7 +160,7 @@ export const fields: GalleryEntry = {
           <Held<string | null> start={null}>{(v, set) => <SecretField label="Password" required min={8} stored="Set by Priya Shah on December 3" value={v} onChange={set} />}</Held>
           <Held<string | null> start="">{(v, set) => <SecretField label="Signing key" required stored={false} value={v} onChange={set} />}</Held>
           <div className="w-full max-w-md"><OnceValue label="New key" value={`example-key-${LONG_WORD}`} help="Give it to the program that calls this address." /></div>
-          <Held start="">{() => <SecretField label="Certificate" lines stored={false} reason="Only an administrator can change this." value="" onChange={nothing} />}</Held>
+          <Held start="">{() => <SecretField label="Certificate" lines stored={false} reason="Only administrators can change this." value="" onChange={nothing} />}</Held>
         </>
       ),
     },

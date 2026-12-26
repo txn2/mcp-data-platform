@@ -20,7 +20,7 @@ interface Around extends Naming {
   onAdd: () => void;
 }
 
-export const sayRuns = (p: PromptRow) => (p.runs > 0 ? `${plural(p.runs, "run")}, last ${sayLastRun(p)}` : USE_FILTER[isUnused(p) ? "never" : "new"]!);
+export const sayRuns = (p: PromptRow) => (p.runs ? `${plural(p.runs, "run")}, last ${sayLastRun(p)}` : USE_FILTER[isUnused(p) ? "never" : "new"]!);
 
 const sayWhose = (p: PromptRow, ownerOf: Naming["ownerOf"]) => (p.shared_by ? `Shared by ${ownerOf(p)}` : ownerOf(p));
 
@@ -40,8 +40,8 @@ export function promptRow(p: PromptRow, around: Around): ListRow {
     says: p.description || undefined, line: lineOf(p, around),
     group: about && { id: group || "none", title: p.collection ?? NOT_IN_ONE, ...about.get(group) },
     actions: [
-      [{ id: "sentence", label: "Copy the sentence that runs it", icon: Copy, onSelect: () => copyText(sentenceOf(p), "The sentence", COPIED) }],
-      [{ id: "move", label: "Move to a collection…", icon: Folder, reason: whyNotMine(p), onSelect: onMove }, { id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: onAdd }],
+      [{ id: "sentence", label: "Copy run instruction", icon: Copy, onSelect: () => copyText(sentenceOf(p), "The instruction", COPIED) }],
+      [{ id: "move", label: "Move to collection…", icon: Folder, reason: whyNotMine(p), onSelect: onMove }, { id: "project", label: "Add to project…", icon: FolderPlus, onSelect: onAdd }],
     ],
   };
 }

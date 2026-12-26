@@ -86,7 +86,7 @@ func (c *Config) ended(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, out)
 }
 
-const whatEnded = "how much was indexed"
+const whatEnded = "the indexing history"
 
 func (c *Config) readEnded(ctx context.Context, out *Ended) error {
 	rows, err := c.DB.QueryContext(ctx, endedSQL, out.From, out.To, pq.Array(out.Starts))

@@ -18,7 +18,7 @@ type Connection struct {
 	Catalog     string `json:"catalog,omitempty" example:"scratch"`
 	Schema      string `json:"schema,omitempty" example:"uploads"`
 	// Reason is why it cannot hold tables, empty when it can.
-	Reason string `json:"reason,omitempty" example:"It cannot hold tables"`
+	Reason string `json:"reason,omitempty" example:"Scratch tables are not supported"`
 }
 
 // Connections is the answer of the picker.
@@ -90,7 +90,7 @@ func (a *api) nameAvailable(w http.ResponseWriter, r *http.Request) {
 	}
 	connection, name := strings.TrimSpace(r.URL.Query().Get("connection")), strings.TrimSpace(r.URL.Query().Get("name"))
 	if connection == "" || name == "" {
-		httpjson.WriteError(w, http.StatusBadRequest, "Give a connection and a name.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Select a connection and enter a name.")
 		return
 	}
 	if len([]rune(name)) > longestName {
@@ -203,7 +203,7 @@ func (a *api) preview(w http.ResponseWriter, r *http.Request) {
 	out := Preview{Format: fileread.FormatOf(src.ContentType, src.HeadKey), Records: [][]string{}}
 	switch out.Format {
 	case "":
-		httpjson.WriteError(w, http.StatusConflict, "Only CSV, JSON lines and Parquet files can be a table.")
+		httpjson.WriteError(w, http.StatusConflict, "Tables can be created from CSV, JSON lines and Parquet files only.")
 		return
 	case tableregister.FormatCSV:
 		records, err := fileread.FirstRecords(r.Context(), a.Objects[kind], src.Bucket, src.HeadKey, previewRecords)

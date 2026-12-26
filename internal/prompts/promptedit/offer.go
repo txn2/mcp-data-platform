@@ -59,7 +59,7 @@ func (s *Service) checkOffer(in Offer) error {
 			return err
 		}
 	default:
-		return refuse(http.StatusBadRequest, "scope", "Choose who should get it.")
+		return refuse(http.StatusBadRequest, "scope", "Select who should have access.")
 	}
 	if err := prompt.Within("Message", in.Message, prompt.MaxRequestWords); err != nil {
 		return failed(err, "")
@@ -70,13 +70,13 @@ func (s *Service) checkOffer(in Offer) error {
 func offerable(a Actor, pr *prompt.Prompt) error {
 	switch {
 	case !a.owns(pr):
-		return refuse(http.StatusForbidden, "", "Only the owner of a prompt can offer it to others.")
+		return refuse(http.StatusForbidden, "", "Only the owner can request to share this prompt.")
 	case pr.Scope != prompt.ScopePersonal:
-		return refuse(http.StatusConflict, "", "This prompt is in the library already.")
+		return refuse(http.StatusConflict, "", "This prompt is already in the library.")
 	case pr.ReviewRequested:
-		return refuse(http.StatusConflict, "", "You asked already. Take the request back to change it.")
+		return refuse(http.StatusConflict, "", "A request is already pending. Withdraw it to make changes.")
 	case pr.Status == prompt.StatusDeprecated || pr.Status == prompt.StatusSuperseded:
-		return refuse(http.StatusConflict, "", "This prompt is out of use, so it cannot be offered to others.")
+		return refuse(http.StatusConflict, "", "This prompt is deprecated and cannot be shared.")
 	}
 	return nil
 }
@@ -88,7 +88,7 @@ func (s *Service) TakeBack(ctx context.Context, a Actor, id string) (*prompt.Pro
 		return nil, err
 	}
 	if !a.owns(pr) {
-		return nil, refuse(http.StatusForbidden, "", "Only the owner of a prompt can take its request back.")
+		return nil, refuse(http.StatusForbidden, "", "Only the owner can withdraw the request.")
 	}
 	err = s.Store.ChangeRequest(ctx, id, func(pr *prompt.Prompt) error {
 		if !pr.ReviewRequested {
@@ -113,12 +113,12 @@ type DecidedError struct {
 
 func (e *DecidedError) Error() string {
 	if e.By == "" {
-		return "There is no request to decide any more."
+		return "This request is no longer pending."
 	}
 	if e.Approved {
-		return e.By + " approved this before you."
+		return e.By + " has already approved this request."
 	}
-	return e.By + " refused this before you."
+	return e.By + " has already declined this request."
 }
 
 // answered is the later of the last approval and the last refusal.
@@ -149,7 +149,7 @@ func (s *Service) Decide(ctx context.Context, a Actor, id string, in Decision) (
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	if !in.Approve && in.Reason == "" {
-		return nil, refuse(http.StatusBadRequest, "reason", "Write a reason.")
+		return nil, refuse(http.StatusBadRequest, "reason", "Enter a reason.")
 	}
 	if err := prompt.Within("Reason", in.Reason, prompt.MaxRefusal); err != nil {
 		return nil, failed(err, "")
@@ -214,7 +214,7 @@ func (s *Service) answerOffer(ctx context.Context, read *prompt.Prompt, answer f
 			return answered(pr.ApprovedBy, pr.ApprovedAt, pr.RefusedBy, pr.RefusedAt)
 		}
 		if pr.Name != read.Name || pr.RequestedScope != read.RequestedScope || !slices.Equal(pr.RequestedPersonas, read.RequestedPersonas) {
-			return refuse(http.StatusConflict, "", "The request was changed while you answered it. Read it again. Nothing was decided.")
+			return refuse(http.StatusConflict, "", "The request was changed in the meantime. Your decision was not saved. Review the request again.")
 		}
 		return answer(pr)
 	})

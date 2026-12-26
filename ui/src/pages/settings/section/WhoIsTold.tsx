@@ -29,19 +29,19 @@ export function WhoIsTold({ setting, field, kind, about, more }: WhoProps) {
   const places = useMemo(() => placesOf(view, channels.data?.channels ?? []), [view, channels.data]);
   const people = usePeopleSource({}, { limit: 20 }, { before: places.filter((p) => p.group === "Personas"), after: places.filter((p) => p.group === "Channels") });
   return (
-    <SettingsGroup title="Who is told" about={about}>
+    <SettingsGroup title="Recipients" about={about}>
       <Setting {...setting} wide>
         <PickManyField
           label={label}
           required
           missing=""
-          help={`Up to 50 people, 20 personas and 10 channels. A persona means everyone who has it, now or later. People see it in their Inbox, and by email if they have email on for ${kind}.${more ? ` ${more}` : ""}`}
+          help={`Up to 50 people, 20 personas and 10 channels. A persona includes everyone who has it, now or later. People get a notification in their Inbox, and an email if they turned on email for ${kind}.${more ? ` ${more}` : ""}`}
           source={{
             ...people,
             word: ["recipient", "recipients"],
             placeholder: value.people.length + value.personas.length + value.channels.length ? "Add another" : "Search people, personas and channels",
             accept: outsider,
-            hint: "You can also type the email address of somebody without an account.",
+            hint: "You can also enter the email address of someone without an account.",
           }}
           known={chosenItems(value, view, places, names)}
           value={toIds(value)}

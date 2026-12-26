@@ -93,7 +93,7 @@ func TestTheListIsNarrowedAndCounted(t *testing.T) {
 	if len(out.Items) != 1 {
 		t.Fatalf("a state behind a worse one is found: %+v", out.Items)
 	}
-	serve(t, cfg, "list?q=maps-key%20waiting", &out)
+	serve(t, cfg, "list?q=maps-key%20missing", &out)
 	if len(out.Items) != 1 {
 		t.Fatalf("a missing secret and a state are found by their words: %+v", out.Items)
 	}
@@ -161,7 +161,7 @@ func TestASettingOverItsLimitIsTold(t *testing.T) {
 		connserved.Connection{Kind: "graphql", Name: "usual", Config: map[string]any{"endpoint_url": "https://api.example.com/graphql"}},
 	)}
 	for name, want := range map[string]string{
-		"deep":  `"over_limit":[{"key":"max_query_depth","label":"Most levels in a query","most":"1,000"}]`,
+		"deep":  `"over_limit":[{"key":"max_query_depth","label":"Maximum query depth","most":"1,000"}]`,
 		"usual": `"over_limit":[]`,
 	} {
 		if status, body := serve(t, cfg, "graphql/"+name+"/state", nil); status != http.StatusOK || !strings.Contains(body, want) {

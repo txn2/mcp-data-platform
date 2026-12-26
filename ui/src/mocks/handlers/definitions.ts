@@ -104,7 +104,7 @@ const USES: MockList<UseRow> = {
   sorts: { name: (a, b) => a.name.localeCompare(b.name), where: (a, b) => a.path.localeCompare(b.path) },
 };
 
-const TAKEN = "This name is taken. Choose another one, or open the one that has it.";
+const TAKEN = "This name is already in use. Choose another name.";
 const taken = (kind: DefinitionKind, name: string, parent = "", except = "") => alike(kind, name, except).some((d) => kind !== "glossary_term" || (d.parent ?? "") === parent);
 
 /** A tag that is only on tables gets an entry with the first change. */
@@ -218,7 +218,7 @@ export const definitionHandlers = [
     const added = put(d, add.filter(open), true, moved);
     const removed = put(d, remove.filter(open), false, []);
     record(d.reference, { what: "uses", added: added.changed, removed: removed.changed });
-    const skipped = [...add, ...remove].filter((r) => !open(r)).map((r) => ({ reference: r, reason: "It is not in the catalog, or not for you." }));
+    const skipped = [...add, ...remove].filter((r) => !open(r)).map((r) => ({ reference: r, reason: "It is not in the catalog or you do not have access to it." }));
     return HttpResponse.json({ added: { ...added, moved }, removed, skipped });
   }),
   http.get(`${BASE}/definition/history`, ({ request }) => {

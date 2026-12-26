@@ -27,7 +27,7 @@ describe("a list a person writes", () => {
   it("leaves out empty rows, and finds nothing wrong with them", () => {
     const rows = rowsOf(VARS, ["A", "1"], ["", " "], ["", "2"]);
     expect(filled(VARS, rows)).toHaveLength(2);
-    expect(problemsIn(VARS, rows, "n")).toEqual([{}, {}, { n: "Type the name, or remove the row." }]);
+    expect(problemsIn(VARS, rows, "n")).toEqual([{}, {}, { n: "Enter the name or remove the row." }]);
   });
 
   it("marks both of two that are the same, each with the number of the other", () => {
@@ -38,7 +38,7 @@ describe("a list a person writes", () => {
 
   it("says what is wrong with a value before that it is there twice", () => {
     const found = problemsIn(ASKS, rowsOf(ASKS, ["x".repeat(13)], ["X".repeat(13)]), "n");
-    expect(found[0]).toEqual({ n: "Up to 10 characters. Take out 3." });
+    expect(found[0]).toEqual({ n: "Up to 10 characters. Remove 3." });
     expect(problemsIn(VARS, rowsOf(VARS, ["2nd"]), "n")).toEqual([{ n: "Use capitals." }]);
   });
 
@@ -64,7 +64,7 @@ describe("pasted lines", () => {
   });
 
   it("counts the last of two lines with one name", () => {
-    expect(states(VARS, [], "a=1\nA=2", nameAndValue)).toEqual(["no: It comes again further down, and that one counts", "new: A|2"]);
+    expect(states(VARS, [], "a=1\nA=2", nameAndValue)).toEqual(["no: Duplicate. The later line is used", "new: A|2"]);
   });
 
   it("takes one value on each line when there is nothing to split", () => {
@@ -90,7 +90,7 @@ describe("cells from a spreadsheet", () => {
 
   it("follows the headings, in any order, and says what it left out", () => {
     const [head, line] = readLines(ENVS, rows, "Live\tName\tOwner\n7\tA\tme", nameAndValue);
-    expect(head).toMatchObject({ state: "heading", why: "Headings. No column here is called Owner, so it is left out" });
+    expect(head).toMatchObject({ state: "heading", why: "Headings. No matching column for Owner. It is skipped" });
     expect(line).toMatchObject({ state: "change", given: ["p"] });
   });
 
@@ -105,7 +105,7 @@ describe("cells from a spreadsheet", () => {
 
   it("refuses a line that has more cells than the table, and a sheet without names", () => {
     expect(states(VARS, [], "A\t1\t2", nameAndValue)).toEqual(["no: This line has 3 cells, and the table has 2 columns"]);
-    expect(states(ENVS, [], "Staging\tLive\tOwner\tTeam\n1\t2\t3\t4", nameAndValue)[1]).toBe("no: The headings do not say which column is the name. Call it Name.");
+    expect(states(ENVS, [], "Staging\tLive\tOwner\tTeam\n1\t2\t3\t4", nameAndValue)[1]).toBe("no: The name column is missing. Add the heading Name.");
   });
 
   it("fills one row from the cell they were pasted in", () => {

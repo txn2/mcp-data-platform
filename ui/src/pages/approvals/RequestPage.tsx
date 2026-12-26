@@ -35,7 +35,7 @@ export function RequestPage({ id, onNavigate }: { id: string; onNavigate: Naviga
   return (
     <>
       <PageHeader crumbs={CRUMBS(onNavigate)} title="Request" />
-      {error ? <NotLoaded what="The request" still="Nothing was decided." onRetry={isFetching ? undefined : () => void refetch()} /> : <Loading label="Loading the request"><LoadingRows rows={6} /></Loading>}
+      {error ? <NotLoaded what="The request" onRetry={isFetching ? undefined : () => void refetch()} /> : <Loading label="Loading the request"><LoadingRows rows={6} /></Loading>}
     </>
   );
 }
@@ -50,9 +50,9 @@ function NotYours({ kept, onNavigate }: { kept?: string; onNavigate: Navigate })
   return (
     <>
       <PageHeader crumbs={CRUMBS(onNavigate)} title="Request" />
-      <Say icon={Lock} title="You cannot open this request" actions={<><Button type="button" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button><Button type="button" variant="outline" onClick={() => onNavigate("/feedback")}>Open your Inbox</Button></>}>
-        This request does not exist, or another person has to decide it. Check the address. If someone sent it to you, ask them who decides it.
-        {kept && <span className="mt-2 block">Your answer was not used. You wrote: “{kept}”</span>}
+      <Say icon={Lock} title="Request not available" actions={<><Button type="button" onClick={() => onNavigate("/approvals")}>Go to Approvals</Button><Button type="button" variant="outline" onClick={() => onNavigate("/feedback")}>Open your Inbox</Button></>}>
+        This request does not exist, or you do not have access to it. Check the link, or ask the person who sent it to you.
+        {kept && <span className="mt-2 block">Your decision was not saved. Your note: “{kept}”</span>}
       </Say>
     </>
   );
@@ -94,7 +94,7 @@ function Request({ page, settled, onSettled, onNavigate }: RequestProps) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
       <PageHeader
-        breadcrumb={<><Crumbs crumbs={CRUMBS(onNavigate)} label="Where this request is" />{page.can_decide && <Queue queue={page.queue} onNavigate={onNavigate} />}</>}
+        breadcrumb={<><Crumbs crumbs={CRUMBS(onNavigate)} label="Breadcrumb" />{page.can_decide && <Queue queue={page.queue} onNavigate={onNavigate} />}</>}
         title={page.asks} 
         subtitle={<Asked page={page} name={name} />}
       />
@@ -135,7 +135,7 @@ function Queue({ queue, onNavigate }: { queue: Page["queue"]; onNavigate: Naviga
   if (queue.position === 0 || queue.total < 2) return null;
   const go = (to?: string) => ({ disabled: !to, onClick: () => to && onNavigate(requestPath(to)) });
   return (
-    <nav aria-label="Requests that wait for you" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-1.5 max-md:py-2.5">
+    <nav aria-label="Requests waiting for you" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-1.5 max-md:py-2.5">
       <span className="flex-1 max-md:basis-full">{queue.position} of {queue.total} waiting for you</span>
       <Button type="button" variant="outline" className="max-md:flex-1" {...go(queue.previous)}><ChevronLeft aria-hidden />Previous</Button>
       <Button type="button" variant="outline" className="max-md:flex-1" {...go(queue.next)}>Next<ChevronRight aria-hidden /></Button>
@@ -149,7 +149,7 @@ function Asked({ page, name }: { page: Page; name: string }) {
     <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
       <Status word={STATUS[page.status].word} />
       <span className="text-foreground">{name} asked <When at={page.created_at} />{page.by_agent && ", with an assistant"}</span>
-      {ends && <span className={`inline-flex items-center gap-1 ${endsSoon(ends) ? "font-medium text-warn" : ""}`}><Clock aria-hidden className="size-3.5" />Ends <When at={ends} /></span>}
+      {ends && <span className={`inline-flex items-center gap-1 ${endsSoon(ends) ? "font-medium text-warn" : ""}`}><Clock aria-hidden className="size-3.5" />Expires <When at={ends} /></span>}
     </span>
   );
 }
@@ -164,7 +164,7 @@ function Reason({ text = "" }: { text?: string }) {
   return (
     <div className="grid justify-items-start">
       <blockquote className="border-l-3 pl-3 whitespace-pre-wrap wrap-anywhere text-soft-foreground"><MessageText text={shown} names={{}} /></blockquote>
-      {long && <Button type="button" variant="link" className="px-0" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show the whole reason"}</Button>}
+      {long && <Button type="button" variant="link" className="px-0" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show more"}</Button>}
     </div>
   );
 }
@@ -172,10 +172,10 @@ function Reason({ text = "" }: { text?: string }) {
 /** What a yes does, in the server's words, and the way to look at the thing first. */
 function Happens({ page }: { page: Page }) {
   const { approve, warning, blocked } = page.words;
-  if (blocked) return <Note tone="warn" title={blocked}>There is nothing left to approve, so it can only be declined.</Note>;
+  if (blocked) return <Note tone="warn" title={blocked}>The item no longer exists, so you can only decline this request.</Note>;
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-2.5 border-l-3 border-l-primary px-3.5 py-3">
-      <h2 className="font-semibold">What happens if {page.can_decide ? "you approve" : "it is approved"}</h2>
+      <h2 className="font-semibold">What happens when {page.can_decide ? "you approve" : "it is approved"}</h2>
       {approve.map((s) => <p key={s} className="wrap-anywhere">{s}</p>)}
       {warning && <p className="flex items-start gap-1.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warn" />{warning}</p>}
       <Look page={page} />
@@ -187,13 +187,13 @@ function Happens({ page }: { page: Page }) {
 function Look({ page: { type, request: r, facts } }: { page: Page }) {
   if (type === "form") return <LookAtForm script={r.script_id} version={r.version} />;
   const way = ((): [string, string] | null => {
-    if (type === "site_release") return [`/sites/${encodeURIComponent(r.site_name ?? "")}/releases/${r.version}`, `Look at release ${r.version}`];
-    if (type === "handler_version") return [`/automations/${encodeURIComponent(r.script_id)}`, "Open the script"];
-    if (type === "site_public" || type === "site_application") return [`/sites/${encodeURIComponent(r.site_name ?? "")}`, "Look at the site"];
+    if (type === "site_release") return [`/sites/${encodeURIComponent(r.site_name ?? "")}/releases/${r.version}`, `Preview release ${r.version}`];
+    if (type === "handler_version") return [`/automations/${encodeURIComponent(r.script_id)}`, "View script"];
+    if (type === "site_public" || type === "site_application") return [`/sites/${encodeURIComponent(r.site_name ?? "")}`, "Preview site"];
     return null;
   })();
   if (way) return <Out href={inBase(way[0])}>{way[1]}</Out>;
-  if (type === "site_redirect" && /^https?:\/\//.test(facts.to ?? "")) return <Out href={facts.to!}>Look at the other website</Out>;
+  if (type === "site_redirect" && /^https?:\/\//.test(facts.to ?? "")) return <Out href={facts.to!}>Open the other website</Out>;
   return null;
 }
 
@@ -204,10 +204,10 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => (
 /** The form as people would see it. What is typed there is sent to nobody. */
 function LookAtForm({ script, version }: { script: string; version: number }) {
   const open = useOpenFormPreview(script);
-  if (open.data) return <Out href={open.data.url}>Open the form</Out>;
+  if (open.data) return <Out href={open.data.url}>Open form</Out>;
   const show = () => open.mutate({ version }, {
     onSuccess: ({ url }) => { window.open(url, "_blank", "noopener,noreferrer"); },
     onError: (e) => toast({ text: `The form could not be opened. ${e.message}` }),
   });
-  return <Button type="button" variant="outline" className="justify-self-start" busy={open.isPending && "Opening…"} onClick={show}><Eye aria-hidden />Look at the form</Button>;
+  return <Button type="button" variant="outline" className="justify-self-start" busy={open.isPending && "Opening…"} onClick={show}><Eye aria-hidden />Preview form</Button>;
 }

@@ -45,7 +45,7 @@ function saidOf(v: FileVersion, who: string, marks: VersionMarks): string {
   const at = new Date(v.created_at);
   return [
     versionName(v, marks),
-    v.version === marks.published && "what visitors see",
+    v.version === marks.published && "live",
     !completeVersion(v) && "incomplete",
     v.change_summary,
     who,
@@ -70,7 +70,7 @@ export function findVersions<V extends FileVersion>(versions: V[], typed: string
 /** Why only part of a version was kept. */
 export function whyIncomplete(v: FileVersion): string {
   const cut = truncationOf(v.metadata);
-  if (!cut || cut.limit <= 0) return "The export that made it stopped at a limit";
+  if (!cut || cut.limit <= 0) return "The export reached a limit";
   const unit = cut.unit.replace(/s$/, "");
-  return `The export that made it stopped at its ${unit} limit of ${sayCount(cut.limit)}`;
+  return `The export reached its ${unit} limit of ${sayCount(cut.limit)}`;
 }

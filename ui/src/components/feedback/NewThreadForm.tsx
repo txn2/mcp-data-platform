@@ -99,16 +99,16 @@ export function NewThreadForm({ target, availableAnchor, onCancel, onCreated, sh
       <ThreadHead title="Add feedback" onBack={onCancel} sheet={sheet} onClose={onClose} />
       {pointing.on && (
         <div className="p-3 md:p-4">
-          <Note title="Press the passage your feedback is about."><Button type="button" variant="outline" className="mt-2" onClick={pointing.stop}>Cancel</Button></Note>
+          <Note title="Select the passage your feedback refers to."><Button type="button" variant="outline" className="mt-2" onClick={pointing.stop}>Cancel</Button></Note>
         </div>
       )}
       <div hidden={pointing.on} className="min-h-0 flex-1 overflow-auto">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3 md:p-4">
-          {create.isError && <Note tone="error">It could not be posted: {whyNot(create.error)} Your text is still here.</Note>}
+          {create.isError && <Note tone="error">Your feedback could not be posted: {whyNot(create.error)} Your text is kept.</Note>}
           <Message target={target} draft={draft} external={external} onChange={set} />
           {about && <Passage quote={draft.quote} pointing={pointing} onRemove={() => set({ quote: null })} />}
           {external
-            ? <p className="text-xs text-muted-foreground">The owner and anyone with this link can see it.</p>
+            ? <p className="text-xs text-muted-foreground">Visible to the owner and anyone with this link.</p>
             : <Choices draft={draft} onChange={set} />}
         </div>
       </div>
@@ -126,11 +126,11 @@ function Message({ target, draft, external, onChange }: { target: FeedbackTarget
   const { label } = asksFor(draft);
   return (
     <>
-      <ListField label="Kind" required help={THREAD_KINDS.find((k) => k.value === draft.kind)?.about} value={draft.kind} options={kinds} onChange={(kind) => onChange({ kind, stars: kind === "rating" ? draft.stars : 0 })} />
-      {draft.kind === "rating" && <div className="grid gap-1"><b className="font-semibold">Stars</b><StarsField value={draft.stars} onChange={(stars) => onChange({ stars })} /></div>}
+      <ListField label="Type" required help={THREAD_KINDS.find((k) => k.value === draft.kind)?.about} value={draft.kind} options={kinds} onChange={(kind) => onChange({ kind, stars: kind === "rating" ? draft.stars : 0 })} />
+      {draft.kind === "rating" && <div className="grid gap-1"><b className="font-semibold">Rating</b><StarsField value={draft.stars} onChange={(stars) => onChange({ stars })} /></div>}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <b aria-hidden className="font-semibold">{label}</b>
-        <MentionTextarea target={target} value={draft.body} onChange={(body) => onChange({ body })} rows={4} tools placeholder={draft.kind === "question" ? "What do you want to know?" : "Write your feedback"} aria-label={label} />
+        <MentionTextarea target={target} value={draft.body} onChange={(body) => onChange({ body })} rows={4} tools placeholder={draft.kind === "question" ? "Enter your question" : "Enter your feedback"} aria-label={label} />
       </div>
     </>
   );
@@ -212,14 +212,14 @@ function Passage({ quote, pointing, onRemove }: { quote: TextQuoteAnchor | null;
   }, [pointing.on]);
   if (!quote) {
     if (!pointing.can) return null;
-    return <Button ref={button} type="button" variant="outline" className="w-fit" onClick={pointing.start}><QuoteIcon aria-hidden />Point at a passage</Button>;
+    return <Button ref={button} type="button" variant="outline" className="w-fit" onClick={pointing.start}><QuoteIcon aria-hidden />Select a passage</Button>;
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
       <b className="font-semibold">About this passage</b>
       <Quote text={quote.exact} whole />
       <div className="-ml-3 flex flex-wrap">
-        {pointing.can && <Button ref={button} type="button" variant="ghost" className="text-link" onClick={pointing.start}>Choose another</Button>}
+        {pointing.can && <Button ref={button} type="button" variant="ghost" className="text-link" onClick={pointing.start}>Change</Button>}
         <Button type="button" variant="ghost" className="text-link" onClick={onRemove}>Remove</Button>
       </div>
     </div>
@@ -227,8 +227,8 @@ function Passage({ quote, pointing, onRemove }: { quote: TextQuoteAnchor | null;
 }
 
 const SEEN_BY = [
-  { value: "internal" as const, label: "People here with access to it" },
-  { value: "shared" as const, label: "Also visitors with a link to it" },
+  { value: "internal" as const, label: "People with access" },
+  { value: "shared" as const, label: "People with access and visitors with a link" },
 ];
 
 /** Who can see it and what the owner is asked, out of the way until wanted. */
@@ -241,15 +241,15 @@ function Choices({ draft, onChange }: { draft: Draft; onChange: (next: Partial<D
   if (!more) {
     return (
       <div className="flex flex-wrap items-center gap-x-1">
-        <span className="text-xs text-muted-foreground">People here with access can see it.</span>
-        <Button type="button" variant="ghost" className="text-link" onClick={() => setMore(true)}>More choices</Button>
+        <span className="text-xs text-muted-foreground">Visible to people with access.</span>
+        <Button type="button" variant="ghost" className="text-link" onClick={() => setMore(true)}>More options</Button>
       </div>
     );
   }
   return (
     <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <RadioField label="Who can see it" required value={draft.visibility} options={SEEN_BY} onChange={(visibility) => onChange({ visibility })} />
-      <CheckField label="The owner must close this" help="It stays in the owner’s Inbox until someone resolves it." value={draft.must} onChange={(must) => onChange({ must })} />
+      <RadioField label="Visible to" required value={draft.visibility} options={SEEN_BY} onChange={(visibility) => onChange({ visibility })} />
+      <CheckField label="Requires resolution by the owner" help="Stays in the owner’s Inbox until it is resolved." value={draft.must} onChange={(must) => onChange({ must })} />
     </div>
   );
 }

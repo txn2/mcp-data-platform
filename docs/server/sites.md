@@ -132,7 +132,7 @@ load balancer, CDN or ingress, so an administrator writes it once, as the
 
 ### DNS instructions
 
-The DNS instructions, **Instructions for adding a domain** under Admin > Settings > Sites, say which DNS record
+The DNS instructions, **Custom domain instructions** under Admin > Settings > Sites, say which DNS record
 someone adding a domain creates (#3045). It is Markdown, at most 4,000
 characters. Cover a subdomain (`www.example.com`), a bare domain (`example.com`,
 where many DNS providers do not allow a CNAME), and who to contact. Put no secret
@@ -178,7 +178,7 @@ script in it do not run.
 
 ### Domain addresses
 
-**Addresses that domains of sites point to**, under Admin > Settings > Sites, are
+**IP addresses for custom domains**, under Admin > Settings > Sites, are
 the IPv4 and IPv6 addresses site domains point at (#3137), at most 16. The [certificate
 check](#certificates) compares a domain that is not served, or whose certificate
 expired, with them, and the DNS instructions name them as `{{address4}}` and
@@ -279,7 +279,7 @@ sites:
 `sites.identity.allow_private_cidrs` lists the private ranges an application's
 own identity provider may be on (#2878). Every provider is reached through the
 egress guard, which refuses private, loopback, link-local and metadata
-addresses unless a range here, or **Private address ranges** under Admin >
+addresses unless a range here, or **Allowed private address ranges** under Admin >
 Settings > Sites, admits it. The ranges are seeded from the file and then read
 from the saved settings on every replica. A provider at an internal name (`localhost`, `*.internal`, `*.svc.cluster.local`) is reached only at addresses inside a listed range.
 
@@ -562,7 +562,7 @@ unchanged.
 - `GET /api/v1/admin/sites/traffic/replicas?range=` answers each replica's
   figures across all sites, for administrators. The portal shows them on
   **Admin > Dashboard > Health** as
-  [Site traffic by copy](../portal/admin-dashboard.md#site-traffic-by-copy)
+  [Site traffic by instance](../portal/admin-dashboard.md#site-traffic-by-instance)
   (#3046), and not on the Sites page.
 
 ## Reading a site file
@@ -629,7 +629,7 @@ refused.
 ## Seeing a page
 
 An agent looks at its work with `manage_site capture` (#2949), and a person with
-**Take a picture of a page…** in an environment's menu:
+**Take a screenshot…** in an environment's menu:
 
 ```
 manage_site command=capture site=city-news environment=dev path=/blog/launch/ size=phone
@@ -748,7 +748,7 @@ own accounts, so a capture of one is drawn as the account the person asking uses
 (#3006). They confirm which account that is once for each application environment:
 
 1. Open `/_auth/app/capture` at the environment's address, from the link in the
-   portal's **Take a picture of a page** or from a refused capture.
+   portal's **Take a screenshot** or from a refused capture.
 2. Sign in to the application, then to the platform if the browser is not signed in to
    the portal.
 3. Press **Confirm** on the page naming both accounts.
@@ -761,7 +761,7 @@ never used to match the two accounts: the confirmation is kept for the platform 
 and the account's issuer and subject. A capture does not extend the sign-in, and no
 cookie or session reaches the renderer, the answer, the audit row or a log.
 
-**Take a picture of a page** in the portal shows which account is used and stops using it. Only the
+**Take a screenshot** in the portal shows which account is used and stops using it. Only the
 person it belongs to sees it. A capture asked for with an API key is refused, unless
 the key is bound to a person who confirmed an account.
 
@@ -802,7 +802,7 @@ capture of several pictures (`slide=all`, `full_page`) is refused a resource. Fr
 script, a capture with `resource` is a write, so a draft refuses it unless it allows
 writes.
 
-In the portal, **Take a picture of a page** offers a phone, a tablet, a desktop, all
+In the portal, **Take a screenshot** offers a phone, a tablet, a desktop, all
 three or another width with an optional height, and asks for the files loaded and for
 accessibility problems. The problems are listed beside the picture, their selectors
 shown as text.
@@ -1399,7 +1399,7 @@ site and release it started from.
 | Compare | The branch's **Release this branch** tab | `branch_check` |
 | Copy the original's changes | **Copy here**, **Compare…** or **Copy N files here** in step 1 of that tab | `branch_copy`, with `paths` or `all_unchanged`, and `replace` |
 | Release | **Release into `<original>`…** in step 3 of that tab | `release_branch`, with `release` and `note` |
-| End without releasing | **Close the branch…** | `close_branch` |
+| End without releasing | **Close branch…** | `close_branch` |
 
 **Starting** needs manage access to the original, and whoever starts the branch owns
 it. Release 1 holds the files the original's `prod` or `dev` serves, its redirects and
@@ -1470,7 +1470,7 @@ manage_site command=create name=harbor-events copy_of=harbor from=prod
   files=[{"path":"_data/site.json","content":"{\"name\":\"Harbor Events\"}"}]
 ```
 
-In the portal it is **New site from this…** in the site's menu. (**Copy a website into
+In the portal it is **Duplicate site…** in the site's menu. (**Copy a website into
 dev…** in the same menu copies pages of a website on the internet into this one.)
 
 - **Who.** It needs manage access to the original; the new site is owned by whoever
@@ -1655,7 +1655,7 @@ and `/media/team-photos/lobby-front.png` serve the same bytes with the same `ETa
 extracted from an archive or a bucket and for one uploaded alone. No other spelling
 answers: `LOBBY%20(front).png` is a 404, and so is a path with an encoded slash or a
 control character. A file filed before given names were kept (#3026) answers at its stored
-address only. A file's details in Resources list its **Addresses on sites**: each site and
+address only. A file's details in Resources list its **Website addresses**: each site and
 environment that serves it, for the sites you can open.
 
 Mounting publishes the folder: whoever mounts must manage the site and be able to
@@ -1787,7 +1787,7 @@ for `www.`: whichever domain is primary wins.
 
 `add_domain` and `set_domain` take `primary: true` and `mode: serve|redirect`,
 and the site's Domains tab shows which domain is the main one, with **Make it the main
-domain…**, **Redirect to the main domain…** and **Open the website here instead**. Making a domain primary takes the mark
+domain…**, **Redirect to the main domain…** and **Open the website instead of redirecting**. Making a domain primary takes the mark
 from the previous primary, which keeps serving; a primary always serves. A domain
 cannot redirect on an environment with no primary, and a primary that other
 domains redirect to cannot be given up until another domain is primary or those
@@ -2051,7 +2051,7 @@ administrator's ingress needs.
 
 Someone who manages a site starts a [branch](#branches) with **New branch…** in the
 site's menu and finds its branches in the **Branches** tab. A branch's page opens with what
-it is a branch of, **Close the branch…** and **Open `<original>`**. **Release this
+it is a branch of, **Close branch…** and **Open `<original>`**. **Release this
 branch** has three steps: the files changed in the original since the branch started,
 the pages missing in the branch, and the release, which says what is still open and can
 go ahead without it. Someone who manages only the branch sees whom to ask in place of the
@@ -2065,7 +2065,7 @@ when and by whom it was published. They are searched by note, file and person an
 filtered by environment, person and whether their files are kept, 20 at a time (#3091).
 
 Someone who can edit the site gets **Download…** in the menu of each release whose files
-are kept (#3093): **The finished website** or **The files for changing the website**. The
+are kept (#3093): **Published website** or **Source files**. The
 zip is saved in their Resources and downloaded.
 
 A release's page has its note, its problems, what changed from the release before it or

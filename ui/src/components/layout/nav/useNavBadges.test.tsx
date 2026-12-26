@@ -39,13 +39,13 @@ const counted = () => asked.filter((p) => p.endsWith("/my-work/count")).length;
 
 describe("the My work badge", () => {
   it("says how much is late or due today, and shows nothing at zero", () => {
-    expect(myWorkBadge(3)).toEqual({ count: 3, label: "3 late or due today" });
+    expect(myWorkBadge(3)).toEqual({ count: 3, label: "3 overdue or due today" });
     expect(myWorkBadge(0).count).toBe(0);
   });
 
   it("counts the late and due work from the count route", async () => {
     const { result } = renderHook(() => useNavBadges(true), { wrapper });
-    await waitFor(() => expect(result.current["/my-work"]).toEqual({ count: 3, label: "3 late or due today" }));
+    await waitFor(() => expect(result.current["/my-work"]).toEqual({ count: 3, label: "3 overdue or due today" }));
   });
 
   it("never asks for the count of a person without My work", async () => {

@@ -36,10 +36,10 @@ export function AttachSheet({ prompt, attached, onClose }: { prompt: PromptDetai
       dirty={files.length > 0}
       busy={attach.isPending}
       onSubmit={save}
-      failure={refused.length > 0 && <Note tone="error" title={refused.length === 1 ? "One file was not attached" : `${refused.length} files were not attached`}>{refused.map((r) => <p key={r.file}>{nameOf(r.file)}: {r.why}</p>)}</Note>}
+      failure={refused.length > 0 && <Note tone="error" title={refused.length === 1 ? "One file could not be attached" : `${refused.length} files could not be attached`}>{refused.map((r) => <p key={r.file}>{nameOf(r.file)}: {r.why}</p>)}</Note>}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={attach.isPending && "Attaching…"}>Attach</Button></>}
     >
-      <PickManyField label="Files from Resources" required missing="Choose a file." help={fileHelp(prompt.scope)} source={fileSource({ ...prompt, attached })} value={files.map((f) => f.id)} onChange={(_, items) => { setFiles(items); setRefused([]); }} />
+      <PickManyField label="Files from Resources" required missing="Select a file." help={fileHelp(prompt.scope)} source={fileSource({ ...prompt, attached })} value={files.map((f) => f.id)} onChange={(_, items) => { setFiles(items); setRefused([]); }} />
     </Sheet>
   );
 }

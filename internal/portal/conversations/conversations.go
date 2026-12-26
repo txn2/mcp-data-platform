@@ -171,7 +171,7 @@ func (a *API) list(w http.ResponseWriter, r *http.Request, c caller, l listquery
 func (a *API) alike(w http.ResponseWriter, r *http.Request, c caller) {
 	text := strings.TrimSpace(r.URL.Query().Get("text"))
 	if text == "" || utf8.RuneCountInString(text) > threads.MaxMessage {
-		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("text holds 1 to %d characters", threads.MaxMessage))
+		httpjson.WriteError(w, http.StatusBadRequest, fmt.Sprintf("text must have 1 to %d characters", threads.MaxMessage))
 		return
 	}
 	items, err := c.alike(r.Context(), a.DB, text)
@@ -238,7 +238,7 @@ func (a *API) ofPage(w http.ResponseWriter, r *http.Request, c caller) {
 		failed(w, r, notRead, errors.New("whether the page may be opened could not be checked"))
 		return
 	default:
-		httpjson.WriteError(w, http.StatusNotFound, "this page is not here: it was deleted, or you cannot open it")
+		httpjson.WriteError(w, http.StatusNotFound, "this page was deleted or you do not have access to it")
 		return
 	}
 	talk, err := a.talk(r, c, c.about(id))
@@ -300,7 +300,7 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, c caller) {
 	}
 	if _, err := a.DB.ExecContext(r.Context(), `INSERT INTO portal_thread_reads (reader, thread_id) VALUES ($1, $2)
 		ON CONFLICT (reader, thread_id) DO UPDATE SET read_at = NOW()`, c.email, it.ID); err != nil {
-		failed(w, r, "it was not saved; try again", err)
+		failed(w, r, "your message could not be saved; try again", err)
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, httpjson.StatusResponse{Status: "ok"})
@@ -311,7 +311,7 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, c caller) {
 func (a *API) opened(w http.ResponseWriter, r *http.Request, c caller) (Item, bool) {
 	it, err := a.find(r.Context(), c, r.PathValue("id"))
 	if errors.Is(err, sql.ErrNoRows) {
-		httpjson.WriteError(w, http.StatusNotFound, "this conversation is not here: it was deleted, or you cannot open what it is about")
+		httpjson.WriteError(w, http.StatusNotFound, "this conversation was deleted or you do not have access to it")
 		return it, false
 	}
 	if err != nil {

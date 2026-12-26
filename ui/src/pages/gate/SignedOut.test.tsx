@@ -36,7 +36,7 @@ afterEach(() => {
 
 const type = (text: string) => fireEvent.change(screen.getByLabelText("Description"), { target: { value: text } });
 const signOut = () => act(() => useAuthStore.getState().expireSession());
-const question = () => screen.queryByRole("dialog", { name: "You were signed out" });
+const question = () => screen.queryByRole("dialog", { name: "Your session has expired" });
 const LOGIN = `/portal/auth/login?return_to=${encodeURIComponent("/portal/assets/a1")}`;
 
 describe("signed out while a page is open", () => {
@@ -46,7 +46,7 @@ describe("signed out while a page is open", () => {
 
   it("goes to the sign-in when nothing would be lost, and cannot be put away", () => {
     signOut();
-    expect(question()).toHaveTextContent("After signing in you are back on this page.");
+    expect(question()).toHaveTextContent("You will return to this page.");
     fireEvent.keyDown(question()!, { key: "Escape" });
     expect(question()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -57,7 +57,7 @@ describe("signed out while a page is open", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     type("half a sentence");
     signOut();
-    expect(question()).toHaveTextContent("What you typed is kept while this page stays open.");
+    expect(question()).toHaveTextContent("Your changes are kept while this page stays open.");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(open).toHaveBeenCalledWith(LOGIN, "_blank", "noopener");
     expect(window.location.href).toBe("");

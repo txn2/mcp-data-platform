@@ -47,11 +47,11 @@ function Whole({ prompt: p, home, frame, onNavigate }: { prompt: PromptDetail; h
         actions={<PromptActions prompt={p} home={home} set={setDoing} onCopy={copy.save} onNavigate={onNavigate} />}
         notice={<>
           <Notices prompt={p} personaOf={personaOf} onNavigate={onNavigate} onTakeBack={() => setDoing("take-back")} onOffer={() => setDoing("offer")} />
-          {copy.saved && <Note title="A copy is saved as an asset.">It does not change when the prompt changes. <InnerLink inText to={`/assets/${encodeURIComponent(copy.saved)}`} go={onNavigate}>Open the asset</InnerLink></Note>}
+          {copy.saved && <Note title="A copy was saved as an asset.">Later changes to the prompt do not affect the copy. <InnerLink inText to={`/assets/${encodeURIComponent(copy.saved)}`} go={onNavigate}>Open asset</InnerLink></Note>}
         </>}
         about={<Description p={p} />}
         facts={<AboutSide prompt={p} personaOf={personaOf} onCollection={() => setDoing("collection")} onNavigate={onNavigate} />}
-        mainFact={p.runs > 0 ? plural(p.runs, "run") : "Not run yet"}
+        mainFact={p.runs === undefined ? undefined : p.runs > 0 ? plural(p.runs, "run") : "Not run yet"}
       >
         <RunCard prompt={p} />
         <TextCard prompt={p} />

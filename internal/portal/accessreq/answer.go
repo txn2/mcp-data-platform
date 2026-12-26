@@ -39,7 +39,7 @@ type answering struct {
 	after func()
 }
 
-var errGone = errors.New("this was deleted since, so nobody can be given access to it; the request can only be declined")
+var errGone = errors.New("this item was deleted, so access cannot be given; you can only decline the request")
 
 // mayAnswer reads a request user may answer now. This is the one rule for
 // everything that can be asked for, and for taking an answer back: whoever may

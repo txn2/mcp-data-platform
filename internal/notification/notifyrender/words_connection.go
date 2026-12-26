@@ -27,28 +27,28 @@ func connectionLetter(n notification.Notification, f facts) letter {
 		return refusedLetter(c, f)
 	}
 	l := needsSignIn(c, "needs a new sign-in")
-	l.Pre = "It does not work until you do."
+	l.Pre = "The connection does not work until you sign in again."
 	if c.Escalated {
 		still := count(c.EscalatedAfterHours, "hour")
 		l = needsSignIn(c, "still needs a new sign-in")
-		l.Subject = "Still not working: the connection " + connectionName(c)
-		l.Pre = "Nobody has signed in again for " + still + "."
-		l.Paras = []para{say(f.full(c.AuthorizedBy) + " signed this connection in and was told " + still +
-			" ago that its access ended. Nobody has signed in again since, so you get this email too.")}
+		l.Subject = "Reminder: sign in again to the connection " + connectionName(c)
+		l.Pre = "The connection has not worked for " + still + "."
+		l.Paras = []para{say(f.full(c.AuthorizedBy) + " set up this connection and was notified " + still +
+			" ago that its access ended. No one has signed in again since then.")}
 	} else {
-		l.Paras = []para{say("The access of this connection ended" + moment(c, f) + ended(c))}
+		l.Paras = []para{say("The access of this connection expired" + moment(c, f) + ended(c))}
 	}
-	l.Paras = append(l.Paras, stops("Until someone signs in again, nothing that uses this connection works,",
-		" automations included. Nothing else has to be changed."))
+	l.Paras = append(l.Paras, stops("Everything that uses this connection will fail until someone signs in again,",
+		" including automations. No other changes are needed."))
 	if answered(c) {
-		l.After = []string{"Answer of " + server(c) + ": " + c.Reason}
+		l.After = []string{"Response from " + server(c) + ": " + c.Reason}
 	}
 	return l
 }
 
 func needsSignIn(c *notification.ConnectionAuth, state string) letter {
 	return letter{
-		Subject: signInAgain + ": the connection " + connectionName(c), Heading: quoted(c.Name) + " " + state,
+		Subject: signInAgain + " to the connection " + connectionName(c), Heading: quoted(c.Name) + " " + state,
 		Line: "The connection " + connectionName(c) + " " + state, Button: signInAgain, Do: signInAgain, Needs: true,
 	}
 }
@@ -82,22 +82,22 @@ func serverFirst(c *notification.ConnectionAuth) string {
 func ended(c *notification.ConnectionAuth) string {
 	switch c.Reason {
 	case reasonNoRefreshToken:
-		return ". It could not be renewed, because the service gave nothing to renew it with."
+		return ". It could not be renewed automatically, because the service did not issue a refresh token."
 	case reasonRefreshExpired:
-		return ". It could no longer be renewed, because the time for that had passed."
+		return ". It could not be renewed automatically, because the refresh token has expired."
 	}
-	return ", and " + server(c) + " refused to renew it."
+	return ". " + serverFirst(c) + " refused to renew it."
 }
 
 // endingLetter is the email some days before a sign-in ends (#3462).
 func endingLetter(c *notification.ConnectionAuth, f facts) letter {
 	l := needsSignIn(c, "needs a new sign-in soon")
-	l.Subject = "Sign in again before " + f.day(c.EndsAt) + ": the connection " + connectionName(c)
-	l.Pre = "After that it stops working."
+	l.Subject = "Sign in again before " + f.day(c.EndsAt) + " to keep the connection " + connectionName(c)
+	l.Pre = "The connection stops working after that date."
 	l.Paras = []para{
-		say(f.full(c.AuthorizedBy) + " signed this connection in to " + server(c) + ". That ends " + f.on(c.EndsAt) + ", and it cannot be renewed."),
-		stops("Then nothing that uses this connection works,", " automations included, until someone signs in again. "+
-			"Signing in before that keeps it working. Nothing else has to be changed."),
+		say(f.full(c.AuthorizedBy) + " signed in to " + server(c) + " for this connection. The sign-in expires " + f.on(c.EndsAt) + " and cannot be renewed automatically."),
+		stops("After that, everything that uses this connection will fail,", " including automations, until someone signs in again. "+
+			"Sign in before then to avoid an interruption. No other changes are needed."),
 	}
 	return l
 }
@@ -105,23 +105,23 @@ func endingLetter(c *notification.ConnectionAuth, f facts) letter {
 // refusedLetter is a connection whose signed request for access is refused
 // (#1734): there is nobody to sign in, and the cause is on the other side.
 func refusedLetter(c *notification.ConnectionAuth, f facts) letter {
-	l := needsSignIn(c, "gets no access")
-	l.Subject = "Not working: the connection " + connectionName(c)
-	l.Button, l.Do = "Open the connection", "Open it"
-	l.Pre = serverFirst(c) + " turned it down."
-	first := serverFirst(c) + " turned this connection down" + moment(c, f) + "."
+	l := needsSignIn(c, "was refused access")
+	l.Subject = "Access refused for the connection " + connectionName(c)
+	l.Button, l.Do = "Open connection", "Open"
+	l.Pre = serverFirst(c) + " refused access."
+	first := serverFirst(c) + " refused access for this connection" + moment(c, f) + "."
 	l.Quote = cut(firstOf(c.Description, c.Reason), quoteLength)
 	if l.Quote != "" {
-		first += " It said:"
+		first += " The response was:"
 	}
 	if c.Description != "" && c.Reason != "" {
-		l.After = []string{"Answer of " + server(c) + ": " + c.Reason}
+		l.After = []string{"Response from " + server(c) + ": " + c.Reason}
 	}
 	l.Paras = []para{say(first)}
 	l.More = []para{
-		say("Signing in again does not help here. The usual reasons are on the other side: the key or the user is not approved there. " +
-			"Or the clock of one of the two is wrong."),
-		say("The portal tries again each time the connection is used."),
+		say("Signing in again does not resolve this. Common causes are a key or user that has not been approved by the service, " +
+			"or a server clock that is not set correctly."),
+		say("The portal retries each time the connection is used."),
 	}
 	return l
 }

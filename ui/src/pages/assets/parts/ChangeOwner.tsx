@@ -28,26 +28,26 @@ const isPerson = (o: Owned) => o.owner_email !== "" && o.owner_state !== "left" 
 /** What the new owner can do, and what goes with it. */
 function sayEffect(kind: OwnedKind, one: boolean, kept: boolean): string {
   const them = one ? "it" : "them";
-  if (kind === "collection") return `The owner can change, share and delete ${them}, and may view every asset inside. The assets keep their own owners.`;
-  const leaves = one ? " It leaves the collections of its earlier owner." : " They leave the collections of their earlier owners.";
-  return `The owner can change, share and delete ${them}.${kept ? "" : leaves}`;
+  if (kind === "collection") return `The owner can edit, share and delete ${them}, and can view all assets inside. The assets keep their own owners.`;
+  const leaves = one ? " It is removed from the previous owner’s collections." : " They are removed from the previous owners’ collections.";
+  return `The owner can edit, share and delete ${them}.${kept ? "" : leaves}`;
 }
 
 /** The people inside the company. The one who owns all of them now cannot be chosen again. */
 function useNewOwners(items: Owned[], owners: string[]) {
   const people = usePeopleSource();
   const sole = owners.length === 1 && items.every(isPerson) ? owners[0] : undefined;
-  return { ...people, items: people.items?.filter((p) => !p.mark?.includes("External")).map((p) => (p.id === sole ? { ...p, reason: "Owner now" } : p)) };
+  return { ...people, items: people.items?.filter((p) => !p.mark?.includes("External")).map((p) => (p.id === sole ? { ...p, reason: "Current owner" } : p)) };
 }
 
 /** Whether whoever owns them now can go on opening them. */
-function KeepAccess({ kind, owners, one, value, onChange }: { kind: OwnedKind; owners: string[]; one: boolean; value: boolean; onChange: (keep: boolean) => void }) {
+function KeepAccess({ kind, owners, value, onChange }: { kind: OwnedKind; owners: string[]; value: boolean; onChange: (keep: boolean) => void }) {
   const names = useNames(owners);
   const [first] = owners as [string];
   return (
     <SwitchField
-      label={owners.length === 1 ? `${names[first] ?? first} can still open ${one ? "it" : "them"}` : "The present owners can still open them"}
-      help={`Without this, they lose access unless it is shared with them.${kind === "asset" ? " It then also leaves their collections." : ""}`}
+      label={owners.length === 1 ? `${names[first] ?? first} keeps view access` : "The current owners keep view access"}
+      help={`Otherwise they lose access, unless it is shared with them.${kind === "asset" ? " It is also removed from their collections." : ""}`}
       value={value}
       onChange={onChange}
     />
@@ -73,22 +73,22 @@ export function ChangeOwner<T extends Owned>({ kind, items, onClose, onDone }: {
       return { ...done, undo: undo && (() => undoChange(undo)) };
     },
   });
-  const send = () => person && state.run({ email: person.email ?? person.id, keep_access: kept }, { done: (what) => `${person.name} is the owner of ${what} now`, did: "changed" });
+  const send = () => person && state.run({ email: person.email ?? person.id, keep_access: kept }, { done: (what) => `${person.name} now owns ${what}`, did: "changed" });
   return (
     <Sheet
       open
       kind="small"
-      title="Change the owner"
+      title="Change owner"
       about={one ? `“${items[0]!.name}”` : plural(items.length, kind)}
       dirty={person !== null}
       busy={state.busy}
       onClose={onClose}
       onSubmit={send}
-      failure={state.failure && <Note tone="error" title="The owner was not changed">{state.failure}</Note>}
-      footer={<><Button type="button" variant="outline" disabled={state.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={state.busy && "Changing…"}>Change the owner</Button></>}
+      failure={state.failure && <Note tone="error" title="The owner could not be changed">{state.failure}</Note>}
+      footer={<><Button type="button" variant="outline" disabled={state.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={state.busy && "Changing…"}>Change owner</Button></>}
     >
-      <PickOneField label="New owner" required missing="Choose a person." help={sayEffect(kind, one, owners.length > 0)} source={source} known={person ? [person] : []} value={person?.id ?? null} onChange={(_, item) => setPerson(item)} />
-      {owners.length > 0 && <KeepAccess kind={kind} owners={owners} one={one} value={keep} onChange={setKeep} />}
+      <PickOneField label="New owner" required missing="Select a person." help={sayEffect(kind, one, owners.length > 0)} source={source} known={person ? [person] : []} value={person?.id ?? null} onChange={(_, item) => setPerson(item)} />
+      {owners.length > 0 && <KeepAccess kind={kind} owners={owners} value={keep} onChange={setKeep} />}
     </Sheet>
   );
 }

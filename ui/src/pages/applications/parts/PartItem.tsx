@@ -45,7 +45,7 @@ function menuOf(row: PartRow, to: string, { detail, admin, mayEdit }: AppPage, {
   return {
     groups: [
       to ? [{ id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(to)) }] : [],
-      mayEdit && hasMode(row) ? [{ id: "mode", label: "When it is updated…", icon: RefreshCw, onSelect: () => onMode(row) }] : [],
+      mayEdit && hasMode(row) ? [{ id: "mode", label: "Change when it is updated…", icon: RefreshCw, onSelect: () => onMode(row) }] : [],
     ],
     destructive: mayEdit ? [{ id: "remove", label: "Remove from the application…", icon: X, reason: !admin && isReleased(row, detail) ? "Only an administrator can remove a part that is in a release." : undefined, onSelect: () => onRemove(row) }] : [],
   };
@@ -72,7 +72,7 @@ export function PartItem({ row, doing, ...page }: AppPage & { row: PartRow; doin
         </div>
         <div className="grid justify-items-end gap-0.5 text-right text-xs max-md:justify-items-start max-md:text-left"><Version row={row} detail={page.detail} /></div>
       </div>
-      {(to || page.mayEdit) && <ActionMenu label={`More for ${name}`} {...menu} />}
+      {(to || page.mayEdit) && <ActionMenu label={`More actions for ${name}`} {...menu} />}
     </li>
   );
 }

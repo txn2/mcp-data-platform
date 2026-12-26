@@ -50,7 +50,7 @@ export function RuleLines({ kind, hits, items, all, onAll, onRemove, onEmpty }: 
   const facts = React.useMemo(() => hits.map((h) => factsOf(kind, hits, h, items)), [kind, hits, items]);
   const next = useNextLine(list, rules, onEmpty);
   if (!hits.length) {
-    return <p className={cn(CARD, "py-3.5 text-muted-foreground")}>No rules yet. {kind.open ? `Every ${kind.word[0]} is ${kind.yes.toLowerCase()}.` : `Nothing is open.${onRemove ? ` Add a rule, or allow single ${kind.word[1]} below.` : ""}`}</p>;
+    return <p className={cn(CARD, "py-3.5 text-muted-foreground")}>No rules yet. {kind.open ? `Every ${kind.word[0]} is ${kind.yes.toLowerCase()}.` : `No access.${onRemove ? ` Add a rule, or allow single ${kind.word[1]} below.` : ""}`}</p>;
   }
   return (
     <div ref={list} className={CARD}>

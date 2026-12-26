@@ -20,10 +20,10 @@ const LINK = "inline-flex min-h-6 max-w-full items-center rounded-sm outline-non
 const LONG_REASON = 150;
 
 function reasonOf(x: WorkItem): string {
-  if (x.blocked_by) return `Waits for ${x.blocked_by.reference}, “${short(x.blocked_by.title)}”`;
+  if (x.blocked_by) return `Blocked by ${x.blocked_by.reference}, “${short(x.blocked_by.title)}”`;
   const why = x.blocked_reason ?? "";
-  if (!why) return "What it waited for was deleted";
-  return /^wait(s|ing)? (for|on)\b/i.test(why) ? why : `Waits for: ${why}`;
+  if (!why) return "The blocking item was deleted";
+  return /^wait(s|ing)? (for|on)\b/i.test(why) ? why : `Blocked: ${why}`;
 }
 
 function Reason({ item }: { item: WorkItem }) {
@@ -32,7 +32,7 @@ function Reason({ item }: { item: WorkItem }) {
   return (
     <>
       <p className={cn("text-xs wrap-anywhere text-warn", !all && "line-clamp-2")}>{text}</p>
-      {text.length > LONG_REASON && <Button type="button" variant="link" className="-ml-1 px-1 text-xs" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {text.length > LONG_REASON && <Button type="button" variant="link" className="-ml-1 px-1 text-xs" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -46,11 +46,11 @@ function RowMenu({ item: x, write, desk, onNavigate }: { item: WorkItem; write: 
   const closed = x.state === "closed";
   return (
     <ActionMenu
-      label={`More for ${short(x.title)}`}
+      label={`More actions for ${short(x.title)}`}
       groups={[
-        actions(closed && write && { id: "again", label: "Open it again", hint: "It goes to To Do", icon: Undo2, onSelect: () => void desk.go(x, "todo") }),
+        actions(closed && write && { id: "again", label: "Reopen", hint: "Moves to To Do", icon: Undo2, onSelect: () => void desk.go(x, "todo") }),
         desk.menu(x).filter((a) => !(closed && ["due", "who"].includes(a.id))),
-        [{ id: "board", label: "Show it on the board", hint: `In “${short(x.project_name, 40)}”`, icon: FolderKanban, onSelect: () => onNavigate(toProject(x.project, `/work?q=${encodeURIComponent(x.reference)}`)) }],
+        [{ id: "board", label: "Show on board", hint: `In “${short(x.project_name, 40)}”`, icon: FolderKanban, onSelect: () => onNavigate(toProject(x.project, `/work?q=${encodeURIComponent(x.reference)}`)) }],
       ]}
     />
   );
@@ -88,7 +88,7 @@ export function MineRow({ item: x, can, archived, desk, find, grouped, onNavigat
             {archived && <span className="ml-1 rounded-sm bg-muted px-1.5 font-medium">Archived project</span>}
           </p>
           {x.state === "blocked" && <Reason item={x} />}
-          {!can && <p className="text-xs text-muted-foreground">You no longer have permission to edit this project. Ask a Lead to give it to someone else.</p>}
+          {!can && <p className="text-xs text-muted-foreground">You no longer have permission to edit this project. Ask a lead to reassign this item.</p>}
         </div>
         {!phone && <span className="flex shrink-0 items-center gap-1">{day}{menu}</span>}
       </div>

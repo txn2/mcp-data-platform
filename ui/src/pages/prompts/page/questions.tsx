@@ -12,8 +12,8 @@ export function DeletePrompt({ prompt: p, onClose, onDeleted }: { prompt: Prompt
   const remove = useChangePrompt(() => deletePrompt(p.id, p.library || !p.mine));
   const name = titleOf(p);
   const run = async () => {
-    await remove.mutateAsync(undefined).catch((e: Error) => { throw new Error(`The prompt was not deleted: ${e.message}`); });
-    toast({ text: `${quoted(name)} is deleted` });
+    await remove.mutateAsync(undefined).catch((e: Error) => { throw new Error(`The prompt could not be deleted: ${e.message}`); });
+    toast({ text: `${quoted(name)} deleted` });
     onDeleted();
   };
   return (
@@ -23,8 +23,8 @@ export function DeletePrompt({ prompt: p, onClose, onDeleted }: { prompt: Prompt
       onOpenChange={onClose}
       title={`Delete ${nameInTitle(name, "prompt")}?`}
       name={name}
-      description={<p>{p.library ? `Nobody can run it any more. It ran ${plural(p.runs, "time")}.` : "You can no longer run it, and neither can people you shared it with."} This cannot be undone.</p>}
-      confirmLabel="Delete the prompt"
+      description={<p>{p.library ? `It can no longer be run.${p.runs === undefined ? "" : ` It was run ${plural(p.runs, "time")}.`}` : "You and the people you shared it with can no longer run it."} This cannot be undone.</p>}
+      confirmLabel="Delete prompt"
       cancelLabel="Cancel"
       onConfirm={run}
     />
@@ -34,10 +34,10 @@ export function DeletePrompt({ prompt: p, onClose, onDeleted }: { prompt: Prompt
 export function TakeBack({ prompt, onClose }: { prompt: PromptDetail; onClose: () => void }) {
   const back = useChangePrompt(() => takeOfferBack(prompt.id));
   const run = async () => {
-    const said = await back.mutateAsync(undefined).then(() => "The request is taken back", (e: Error) => {
+    const said = await back.mutateAsync(undefined).then(() => "Request withdrawn", (e: Error) => {
       const first = decidedFirst(e);
-      if (!first) throw new Error(`The request was not taken back: ${e.message}`);
-      return first.approved ? "It was approved a moment ago" : "It was refused a moment ago";
+      if (!first) throw new Error(`The request could not be withdrawn: ${e.message}`);
+      return first.approved ? "The request was already approved" : "The request was already declined";
     });
     toast({ text: said });
     onClose();
@@ -46,11 +46,11 @@ export function TakeBack({ prompt, onClose }: { prompt: PromptDetail; onClose: (
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title="Take the request back?"
-      description={<p>The administrator no longer sees it. You can ask again later.</p>}
-      confirmLabel="Take it back"
-      busyLabel="Taking it back…"
-      cancelLabel="Keep the request"
+      title="Withdraw this request?"
+      description={<p>The request is removed from the administrators’ list. You can submit it again later.</p>}
+      confirmLabel="Withdraw"
+      busyLabel="Withdrawing…"
+      cancelLabel="Cancel"
       onConfirm={run}
     />
   );

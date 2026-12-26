@@ -186,9 +186,9 @@ func TestCreate_DevAndProd(t *testing.T) {
 	_, err = svc.Create(ctx, owner, "ab", "")
 	require.ErrorContains(t, err, "a site name cannot be two characters", "ab--dev is a label certificate authorities refuse (#2611)")
 	_, err = svc.Create(ctx, owner, "a234567890123456789012345678901234567890123456789012345678x", "")
-	require.ErrorContains(t, err, "at most 63", "a 59-character name leaves no room for --dev")
+	require.ErrorContains(t, err, "It can have up to 57", "a 59-character name leaves no room for --dev")
 	_, err = svc.Create(ctx, owner, "a23456789012345678901234567890123456789012345678901234567x", "")
-	require.ErrorContains(t, err, "at most 63", "a 58-character name leaves room for --dev and none for --prod")
+	require.ErrorContains(t, err, "It can have up to 57", "a 58-character name leaves room for --dev and none for --prod")
 
 	svc.Apps = fakeApps{"blog--prod": {ID: "app_1", Name: "blog--prod"}}
 	_, err = svc.Create(ctx, owner, "blog", "")

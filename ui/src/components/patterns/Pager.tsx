@@ -40,7 +40,7 @@ export function Pager({
       <span className="min-w-0 flex-1 text-muted-foreground tabular-nums max-md:basis-full">
         {sayCount(first)}&ndash;{sayCount(last)} of {atLeast && "more than "}{sayCount(total)}
       </span>
-      {failed && <span role="alert" className="text-destructive max-md:basis-full">The next page did not load. Try again.</span>}
+      {failed && <span role="alert" className="text-destructive max-md:basis-full">The next page could not be loaded. Try again.</span>}
       <IconButton label="First page" variant="outline" disabled={current <= 1} onClick={() => onPage(1)}><ChevronsLeft aria-hidden /></IconButton>
       <Button type="button" variant="outline" aria-label="Previous page" disabled={current <= 1} onClick={() => onPage(current - 1)}><ChevronLeft aria-hidden />Previous</Button>
       <Button type="button" variant="outline" aria-label="Next page" disabled={current >= pageCount} onClick={() => onPage(current + 1)}>Next<ChevronRight aria-hidden /></Button>

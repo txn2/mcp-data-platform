@@ -35,7 +35,7 @@ export function AccessRow({ site, entry: e, onAct }: { site: Site; entry: Access
         <b className="font-semibold wrap-anywhere">{title}</b>
         <About entry={e} named={Boolean(known) || said === "you"} />
         <Account entry={e} />
-        {(e.also ?? []).length > 0 && <Quiet>Also gets access another way: {e.also!.map((w) => `${lowered(sayWhy(w, personaName))} (${lowered(sayCan(w))})`).join("; ")}.</Quiet>}
+        {(e.also ?? []).length > 0 && <Quiet>Also has access because this person:  {e.also!.map((w) => `${lowered(sayWhy(w, personaName))} (${lowered(sayCan(w))})`).join("; ")}.</Quiet>}
         {e.kind === "team" && e.project_name && e.project_id && <Team site={site.name} project={e.project_id} />}
       </div>
       <span className="wrap-anywhere max-md:col-start-2 max-md:row-start-2">{sayCan(e)}</span>
@@ -51,9 +51,9 @@ function Picture({ entry: e, name }: { entry: AccessEntry; name?: string }) {
 
 function sayGroup(e: AccessEntry): string {
   const people = e.people === undefined ? "" : plural(e.people, "person", "people");
-  if (e.kind === "organization") return `Everyone who can sign in here with an account of the organization${people && `, ${people}`}`;
-  if (e.kind === "persona") return `${people ? `${people} ${e.people === 1 ? "has" : "have"} this persona. ` : ""}Someone who gets the persona later gets access too.`;
-  return `${people ? `${people}. ` : ""}${e.level === "manage" ? "Leads and Members can manage. Viewers can view." : "Someone who joins the team later gets access too."}`;
+  if (e.kind === "organization") return `Everyone with an account of the organization${people && `, ${people}`}`;
+  if (e.kind === "persona") return `${people ? `${people} ${e.people === 1 ? "has" : "have"} this persona. ` : ""}People added to the persona later also get access.`;
+  return `${people ? `${people}. ` : ""}${e.level === "manage" ? "Leads and Members can manage. Viewers can view." : "People added to the team later also get access."}`;
 }
 
 function About({ entry: e, named }: { entry: AccessEntry; named: boolean }) {
@@ -79,7 +79,7 @@ function Team({ site, project }: { site: string; project: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="grid max-w-120 gap-1.5">
-      <div><Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the people" : "Show the people"}</Button></div>
+      <div><Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide people" : "Show people"}</Button></div>
       {open && <TeamPeople site={site} project={project} />}
     </div>
   );
@@ -93,7 +93,7 @@ function TeamPeople({ site, project }: { site: string; project: string }) {
   const people = read.data.items;
   return (
     <>
-      <ul aria-label="People of the team" className="divide-y border-y">
+      <ul aria-label="Team members" className="divide-y border-y">
         {people.slice(0, all ? undefined : FEW).map((p) => <li key={p.email} className="flex items-center justify-between gap-3 py-1.5"><Person email={p.email} /><Quiet>{ROLES[p.role] ?? p.role}</Quiet></li>)}
       </ul>
       {people.length > FEW && !all && <div><Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setAll(true)}>Show all {people.length} people</Button></div>}
@@ -110,10 +110,10 @@ function whyNot(site: Site, e: AccessEntry): string | undefined {
 
 function Menu({ site, entry: e, title, onAct }: { site: Site; entry: AccessEntry; title: string; onAct: (what: RowAct, entry: AccessEntry) => void }) {
   const mine = useAuthStore((s) => s.user?.email)?.toLowerCase() === (e.email ?? "").toLowerCase();
-  const label = `More for ${title}`;
-  if (e.kind === "owner") return site.permissions.own && <ActionMenu label={label} groups={[[{ id: "owner", label: "Change the owner…", icon: User, onSelect: () => onAct("owner", e) }]]} />;
+  const label = `More actions for ${title}`;
+  if (e.kind === "owner") return site.permissions.own && <ActionMenu label={label} groups={[[{ id: "owner", label: "Change owner…", icon: User, onSelect: () => onAct("owner", e) }]]} />;
   const reason = whyNot(site, e);
   const change: Action[] = e.closed ? [] : [{ id: "change", label: "Change access…", icon: Pencil, reason, onSelect: () => onAct("change", e) }];
-  const check: Action[] = e.email ? [{ id: "check", label: "Show all reasons for access…", icon: Info, onSelect: () => onAct("check", e) }] : [];
+  const check: Action[] = e.email ? [{ id: "check", label: "Show access details…", icon: Info, onSelect: () => onAct("check", e) }] : [];
   return <ActionMenu label={label} groups={[[...change, ...check]]} destructive={[{ id: "remove", label: mine ? "Remove my access…" : "Remove access…", icon: Trash2, reason, onSelect: () => onAct("remove", e) }]} />;
 }

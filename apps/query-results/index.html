@@ -323,8 +323,8 @@
     // does not.
     const write = async (text, by, what) => {
         const reply = await ask('ui/message', { role: 'user', content: [{ type: 'text', text }] });
-        if (reply && !refused(reply)) { say(`${what} is in your message. Press Send there`, by); return; }
-        say(await copy(text) ? `${what} is copied. Paste it into your message` : `Write this to the assistant: ${text}`, by);
+        if (reply && !refused(reply)) { say(`${what} was added to your message. Send it to continue`, by); return; }
+        say(await copy(text) ? `${what} copied. Paste it into your message` : `Send this to the assistant: ${text}`, by);
     };
 
     // Every link opens through the program, which may ask the person first. One
@@ -455,7 +455,7 @@
         const end = rest.replace(/0+$/, '').padEnd(c.places, '0');
         return digits(whole + (end ? '.' + end : ''));
     };
-    const cell = (v, c) => v === null ? '<span class="quiet">empty</span>'
+    const cell = (v, c) => v === null ? '<span class="quiet">Empty</span>'
         : c.kind === 'n' && Number.isFinite(Number(v)) ? figure(v, c) : esc(whole(v, c));
     const title = (name) => { const t = String(name).replaceAll('_', ' ').trim() || 'Column'; return t[0].toUpperCase() + t.slice(1); };
 
@@ -509,7 +509,7 @@
     /* ---- the table ---- */
     const table = () => {
         const { cols } = s.data, list = found(), shown = list.slice(0, s.shown);
-        if (!list.length) { return `<div class="none"><p><b>No row has “${esc(s.find.trim().slice(0, 60))}”.</b></p><button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button></div>`; }
+        if (!list.length) { return `<div class="none"><p><b>No rows match “${esc(s.find.trim().slice(0, 60))}”</b></p><button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button></div>`; }
         const head = cols.map((c, j) => {
             const on = s.sort?.by === j;
             return `<th scope="col" class="${c.kind === 'n' ? 'num' : ''}"${on ? ` aria-sort="${s.sort.down ? 'descending' : 'ascending'}"` : ''}><button type="button" data-act="sort" data-v="${j}" data-k="sort${j}" title="Sort by ${esc(c.title)}">${esc(c.title)}${on ? icon(ICONS[s.sort.down ? 'down' : 'up'], 13) : ''}</button></th>`;
@@ -519,12 +519,12 @@
             const cells = r.map((v, j) => j === 0
                 ? `<th scope="row"><button type="button" class="open" data-act="row" data-v="${i}" data-k="row${i}" aria-expanded="${on}">${icon(ICONS[on ? 'below' : 'right'], 14)}<span class="two">${cell(v, cols[j])}</span></button></th>`
                 : `<td class="${{ n: 'num', d: 'day', s: 'day' }[cols[j].kind] || ''}"><span class="two">${cell(v, cols[j])}</span></td>`).join('');
-            const all = on ? `<tr class="whole"><td colspan="${cols.length}"><dl>${r.map((v, j) => `<div><dt>${esc(cols[j].title)}</dt><dd>${v === null ? '<span class="quiet">empty</span>' : esc(whole(v, cols[j]))}</dd></div>`).join('')}</dl></td></tr>` : '';
+            const all = on ? `<tr class="whole"><td colspan="${cols.length}"><dl>${r.map((v, j) => `<div><dt>${esc(cols[j].title)}</dt><dd>${v === null ? '<span class="quiet">Empty</span>' : esc(whole(v, cols[j]))}</dd></div>`).join('')}</dl></td></tr>` : '';
             return `<tr class="${on ? 'on' : ''}">${cells}</tr>${all}`;
         }).join('');
         const left = list.length - s.shown;
         return `<div class="rows" tabindex="0" role="region" aria-label="Rows" data-scroll="rows" data-k="rows"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${left > 0
-            ? `<div class="tools"><button type="button" class="btn" data-act="more" data-k="more">Show ${Math.min(step(), left)} more rows</button><span class="quiet">${num(s.shown)} of ${num(list.length)} are in view.</span></div>` : ''}`;
+            ? `<div class="tools"><button type="button" class="btn" data-act="more" data-k="more">Show ${Math.min(step(), left)} more rows</button><span class="quiet">${num(s.shown)} of ${num(list.length)} shown</span></div>` : ''}`;
     };
 
     /* ---- the chart ---- */
@@ -562,13 +562,13 @@
     const chart = () => {
         settle();
         const { cols } = s.data, x = cols[s.x], y = cols[s.y], { list, added, left } = points();
-        if (!list.length) { return `<div class="none"><p><b>There is nothing to draw.</b></p>${s.find.trim() ? '<button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button>' : ''}</div>`; }
+        if (!list.length) { return `<div class="none"><p><b>No data to display</b></p>${s.find.trim() ? '<button type="button" class="btn" data-act="clear" data-k="clear">Show all rows</button>' : ''}</div>`; }
         const same = x.kind === 'd' ? 'date' : x.kind === 's' ? 'time' : x.title.toLowerCase();
         const notes = [
-            added ? `Rows with the same ${esc(same)} are added up${cut() ? `, from ${among()} only` : ''}.` : '',
-            left ? `${count(left, 'row has', 'rows have')} no value and ${left === 1 ? 'is' : 'are'} left out.` : '',
+            added ? `Rows with the same ${esc(same)} are combined${cut() ? `, from ${among()} only` : ''}.` : '',
+            left ? `${count(left, 'row', 'rows')} without a value ${left === 1 ? 'is' : 'are'} not shown.` : '',
         ];
-        const picks = `<div class="picks">${pick('y', 'Number', numbers(s.x), s.y)}${pick('x', 'For each', labels(), s.x)}</div>`;
+        const picks = `<div class="picks">${pick('y', 'Number', numbers(s.x), s.y)}${pick('x', 'By', labels(), s.x)}</div>`;
         return picks + (x.kind === 'd' || x.kind === 's' ? line(list, x, y, notes) : bars(list, x, y, notes));
     };
 
@@ -602,10 +602,10 @@
         const top = marks[marks.length - 1], base = marks[0];
         const left = (i) => n === 1 ? 50 : i / (n - 1) * 100, up = (v) => (v - base) / (top - base) * 100;
         const at = s.at !== null && s.at < n ? s.at : null, word = x.kind === 'd' ? 'day' : 'time';
-        const said = at === null ? `${esc(y.title)} for each ${word}. Press a point, or use the arrow keys.` : `<b>${esc(whole(list[at].name, x))}:</b> ${cell(list[at].sum, y)}`;
+        const said = at === null ? `${esc(y.title)} for each ${word}. Select a point or use the arrow keys.` : `<b>${esc(whole(list[at].name, x))}:</b> ${cell(list[at].sum, y)}`;
         const text = notes.filter(Boolean).join(' ');
         return `<p role="status">${said}</p>
-            <div class="line" tabindex="0" role="slider" data-k="line" aria-label="${esc(y.title)} for each ${word}" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${(at ?? n - 1) + 1}" aria-valuetext="${at === null ? 'Nothing chosen' : `${esc(whole(list[at].name, x))}: ${cell(list[at].sum, y)}`}">
+            <div class="line" tabindex="0" role="slider" data-k="line" aria-label="${esc(y.title)} for each ${word}" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${(at ?? n - 1) + 1}" aria-valuetext="${at === null ? 'Nothing selected' : `${esc(whole(list[at].name, x))}: ${cell(list[at].sum, y)}`}">
             <div class="scale" aria-hidden="true">${marks.map((v) => `<span style="bottom:${up(v)}%">${num(v, 6)}</span>`).join('')}</div>
             <div class="plot">${marks.map((v) => `<i class="at" style="bottom:${up(v)}%"></i>`).join('')}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${list.map((p, i) => `${i ? 'L' : 'M'}${left(i).toFixed(2)} ${(100 - up(p.value)).toFixed(2)}`).join('')}" vector-effect="non-scaling-stroke"/></svg>
@@ -623,7 +623,7 @@
         const q = s.query, took = s.data?.took, conn = q.connection || s.input.connection;
         const parts = [q.ran ? `on ${esc(q.ran)}` : '', conn ? `on the connection ${esc(conn)}` : ''].filter(Boolean).join(', ');
         const time = took === undefined ? '' : `took ${seconds(took)} ${seconds(took) === '1' ? 'second' : 'seconds'}`;
-        const ran = parts ? `It ran ${parts}${time ? `, and ${time}` : ''}.` : time ? `It ${time}.` : '';
+        const ran = parts ? `Run ${parts}${time ? `, and ${time}` : ''}.` : time ? `The query ${time}.` : '';
         return `<footer class="foot"><details${s.sql ? ' open' : ''}><summary data-k="sql">The query</summary><pre class="mono" tabindex="0" role="region" aria-label="The query">${esc(sql)}</pre>${ran ? `<p class="quiet">${ran}</p>` : ''}</details></footer>`;
     };
     const SAVE = 'Save all rows of this query as an asset';
@@ -631,14 +631,14 @@
 
     const note = () => {
         if (!cut()) { return ''; }
-        const why = s.data.held ? `The query found ${num(s.data.held)}, and the assistant takes only the first ${num(s.data.rows.length)}.` : `The query stops at ${num(s.data.limit)}.`;
-        return `<div class="note">${icon(WARN)}<p><b>There are more rows.</b> ${why} Ask a narrower question, or save the rows as an asset.</p></div>${saveButton('Save the rows as an asset')}`;
+        const why = s.data.held ? `The query returned ${num(s.data.held)} rows. The assistant received only the first ${num(s.data.rows.length)}.` : `The query is limited to ${num(s.data.limit)} rows.`;
+        return `<div class="note">${icon(WARN)}<p><b>There are more rows.</b> ${why} Narrow your question or save the rows as an asset.</p></div>${saveButton('Save rows as asset')}`;
     };
 
     const menu = () => {
-        const list = found(), copyWords = s.find.trim() ? 'Copy the rows found' : cut() ? `Copy the ${num(s.data.rows.length)} rows` : 'Copy the rows';
+        const list = found(), copyWords = s.find.trim() ? 'Copy matching rows' : cut() ? `Copy ${num(s.data.rows.length)} rows` : 'Copy rows';
         return `<div class="more"><button type="button" class="square" data-act="menu" data-k="menu" aria-label="More" title="More" aria-haspopup="menu" aria-expanded="${s.menu}">${icon(ICONS.dots)}</button>${s.menu
-            ? `<div class="menu" role="menu" aria-label="More" data-over>${list.length ? `<button type="button" role="menuitem" data-act="copy" data-k="copy">${copyWords}</button>` : ''}<button type="button" role="menuitem" data-act="saveAll" data-k="saveAll">Save as an asset</button></div>` : ''}</div>`;
+            ? `<div class="menu" role="menu" aria-label="More" data-over>${list.length ? `<button type="button" role="menuitem" data-act="copy" data-k="copy">${copyWords}</button>` : ''}<button type="button" role="menuitem" data-act="saveAll" data-k="saveAll">Save as asset</button></div>` : ''}</div>`;
     };
 
     const heading = () => {
@@ -650,8 +650,8 @@
     const rowsPage = () => {
         const full = host.context.displayMode === 'fullscreen', draws = drawable();
         const kinds = draws ? `<div class="switch" role="group" aria-label="Show as">${[['t', 'Table'], ['c', 'Chart']].map(([v, l]) => `<button type="button" data-act="view" data-v="${v}" data-k="view${v}" aria-pressed="${s.view === v}">${l}</button>`).join('')}</div>` : '';
-        const wide = full || offers('fullscreen') ? `<button type="button" class="square" data-act="full" data-k="full" aria-label="${full ? 'Leave full screen' : 'Full screen'}" title="${full ? 'Leave full screen' : 'Full screen'}">${icon(ICONS[full ? 'shrink' : 'expand'])}</button>` : '';
-        const find = s.data.rows.length > 8 ? `<div class="find">${icon(ICONS.search, 15)}<input type="search" id="find" data-k="find" aria-label="Find in the rows" placeholder="Find in the rows" value="${esc(s.find)}"></div>` : '';
+        const wide = full || offers('fullscreen') ? `<button type="button" class="square" data-act="full" data-k="full" aria-label="${full ? 'Exit full screen' : 'Full screen'}" title="${full ? 'Exit full screen' : 'Full screen'}">${icon(ICONS[full ? 'shrink' : 'expand'])}</button>` : '';
+        const find = s.data.rows.length > 8 ? `<div class="find">${icon(ICONS.search, 15)}<input type="search" id="find" data-k="find" aria-label="Search rows" placeholder="Search rows" value="${esc(s.find)}"></div>` : '';
         return `<header class="head"><h2 data-k="title" tabindex="-1" aria-live="polite">${heading()}</h2>${find}<span class="gap"></span><div class="tools">${kinds}${wide}${menu()}</div></header>
             ${note()}<div class="main">${s.view === 'c' && draws ? chart() : table()}</div>${footer()}`;
     };
@@ -662,22 +662,22 @@
     };
 
     const failure = () => {
-        const q = s.query, next = q.retry ? 'The assistant can try again.' : 'The assistant can correct it and try again.';
-        const text = s.state === 'stop' ? 'It was stopped. The assistant can run it again.' : q.reason ? `${esc(q.reason)} ${next}` : `The assistant has the reason. ${next.replace('The assistant', 'It')}`;
-        const id = q.query_id ? `<p class="quiet">Query id for an administrator: <span class="mono">${esc(q.query_id)}</span></p>` : '';
+        const q = s.query, next = q.retry ? 'The assistant can try again.' : 'The assistant can correct the query and try again.';
+        const text = s.state === 'stop' ? 'The query was stopped. The assistant can run it again.' : q.reason ? `${esc(q.reason)} ${next}` : `The assistant received the error. ${next.replace('The assistant', 'It')}`;
+        const id = q.query_id ? `<p class="quiet">Query ID (for support): <span class="mono">${esc(q.query_id)}</span></p>` : '';
         const sql = sqlOf();
         return problem('The query failed', text) + (sql ? `<pre class="mono" tabindex="0" role="region" aria-label="The query">${esc(sql)}</pre>` : '') + id;
     };
     const RUN = 'Run the query again';
-    const unread = () => problem('The rows could not be shown', 'The query worked, and the assistant has the answer. Only this table is missing. Ask the assistant to run it again.',
-        '<button type="button" class="btn" data-act="run" data-k="run">Run it again</button>');
+    const unread = () => problem('The rows could not be shown', 'The query was successful and the assistant has the result, but this table could not be displayed. Ask the assistant to run it again.',
+        '<button type="button" class="btn" data-act="run" data-k="run">Run again</button>');
 
     const html = () => {
         if (s.state === 'load') { return bones(6, 'Loading the rows'); }
         if (s.state === 'fail' || s.state === 'stop') { return failure(); }
         if (s.state === 'bad') { return unread(); }
         const { cols, rows } = s.data;
-        if (!rows.length) { return `<div class="state">${icon(ICONS.search, 22)}<h2 data-k="title" tabindex="-1">The query found nothing</h2><p>It worked, but no row fits. A day, a name or a filter in it may be wrong.</p></div>${footer()}`; }
+        if (!rows.length) { return `<div class="state">${icon(ICONS.search, 22)}<h2 data-k="title" tabindex="-1">No results</h2><p>The query ran successfully but returned no rows. Check the dates, names and filters.</p></div>${footer()}`; }
         return rows.length === 1 && cols.length === 1 ? single() : rowsPage();
     };
     const show = (focus) => draw(html(), focus);
@@ -728,7 +728,7 @@
         copy: async (by, menuButton) => {
             const list = found().map(([r]) => r);
             const text = [s.data.cols.map((c) => c.name), ...list].map((r) => r.map(safe).join('\t')).join('\n');
-            say(await copy(text) ? `${count(list.length, 'row')} copied, with the names of the columns` : 'The rows could not be copied here. Save them as an asset instead', menuButton());
+            say(await copy(text) ? `${count(list.length, 'row')} copied with column headings` : 'The rows could not be copied. Save them as an asset instead', menuButton());
         },
         save: (by) => { send(SAVE, by); },
         saveAll: (by, menuButton) => { send(SAVE, menuButton()); },

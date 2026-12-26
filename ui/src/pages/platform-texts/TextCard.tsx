@@ -17,10 +17,10 @@ const MarkdownEditor = lazy(() => import("@/components/MarkdownEditor").then((m)
 
 function Origin({ text }: { text: PlatformText }) {
   const name = useName(text.changed_by);
-  if (text.origin === "none") return <>Nothing is written yet.</>;
-  if (text.origin === "file") return <>This is the original text, from the server’s configuration file</>;
-  if (!text.changed_at) return <>Changed here</>;
-  return <>Changed{text.changed_by && <> by <bdi>{name || text.changed_by}</bdi></>}, <When at={text.changed_at} /></>;
+  if (text.origin === "none") return <>No text yet.</>;
+  if (text.origin === "file") return <>Original text from the configuration file of the server</>;
+  if (!text.changed_at) return <>Changed in the portal</>;
+  return <>Last changed{text.changed_by && <> by <bdi>{name || text.changed_by}</bdi></>}, <When at={text.changed_at} /></>;
 }
 
 /** Where settings come from the server's file, the text is only read. */
@@ -28,15 +28,15 @@ function ReadOnly({ name, text }: { name: TextName; text: PlatformText }) {
   return (
     <SectionCard title={WORDS[name].label}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <Note>This text is set in the server’s configuration file. It cannot be changed here.</Note>
-        {text.value.trim() ? <MarkdownRenderer content={text.value} bare /> : <p className="text-muted-foreground">Nothing is written.</p>}
+        <Note>This text is set in the configuration file of the server and cannot be changed here.</Note>
+        {text.value.trim() ? <MarkdownRenderer content={text.value} bare /> : <p className="text-muted-foreground">No text.</p>}
       </div>
     </SectionCard>
   );
 }
 
 /** What putting the original back is called: without an original, the text is deleted. */
-export const backWords = (text: PlatformText) => (text.original ? "Use the original…" : "Delete the text…");
+export const backWords = (text: PlatformText) => (text.original ? "Restore original…" : "Delete text…");
 
 /** The text and where it comes from, with the field to write it. */
 export function TextCard({ name, state, onBack }: { name: TextName; state: WritingState; onBack: () => void }) {
@@ -50,12 +50,12 @@ export function TextCard({ name, state, onBack }: { name: TextName; state: Writi
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-muted-foreground"><Origin text={text} /></span>
-          {own && text.original && <Button type="button" variant="link" className="px-1" aria-expanded={comparing} onClick={() => setComparing(!comparing)}>{comparing ? "Hide the comparison" : "Compare with the original"}</Button>}
+          {own && text.original && <Button type="button" variant="link" className="px-1" aria-expanded={comparing} onClick={() => setComparing(!comparing)}>{comparing ? "Hide comparison" : "Compare with original"}</Button>}
           {own && <Button type="button" variant="link" className="px-1" onClick={onBack}>{backWords(text)}</Button>}
         </div>
         <FromBefore {...state} />
-        {comparing && own && <CompareText label="From the original to the text on the page" before={text.original} after={value} />}
-        <Suspense fallback={<Loading label="Loading the editor" />}>
+        {comparing && own && <CompareText label="Changes from the original to the current text" before={text.original} after={value} />}
+        <Suspense fallback={<Loading label="Loading editor" />}>
           <MarkdownEditor label={words.label} placeholder={words.placeholder} value={value} onChange={change} busy={saving} onSave={save} minHeight="360px" />
         </Suspense>
         <Hints name={name} state={state} />

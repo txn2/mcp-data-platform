@@ -16,7 +16,7 @@ import { Down, Hidden, NothingFound, NotSearched } from "./Missing";
 import { Results } from "./Results";
 import { useAsked, type Search } from "./useAsked";
 
-const BY = [{ value: "best" as const, label: "Best first", text: "Best first" }, { value: "kind" as const, label: "By kind", text: "By kind" }];
+const BY = [{ value: "best" as const, label: "Relevance", text: "Relevance" }, { value: "kind" as const, label: "Type", text: "Type" }];
 
 const NAMED = 3;
 
@@ -24,26 +24,26 @@ function sayFound({ answer, busy }: Search): string {
   if (busy) return "Searching…";
   const n = answer?.items.length ?? 0;
   if (n === 0) return "";
-  const what = n >= MOST_FOUND ? `The ${MOST_FOUND} best` : plural(n, "result");
-  return answer?.words_only ? `${what}. Only the words were compared, so a result that says it in other words can be missing.` : what;
+  const what = n >= MOST_FOUND ? `Top ${MOST_FOUND} results` : plural(n, "result");
+  return answer?.words_only ? `${what}. Only exact words were searched, so related results may be missing.` : what;
 }
 
 function sayWhere(kinds: Search["asked"]["kinds"]): string {
   const names = kinds.map((k) => KIND[k].many);
-  if (names.length === 0) return "everything you may open";
+  if (names.length === 0) return "everything you have access to";
   return `only in ${names.length > NAMED ? `${names.slice(0, NAMED).join(", ")} and ${sayCount(names.length - NAMED)} more` : names.join(", ")}`;
 }
 
 function sayWhat(search: Search): string {
   const typed = [...search.box.typed.trim()].length;
-  if (typed === 1) return "Type one more letter to start searching.";
+  if (typed === 1) return "Enter at least two characters.";
   if (typed >= LONGEST) return `A search can have up to ${LONGEST} characters.`;
-  return search.searches ? sayFound(search) : `Searches ${sayWhere(search.asked.kinds)}. Results include similar words: “refund” also finds “returns”.`;
+  return search.searches ? sayFound(search) : `Searches ${sayWhere(search.asked.kinds)}. Results include related terms.`;
 }
 
 const asks = ({ asked: { kinds } }: Search, phone: boolean) => {
-  if (kinds.length === 0) return phone ? "Search Knowledge" : "Search everything that is known";
-  return `Search in ${kinds.length === 1 ? KIND[kinds[0]!].many : plural(kinds.length, "kind")}`;
+  if (kinds.length === 0) return phone ? "Search Knowledge" : "Search everything";
+  return `Search in ${kinds.length === 1 ? KIND[kinds[0]!].many : plural(kinds.length, "type")}`;
 };
 
 function Box({ search }: { search: Search }) {
@@ -56,7 +56,7 @@ function Box({ search }: { search: Search }) {
   }, [phone]);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SearchInput ref={field} type="search" maxLength={LONGEST} aria-label="Search everything that is known" aria-describedby="knowledge-search-says" placeholder={asks(search, phone)} value={box.typed} onChange={(e) => box.type(e.target.value)} onKeyDown={(e) => e.key === "Enter" && box.now()} className="min-w-55 flex-1 max-md:basis-full" />
+      <SearchInput ref={field} type="search" maxLength={LONGEST} aria-label="Search everything" aria-describedby="knowledge-search-says" placeholder={asks(search, phone)} value={box.typed} onChange={(e) => box.type(e.target.value)} onKeyDown={(e) => e.key === "Enter" && box.now()} className="min-w-55 flex-1 max-md:basis-full" />
       <AttributeFilter terms={asked.terms} onChange={(terms) => change({ terms })} />
       <KindsButton search={search} className="lg:hidden" />
     </div>
@@ -95,7 +95,7 @@ export function SearchAllPage(props: KnowledgePageProps) {
           </div>
           <Answer search={search} onNavigate={props.onNavigate} />
         </div>
-        {aside && <aside aria-label="Narrow the results" className="rounded-md border bg-card p-3.5 max-lg:hidden"><Kinds search={search} /></aside>}
+        {aside && <aside aria-label="Filter results" className="rounded-md border bg-card p-3.5 max-lg:hidden"><Kinds search={search} /></aside>}
       </div>
     </KnowledgeFrame>
   );

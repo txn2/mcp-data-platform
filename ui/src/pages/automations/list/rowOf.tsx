@@ -20,7 +20,7 @@ const projectsOf = (a: ListedAutomation) => a.projects.map((p) => p.name).join("
 export const columnsOf = (nameOf: Names): ListColumn<ListedAutomation>[] => [
   { id: "next_run", label: "Starts", text: (a) => sayStarts(a).text, cell: (a) => <TwoLines first={sayStarts(a).text} second={sayStarts(a).more} />, width: 200, order: "time" },
   { id: "last_run", label: "Last run", text: (a) => sayLast(a).text, cell: (a) => { const { text, more, tone } = sayLast(a); return <TwoLines first={text} second={more} tone={tone} quiet={lookedAt(a)} />; }, width: 190, order: "time" },
-  { id: "owner", label: "Owner", text: (a) => (a.owner ? nameOf(a.owner) : "Nobody"), width: 120, order: "text" },
+  { id: "owner", label: "Owner", text: (a) => (a.owner ? nameOf(a.owner) : "No owner"), width: 120, order: "text" },
   { id: "updated", label: "Changed", text: (a) => sayWhen(new Date(a.updated_at)), cell: (a) => <When at={a.updated_at} />, width: 104, order: "time" },
   { id: "category", label: "Category", text: (a) => a.category || "None", cell: (a) => orNone(a.category), width: 110, order: "text" },
   { id: "projects", label: "Projects", text: (a) => projectsOf(a) || "None", cell: (a) => orNone(projectsOf(a)), width: 150 },
@@ -67,7 +67,7 @@ function lineOf(a: ListedAutomation, d: RowDoing): ListRow["line"] {
     <span key="last" className={loud ? "text-destructive" : undefined}>{last.tone && <StatusMark tone={last.tone} className="mr-1.5" />}{last.text}</span>,
     starts.text,
     !mark && starts.more,
-    a.owner ? d.nameOf(a.owner) : "Nobody owns it",
+    a.owner ? d.nameOf(a.owner) : "No owner",
   ].filter((part) => part !== undefined && part !== false && part !== "");
 }
 

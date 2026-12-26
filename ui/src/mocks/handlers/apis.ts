@@ -90,8 +90,8 @@ function answerTo(o: MockOp, sent: Values) {
   const first = Object.values(sent.path_params ?? {})[0];
   if (first === "404") return { outcome: "answered", status: 404, took_ms: 84, body: { message: "not found" }, cut: false, bytes: 24 };
   if (first === "held") return { outcome: "held", took_ms: 12, approval_id: "req-201", cut: false, bytes: 0 };
-  if (first === "refused") return { outcome: "refused", took_ms: 6, message: "Your persona does not allow this operation.", hint: "An administrator can change that.", cut: false, bytes: 0 };
-  if (first === "failed") return { outcome: "failed", took_ms: 30_000, message: "The service did not answer within 30 seconds.", cut: false, bytes: 0 };
+  if (first === "refused") return { outcome: "refused", took_ms: 6, message: "Your persona does not allow this operation.", hint: "Contact an administrator for access.", cut: false, bytes: 0 };
+  if (first === "failed") return { outcome: "failed", took_ms: 30_000, message: "The service did not respond within 30 seconds.", cut: false, bytes: 0 };
   if (o.method === "DELETE") return { outcome: "answered", status: 204, took_ms: 131, cut: false, bytes: 0 };
   const body = { id: first ?? "10482", state: "sent", created_at: "2026-12-21T09:14:00Z", lines: [{ product_id: "P-118", amount: 2, price: 19.9 }] };
   return { outcome: "answered", status: o.method === "POST" ? 201 : 200, took_ms: 212, body: o.kind === "graphql" ? { data: { [o.operation_id]: body } } : body, cut: false, bytes: 214 };

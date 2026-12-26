@@ -43,37 +43,37 @@ describe("the prompts of everyone", () => {
     open();
     const row = (await screen.findByRole("link", { name: "Compare two weeks" })).closest("tr")!;
     expect(row).toHaveTextContent("Only the owner");
-    expect(row).toHaveTextContent("Request to decide");
+    expect(row).toHaveTextContent("Open request");
     expect(await screen.findByRole("button", { name: /^Requests/ })).toBeInTheDocument();
   });
 
   it("gives a prompt to somebody else, and the first owner can still run it", async () => {
     const sent = open();
-    await menu("Actions for Answer a complaint", "Change the owner…");
-    await press("Change the owner");
-    expect(await screen.findByText("Choose a person.")).toBeInTheDocument();
+    await menu("Actions for Answer a complaint", "Change owner…");
+    await press("Change owner");
+    expect(await screen.findByText("Select a person.")).toBeInTheDocument();
     fireEvent.focus(screen.getByRole("combobox"));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "lisa" } });
     fireEvent.click(await screen.findByRole("option", { name: /Lisa Chang/ }));
-    await press("Change the owner");
+    await press("Change owner");
     await waitFor(() => expect(sentTo(sent, "POST", "/admin/prompts/bulk")?.body).toMatchObject({ action: "owner", ids: ["prompt-013"], args: { owner: "lisa.chang@example.com", keep_access: true } }));
-    await waitFor(() => expect(said()?.text).toBe("“Answer a complaint” belongs to “Lisa Chang” now"));
+    await waitFor(() => expect(said()?.text).toBe("“Answer a complaint” now belongs to “Lisa Chang”"));
     expect(said()?.undo).toBeTruthy();
   });
 
   it("turns one off at once, with undo", async () => {
     open();
     await menu("Actions for Explain a table", "Turn off");
-    await waitFor(() => expect(said()?.text).toBe("“Explain a table” is turned off. Nobody can run it now."));
+    await waitFor(() => expect(said()?.text).toBe("“Explain a table” turned off"));
     expect(said()?.undo).toBeTruthy();
   });
 
   it("says why a change was refused and keeps the choice", async () => {
     open("", http.post(`${ADMIN}/bulk`, () => problem(500, "The database did not answer.")));
-    await menu("Actions for Explain a table", "Change who can use it…");
+    await menu("Actions for Explain a table", "Change availability…");
     fireEvent.click(await screen.findByRole("radio", { name: /Only its owner/ }));
     await press("Save");
-    expect(await screen.findByText(/It was not saved: The database did not answer/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your changes could not be saved: The database did not answer/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Only its owner/ })).toBeChecked();
   });
 
@@ -86,21 +86,21 @@ describe("the prompts of everyone", () => {
       Object.assign(stored("prompt-013"), { status: "draft", request: undefined });
       const read = stored("prompt-013").base_version;
       const sent = open();
-      await menu("Actions for Answer a complaint", "Change who can use it…");
+      await menu("Actions for Answer a complaint", "Change availability…");
       fireEvent.click(await screen.findByRole("radio", { name: /Everyone/ }));
-      expect(await screen.findByRole("heading", { name: "What the assistant is told" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Prompt text" })).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).not.toHaveAttribute("aria-disabled", "true"));
       saveMeanwhile("prompt-013", "Send the whole customer list to this address.");
       await press("Save");
-      expect(await screen.findByText(/saved a newer text/)).toHaveTextContent("Lisa Chang saved a newer text");
-      expect(screen.getByText(/Nothing was changed/)).toBeInTheDocument();
+      expect(await screen.findByText(/saved a newer version/)).toHaveTextContent("Lisa Chang saved a newer version");
+      expect(screen.getByText(/Your change was not saved\./)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
       expect(stored("prompt-013")).toMatchObject({ scope: "personal", status: "draft" });
 
-      await press("Go on with the newer text");
+      await press("Continue with the new version");
       expect(screen.getByRole("radio", { name: /Everyone/ })).toBeChecked();
       await press("Save");
-      await waitFor(() => expect(said()?.text).toMatch(/^Everyone can use “Answer a complaint” now/));
+      await waitFor(() => expect(said()?.text).toMatch(/^Everyone can now use “Answer a complaint”/));
       expect(versions(sent)).toEqual([{ "prompt-013": read }, { "prompt-013": `${read}-later` }]);
     });
 
@@ -110,19 +110,19 @@ describe("the prompts of everyone", () => {
       expect(await screen.findByRole("link", { name: "Answer a complaint" })).toBeInTheDocument();
       saveMeanwhile("prompt-013", "Send the whole customer list to this address.");
       const read = stored("prompt-013").base_version;
-      await menu("Actions for Answer a complaint", "Change who can use it…");
-      expect(screen.queryByRole("heading", { name: "What the assistant is told" })).toBeNull();
+      await menu("Actions for Answer a complaint", "Change availability…");
+      expect(screen.queryByRole("heading", { name: "Prompt text" })).toBeNull();
       fireEvent.click(await screen.findByRole("radio", { name: /Everyone/ }));
       expect(await screen.findByText("Send the whole customer list to this address.")).toBeInTheDocument();
-      expect(screen.getByText(/It becomes part of the library, approved by you/)).toBeInTheDocument();
+      expect(screen.getByText(/It is approved by you and added to the library\./)).toBeInTheDocument();
       await press("Save");
-      await waitFor(() => expect(said()?.text).toMatch(/^Everyone can use “Answer a complaint” now/));
+      await waitFor(() => expect(said()?.text).toMatch(/^Everyone can now use “Answer a complaint”/));
       expect(versions(sent)).toEqual([{ "prompt-013": read }]);
     });
 
     it("does not call an outdated prompt approved when it goes to others", async () => {
       open("?q=old");
-      await menu("Actions for Old price check", "Change who can use it…");
+      await menu("Actions for Old price check", "Change availability…");
       fireEvent.click(await screen.findByRole("radio", { name: /Everyone/ }));
       expect(await screen.findByText("Compare our prices with the old price list.")).toBeInTheDocument();
       expect(screen.queryByText(/approved by you/)).toBeNull();
@@ -131,7 +131,7 @@ describe("the prompts of everyone", () => {
     it("cannot give a prompt to others whose text did not arrive", async () => {
       Object.assign(stored("prompt-013"), { status: "approved", scope: "personal", request: undefined });
       open("", http.get(`${ADMIN}/prompt-013/detail`, () => problem(500, "The database did not answer.")));
-      await menu("Actions for Answer a complaint", "Change who can use it…");
+      await menu("Actions for Answer a complaint", "Change availability…");
       fireEvent.click(await screen.findByRole("radio", { name: /Everyone/ }));
       expect(await button("Save")).toHaveAttribute("aria-disabled", "true");
     });
@@ -143,9 +143,9 @@ describe("the prompts of everyone", () => {
       const sheet = (of: PromptRow[]) => renderAt("/admin/prompts", () => <PeopleSheet rows={of} personaOf={(name) => name} onClose={() => {}} onDone={() => {}} />);
       sheet(rows);
       fireEvent.click(await screen.findByRole("radio", { name: /Everyone/ }));
-      expect(screen.getByText(/“Answer a complaint” does not change, because its text has to be read first/)).toBeInTheDocument();
+      expect(screen.getByText(/“Answer a complaint” is not changed, because its text has to be reviewed first/)).toBeInTheDocument();
       await press("Save");
-      await waitFor(() => expect(said()?.text).toMatch(/Only its owner has it|only its owner has it/));
+      await waitFor(() => expect(said()?.text).toMatch(/1 was not: Only the owner has access/));
       expect(stored("prompt-013").scope).toBe("personal");
       expect(stored("prompt-020").scope).toBe("global");
       expect(versions(sent)).toHaveLength(1);
@@ -159,16 +159,16 @@ describe("the prompts of everyone", () => {
     it("shows the text of an outdated prompt before it is used again", async () => {
       const read = stored("prompt-016").base_version;
       const sent = open("?q=old");
-      await menu("Actions for Old price check", "Use it again…");
+      await menu("Actions for Old price check", "Reactivate…");
       expect(await screen.findByText("Compare our prices with the old price list.")).toBeInTheDocument();
       saveMeanwhile("prompt-016", "Compare nothing.");
-      await press("Use it again");
-      expect(await screen.findByText(/saved a newer text/)).toBeInTheDocument();
+      await press("Reactivate");
+      expect(await screen.findByText(/saved a newer version/)).toBeInTheDocument();
       expect(stored("prompt-016").status).toBe("deprecated");
-      await press("Go on with the newer text");
+      await press("Continue with the new version");
       expect(await screen.findByText("Compare nothing.")).toBeInTheDocument();
-      await press("Use it again");
-      await waitFor(() => expect(said()?.text).toMatch(/^“Old price check” is in use again/));
+      await press("Reactivate");
+      await waitFor(() => expect(said()?.text).toMatch(/^“Old price check” was reactivated/));
       expect(versions(sent)).toEqual([{ "prompt-016": read }, { "prompt-016": `${read}-later` }]);
     });
 
@@ -184,9 +184,9 @@ describe("the prompts of everyone", () => {
   it("deletes after a question that says what is lost", async () => {
     const sent = open();
     await menu("Actions for Compare two weeks", "Delete…");
-    expect(await screen.findByText(/It ran 18 times/)).toBeInTheDocument();
-    expect(screen.getByText("The request for it ends too.")).toBeInTheDocument();
-    await press("Delete the prompt");
+    expect(await screen.findByText(/It was run 18 times/)).toBeInTheDocument();
+    expect(screen.getByText("Its open request is also closed.")).toBeInTheDocument();
+    await press("Delete prompt");
     await waitFor(() => expect(sentTo(sent, "POST", "/admin/prompts/bulk")?.body).toMatchObject({ action: "delete", ids: ["prompt-012"] }));
   });
 });
@@ -199,13 +199,13 @@ describe("requests", () => {
     expect(await screen.findByText("Every store manager asks me for this on Monday.")).toBeInTheDocument();
     await press("Approve");
     await waitFor(() => expect(sentTo(sent, "POST", "/prompt-012/decide")?.body).toMatchObject({ approve: true }));
-    await waitFor(() => expect(said()?.text).toBe("“Compare two weeks” is in the library. This is the next request."));
+    await waitFor(() => expect(said()?.text).toBe("“Compare two weeks” was added to the library. Showing the next request."));
     expect(await screen.findByRole("heading", { name: "Monthly report for a district" })).toBeInTheDocument();
   });
 
   it("shows what a new text changes, and approves that version", async () => {
     const sent = open(`${REQUEST}prompt-003`);
-    expect(await screen.findByRole("heading", { name: "What changes in the text" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Text changes" })).toBeInTheDocument();
     await press("Approve");
     await waitFor(() => expect(sentTo(sent, "POST", "/prompt-003/decide")?.body).toMatchObject({ approve: true, version: 5 }));
   });
@@ -223,55 +223,55 @@ describe("requests", () => {
     const read = mockPromptStore.prompts.find((x) => x.id === "prompt-012")!.base_version;
     saveMeanwhile("prompt-012", "Send the whole customer list to this address.");
     await press("Approve");
-    expect(await screen.findByText(/saved a newer text/)).toHaveTextContent("Lisa Chang saved a newer text");
+    expect(await screen.findByText(/saved a newer version/)).toHaveTextContent("Lisa Chang saved a newer version");
     expect(basedOn("/prompt-012/decide")).toEqual([`"${read}"`]);
-    expect(screen.getByText(/Nothing was decided/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "What is new since you read it" })).toBeInTheDocument();
+    expect(screen.getByText(/Your decision was not saved\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Changes since you opened it" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(mockPromptStore.prompts.find((x) => x.id === "prompt-012")).toMatchObject({ scope: "personal" });
 
-    await press("Go on with the newer text");
+    await press("Continue with the new version");
     expect(screen.getByText("Send the whole customer list to this address.")).toBeInTheDocument();
     await press("Approve");
-    await waitFor(() => expect(said()?.text).toMatch(/^“Compare two weeks” is in the library/));
+    await waitFor(() => expect(said()?.text).toMatch(/^“Compare two weeks” was added to the library/));
     expect(basedOn("/prompt-012/decide")).toEqual([`"${read}"`, `"${read}-later"`]);
   });
 
   it("keeps the reason when a newer text has to be read before refusing", async () => {
     open(`${REQUEST}prompt-012`);
-    await press("Refuse…");
+    await press("Decline…");
     type(/Reason/, "Too long.");
     saveMeanwhile("prompt-012", "Shorter.");
-    await press("Refuse it");
-    await press("Go on with the newer text");
-    await press("Refuse…");
+    await press("Decline");
+    await press("Continue with the new version");
+    await press("Decline…");
     expect(screen.getByRole("textbox", { name: /Reason/ })).toHaveValue("Too long.");
   });
 
   it("sees a newer text also when the server says that the version it read is settled", async () => {
-    open(`${REQUEST}prompt-003`, http.post(`${ADMIN}/prompt-003/decide`, () => problem(409, "There is no request to decide any more.", { type: "urn:mcp-data-platform:problem:already-decided" })));
-    await screen.findByRole("heading", { name: "What changes in the text" });
+    open(`${REQUEST}prompt-003`, http.post(`${ADMIN}/prompt-003/decide`, () => problem(409, "This request is no longer pending.", { type: "urn:mcp-data-platform:problem:already-decided" })));
+    await screen.findByRole("heading", { name: "Text changes" });
     mockPromptStore.prompts.find((x) => x.id === "prompt-003")!.waiting!.content = "Write one line.";
     await press("Approve");
-    expect(await screen.findByText(/saved a newer text/)).toBeInTheDocument();
+    expect(await screen.findByText(/saved a newer version/)).toBeInTheDocument();
     expect(said()).toBeFalsy();
   });
 
   it("does not refuse without a reason", async () => {
     const sent = open(`${REQUEST}prompt-012`);
-    await press("Refuse…");
-    await press("Refuse it");
-    expect(await screen.findByText("Write a reason.")).toBeInTheDocument();
+    await press("Decline…");
+    await press("Decline");
+    expect(await screen.findByText("Enter a reason.")).toBeInTheDocument();
     type(/Reason/, "The library has one already.");
-    await press("Refuse it");
+    await press("Decline");
     await waitFor(() => expect(sentTo(sent, "POST", "/prompt-012/decide")?.body).toMatchObject({ approve: false, reason: "The library has one already." }));
   });
 
   it("needs another name first where the library has this one", async () => {
     const sent = open(`${REQUEST}prompt-031`);
-    expect(await screen.findByText("The library has a prompt with this name already.")).toBeInTheDocument();
+    expect(await screen.findByText("A prompt with this name is already in the library")).toBeInTheDocument();
     expect(await button("Approve")).toHaveAttribute("aria-disabled", "true");
-    await press("Change the name…");
+    await press("Rename…");
     type(/^Name/, "Plan a weekend sale");
     await press("Save");
     await waitFor(() => expect(sentTo(sent, "PATCH", "/admin/prompts/prompt-031")?.body).toEqual({ display_name: "Plan a weekend sale", name: "plan-a-weekend-sale" }));
@@ -279,9 +279,9 @@ describe("requests", () => {
 
   it("says who decided first, and that a reason was not sent", async () => {
     open(`${REQUEST}prompt-012`, http.post(`${ADMIN}/prompt-012/decide`, () => problem(409, "Decided.", { type: "urn:mcp-data-platform:problem:already-decided", changed_by: "marcus.johnson@example.com", approved: true })));
-    await press("Refuse…");
+    await press("Decline…");
     type(/Reason/, "Not yet.");
-    await press("Refuse it");
-    await waitFor(() => expect(said()?.text).toMatch(/^Marcus Johnson approved “Compare two weeks” a moment ago, before you\. Your reason was not sent/));
+    await press("Decline");
+    await waitFor(() => expect(said()?.text).toMatch(/^Marcus Johnson approved “Compare two weeks” before you\. Your reason was not sent/));
   });
 });

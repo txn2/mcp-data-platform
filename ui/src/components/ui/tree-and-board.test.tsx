@@ -14,19 +14,19 @@ const menu = async (name: string) => {
 describe("a tree whose first page stays", () => {
   const nodes = [{ id: "brief", title: "Brief", in: "" }, { id: "a", title: "Decisions", in: "" }, { id: "b", title: "Suppliers", in: "" }];
   const show = (onMove = vi.fn(async () => {})) => {
-    render(<Tree bare label="Pages" nodes={nodes} current="a" onOpen={() => {}} onMove={onMove} first={{ id: "brief", reason: "The brief always stands first." }} more={(id) => ({ destructive: id === "brief" ? undefined : [{ id: "delete", label: "Delete…", icon: Archive, onSelect: () => {} }] })} />);
+    render(<Tree bare label="Pages" nodes={nodes} current="a" onOpen={() => {}} onMove={onMove} first={{ id: "brief", reason: "“About this project” is always the first page." }} more={(id) => ({ destructive: id === "brief" ? undefined : [{ id: "delete", label: "Delete…", icon: Archive, onSelect: () => {} }] })} />);
     return onMove;
   };
 
   it("offers no move for it, and what the page adds for the others", async () => {
     show();
-    expect(await menu("More for Suppliers")).toEqual(expect.arrayContaining(["Move to…", "Delete…"]));
+    expect(await menu("More actions for Suppliers")).toEqual(expect.arrayContaining(["Move to…", "Delete…"]));
   });
 
   it("puts nothing above it with the keys either", async () => {
     const onMove = show();
     fireEvent.keyDown(screen.getByRole("button", { name: "Decisions" }), { key: "ArrowUp", altKey: true });
-    expect((await screen.findAllByText(/The brief always stands first/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/“About this project” is always the first page/)).length).toBeGreaterThan(0);
     expect(onMove).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("button", { name: "Brief" }), { key: "ArrowDown", altKey: true });
     expect(onMove).not.toHaveBeenCalled();
@@ -73,6 +73,6 @@ describe("a table of time", () => {
   it("marks runs with a change to the automation, and explains the mark", () => {
     const { container } = render(<><TimeTable caption="What happened" columns={columns} rows={[{ id: "a", label: "Import", icon: Archive, places: [{ column: 0, runs: 9, changes: 0, says: "9 runs" }, { column: 1, runs: 9, changes: 1, says: "9 runs, 1 change" }] }]} every={1} onChoose={() => {}} /><TimeTableKey /></>);
     expect(container.querySelectorAll("table [data-also]")).toHaveLength(1);
-    expect(screen.getByText("runs, and a change to the automation").querySelector("[data-also]")).not.toBeNull();
+    expect(screen.getByText("runs and a change to the automation").querySelector("[data-also]")).not.toBeNull();
   });
 });

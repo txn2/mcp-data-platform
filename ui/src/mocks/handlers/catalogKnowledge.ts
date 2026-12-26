@@ -29,8 +29,8 @@ const waiting = (catalog: string): CatalogKnowledge => ({
     page("overview", "When to use the Stripe API", 3, "What the billing API is for, when a report is better, and the limits that shape a workflow."),
     page("limits", "Stripe limits", 2, "How many calls a second are answered."),
     page("webhooks", "Webhook retries", 1, "What happens when a webhook is not answered.", { hidden: true }),
-    page("refunds", "Refunds", 4, "Whole and partial refunds.", { status: "held", reason: "It names a tool that this portal does not have: stripe_sync." }),
-    page("migrate", "", 0, "", { status: "held", reason: "It names a tool that this portal does not have: stripe_sync." }),
+    page("refunds", "Refunds", 4, "Whole and partial refunds.", { status: "held", reason: "It refers to a tool that does not exist here: stripe_sync." }),
+    page("migrate", "", 0, "", { status: "held", reason: "It refers to a tool that does not exist here: stripe_sync." }),
   ],
   automations: [
     { name: "refund_report", kind: "template", description: "Lists yesterday's refunds by reason and saves them as a table.", version: 1, status: "serving" },
@@ -46,7 +46,7 @@ const waiting = (catalog: string): CatalogKnowledge => ({
         { name: "legacy", title: "The old API", change: "removed", before: "The old API is switched off in spring.\n" },
       ],
       automations: [{ name: "pagination", kind: "library", change: "changed", version: 4, from: 3 }],
-      held: [], skipped: [{ kind: "page", name: "keys", reason: "It names a tool that this portal does not have: shop_admin." }],
+      held: [], skipped: [{ kind: "page", name: "keys", reason: "It refers to a tool that does not exist here: shop_admin." }],
     },
   },
   history: [
@@ -100,7 +100,7 @@ export const catalogKnowledgeHandlers = [
     const refused = stale(request, k.revision ?? "", "lisa.chang@example.com");
     if (refused) return refused;
     const { url, ...settings } = (await request.json()) as CatalogKnowledgeInput;
-    if (url?.includes("gone")) return problem(400, "Type a full address that starts with https://.", { type: "urn:mcp-data-platform:problem:url" });
+    if (url?.includes("gone")) return problem(400, "Enter a full URL that starts with https://.", { type: "urn:mcp-data-platform:problem:url" });
     known[String(params.id)] = { ...k, ...settings, configured: true, url: url ? masked(url) : k.url, updated_by: MOCK_ME, revision: String(Number(k.revision ?? 0) + 1), next_check_at: settings.refresh_interval_seconds ? ago(-0.01) : undefined };
     return HttpResponse.json(of(params.id));
   }),

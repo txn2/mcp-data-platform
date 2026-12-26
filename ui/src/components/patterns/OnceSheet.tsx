@@ -54,7 +54,7 @@ export function OnceSheet({ title, about, what, values, warning, children, onClo
       about={about}
       onClose={onClose}
       dirty={!taken.includes(secret.label)}
-      question={{ title: "Close without copying?", text: warning, leave: "Close", stay: "Go back" }}
+      question={{ title: "Close without copying?", text: warning, leave: "Close", stay: "Cancel" }}
       safe={first}
       footer={<DialogClose asChild><Button ref={done} type="button" variant={taken.includes(secret.label) ? "default" : "outline"}>Done</Button></DialogClose>}
     >
@@ -89,7 +89,7 @@ function Value({ ref, label, value, main, taken, onTaken }: OnceValue & { ref?: 
         </Button>
       </div>
       <span role="status" className="sr-only">{copied === "yes" ? "Copied" : ""}</span>
-      {copied === "no" && <span role="alert" className="text-xs text-destructive">It could not be copied. It is selected: copy it with the keyboard or the menu.</span>}
+      {copied === "no" && <span role="alert" className="text-xs text-destructive">The text could not be copied automatically. It is selected, so you can copy it manually.</span>}
     </div>
   );
 }

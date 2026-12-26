@@ -54,7 +54,7 @@ func (a *api) asset(w http.ResponseWriter, r *http.Request) {
 	out, err := OfAsset(r.Context(), a.db, id)
 	if err != nil {
 		reqlog.Failed(r, "what uses an asset", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "what uses this could not be read; try again")
+		httpjson.WriteError(w, http.StatusInternalServerError, "the usage of this item could not be loaded; try again")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

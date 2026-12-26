@@ -25,18 +25,18 @@ export function ReplaceFile({ site, asked, onClose }: FileDialogProps) {
   const maxSize = useSiteLimits().data?.limits.max_file_bytes ?? Infinity;
   const name = baseOf(asked.path);
   const ending = endingOf(name);
-  const refuse = (f: Picked) => (endingOf(f.name) === ending ? "" : `This is ${endingOf(f.name) ? `a .${endingOf(f.name)} file` : "another kind of file"}, and pages use the name ${quoted(name)}`);
+  const refuse = (f: Picked) => (endingOf(f.name) === ending ? "" : `This is ${endingOf(f.name) ? `a .${endingOf(f.name)} file` : "a different file type"}, but pages use the name ${quoted(name)}`);
   const send = () => upload.mutate({ files: [new File([file!.file!], name, { type: file!.file!.type })], folder: folderOf(asked.path), base: top.base, note: note.trim() || `Replaced ${asked.path}`.slice(0, 200) }, {
     onError: top.onError,
     onSuccess: (r) => {
-      done(`${quoted(name)} replaced. dev shows release ${sayCount(r.release?.number ?? top.base + 1)}`, r.undo);
+      done(`${quoted(name)} replaced. dev now has release ${sayCount(r.release?.number ?? top.base + 1)}`, r.undo);
       onClose();
     },
   });
   return (
-    <FormSheet title={`Replace ${quoted(name)}`} about={<span className="wrap-anywhere">{asked.path}</span>} act="Replace file" acting="Uploading…" fault="The file was not replaced" dirty={file !== null || note !== ""} busy={upload.isPending} error={!top.clashed && upload.error} note={top.note} onSubmit={send} onClose={onClose}>
-      <UploadField label="File" required value={file} onChange={setFile} rules={{ maxSize, refuse }} help={`${ending ? `A .${ending} file. ` : ""}${asked.size ? `The present file has ${formatBytes(asked.size)}.` : ""}`} />
-      {file && file.name !== name && !refuse(file) && <p className="text-muted-foreground wrap-anywhere">The file keeps its name {quoted(name)} in the site.</p>}
+    <FormSheet title={`Replace ${quoted(name)}`} about={<span className="wrap-anywhere">{asked.path}</span>} act="Replace file" acting="Uploading…" fault="The file could not be replaced" dirty={file !== null || note !== ""} busy={upload.isPending} error={!top.clashed && upload.error} note={top.note} onSubmit={send} onClose={onClose}>
+      <UploadField label="File" required value={file} onChange={setFile} rules={{ maxSize, refuse }} help={`${ending ? `A .${ending} file. ` : ""}${asked.size ? `Current size: ${formatBytes(asked.size)}.` : ""}`} />
+      {file && file.name !== name && !refuse(file) && <p className="text-muted-foreground wrap-anywhere">The name {quoted(name)} on the site does not change.</p>}
       <NoteField value={note} onChange={setNote} />
     </FormSheet>
   );

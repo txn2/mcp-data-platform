@@ -22,6 +22,12 @@ describe("Trash", () => {
   const open = (query = "", ...first: Parameters<typeof openPage>[2][]) => openPage(`/trash${query}`, (at) => <TrashPage {...at} />, ...first);
   const FIRST = "Old pricing model";
 
+  it("opens with an item that has no record of who deleted it", async () => {
+    open("?q=Reports+of+last+spring");
+    const row = (await screen.findByRole("button", { name: "Restore Reports of last spring" })).closest("tr")!;
+    expect(within(row).getByText("Unknown")).toBeTruthy();
+  });
+
   it("restores in one press and says where the thing is again", async () => {
     const sent = open();
     fireEvent.click(await screen.findByRole("button", { name: `Restore ${FIRST}` }));
@@ -36,7 +42,7 @@ describe("Trash", () => {
     await choose(/^Actions for Support trend draft/, "Delete permanently…");
     const asked = await screen.findByRole("dialog", { name: "Permanently delete “Support trend draft”?" });
     expect(within(asked).getByText("This cannot be undone.")).toBeTruthy();
-    fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
+    fireEvent.click(within(asked).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(bulkOf(sent, "/api/v1/portal/trash/bulk")).toEqual([]);
   });
@@ -54,7 +60,7 @@ describe("Trash", () => {
     await screen.findByRole("button", { name: "Restore Support trend draft" });
     fireEvent.click(screen.getByRole("button", { name: "Empty Trash…" }));
     const asked = await screen.findByRole("dialog", { name: /^Permanently delete all \d+ items in Trash\?$/ });
-    expect(asked.textContent).toMatch(/\d+ items are not in the list now because of your search or filters/);
+    expect(asked.textContent).toMatch(/\d+ items are hidden by your search or filters/);
   });
 
   it("offers no Empty Trash for the trash of everybody", async () => {
@@ -68,11 +74,11 @@ describe("What is lost for good", () => {
   const row = (more: Partial<TrashRow>): TrashRow => ({ kind: "asset", id: "a", name: "A", deleted_by: "", deleted_at: "", purge_at: "", days_left: 3, may_restore: true, ...more });
 
   it("counts the versions of one asset and what links to it", () => {
-    expect(whatIsLost([row({ versions: 4, links: 2 })])).toEqual(["Its 4 versions, comments and share links are deleted too.", "2 other items link to it. Those links stay broken."]);
+    expect(whatIsLost([row({ versions: 4, links: 2 })])).toEqual(["Its 4 versions, comments and share links are also deleted.", "2 other items link to it. Those links will stop working."]);
   });
 
   it("says that the assets of a collection stay", () => {
-    expect(whatIsLost([row({ kind: "collection", assets: 8 })])).toEqual(["The assets that were in this collection stay in Assets."]);
+    expect(whatIsLost([row({ kind: "collection", assets: 8 })])).toEqual(["The assets that were in this collection are not deleted."]);
   });
 });
 
@@ -81,7 +87,7 @@ describe("Possible duplicates", () => {
 
   it("marks the others with the one that is kept, never the kept one", async () => {
     const sent = open();
-    const [radios] = await screen.findAllByRole("table", { name: "Which one to keep" });
+    const [radios] = await screen.findAllByRole("table", { name: "Asset to keep" });
     const all = within(radios!).getAllByRole("radio") as HTMLInputElement[];
     fireEvent.click(all[1]!);
     fireEvent.click(screen.getAllByRole("button", { name: /^Mark .* as outdated$/ })[0]!);
@@ -95,8 +101,8 @@ describe("Possible duplicates", () => {
 
   it("says the facts of each under their headings, with its picture", async () => {
     open();
-    const [table] = await screen.findAllByRole("table", { name: "Which one to keep" });
-    expect(within(table!).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Keep", "Picture", "Name", "Changed", "Version", "Opens"]);
+    const [table] = await screen.findAllByRole("table", { name: "Asset to keep" });
+    expect(within(table!).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Keep", "Preview", "Name", "Changed", "Version", "Views"]);
     expect(within(table!).getAllByRole("row")).toHaveLength(within(table!).getAllByRole("radio").length + 1);
   });
 });

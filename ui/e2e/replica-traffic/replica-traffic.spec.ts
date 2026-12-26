@@ -16,7 +16,7 @@ function env(name: string): string {
 
 const NUMBERS = "/api/v1/admin/dashboard/health";
 const HEALTH = "/portal/admin/audit/health";
-const TITLE = "Site traffic by copy";
+const TITLE = "Site traffic by instance";
 
 interface Copy {
   name: string;
@@ -34,7 +34,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("REPLICA_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -65,7 +65,7 @@ async function listsWhat(page: Page, given: () => Health | undefined): Promise<v
     expect(copies.length).toBeGreaterThan(0);
     expect(await rows.count()).toBe(copies.length);
     for (const c of copies) {
-      const row = c.name ? rows.filter({ has: page.locator(`[title="${c.name}"]`).or(page.getByText(c.name, { exact: true })) }) : rows.filter({ hasText: "Earlier copies" });
+      const row = c.name ? rows.filter({ has: page.locator(`[title="${c.name}"]`).or(page.getByText(c.name, { exact: true })) }) : rows.filter({ hasText: "Earlier instances" });
       await expect(row.locator("td").first()).toHaveText(new Intl.NumberFormat("en-US").format(c.requests), { timeout: 500 });
     }
   }).toPass({ timeout: 30_000 });
@@ -81,7 +81,7 @@ test("an administrator reads each replica's figures on Health, over the range ch
   const given = await change(page);
   await page.goto(HEALTH);
   await listsWhat(page, given);
-  await expect(card(page).getByText(/^Requests to all sites, .+ Calls of tools and APIs are not in it\./)).toBeVisible();
+  await expect(card(page).getByText(/^Requests to all sites, .+ Tool and API calls are not included\./)).toBeVisible();
   await expect(page.locator("main").first()).not.toContainText("X-Platform-Instance");
   await page.getByRole("button", { name: "1 hour", exact: true }).click();
   await listsWhat(page, () => given("1h"));
@@ -90,15 +90,15 @@ test("an administrator reads each replica's figures on Health, over the range ch
 test("the figures show with no metrics backend", async ({ page }) => {
   const given = await change(page, noMetrics);
   await page.goto(HEALTH);
-  await expect(page.getByText("Numbers about each copy are not collected")).toBeVisible();
+  await expect(page.getByText("Data for each instance is not available")).toBeVisible();
   await listsWhat(page, given);
 });
 
 test("a failed read of the numbers leaves the rest of the Dashboard", async ({ page }) => {
-  await page.route((url) => url.pathname === NUMBERS, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ status: 500, title: "Internal Server Error", detail: "the numbers could not be read" }) }));
+  await page.route((url) => url.pathname === NUMBERS, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ status: 500, title: "Internal Server Error", detail: "the numbers could not be loaded" }) }));
   await page.goto(HEALTH);
-  await expect(page.getByText("The state of the platform could not be loaded")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("This page was answered, so the platform runs.")).toBeVisible();
+  await expect(page.getByText("The platform status could not be loaded")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("The platform itself is running.")).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Events/ })).toBeVisible();
 });
 
@@ -107,16 +107,16 @@ test("a replica that stands out is marked, and an empty range says so", async ({
   let copies: Copy[] = [copy("replica-a", 900, true), copy("replica-b", 200), copy("replica-c", 190)];
   await change(page, (health) => ({ ...health, sites: { recording: true, copies } }));
   await page.goto(HEALTH);
-  await expect(card(page).getByRole("row").filter({ hasText: "Slowest" })).toHaveText(/replica-a/);
+  await expect(card(page).getByRole("row").filter({ has: page.getByText("Slow", { exact: true }) })).toHaveText(/replica-a/);
   copies = [];
   await page.reload();
-  await expect(card(page).getByText("Nobody asked for a page of a site in this time.")).toBeVisible();
+  await expect(card(page).getByText("No site requests in this period.")).toBeVisible();
 });
 
 test("with recording off the card says so and links to the setting", async ({ page }) => {
   await page.goto(HEALTH);
   await expect(card(page).getByText("Site traffic is not recorded.", { exact: false })).toBeVisible();
-  await card(page).getByRole("button", { name: "Turn it on in Settings, Sites" }).click();
+  await card(page).getByRole("button", { name: "Turn it on in Settings under Sites" }).click();
   await expect(page).toHaveURL(/\/portal\/admin\/settings\/sites$/);
 });
 
@@ -135,7 +135,7 @@ test("someone who is not an administrator cannot open the dashboard", async ({ p
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await page.goto(HEALTH);
-  await expect(page.getByRole("heading", { name: "Only administrators can open this page" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This page is for administrators" })).toBeVisible();
   await expect(page.getByText(TITLE)).toHaveCount(0);
   expect(asked.filter((u) => u.includes(NUMBERS))).toEqual([]);
 });

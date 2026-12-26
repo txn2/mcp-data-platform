@@ -56,7 +56,7 @@ function show(events: ThreadEvent[], canRemoveAny = false) {
 
 // What a message's own menu offers, opened: nothing when it has no menu.
 function offered(): string[] {
-  const more = screen.queryByRole("button", { name: /^More for/ });
+  const more = screen.queryByRole("button", { name: /^More actions/ });
   if (!more) return [];
   fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
   return screen.getAllByRole("menuitem").map((i) => i.textContent ?? "");
@@ -158,7 +158,7 @@ describe("ThreadTimeline lines and cards (#2532)", () => {
     expect(screen.getByTestId("timeline-card-evt_1")).toHaveTextContent("the total is wrong");
     expect(screen.queryByTestId("timeline-card-evt_2")).toBeNull();
     const line = screen.getByTestId("timeline-line-evt_2");
-    expect(line).toHaveTextContent("You set this to Seen");
+    expect(line).toHaveTextContent("You set this to Acknowledged");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledWith("evt_2");
   });
@@ -182,7 +182,7 @@ describe("ThreadTimeline lines and cards (#2532)", () => {
       />,
     );
     expect(screen.getByRole("img", { name: "4 of 5 stars" })).toBeInTheDocument();
-    expect(screen.getByText("sam@example.com says this is still wrong.")).toBeInTheDocument();
+    expect(screen.getByText("sam@example.com reported that this is not fixed.")).toBeInTheDocument();
     expect(screen.getByText("“Still three.”")).toBeInTheDocument();
   });
 });

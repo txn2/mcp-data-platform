@@ -13,7 +13,7 @@ import (
 // refused.
 func registerEmpty(mux *http.ServeMux, auth func(http.Handler) http.Handler) {
 	gone, refuse := func(w http.ResponseWriter, _ *http.Request) { notThere(w) }, func(w http.ResponseWriter, _ *http.Request) {
-		httpjson.WriteError(w, http.StatusConflict, "This server has no database, so there are no posts to change.")
+		httpjson.WriteError(w, http.StatusConflict, "Posts are not available because this server has no database.")
 	}
 	mux.Handle("GET /api/v1/admin/platform-feedback/posts/list", auth(http.HandlerFunc(noPosts)))
 	mux.Handle("POST /api/v1/admin/platform-feedback/posts/bulk", auth(http.HandlerFunc(refuse)))

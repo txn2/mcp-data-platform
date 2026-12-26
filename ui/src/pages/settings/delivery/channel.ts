@@ -85,31 +85,31 @@ export const tidyName = (text: string) => text.trim().toLowerCase().replace(/^#/
 
 export function nameProblem(text: string, taken: string[]): string {
   const name = tidyName(text);
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return "The name can have small letters, numbers and dashes, and starts with a letter or number.";
-  return taken.includes(name) ? "There is a channel with this name already." : "";
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return "Use lowercase letters, numbers and hyphens. The name must start with a letter or number.";
+  return taken.includes(name) ? "A channel with this name already exists." : "";
 }
 
 /** A chat service names a channel by an identifier, which says nothing to a reader. */
 const isId = (target: string) => /^[A-Z0-9]{8,}$/.test(target) || /^[a-z0-9]{26}$/.test(target);
 
 export function sayGoesTo(c: Channel): string {
-  if (c.kind === "email") return `${plural(c.recipients?.length ?? 0, "address", "addresses")}${c.delivery_list ? ", always all" : ""}`;
+  if (c.kind === "email") return `${plural(c.recipients?.length ?? 0, "address", "addresses")}${c.delivery_list ? ", sent to every address" : ""}`;
   if (c.kind === "webhook") return `Connection ${c.connection}`;
-  const where = !c.target ? "People choose the channel when they share" : isId(c.target) ? "One channel there" : `#${c.target}`;
+  const where = !c.target ? "Chosen when something is shared" : isId(c.target) ? "One channel" : `#${c.target}`;
   return `${where}, connection ${c.connection}`;
 }
 
 const WHY: [RegExp, string][] = [
-  [/not_in_channel/, "The bot is not in the channel. Invite it there, and send a test."],
-  [/channel_not_found|is_archived/, "The channel does not exist there any more. Edit this channel and choose another one."],
-  [/invalid_auth|token_revoked|token_expired|HTTP 401/, "The service does not accept the token of the connection any more. Renew it there, and send a test."],
+  [/not_in_channel/, "The bot is not in the channel. Invite it, then send a test."],
+  [/channel_not_found|is_archived/, "The channel no longer exists. Edit this channel and choose another one."],
+  [/invalid_auth|token_revoked|token_expired|HTTP 401/, "The connection’s token is no longer valid. Replace the token, then send a test."],
 ];
 const LONGEST = 140;
 
 /** Why a post did not arrive, and what to do where that is known. */
 export function sayNotDelivered(reason: string): string {
   const known = WHY.find(([when]) => when.test(reason));
-  return known ? known[1] : `The service answered: ${reason.length > LONGEST ? `${reason.slice(0, LONGEST)}…` : reason}`;
+  return known ? known[1] : `Response: ${reason.length > LONGEST ? `${reason.slice(0, LONGEST)}…` : reason}`;
 }
 
 /** Its connection was deleted: nothing can be delivered. */

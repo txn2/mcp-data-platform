@@ -498,7 +498,7 @@ The answer names what was sent:
 
 The audit row, the [call's record](provenance.md) and a script run's recording keep the same five facts and never the bytes. On **Admin > Calls** a call's page lists them under **Files sent**, by the file's name when the reader can open it and by its reference when not. A connection with [`keep_call_arguments`](#keep-call-arguments) off names no file in any of them.
 
-In the portal, **Largest file (MB)** is under **Files sent** in the connection's editor, beside **Request timeout (seconds)**.
+In the portal, the setting is **Maximum upload size** in the connection's editor.
 
 ## When to use
 
@@ -570,7 +570,7 @@ In the portal the connection editor lists them under **Additional hosts**, below
 
 ### Keep call arguments
 
-`keep_call_arguments` is `true` by default: the records of a call keep the path, query, headers and body it was sent with, with [secrets redacted](audit.md#parameter-sanitization). Set it to `false` on a connection whose callers send personal data, such as the text of a letter to a translation service (#3183). **Admin > Connections** shows it in the connection's **Settings** under **What the call records keep**, and the form sets it with **Keep what is sent**. A connection the configuration file declares sets it in the file.
+`keep_call_arguments` is `true` by default: the records of a call keep the path, query, headers and body it was sent with, with [secrets redacted](audit.md#parameter-sanitization). Set it to `false` on a connection whose callers send personal data, such as the text of a letter to a translation service (#3183). **Admin > Connections** shows it in the connection's **Settings** under **Call logging**. A connection the configuration file declares sets it in the file.
 
 ```json
 {"base_url": "https://translate.example.com", "catalog_id": "translate", "keep_call_arguments": false}
@@ -791,7 +791,7 @@ PUT /api/v1/admin/connection-instances/api/acme-shipping
 {"config": {"base_url": "https://api.shipping.example.com", "auth_mode": "api_key", "credential": "{{secret:acme-shipping-key}}"}}
 ```
 
-In the portal, **Admin > Secrets > New secret** has **Later** under **When to enter it**, and **Where it may be sent** takes a name no connection has yet, so the secret can come first. An authenticator seed (`kind: totp`) waits the same way.
+In the portal, **Admin > Secrets > New secret** has **Later** under **Enter the value**, and **Allowed destinations** accepts a name no connection has yet, so the secret can come first. An authenticator seed (`kind: totp`) waits the same way.
 
 - **Until the value is entered**, both save and nothing is sent. A call through the connection, an export, a page of a walk, a sign-in, a token request and a script's call are each refused before the upstream is reached: `acme-shipping was not called: its secret acme-shipping-key has no value yet. An administrator enters it under Admin, Secrets.` A call that names the secret in its own arguments is refused the same way. A connection test answers `Not tested: acme-shipping-key has no value yet`. An empty credential or an unfilled placeholder is never sent.
 - **Where it shows.** The secret reads **Waiting for a value** in the list and on its page (`"waiting": true` from the API). So does the connection, whose page names the secret and links to where the value is entered; `GET /connection-instances/{kind}/{name}`, the effective list and the answer to a save carry the names in `waiting_for`, `[]` when it waits for none.

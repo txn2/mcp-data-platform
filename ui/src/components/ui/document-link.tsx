@@ -60,7 +60,7 @@ export function LinkWindow({ words: selected, recent = [], onAdd, onClose }: Lin
     <Sheet
       open
       onClose={onClose}
-      title="Add a link"
+      title="Add link"
       dirty={false}
       onSubmit={add}
       footer={
@@ -71,15 +71,15 @@ export function LinkWindow({ words: selected, recent = [], onAdd, onClose }: Lin
       }
     >
       <div className="grid gap-4">
-        <Field id={`${id}-open`} label="What should it open?" required message="">
+        <Field id={`${id}-open`} label="Link to" required message="">
           {target
             ? <Chosen target={target} onChange={() => choose(null)} />
             : <Finding id={`${id}-open`} typed={typed} setTyped={setTyped} address={address} recent={recent} searchRef={searchRef} onChoose={choose} />}
         </Field>
-        <Field id={`${id}-words`} label="Words to show" message="" note="Leave empty to use its name.">
-          <input ref={wordsRef} id={`${id}-words`} aria-describedby={`${id}-words-note`} className={boxClass} value={words} maxLength={300} placeholder={name || "The name of what it opens"} onChange={(e) => setWords(e.target.value)} />
+        <Field id={`${id}-words`} label="Link text" message="" note="Leave empty to use the name of the item.">
+          <input ref={wordsRef} id={`${id}-words`} aria-describedby={`${id}-words-note`} className={boxClass} value={words} maxLength={300} placeholder={name || "Name of the item"} onChange={(e) => setWords(e.target.value)} />
         </Field>
-        {target && <p className="text-muted-foreground">People who cannot open this item see its name, but not what is in it.</p>}
+        {target && <p className="text-muted-foreground">People without access to this item see its name, but cannot open it.</p>}
       </div>
     </Sheet>
   );
@@ -121,14 +121,14 @@ function Finding({ id, typed, setTyped, address, recent, searchRef, onChoose }: 
 
   return (
     <div className="grid gap-2" onKeyDown={(e) => moveInList(e, searchRef, list)}>
-      <input ref={searchRef} id={id} type="search" autoComplete="off" onKeyDown={enter} className={cn(boxClass, "[&::-webkit-search-cancel-button]:hidden")} placeholder="Search the portal, or paste an address" value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <input ref={searchRef} id={id} type="search" autoComplete="off" onKeyDown={enter} className={cn(boxClass, "[&::-webkit-search-cancel-button]:hidden")} placeholder="Search the portal or paste a web address" value={typed} onChange={(e) => setTyped(e.target.value)} />
       {address
-        ? <p className="text-muted-foreground wrap-anywhere"><Globe aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Opens the web page {address.slice(0, 90)}</p>
+        ? <p className="text-muted-foreground wrap-anywhere"><Globe aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Web page: {address.slice(0, 90)}</p>
         : (
           <>
             {offered.length > 0 && (
               <div ref={list} className="grid max-h-75 overflow-y-auto rounded-md border py-1">
-                {!typed.trim() && <div className="px-3 pt-1 text-xs text-muted-foreground">Used recently</div>}
+                {!typed.trim() && <div className="px-3 pt-1 text-xs text-muted-foreground">Recently used</div>}
                 {offered.map((target) => <Offer key={`${target.kind}:${target.id}`} target={target} typed={typed} onChoose={onChoose} />)}
               </div>
             )}
@@ -165,9 +165,9 @@ function Offer({ target, typed, onChoose }: { target: LinkTarget; typed: string;
 
 function Outcome({ typed, search }: { typed: string; search: ReturnType<typeof useLinkSearch> }) {
   let said = "";
-  if (search.looking) said = "Looking…";
-  else if (search.failed) said = "Part of the portal could not be searched, so something may be missing. You can still paste an address.";
-  else if (search.found.length === 0) said = `Nothing in the portal matches “${typed.trim()}”. To link to a web page, paste its whole address, starting with https://.`;
+  if (search.looking) said = "Searching…";
+  else if (search.failed) said = "Some results may be missing. You can still paste an address.";
+  else if (search.found.length === 0) said = `No results for “${typed.trim()}”. To link to a web page, paste its full address, starting with https://.`;
   return (
     <>
       <p role="status" className="text-muted-foreground wrap-anywhere empty:hidden">{said}</p>

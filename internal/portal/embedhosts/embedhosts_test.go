@@ -191,7 +191,7 @@ func TestSettingsRoutes(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "Website 1 is", "the refusal names the row")
 	assert.Contains(t, rec.Body.String(), "cdn.example.com; script-src *", "and the entry")
 	rec = call(t, mux, http.MethodPut, `{"hosts":["a.example.com","http://b.example.com"]}`)
-	assert.Contains(t, rec.Body.String(), "Website 2 has to start with https://.")
+	assert.Contains(t, rec.Body.String(), "Website 2 must start with https://.")
 	assert.Empty(t, sec.value.Hosts, "nothing stored")
 
 	assert.Equal(t, http.StatusBadRequest, call(t, mux, http.MethodPut, `not json`).Code)

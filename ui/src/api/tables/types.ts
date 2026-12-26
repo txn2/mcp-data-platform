@@ -175,8 +175,8 @@ export interface TableRegistrationList {
 export interface TableConnection {
   name: string;
   description?: string;
-  catalog: string;
-  schema: string;
+  catalog?: string;
+  schema?: string;
 }
 
 export interface TableConnectionList {

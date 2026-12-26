@@ -162,8 +162,8 @@ func TestIssue3158_AnAdministratorSeesEachSecretAndWhy(t *testing.T) {
 	p := newProject3158(t)
 	named, hidden := p.get(t, p.admin, true)
 	want := map[string]string{
-		p.own:    "Stored by application " + p.app,
-		p.mail:   "Named by MAIL_TOKEN in " + p.app + "/prod",
+		p.own:    "Stored by the application " + p.app,
+		p.mail:   "Used as MAIL_TOKEN in " + p.app + "/prod",
 		p.signIn: "Client secret of the sign-in for " + p.app + "/dev",
 		p.sent:   "Sent by connection " + p.conn,
 	}

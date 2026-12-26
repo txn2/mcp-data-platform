@@ -23,24 +23,24 @@ type Go = (path: string) => void;
 function OfRule({ tool: { hidden, also_hidden: others, read_only }, go }: { tool: ToolPage; go: Go }) {
   return (
     <>
-      <p>The rule <code className="text-code wrap-anywhere">{hidden?.rule}</code> hides every tool whose name fits{others.length ? `, this one and ${plural(others.length, "other")}` : ". Today that is only this one"}.</p>
-      <Few items={others} few={FEW} label="Other tools the rule hides" idOf={(t) => t.name}>{(t) => <li className="py-1"><InnerLink to={toolPath(t.name)} go={go}>{titleOf(t)}</InnerLink></li>}</Few>
-      <p>{read_only ? "The rule is in the server’s configuration file." : <>To show this tool, change the rule. <InnerLink inText to={RULES_PATH} go={go}>Open the rules that hide tools</InnerLink></>}</p>
+      <p>The rule <code className="text-code wrap-anywhere">{hidden?.rule}</code> hides all tools with a matching name{others.length ? `, this one and ${plural(others.length, "other")}` : ". Currently only this tool matches"}.</p>
+      <Few items={others} few={FEW} label="Other tools hidden by this rule" idOf={(t) => t.name}>{(t) => <li className="py-1"><InnerLink to={toolPath(t.name)} go={go}>{titleOf(t)}</InnerLink></li>}</Few>
+      <p>{read_only ? "The rule is set in the configuration file of the server." : <>To show this tool, change the rule. <InnerLink inText to={RULES_PATH} go={go}>Open hidden tool rules</InnerLink></>}</p>
     </>
   );
 }
 
 function Why({ tool, go }: { tool: ToolPage; go: Go }) {
   const { hidden, read_only } = tool;
-  if (!hidden) return read_only ? <p className="text-muted-foreground">This is set in the server’s configuration file. It cannot be changed here.</p> : null;
+  if (!hidden) return read_only ? <p className="text-muted-foreground">This is set in the configuration file of the server and cannot be changed here.</p> : null;
   if (hidden.why === "rule") return <OfRule tool={tool} go={go} />;
-  if (hidden.why === "file") return <p>The server’s configuration file lists the tools that are shown, and this one is not on the list. It can only be changed in that file.</p>;
-  return <p className="text-muted-foreground">{read_only ? "It is hidden in the server’s configuration file." : "It was hidden by its name. Only this tool is affected."}</p>;
+  if (hidden.why === "file") return <p>The configuration file of the server lists the visible tools, and this tool is not in the list. It can be changed only in that file.</p>;
+  return <p className="text-muted-foreground">{read_only ? "Hidden in the configuration file of the server." : "Only this tool is hidden, not other tools."}</p>;
 }
 
 const SAYS = {
-  hidden: { word: "Hidden", icon: EyeOff, tone: "text-warn", text: "Assistants are not told that this tool exists." },
-  shown: { word: "Shown", icon: Eye, tone: "text-ok", text: "Assistants are told that this tool exists if their persona may use it." },
+  hidden: { word: "Hidden", icon: EyeOff, tone: "text-warn", text: "Assistants cannot see this tool." },
+  shown: { word: "Visible", icon: Eye, tone: "text-ok", text: "Assistants can see this tool if their persona allows it." },
 };
 
 function Seen({ tool, onHide, go }: { tool: ToolPage; onHide: () => void; go: Go }) {
@@ -53,13 +53,13 @@ function Seen({ tool, onHide, go }: { tool: ToolPage; onHide: () => void; go: Go
     ? <Button type="button" variant="outline" busy={showing.isPending && "Showing…"} onClick={show}><Eye aria-hidden />Show to assistants</Button>
     : <Button type="button" variant="outline" onClick={onHide}><EyeOff aria-hidden />Hide from assistants…</Button>;
   return (
-    <SectionCard title="Do assistants see it?" action={settled ? undefined : button}>
+    <SectionCard title="Visibility for assistants" action={settled ? undefined : button}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
         <p className={`flex items-center gap-1.5 font-semibold ${tone}`}><Icon aria-hidden className="size-4" />{word}</p>
         <p>{text}</p>
         <Why tool={tool} go={go} />
-        {showing.isError && <Note tone="error" title="It was not shown.">{whyNot(showing.error)} Nothing has changed.</Note>}
-        <p className="text-muted-foreground">Hiding does not block a tool. An assistant or an automation that knows the name can still use it, if the persona allows it. To block it, change the personas.</p>
+        {showing.isError && <Note tone="error" title="The tool could not be shown.">{whyNot(showing.error)} The tool is still hidden.</Note>}
+        <p className="text-muted-foreground">Hiding does not block a tool. Assistants and automations that know the name can still use it if their persona allows it. To block it, edit the personas.</p>
       </div>
     </SectionCard>
   );

@@ -72,7 +72,7 @@ func TestTheCuratedCatalogNeedsAPerson_RealDB(t *testing.T) {
 
 // A failure is told in words for a person, without those of the database.
 func TestAFailingDatabase_RealDB(t *testing.T) {
-	const words = "reading or writing the catalog failed"
+	const words = "the catalog could not be read or updated"
 	t.Run("of the curation", func(t *testing.T) {
 		f, gone := newCuratedTags(t), newCurated(t)
 		require.NoError(t, gone.db.Close())
@@ -147,10 +147,10 @@ func TestWhatACurationWriteRefuses_RealDB(t *testing.T) {
 		many[i] = catalog.DatasetRef("trino", "acme", "hive", "sales", fmt.Sprint("t", i)).String()
 	}
 	for _, uses := range []m{{"reference": daily}, {"reference": daily, "add": many}, {"reference": daily, "add": many[:30], "remove": many[30:]}} {
-		assert.Equal(t, "choose 1 to 50 tables or columns", f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/definition/uses", uses))
+		assert.Equal(t, "select between 1 and 50 tables or columns", f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/definition/uses", uses))
 	}
 	assert.Equal(t, "aspects is required", f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPut, "/aspects", m{"reference": ds}))
-	assert.Equal(t, "an owner needs a person", f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/item",
+	assert.Equal(t, "select a person", f.refused(t, http.StatusBadRequest, roleCurator, http.MethodPost, "/item",
 		m{"reference": ds, "aspect": "owners", "action": "add", "item": "dana@example.com"}))
 	for _, c := range []call{
 		{http.MethodPost, "/item", m{"reference": "receipts", "aspect": "tags", "action": "add", "item": "x"}},
@@ -183,7 +183,7 @@ func TestADomainIsForWholeTables_RealDB(t *testing.T) {
 	sales, money := domain("Sales"), domain("Money")
 	column := catalog.ColumnRef(f.ds, "id").String()
 	got := f.ok(t, roleCurator, http.MethodPost, "/definition/uses", m{"reference": sales, "add": []string{f.ds.String(), column}})
-	assert.Equal(t, []any{m{"reference": column, "reason": "This is for whole tables."}}, got["skipped"])
+	assert.Equal(t, []any{m{"reference": column, "reason": "This action applies to tables only."}}, got["skipped"])
 
 	f.ok(t, roleCurator, http.MethodPost, "/definition/uses", m{"reference": money, "add": []string{f.ds.String()}})
 	assert.EqualValues(t, 0, f.ok(t, roleReader, http.MethodGet, "/definition/uses/list?ref="+q(sales), nil)["total"], "a table is in one domain")

@@ -118,8 +118,8 @@ func (s *Service) Failed(w http.ResponseWriter, r *http.Request, status int, mes
 		return
 	}
 	c := pageframe.Card{
-		Heading: "This cannot be shown just now",
-		Lines:   []pageframe.Line{pageframe.Say("The fault is on our side. Your link is fine."), pageframe.Say("Try again in a few minutes.")},
+		Heading: "This page is temporarily unavailable",
+		Lines:   []pageframe.Line{pageframe.Say("Something went wrong on our side. Your link is still valid."), pageframe.Say("Try again in a few minutes.")},
 		Actions: []pageframe.Action{{Label: "Try again", Href: r.URL.RequestURI(), Primary: true}},
 		More:    []pageframe.Line{s.site.FaultLine(refnumber.Fault(r, message, err))},
 	}
@@ -133,9 +133,9 @@ func (s *Service) Deleted(w http.ResponseWriter, r *http.Request, status int, me
 		return
 	}
 	by := s.sharer(r.Context(), sharedBy)
-	pageframe.Show(w, status, s.site, pageframe.Card{Heading: "This was deleted", Lines: []pageframe.Line{
-		pageframe.Say(by.start + " shared it with you, and it has been deleted since."),
-		pageframe.Say("Ask " + by.mid + " if you still need it."),
+	pageframe.Show(w, status, s.site, pageframe.Card{Heading: "This item was deleted", Lines: []pageframe.Line{
+		pageframe.Say(by.start + " shared an item with you that has since been deleted."),
+		pageframe.Say("Contact " + by.mid + " if you still need it."),
 	}})
 }
 
@@ -146,9 +146,9 @@ func (s *Service) NotInCollection(w http.ResponseWriter, r *http.Request, token,
 		return
 	}
 	pageframe.Show(w, http.StatusForbidden, s.site, pageframe.Card{
-		Heading: "This is not in the collection",
-		Lines:   []pageframe.Line{pageframe.Say("It was taken out, or the address has a mistake in it.")},
-		Actions: []pageframe.Action{{Label: "Open the collection", Href: viewPath(token), Primary: true}},
+		Heading: "Item not found in this collection",
+		Lines:   []pageframe.Line{pageframe.Say("It may have been removed, or the address is not correct.")},
+		Actions: []pageframe.Action{{Label: "Open collection", Href: viewPath(token), Primary: true}},
 	})
 }
 
@@ -212,14 +212,14 @@ func (s *Service) denial(r *http.Request, d Denial) pageframe.Card {
 	switch {
 	case d.Status == http.StatusGone:
 		c := v.endedCard()
-		c.Lines = append(c.Lines, pageframe.Say("Ask "+v.by.mid+" for a new link. Have an account? Sign in, and you can ask from here."))
+		c.Lines = append(c.Lines, pageframe.Say("Contact "+v.by.mid+" for a new link. If you have an account, sign in to request access."))
 		c.Actions = []pageframe.Action{v.signIn(signInLabel, false)}
 		return c
 	case d.Share.RecipientEmail == "":
 		return s.accountOnlyCard(v)
 	case !s.linksEnabled():
 		return pageframe.Card{
-			Heading: v.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("It is private. Sign in to open it.")},
+			Heading: v.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Sign in to view it.")},
 			Actions: []pageframe.Action{v.signIn(signInLabel, true)},
 		}
 	}
@@ -231,12 +231,12 @@ func (s *Service) denial(r *http.Request, d Denial) pageframe.Card {
 func (d *denied) endedCard() pageframe.Card {
 	switch {
 	case d.Share.Revoked:
-		return pageframe.Card{Heading: "This link does not work any more", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + ", but the link was turned off.")}}
+		return pageframe.Card{Heading: "This link is no longer active", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + ", but the link has been turned off.")}}
 	case d.Share.HideExpiration || d.Share.ExpiresAt == nil:
-		return pageframe.Card{Heading: "This link has ended", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + " for a limited time.")}}
+		return pageframe.Card{Heading: "This link has expired", Lines: []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + " for a limited time.")}}
 	}
 	return pageframe.Card{
-		Heading: "This link ended " + timewords.DayWord(*d.Share.ExpiresAt, d.now, d.zone),
+		Heading: "This link expired " + timewords.DayWord(*d.Share.ExpiresAt, d.now, d.zone),
 		Lines:   []pageframe.Line{pageframe.Say(d.by.start + sharedWithYou + " until that day.")},
 	}
 }
@@ -244,11 +244,11 @@ func (d *denied) endedCard() pageframe.Card {
 // accountOnlyCard is a share for a persona, or for anyone with an account.
 func (s *Service) accountOnlyCard(d *denied) pageframe.Card {
 	c := pageframe.Card{
-		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Sign in to open it.")},
+		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Sign in to view it.")},
 		Actions: []pageframe.Action{d.signIn(signInLabel, true)},
 	}
 	if s.linksEnabled() {
-		c.More = []pageframe.Line{pageframe.Say("No account? Ask " + d.by.mid + " to share it with your email address.")}
+		c.More = []pageframe.Line{pageframe.Say("If you do not have an account, ask " + d.by.mid + " to share it with your email address.")}
 	}
 	return c
 }
@@ -256,10 +256,10 @@ func (s *Service) accountOnlyCard(d *denied) pageframe.Card {
 // The words more than one card says.
 const (
 	signInLabel   = "Sign in"
-	sharedWithYou = " shared something with you"
+	sharedWithYou = " shared an item with you"
 
-	onItsWay = "If it was shared with your address and you have no account here, a link is on its way. It can take a few minutes. Look in the spam folder too."
-	worksFor = "The link works once, for 15 minutes. You can read until you close the browser, for 12 hours at most."
+	onItsWay = "If the item was shared with your address and you do not have an account, you will receive a link within a few minutes. Check your spam folder as well."
+	worksFor = "The link can be used once and expires after 15 minutes. After opening it, you have access until you close the browser, for up to 12 hours."
 )
 
 // linkCard is a share for an address, opened by nobody the platform knows. It
@@ -269,43 +269,43 @@ func (s *Service) linkCard(ctx context.Context, d *denied) pageframe.Card {
 	switch d.step {
 	case stepSent:
 		return pageframe.Card{
-			Heading: "Look in your email", Lines: []pageframe.Line{pageframe.Say(onItsWay), pageframe.Say(worksFor)},
-			Actions: []pageframe.Action{d.send("Send it again", true, false)},
-			More:    []pageframe.Line{pageframe.Say("Nothing came? Then it was shared with another address, or you have an account: ", signIn, ". Or ask "+d.by.mid+".")},
+			Heading: "Check your email", Lines: []pageframe.Line{pageframe.Say(onItsWay), pageframe.Say(worksFor)},
+			Actions: []pageframe.Action{d.send("Resend link", true, false)},
+			More:    []pageframe.Line{pageframe.Say("If you do not receive an email, the item may have been shared with another address, or you may have an account: ", signIn, ". You can also contact "+d.by.mid+".")},
 		}
 	case stepAgain:
 		return pageframe.Card{
-			News: pageframe.Say("We tried again. Use the newest email."), Heading: "Look in your email",
+			News: pageframe.Say("The link was sent again. Use the latest email."), Heading: "Check your email",
 			Lines:   []pageframe.Line{pageframe.Say(onItsWay), pageframe.Say(worksFor)},
-			Actions: []pageframe.Action{d.send("Send it again", true, false)},
-			More:    []pageframe.Line{pageframe.Say("Still nothing? Ask "+d.by.mid+" which address it was shared with, or ", signIn, ".")},
+			Actions: []pageframe.Action{d.send("Resend link", true, false)},
+			More:    []pageframe.Line{pageframe.Say("If you still do not receive an email, ask "+d.by.mid+" which address was used, or ", signIn, ".")},
 		}
 	case stepMany:
 		if free, full := s.nextAsk(ctx, d.Share.ID); full {
 			return pageframe.Card{
-				Heading: "No more links for now",
+				Heading: "Too many links requested",
 				Lines: []pageframe.Line{
-					pageframe.Say("Five links were asked for within an hour. That is the most."),
-					pageframe.Say("Use the newest email, or try again after " + timewords.ClockAt(free, d.zone) + "."),
+					pageframe.Say("You can request up to five links per hour."),
+					pageframe.Say("Use the link in the latest email, or try again after " + timewords.ClockAt(free, d.zone) + "."),
 				},
 				Actions: []pageframe.Action{d.signIn(signInLabel, false), {Label: "Back", Href: d.path}},
-				More:    []pageframe.Line{pageframe.Say("In a hurry? Ask " + d.by.mid + ".")},
+				More:    []pageframe.Line{pageframe.Say("If you need access sooner, contact " + d.by.mid + ".")},
 			}
 		}
 	case stepUsed:
 		return pageframe.Card{
-			Warn:    pageframe.Say("This link has expired or was already used. Links work once, for 15 minutes. Some mail programs open a link to check it, and that counts too."),
-			Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Ask for a new link, or sign in.")},
+			Warn:    pageframe.Say("This link has expired or was already used. Links can be used once and expire after 15 minutes. Some email programs open links to check them, which counts as use."),
+			Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("Request a new link or sign in.")},
 			Actions: []pageframe.Action{d.send("Email me a new link", false, true), d.signIn(signInLabel, false)},
 		}
 	}
 	return pageframe.Card{
-		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("It is private, so we have to know that it is you.")},
+		Heading: d.by.start + sharedWithYou, Lines: []pageframe.Line{pageframe.Say("To view it, please confirm your identity.")},
 		Ways: []pageframe.Way{
 			{Heading: "If you have an account at " + d.name, Actions: []pageframe.Action{d.signIn(signInLabel, true)}},
 			{
-				Heading: "If you have no account",
-				Lines:   []pageframe.Line{pageframe.Say("We send a link to the address it was shared with. " + worksFor)},
+				Heading: "If you do not have an account",
+				Lines:   []pageframe.Line{pageframe.Say("We will send a link to the email address the item was shared with. " + worksFor)},
 				Actions: []pageframe.Action{d.send("Email me a link", false, false)},
 			},
 		},
@@ -327,8 +327,8 @@ func (s *Service) signedInCard(ctx context.Context, d *denied) pageframe.Card {
 	}
 	if d.step == stepOften {
 		return pageframe.Card{
-			Heading: "You have asked three times today",
-			Lines:   []pageframe.Line{s.site.HelpLine("if you cannot wait. Or try again tomorrow.", "Try again tomorrow.")},
+			Heading: "Too many requests today",
+			Lines:   []pageframe.Line{s.site.HelpLine("if you need access sooner, or try again tomorrow.", "You can send another request tomorrow.")},
 			Actions: []pageframe.Action{d.home(), d.another()},
 		}
 	}
@@ -338,18 +338,18 @@ func (s *Service) signedInCard(ctx context.Context, d *denied) pageframe.Card {
 // withWays adds to c what somebody it refuses can do: ask, when they may, or use
 // another account.
 func (d *denied) withWays(c pageframe.Card, me pageframe.Span, may bool) pageframe.Card {
-	ask := pageframe.Action{Label: "Ask for access", Post: d.path + "/ask", Primary: true, Fields: []pageframe.Field{{Name: formTokenField, Value: d.Viewer.FormToken}}}
+	ask := pageframe.Action{Label: "Request access", Post: d.path + "/ask", Primary: true, Fields: []pageframe.Field{{Name: formTokenField, Value: d.Viewer.FormToken}}}
 	switch {
 	case d.Status == http.StatusGone && may:
-		ask.Label = "Ask for a new link"
+		ask.Label = "Request a new link"
 		c.Ask, c.Actions = true, []pageframe.Action{ask}
 	case d.Status == http.StatusGone:
-		c.Lines = append(c.Lines, pageframe.Say("Ask "+d.by.mid+" for a new link."))
+		c.Lines = append(c.Lines, pageframe.Say("Contact "+d.by.mid+" for a new link."))
 		c.Actions = []pageframe.Action{d.home()}
 	case may:
 		c.Ask, c.Actions = true, []pageframe.Action{ask, d.another()}
 	default:
-		c.Lines = append(c.Lines[:1], pageframe.Say("Is the other address yours too? Use that account. If not, ask "+d.by.mid+" to share it with ", me, "."))
+		c.Lines = append(c.Lines[:1], pageframe.Say("If you have another account, switch to it. Otherwise ask "+d.by.mid+" to share it with ", me, "."))
 		c.Actions = []pageframe.Action{d.another(), d.home()}
 	}
 	return c
@@ -360,10 +360,10 @@ func (d *denied) withWays(c pageframe.Card, me pageframe.Span, may bool) pagefra
 // whether the item is shared with that address.
 func (s *Service) unconfirmedCard(d *denied) pageframe.Card {
 	return pageframe.Card{
-		Heading: "Your email address is not confirmed",
+		Heading: "Your email address is not verified",
 		Lines: []pageframe.Line{
-			pageframe.Say("You signed in with ", pageframe.Bold(d.Viewer.Stated), ", but your organization has not confirmed that this address is yours. What is shared with it opens after that."),
-			s.site.HelpLine("and ask for that. Then sign in again.", "Ask the people who gave you your account to do that. Then sign in again."),
+			pageframe.Say("You signed in with ", pageframe.Bold(d.Viewer.Stated), ", but your organization has not verified this address. Items shared with it are available after verification."),
+			s.site.HelpLine("to have it verified, then sign in again.", "Contact your account administrator to have it verified, then sign in again."),
 		},
 		Actions: []pageframe.Action{d.signIn("Sign in again", true), d.another()},
 	}
@@ -374,17 +374,17 @@ func (s *Service) unconfirmedCard(d *denied) pageframe.Card {
 func (d *denied) pendingCard(me pageframe.Span, since time.Time) pageframe.Card {
 	if d.step == stepAsked {
 		return pageframe.Card{
-			Heading: "Your request was sent",
+			Heading: "Request sent",
 			Lines: []pageframe.Line{
-				pageframe.Say(d.by.start+" gets it now. The answer comes to ", me, " and to your Inbox in "+d.name+"."),
+				pageframe.Say(d.by.start+" has been notified. The decision will be sent to ", me, " and to your Inbox in "+d.name+"."),
 				pageframe.Say("You can close this page."),
 			},
 			Actions: []pageframe.Action{d.home()},
 		}
 	}
 	return pageframe.Card{
-		Heading: "You have asked for access",
-		Lines:   []pageframe.Line{pageframe.Say("You asked "+timewords.DayWord(since, d.now, d.zone)+" with ", me, ". "+d.by.start+" has not answered yet.")},
+		Heading: "Your request is pending",
+		Lines:   []pageframe.Line{pageframe.Say("You requested access "+timewords.DayWord(since, d.now, d.zone)+" as ", me, ". "+d.by.start+" has not responded yet.")},
 		Actions: []pageframe.Action{d.home(), d.another()},
 	}
 }
@@ -395,12 +395,12 @@ func (d *denied) refusedCard(me pageframe.Span) pageframe.Card {
 	case d.Status == http.StatusGone:
 		return d.endedCard()
 	case d.Share.RecipientEmail != "":
-		return pageframe.Card{Heading: "This was shared with someone else", Lines: []pageframe.Line{
-			pageframe.Say("You are signed in as ", me, ". "+d.by.start+" shared it with another address."),
-			pageframe.Say("Is the other address yours too? Use that account. If not, ask for access."),
+		return pageframe.Card{Heading: "This item was shared with another account", Lines: []pageframe.Line{
+			pageframe.Say("You are signed in as ", me, ". "+d.by.start+" shared this item with a different address."),
+			pageframe.Say("If you have another account, switch to it. Otherwise request access."),
 		}}
 	}
-	return pageframe.Card{Heading: "This was not shared with you", Lines: []pageframe.Line{
-		pageframe.Say("You are signed in as ", me, ". "+d.by.start+" did not share it with this account."),
+	return pageframe.Card{Heading: "You do not have access to this item", Lines: []pageframe.Line{
+		pageframe.Say("You are signed in as ", me, ". "+d.by.start+" has not shared it with this account."),
 	}}
 }

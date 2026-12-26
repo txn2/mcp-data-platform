@@ -12,8 +12,8 @@ import { DeclineSheet, ShipSheet } from "./MarkSheets";
 type Asking = { what: "done" | "declined"; posts: Post[] };
 
 function sayMarked({ action, args = {} }: Mark, n: number): string {
-  const said = { open: "open again", planned: "planned", done: `marked as shipped in ${(args.release ?? "").slice(0, 40)}`, declined: "declined" }[action];
-  return n === 1 ? `The post is ${said}` : `${plural(n, "post")} are ${said}`;
+  const said = { open: "open", planned: "planned", done: `shipped in ${(args.release ?? "").slice(0, 40)}`, declined: "declined" }[action];
+  return n === 1 ? `The post was marked as ${said}` : `${plural(n, "post")} were marked as ${said}`;
 }
 
 /** The reasons end in a full stop, as sentences do. */
@@ -39,10 +39,10 @@ export function useMarking({ before, after }: { /** Told before posts change. */
   const actionsFor = (posts: Post[]): Action[] => {
     const all = (status: Post["status"], why: string) => (posts.length === 1 && posts[0]!.status === status ? why : undefined);
     return [
-      { id: "planned", label: "Mark as planned", icon: Calendar, reason: all("planned", "It is planned already"), onSelect: () => void now("planned", posts) },
+      { id: "planned", label: "Mark as planned", icon: Calendar, reason: all("planned", "Already planned"), onSelect: () => void now("planned", posts) },
       { id: "done", label: "Mark as shipped…", icon: CircleCheck, onSelect: () => setAsking({ what: "done", posts }) },
       { id: "declined", label: "Decline…", icon: Ban, onSelect: () => setAsking({ what: "declined", posts }) },
-      { id: "open", label: "Mark as open", icon: Circle, reason: all("open", "It is open already"), onSelect: () => void now("open", posts) },
+      { id: "open", label: "Mark as open", icon: Circle, reason: all("open", "Already open"), onSelect: () => void now("open", posts) },
     ];
   };
 

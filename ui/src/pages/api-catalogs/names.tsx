@@ -14,7 +14,7 @@ export interface Names {
 }
 
 const ID = /^[a-z0-9]([a-z0-9-]{0,98}[a-z0-9])?$/;
-const checkId = (id: string) => (ID.test(id.trim()) ? "" : "Use up to 100 small letters, digits and hyphens, not at the start or the end.");
+const checkId = (id: string) => (ID.test(id.trim()) ? "" : "Use up to 100 lowercase letters, digits and hyphens. Do not start or end with a hyphen.");
 
 interface Props {
   value: Names;
@@ -28,8 +28,8 @@ interface Props {
 }
 
 function helpOf(copyOf?: Catalog): string {
-  if (!copyOf) return "For example 3 or 2026-12. Leave it empty if there is only one.";
-  return copyOf.version ? `This one is version ${copyOf.version}.` : "This one has no version.";
+  if (!copyOf) return "For example 3 or 2026-12. Leave empty if there is only one version.";
+  return copyOf.version ? `The copied catalog is version ${copyOf.version}.` : "The copied catalog has no version.";
 }
 
 /** The answer of the server about a name, a version or an ID that is taken. */
@@ -45,7 +45,7 @@ export function NameFields({ value, onChange, refused, of, copyOf }: Props) {
     <>
       {!copyOf && (
         <div className="grid gap-1.5">
-          <TextField label="Name" required missing="Type a name." max={200} value={value.name} onChange={(name) => onChange({ ...value, name })} check={taken("name")} error={error("name")} />
+          <TextField label="Name" required missing="Enter a name." max={200} value={value.name} onChange={(name) => onChange({ ...value, name })} check={taken("name")} error={error("name")} />
           {!of && <OtherVersions versions={answer?.versions ?? 0} />}
         </div>
       )}
@@ -57,7 +57,7 @@ export function NameFields({ value, onChange, refused, of, copyOf }: Props) {
 
 function VersionField({ value, onChange, copyOf, taken, error }: { value: string; onChange: (value: string) => void; copyOf?: Catalog; taken: () => string; error?: string }) {
   const required = Boolean(copyOf) || (value.trim() === "" && taken() !== "");
-  return <TextField label={copyOf ? "New version" : "Version"} required={required} missing={taken() || "Type the new version."} max={100} help={helpOf(copyOf)} value={value} onChange={onChange} check={taken} error={error} />;
+  return <TextField label={copyOf ? "New version" : "Version"} required={required} missing={taken() || "Enter the new version."} max={100} help={helpOf(copyOf)} value={value} onChange={onChange} check={taken} error={error} />;
 }
 
 interface IdProps {
@@ -71,18 +71,18 @@ interface IdProps {
 
 function Id({ own, made, onChange, taken, error }: IdProps) {
   if (own === null) return made ? <MadeId id={made} onChange={() => onChange(made)} /> : null;
-  return <TextField label="ID" required code max={100} missing="Type an ID." help="Small letters, digits and hyphens. It cannot be changed later." value={own} onChange={onChange} check={(id) => checkId(id) || taken()} error={error} />;
+  return <TextField label="ID" required code max={100} missing="Enter an ID." help="Lowercase letters, digits and hyphens. The ID cannot be changed later." value={own} onChange={onChange} check={(id) => checkId(id) || taken()} error={error} />;
 }
 
 function OtherVersions({ versions }: { versions: number }) {
   if (versions === 0) return null;
-  return <p role="status" className="text-muted-foreground">There {versions === 1 ? "is a catalog" : `are ${sayCount(versions)} catalogs`} with this name. This one becomes another version of it.</p>;
+  return <p role="status" className="text-muted-foreground">There {versions === 1 ? "is a catalog" : `are ${sayCount(versions)} catalogs`} with this name. This becomes a new version.</p>;
 }
 
 function MadeId({ id, onChange }: { id: string; onChange: () => void }) {
   return (
     <p className="text-muted-foreground wrap-anywhere">
-      ID: <code className="font-mono text-code">{id}</code>. It cannot be changed later. <Button type="button" variant="link" size="text" onClick={onChange}>Change</Button>
+      ID: <code className="font-mono text-code">{id}</code>. The ID cannot be changed later. <Button type="button" variant="link" size="text" onClick={onChange}>Change</Button>
     </p>
   );
 }

@@ -92,11 +92,11 @@ export function TimesPart({ choice: { times }, onChange, problem, wrongAt }: Par
                 onChange={(e) => set(i, e.target.value)}
                 onBlur={() => afterPress(leave)}
               />
-              {times.length > 1 && <IconButton label={`Take out ${time || `time ${i + 1}`}`} onClick={() => remove(i)}><X aria-hidden /></IconButton>}
+              {times.length > 1 && <IconButton label={`Remove ${time || `time ${i + 1}`}`} onClick={() => remove(i)}><X aria-hidden /></IconButton>}
             </span>
           );
         })}
-        {times.length < MAX_TIMES && <Button type="button" variant="ghost" onClick={add}><Plus aria-hidden />Add a time</Button>}
+        {times.length < MAX_TIMES && <Button type="button" variant="ghost" onClick={add}><Plus aria-hidden />Add time</Button>}
       </div>
     </Field>
   );

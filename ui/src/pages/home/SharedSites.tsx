@@ -16,7 +16,7 @@ export function SharedSites({ query }: { query: ReturnType<typeof useSharedSites
   if (query.data?.length === 0 || (!query.data && !query.isError)) return null;
   const row = (site: SharedSiteEnvironment) => <Site key={`${site.site}/${site.environment}`} site={site} owner={names[site.owner_email?.toLowerCase() ?? ""] ?? site.owner_email} />;
   return (
-    <Part title="Sites shared with you" query={query} still="The sites themselves are not affected.">
+    <Part title="Sites shared with you" query={query} still="The sites are still online. Try again in a moment.">
       {(sites) => <Folded items={sites} first={SHOWN} show={row} />}
     </Part>
   );
@@ -26,10 +26,10 @@ function Site({ site: { site, environment, address, online, message }, owner = "
   const where = ENVIRONMENTS[environment] ?? environment;
   const ask = owner || "the owner";
   if (!address) {
-    return <OutsideRow icon={Globe} name={site} line={where} note={<span className="text-sm"><Status word="Waiting" /> It has no address yet. {owner || "The owner"} is setting it up.</span>} />;
+    return <OutsideRow icon={Globe} name={site} line={where} note={<span className="text-sm"><Status word="Waiting" /> {owner || "The owner"} is still setting up this site.</span>} />;
   }
   if (!online) {
-    return <OutsideRow icon={Globe} name={site} line={`${where} · ${hostOf(address)}`} note={<span className="text-sm wrap-anywhere"><Status word="Offline" /> {message ? <>“{message}”</> : `Ask ${ask} when it is back.`}</span>} />;
+    return <OutsideRow icon={Globe} name={site} line={`${where} · ${hostOf(address)}`} note={<span className="text-sm wrap-anywhere"><Status word="Offline" /> {message ? <>“{message}”</> : `Contact ${ask} for details.`}</span>} />;
   }
   return (
     <OutsideRow

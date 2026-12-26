@@ -21,11 +21,11 @@ import { AskNoAccess } from "./UserQuestions";
 import { givenBy, hasName, isExternal, Last, lastText, Personas, personasText } from "./words";
 
 const VIEWS: ListView[] = [
-  { id: "none", name: "Without a persona", look: { ...EMPTY_LIST, filters: { access: ["no_persona"] } } },
+  { id: "none", name: "No persona", look: { ...EMPTY_LIST, filters: { access: ["no_persona"] } } },
   { id: "never", name: "Never signed in", look: { ...EMPTY_LIST, filters: { last_sign_in: ["never"] } } },
   { id: "stopped", name: "No access", look: { ...EMPTY_LIST, filters: { access: ["no_access"] } } },
 ];
-const FILTERS = [["access", "Access"], ["persona", "Persona"], ["given_by", "Given by"], ["last_sign_in", "Last sign-in"], ["role", "Role"]] as const;
+const FILTERS = [["access", "Access"], ["persona", "Persona"], ["given_by", "Assigned by"], ["last_sign_in", "Last sign-in"], ["role", "Role"]] as const;
 
 type Doing = { what: "add" } | { what: "personas"; users: AccessUser[] } | { what: "access"; users: AccessUser[]; on: boolean };
 
@@ -35,10 +35,10 @@ const Few = ({ all, few }: { all: string[]; few?: number }) => (all.length ? <sp
 function columnsOf(by: (email: string) => string): ListColumn<AccessUser>[] {
   return [
     { id: "personas", label: "Personas", text: (u) => (u.no_access ? "No access" : personasText(u) || "None"), cell: (u) => <Personas u={u} />, width: 190 },
-    { id: "given_by", label: "Given by", text: (u) => givenBy(u, by), cell: (u) => <span className="line-clamp-2 whitespace-normal">{givenBy(u, by)}</span>, width: 230 },
+    { id: "given_by", label: "Assigned by", text: (u) => givenBy(u, by), cell: (u) => <span className="line-clamp-2 whitespace-normal">{givenBy(u, by)}</span>, width: 230 },
     { id: "last_sign_in", label: "Last sign-in", text: lastText, cell: (u) => <Last u={u} />, width: 120, order: "time" },
     { id: "roles", label: "Roles", text: (u) => u.roles.join(", "), cell: (u) => <Few all={u.roles} />, width: 190, hidden: true },
-    { id: "others", label: "Other addresses", text: (u) => u.aliases.join(", "), cell: (u) => <Few all={u.aliases} few={1} />, width: 200, hidden: true },
+    { id: "others", label: "Other email addresses", text: (u) => u.aliases.join(", "), cell: (u) => <Few all={u.aliases} few={1} />, width: 200, hidden: true },
   ];
 }
 
@@ -54,8 +54,8 @@ const copies = (u: AccessUser) => (isUnconfirmed(u.address) ? [] : [{ id: "copy"
 
 const rowOf = (q: string, go: (path: string) => void, on: (doing: Doing) => void) => (u: AccessUser): ListRow => {
   const access = u.no_access
-    ? { id: "clear", label: "Clear No access…", icon: RotateCcw, onSelect: () => on({ what: "access", users: [u], on: false }) }
-    : { id: "stop", label: "Set to No access…", icon: Ban, onSelect: () => on({ what: "access", users: [u], on: true }) };
+    ? { id: "clear", label: "Restore access…", icon: RotateCcw, onSelect: () => on({ what: "access", users: [u], on: false }) }
+    : { id: "stop", label: "Block access…", icon: Ban, onSelect: () => on({ what: "access", users: [u], on: true }) };
   return {
     id: u.email,
     name: nameOf(u),
@@ -64,8 +64,8 @@ const rowOf = (q: string, go: (path: string) => void, on: (doing: Doing) => void
     under: also(u, q) || (hasName(u) ? sayAddress(u.address) : "No name"),
     line: [u.no_access ? "No access" : personasText(u) || "No persona", lastText(u)],
     actions: [
-      [...copies(u), { id: "calls", label: "See what they did", icon: History, reason: u.last_sign_in ? undefined : "They have not signed in yet", onSelect: () => go(callsByPerson(u.email)) }],
-      [{ id: "personas", label: "Add personas…", icon: IdCard, reason: isExternal(u) ? "External people have only their external one" : undefined, onSelect: () => on({ what: "personas", users: [u] }) }],
+      [...copies(u), { id: "calls", label: "View activity", icon: History, reason: u.last_sign_in ? undefined : "This user has not signed in yet", onSelect: () => go(callsByPerson(u.email)) }],
+      [{ id: "personas", label: "Add personas…", icon: IdCard, reason: isExternal(u) ? "External people can only have their external persona" : undefined, onSelect: () => on({ what: "personas", users: [u] }) }],
       ...(u.no_access ? [[access]] : []),
     ],
     destructive: u.no_access ? undefined : [access],
@@ -91,7 +91,8 @@ export function UsersPage({ currentPath, onNavigate }: { currentPath: string; on
         title="Users"
         nouns={["user", "users"]}
         icon={Users}
-        intro={!list.load && <Intro without={without} onShow={() => show({ access: ["no_persona"] })} />}
+        intro="Everyone who has signed in or was added by an administrator."
+        heed={!list.load && without > 0 && <Without n={without} onShow={() => show({ access: ["no_persona"] })} />}
         state={state}
         onState={onState}
         startSort={{ key: "last_sign_in", dir: "desc" }}
@@ -100,7 +101,7 @@ export function UsersPage({ currentPath, onNavigate }: { currentPath: string; on
         columns={columnsOf((email) => names[email.toLowerCase()] ?? email)}
         rowOf={rowOf(state.q, onNavigate, setDoing)}
         filters={FILTERS.map(([id, label]) => ({ id, label, options: list.choices(id) }))}
-        searchLabel="Search by name, email address or role"
+        searchLabel="Search by name, email or role"
         views={views}
         action={<Button type="button" onClick={() => setDoing({ what: "add" })}><UserPlus aria-hidden />Add users</Button>}
         selection={{
@@ -108,7 +109,7 @@ export function UsersPage({ currentPath, onNavigate }: { currentPath: string; on
           max: 200,
           ...forSeveral(chosen.items, some),
         }}
-        empty="People are listed when they sign in for the first time. You can add them before that, with the personas that they will get."
+        empty="Users appear here when they sign in for the first time. You can also add them in advance and assign their personas."
       />
       <Doings doing={doing} onClose={() => setDoing(null)} onDone={chosen.clear} />
       {doing?.what === "add" && <AddUsers onClose={() => setDoing(null)} onAdded={() => { setDoing(null); show({ last_sign_in: ["never"] }); }} onOpen={(email) => onNavigate(userPage(email))} />}
@@ -122,9 +123,9 @@ function forSeveral(users: AccessUser[], some: (what: "personas" | "stop" | "cle
   return {
     actions: [
       [{ id: "personas", label: "Add personas…", icon: IdCard, onSelect: some("personas") }],
-      stopped > 0 ? [{ id: "clear", label: "Clear No access…", icon: RotateCcw, onSelect: some("clear") }] : [],
+      stopped > 0 ? [{ id: "clear", label: "Restore access…", icon: RotateCcw, onSelect: some("clear") }] : [],
     ],
-    destructive: stopped < users.length ? [{ id: "stop", label: "Set to No access…", icon: Ban, onSelect: some("stop") }] : [],
+    destructive: stopped < users.length ? [{ id: "stop", label: "Block access…", icon: Ban, onSelect: some("stop") }] : [],
   };
 }
 
@@ -137,11 +138,6 @@ function Doings({ doing, ...rest }: { doing: Doing | null; onClose: () => void; 
   return null;
 }
 
-function Intro({ without, onShow }: { without: number; onShow: () => void }) {
-  return (
-    <>
-      Everyone who has signed in, and those whom an administrator has added.
-      {without > 0 && <span className="block">{without === 1 ? "One user has signed in without a persona, so they" : `${without} users have signed in without a persona, so they`} cannot open the portal. <Button type="button" variant="link" size="text" onClick={onShow}>Show {without === 1 ? "this user" : "them"}</Button></span>}
-    </>
-  );
+function Without({ n, onShow }: { n: number; onShow: () => void }) {
+  return <span><b className="font-semibold text-foreground">{n === 1 ? "One user has no persona and" : `${n} users have no persona and`} cannot open the portal.</b> <Button type="button" variant="link" size="text" onClick={onShow}>Show {n === 1 ? "user" : "users"}</Button></span>;
 }

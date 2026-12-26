@@ -185,14 +185,14 @@ func (p Pass) ending(r Record, at func(time.Time) string) (state, title, body st
 	was := began(r, at)
 	if p.Stopped != nil {
 		if why := p.Stopped(r.Key); why != "" {
-			return endUnchecked, "No longer checked: " + r.Title, was + " " + why + " Nobody knows if it is better now."
+			return endUnchecked, "No longer checked: " + r.Title, was + " " + why + " The current state is unknown."
 		}
 	}
 	if p.SettingsSavedAt.After(r.Since) {
 		return endSettings, "No longer alerting: " + r.Title, was + " The alert settings were changed " + at(p.SettingsSavedAt) +
-			", and it no longer meets them. It may be as it was before."
+			", so this alert no longer applies. The cause may still exist."
 	}
-	return endResolved, "Resolved: " + r.Title, was + " It is over."
+	return endResolved, "Resolved: " + r.Title, was + " The problem has been resolved."
 }
 
 // alert sends and records each finding, carrying the time its level began

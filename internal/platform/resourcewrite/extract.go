@@ -393,17 +393,17 @@ func raiseHint(limit string) string {
 	if limit == unarchive.LimitRatio {
 		return "raise resources.managed.extract." + limit + " in the configuration file to allow it"
 	}
-	return "an administrator raises " + settingOf(limit)
+	return "an administrator can raise " + settingOf(limit)
 }
 
 // settingOf is where a limit is set, by the name its field has on the page.
 func settingOf(limit string) string {
 	name := map[string]string{
-		unarchive.LimitMembers:     "Most files in it",
-		unarchive.LimitMemberBytes: "Largest file in it",
-		unarchive.LimitTotalBytes:  "All files together",
+		unarchive.LimitMembers:     "Files in an archive",
+		unarchive.LimitMemberBytes: "Largest file in an archive",
+		unarchive.LimitTotalBytes:  "Unpacked size of an archive",
 	}[limit]
-	return strconv.Quote(name) + " for an archive in Admin > Settings > Resources"
+	return strconv.Quote(name) + " in Admin > Settings > Resources"
 }
 
 // refused marks an archive's own refusal as ErrExtractRefused without changing

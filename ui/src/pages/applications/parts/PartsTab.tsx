@@ -16,7 +16,6 @@ import { AddTablesSheet } from "./AddTablesSheet";
 import { InterfaceSheet } from "./InterfaceSheet";
 import { PartItem, type PartDoing } from "./PartItem";
 import { GROUP, ORDER, rowsOf, shownOf, type Look, type PartRow } from "./partRows";
-import { PartsView } from "./PartsView";
 import { RemovePart } from "./RemovePart";
 import { SiteModeSheet } from "./SiteModeSheet";
 import { useQueryPart } from "./useQueryPart";
@@ -53,7 +52,7 @@ function KindSelect({ rows, value, onChange }: { rows: PartRow[]; value: Look["k
   if (kinds.length < 2) return null;
   return (
     <Select value={value} onValueChange={(v) => onChange(v as Look["kind"])}>
-      <SelectTrigger aria-label="Kind of part" className="w-fit"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label="Type" className="w-fit"><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value="all">All kinds</SelectItem>
         {kinds.map((k) => <SelectItem key={k} value={k}>{GROUP[k]}</SelectItem>)}
@@ -72,8 +71,8 @@ function Group({ kind, rows, doing, onInterface, ...page }: AppPage & { kind: Pa
         {title} <span className="font-normal text-muted-foreground">{rows.length}</span>
         {kind === "site" && contract_version !== undefined && <span className="ml-2 font-normal text-muted-foreground">Interface version {contract_version}{page.mayEdit && <Button type="button" variant="link" size="xs" className="px-1" aria-label="Change the interface version" onClick={onInterface}>Change…</Button>}</span>}
       </h3>
-      {kind === "site" && <p className="text-xs text-muted-foreground">The interface version tells which sites still work with the application. Raise it when a change here would break them.</p>}
-      {kind === "asset" && <p className="text-xs text-muted-foreground">They keep working. New assets cannot be added: a page belongs in a site now.</p>}
+      {kind === "site" && <p className="text-xs text-muted-foreground">The interface version tells which sites still work with the application. Increase it when a change would break the sites.</p>}
+      {kind === "asset" && <p className="text-xs text-muted-foreground">These assets keep working. To add new pages, use a site.</p>}
       <ul className="divide-y">{(all ? rows : rows.slice(0, FEW)).map((row) => <PartItem key={`${kind}:${row.part.id}`} {...page} row={row} doing={doing} />)}</ul>
       {rows.length > FEW && <Button type="button" variant="link" className="-ml-1 px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length} ${KINDS[kind].many}`}</Button>}
     </section>
@@ -132,7 +131,7 @@ function Nothing({ mayEdit, open }: Pick<AppPage, "mayEdit"> & { open: (next: Op
       title="No parts yet"
       actions={mayEdit && <><Button type="button" onClick={() => open({ is: "add" })}>Add parts…</Button><Button type="button" variant="outline" onClick={() => open({ is: "tables" })}>Add database tables…</Button></>}
     >
-      {mayEdit ? "Add the automations, webhook sources, sites and database tables of the application. A release then puts them into use together." : "Its owner has not added anything yet."}
+      {mayEdit ? "Add the automations, webhook sources, sites and database tables of the application. A release then puts them into use together." : "The owner has not added any parts yet."}
     </Say>
   );
 }
@@ -153,7 +152,7 @@ export function PartsTab({ currentPath, ...page }: AppPage & { currentPath: stri
   const [opened, open] = useState<Open | null>(null);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
-      {page.detail.parts.length === 0 ? <Nothing mayEdit={page.mayEdit} open={open} /> : <><PartsView {...page} view="parts" /><List {...page} currentPath={currentPath} open={open} /></>}
+      {page.detail.parts.length === 0 ? <Nothing mayEdit={page.mayEdit} open={open} /> : <List {...page} currentPath={currentPath} open={open} />}
       {opened && <Opened {...page} opened={opened} onClose={() => open(null)} />}
     </div>
   );

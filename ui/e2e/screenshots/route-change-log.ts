@@ -22,8 +22,8 @@ export const changeLogRoutes: ScreenshotRoute[] = [
     category: "admin",
     beforeCapture: async (page) => {
       await openChange("Agent instructions")(page);
-      await page.getByRole("button", { name: "Use the earlier text…" }).click();
-      await page.getByRole("button", { name: "Use this text", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Restore the previous text…" }).click();
+      await page.getByRole("button", { name: "Restore text", exact: true }).waitFor();
     },
   },
 ];

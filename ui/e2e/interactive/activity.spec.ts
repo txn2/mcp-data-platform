@@ -39,11 +39,11 @@ test("a step of a session opens beside the others, and Back closes it and return
   await expect(h1(page, name)).toBeVisible();
   await rows(page).first().click();
   const step = page.getByRole("dialog");
-  await expect(step.getByRole("heading", { name: "What was sent" })).toBeVisible();
+  await expect(step.getByRole("heading", { name: "Request" })).toBeVisible();
   await step.getByRole("button", { name: /^Next/ }).click();
   await expect(step.getByText(/^2 of/)).toBeVisible();
   // Running it again is for an administrator, in the pages of Administration.
-  await expect(step.getByRole("link", { name: /Run again/ })).toHaveCount(0);
+  await expect(step.getByRole("link", { name: /Open in “Try it”/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(step).toBeHidden();
   await page.getByRole("main").getByRole("button", { name: "Sessions" }).or(page.getByRole("main").getByRole("link", { name: "Sessions" })).first().click();
@@ -52,7 +52,7 @@ test("a step of a session opens beside the others, and Back closes it and return
 
 test("a session or a call that is not the reader's is not there", async ({ page }) => {
   await open(page, "/activity/sessions/dps_not_mine");
-  await expect(page.getByText("This session is not here")).toBeVisible();
+  await expect(page.getByText("Session not found")).toBeVisible();
   await page.goto("/portal/activity/calls/nope");
   await page.getByRole("button", { name: "Go to Calls" }).click();
   await expect(page).toHaveURL(/\/portal\/activity\/calls$/);
@@ -66,25 +66,25 @@ test("an administrator goes through what waits for review, and takes an answer b
   await page.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Published" })).toBeFocused();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Publish it for everyone?" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Publish this call?" })).toBeVisible();
 
   await page.getByRole("button", { name: "Decline…" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("It counts returns twice.");
   await page.getByRole("dialog").getByRole("button", { name: "Decline", exact: true }).click();
   await expect(page.getByText("It counts returns twice.")).toBeVisible();
-  await page.getByRole("button", { name: "Next one waiting" }).click();
+  await page.getByRole("button", { name: "Next call to review" }).click();
   await expect(page.getByRole("button", { name: "Publish…" })).toBeVisible();
 });
 
 test("a request is published from the list with what it sent, or without", async ({ page }) => {
   await open(page, "/admin/calls?f.review=waiting&f.kind=api");
   await page.getByRole("button", { name: /^Actions for/ }).first().click();
-  await page.getByRole("menuitem", { name: "Publish for everyone…" }).click();
+  await page.getByRole("menuitem", { name: "Publish…" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Colleagues who can use this API see these values.")).toBeVisible();
-  await expect(dialog.getByRole("region", { name: "What was sent" })).toContainText("id: ");
-  await dialog.getByRole("checkbox", { name: /^Leave these values out/ }).check();
-  await expect(dialog.getByText("These values are left out.")).toBeVisible();
+  await expect(dialog.getByText("Everyone who can use this API will see these values.")).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Request values" })).toContainText("id: ");
+  await dialog.getByRole("checkbox", { name: /^Do not publish these values/ }).check();
+  await expect(dialog.getByText("These values are not published.")).toBeVisible();
   const sent = page.waitForRequest((r) => r.url().endsWith("/promote"));
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   expect((await sent).postDataJSON()).toEqual({ with_values: false });

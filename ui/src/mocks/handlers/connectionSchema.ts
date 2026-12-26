@@ -48,7 +48,7 @@ const held = (name: string) => stateOf(name).schema_hash ?? "";
 const differenceOf = (name: string) => (held(name) ? (held(name) === "fresh" ? SAME : NEWER) : FIRST);
 
 export const connectionSchemaHandlers = [
-  http.get(`${AT}/schema`, ({ params }) => (findMockConnection("graphql", String(params.name)) ? HttpResponse.json(stateOf(String(params.name))) : problem(404, "There is no such connection."))),
+  http.get(`${AT}/schema`, ({ params }) => (findMockConnection("graphql", String(params.name)) ? HttpResponse.json(stateOf(String(params.name))) : problem(404, "This connection was not found."))),
   http.get(`${AT}/used-by`, ({ params }) => HttpResponse.json({ connection: params.name, operations: params.name === "crm" ? [{ operation_id: "order", used_by: [PROMPT] }] : [] })),
   http.post(`${AT}/schema/check`, async ({ params, request }) => {
     const text = await request.text();

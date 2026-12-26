@@ -65,7 +65,7 @@ func TestSaveVariableRefusals(t *testing.T) {
 		name, body, says string
 		status           int
 	}{
-		{"KEY", `{"values":{"":"b"},"new":true}`, "A variable called KEY exists already.", http.StatusConflict},
+		{"KEY", `{"values":{"":"b"},"new":true}`, "A variable called KEY already exists.", http.StatusConflict},
 		{"KEY", `{"values":{"test":"b"}}`, `no environment \"test\"`, http.StatusUnprocessableEntity},
 		{"key", `{"values":{"":"b"}}`, "uppercase", http.StatusUnprocessableEntity},
 		{"KEY", `{}`, "give KEY a value", http.StatusUnprocessableEntity},

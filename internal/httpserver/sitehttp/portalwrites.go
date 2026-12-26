@@ -462,7 +462,7 @@ func (o *environmentOutcome) withStatus(res *siteenv.StatusResult) {
 	case o.Approval == nil:
 		o.Status, o.Approval = res.Status, res.Approval
 	case res.Approval != nil:
-		o.Note, o.Approval = "Two changes wait for an approval: the settings, and the redirect.", res.Approval
+		o.Note, o.Approval = "Two changes are waiting for approval: the settings and the redirect.", res.Approval
 	}
 }
 

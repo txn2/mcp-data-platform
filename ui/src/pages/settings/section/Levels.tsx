@@ -9,7 +9,7 @@ export type SettingOf = Omit<ComponentProps<typeof Setting>, "children">;
 /** The highest value measured now, as the server gives it with a section. */
 export type Readings = Record<string, { value: number; of?: string } | undefined>;
 
-const sayNow = (r: { value: number; of?: string } | undefined, unit: string) => r && `Now: ${r.value === 0 ? "none" : sayAmount(Math.round(r.value * 10) / 10, unit)}${r.of ? ` in ${r.of}` : ""}.`;
+const sayNow = (r: { value: number; of?: string } | undefined, unit: string) => r && `Current value: ${r.value === 0 ? "none" : sayAmount(Math.round(r.value * 10) / 10, unit)}${r.of ? ` in ${r.of}` : ""}.`;
 
 interface LevelsProps {
   title: string;
@@ -52,7 +52,7 @@ export function LevelBoxes({ spec, value, onChange }: { spec: LevelSpec; value: 
     <div role="group" aria-label={label} className="grid grid-cols-2 items-start gap-x-6 gap-y-1.5 @xl:grid-cols-[minmax(0,1fr)_9rem_9rem]">
       <div className="col-span-full grid gap-0.5 @xl:col-span-1">
         <span className="font-semibold">{label}</span>
-        <span className="text-xs text-muted-foreground">{help}{low && " Lower is worse."}</span>
+        <span className="text-xs text-muted-foreground">{help}{low && " Lower values are worse."}</span>
       </div>
       <NumberField {...same} label={`Warning, ${short}`} short="Warn at" value={value.warn} onChange={(warn) => onChange({ ...value, warn })} />
       <NumberField {...same} label={`Critical, ${short}`} short="Critical at" also={(n) => levelProblem(spec, value.warn, n)} value={value.critical} onChange={(critical) => onChange({ ...value, critical })} />

@@ -14,6 +14,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import type { Picked } from "@/lib/upload";
 import type { Uploading } from "@/lib/uploadRun";
 import { useLatest } from "@/lib/useLatest";
+import { soon } from "@/lib/soon";
 import { cn } from "@/lib/utils";
 import { RemovedFilters, withoutLost } from "@/pages/assets/list/AssetsPage";
 import type { Navigate } from "@/pages/assets/parts/AssetsFrame";
@@ -97,7 +98,7 @@ function keysOf({ where: { place }, goTo, rows }: Browser, kept: Kept[]) {
 }
 
 function Missing({ onTop }: { onTop: () => void }) {
-  return <Say icon={FolderOpen} title="Folder not found" actions={<Button type="button" onClick={onTop}>Go to the top</Button>}>This folder was moved, renamed or deleted. Go to the top level to search for a file by name.</Say>;
+  return <Say icon={FolderOpen} title="Folder not found" actions={<Button type="button" onClick={onTop}>Go to top level</Button>}>This folder was moved, renamed or deleted.</Say>;
 }
 
 /** The libraries, folders and files of Resources, or the files of one library alone. */
@@ -141,11 +142,11 @@ function Windows({ open, where: { place, scope, name, mayAdd }, only, onOpen }: 
 }
 
 /** Upload and New folder. A phone has the second in the menu. */
-function Adding({ where, phone, onUpload, onFolder }: { where: Where; phone: boolean; onUpload: () => void; onFolder: () => void }) {
+function Adding({ where, soon: waits, phone, onUpload, onFolder }: { where: Where; /** Whether this reader may add here is not known yet. */ soon?: string; phone: boolean; onUpload: () => void; onFolder: () => void }) {
   return (
     <>
-      <Button type="button" onClick={onUpload}><Upload />Upload</Button>
-      {where.mayAdd && !phone && <Button type="button" variant="outline" reason={isDeepest(where.place.path) ? NO_DEEPER : undefined} onClick={onFolder}><FolderPlus />New folder</Button>}
+      <Button type="button" className={waits} onClick={onUpload}><Upload />Upload</Button>
+      {(where.mayAdd || waits) && !phone && <Button type="button" variant="outline" className={waits} reason={isDeepest(where.place.path) ? NO_DEEPER : undefined} onClick={onFolder}><FolderPlus />New folder</Button>}
     </>
   );
 }
@@ -197,7 +198,7 @@ function Listing({ home, currentPath, onNavigate, browser, upload, phone, onWind
           {ofFiles && <AttributeTermButton kind="resource" filters={state.filters} onFilters={(filters) => onState({ ...state, page: 1, filters })} nouns={["file", "files"]} total={list.total} />}
         </>
       }
-      action={mayUpload(where) ? <Adding where={where} phone={phone} onUpload={() => onUpload(false)} onFolder={() => onWindow("folder")} /> : undefined}
+      action={mayUpload(where) || !where.libraries ? <Adding soon={soon(where.libraries)} where={where} phone={phone} onUpload={() => onUpload(false)} onFolder={() => onWindow("folder")} /> : undefined}
       more={placeActions({ where, phone, links, onWindow, onUpload: () => onUpload(true), onRights: rights })}
       selection={rows.selection}
       notes={
@@ -223,5 +224,5 @@ function AskedFor({ onStart }: { onStart: () => void }) {
 
 function LookedFor({ words, onLook }: { words: string[]; onLook: (word: string) => void }) {
   if (words.length === 0) return null;
-  return <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground">You looked for {words.map((w) => <Button key={w} type="button" variant="link" className="px-0" onClick={() => onLook(w)}>{w}</Button>)}</p>;
+  return <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground">Search: {words.map((w) => <Button key={w} type="button" variant="link" className="px-0" onClick={() => onLook(w)}>{w}</Button>)}</p>;
 }

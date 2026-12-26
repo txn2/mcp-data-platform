@@ -70,6 +70,8 @@ function picture(c: Capture, n: number): string {
 }
 
 const one = (s: MockSite, id: unknown) => of(s).find((c) => c.id === id);
+/** Pictures made before 1.200 are answered without the part of the page they show. */
+const sent = (c: Capture) => (c.path === "/contact" ? { ...c, pictures: c.pictures.map(({ shows: _shows, ...p }) => p) } : c);
 const signIn = (s: MockSite, env: string) => s.applications.some((a) => a.environments.includes(env));
 
 export const siteCaptureHandlers = [
@@ -91,10 +93,10 @@ export const siteCaptureHandlers = [
       },
     });
   })),
-  http.get(`${SITES_BASE}/:site/captures`, forSite("open", (s) => HttpResponse.json({ items: of(s).map(({ found: _found, ...c }) => c), days: 7 }))),
+  http.get(`${SITES_BASE}/:site/captures`, forSite("open", (s) => HttpResponse.json({ items: of(s).map(sent).map(({ found: _found, ...c }) => c), days: 7 }))),
   http.get(`${SITES_BASE}/:site/captures/:id`, forSite("open", (s, _r, { id }) => {
     const c = one(s, id);
-    return c ? HttpResponse.json(c) : problem(404, "there is no such picture");
+    return c ? HttpResponse.json(sent(c)) : problem(404, "there is no such picture");
   })),
   http.get(`${SITES_BASE}/:site/captures/:id/pictures/:n`, forSite("open", (s, _r, { id, n }) => {
     const c = one(s, id);

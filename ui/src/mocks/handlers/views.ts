@@ -164,7 +164,7 @@ export const viewHandlers = [
   http.get(`${PORTAL_BASE}/views/list`, ({ request }) => mockList(request, views.map(rowOf), viewList)),
   http.post(`${PORTAL_BASE}/views`, async ({ request }) => {
     const body = (await request.json()) as Partial<ViewRow>;
-    if (!body.name?.trim()) return HttpResponse.json({ detail: "a view needs a name" }, { status: 400 });
+    if (!body.name?.trim()) return HttpResponse.json({ detail: "enter a name for the view" }, { status: 400 });
     const v = view(`view-new-${++seq}`, body.name.trim(), body.filters ?? {}, {
       description: body.description ?? "",
       sort: body.sort || "updated_at:desc",

@@ -27,7 +27,7 @@ function sayOne(value: unknown, type: string): string {
 }
 
 /** An answer in words, and "" where nothing was answered. */
-export const sayAnswer = (value: unknown, type: string): string => (Array.isArray(value) ? value.map((v) => sayOne(v, type)).join(", ") : sayOne(value, type));
+export const sayAnswer = (value: unknown, type = "text"): string => (Array.isArray(value) ? value.map((v) => sayOne(v, type)).join(", ") : sayOne(value, type));
 
 /** What stands in the list for one answer, and whether it is one. */
 export function inList(s: Submission, q: Question): { text: string; none: boolean } {

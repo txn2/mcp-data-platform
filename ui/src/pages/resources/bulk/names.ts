@@ -35,7 +35,7 @@ export function sanitizeFilename(name: string): FilenameResult {
     .split(" ").join("-")
     .replace(/[^\p{L}\p{N}._-]/gu, "");
   if (cleaned === "" || cleaned === ".") {
-    return { problem: "The file name has no characters a resource name can use." };
+    return { problem: "The file name has no valid characters." };
   }
   const ext = cleaned.includes(".") ? extensionOf(cleaned) : "";
   if (DENIED_EXTENSIONS.has(ext)) {

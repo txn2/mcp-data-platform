@@ -86,7 +86,7 @@ func (s Service) Try(ctx context.Context, kind, name string, config map[string]a
 		return orZero(early), err
 	}
 	if signsInByPerson(kind, ready.Config) {
-		return Outcome{State: SignIn, At: time.Now().UTC(), Detail: "A person signs in to it. Save it and sign in; it can be tested then."}, nil
+		return Outcome{State: SignIn, At: time.Now().UTC(), Detail: "This connection requires a sign-in. Save it and sign in, then test it."}, nil
 	}
 	trial := connstate.TrialPrefix + connsecretref.FilledFor(kind, name, ready.Config)
 	settings := maps.Clone(ready.Config)
@@ -130,7 +130,7 @@ func (s Service) mayTry(ctx context.Context, kind, name string, config map[strin
 	case (len(ready.Moved) > 0 || ready.stored == nil) && len(references) > 0:
 		return ready, &Outcome{
 			State: EnterAgain, Fields: references, At: time.Now().UTC(),
-			Detail: "A stored secret is only sent to an address that was saved. Save the connection and test it, or enter the secret here to try it.",
+			Detail: "Stored secrets are only sent to saved addresses. Save the connection first, or enter the secret here to test it.",
 		}, nil
 	case len(ready.WaitingFor) > 0:
 		return ready, &Outcome{
@@ -295,7 +295,7 @@ func (s Service) TrySignIn(ctx context.Context, kind, name string, config map[st
 	ctx, cancel := context.WithTimeout(ctx, tryTimeout)
 	defer cancel()
 	if kind != apigatewaykit.Kind && kind != graphqlkit.Kind {
-		return Outcome{}, nil, refuse(http.StatusBadRequest, "Only an API and a GraphQL connection sign in for a session.")
+		return Outcome{}, nil, refuse(http.StatusBadRequest, "Only API and GraphQL connections support session sign-in.")
 	}
 	tried := maps.Clone(config)
 	if place, _ := tried[keySessionToken].(string); place == "" {

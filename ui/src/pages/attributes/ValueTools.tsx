@@ -10,7 +10,7 @@ import { sayCount } from "@/lib/values";
 import { FindBox } from "@/pages/projects/parts";
 import { kindWords, ORDER, type Look } from "./valueAddress";
 
-const SORTS: [WorkSort, string][] = [["name", "By name"], ["owner", "By owner"], ["-changed", "Newest first"]];
+const SORTS: [WorkSort, string][] = [["name", "Name"], ["owner", "Owner"], ["-changed", "Newest"]];
 
 interface ToolsProps {
   look: Look;
@@ -37,10 +37,10 @@ function Tools({ look, work, phone, narrowed, onLook }: ToolsProps & { narrowed:
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <FindBox label="Find by name or project" value={look.q} onChange={(q) => onLook({ q })} />
+        <FindBox label="Search by name or project" value={look.q} onChange={(q) => onLook({ q })} />
         {phone && several && <Kinds kinds={kinds} look={look} onLook={onLook} />}
         {phone && <Sorting sort={look.sort} onSort={(sort) => onLook({ sort })} />}
-        {(work.below > 0 || !look.sub) && <CheckField label={`Sub-projects too (${sayCount(work.below)} ${look.sub ? "of these" : "more"})`} value={look.sub} onChange={(sub) => onLook({ sub })} />}
+        {(work.below > 0 || !look.sub) && <CheckField label={`Include sub-projects (${sayCount(work.below)} ${look.sub ? "items" : "more"})`} value={look.sub} onChange={(sub) => onLook({ sub })} />}
       </div>
       {!phone && several && <Chips kinds={kinds} look={look} onLook={onLook} />}
       {narrowed && <Hidden shown={work.total} hidden={work.all - work.total} onAll={() => onLook({ q: "", kinds: [] })} />}
@@ -63,7 +63,7 @@ type KindCounts = { id: WorkKind; count: number }[];
 
 function Chips({ kinds, look, onLook }: { kinds: KindCounts } & Pick<ToolsProps, "look" | "onLook">) {
   return (
-    <div role="group" aria-label="Kinds" className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="Types" className="flex flex-wrap gap-1.5">
       {kinds.map(({ id, count }) => {
         const on = look.kinds.includes(id);
         const { icon: Icon, many } = kindWords(id);
@@ -80,10 +80,10 @@ function Kinds({ kinds, look, onLook }: { kinds: KindCounts } & Pick<ToolsProps,
   const done = () => { onLook({ kinds: ORDER.filter((k) => now.includes(k)) }); setOpen(false); };
   return (
     <>
-      <Button type="button" variant="outline" onClick={start}>Kinds{look.kinds.length > 0 && ` (${look.kinds.length})`}</Button>
+      <Button type="button" variant="outline" onClick={start}>Types{look.kinds.length > 0 && ` (${look.kinds.length})`}</Button>
       {open && (
-        <Sheet open kind="small" title="Which kinds?" dirty={false} onClose={() => setOpen(false)} onSubmit={done} footer={<SheetButtons onClose={() => setOpen(false)}>Show</SheetButtons>}>
-          <ChecksField label="Kinds" help="None chosen shows all." value={now} onChange={setNow} options={kinds.map(({ id, count }) => ({ value: id, label: `${kindWords(id).many} (${sayCount(count)})` }))} />
+        <Sheet open kind="small" title="Types" dirty={false} onClose={() => setOpen(false)} onSubmit={done} footer={<SheetButtons onClose={() => setOpen(false)}>Show</SheetButtons>}>
+          <ChecksField label="Types" help="If none is selected, all types are shown." value={now} onChange={setNow} options={kinds.map(({ id, count }) => ({ value: id, label: `${kindWords(id).many} (${sayCount(count)})` }))} />
         </Sheet>
       )}
     </>

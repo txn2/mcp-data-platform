@@ -64,23 +64,23 @@ function valueOf({ kind }: TryField, typed: string): unknown {
   if (kind === "Whole number" || kind === "Number") return Number(typed);
   if (kind === "Yes or no") return typed === "true";
   if (kind.startsWith("List")) return typed.split(",").map((t) => t.trim()).filter(Boolean);
-  if (kind === "Group") return readObject(typed) ?? typed;
+  if (kind === "Object") return readObject(typed) ?? typed;
   return typed;
 }
 
 /** What is wrong with a text that has to be JSON, or "". */
 export function checkJson(value: string, object = false): string {
-  if (/"<[^"<>]+>"/.test(value)) return "Replace the parts in < > first.";
+  if (/"<[^"<>]+>"/.test(value)) return "Replace the placeholders in < > first.";
   try {
     const read: unknown = JSON.parse(value);
-    return object && (read === null || typeof read !== "object" || Array.isArray(read)) ? "Type the values as a JSON object, in { }." : "";
+    return object && (read === null || typeof read !== "object" || Array.isArray(read)) ? "Enter the values as a JSON object in { }." : "";
   } catch {
-    return "This is not valid JSON. Look for a missing comma or quotation mark.";
+    return "This is not valid JSON. Check for a missing comma or quotation mark.";
   }
 }
 
 /** A path of dots would lead to another address. */
-export const checkPath = (value: string): string => (/^\.{1,2}$/.test(value.trim()) ? "Type a value that is more than dots." : "");
+export const checkPath = (value: string): string => (/^\.{1,2}$/.test(value.trim()) ? "The value cannot contain only dots." : "");
 
 /** What was typed, as the call takes it. */
 export function givenOf(op: OperationDetail, typed: Typed, files: Record<string, Picked>): Given {

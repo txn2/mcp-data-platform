@@ -82,8 +82,8 @@ func TestTrafficPage_RealDB(t *testing.T) {
 	refused := func(query string) string {
 		return p.refused(userOwner, http.StatusBadRequest, http.MethodGet, shop+"/traffic/figures?"+query, nil)
 	}
-	assert.Equal(t, "The last day is before the first. Swap them, or choose a later one.", refused("from="+tomorrow+"&to="+today))
-	assert.Contains(t, refused("from=2020-01-01&to="+today), "The numbers go back 90 days")
+	assert.Equal(t, "The end date is before the start date.", refused("from="+tomorrow+"&to="+today))
+	assert.Contains(t, refused("from=2020-01-01&to="+today), "Statistics are available for the last 90 days")
 	assert.NotEmpty(t, refused("range=2y"))
 	assert.NotEmpty(t, refused("tz=Nowhere/Else"))
 	assert.Equal(t, sitetraffic.TooNew, get(userOwner, "range=30d").NotCompared)

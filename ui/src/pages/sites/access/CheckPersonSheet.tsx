@@ -28,8 +28,8 @@ export function CheckPersonSheet({ site, email, onClose, onShare }: { site: Site
       open
       kind="small"
       onClose={onClose}
-      title="Check one person"
-      about="See what a person can do with this site, and why."
+      title="Check access"
+      about="See whether a person has access to this site, and how."
       footer={<><Button type="button" variant={none ? "outline" : "default"} onClick={onClose}>Close</Button>{none && <Button type="button" onClick={() => onShare({ email: who, name })}>Share with this person…</Button>}</>}
     >
       <PickOneField label="Person" required source={people} value={who || null} known={who ? [{ id: who, name, email: who }] : []} onChange={(id) => setWho(id ?? "")} />
@@ -40,7 +40,7 @@ export function CheckPersonSheet({ site, email, onClose, onShare }: { site: Site
 
 function Found({ site, read }: { site: Site; read: UseQueryResult<PersonAccess> }) {
   if (read.data) return <Answer site={site} access={read.data} />;
-  return read.isError ? <NotLoaded small what="The access of this person" onRetry={() => void read.refetch()} /> : <Loading label="Looking for the reasons"><LoadingRows rows={3} /></Loading>;
+  return read.isError ? <NotLoaded small what="The access details" onRetry={() => void read.refetch()} /> : <Loading label="Checking access"><LoadingRows rows={3} /></Loading>;
 }
 
 /** What the person can do, in one sentence. */
@@ -62,8 +62,8 @@ function Answer({ site, access: a }: { site: Site; access: PersonAccess }) {
         {open.length > 0 && a.level !== "manage" && ` ${asSentence(listed(open))} ${has}, so everyone can open ${it} there.`}
       </p>
       {a.reasons.length > 0 && (
-        <section className="grid gap-1" aria-label="Why">
-          <h3 className="font-semibold">Why</h3>
+        <section className="grid gap-1" aria-label="Reasons">
+          <h3 className="font-semibold">Reasons</h3>
           <ul className="divide-y border-y">{a.reasons.map((r, i) => <li key={i} className="flex flex-wrap justify-between gap-x-4 py-2"><span className="wrap-anywhere">{sayWhy(r, personaName)}</span><Quiet>{sayCan(r)}</Quiet></li>)}</ul>
         </section>
       )}

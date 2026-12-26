@@ -25,8 +25,8 @@ async function putBack(site: string, pages: MissingPage[]) {
 }
 
 function titleOf(check: BranchCheck, open: number): string {
-  if (check.missing_total === 0) return "No page is missing";
-  return open ? `${plural(open, "page is", "pages are")} missing in this branch` : "Every old link has an answer";
+  if (check.missing_total === 0) return "No pages are missing";
+  return open ? `${plural(open, "page is", "pages are")} missing in this branch` : "All old links are redirected";
 }
 
 /** Step 2: the addresses of the original that the branch has no page for. */
@@ -50,7 +50,7 @@ export function PagesStep({ site, check, may }: { site: Site; check: BranchCheck
   return (
     <Step number={2} id={STEP} title={titleOf(check, open.length)} finished={open.length === 0} action={useAll}>
       <PagesIntro check={check} open={open.length} />
-      {use.error && <Note tone="error" title="Nothing was saved">{wordsOf(use.error)}</Note>}
+      {use.error && <Note tone="error" title="Your choice could not be saved">{wordsOf(use.error)}</Note>}
       {rows.length > 0 && <ul aria-label="Missing pages" className="divide-y border-y">{rows.slice(0, shown).map((p) => <Row key={p.page} page={p} may={may} waiting={use.isPending} onUse={() => accept([p])} onChoose={() => setChoosing(p)} />)}</ul>}
       <ShowMore total={rows.length} shown={shown} onShown={setShown} />
       {check.missing_total > check.missing_pages.length && <p className="text-muted-foreground">The first {sayCount(check.missing_pages.length)} of {sayCount(check.missing_total)} pages are listed.</p>}
@@ -61,8 +61,8 @@ export function PagesStep({ site, check, may }: { site: Site; check: BranchCheck
 }
 
 function PagesIntro({ check, open }: { check: BranchCheck; open: number }) {
-  if (check.missing_total === 0) return <p>Every page of {check.original} exists here too, or has a redirect.</p>;
-  return open > 0 && <p className="text-muted-foreground">These pages exist in {check.original}, but not here. Choose where people go when they use an old link.</p>;
+  if (check.missing_total === 0) return <p>Every page of {check.original} exists in this branch or has a redirect.</p>;
+  return open > 0 && <p className="text-muted-foreground">These pages exist in {check.original} but not in this branch. Choose what old links to these pages show.</p>;
 }
 
 function sayAnswer(p: MissingPage): string {
@@ -97,9 +97,9 @@ function OldLinkSheet({ site, page: p, onClose, onDone }: { site: Site; page: Mi
   const save = useMutation({ mutationFn: () => (form.way === "gone" ? leaveGone(site.name, p.page, true) : chooseRedirects(site.name, [{ page: p.page, to: form.to! }])) });
   const send = () => save.mutate(undefined, { onSuccess: () => onDone(form.way === "gone" ? `${p.page} shows “Not found”` : `${p.page} redirects to ${form.to}`) });
   return (
-    <FormSheet title="Old link" about={p.page} act="Save" acting="Saving…" fault="Nothing was saved" dirty={form.way !== first.way || form.to !== first.to} busy={save.isPending} error={save.error} onSubmit={send} onClose={onClose}>
-      <RadioField<Way> label="People who use this link" value={form.way} onChange={(way) => setForm({ ...form, way })} options={[{ value: "to", label: "Go to another page" }, { value: "gone", label: "See “Not found”", help: "Choose this if there is no page about the same subject." }]} />
-      {form.way === "to" && <PickOneField label="Page" required missing="Choose a page." value={form.to} known={form.to ? [{ id: form.to, name: form.to }] : []} onChange={(to) => setForm({ ...form, to })} source={{ word: ["page", "pages"], placeholder: "Search the pages of this branch", search: pageSource(site.name, DEV) }} />}
+    <FormSheet title="Old link" about={p.page} act="Save" acting="Saving…" fault="Your choice could not be saved" dirty={form.way !== first.way || form.to !== first.to} busy={save.isPending} error={save.error} onSubmit={send} onClose={onClose}>
+      <RadioField<Way> label="Visitors to this address" value={form.way} onChange={(way) => setForm({ ...form, way })} options={[{ value: "to", label: "Redirect to another page" }, { value: "gone", label: "Show “Not found”", help: "Use this if there is no equivalent page." }]} />
+      {form.way === "to" && <PickOneField label="Page" required missing="Select a page." value={form.to} known={form.to ? [{ id: form.to, name: form.to }] : []} onChange={(to) => setForm({ ...form, to })} source={{ word: ["page", "pages"], placeholder: "Search pages in this branch", search: pageSource(site.name, DEV) }} />}
     </FormSheet>
   );
 }

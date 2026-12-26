@@ -208,7 +208,7 @@ func TestDetail_IsThePageOfATable_RealDB(t *testing.T) {
 	assert.Equal(t, "Mine", d.UsedBy.Data[1].Name)
 	assert.Equal(t, []int{1, 1, 0, 3}, []int{d.UsedBy.Hidden, d.UsedBy.HiddenPrompts, d.UsedBy.HiddenAutomations, d.UsedBy.Total},
 		"another person's prompt is a number")
-	assert.Equal(t, []string{"Weekdays at 8:00 AM, Chicago time", "Every 2 hours, counted from when it was saved"}, d.UsedBy.Data[0].Schedules,
+	assert.Equal(t, []string{"Weekdays at 8:00 AM, Chicago time", "Every 2 hours, starting when it was saved"}, d.UsedBy.Data[0].Schedules,
 		"not the one that is paused, nor the one that is over")
 
 	closed := v

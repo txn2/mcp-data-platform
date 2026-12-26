@@ -10,6 +10,7 @@ import { SegmentedControl } from "@/components/patterns/SegmentedControl";
 import { AddToProjectDialog } from "@/components/projects/AddToProjectDialog";
 import type { Action } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { soon } from "@/lib/soon";
 import { CheckField } from "@/components/ui/choice-field";
 import { ListPage, type ListColumn, type ListRow } from "@/components/ui/list";
 import { ListMenu } from "@/components/ui/list-menu";
@@ -28,9 +29,9 @@ import { NewSiteSheet } from "./NewSiteSheet";
 import { FILTER_WORDS, Noted, saidOf, sayStatus, UP_TO_DATE } from "./siteStatus";
 import { SiteTile } from "./SiteTile";
 
-const WHAT = "A site is a small website that this portal keeps online. You change it in one place, check it, and then show it to visitors.";
+const WHAT = "Create and publish websites. Test changes in dev, then promote them to prod.";
 const OPEN_TO: Record<string, string> = { anyone: "Anyone", people: "People with access" };
-const NO_ADDRESS = "No address for visitors yet";
+const NO_ADDRESS = "No public address yet";
 
 /** The project whose heading a row stands under. */
 interface Placed {
@@ -51,7 +52,7 @@ function Status({ site, onNavigate }: { site: SiteRow; onNavigate: Navigate }) {
 
 const sayAddress = (s: SiteRow) => (s.address ? bareAddress(s.address) : NO_ADDRESS);
 const sayRequests = (s: SiteRow) => {
-  if (s.requests_24h === undefined) return "Not counted";
+  if (s.requests_24h === undefined) return "Not recorded";
   return s.requests_24h ? sayNumber(s.requests_24h) : "None";
 };
 const sayProjects = (s: SiteRow) => s.projects.map((p) => p.name).join(", ") || "None";
@@ -62,12 +63,12 @@ const OpenTo = ({ site }: { site: SiteRow }) => {
   return <span className="inline-flex items-center gap-1.25 align-middle"><Icon aria-hidden className="size-3.5 shrink-0" />{OPEN_TO[site.open_to]}</span>;
 };
 
-const orQuiet = (text: string) => (text === "None" || text === "Not counted" ? <Quiet>{text}</Quiet> : text);
+const orQuiet = (text: string) => (text === "None" || text === "Not recorded" ? <Quiet>{text}</Quiet> : text);
 
 const columns = (onNavigate: Navigate, nameOf: (email: string) => string): ListColumn<Placed>[] => [
   { id: "status", label: "Status", text: (r) => sayStatus(r.site), cell: (r) => <Status site={r.site} onNavigate={onNavigate} />, width: 206, order: "amount" },
   { id: "address", label: "Address", text: (r) => sayAddress(r.site), cell: ({ site: s }) => (s.address ? <span className="flex min-w-0 items-center gap-1"><WebLink address={s.address} cut />{s.more_addresses > 0 && <Quiet>+{s.more_addresses}</Quiet>}</span> : <Quiet>{NO_ADDRESS}</Quiet>), width: 210, order: "text" },
-  { id: "open_to", label: "Open to", text: (r) => OPEN_TO[r.site.open_to]!, cell: (r) => <OpenTo site={r.site} />, width: 156, order: "text" },
+  { id: "open_to", label: "Visible to", text: (r) => OPEN_TO[r.site.open_to]!, cell: (r) => <OpenTo site={r.site} />, width: 156, order: "text" },
   { id: "requests", label: "Requests in 24 hours", text: (r) => sayRequests(r.site), cell: (r) => orQuiet(sayRequests(r.site)), width: 150, order: "amount", number: true },
   { id: "owner", label: "Owner", text: (r) => nameOf(r.site.owner_email), width: 126, order: "text" },
   { id: "projects", label: "Projects", text: (r) => sayProjects(r.site), cell: (r) => orQuiet(sayProjects(r.site)), width: 150 },
@@ -116,9 +117,9 @@ function placed(list: ReturnType<typeof useSiteList>, grouped: boolean, onAll: (
 
 function NoDomain({ admin, onNavigate }: { admin: boolean; onNavigate: Navigate }) {
   return (
-    <Note tone="warn" title="Sites do not have web addresses yet.">
-      {admin ? "Set the domain that all sites share. Until then, a site opens only at a domain of its own. " : "A site opens only at a domain of its own. An administrator can set the domain that all sites share."}
-      {admin && <PageLink to="/admin/settings/sites" onNavigate={onNavigate}>Set the domain</PageLink>}
+    <Note tone="warn" title="The domain for sites is not set up">
+      {admin ? "Set the shared domain for sites. Until then, a site is available only at its own domains. " : "A site is available only at its own domains. An administrator can set the shared domain."}
+      {admin && <PageLink to="/admin/settings/sites" onNavigate={onNavigate}>Set domain</PageLink>}
     </Note>
   );
 }
@@ -131,7 +132,7 @@ function rowsOf(list: ReturnType<typeof useSiteList>, onNavigate: Navigate, onAd
     return {
       id: group ? `${group.id}:${s.id}` : s.id, name: s.name, href: inBase(toSite(s.name)), onOpen: () => onNavigate(toSite(s.name)), mark: <SiteTile site={s} />, group,
       line: [...firstNote(said), sayAddress(s), list.nameOf(s.owner_email)],
-      actions: [visits(s), places.map((x) => ({ id: x.where, label: `Open ${x.where}`, icon: Layers, onSelect: () => onNavigate(x.to) })), [{ id: "project", label: "Add to a project…", icon: FolderPlus, onSelect: () => onAdd(s) }]],
+      actions: [visits(s), places.map((x) => ({ id: x.where, label: `Open ${x.where}`, icon: Layers, onSelect: () => onNavigate(x.to) })), [{ id: "project", label: "Add to project…", icon: FolderPlus, onSelect: () => onAdd(s) }]],
     };
   };
 }
@@ -146,16 +147,16 @@ function firstNote(said: ReturnType<typeof saidOf>) {
 function visits(s: SiteRow): Action[] {
   if (!s.address || !externalLinkProps(s.address).target) return [];
   return [
-    { id: "visit", label: "Open the website", icon: ExternalLink, onSelect: () => void window.open(s.address, "_blank", "noopener") },
-    { id: "address", label: "Copy the address of the website", icon: Copy, onSelect: () => copyText(s.address, "The address", `${bareAddress(s.address)} copied`) },
+    { id: "visit", label: "Open website", icon: ExternalLink, onSelect: () => void window.open(s.address, "_blank", "noopener") },
+    { id: "address", label: "Copy website address", icon: Copy, onSelect: () => copyText(s.address, "The address", `${bareAddress(s.address)} copied`) },
   ];
 }
 
 type Answered = NonNullable<ReturnType<typeof useSiteList>["query"]["data"]>;
 
 function Parts({ data, needs, grouped, onNeeds, onGrouped }: { data?: Answered; needs: boolean; grouped: boolean; onNeeds: (on: boolean) => void; onGrouped: (on: boolean) => void }) {
-  if (!data?.all) return null;
-  const parts = [["all", `All ${sayNumber(data.all)}`], ["yes", `Needs attention ${sayNumber(data.need_attention)}`]] as const;
+  if (data && !data.all) return null;
+  const parts = [["all", data ? `All ${sayNumber(data.all)}` : "All"], ["yes", data ? `Needs attention ${sayNumber(data.need_attention)}` : "Needs attention"]] as const;
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
       <SegmentedControl label="Show" value={needs ? "yes" : "all"} onChange={(v) => onNeeds(v === "yes")} options={parts.map(([value, text]) => ({ value, label: text, text }))} />
@@ -169,15 +170,15 @@ function Notes({ data, terms, onTerms, onNavigate }: { data?: Answered; terms: s
     <>
       {data && !data.pages_domain && <NoDomain admin={data.admin} onNavigate={onNavigate} />}
       <AttributeChips kind="site" terms={terms} onChange={onTerms} />
-      {(data?.removed_filters?.length ?? 0) > 0 && <Note tone="info">This link also asked for a project that you cannot open. The filter was removed, so more sites are shown.</Note>}
+      {(data?.removed_filters?.length ?? 0) > 0 && <Note tone="info">This link included a filter for a project you do not have access to. The filter was removed.</Note>}
     </>
   );
 }
 
 /** Why the list is empty. */
 function emptyWords(needs: boolean, create: boolean, onAll: () => void) {
-  if (needs) return { emptyTitle: "No site needs attention", empty: <>All environments are online and all domains work. <Button type="button" variant="link" onClick={onAll}>Show all sites</Button></> };
-  return { emptyTitle: "No sites yet", empty: create ? "Create a site, then upload its files, copy a website you already have, or ask an assistant to build one." : "Sites that others share with you appear here." };
+  if (needs) return { emptyTitle: "No sites need attention", empty: <>All environments are online and all domains work. <Button type="button" variant="link" onClick={onAll}>Show all sites</Button></> };
+  return { emptyTitle: "No sites yet", empty: create ? "Create a site, then upload files, copy an existing website or ask your assistant to build one." : "Sites shared with you appear here." };
 }
 
 /** Every site a person can open (#3378). */
@@ -211,19 +212,19 @@ export function SitesPage({ currentPath, onNavigate }: { currentPath: string; on
         wraps
         columns={columns(onNavigate, list.nameOf)}
         rowOf={rowsOf(list, onNavigate, setAdding)}
-        searchLabel="Search by name, description, owner or domain"
+        searchLabel="Search sites"
         views={ownViews}
         parts={<Parts data={data} needs={needs} grouped={grouped} onNeeds={onNeeds} onGrouped={onGrouped} />}
         filters={[
           { id: "project", label: "Project", options: list.choices("project") },
           { id: "status", label: "Status", options: list.choices("status", (v) => FILTER_WORDS[v]) },
-          { id: "open_to", label: "Open to", options: list.choices("open_to", (v) => OPEN_TO[v]) },
+          { id: "open_to", label: "Visible to", options: list.choices("open_to", (v) => OPEN_TO[v]) },
           { id: "owner", label: "Owner", options: list.choices("owner") },
         ]}
         tools={<AttributeFilter kind="site" terms={terms} onChange={onTerms} total={list.total} />}
         narrowedBy={byAttributes(terms, onTerms)}
         notes={<Notes data={data} terms={terms} onTerms={onTerms} onNavigate={onNavigate} />}
-        action={create && <Button type="button" onClick={() => setCreating(true)}><Plus aria-hidden />New site</Button>}
+        action={(create || !data) && <Button type="button" className={soon(data)} onClick={() => setCreating(true)}><Plus aria-hidden />New site</Button>}
         {...emptyWords(needs, create, () => onNeeds(false))}
       />
       {creating && <NewSiteSheet onClose={() => setCreating(false)} onNavigate={onNavigate} />}

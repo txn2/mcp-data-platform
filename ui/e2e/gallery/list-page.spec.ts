@@ -14,7 +14,7 @@ const shot = async (page: Page, name: string) => {
 async function onlyStarred(page: Page) {
   await list(page).getByRole("button", { name: "More filters" }).click();
   const filters = page.getByRole("dialog", { name: "Filters" });
-  await filters.getByRole("group", { name: "Starred" }).getByRole("checkbox").check();
+  await filters.getByRole("group", { name: "Favorites" }).getByRole("checkbox").check();
   await filters.getByRole("button", { name: /^Show / }).click();
   await expect(filters).toHaveCount(0);
 }
@@ -23,7 +23,7 @@ const phone = (page: Page) => page.setViewportSize({ width: 390, height: 844 });
 test("the count is exact, or says that it is not", async ({ page }) => {
   await expect(list(page)).toContainText("138 assets");
   await list(page).getByRole("searchbox").fill("week 5");
-  await expect(list(page)).toContainText("2 of 138 assets, best matches first");
+  await expect(list(page)).toContainText("2 of 138 assets, sorted by relevance");
   await expect(specimen(page, "Counted only so far, in groups, to read")).toContainText("More than 10,000 events");
 });
 
@@ -42,7 +42,7 @@ test("a filter stays open while several are chosen, and each goes on its own", a
   const remove = list(page).getByRole("button", { name: /^Remove Owner: / });
   await expect(remove).toBeVisible();
   await remove.press("Enter");
-  await expect(list(page).getByRole("button", { name: "Remove Starred" })).toBeFocused();
+  await expect(list(page).getByRole("button", { name: "Remove Favorites" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(list(page).getByRole("searchbox")).toBeFocused();
   await expect(list(page)).toContainText("138 assets");
@@ -57,10 +57,10 @@ test("everything can be cleared at once, and taken back", async ({ page }) => {
   await expect(two.getByRole("button", { name: /^Remove Kind/ })).toBeVisible();
 });
 
-test("a column that says the same on every row is said once", async ({ page }) => {
+test("a column stays where it is when every row says the same (#3620)", async ({ page }) => {
   const two = specimen(page, "Two filters");
-  await expect(two).toContainText("On every row: Status Published");
-  await expect(two.getByRole("columnheader", { name: "Status" })).toHaveCount(0);
+  await expect(two.getByRole("columnheader", { name: "Status" })).toBeVisible();
+  await expect(two).not.toContainText("On every row");
 });
 
 test("a heading orders the list by keyboard, and says which way", async ({ page }) => {
@@ -78,7 +78,7 @@ test("a column that is asked for is shown, and what made room for it is said", a
   const panel = page.getByRole("dialog", { name: "Columns and sort" });
   await panel.getByRole("checkbox", { name: "Tags" }).check();
   await expect(list(page).getByRole("columnheader", { name: "Tags" })).toBeVisible();
-  await expect(panel.getByRole("status")).toContainText("made room for it.");
+  await expect(panel.getByRole("status")).toContainText("hidden to make room.");
   await shot(page, "columns-800");
   await panel.getByRole("combobox", { name: "Sort by" }).click();
   await page.getByRole("option", { name: "Size" }).click();
@@ -97,7 +97,7 @@ test("what is selected stays through pages and filters, and says how much is out
   await expect(bar).toContainText("50 selected 50 not on this page");
   await list(page).getByRole("searchbox").fill("week 51");
   await expect(bar).toContainText("49 not on this page");
-  await bar.getByRole("button", { name: "Show them" }).click();
+  await bar.getByRole("button", { name: "Show selected" }).click();
   await expect(list(page)).toContainText("1 of 138 assets");
   await list(page).getByRole("searchbox").fill("");
   await list(page).getByRole("button", { name: "Remove Selected assets" }).click();
@@ -118,16 +118,16 @@ test("a list is kept under a name, and says when it no longer is as saved", asyn
   await list(page).getByRole("searchbox").fill("sales");
   const views = list(page).getByRole("button", { name: "Views" });
   await views.click();
-  await page.getByRole("menuitem", { name: "Save this list as a view…" }).click();
+  await page.getByRole("menuitem", { name: "Save view…" }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Sales only");
   await page.getByRole("dialog").getByRole("button", { name: "Save view" }).click();
   await expect(list(page).getByRole("heading", { name: "Sales only" })).toBeVisible();
   await onlyStarred(page);
   await expect(list(page).getByRole("heading", { name: "Sales only changed" })).toBeVisible();
-  await list(page).getByRole("button", { name: "Back to the saved view" }).click();
+  await list(page).getByRole("button", { name: "Reset to saved view" }).click();
   await expect(list(page).getByRole("heading", { name: "Sales only", exact: true })).toBeVisible();
   await views.click();
-  await page.getByRole("menuitem", { name: "Delete this view" }).click();
+  await page.getByRole("menuitem", { name: "Delete view" }).click();
   await expect(list(page).getByRole("heading", { name: "Assets", exact: true })).toBeVisible();
 });
 

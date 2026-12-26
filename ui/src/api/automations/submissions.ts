@@ -12,7 +12,7 @@ export interface Question {
   name: string;
   label?: string;
   /** text, long_text, email, number, date, single_choice, multiple_choice, checkbox, hidden or file. */
-  type: string;
+  type?: string;
   encrypted?: boolean;
   /** Whether the form still asks it, and in which versions it did. */
   now: boolean;

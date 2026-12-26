@@ -37,7 +37,7 @@ function Size({ text }: { text: string }) {
   if (headings <= MANY_HEADINGS && size <= LONG_TEXT) return null;
   return (
     <p className="text-muted-foreground">
-      This page has {headings > MANY_HEADINGS ? plural(headings, "heading") : `${Math.round(size / KB)} KB of text`}. Assistants find the right part more easily when a page is about one thing. You can save it all the same.
+      This page has {headings > MANY_HEADINGS ? plural(headings, "heading") : `${Math.round(size / KB)} KB of text`}. Shorter pages about one topic are easier for assistants to use. You can still save it.
     </p>
   );
 }
@@ -54,15 +54,15 @@ export function PageForm({ page = "", top, ...rest }: Shared & { /** The page th
       quiet
       label="Text"
       word="page"
-      who="Shown to everyone who can open Knowledge, and to assistants."
+      who="Visible to everyone with access to Knowledge and to assistants."
       max={TEXT_MAX}
-      refused="You can only read Knowledge now. Copy your text before you leave, and ask an administrator to let you write."
+      refused="You no longer have permission to edit Knowledge. Copy your text before you leave, and contact an administrator for access."
       read={(v) => [v.title, v.summary, v.text].filter(Boolean).join("\n\n")}
       before={(v, change) => (
         <>
           {top?.(v)}
           <div className="grid gap-1">
-            <TextField label="Title" required missing="Give the page a title." example="What the page explains" max={TITLE_MAX} value={v.title} onChange={(title) => change({ title })} />
+            <TextField label="Title" required missing="Enter a title." example="Topic of the page" max={TITLE_MAX} value={v.title} onChange={(title) => change({ title })} />
             <NearTitles title={v.title} was={page ? was : ""} except={page} />
           </div>
         </>
@@ -70,9 +70,9 @@ export function PageForm({ page = "", top, ...rest }: Shared & { /** The page th
       under={(v) => <Size text={v.text} />}
       after={(v, change) => (
         <>
-          <TextAreaField label="Summary" help="One or two sentences. People and assistants see them in the list and when they search." rows={2} max={SUMMARY_MAX} value={v.summary} onChange={(summary) => change({ summary })} />
+          <TextAreaField label="Summary" help="One or two sentences. Shown in the list and in search results." rows={2} max={SUMMARY_MAX} value={v.summary} onChange={(summary) => change({ summary })} />
           <PickManyField label="Tags" empty="Add a tag" max={TAGS_MAX} source={tags} value={v.tags} onChange={(chosen) => change({ tags: chosen })} />
-          {page && <TextField label="What changed" help="Shown with this version in the page history." example="New prices for January" max={CHANGE_MAX} value={v.note} onChange={(note) => change({ note })} />}
+          {page && <TextField label="What changed" help="Shown in the version history." example="New prices for January" max={CHANGE_MAX} value={v.note} onChange={(note) => change({ note })} />}
         </>
       )}
     />

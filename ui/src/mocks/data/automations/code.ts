@@ -95,6 +95,52 @@ def test_main():
     assert.eq(len(testing.outputs().exports[0].rows), 4)
 `;
 
+/** Enough steps to be shown in stages. */
+const STOCK = `"""Copies the stock of each store to the database that the tills read."""
+
+LEVELS = "SELECT article, store, amount FROM stock_levels WHERE day = :day"
+PRICES = "SELECT article, price FROM supplier_prices WHERE day = :day"
+COUNTED = "SELECT article, amount FROM till_stock WHERE day = :day"
+
+
+def check(day):
+    """Checks that the files of the day are complete."""
+    found = platform.query("SELECT kind FROM file_arrivals WHERE day = :day", connection="warehouse", params={"day": day})["rows"]
+    # A file is missing
+    if len(found) < 3:
+        platform.notify(channel="store-support", title="A stock file is missing")
+        fail("The files of the day are not complete")
+
+
+def copy(day):
+    """Copies stock levels and prices to the tills."""
+    levels = platform.query(LEVELS, connection="warehouse", params={"day": day})["rows"]
+    prices = platform.query(PRICES, connection="warehouse", params={"day": day})["rows"]
+    for level in levels:
+        platform.execute("INSERT INTO till_stock (article, store, amount) VALUES (:article, :store, :amount)", connection="store-database", params=level)
+    for price in prices:
+        platform.execute("INSERT INTO till_prices (article, price) VALUES (:article, :price)", connection="store-database", params=price)
+
+
+def compare(day):
+    """Compares the tills with the warehouse."""
+    counted = platform.query(COUNTED, connection="store-database", params={"day": day})["rows"]
+    # Lists the articles whose amounts are different.
+    platform.export(name="stock-differences", rows=counted, format="csv")
+
+
+def main():
+    """Copies the stock of each store to the database that the tills read."""
+    day = run.state.get("day", "2026-01-01")
+    check(day)
+    copy(day)
+    compare(day)
+    # Only when amounts are different
+    if run.params.get("tell", True):
+        platform.notify(channel="store-support", title="Stock differences")
+    platform.save_state({"day": run.fire_time})
+`;
+
 const LIBRARY = `"""The first and last day of a week, a month and a quarter."""
 
 HOLIDAYS = ["12-25", "01-01"]
@@ -182,7 +228,7 @@ def test_main():
     assert.eq(testing.outputs().result["rows"], 0)
 `;
 
-const OWN: Record<string, string> = { "script-001": REPORT, "au-region": ORDERS };
+const OWN: Record<string, string> = { "script-001": REPORT, "au-region": ORDERS, "au-stock": STOCK };
 
 /** The code as it runs now. A save replaces it. */
 const sources = new Map<string, string>();

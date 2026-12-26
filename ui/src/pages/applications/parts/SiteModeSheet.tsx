@@ -16,7 +16,7 @@ export function SiteModeSheet({ id, row, onClose }: AppPage & { row: PartRow; on
     <Sheet
       open
       kind="small"
-      title="When is this site updated?"
+      title="Site updates"
       about={row.name}
       onClose={onClose}
       dirty={mode !== was}
@@ -30,7 +30,7 @@ export function SiteModeSheet({ id, row, onClose }: AppPage & { row: PartRow; on
         value={mode}
         onChange={setMode}
         options={[
-          { value: "linked", label: "Separately", help: "The site changes only when somebody releases it, or selects it when releasing the application." },
+          { value: "linked", label: "Separately", help: "The site changes only when someone releases it, or selects it when releasing the application." },
           { value: "coupled", label: "With each release", help: `When a release reaches ${row.part.id.split("/")[1] ?? "its environment"}, the site moves to its next version at the same time.` },
         ]}
       />

@@ -32,13 +32,13 @@ export function Email() {
   const onSave = async () => {
     const on = s.form?.enabled;
     await section.onSave?.();
-    if (on) toast({ text: "Saved. Send a test to be sure that it works." });
+    if (on) toast({ text: "Saved. Send a test email to check the settings." });
   };
   return (
     <Section
       of={{ ...s, section: { ...section, onSave } }}
       title="Email"
-      about="The mail server that sends invitations, alerts and reports by email."
+      about="The mail server that sends invitations, alerts and reports."
       actions={<GoTo to={PLACES.deliveryHistory} variant="outline">Open Delivery history</GoTo>}
       note={!was?.enabled && !s.form?.enabled && <TurnedOff was={was} facts={s.facts} />}
       trouble={troubleOf(was, s.facts)}
@@ -48,17 +48,17 @@ export function Email() {
         <>
           <SettingsGroup>
             <Setting {...s.setting("enabled")} wide>
-              <SwitchField {...s.on("enabled")} help={`When this is off, nobody gets an email. ${WAITS}`} />
+              <SwitchField {...s.on("enabled")} help={`When this is off, the platform sends no email. ${WAITS}`} />
             </Setting>
           </SettingsGroup>
           <MailServer s={s} form={form} />
-          <SettingsGroup title="What people see">
+          <SettingsGroup title="Sender">
             <Setting {...s.setting("from")}>
-              <TextField {...s.on("from")} kind="email" required={form.enabled} max={254} example="platform@example.com" help="The mail server has to allow sending from it." />
+              <TextField {...s.on("from")} kind="email" required={form.enabled} max={254} example="platform@example.com" help="Your mail server must allow this address." />
             </Setting>
             <Setting {...s.setting("from_name")}>
-              <TextField {...s.on("from_name")} max={80} help="It stands before the address." />
-              <span className="text-xs text-muted-foreground wrap-anywhere">People see: <b>{form.from_name.trim() || form.from || "the address"}</b>{form.from_name.trim() && form.from && ` <${form.from}>`}</span>
+              <TextField {...s.on("from_name")} max={80} help="The name people see next to the address." />
+              <span className="text-xs text-muted-foreground wrap-anywhere">Shown as: <b>{form.from_name.trim() || form.from || "the address"}</b>{form.from_name.trim() && form.from && ` <${form.from}>`}</span>
             </Setting>
           </SettingsGroup>
         </>
@@ -78,19 +78,19 @@ function MailServer({ s, form }: { s: State; form: MailForm }) {
   return (
     <SettingsGroup title="Mail server">
       <Setting {...s.setting("host")}>
-        <div onBlur={tidyHost}><TextField {...s.on("host")} required={form.enabled} max={253} example="mail.example.com" check={hostProblem} help="Your email administrator or provider knows it." /></div>
+        <div onBlur={tidyHost}><TextField {...s.on("host")} required={form.enabled} max={253} example="mail.example.com" check={hostProblem} help="Your email provider can tell you this." /></div>
       </Setting>
       <Setting {...s.setting("tls_mode")} wide>
         <RadioField {...s.on("tls_mode")} onChange={protect} required beside options={[...PROTECTION]} />
       </Setting>
       <Setting {...s.setting("port")}>
-        <NumberField {...s.on("port")} required plain min={1} max={65_535} example="587" also={(n) => portProblem(n, form.tls_mode)} help="Follows the connection above. Some providers use another one." />
+        <NumberField {...s.on("port")} required plain min={1} max={65_535} example="587" also={(n) => portProblem(n, form.tls_mode)} help="587 for STARTTLS, 465 for TLS. Some providers use a different port." />
       </Setting>
       <Setting {...s.setting("username")}>
-        <TextField {...s.on("username")} max={254} help="Leave it empty if the server has no sign-in." />
+        <TextField {...s.on("username")} max={254} help="Leave empty if the server does not require a sign-in." />
       </Setting>
       {(form.username.trim() || form.stored) && (
-        <Setting {...s.setting("password")} says={form.stored ? "Stored" : "Not set"}>
+        <Setting {...s.setting("password")} says={form.stored ? "Saved" : "Not set"}>
           <Password s={s} form={form} at={facts?.password_changed_at} by={facts?.password_changed_by} />
         </Setting>
       )}
@@ -104,22 +104,22 @@ const serverMoved = (was: MailForm, now: MailForm) => now.host.trim() !== was.ho
 function Password({ s, form, at, by }: { s: State; form: MailForm; at?: string; by?: string }) {
   const name = useSaidName(by);
   const again = form.stored && form.username.trim() !== "" && serverMoved(s.was!, form);
-  const stored = at ? `Changed ${sayWhen(new Date(at))}${by ? ` by ${name}` : ""}` : "It is not shown here";
+  const stored = at ? `Changed ${sayWhen(new Date(at))}${by ? ` by ${name}` : ""}` : "The password is hidden";
   return (
     <SecretField
       {...s.on("password")}
       required={again || form.password !== null}
       stored={form.stored && !again && stored}
-      help={again ? "The server changed, so the password has to be typed again. The stored one is not sent to another server." : "It cannot be read here after saving."}
+      help={again ? "The server was changed. Enter the password again, because the saved password is not sent to another server." : "The password is not shown again after you save it."}
     />
   );
 }
 
 function TurnedOff({ was, facts }: { was?: MailForm; facts?: MailFacts }) {
   if (!was) return null;
-  if (!was.host) return <><b>Email is not set up yet.</b> Nobody gets invitations, alerts or reports by email. {WAITS}</>;
+  if (!was.host) return <><b>Email is not set up yet.</b> Invitations, alerts and reports are not sent. {WAITS}</>;
   if (!facts?.waiting) return <><b>Email is turned off.</b> {WAITS}</>;
-  return <><b>Email is turned off.</b> {plural(facts.waiting, "email waits", "emails wait")}. Each one is dropped after {plural(facts.kept_days, "day")}.</>;
+  return <><b>Email is turned off.</b> {plural(facts.waiting, "email is waiting", "emails are waiting")}. Each one is deleted after {plural(facts.kept_days, "day")}.</>;
 }
 
 /** Why emails do not arrive, and what to do about it. */
@@ -128,11 +128,11 @@ function troubleOf(was: MailForm | undefined, facts: MailFacts | undefined) {
   if (facts?.not_sent_in_a_row) {
     return (
       <>
-        <b>{sayInARow(facts.not_sent_in_a_row)}.</b> {facts.reason} {whatToDo(facts.failure)} Each email is tried {plural(facts.attempts, "time")}, then not again. People still see it in their Inbox.
+        <b>{sayInARow(facts.not_sent_in_a_row)}.</b> {facts.reason} {whatToDo(facts.failure)} Each email is tried {plural(facts.attempts, "time")}. The notification still appears in the Inbox.
       </>
     );
   }
-  return was.tls_mode === "none" && was.username ? <><b>The password is sent without protection.</b> Choose a protected connection, if the mail server has one.</> : null;
+  return was.tls_mode === "none" && was.username ? <><b>The connection is not encrypted.</b> The password can be read in transit. Choose STARTTLS or TLS if your mail server supports it.</> : null;
 }
 
 /** Whoever reads this page, as the first choice. */
@@ -148,21 +148,21 @@ function TryIt({ on, dirty }: { on: boolean; dirty: boolean }) {
   const [to, setTo] = useState<string | null>(null);
   const [missing, setMissing] = useState("");
   const test = useMailTest();
-  const source = usePeopleSource({ accept: outsider, placeholder: "Search people, or type an address", hint: "Someone who is not in the portal? Type the whole address." });
+  const source = usePeopleSource({ accept: outsider, placeholder: "Search people or enter an address", hint: "For someone without an account, enter the full address." });
   const { reset } = test;
   // What a test said was about the settings of then.
   useEffect(() => { if (dirty) reset(); }, [dirty, reset]);
   useEffect(() => { if (mine) setTo((now) => now ?? mine); }, [mine]);
   const send = () => {
     if (to) test.mutate(to);
-    else setMissing("Choose who gets the test.");
+    else setMissing("Choose a recipient.");
   };
-  const reason = on ? dirty && "Save first. The test uses what is saved." : "Email is turned off.";
+  const reason = on ? dirty && "Save your changes before you send a test." : "Email is turned off.";
   return (
-    <Beside title="Try it">
-      <PickOneField label="Send a test to" required missing="Choose who gets the test." error={missing} source={source} known={me && [me]} value={to} onChange={(next) => { setTo(next); setMissing(""); reset(); }} />
+    <Beside title="Test email">
+      <PickOneField label="Recipient" required missing="Choose a recipient." error={missing} source={source} known={me && [me]} value={to} onChange={(next) => { setTo(next); setMissing(""); reset(); }} />
       <TurnedOffBy to={to} />
-      <div><Button type="button" variant="outline" busy={test.isPending && "Sending…"} reason={reason || undefined} onClick={send}>Send the test</Button></div>
+      <div><Button type="button" variant="outline" busy={test.isPending && "Sending…"} reason={reason || undefined} onClick={send}>Send test email</Button></div>
       <div role="status">{test.data && <Taken to={test.data.to} />}{test.error && <NotTaken err={test.error} />}</div>
     </Beside>
   );
@@ -170,13 +170,13 @@ function TryIt({ on, dirty }: { on: boolean; dirty: boolean }) {
 
 function TurnedOffBy({ to }: { to: string | null }) {
   const { data } = useMailTurnedOff(to);
-  return data?.opted_out ? <p className="text-xs text-muted-foreground">Has turned email off. A test is sent all the same.</p> : null;
+  return data?.opted_out ? <p className="text-xs text-muted-foreground">This person turned off email. The test is sent anyway.</p> : null;
 }
 
 const Taken = ({ to }: { to: string }) => (
   <>
-    <Said ok>The mail server took it for <Named email={to} />.</Said>
-    <p className="text-xs text-muted-foreground">Look for it there, in the spam folder too.</p>
+    <Said ok>The test was sent to <Named email={to} />.</Said>
+    <p className="text-xs text-muted-foreground">If it does not arrive, check the spam folder.</p>
   </>
 );
 
@@ -184,7 +184,7 @@ function NotTaken({ err }: { err: Error }) {
   const { why, act } = sayMailFailure(err);
   return (
     <>
-      <Said><b>Not sent.</b> {why}</Said>
+      <Said><b>The test could not be sent.</b> {why}</Said>
       {act && <p>{act}</p>}
     </>
   );
@@ -192,10 +192,10 @@ function NotTaken({ err }: { err: Error }) {
 
 function LastWeek({ facts, failed }: { facts?: MailFacts; failed: boolean }) {
   const { sent = 0, not_sent = 0, last_sent_at, last_not_sent_at } = facts ?? {};
-  const line = (id: string, title: string, at: string | undefined) => ({ id, title, text: at && <>The last one <When at={at} /></> });
+  const line = (id: string, title: string, at: string | undefined) => ({ id, title, text: at && <>Last email: <When at={at} /></> });
   return (
-    <Beside title="The last 7 days" failed={failed}>
-      {sent + not_sent === 0 ? <p>No email was sent.</p> : <Lines lines={[line("sent", `${sent} sent`, last_sent_at), not_sent ? line("not", `${not_sent} not sent`, last_not_sent_at) : line("not", "None refused", undefined)]} />}
+    <Beside title="Last 7 days" failed={failed}>
+      {sent + not_sent === 0 ? <p>No emails were sent.</p> : <Lines lines={[line("sent", `${sent} sent`, last_sent_at), not_sent ? line("not", `${not_sent} not sent`, last_not_sent_at) : line("not", "All delivered", undefined)]} />}
     </Beside>
   );
 }

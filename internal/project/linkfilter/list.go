@@ -160,32 +160,27 @@ func (p *Projects) Count(ctx context.Context, db *sql.DB, list listquery.SQL, re
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.RunWith(db).QueryContext(ctx)
+	held := []holding{}
+	err = list.Read(ctx, db, q, func(rows *sql.Rows) error {
+		var h holding
+		held = append(held, h)
+		return rows.Scan(pq.Array(&held[len(held)-1].in), &held[len(held)-1].items)
+	})
 	if err != nil {
 		return nil, fmt.Errorf(errCounting, err)
 	}
-	defer func() { _ = rows.Close() }()
-	held, none := [][]string{}, 0
-	for rows.Next() {
-		var id string
-		var in []string
-		if err := rows.Scan(&id, pq.Array(&in)); err != nil {
-			return nil, fmt.Errorf(errCounting, err)
-		}
-		if len(in) == 0 {
-			none++
-			continue
-		}
-		held = append(held, in)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf(errCounting, err)
-	}
-	return p.values(held, none, req.Filters[ProjectFilter]), nil
+	return p.values(held, req.Filters[ProjectFilter]), nil
 }
 
-// countSQL reads each item the list would show without this filter, with the
-// caller's projects it is in.
+// holding is how many items of a list are in the same projects, none of them
+// for the items in no project the caller can open.
+type holding struct {
+	in    []string
+	items int
+}
+
+// countSQL counts the items the list would show without this filter by the
+// caller's projects they are in.
 func (p *Projects) countSQL(list listquery.SQL, req listquery.Request) (sq.SelectBuilder, error) {
 	others := req
 	others.Filters = make(map[string][]string, len(req.Filters))
@@ -194,28 +189,45 @@ func (p *Projects) countSQL(list listquery.SQL, req listquery.Request) (sq.Selec
 			others.Filters[name] = v
 		}
 	}
-	others.Page, others.PerPage = 1, countedItems
-	list.Default, list.Tie, list.Best = "", "", nil
-	others.Sort = ""
-	q, err := list.Rows(others, p.column)
+	list.Join = sq.ConcatExpr(orNothing(list.Join), sq.Expr(` LEFT JOIN (SELECT l.item_id, array_agg(DISTINCT l.project_id) AS projects
+		FROM project_links l WHERE l.kind = ? AND l.project_id = ANY(?::text[]) GROUP BY l.item_id) in_projects ON in_projects.item_id = `+p.column, p.kind, pq.Array(p.all)))
+	in := sq.Expr("COALESCE(in_projects.projects, '{}')")
+	if p.own != "" {
+		in = sq.Expr("COALESCE(in_projects.projects, '{}') || CASE WHEN "+p.own+" = ANY(?::text[]) THEN ARRAY["+p.own+"::text] ELSE '{}' END", pq.Array(p.all))
+	}
+	items, err := list.Items(others, sq.ConcatExpr("(", in, ")::text[] AS projects"))
 	if err != nil {
 		return sq.SelectBuilder{}, fmt.Errorf(errCounting, err)
 	}
-	return q.Column(sq.Expr("ARRAY(SELECT pl.project_id FROM (?) pl WHERE pl.project_id = ANY(?::text[]))", p.held(), pq.Array(p.all))), nil
+	return sq.StatementBuilder.PlaceholderFormat(sq.Dollar).Select("projects", "count(*)").FromSelect(items, "items").GroupBy("projects"), nil
 }
 
-// countedItems bounds the items a filter's numbers are counted over.
-const countedItems = 100_000
+func orNothing(join sq.Sqlizer) sq.Sqlizer {
+	if join == nil {
+		return sq.Expr("")
+	}
+	return join
+}
 
-func (p *Projects) values(held [][]string, none int, chosen []string) []listquery.Value {
-	out := []listquery.Value{}
-	add := func(value, label string) {
-		in, n := p.within(value), 0
-		for _, h := range held {
-			if slices.ContainsFunc(h, func(id string) bool { return slices.Contains(in, id) }) {
-				n++
-			}
+// itemsWhere counts the items whose projects fit.
+func itemsWhere(held []holding, fits func(in []string) bool) int {
+	n := 0
+	for _, h := range held {
+		if fits(h.in) {
+			n += h.items
 		}
+	}
+	return n
+}
+
+func (p *Projects) values(held []holding, chosen []string) []listquery.Value {
+	out := []listquery.Value{}
+	none := itemsWhere(held, func(in []string) bool { return len(in) == 0 })
+	add := func(value, label string) {
+		in := p.within(value)
+		n := itemsWhere(held, func(ids []string) bool {
+			return slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(in, id) })
+		})
 		if n > 0 || slices.Contains(chosen, value) {
 			out = append(out, listquery.Value{Value: value, Label: label, Count: n})
 		}
@@ -227,7 +239,7 @@ func (p *Projects) values(held [][]string, none int, chosen []string) []listquer
 		}
 	}
 	slices.SortStableFunc(out, func(a, b listquery.Value) int { return b.Count - a.Count })
-	return append(out, listquery.Value{Value: InNone, Label: "In no project", Count: none})
+	return append(out, listquery.Value{Value: InNone, Label: "Not in a project", Count: none})
 }
 
 // ValuesOf is the values of the filter an item in these projects has, for a
@@ -252,7 +264,7 @@ func (p *Projects) ValuesOf(in []project.Ref) []string {
 // Label is a value of the filter in words.
 func (p *Projects) Label(value string) string {
 	if value == InNone {
-		return "In no project"
+		return "Not in a project"
 	}
 	id, itself := strings.CutPrefix(value, onlyItself)
 	for _, t := range p.trees {

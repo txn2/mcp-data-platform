@@ -24,7 +24,7 @@ describe("connecting a domain", () => {
     const spring = await row("spring.example.com");
     expect(spring).toHaveTextContent("Setup is not finished: the DNS record is missing.");
     expect(spring).toHaveTextContent("Also called Host");
-    expect(spring).toHaveTextContent("A new record can take a few hours to work.");
+    expect(spring).toHaveTextContent("No record found yet. A new record can take a few hours to take effect.");
     fireEvent.click(within(spring).getByRole("button", { name: "Copy the name" }));
     fireEvent.click(within(spring).getByRole("button", { name: "Copy the value" }));
     await waitFor(() => expect(copied.mock.calls.map(([text]) => text)).toEqual(["spring", "edge.example.net"]));
@@ -46,9 +46,9 @@ describe("connecting a domain", () => {
     ["other_server", "Setup is not finished: the DNS record is wrong."],
     ["private_address", "The domain points to a private address."],
     ["no_certificate", "Setup is not finished: the certificate is missing."],
-    ["not_checked", "Setup is not finished: the domain is not checked yet."],
+    ["not_checked", "Setup is not finished: the domain has not been checked yet."],
     ["expired", "The certificate has expired. Browsers warn visitors before they open the website."],
-    ["routing_failed", "The domain could not be connected to this portal."],
+    ["routing_failed", "The domain could not be set up."],
   ])("says what is wrong when it is %s", async (kind, words) => {
     setKind("spring.example.com", kind);
     open("/sites/marketing/domains");
@@ -71,7 +71,7 @@ describe("adding a domain", () => {
     type(HOST, "https://Shop.example.com/start");
     expect(await screen.findByText(/^The domain is/)).toHaveTextContent("The domain is shop.example.com.");
     await act("Add domain");
-    await waitFor(() => expect(said()).toBe("shop.example.com is added. Create its DNS record next."));
+    await waitFor(() => expect(said()).toBe("shop.example.com added. Create its DNS record next."));
     expect(changes(sent)[0]).toMatchObject({ method: "POST", path: "/sites/marketing/domains/add", body: { hostname: "shop.example.com", environment: "prod", mode: "redirect", public: false } });
     expect(hosts()).toContain("shop.example.com");
     expect(await row("shop.example.com")).toHaveTextContent("Create the DNS record");
@@ -99,7 +99,7 @@ describe("changing a domain", () => {
     expect(changes(sent)).toEqual([]);
     type(/^Type the domain/, "preview.example.com");
     await act("Make public");
-    await waitFor(() => expect(said()).toBe("preview.example.com is public"));
+    await waitFor(() => expect(said()).toBe("preview.example.com is now public"));
     expect(findSite("marketing")!.domains.find((d) => d.hostname === "preview.example.com")!.public).toBe(true);
   });
 
@@ -109,12 +109,12 @@ describe("changing a domain", () => {
     const window = await screen.findByRole("dialog", { name: /spring\.example\.com/ });
     fireEvent.click(within(window).getByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(hosts()).not.toContain("spring.example.com"));
-    expect(said()).toMatch(/spring\.example\.com is removed/);
+    expect(said()).toMatch(/spring\.example\.com removed/);
   });
 
   it("copies the record from the menu, and not one that the portal does not know", async () => {
     open("/sites/marketing/domains");
-    await menu("Actions for spring.example.com", "Copy the DNS record");
+    await menu("Actions for spring.example.com", "Copy DNS record");
     await waitFor(() => expect(copied).toHaveBeenCalledWith("CNAME spring.example.com edge.example.net"));
   });
 });
@@ -123,20 +123,20 @@ describe("who reads the domains", () => {
   it("lets somebody who cannot manage the site read, and names whom to ask", async () => {
     begin(false);
     open("/sites/staff-handbook/domains");
-    expect(await screen.findByText(/Only people who can manage this site can add or change domains\. Ask/)).toHaveTextContent("David Park");
+    expect(await screen.findByText(/Only people who can manage this site can add or change domains\. Contact/)).toHaveTextContent("David Park");
     expect(screen.queryByRole("button", { name: "Add domain…" })).toBeNull();
   });
 
   it("explains a domain where there is none", async () => {
     open("/sites/careers/domains");
-    expect(await screen.findByText("This site has no domain yet")).toBeInTheDocument();
+    expect(await screen.findByText("No domains yet")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Add domain…" })).toHaveLength(1);
   });
 
   it("says that the list did not load, and tries again", async () => {
     let failing = true;
     open("/sites/marketing/domains", http.get("*/api/v1/portal/sites/marketing/domains/list", () => (failing ? HttpResponse.json({ detail: "no" }, { status: 500 }) : undefined)));
-    expect(await screen.findByText(/The website itself still works\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Try again in a moment\./)).toBeInTheDocument();
     failing = false;
     await press("Try again");
     expect(await row("spring.example.com")).toBeInTheDocument();

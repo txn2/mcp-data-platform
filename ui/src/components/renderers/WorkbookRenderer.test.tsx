@@ -156,7 +156,7 @@ describe("WorkbookRenderer", () => {
     expect(await screen.findByText("201 to 400")).toBeInTheDocument();
 
     // What is looked for may be in a part that was not read yet.
-    fireEvent.change(screen.getByLabelText("Find in this sheet"), { target: { value: "day 1200" } });
+    fireEvent.change(screen.getByLabelText("Search this sheet"), { target: { value: "day 1200" } });
     expect(await screen.findByRole("button", { name: "Open row 1200" })).toBeInTheDocument();
     expect(calls).toHaveLength(3);
   });
@@ -184,7 +184,7 @@ describe("WorkbookRenderer", () => {
     );
     render(<WorkbookRenderer contentUrl={URL_} />);
     fireEvent.click(await screen.findByRole("tab", { name: /Redirects/ }));
-    expect(await screen.findByText("This workbook has no sheet named so. It holds Pages.")).toBeInTheDocument();
+    expect(await screen.findByText("This workbook has no sheet named so. The available sheets are Pages.")).toBeInTheDocument();
   });
 
   it("offers the sheets as a list on a phone", async () => {

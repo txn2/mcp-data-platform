@@ -4,7 +4,7 @@ export const COLUMN_TYPES = [
   { value: "VARCHAR", label: "Text" },
   { value: "BIGINT", label: "Whole number" },
   { value: "DOUBLE", label: "Number" },
-  { value: "BOOLEAN", label: "Yes or no" },
+  { value: "BOOLEAN", label: "Yes/No" },
   { value: "DATE", label: "Date" },
   { value: "TIMESTAMP", label: "Date and time" },
 ];
@@ -37,7 +37,7 @@ export function wrongName(name: string): string {
   const given = name.trim();
   if (/^[a-z][a-z0-9_]*$/.test(given)) return "";
   if (/^\d[a-z0-9_]*$/.test(given)) return `Start with a letter, for example “t_${given}”.`;
-  return "Start with a letter. Use small letters, digits and _ only.";
+  return "Start with a letter. Use only lowercase letters, digits and _.";
 }
 
 export interface NamedColumn {
@@ -55,7 +55,7 @@ export function columnsOf(records: string[][], header: boolean): NamedColumn[] {
 /** What is wrong with the name of one of the columns, or "". */
 export function wrongColumn(columns: NamedColumn[], at: number): string {
   const name = columns[at]!.name.trim();
-  if (/[\s,]/.test(name)) return "A name cannot have a space or a comma.";
+  if (/[\s,]/.test(name)) return "The name cannot contain spaces or commas.";
   const twin = columns.findIndex((c, i) => i !== at && c.name.trim().toLowerCase() === name.toLowerCase());
-  return name !== "" && twin >= 0 ? `Column ${twin + 1} has this name too. Choose another one.` : "";
+  return name !== "" && twin >= 0 ? `Column ${twin + 1} has the same name. Choose another name.` : "";
 }

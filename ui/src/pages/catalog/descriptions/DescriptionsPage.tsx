@@ -24,7 +24,7 @@ const COLUMNS: ListColumn<ApiDescription>[] = [
   },
   { id: "format", label: "Format", text: (d) => formatWord(d.format), width: 130 },
   { id: "size", label: "Size", text: (d) => formatBytes(d.size_bytes), width: 90, order: "amount", number: true },
-  { id: "changes", label: "Changes seen", text: sayChanges, cell: (d) => (d.changes ? sayChanges(d) : <Gap kind="none" />), width: 116, order: "amount" },
+  { id: "changes", label: "Changes", text: sayChanges, cell: (d) => (d.changes ? sayChanges(d) : <Gap kind="none" />), width: 116, order: "amount" },
   { id: "changed", label: "Last change", text: (d) => sayWhen(new Date(d.updated_at)), cell: (d) => <When at={d.updated_at} />, width: 116, order: "time" },
 ];
 
@@ -46,12 +46,12 @@ export function DescriptionsPage({ currentPath, onNavigate }: CatalogPartProps) 
       href: open.href(d.id),
       onOpen: () => open.onOpen(d.id),
       line: [`${d.connection}${AFTER[d.state] ?? ""}`, formatWord(d.format), formatBytes(d.size_bytes), <span key="when">{d.changes > 0 ? "Changed" : "Added"} <When at={d.updated_at} /></span>],
-      only: [{ filter: "connection", value: `${d.connection_kind}/${d.connection}`, label: "Only this connection", icon: Plug }],
+      only: [{ filter: "connection", value: `${d.connection_kind}/${d.connection}`, label: "Show only this connection", icon: Plug }],
       actions: [
         [{ id: "download", label: "Download", icon: Download, onSelect: () => file.save(descriptionPath(d), d.filename) }],
         [
-          { id: "connection", label: "Open the connection", icon: Plug, reason: d.state === "connection_deleted" ? "The connection was deleted" : undefined, onSelect: () => onNavigate(connectionPath(d.connection_kind, d.connection)) },
-          ...(catalog ? [{ id: "catalog", label: "Open the API catalog", icon: Library, onSelect: () => onNavigate(apiCatalogPath(catalog)) }] : []),
+          { id: "connection", label: "Open connection", icon: Plug, reason: d.state === "connection_deleted" ? "The connection was deleted" : undefined, onSelect: () => onNavigate(connectionPath(d.connection_kind, d.connection)) },
+          ...(catalog ? [{ id: "catalog", label: "Open API catalog", icon: Library, onSelect: () => onNavigate(apiCatalogPath(catalog)) }] : []),
         ],
       ],
     };
@@ -63,10 +63,10 @@ export function DescriptionsPage({ currentPath, onNavigate }: CatalogPartProps) 
         {...list}
         within="bar"
         title="API descriptions"
-        holds="The API descriptions"
+        holds="API descriptions"
         nouns={["API description", "API descriptions"]}
         icon={FileCode}
-        intro={list.load !== "loading" && "A scan keeps a copy of the OpenAPI files and GraphQL schemas of your connections. Assistants can read them if they may use the connection."}
+        intro={"Copies of the OpenAPI files and GraphQL schemas of your connections, updated by each scan. Assistants can read them if they have access to the connection."}
         state={state}
         onState={onState}
         startSort={{ key: "connection", dir: "asc" }}
@@ -79,12 +79,12 @@ export function DescriptionsPage({ currentPath, onNavigate }: CatalogPartProps) 
         filters={[
           { id: "connection", label: "Connection", options: list.choices("connection") },
           { id: "format", label: "Format", options: list.choices("format", formatWord) },
-          { id: "state", label: "No longer read", options: list.choices("state", (v) => STATES[v]) },
+          { id: "state", label: "Not updated", options: list.choices("state", (v) => STATES[v]) },
         ]}
         searchLabel="Search files and connections"
         empty={
           <>
-            <p>After an API or a GraphQL connection was scanned, its description is kept here.</p>
+            <p>API descriptions appear here after an API or GraphQL connection was scanned.</p>
             <p className="mt-3"><Button asChild variant="outline"><a href={inBase(scans)} onClick={openHere(() => onNavigate(scans))}>Open Scans</a></Button></p>
           </>
         }

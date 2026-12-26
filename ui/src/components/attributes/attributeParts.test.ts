@@ -92,7 +92,7 @@ describe("a filter in words and in the address", () => {
   });
 
   it("does not name an attribute the reader cannot filter by", () => {
-    expect(text("g.rate:is:4")).toBe("A filter you can't use");
+    expect(text("g.rate:is:4")).toBe("Unavailable filter");
   });
 
   it("takes the place of the one on the same attribute and leaves the rest of the address", () => {

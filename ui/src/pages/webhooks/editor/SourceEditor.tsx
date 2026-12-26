@@ -38,7 +38,7 @@ export function AddSource({ currentPath, onNavigate }: { currentPath: string; on
   const [kept, setKept] = useState({ name: "", connection: "" });
   useUnsavedChangesGuard(kind === null && kept.name !== "");
   return (
-    <Frame title="New source" back="Webhooks" to={PAGE} go={onNavigate}>
+    <Frame title="Add source" back="Webhooks" to={PAGE} go={onNavigate}>
       {kind
         ? <SourceForm key={kind} first={newDraft(kind, kept.name, kept.connection)} onKind={({ name, connection }) => { setKept({ name, connection }); setKind(null); }} onNavigate={onNavigate} back={PAGE} />
         : <KindPick onChoose={setKind} />}
@@ -60,12 +60,12 @@ export function EditSource({ name, currentPath, onNavigate }: { name: string; cu
     <Frame title={`Edit ${name}`} {...(isGone(detail.error) ? { back: "Webhooks", to: PAGE } : { back: name, to })} go={onNavigate}>
       {open
         ? <SourceForm first={draftOf(open)} saved={open} form={page.data?.form?.title} at={asked(currentPath, "at")} onNavigate={onNavigate} back={to} />
-        : detail.error ? <Missing error={detail.error} onAgain={() => void detail.refetch()} go={onNavigate} /> : <Loading label="Opening the settings" />}
+        : detail.error ? <Missing error={detail.error} onAgain={() => void detail.refetch()} go={onNavigate} /> : <Loading label="Loading settings" />}
     </Frame>
   );
 }
 
 function Missing({ error, onAgain, go }: { error: Error; onAgain: () => void; go: Go }) {
-  if (isGone(error)) return <Say title="There is no source with this name" actions={<Button type="button" onClick={() => go(PAGE)}>Back to Webhooks</Button>}>It was deleted, or the address is not right.</Say>;
+  if (isGone(error)) return <Say title="Source not found" actions={<Button type="button" onClick={() => go(PAGE)}>Back to Webhooks</Button>}>It was deleted, or the link is incorrect.</Say>;
   return <NotLoaded what="The settings of this source" onRetry={onAgain} />;
 }

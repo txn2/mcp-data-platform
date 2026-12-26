@@ -68,7 +68,7 @@ func TestSignInFailed(t *testing.T) {
 	page := ask("text/html,*/*")
 	assert.Equal(t, http.StatusInternalServerError, page.Code)
 	assert.Contains(t, page.Header().Get("Content-Type"), "text/html")
-	assert.Contains(t, page.Body.String(), "Signing in could not start")
+	assert.Contains(t, page.Body.String(), "Sign-in could not be started")
 	assert.Contains(t, page.Body.String(), "/portal/auth/login?return_url=%2Fportal%2Fassets")
 	program := ask("application/json")
 	assert.Equal(t, http.StatusInternalServerError, program.Code)

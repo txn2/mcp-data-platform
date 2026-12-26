@@ -287,7 +287,7 @@ func TestGeneralListPeopleChangeAGeneralThreadsStatus(t *testing.T) {
 		s := newLifecycleServer(t, handler, generalThread(), false, list)
 		rec := doThreadReq(t, s.h, http.MethodPatch, threadPath, body)
 		assert.Equal(t, http.StatusForbidden, rec.Code, name)
-		assert.Contains(t, rec.Body.String(), "change a General thread's status, nothing else", name)
+		assert.Contains(t, rec.Body.String(), "can change only the status of a General thread", name)
 		assert.Nil(t, s.store.lastUpdate, name)
 	}
 
@@ -336,11 +336,13 @@ func TestGetThread_SaysWhatTheCallerMayDo(t *testing.T) {
 		assert.Equal(t, "thr_1", got.ID, name)
 	}
 
-	// The portal's asset page refuses an administrator the asset is not
-	// shared with, and so does its thread (#3100).
-	s := newLifecycleServer(t, admin, pending, false, nil)
-	rec := doThreadReq(t, s.h, http.MethodGet, threadPath, nil)
-	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	// Without a share, an administrator opens the asset's page and so its
+	// thread (#3626), and anybody else neither.
+	for user, want := range map[*access.User]int{admin: http.StatusOK, viewer: http.StatusForbidden} {
+		s := newLifecycleServer(t, user, pending, false, nil)
+		rec := doThreadReq(t, s.h, http.MethodGet, threadPath, nil)
+		assert.Equal(t, want, rec.Code, rec.Body.String())
+	}
 }
 
 const validationRequestPath = threadPath + "/validation-request"

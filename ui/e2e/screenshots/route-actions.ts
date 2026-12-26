@@ -16,7 +16,7 @@ export async function openShareDialog(page: Page): Promise<void> {
 export async function openFeedback(page: Page): Promise<void> {
   const main = page.getByRole("main");
   const button = main.getByRole("button", { name: /Feedback/ });
-  const more = main.getByRole("button", { name: "More for this asset" });
+  const more = main.getByRole("button", { name: "More actions" });
   await more.waitFor();
   if (await button.count()) return button.first().click();
   await more.click();
@@ -43,7 +43,7 @@ export async function openShareDialogPublicLink(page: Page): Promise<void> {
   await openShareDialog(page);
   await page.getByRole("button", { name: /^General access:/ }).click();
   await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
-  await page.getByRole("dialog", { name: "Let anyone with the link open this?" }).getByRole("button", { name: "Turn on" }).click();
+  await page.getByRole("dialog", { name: "Make this link public?" }).getByRole("button", { name: "Turn on" }).click();
   await page.getByText("No sign-in. Anyone the link is forwarded to can open it.").waitFor();
   await page.waitForTimeout(300);
 }
@@ -83,6 +83,6 @@ export async function openShareDialogSearching(page: Page): Promise<void> {
 export async function openFeedbackMentionComposer(page: Page): Promise<void> {
   await openFeedback(page);
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByPlaceholder("Write your feedback").fill("cc @marcus");
+  await page.getByPlaceholder("Enter your feedback").fill("cc @marcus");
   await page.waitForTimeout(500);
 }

@@ -13,7 +13,7 @@ import { plural } from "@/lib/values";
 import { epicItem, epicSource } from "./epicSource";
 import { DUE_CHOICES, fits, STATES, type WorkFilter } from "./workWords";
 
-const NOBODY: PickItem = { id: "none", name: "Nobody", detail: "Not given to anyone", icon: UserX };
+const NOBODY: PickItem = { id: "none", name: "Unassigned", detail: "No assignee", icon: UserX };
 
 /** Whoever has work here, the reader first, and nobody. */
 export function useDoers(items: WorkItem[], me: string): PickItem[] {
@@ -23,7 +23,7 @@ export function useDoers(items: WorkItem[], me: string): PickItem[] {
   return [{ id: "me", name: "You", detail: me, email: me }, ...others, NOBODY];
 }
 
-const doerSource = (items: PickItem[]): PickSource => ({ word: ["person", "people"], placeholder: "Find a person", items });
+const doerSource = (items: PickItem[]): PickSource => ({ word: ["person", "people"], placeholder: "Search people", items });
 
 /** What the board and the list are narrowed to. */
 export function FilterSheet({ filter, items, epics, me, onFilter, onClose }: {
@@ -46,12 +46,12 @@ export function FilterSheet({ filter, items, epics, me, onFilter, onClose }: {
       dirty={false}
       onClose={onClose}
       onSubmit={() => { onFilter(now); onClose(); }}
-      footer={<SheetButtons onClose={onClose}>{n > 0 ? `Show ${plural(n, "work item")}` : "Nothing fits"}</SheetButtons>}
+      footer={<SheetButtons onClose={onClose}>{n > 0 ? `Show ${plural(n, "work item")}` : "No matches"}</SheetButtons>}
     >
       <PickManyField label="Epic" empty="Any epic" source={epicSource(epics)} known={epics.map((e) => epicItem(e))} value={now.epics} onChange={(v) => put({ epics: v })} />
-      <PickManyField label="Who does it" empty="Anyone" source={doerSource(people)} known={people} value={now.people} onChange={(v) => put({ people: v })} />
+      <PickManyField label="Assignee" empty="Anyone" source={doerSource(people)} known={people} value={now.people} onChange={(v) => put({ people: v })} />
       <SegmentField label="Due" value={now.due} onChange={(due) => put({ due })} options={DUE_CHOICES} />
-      <ChecksField label="State" value={now.states} onChange={(v) => put({ states: v })} options={STATES.map((s) => ({ value: s.id, label: s.title }))} />
+      <ChecksField label="Status" value={now.states} onChange={(v) => put({ states: v })} options={STATES.map((s) => ({ value: s.id, label: s.title }))} />
     </Sheet>
   );
 }

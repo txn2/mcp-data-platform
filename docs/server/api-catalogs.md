@@ -73,17 +73,17 @@ The **API catalogs** page is one of the administration pages, beside Connections
 
 ![API catalogs](../images/screenshots/light/admin-admin-api-catalogs-light.webp#only-light)![API catalogs](../images/screenshots/dark/admin-admin-api-catalogs-dark.webp#only-dark)
 
-**Add an API** makes a catalog with its first API description.
+**Add API** creates a catalog with its first API description.
 
 ![Adding an API](../images/screenshots/light/admin-admin-catalog-create-light.webp#only-light)![Adding an API](../images/screenshots/dark/admin-admin-catalog-create-dark.webp#only-dark)
 
-On **API descriptions**, **Add an API description** takes one of three sources:
+On **API descriptions**, **Add API description** accepts one of three sources:
 
-- **Web address**: a public HTTPS address. The server fetches it once as it is saved, keeps the ETag, and stores the content. **Look now** fetches it again later.
+- **URL**: a public HTTPS URL. The server fetches it once as it is saved, keeps the ETag, and stores the content. **Check now** fetches it again later.
 - **File**: a `.yaml`, `.yml` or `.json` file of up to 10 MB.
 - **Text**: YAML or JSON, pasted.
 
-The server checks the content as OpenAPI 3.x before it is saved; one that cannot be read is refused with the reason in the form.
+The server checks the content as OpenAPI 3.x before it is saved; if it cannot be read, the form shows the reason.
 
 ![Adding an API description](../images/screenshots/light/admin-catalog-spec-modal-light.webp#only-light)![Adding an API description](../images/screenshots/dark/admin-catalog-spec-modal-dark.webp#only-dark)
 
@@ -117,15 +117,15 @@ Vendor APIs change: an operation is deprecated or removed, a parameter renamed, 
 
 ### Checking a spec's upstream
 
-On a spec's page, **Edit…** sets **Look for changes** (never, daily, weekly or monthly; the admin API takes any duration from 1h to 2160h). One replica at a time checks the specs that are due, under an advisory lock, at most 20 a minute (#2483). The fetch is conditional: it sends the stored ETag as `If-None-Match`, and a 304 costs no parse. **Look now** runs the same check at once.
+On a spec's page, **Edit…** sets **Check for changes** (never, daily, weekly or monthly; the admin API takes any duration from 1h to 2160h). One replica at a time checks the specs that are due, under an advisory lock, at most 20 a minute (#2483). The fetch is conditional: it sends the stored ETag as `If-None-Match`, and a 304 costs no parse. **Check now** runs the same check immediately.
 
 When the fetched document differs, it is compared with the spec in use and a **change report** recorded: operations added and removed, operations whose parameters, request body or responses changed (each names the parts), operations newly marked `deprecated: true`, and a change to `info.version`. Operations are matched by `operationId`, or by `METHOD path` for one with none; schemas are compared through their `$ref`s. A change that moves no operation and no version (formatting, comments, a description) is applied with no report. Each list is cut at 500 operations, and the report says so.
 
-A changed URL-sourced spec is applied: saved, its operations queued for embedding, and the connections that read the catalog reloaded on every replica, exactly as an edit is. With **Ask me first** it is held instead: the fetched document is stored beside the spec in use, `api_discover` and every connection keep reading the spec in use, and the change waits on the spec's page for **Use the new one** or **Keep the old one**. A newer held change replaces the waiting one. A GraphQL schema fetched from a URL is refreshed with no report, since a report reads OpenAPI operations.
+A changed URL-sourced spec is applied: saved, its operations queued for embedding, and the connections that read the catalog reloaded on every replica, exactly as an edit is. With **Review before applying** it is held instead: the fetched document is stored beside the spec in use, `api_discover` and every connection keep reading the spec in use, and the change waits on the spec's page for **Apply change…** or **Dismiss…**. A newer held change replaces the waiting one. A GraphQL schema fetched from a URL is refreshed with no report, since a report reads OpenAPI operations.
 
 ### An uploaded or pasted spec's upstream
 
-An uploaded or pasted spec may name **Where the vendor publishes it** (#2484). It is checked the same way, and the difference is recorded as **Reported**, but the spec in use is never replaced: it may have been edited or cut down on purpose, for example to fit the fetch limits. The first check compares the upstream with the spec itself; each later one compares it with the last copy read from it, so a report says what the vendor changed since. Changing the URL forgets the copy read from the old one.
+An uploaded or pasted spec may have a **Provider’s URL** (#2484). It is checked the same way, and the difference is recorded as **Reported**, but the spec in use is never replaced: it may have been edited or cut down on purpose, for example to fit the fetch limits. The first check compares the upstream with the spec itself; each later one compares it with the last copy read from it, so a report says what the vendor changed since. Changing the URL forgets the copy read from the old one.
 
 ### What uses an operation
 
@@ -218,7 +218,7 @@ Four components run alongside the admin server:
 
 A job that succeeds reloads the connections mounting its catalog on the replica that ran it and announces the reload over the reload bus, so every replica's in-memory vectors pick up the new rows rather than only that replica's (#2276).
 
-Failure handling: retryable provider errors back off exponentially (5s, 10s, 20s, 40s, 80s) up to 5 attempts. After that the job moves to `failed` with the last error message on the row; **Admin > Dashboard > Indexing** lists it under **Could not be indexed** with the reason, where an administrator tries it again. Notification of newly enqueued work flows over `LISTEN/NOTIFY` on the `index_jobs` channel; workers also poll at 30s intervals as a backstop for missed notifications.
+Failure handling: retryable provider errors back off exponentially (5s, 10s, 20s, 40s, 80s) up to 5 attempts. After that the job moves to `failed` with the last error message on the row; **Admin > Dashboard > Indexing** lists it under **Not indexed** with the reason, where an administrator tries it again. Notification of newly enqueued work flows over `LISTEN/NOTIFY` on the `index_jobs` channel; workers also poll at 30s intervals as a backstop for missed notifications.
 
 ### Operator view
 

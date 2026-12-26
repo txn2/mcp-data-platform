@@ -453,7 +453,7 @@ func (h *Handler) resolve(
 	caller = h.callerOf(user)
 	src, ok = subject(r.Context(), r.PathValue("id"), caller)
 	if !ok {
-		problem(w, http.StatusNotFound, "no such file")
+		problem(w, http.StatusNotFound, "this file does not exist")
 		return tableregister.Caller{}, tableregister.Source{}, false
 	}
 	return caller, src, true

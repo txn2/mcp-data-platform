@@ -51,7 +51,7 @@ export function ReleasePage({ site, location, onNavigate, number }: SitePageProp
   return (
     <>
       <PageHeader within backLabel="All releases" onBack={back} title={`Release ${sayCount(number)}`} />
-      {missing(facts.error) && <Say title={`There is no release ${sayCount(number)}`} actions={<Button type="button" onClick={() => onNavigate(all)}>Go to all releases</Button>}>{newest(site)}</Say>}
+      {missing(facts.error) && <Say title={`Release ${sayCount(number)} not found`} actions={<Button type="button" onClick={() => onNavigate(all)}>Go to Releases</Button>}>{newest(site)}</Say>}
       {facts.isError && !missing(facts.error) && <NotLoaded what="The release" onRetry={() => void facts.refetch()} />}
       {facts.isLoading && <Loading label="Loading the release"><LoadingRows rows={8} /></Loading>}
     </>
@@ -60,7 +60,7 @@ export function ReleasePage({ site, location, onNavigate, number }: SitePageProp
 
 function newest(site: Site) {
   const release = environmentOf(site, DEV)?.release;
-  return release ? `The newest release of this site is ${sayCount(release)}.` : "The link is incomplete, or the site has no release yet.";
+  return release ? `The latest release of this site is ${sayCount(release)}.` : "The link is incomplete, or the site has no release yet.";
 }
 
 interface ShownProps {
@@ -86,7 +86,7 @@ function Shown(props: ShownProps) {
         marks={r.served_in.map((e) => <Badge key={e}>{e}</Badge>)}
         actions={<Actions site={site} release={r} onCompare={looksInside ? () => setChoosing(true) : undefined} />}
       />
-      {r.deleted && <Note tone="warn" title={<>The files of this release were deleted <When at={r.deleted} />.</>}>The note and the history are kept.</Note>}
+      {r.deleted && <Note tone="warn" title={<>The files of this release were deleted <When at={r.deleted} />.</>}>The note and history are still available.</Note>}
       {r.leaving && <Note tone="warn" title={`${sayLeaving(r.leaving)}.`}>Download the release if you still need it.</Note>}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -122,7 +122,7 @@ function Actions({ site, release: r, onCompare }: { site: Site; release: Release
     <>
       <OpenIt site={site} online={r.served_in[r.served_in.length - 1]} />
       {next && <Button type="button" onClick={() => ask({ kind: "promote", environment: next.name })}>Promote to {next.name}…</Button>}
-      <ActionMenu label={`More for release ${r.number}`} groups={menu(r, { onCompare })} />
+      <ActionMenu label={`More actions for release ${r.number}`} groups={menu(r, { onCompare })} />
     </>
   );
 }

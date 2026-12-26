@@ -10,19 +10,19 @@ export const descriptionPage = (id: string, name: string) => pageOf(id, `descrip
 
 /** How a catalog or a description stands, what needs work first, and what that means. */
 export const STATES: Record<CatalogState, { word: string; tone: Tone; says?: string }> = {
-  search_failed: { word: "Search is not ready", tone: "bad", says: "People and assistants find its operations only by exact words" },
-  change_waits: { word: "A change waits", tone: "warn", says: "Decide whether connections use the new description" },
-  not_checked: { word: "Not checked", tone: "warn", says: "The last look for changes failed" },
-  no_description: { word: "No API description", tone: "off", says: "Add its description" },
-  no_operations: { word: "No operations", tone: "warn", says: "Replace its description with a complete one" },
-  search_waiting: { word: "Waiting for the search", tone: "wait", says: "It starts in a few minutes" },
-  search_preparing: { word: "Preparing the search", tone: "go", says: "It takes a few minutes" },
+  search_failed: { word: "Search not ready", tone: "bad", says: "Its operations can be found only by exact words" },
+  change_waits: { word: "Change to review", tone: "warn", says: "Decide whether connections use the new description" },
+  not_checked: { word: "Check failed", tone: "warn", says: "The last check for changes failed" },
+  no_description: { word: "No API description", tone: "off", says: "Add an API description" },
+  no_operations: { word: "No operations", tone: "warn", says: "Replace the description with a complete one" },
+  search_waiting: { word: "Waiting for indexing", tone: "wait", says: "Indexing starts in a few minutes" },
+  search_preparing: { word: "Indexing", tone: "go", says: "It takes a few minutes" },
   ready: { word: "Ready", tone: "ok" },
 };
 export const STATE_ORDER = Object.keys(STATES);
 
 export const FORMATS: Record<DescriptionFormat, string> = { openapi: "OpenAPI", swagger: "Swagger 2.0", wsdl: "WSDL", graphql: "GraphQL" };
-export const SOURCES: Record<ApiDescription["source"], string> = { url: "From a web address", file: "From a file", text: "Pasted", portal: "Built in" };
+export const SOURCES: Record<ApiDescription["source"], string> = { url: "URL", file: "File", text: "Pasted", portal: "Built in" };
 
 export const inQuotes = (text: string) => `“${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`;
 export const fullName = ({ name, version }: Pick<Catalog, "name" | "version">) => (version ? `${name}, version ${version}` : name);
@@ -42,13 +42,13 @@ const DAY = 86_400;
 /** How often the portal looks: what can be chosen, in seconds. */
 export const EVERY: { value: string; label: string }[] = [
   { value: "0", label: "Never" },
-  { value: String(DAY), label: "Every day" },
-  { value: String(7 * DAY), label: "Every week" },
-  { value: String(30 * DAY), label: "Every month" },
+  { value: String(DAY), label: "Daily" },
+  { value: String(7 * DAY), label: "Weekly" },
+  { value: String(30 * DAY), label: "Monthly" },
 ];
 
 const HOUR = 3_600;
-/** "Every week", or "Every 36 hours" for a time that was set another way. */
+/** "Weekly", or "Every 36 hours" for a time that was set another way. */
 export function sayEvery(seconds: number): string {
   const known = EVERY.find((e) => e.value === String(seconds));
   if (known) return known.label;
@@ -67,4 +67,4 @@ export function sayNext(at: string, now = Date.now()): string {
 }
 
 const ADDRESS = /^https:\/\/[^\s/]+\.[^\s]+$/;
-export const checkAddress = (address: string) => (ADDRESS.test(address.trim()) ? "" : "Type a full address that starts with https://.");
+export const checkAddress = (address: string) => (ADDRESS.test(address.trim()) ? "" : "Enter a full URL that starts with https://.");

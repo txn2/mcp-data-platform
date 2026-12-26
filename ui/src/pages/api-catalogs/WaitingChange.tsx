@@ -31,9 +31,9 @@ function WhatIsUsed({ change: { report } }: { change: APIChange }) {
   return (
     <>
       {used.length > 0
-        ? <Note tone="warn" title={`${plural(used.length, "operation")} that ${isAre(used.length)} removed or changed ${isAre(used.length)} used here.`}>By {sayUsers(callersOf(used))}.</Note>
-        : <p className="text-muted-foreground">Nothing in this portal uses the operations that are removed or changed.</p>}
-      {later.length > 0 && <Note tone="warn" title={`${plural(later.length, "operation")} that will be removed ${isAre(later.length)} used here.`}>By {sayUsers(callersOf(later))}.</Note>}
+        ? <Note tone="warn" title={`${plural(used.length, "operation")} that ${isAre(used.length)} removed or changed ${isAre(used.length)} used here.`}>Used by {sayUsers(callersOf(used))}.</Note>
+        : <p className="text-muted-foreground">The removed and changed operations are not used in this portal.</p>}
+      {later.length > 0 && <Note tone="warn" title={`${plural(later.length, "operation")} that will be removed ${isAre(later.length)} used here.`}>Used by {sayUsers(callersOf(later))}.</Note>}
     </>
   );
 }
@@ -43,7 +43,7 @@ function WhatChanged({ waiting: w, change }: { waiting: NonNullable<ApiDescripti
   const counts = change && sayCounts(change.report);
   if (counts === "") return <>Only the version number changed <When at={w.at} className={IN_LINE} />{versions && `, from ${w.from_version} to ${w.to_version}`}. The operations are the same.</>;
   const said = [versions, counts].filter(Boolean).join(": ");
-  return <>The vendor changed this description <When at={w.at} className={IN_LINE} />.{said && ` ${said}.`}</>;
+  return <>The provider changed this description <When at={w.at} className={IN_LINE} />.{said && ` ${said}.`}</>;
 }
 
 /** A new description of the vendor that nobody has decided about: what is different, and the two answers. */
@@ -54,19 +54,19 @@ export function WaitingChange({ catalog, description: d, canChange, go }: Props)
   if (!w) return null;
   const change = changes.data?.changes.find((c) => c.id === w.id);
   return (
-    <SectionCard title="A change waits">
+    <SectionCard title="Change waiting for review">
       <div className="grid gap-3">
         <p className="wrap-anywhere">
           <WhatChanged waiting={w} change={change} />
-          {" "}Connections use the old one until you decide.{w.in_place_of && ` It takes the place of the change from ${sayWhen(new Date(w.in_place_of))}.`}
+          {" "}Connections use the current description until you decide.{w.in_place_of && ` It replaces the change from ${sayWhen(new Date(w.in_place_of))}.`}
         </p>
-        <Loaded from={{ ...changes, data: change ?? (changes.data && null) }} what="What changed">
+        <Loaded from={{ ...changes, data: change ?? (changes.data && null) }} what="The list of changes">
           {(c) => (c && sayCounts(c.report) ? <><WhatIsUsed change={c} /><ChangeReport report={c.report} go={go} /></> : null)}
         </Loaded>
         {canChange && (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={!change} onClick={() => setAsking({ use: true, change: change! })}>Use the new one…</Button>
-            <Button type="button" variant="outline" disabled={!change} onClick={() => setAsking({ use: false, change: change! })}>Keep the old one…</Button>
+            <Button type="button" disabled={!change} onClick={() => setAsking({ use: true, change: change! })}>Apply change…</Button>
+            <Button type="button" variant="outline" disabled={!change} onClick={() => setAsking({ use: false, change: change! })}>Dismiss…</Button>
           </div>
         )}
       </div>
@@ -80,7 +80,7 @@ function whatUsingDoes({ connections }: OneCatalog, { report }: APIChange) {
   const removed = report.removed.filter((o) => o.used_by?.length);
   return (
     <>
-      <p>{connections.length ? `${sayNames(connections.map((c) => c.name))} ${uses(connections.length)} it at once.` : "No connection uses this catalog yet."} The old description is not kept.</p>
+      <p>{connections.length ? `${sayNames(connections.map((c) => c.name))} ${uses(connections.length)} it immediately.` : "No connection uses this catalog yet."} The current description is replaced and cannot be restored.</p>
       {removed.length > 0 && <p className="mt-2">{plural(removed.length, "removed operation")} {isAre(removed.length)} still used by {sayUsers(callersOf(removed))}, and will fail there.</p>}
     </>
   );
@@ -88,23 +88,23 @@ function whatUsingDoes({ connections }: OneCatalog, { report }: APIChange) {
 
 const whatKeepingDoes = ({ report }: APIChange) => (
   <>
-    <p>The new one is thrown away. The portal asks again when the vendor changes the description another time.{report.removed.length > 0 && " An operation that the vendor has already removed fails in any case."}</p>
-    <p className="mt-2">To use the new one later, choose “Replace it” and type the same address.</p>
+    <p>The new description is discarded. You will be asked again when the provider changes the description.{report.removed.length > 0 && " Operations that the provider has already removed will fail in any case."}</p>
+    <p className="mt-2">To use the new description later, choose Replace and enter the same URL.</p>
   </>
 );
 
 /** Neither answer can be taken back, so each is asked about. */
 function Decide({ catalog, description, change, use, onClose }: { catalog: OneCatalog; description: ApiDescription; change: APIChange; use: boolean; onClose: () => void }) {
   const decide = useDecideVendorChange(catalog.id);
-  const run = () => decided(decide.mutateAsync({ specName: description.name, change: change.id, use }), use ? "The new description is in use" : "The old description stays in use").then(onClose);
+  const run = () => decided(decide.mutateAsync({ specName: description.name, change: change.id, use }), use ? "Change applied" : "Change dismissed").then(onClose);
   return (
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title={use ? "Use the new description?" : "Keep the old description?"}
+      title={use ? "Apply this change?" : "Dismiss this change?"}
       description={use ? whatUsingDoes(catalog, change) : whatKeepingDoes(change)}
-      confirmLabel={use ? "Use the new one" : "Keep the old one"}
-      cancelLabel="Not now"
+      confirmLabel={use ? "Apply change" : "Dismiss"}
+      cancelLabel="Cancel"
       onConfirm={run}
     />
   );

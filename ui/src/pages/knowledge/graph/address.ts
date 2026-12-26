@@ -1,39 +1,47 @@
 export const GRAPH_PATH = "/knowledge/graph";
 
+export type ViewName = "network" | "type" | "table";
+
 /** What the page shows, all of it in the address. */
 export interface GraphView {
-  /** One item with what is around it, everything, or how two items hang together. */
-  show: "around" | "all" | "way";
-  /** The item in the middle, or the beginning of the way. */
-  around: string;
-  to: string;
-  steps: number;
-  tag: string;
-  only: "" | "alone" | "deleted";
-  /** Kinds that are switched off. */
-  off: string[];
-  /** The item whose details are open. */
+  view: ViewName;
+  /** The selected item. */
   item: string;
+  /** An item that belongs to the selected topic, or SMALL. */
+  topic: string;
+  /** The item whose links alone are shown, and how many steps from it. */
+  around: string;
+  steps: number;
+  /** A connection is looked for between these two. */
+  connect: boolean;
+  from: string;
+  to: string;
+  check: "" | "unlinked" | "deleted";
+  /** Types that are hidden. */
+  off: string[];
 }
 
-const EMPTY: GraphView = { show: "around", around: "", to: "", steps: 1, tag: "", only: "", off: [], item: "" };
+const EMPTY: GraphView = { view: "network", item: "", topic: "", around: "", steps: 1, connect: false, from: "", to: "", check: "", off: [] };
+
+/** Nothing selected, in the view that is open. */
+export const NOTHING: Partial<GraphView> = { item: "", topic: "", around: "", steps: 1, connect: false, from: "", to: "", check: "" };
 
 const oneOf = <T extends string>(value: string | null, known: readonly T[], instead: T): T => known.find((k) => k === value) ?? instead;
 
-const stepsOf = (text: string) => (/^[123]$/.test(text) ? Number(text) : EMPTY.steps);
-
 export function readView(path: string): GraphView {
   const q = new URLSearchParams(/\?([^#]*)/.exec(path)?.[1] ?? "");
-  const said = (key: keyof GraphView) => q.get(key) ?? "";
+  const text = (key: keyof GraphView) => q.get(key) ?? "";
   return {
-    show: oneOf(q.get("show"), ["around", "all", "way"], "around"),
-    around: said("around"),
-    to: said("to"),
-    steps: stepsOf(said("steps")),
-    tag: said("tag"),
-    only: oneOf(q.get("only"), ["", "alone", "deleted"], ""),
-    off: said("off").split(",").filter(Boolean),
-    item: said("item"),
+    view: oneOf(q.get("view"), ["network", "type", "table"], "network"),
+    item: text("item"),
+    topic: text("topic"),
+    around: text("around"),
+    steps: Number(oneOf(q.get("steps"), ["1", "2", "3"], "1")),
+    connect: q.has("connect"),
+    from: text("from"),
+    to: text("to"),
+    check: oneOf(q.get("check"), ["", "unlinked", "deleted"], ""),
+    off: text("off").split(",").filter(Boolean),
   };
 }
 
@@ -43,11 +51,11 @@ export function viewPath(view: Partial<GraphView>): string {
   const q = new URLSearchParams();
   for (const key of Object.keys(EMPTY) as (keyof GraphView)[]) {
     const value = String(all[key]);
-    if (value && value !== String(EMPTY[key])) q.set(key, value);
+    if (value !== String(EMPTY[key])) q.set(key, value);
   }
   const text = q.toString();
   return text ? `${GRAPH_PATH}?${text}` : GRAPH_PATH;
 }
 
-/** The graph, with one page or table in the middle. */
-export const graphPath = (reference?: string) => viewPath({ around: reference ?? "" });
+/** The graph, with the links of one page or table. */
+export const graphPath = (reference = "") => viewPath({ item: reference, around: reference });

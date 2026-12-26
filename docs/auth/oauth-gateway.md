@@ -245,14 +245,14 @@ Salesforce's Hosted MCP requires an OAuth client registration with the
     - Sandbox orgs: `https://test.salesforce.com/services/oauth2/...`
     - Orgs using My Domain: `https://<mydomain>.my.salesforce.com/services/oauth2/...`
 3. **In the platform admin portal** (`/portal/admin/connections`),
-   choose **Add a connection**, then **MCP**:
-    - Address: the Salesforce Hosted MCP URL
-    - Signs in with: **OAuth, a person signs in**
-    - The app at the other system: **I registered it myself**
-    - Page to sign in on: `<base>/services/oauth2/authorize` (from step 2)
-    - Token address: `<base>/services/oauth2/token`
+   choose **Add connection**, then **MCP**:
+    - URL: the Salesforce Hosted MCP URL
+    - Authentication: **OAuth (user sign-in)**
+    - Client registration: **Manual**
+    - Authorization URL: `<base>/services/oauth2/authorize` (from step 2)
+    - Token URL: `<base>/services/oauth2/token`
     - Client ID / Client secret: the consumer key / secret from step 1
-    - Rights to ask for: the scopes you registered above (typically `api refresh_token` + the MCP-access scope)
+    - Scopes: the scopes you registered above (typically `api refresh_token` + the MCP-access scope)
 4. Save, choose **Sign in**, sign in to Salesforce, approve the scopes.
 5. The **Sign-in** part says who signed in and when,
    and Salesforce-MCP tools surface as `<connection_name>__<remote_tool>`

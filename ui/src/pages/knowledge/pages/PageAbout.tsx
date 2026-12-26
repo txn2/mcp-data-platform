@@ -40,19 +40,19 @@ export function OnThisPage({ text, shown, folded }: { text: string; shown: RefOb
 const Under = ({ children }: { children: ReactNode }) => <div className="text-xs text-muted-foreground">{children}</div>;
 
 function OfVendor({ vendor }: { vendor?: string }) {
-  return <>{vendor ?? sayFrom("vendor:")}<Under>{vendorHelp(vendor ?? "this API")}. It changes when {vendor ?? "its maker"} brings out a new version</Under></>;
+  return <>{vendor ?? sayFrom("vendor:")}<Under>{vendorHelp(vendor ?? "this API")}. Updated when {vendor ?? "its maker"} releases a new version</Under></>;
 }
 
 function OfProject({ id, onNavigate }: { id: string; onNavigate: Navigate }) {
   const project = useProject(id).data;
-  return <>{project ? <RefLink to={`/projects/${encodeURIComponent(id)}`} name={project.name} kind="" onNavigate={onNavigate} /> : "A project"}<Under>It is a page of this project, and is changed there</Under></>;
+  return <>{project ? <RefLink to={`/projects/${encodeURIComponent(id)}`} name={project.name} kind="" onNavigate={onNavigate} /> : "A project"}<Under>This page belongs to the project and is edited there</Under></>;
 }
 
 function From({ page, onNavigate }: AboutProps) {
   if (page.project_id) return <OfProject id={page.project_id} onNavigate={onNavigate} />;
   if (page.vendor_catalog) return <OfVendor vendor={page.vendor} />;
-  if (page.builtin) return <>Built-in<Under>It comes with the portal and explains it</Under></>;
-  return <>Written here<Under>Everyone who can read Knowledge can read it</Under></>;
+  if (page.builtin) return <>Built-in<Under>Documentation included with the portal</Under></>;
+  return <>Your organization<Under>Visible to everyone with access to Knowledge</Under></>;
 }
 
 function InProjects({ page, onNavigate }: AboutProps) {
@@ -61,7 +61,7 @@ function InProjects({ page, onNavigate }: AboutProps) {
   return (
     <div className="grid justify-items-start gap-1.5">
       {projects.map((p) => <RefLink key={p.id} to={`/projects/${encodeURIComponent(p.id)}`} name={p.name} kind="" onNavigate={onNavigate} />)}
-      <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setAdding(true)}><Plus aria-hidden />{projects.length ? "Change the projects" : "Add to a project"}</Button>
+      <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => setAdding(true)}><Plus aria-hidden />{projects.length ? "Edit projects" : "Add to project"}</Button>
       {adding && <AddToProjectDialog kind="knowledge_page" items={[{ id: page.id, name: page.title }]} onClose={() => setAdding(false)} onNavigate={onNavigate} />}
     </div>
   );
@@ -79,9 +79,9 @@ export function AboutPage(props: AboutProps) {
     <>
       <Part title="About this page">
         <Facts className="md:*:grid-cols-[5.5rem_minmax(0,1fr)]">
-          <Fact label="From"><From {...props} /></Fact>
+          <Fact label="Source"><From {...props} /></Fact>
           <Fact label="Tags">{tags.length ? <TagList tags={tags} onOpen={(tag) => onNavigate(`${PAGES_PATH}?tag=${encodeURIComponent(tag)}`)} /> : <Gap kind="none" />}</Fact>
-          {!page.project_id && <Fact label="In projects"><InProjects {...props} /></Fact>}
+          {!page.project_id && <Fact label="Projects"><InProjects {...props} /></Fact>}
         </Facts>
       </Part>
       <Card className="gap-2 px-3.5 py-2.5 empty:hidden"><AttributesCard narrow kind="knowledge_page" id={page.id} onNavigate={onNavigate} /></Card>
@@ -94,10 +94,10 @@ const CUT = 140;
 /** The reviewed insights it was written from. Only those who write are told. */
 export function BasedOn({ page, onNavigate }: { page: string; onNavigate: Navigate }) {
   const { data: insights = [], isError, refetch } = usePageInsights(page, true);
-  if (isError) return <Part title="Based on these reviewed insights"><NotLoaded small what="The insights" still="The page itself is right." onRetry={() => void refetch()} /></Part>;
+  if (isError) return <Part title="Based on insights"><NotLoaded small what="The insights" onRetry={() => void refetch()} /></Part>;
   if (insights.length === 0) return null;
   return (
-    <Part title="Based on these reviewed insights">
+    <Part title="Based on insights">
       <Few items={insights}>
         {(shown) => (
           <Lines label="Insights">

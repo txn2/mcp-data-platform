@@ -28,7 +28,7 @@ export function UserPage({ email, tab, onNavigate }: { email: string; tab: strin
   usePlaceName(data ? nameOf(data) : email);
   const frame = { crumbs: [{ label: "Users", onOpen: () => onNavigate(LIST) }], name: data ? nameOf(data) : email, word: "user" };
   if (data) return <Whole user={data} frame={frame} tab={tab} go={onNavigate} />;
-  if ((error as { status?: number } | null)?.status === 404) return <DetailPage {...frame} gone={{ kind: "unknown", why: "Nobody has signed in with this email address, and nobody has added it." }} />;
+  if ((error as { status?: number } | null)?.status === 404) return <DetailPage {...frame} gone={{ kind: "unknown", why: "No user with this email address has signed in or been added." }} />;
   return <DetailPage {...frame} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
 }
 
@@ -50,7 +50,7 @@ function Whole({ user, frame, tab, go }: { user: OneUser; frame: React.Component
         notice={user.no_access && <Stopped user={user} onClear={() => setDoing({ what: "access", on: false })} />}
         line={<span className="inline-flex min-w-0 flex-wrap items-center gap-x-4">{hasName(user) && !isUnconfirmed(user.address) && <CopyId id={user.address} what="the email address" whole />}{user.last_sign_in && <span className="text-muted-foreground">{lastText(user)}</span>}</span>}
         actions={<Menu user={user} go={go} onDo={setDoing} />}
-        tabs={[{ id: "overview", label: "Overview", content: overview }, { id: USE, label: "What they can use", content: <UseTab user={user} /> }]}
+        tabs={[{ id: "overview", label: "Overview", content: overview }, { id: USE, label: "Permissions", content: <UseTab user={user} /> }]}
         tab={tab === USE ? USE : "overview"}
         onTab={(id) => go(id === USE ? `${page}/${USE}` : page, { replace: true })}
       />
@@ -63,23 +63,23 @@ function Stopped({ user, onClear }: { user: OneUser; onClear: () => void }) {
   const { by, at } = user.no_access!;
   const name = useName(by) ?? by;
   return (
-    <Note tone="warn" title={`${saying(user, "has", "have")} No access.`}>
-      Set by {name}, {sayWhen(new Date(at))}. Everything is refused: the portal, their assistants, their keys, the automations that they own or wrote, and their endpoints. <Button type="button" variant="link" size="text" onClick={onClear}>Clear No access…</Button>
+    <Note tone="warn" title={`${saying(user, "has", "have")} no access.`}>
+      Blocked by {name}{at && `, ${sayWhen(new Date(at))}`}. This user cannot use the portal, assistants, keys, endpoints, or automations they own or wrote. <Button type="button" variant="link" size="text" onClick={onClear}>Restore access…</Button>
     </Note>
   );
 }
 
 function Menu({ user, go, onDo }: { user: OneUser; go: Go; onDo: (doing: UserDoing) => void }) {
-  const clear = { id: "clear", label: "Clear No access…", icon: RotateCcw, onSelect: () => onDo({ what: "access", on: false }) };
-  const stop = { id: "stop", label: "Set to No access…", icon: Ban, onSelect: () => onDo({ what: "access", on: true }) };
+  const clear = { id: "clear", label: "Restore access…", icon: RotateCcw, onSelect: () => onDo({ what: "access", on: false }) };
+  const stop = { id: "stop", label: "Block access…", icon: Ban, onSelect: () => onDo({ what: "access", on: true }) };
   return (
     <ActionMenu
-      label="More for this user"
+      label="More actions"
       groups={[
         [
           ...(isUnconfirmed(user.address) ? [] : [{ id: "copy", label: "Copy the email address", icon: Mail, onSelect: () => copyText(user.address, "The email address") }]),
           { id: "link", label: "Copy link", icon: Link, onSelect: () => copyLink(inBase(userPage(user.email))) },
-          { id: "calls", label: "See what they did", icon: History, reason: user.last_sign_in ? undefined : "They have not signed in yet", onSelect: () => go(callsByPerson(user.email)) },
+          { id: "calls", label: "View activity", icon: History, reason: user.last_sign_in ? undefined : "This user has not signed in yet", onSelect: () => go(callsByPerson(user.email)) },
         ],
         user.no_access ? [clear] : [],
       ]}

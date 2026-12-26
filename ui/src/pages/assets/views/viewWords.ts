@@ -11,12 +11,12 @@ import { KIND_WORD, kindWord, STATUS } from "../parts/words";
 // What a view shows, in words: its filters, its layout and who has it.
 
 export const LAYOUTS: { value: ViewLayout; label: string }[] = [
-  { value: "table", label: "Rows" },
-  { value: "grid", label: "Pictures" },
+  { value: "table", label: "List" },
+  { value: "grid", label: "Tiles" },
   { value: "board_status", label: "Board by status" },
   { value: "board_tag", label: "Board by tag" },
 ];
-export const layoutWord = (layout: ViewLayout) => LAYOUTS.find((l) => l.value === layout)?.label ?? "Rows";
+export const layoutWord = (layout: ViewLayout) => LAYOUTS.find((l) => l.value === layout)?.label ?? "List";
 
 /** Words that a view looks for are kept beside its filters, so that they can be taken off like one. */
 export const CONTAINS = "contains";
@@ -41,7 +41,7 @@ function either(values: string[]): string {
 }
 type Says = (values: string[], names: ViewNames) => string;
 const UNOPENED: Record<string, string> = { "30d": "Not opened for 30 days", "90d": "Not opened for 90 days", "180d": "Not opened for 180 days", never: "Never opened" };
-const known = (id: string, names: Record<string, string> = {}, none = "one you cannot open") => names[id] ?? none;
+const known = (id: string, names: Record<string, string> = {}, none = "no access") => names[id] ?? none;
 
 const SAYS: Record<string, Says> = {
   [CONTAINS]: (v) => `Contains “${v[0]}”`,
@@ -53,15 +53,15 @@ const SAYS: Record<string, Says> = {
   content_type: (v) => either(v.map((t) => kindWord(fileKindName({ contentType: t })))),
   status: (v) => either(v.map((s) => STATUS[s as keyof typeof STATUS]?.word ?? s)),
   verified: () => "Verified",
-  starred: () => "Starred",
-  incomplete: () => "Not complete",
-  collection: (v, { names }) => (v.some((id) => names?.[id]) ? `In ${either(v.filter((id) => names?.[id]).map((id) => known(id, names)))}` : "In a collection you cannot open"),
+  starred: () => "Favorites",
+  incomplete: () => "Incomplete",
+  collection: (v, { names }) => (v.some((id) => names?.[id]) ? `In ${either(v.filter((id) => names?.[id]).map((id) => known(id, names)))}` : "In a collection without access"),
   project: (v, { names }) => `Project: ${either(v.map((id) => (id === "none" ? "none" : known(id.replace("only:", ""), names))))}`,
   created: ([v = ""]) => `Created ${inTime(v)}`,
   updated: ([v = ""]) => `Updated ${inTime(v)}`,
-  connection: (v) => `Made from ${either(v)}`,
+  connection: (v) => `Data source: ${either(v)}`,
   source: (v) => `Uses ${either(v.map((s) => s.split("/").pop() ?? s))}`,
-  unopened: ([v = ""]) => UNOPENED[v] ?? "Not opened lately",
+  unopened: ([v = ""]) => UNOPENED[v] ?? "Not opened recently",
 };
 
 export interface SaidFilter {

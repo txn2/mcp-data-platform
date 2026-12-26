@@ -174,7 +174,7 @@ func TestAFailureSaysNothingOfIt(t *testing.T) {
 	mock.ExpectQuery("FROM portal_shares").WillReturnError(errors.New("relation secret"))
 	w := ask(t, rd, "assets/a", owner)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "who can open this could not be read; try again")
+	assert.Contains(t, w.Body.String(), "the access list could not be loaded; try again")
 	assert.NotContains(t, w.Body.String(), "secret")
 
 	mock.ExpectQuery("FROM portal_shares").WillReturnRows(sqlmock.NewRows(shareColumns))

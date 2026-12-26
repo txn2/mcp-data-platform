@@ -18,7 +18,7 @@ const DOCS = "/api/v1/admin/docs";
 const HEADINGS = { everyone: "For everyone", link: "For people with a link", administrators: "For administrators" };
 
 function whoCalls({ for: who, callback }: OperationDetail): string {
-  if (callback) return "the sign-in service that sends people back";
+  if (callback) return "the sign-in service that redirects people to the portal";
   if (who === "link") return "anyone with the link";
   return who === "administrators" ? "administrators" : "everyone who is signed in";
 }
@@ -55,28 +55,28 @@ export function ApiReferencePage({ currentPath, onNavigate }: Props) {
   start.set("start", "");
   const startPath = `${REFERENCE}?${start}`;
   const link = (
-    <Button asChild variant="link" className="justify-self-start px-0"><a href={inBase(startPath)} aria-current={name ? undefined : "true"} onClick={openHere(() => onNavigate(startPath))}><BookOpen aria-hidden />How to start</a></Button>
+    <Button asChild variant="link" className="justify-self-start px-0"><a href={inBase(startPath)} aria-current={name ? undefined : "true"} onClick={openHere(() => onNavigate(startPath))}><BookOpen aria-hidden />Get started</a></Button>
   );
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
       <PageHeader
         title="API reference"
-        subtitle="How your own programs talk to this portal."
-        actions={<ActionMenu label="More for this page" groups={[[
-          { id: "json", label: "Download the API description", hint: "JSON, for tools that read Swagger 2.0", icon: Download, onSelect: download },
+        subtitle="Use the API of this portal in your own programs."
+        actions={<ActionMenu label="More actions" groups={[[
+          { id: "json", label: "Download API description", hint: "JSON, for tools that read Swagger 2.0", icon: Download, onSelect: download },
           { id: "swagger", label: "Open in Swagger UI", hint: "In a new tab", icon: ExternalLink, onSelect: () => window.open(`${DOCS}/index.html`, "_blank", "noopener,noreferrer") },
         ]]} />}
       />
       {none
-        ? <Say icon={BookOpen} title="This portal lists no operations">Something is wrong with this version. Tell the person who runs the server.</Say>
+        ? <Say icon={BookOpen} title="No operations available">This version has a problem. Contact the server administrator.</Say>
         : (
           <>
             <div className={cn("lg:hidden", !starts && "hidden")}><Button asChild variant="link" className="px-0"><a href={at.listHref} onClick={openHere(() => at.onAll())}><ArrowLeft aria-hidden />Operations</a></Button></div>
             <OperationsView
               source={ofPortal} at={at} example="keys" vendor={false} headings={HEADINGS} lead={link}
               start={<HowToStart go={onNavigate} />} phoneStart={starts} onNavigate={onNavigate}
-              gone="This version of the portal does not have it. It may have another name now."
-              use={portalUse} about={(op) => <span>For: {whoCalls(op)}</span>}
+              gone="This version of the portal does not contain it. It may have been renamed."
+              use={portalUse} about={(op) => <span>Available to: {whoCalls(op)}</span>}
               instead={(op) => (op.try === "apis" ? <TryInApis go={onNavigate} /> : undefined)}
             />
           </>

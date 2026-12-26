@@ -15,7 +15,7 @@ const PlainText = lazy(() => import("@/components/renderers/PlainText").then((m)
 
 const Failed = ({ onRetry }: { onRetry: () => void }) => (
   <ViewerSays error title="The content could not be loaded" actions={<Button type="button" onClick={onRetry}>Try again</Button>}>
-    Your connection may have dropped. The file itself was not changed.
+    Check your connection and try again.
   </ViewerSays>
 );
 

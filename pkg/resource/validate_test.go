@@ -131,6 +131,7 @@ func TestValidateMIMEType(t *testing.T) {
 		"application/x-sh",
 		"application/x-shellscript",
 		"application/x-bat",
+		"text/plain; name=" + strings.Repeat("a", maxMIMETypeLen),
 	}
 	for _, mt := range denied {
 		if err := ValidateMIMEType(mt); err == nil {

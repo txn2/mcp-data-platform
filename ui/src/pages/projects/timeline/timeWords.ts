@@ -23,8 +23,8 @@ export const RANGES: { value: RangeKey; label: string; short: string }[] = [
   { value: "7", label: "7 days", short: "7 d" },
   { value: "30", label: "30 days", short: "30 d" },
   { value: "90", label: "90 days", short: "90 d" },
-  { value: "all", label: "Since the start", short: "All" },
-  { value: "own", label: "Own dates", short: "Own" },
+  { value: "all", label: "All time", short: "All" },
+  { value: "own", label: "Custom range", short: "Custom" },
 ];
 /** What the ranges were called in addresses written before. */
 const FORMER: Record<string, RangeKey> = { week: "7", month: "30", quarter: "90" };

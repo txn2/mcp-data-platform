@@ -104,7 +104,7 @@ func (c *Checker) Admit(ctx context.Context, actor sitesvc.Actor, req ListReques
 	case len(addresses) == 0:
 		return nil, &sitesvc.RefusedError{Msg: "Paste at least one address."}
 	case len(addresses) > MaxPaths:
-		return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("The list has %d addresses. It can have at most %d.", len(addresses), MaxPaths)}
+		return nil, &sitesvc.RefusedError{Msg: fmt.Sprintf("The list has %d addresses. The limit is %d.", len(addresses), MaxPaths)}
 	}
 	_, _, err = c.route(ctx, actor, req.Site, envOrDev(req.Environment))
 	return addresses, err

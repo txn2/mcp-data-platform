@@ -157,7 +157,7 @@ The gateway toolkit publishes `tools/list_changed` (debounced 50 ms — a longer
 The same broadcaster carries `prompts/list_changed` and `resources/list_changed`, so runtime-mutable prompts and managed resources reach connected clients without a reconnect:
 
 - **`notifications/prompts/list_changed`** fires on every prompt store write (create, update, delete, approve, and scope promotion) across all write paths (the `manage_prompt` tool, the admin and portal REST handlers, and the knowledge `add_prompt` change type). Emission is a property of the store itself (a notifying wrapper over the shared prompt store), so no write path can change the prompt set without notifying. The advertised `prompts.listChanged` capability is therefore honest.
-- **`notifications/resources/list_changed`** fires when a managed resource is created or deleted through the admin REST API. Startup registration of existing resources does not notify (no clients are connected yet).
+- **`notifications/resources/list_changed`** fires when a managed resource is created or deleted through the admin REST API. `resources/list` reads the managed resources from the database, so every replica answers with the same files, also after a restart, and a list that is read in pages can continue on any of them.
 
 Both are debounced 50 ms like the gateway signal, so a bulk import or multi-resource upload collapses to a single notification, and both fan out cross-replica through the same `mcp_notifications` channel.
 

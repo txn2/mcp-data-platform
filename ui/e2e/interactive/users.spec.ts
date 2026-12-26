@@ -8,7 +8,7 @@ const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText
 
 test("an administrator finds who has no persona, and gives one after seeing what it adds", async ({ page }) => {
   await openAdmin(page, "users", "Users");
-  await page.getByRole("button", { name: "Show them" }).click();
+  await page.getByRole("button", { name: "Show users" }).click();
   await row(page, "Kevin Wilson").getByRole("link", { name: "Kevin Wilson" }).click();
   await page.getByRole("button", { name: "Add personas" }).click();
   await pick(page, /^Personas/, "inventory", /Inventory Analyst/, true);
@@ -22,11 +22,11 @@ test("an administrator finds who has no persona, and gives one after seeing what
 test("access is stopped by keyboard, and only after the question", async ({ page }) => {
   await openAdmin(page, "users?q=park", "Users");
   await page.getByRole("button", { name: "Actions for David Park" }).press("Enter");
-  await page.getByRole("menuitem", { name: "Set to No access…" }).press("Enter");
-  const ask = page.getByRole("dialog", { name: "Set “David Park” to No access?" });
-  await expect(ask).toContainText("their keys, the automations that they own or wrote");
-  await expect(ask.getByRole("button", { name: "Set to No access" })).toBeEnabled();
-  await expect(ask.getByRole("button", { name: "Keep access" })).toBeFocused();
+  await page.getByRole("menuitem", { name: "Block access…" }).press("Enter");
+  const ask = page.getByRole("dialog", { name: "Block access for “David Park”?" });
+  await expect(ask).toContainText("keys, endpoints, and automations they own or wrote");
+  await expect(ask.getByRole("button", { name: "Block access" })).toBeEnabled();
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(ask).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for David Park" })).toBeFocused();
@@ -35,7 +35,7 @@ test("access is stopped by keyboard, and only after the question", async ({ page
 
 test("“Can they use it, and why” is answered with the rule", async ({ page }) => {
   await openAdmin(page, "users/david.park%40example.com", "David Park");
-  await page.getByRole("button", { name: "Find out if they can use something" }).click();
+  await page.getByRole("button", { name: "Check a permission" }).click();
   await page.getByRole("searchbox").last().fill("trino_query");
   await expect(page.getByRole("listitem").filter({ hasText: "trino_query" }).first()).toContainText(/(Yes|No)[\s\S]*“(Finance Executive|Inventory Analyst)”/);
 });

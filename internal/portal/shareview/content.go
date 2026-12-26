@@ -28,7 +28,7 @@ func (e *problem) Error() string { return e.message }
 
 func (e *problem) Unwrap() error { return e.cause }
 
-const msgRetrieveFailed = "Failed to retrieve content."
+const msgRetrieveFailed = "The content could not be loaded."
 
 // errNoStorage and errNoCollections are faults of the deployment's set-up.
 var (
@@ -41,7 +41,7 @@ func (p *Pages) fail(w http.ResponseWriter, r *http.Request, err error) {
 	sharecache.Refuse(w)
 	e, ok := errors.AsType[*problem](err)
 	if !ok {
-		e = &problem{status: http.StatusInternalServerError, message: "Internal server error.", cause: err}
+		e = &problem{status: http.StatusInternalServerError, message: "Something went wrong. Try again in a few minutes.", cause: err}
 	}
 	if e.gone {
 		p.Guest.Deleted(w, r, e.status, e.message, from(r).share.CreatedBy)

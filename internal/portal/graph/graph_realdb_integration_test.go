@@ -5,9 +5,10 @@ package graph_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,7 +37,7 @@ const (
 // never, which the catalog does not know; the automation reads orders and makes
 // a1 and a2; a1 reads orders; daily is made from orders; the prompt uses the
 // automation; p3 is a page of a project and refers to p1; p4 is linked with
-// nothing; a3, deleted by ann, is on p2.
+// nothing; a3, deleted by ann, is on p2; the collection has a1 twice.
 func open(t *testing.T) *http.ServeMux {
 	db := testdb.New(t)
 	exec := func(q string, args ...any) {
@@ -72,6 +73,9 @@ func open(t *testing.T) *http.ServeMux {
 	exec(`INSERT INTO content_producers (target_kind, target_id, producer_kind, producer_id) VALUES ('asset','a1','script',$1), ('asset','a2','script',$1)`, nightly)
 	exec(`INSERT INTO catalog_lineage (source_ref, target_ref, writer_kind, writer_ref) VALUES ($1,'mcp:asset:a1','script','mcp:script:' || $3), ($1,$2,'sql','')`, orders, daily, nightly)
 	exec(`INSERT INTO portal_asset_sources (asset_id, connection, kind, target) VALUES ('a2','Warehouse','sql','sales.orders'), ('a2','warehouse','sql','daily_orders')`)
+	exec(`INSERT INTO portal_collections (id, owner_id, owner_email, name) VALUES ('c1','ann','ann@example.com','For managers')`)
+	exec(`INSERT INTO portal_collection_sections (id, collection_id) VALUES ('s1','c1'), ('s2','c1')`)
+	exec(`INSERT INTO portal_collection_items (id, section_id, asset_id) VALUES ('i1','s1','a1'), ('i2','s2','a1')`)
 	exec(`INSERT INTO prompt_script_attachments (prompt_id, script_ref) VALUES ($1, 'mcp:script:' || $2)`, why, nightly)
 
 	knowledgepage.SetProjectScope(func(ctx context.Context) knowledgepage.ProjectAccess {
@@ -120,118 +124,75 @@ func nodes(in []graph.Node) map[string]graph.Node {
 	return out
 }
 
-func has(t *testing.T, edges []graph.Edge, from, to string, how ...string) {
-	t.Helper()
-	assert.Contains(t, edges, graph.Edge{From: from, To: to, How: how})
-}
-
-func TestAround_RealDB(t *testing.T) {
+func TestNetwork_RealDB(t *testing.T) {
 	mux := open(t)
-	var d graph.Drawing
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?ref="+page+"p1", &d))
+	var d graph.Network
+	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything", &d))
+	assert.False(t, d.Cut)
 	at := nodes(d.Nodes)
-	assert.Len(t, at, 5)
-	assert.Equal(t, "Returns", at[page+"p1"].Name)
-	assert.Equal(t, []string{"sales"}, at[page+"p1"].Tags)
-	has(t, d.Edges, page+"p1", page+"p2", "text")
-	has(t, d.Edges, page+"p1", sale, "hand", "text")
-	has(t, d.Edges, page+"p1", orders, "hand")
-	has(t, d.Edges, page+"p3", page+"p1", "text")
-	assert.Len(t, d.Edges, 4)
-
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?steps=2&ref="+url.QueryEscape(orders), &d))
 	script := "mcp:script:" + nightly
-	has(t, d.Edges, script, orders, "reads")
-	has(t, d.Edges, script, "mcp:asset:a1", "makes")
-	has(t, d.Edges, "mcp:asset:a1", orders, "reads")
-	has(t, d.Edges, "mcp:asset:a2", orders, "reads")
-	has(t, d.Edges, daily, orders, "made_from")
-	has(t, d.Edges, "mcp:prompt:"+why, script, "uses")
-	assert.NotContains(t, d.Edges, graph.Edge{From: "mcp:asset:a2", To: daily, How: []string{"reads"}}, "a name without its schema could be any table")
-	assert.Equal(t, 2, nodes(d.Nodes)[page+"p2"].Step)
-
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?ref="+page+"p2", &d))
-	at = nodes(d.Nodes)
+	refs := []string{page + "p1", page + "p2", page + "p3", page + "p4", sale, orders, daily, old, never, "mcp:asset:a1", "mcp:asset:a2", "mcp:asset:a3", script, "mcp:prompt:" + why, "mcp:collection:c1"}
+	assert.ElementsMatch(t, refs, slices.Collect(maps.Keys(at)))
+	assert.Equal(t, []string{page + "p1", page + "p2", page + "p3", page + "p4"}, sorted(d.Nodes[:4]), "the pages come first")
+	assert.Equal(t, "Returns", at[page+"p1"].Name)
+	assert.Equal(t, "sales.old", at[old].Name, "a table is named with its schema")
 	assert.Equal(t, "deleted", at[old].State)
 	assert.Equal(t, "unknown", at[never].State)
-	assert.Equal(t, graph.Node{Ref: "mcp:asset:a3", Kind: "asset", Name: "Asset a3", State: "deleted", Step: 1}, at["mcp:asset:a3"])
+	assert.Equal(t, graph.Node{Ref: "mcp:asset:a3", Kind: "asset", Name: "Asset a3", State: "deleted"}, at["mcp:asset:a3"])
+	edge := func(from, to string, how ...string) graph.Edge { return graph.Edge{From: from, To: to, How: how} }
+	assert.ElementsMatch(t, []graph.Edge{
+		edge(page+"p1", page+"p2", "text"),
+		edge(page+"p1", sale, "hand", "text"),
+		edge(page+"p1", orders, "hand"),
+		edge(page+"p2", old, "insight"),
+		edge(page+"p2", never, "text"),
+		edge(page+"p2", "mcp:asset:a3", "text"),
+		edge(page+"p3", page+"p1", "text"),
+		edge(script, orders, "reads"),
+		edge(script, "mcp:asset:a1", "makes"),
+		edge(script, "mcp:asset:a2", "makes"),
+		edge("mcp:asset:a1", orders, "reads"),
+		edge("mcp:asset:a2", orders, "reads"),
+		edge(daily, orders, "made_from"),
+		edge("mcp:prompt:"+why, script, "uses"),
+		edge("mcp:collection:c1", "mcp:asset:a1", "contains"),
+	}, d.Edges, "a name without its schema could be any table, and is no link")
 }
 
-// A tag that is on a table and that nobody defined is there; one that is on
-// nothing any more was deleted.
-func TestATagWithoutAnEntry_RealDB(t *testing.T) {
+func sorted(in []graph.Node) []string {
+	return slices.Sorted(maps.Keys(nodes(in)))
+}
+
+func TestNetworkForAnotherMember_RealDB(t *testing.T) {
 	mux := open(t)
-	for ref, state := range map[string]string{"mcp:tag:daily": "", "mcp:tag:unused": "deleted"} {
-		var d graph.Drawing
-		require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/around?ref="+ref, &d))
-		assert.Equal(t, state, nodes(d.Nodes)[ref].State, ref)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/portal/knowledge-pages/graph/everything", http.NoBody)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r.WithContext(access.ContextWithUser(r.Context(), &access.User{UserID: "ben"})))
+	require.Equal(t, http.StatusOK, w.Code)
+	for _, hidden := range []string{"Plan", page + "p3", "mcp:asset:", "Asset a", "secret"} {
+		assert.NotContains(t, w.Body.String(), hidden, "what he cannot open is nowhere in the answer")
 	}
-}
-
-func TestAroundForAnotherMember_RealDB(t *testing.T) {
-	mux := open(t)
-	var d graph.Drawing
-	require.Equal(t, http.StatusOK, ask(t, mux, "ben", "/around?steps=3&ref="+page+"p1", &d))
+	var d graph.Network
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &d))
 	at := nodes(d.Nodes)
-	assert.NotContains(t, at, page+"p3")
-	assert.NotContains(t, at, "mcp:asset:a1")
 	assert.Equal(t, 1, at[page+"p1"].Hidden, "a page of a project he is not in is counted and not named")
 	assert.Equal(t, 2, at[orders].Hidden)
 	assert.Zero(t, at[page+"p2"].Hidden, "a deleted asset of someone else is nothing to ask access for")
-	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ben", "/around?ref="+page+"p3", nil))
-	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ben", "/around?ref="+page+"none", nil))
-	assert.Equal(t, http.StatusBadRequest, ask(t, mux, "ben", "/around?ref=p1", nil))
-	assert.Equal(t, http.StatusUnauthorized, ask(t, mux, "", "/around?ref="+page+"p1", nil))
+	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ben", "/everything?ref="+page+"p3", nil))
+	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ben", "/everything?ref="+page+"none", nil))
+	assert.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything?ref="+page+"p3", nil))
 }
 
-func TestEverything_RealDB(t *testing.T) {
+// A tag that is on a table and that nobody defined is there; one that is on
+// nothing any more was deleted. Nothing is linked with either, so each is only
+// in the network when it is asked for.
+func TestAnItemWithoutLinks_RealDB(t *testing.T) {
 	mux := open(t)
-	var all graph.Whole
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything", &all))
-	assert.Equal(t, 4, all.Pages)
-	assert.Equal(t, 1, all.Alone)
-	assert.Equal(t, 2, all.Deleted)
-	assert.Contains(t, nodes(all.Nodes), "mcp:asset:a2")
-	assert.False(t, all.Cut)
-
-	all = graph.Whole{}
-	require.Equal(t, http.StatusOK, ask(t, mux, "ben", "/everything", &all))
-	assert.Equal(t, 3, all.Pages)
-	assert.Equal(t, 1, all.Alone)
-	all = graph.Whole{}
-	require.Equal(t, http.StatusOK, ask(t, mux, "ben", "/everything?tag=secret", &all))
-	assert.Empty(t, all.Nodes)
-	assert.Zero(t, all.Pages)
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything?tag=sales", &all))
-	assert.Equal(t, 1, all.Pages)
-	assert.Len(t, all.Nodes, 5)
-}
-
-func TestWayAndReach_RealDB(t *testing.T) {
-	mux := open(t)
-	var w graph.Way
-	path := func(from, to string) string {
-		return "/way?from=" + url.QueryEscape(from) + "&to=" + url.QueryEscape(to)
+	for ref, state := range map[string]string{"mcp:tag:daily": "", "mcp:tag:unused": "deleted"} {
+		var d graph.Network
+		require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/everything?ref="+ref, &d))
+		assert.Equal(t, ref, d.Nodes[0].Ref)
+		assert.Equal(t, state, d.Nodes[0].State, ref)
+		assert.Len(t, d.Nodes, 16)
 	}
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", path(page+"p2", "mcp:prompt:"+why), &w))
-	require.True(t, w.Found)
-	refs := []string{}
-	for _, n := range w.Nodes {
-		refs = append(refs, n.Ref)
-	}
-	assert.Equal(t, []string{page + "p2", page + "p1", orders, "mcp:script:" + nightly, "mcp:prompt:" + why}, refs)
-	assert.Equal(t, graph.Edge{From: page + "p1", To: page + "p2", How: []string{"text"}}, w.Edges[0], "a link keeps its direction")
-	assert.Equal(t, "hand", w.Edges[1].How[0])
-
-	w = graph.Way{}
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", path(page+"p4", page+"p1"), &w))
-	assert.False(t, w.Found || w.Cut)
-	assert.Equal(t, http.StatusNotFound, ask(t, mux, "ben", path(page+"p3", page+"p1"), nil))
-	assert.Equal(t, http.StatusBadRequest, ask(t, mux, "ann", path(page+"p1", page+"p1"), nil))
-
-	var n graph.Reach
-	require.Equal(t, http.StatusOK, ask(t, mux, "ann", "/reach?ref="+url.QueryEscape(orders), &n))
-	assert.Equal(t, graph.Reach{Before: 7, After: 0}, n, "p1, p3, the automation, both assets, the table made from it and the prompt")
-	require.Equal(t, http.StatusOK, ask(t, mux, "ben", "/reach?ref="+url.QueryEscape(orders), &n))
-	assert.Equal(t, 4, n.Before)
 }

@@ -8,8 +8,8 @@ export const tidyName = (text: string): string => text.trim().toLowerCase().repl
 /** What is wrong with the name of a new connection, or "". */
 export function wrongName(name: string): string {
   if (name.length > LONGEST) return "The name can have up to 64 characters.";
-  if (!/^[a-z]/.test(name)) return "The name has to start with a small letter, a to z.";
-  return /^[a-z0-9_-]+$/.test(name) ? "" : "The name can have small letters, numbers, dashes and underscores. No spaces.";
+  if (!/^[a-z]/.test(name)) return "The name must start with a lowercase letter (a to z).";
+  return /^[a-z0-9_-]+$/.test(name) ? "" : "Use only lowercase letters, numbers, hyphens and underscores.";
 }
 
 const ADDRESS: Record<ConnectionKind, string> = { trino: "host", appdb: "host", s3: "endpoint", api: "base_url", graphql: "endpoint_url", mcp: "endpoint" };

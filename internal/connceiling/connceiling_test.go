@@ -63,7 +63,7 @@ func TestNewlyOver(t *testing.T) {
 func TestASettingOnTheWire(t *testing.T) {
 	raw, err := json.Marshal(Over("graphql", map[string]any{"max_response_bytes": float64(4 << 30)}))
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"key":"max_response_bytes","label":"Largest answer","most":"2 GB"}]`, string(raw))
+	assert.JSONEq(t, `[{"key":"max_response_bytes","label":"Maximum response size","most":"2 GB"}]`, string(raw))
 }
 
 // A number too large to be read as time or bytes is over the limit, not a

@@ -33,10 +33,10 @@ export interface TakenWords {
 /** What a taken name may become, and what happens to the file that is there. */
 const takes = (versions?: boolean): Record<Taken, { label: string; hint: string }> => ({
   new: versions
-    ? { label: "Make it the new version", hint: "The one there now stays in its history" }
-    : { label: "Replace it", hint: "The one there now stays in the version before" },
-  both: { label: "Keep both", hint: "The new one gets a number" },
-  skip: { label: "Leave it out", hint: "It is not uploaded" },
+    ? { label: "Upload as new version", hint: "The current file is kept in the version history" }
+    : { label: "Replace", hint: "The current file is kept in the previous release" },
+  both: { label: "Keep both", hint: "A number is added to the new file name" },
+  skip: { label: "Skip", hint: "The file is not uploaded" },
 });
 
 function TakenMenu({ file, taken, versions, onChoose }: { file: UploadFile; taken: Taken[]; versions?: boolean; onChoose: (take: Taken) => void }) {
@@ -44,7 +44,7 @@ function TakenMenu({ file, taken, versions, onChoose }: { file: UploadFile; take
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" className="min-w-0 flex-1 justify-between md:flex-none" aria-label={`What happens with ${pathOf(file)}: ${words[file.take ?? "new"].label}`}>
+        <Button type="button" variant="outline" className="min-w-0 flex-1 justify-between md:flex-none" aria-label={`Action for ${pathOf(file)}: ${words[file.take ?? "new"].label}`}>
           {words[file.take ?? "new"].label}<ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -104,9 +104,9 @@ function LineActions({ file, rules, run, shown, words, focus }: ListProps & { fi
   return (
     <>
       {canChoose(file, taken) && <TakenMenu file={file} taken={taken} versions={words.versions} onChoose={(t) => run.choose([id], t)} />}
-      {isShort(file) && <Button type="button" variant="outline" onClick={() => { focus("stop"); run.retry(id); }}>{file.state === "stopped" ? "Upload it" : "Try again"}</Button>}
+      {isShort(file) && <Button type="button" variant="outline" onClick={() => { focus("stop"); run.retry(id); }}>{file.state === "stopped" ? "Upload" : "Try again"}</Button>}
       {isMoving(file) && <IconButton label={`Stop ${name}`} data-focus={`off:${id}`} onClick={leave(() => run.stop(id))}><X /></IconButton>}
-      {!isMoving(file) && file.state !== "done" && <IconButton label={`Take ${name} off the list`} data-focus={`off:${id}`} onClick={leave(() => run.remove(id))}><X /></IconButton>}
+      {!isMoving(file) && file.state !== "done" && <IconButton label={`Remove ${name}`} data-focus={`off:${id}`} onClick={leave(() => run.remove(id))}><X /></IconButton>}
     </>
   );
 }
@@ -134,7 +134,7 @@ function TakenForAll({ files, rules, run, words }: ListProps & { files: UploadFi
   const say = takes(words.versions);
   return (
     <div className="flex flex-wrap items-center gap-2 py-1">
-      <span>{files.length.toLocaleString("en-US")} names are taken.</span>
+      <span>{files.length.toLocaleString("en-US")} files already exist.</span>
       {(rules.taken ?? []).map((t) => (
         <Button key={t} type="button" variant="outline" aria-pressed={files.every((f) => f.take === t)} className="aria-pressed:border-primary aria-pressed:bg-selected" onClick={() => run.choose(files.map((f) => f.id), t)}>
           {say[t].label} for all

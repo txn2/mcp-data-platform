@@ -16,8 +16,8 @@ describe("the file scanner", () => {
   });
 
   it("asks before files go unchecked or are all refused", () => {
-    expect(risksOf(was, { ...was, enabled: false }, 1, undefined)[0]?.text).toContain("This is about 1 form or automation");
-    expect(risksOf(was, { ...was, address: "other:3310" }, 0, "other:3310").map((r) => r.act)).toEqual(["Save it anyway"]);
+    expect(risksOf(was, { ...was, enabled: false }, 1, undefined)[0]?.text).toContain("This affects 1 form or automation");
+    expect(risksOf(was, { ...was, address: "other:3310" }, 0, "other:3310").map((r) => r.act)).toEqual(["Save anyway"]);
     expect(risksOf(was, was, 3, undefined)).toEqual([]);
   });
 });
@@ -35,7 +35,7 @@ describe("site routing", () => {
 
   it("says what an address belongs to", () => {
     expect(sayFor(item("x", "ready", { application: "visits" }))).toBe("Application visits");
-    expect(sayFor(item("x", "ready", { site: "shop", environment: "prod", kind: "domain", redirects_to: "www.example.com" }))).toBe("Site shop, environment prod, leads to www.example.com");
+    expect(sayFor(item("x", "ready", { site: "shop", environment: "prod", kind: "domain", redirects_to: "www.example.com" }))).toBe("Site shop, environment prod, redirects to www.example.com");
     expect(sayEvery(900)).toBe("every 15 minutes");
     expect(sayEvery(3600)).toBe("every hour");
   });
@@ -54,7 +54,7 @@ describe("site routing", () => {
 describe("refused addresses", () => {
   it("counts a range, and asks for one address", () => {
     expect(sayAddresses(1)).toBe("1 address");
-    expect(sayAddresses(2 ** 80)).toBe("a very large number of addresses");
+    expect(sayAddresses(2 ** 80)).toBe("more than 1 billion addresses");
     expect(refusedProblem("10.0.0.0/8")).toContain("not a range");
     expect(refusedProblem("https://www.example.com/a/24")).toBe("");
   });

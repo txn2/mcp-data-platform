@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -67,7 +68,7 @@ func (shareStore) GetUserAssetPermissionViaCollection(context.Context, string, s
 }
 
 func TestAssetViewer(t *testing.T) {
-	view := assetViewer(nil)
+	view := assetViewer(nil, nobody)
 	asset := &portaldomain.Asset{ID: "as1", OwnerEmail: "jane@example.com", OwnerID: "u-jane"}
 	ctx := context.Background()
 	assert.False(t, view(ctx, asset), "signed out")
@@ -79,7 +80,15 @@ func TestAssetViewer(t *testing.T) {
 
 	shared := assetViewer(shareStore{direct: []portaldomain.Share{{
 		AssetID: "as1", SharedWithEmail: "joe@example.com", Permission: portaldomain.PermissionViewer,
-	}}})
+	}}}, nobody)
 	assert.True(t, shared(joe, asset), "a person it is shared with opens it")
-	assert.False(t, assetViewer(shareStore{})(joe, asset))
+	assert.False(t, assetViewer(shareStore{}, nobody)(joe, asset))
+
+	admins := func(roles []string) bool { return slices.Contains(roles, "admin") }
+	ada := portal.ContextWithUser(ctx, &portal.User{UserID: "u-ada", Email: "ada@example.com", Roles: []string{"admin"}})
+	assert.True(t, assetViewer(shareStore{}, admins)(ada, asset), "an administrator opens every asset")
+	assert.True(t, assetViewer(nil, admins)(ada, asset))
+	assert.False(t, assetViewer(shareStore{}, admins)(joe, asset))
 }
+
+func nobody([]string) bool { return false }

@@ -36,7 +36,7 @@ export function useEmailChoices(prefs: NotificationPrefs) {
     }
     const before = modes;
     // Eleven choices are gone with one press, so they can be brought back.
-    if (sharedMode(before) !== mode) sendAll(allSet(mode), () => toast({ text: `All of them: ${modeWord(mode)!.toLowerCase()}`, undo: () => sendAll(before) }));
+    if (sharedMode(before) !== mode) sendAll(allSet(mode), () => toast({ text: `All notifications: ${modeWord(mode)!.toLowerCase()}`, undo: () => sendAll(before) }));
   };
   return { modes, saves, choose, modeOf: (row: Row) => (row === ALL ? sharedMode(modes) : modes[row]) };
 }

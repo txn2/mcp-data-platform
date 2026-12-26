@@ -809,7 +809,9 @@ func (s *PostgresStore) artifacts(ctx context.Context, rec *Record, everyones bo
 }
 
 // insertQuery records one call. It is idempotent on the event id: the audit
-// pipeline can deliver the same event twice and the catalog holds one record.
+// pipeline can deliver the same event twice and the catalog holds one record. A
+// background export comes a second time when its work ends, and the record then
+// says how that ended (#3614), whichever of the two arrives first.
 const insertQuery = `
 	INSERT INTO call_records (
 		event_id, kind, tool_name, connection, statement, statement_norm,
@@ -818,7 +820,10 @@ const insertQuery = `
 		success, error_message, duration_ms, response_chars, created_at,
 		arguments_not_kept, files_sent
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
-	ON CONFLICT (event_id) DO NOTHING`
+	ON CONFLICT (event_id) DO UPDATE SET
+		success = EXCLUDED.success, error_message = EXCLUDED.error_message,
+		duration_ms = EXCLUDED.duration_ms, response_chars = EXCLUDED.response_chars
+	WHERE $23::boolean`
 
 // Insert records one call.
 func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
@@ -839,7 +844,7 @@ func (s *PostgresStore) Insert(ctx context.Context, r Record) error {
 		r.Method, r.Path, r.OperationID, targets, r.Purpose,
 		r.UserID, r.UserEmail, r.SessionID, r.Persona,
 		r.Success, r.ErrorMessage, r.DurationMS, r.ResponseChars, created,
-		r.ArgumentsNotKept, filesSent,
+		r.ArgumentsNotKept, filesSent, r.WorkEnded,
 	); err != nil {
 		return fmt.Errorf("inserting call record: %w", err)
 	}

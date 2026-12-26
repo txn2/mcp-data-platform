@@ -118,9 +118,9 @@ func overlaps(a, b []string) bool {
 func resolveError(err error) string {
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
-		return "the name does not resolve"
+		return "no DNS record was found"
 	}
-	return "the name could not be resolved"
+	return "the DNS lookup failed"
 }
 
 // handshake connects to the first address that answers on the port and makes

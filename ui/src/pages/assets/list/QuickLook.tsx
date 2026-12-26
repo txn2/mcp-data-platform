@@ -34,7 +34,7 @@ function About({ asset }: { asset: Looked }) {
       <span>Changed <When at={asset.updated_at} /></span>
       {word && <Status word={word} />}
       {asset.verification && <span>Verified</span>}
-      {asset.incomplete && <span>Not complete</span>}
+      {asset.incomplete && <span>Incomplete</span>}
     </span>
   );
 }
@@ -55,7 +55,7 @@ interface Props {
 export function QuickLook({ id, row, settled, steps, onClose, onOpen, onAgain }: Props) {
   const alone = useAsset(settled && !row ? id : "");
   const asset: Looked | undefined = row ?? alone.data;
-  const gone = <Say icon={Trash2} title="This asset is not available" actions={<Button type="button" onClick={() => { onClose(); onAgain(); }}>Reload the list</Button>}>This asset was deleted or is no longer shared with you.</Say>;
+  const gone = <Say icon={Trash2} title="This asset is not available" actions={<Button type="button" onClick={() => { onClose(); onAgain(); }}>Reload list</Button>}>It was deleted or is no longer shared with you.</Say>;
   return (
     <Sheet
       open
@@ -92,7 +92,7 @@ function Body({ asset, missing, failed, onAgain, gone }: { asset?: Looked; missi
   const outdated = asset.status?.value === "deprecated";
   return (
     <>
-      {outdated && <Note tone="warn" className="m-3" title="Replaced by something newer.">{asset.status?.note}</Note>}
+      {outdated && <Note tone="warn" className="m-3" title="This asset is outdated.">{asset.status?.note}</Note>}
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <ViewerIn fill download="place">
           <PreviewBody key={asset.id} assetId={asset.id} assetName={asset.name} contentType={asset.content_type} sizeBytes={asset.size_bytes} whenGone={gone} />

@@ -28,7 +28,7 @@ export function DeleteApplication({ detail, go, onClose }: AppPage & { onClose: 
         </div>
       }
       confirmLabel="Delete application"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       destructive
       onConfirm={run}
     />

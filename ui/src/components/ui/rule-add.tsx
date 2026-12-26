@@ -12,18 +12,18 @@ const EFFECTS: { value: RuleEffect; label: string }[] = [{ value: "allow", label
 type Tried = ReturnType<typeof tryRule>;
 
 function whyNothing(kind: RuleKind, effect: RuleEffect, { flag }: Tried): string {
-  if (effect === "deny") return `none of them was ${kind.open ? kind.yes.toLowerCase() : "open"}`;
-  return flag === "all-denied" ? "every one it matches is denied by another rule" : "every one it matches is allowed already, or denied";
+  if (effect === "deny") return `every match is already ${kind.open ? "excluded" : "denied"}`;
+  return flag === "all-denied" ? "every match is denied by another rule" : "every match is already allowed or denied";
 }
 
 function Effects({ kind, effect, tried, all }: { kind: RuleKind; effect: RuleEffect; tried: Tried; all: number }) {
   const { matched, opens, closes } = tried;
-  if (!opens.length && !closes.length) return <div className="text-muted-foreground">Changes nothing now: {whyNothing(kind, effect, tried)}.</div>;
+  if (!opens.length && !closes.length) return <div className="text-muted-foreground">No effect at the moment: {whyNothing(kind, effect, tried)}.</div>;
   const whole = opens.length === 1 ? "it" : "all of them";
   return (
     <>
-      {opens.length > 0 && <div className="text-ok">Opens {opens.length === matched.length ? whole : `${opens.length.toLocaleString("en-US")}: ${sayItems(opens, 4)}`}.</div>}
-      {closes.length > 0 && <div className="text-warn">{kind.open ? "Leaves out" : "Closes"} {closes.length === all ? "everything" : `${closes.length.toLocaleString("en-US")}: ${sayItems(closes, 4)}`}.</div>}
+      {opens.length > 0 && <div className="text-ok">{kind.open ? "Includes" : "Allows"} {opens.length === matched.length ? whole : `${opens.length.toLocaleString("en-US")}: ${sayItems(opens, 4)}`}.</div>}
+      {closes.length > 0 && <div className="text-warn">{kind.open ? "Excludes" : "Denies"} {closes.length === all ? "everything" : `${closes.length.toLocaleString("en-US")}: ${sayItems(closes, 4)}`}.</div>}
     </>
   );
 }
@@ -31,10 +31,10 @@ function Effects({ kind, effect, tried, all }: { kind: RuleKind; effect: RuleEff
 /** What the rule in the box matches, and what it would change. */
 function Preview({ kind, effect, tried, all }: { kind: RuleKind; effect: RuleEffect; tried: Tried; all: number }) {
   const { matched, had } = tried;
-  const none = `Matches no ${kind.word[0]} today. It will apply when one with such a name is added.`;
+  const none = `No matching ${kind.word[0]} at the moment. The rule applies when a matching one is added.`;
   return (
     <div className="border-l-3 border-l-primary pl-2 wrap-anywhere">
-      {had && "This rule is already in the list."}
+      {had && "This rule already exists."}
       {!had && !matched.length && none}
       {!had && matched.length > 0 && (
         <>
@@ -56,7 +56,7 @@ function useHoldsSave(id: string, typed: string) {
     setHeld(false);
   }, [typed]);
   React.useEffect(
-    () => form?.register(id, { label: "Add a rule", problem: () => (latest.current ? "not added" : ""), reveal: () => setHeld(true) }),
+    () => form?.register(id, { label: "Add rule", problem: () => (latest.current ? "not added" : ""), reveal: () => setHeld(true) }),
     [form, id],
   );
   return held;
@@ -100,9 +100,9 @@ export function RuleAdd(props: Props) {
   };
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <label htmlFor={id} className="w-fit font-semibold">Add a rule</label>
+      <label htmlFor={id} className="w-fit font-semibold">Add rule</label>
       <div className="flex min-w-0 items-stretch gap-2">
-        {!kind.open && <RuleChoice label="What the rule does" value={effect} options={EFFECTS} onChange={setEffect} />}
+        {!kind.open && <RuleChoice label="Effect" value={effect} options={EFFECTS} onChange={setEffect} />}
         <input
           id={id}
           className={cn(boxClass, "min-w-0 flex-1 font-mono")}
@@ -118,7 +118,7 @@ export function RuleAdd(props: Props) {
         />
         <Button type="button" variant="outline" className="h-auto" disabled={!ready} onClick={add}>{kind.open ? effectLabel("deny", true) : "Add"}</Button>
       </div>
-      {held && <p role="alert" className="text-destructive">This is not added yet. Add it, or empty the box.</p>}
+      {held && <p role="alert" className="text-destructive">This rule has not been added yet. Add it or clear the field.</p>}
       <div id={`${id}-says`} role="status">
         {wrong && <p className="text-destructive wrap-anywhere">{wrong}</p>}
         {tried && <Preview kind={kind} effect={effect} tried={tried} all={items.length} />}

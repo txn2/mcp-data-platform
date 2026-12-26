@@ -17,7 +17,7 @@ export interface ScratchRow {
   /** What a query calls it. */
   full_name: string;
   connection: string;
-  source: { kind: ScratchSourceKind; id: string; name: string; missing: boolean };
+  source: { kind: ScratchSourceKind; id: string; name: string; missing: boolean; may_open: boolean };
   state: TableState;
   /** The version of the file that it shows. 0 when that is not known. */
   version: number;
@@ -131,7 +131,7 @@ export const updateTable = (id: string, correct = false, version?: string) => as
 export const removeTable = (id: string, version?: string) => ask<{ id: string; left: boolean }>(at(id), { method: "DELETE", headers: basedOn(version) });
 
 /** Does one thing to a table and reads what changed again. */
-export function useOnTable<V, R>(row: ScratchRow, run: (value: V) => Promise<R>, corrected = false) {
+export function useOnTable<V, R>(row: ScratchRow | undefined, run: (value: V) => Promise<R>, corrected = false) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: run, onSettled: () => againTables(qc, row, corrected) });
 }
@@ -146,7 +146,7 @@ export interface TableFile {
   kind: "resource" | "asset";
   id: string;
   name: string;
-  file_name: string;
+  file_name?: string;
   folder?: string;
   size_bytes: number;
   changed_at: string;

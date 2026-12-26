@@ -154,11 +154,11 @@ type State<V extends { text: string }> = ReturnType<typeof useWriting<V>>;
 export function FromBefore({ found, goOn, leaveOut }: { found: { at: string } | null; goOn: () => void; leaveOut: () => void }) {
   if (!found) return null;
   return (
-    <Note title={<>You were writing this <When at={found.at} /></>}>
-      <p>It was not saved. It is still in this browser.</p>
+    <Note title={<>You have an unsaved draft from <When at={found.at} /></>}>
+      <p>The draft is stored in this browser.</p>
       <div className="mt-1.5 flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={goOn}>Go on with it</Button>
-        <Button type="button" variant="outline" onClick={leaveOut}>Leave it out</Button>
+        <Button type="button" variant="outline" onClick={goOn}>Continue editing</Button>
+        <Button type="button" variant="outline" onClick={leaveOut}>Discard draft</Button>
       </div>
     </Note>
   );
@@ -167,17 +167,17 @@ export function FromBefore({ found, goOn, leaveOut }: { found: { at: string } | 
 /** Somebody else saved first: the difference, and whose text goes on. */
 export function SavedFirst<V>({ state: { clash, value, take, mine }, word, read }: { state: { clash: Clash<V> | null; value: V; take: (theirs: Based<V>) => void; mine: (theirs: Based<V>) => void }; word: string; read: (value: V) => string }) {
   const [compare, setCompare] = useState(false);
-  const name = useName(clash?.by) ?? clash?.by ?? "Somebody";
+  const name = useName(clash?.by) ?? clash?.by ?? "Someone";
   if (!clash) return null;
   return (
     <div role="alert">
-      <Note tone="warn" title={<><bdi>{name}</bdi> saved this {word} while you were writing.</>}>
-        <p>Yours is not saved yet. “Save mine” takes their change out again, unless you add it to yours first.</p>
-        {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="From theirs to yours" before={read(clash.theirs.value)} after={read(value)} /></div>}
+      <Note tone="warn" title={<><bdi>{name}</bdi> saved this {word} while you were editing.</>}>
+        <p>Your version has not been saved. “Overwrite” replaces their change with your version.</p>
+        {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="Differences between their version and yours" before={read(clash.theirs.value)} after={read(value)} /></div>}
         <div className="mt-1.5 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide the difference" : "Show the difference"}</Button>
-          <Button type="button" variant="outline" onClick={() => mine(clash.theirs)}>Save mine</Button>
-          <Button type="button" variant="outline" onClick={() => take(clash.theirs)}>Take theirs</Button>
+          <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide differences" : "Show differences"}</Button>
+          <Button type="button" variant="outline" onClick={() => mine(clash.theirs)}>Overwrite</Button>
+          <Button type="button" variant="outline" onClick={() => take(clash.theirs)}>Use their version</Button>
         </div>
       </Note>
     </div>
@@ -186,18 +186,18 @@ export function SavedFirst<V>({ state: { clash, value, take, mine }, word, read 
 
 function CopyText({ text }: { text: string }) {
   const { copied, copy } = useCopy();
-  return <Button type="button" variant="outline" onClick={() => copy(text)}><Copy aria-hidden />{copied === "yes" ? "Copied" : "Copy the text"}</Button>;
+  return <Button type="button" variant="outline" onClick={() => copy(text)}><Copy aria-hidden />{copied === "yes" ? "Copied" : "Copy text"}</Button>;
 }
 
 function NotSaved({ failure, refused }: { failure: Failure; refused: string }) {
   if (!failure) return null;
-  return <Note tone="error" title="It was not saved">{failure.refused ? refused : <>{failure.why} Everything you wrote is still here.</>}</Note>;
+  return <Note tone="error" title="Your changes could not be saved">{failure.refused ? refused : <>{failure.why} Your text is kept.</>}</Note>;
 }
 
 function sayState({ busy, dirty }: { busy: boolean; dirty: boolean }, fresh?: boolean) {
   if (busy) return "";
-  if (dirty) return "Not saved yet. A copy stays in this browser";
-  return fresh ? "Not written yet" : "Nothing changed yet";
+  if (dirty) return "Unsaved changes. A copy is kept in this browser";
+  return fresh ? "Nothing entered yet" : "No changes";
 }
 
 /** Not while something is asked first, and not where the answer would be no again. */
@@ -210,7 +210,7 @@ function Foot<V extends { text: string }>({ state, props }: { state: State<V>; p
   return (
     <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-3.5 -mb-3 grid gap-2 rounded-b-md border-t bg-card px-3.5 py-2.5">
       <NotSaved failure={failure} refused={props.refused} />
-      {over > 0 && <p role="alert" className="text-destructive">The text is {showNumber(over)} characters too long. Take some out, then save it.</p>}
+      {over > 0 && <p role="alert" className="text-destructive">The text is {showNumber(over)} characters too long. Shorten it to save.</p>}
       {props.asks}
       <div className="flex flex-wrap items-center gap-2">
         {canSave(state, props) && <Button type="submit" busy={busy && "Saving…"}>{failure ? "Try again" : (props.save ?? "Save")}</Button>}

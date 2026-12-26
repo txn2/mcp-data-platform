@@ -25,7 +25,7 @@ export function FileFound({ site, find, change, onAsk, onNavigate }: { site: Sit
       <h3 role="status" className="font-semibold">{plural(first.names_total, "name")} and {plural(first.lines_total, "line")} of text found</h3>
       <DownloadStatus download={actions.download} />
       <ul aria-label="File names" className="rounded-md border bg-card empty:hidden">{first.names.map((f) => <FileRow key={f.path} site={site} file={f} release={first.release} find={find} change={change} actions={actions} onNavigate={onNavigate} />)}</ul>
-      {first.names_total > first.names.length && <p className="text-muted-foreground">The first {sayCount(first.names.length)} names are shown. Type more of the name to find the others.</p>}
+      {first.names_total > first.names.length && <p className="text-muted-foreground">The first {sayCount(first.names.length)} names are shown. Enter more of the name to narrow the results.</p>}
       {lines.length > 0 && <Lines site={site.name} lines={lines} find={find} onNavigate={onNavigate} more={read.hasNextPage && <Button type="button" variant="link" className="justify-self-start px-1" busy={read.isFetchingNextPage && "Searching…"} onClick={() => void read.fetchNextPage()}>Show more lines</Button>} />}
       <Limits find={find} none={first.names_total + first.lines_total === 0} skipped={first.skipped} />
     </>
@@ -36,9 +36,9 @@ export function FileFound({ site, find, change, onAsk, onNavigate }: { site: Sit
 function Limits({ find, none, skipped }: { find: string; none: boolean; skipped: number }) {
   return (
     <>
-      {find.length < 2 && <p className="text-muted-foreground">Type two letters or more to search the text in the files as well.</p>}
-      {none && <p>No file has {quoted(find.slice(0, 100))} in its name or text.</p>}
-      {skipped > 0 && <p className="text-muted-foreground">The text of {plural(skipped, "large file")} was not searched.</p>}
+      {find.length < 2 && <p className="text-muted-foreground">Enter at least two characters to search file contents.</p>}
+      {none && <p>No files match {quoted(find.slice(0, 100))}.</p>}
+      {skipped > 0 && <p className="text-muted-foreground">{plural(skipped, "large file was", "large files were")} not searched.</p>}
     </>
   );
 }

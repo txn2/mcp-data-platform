@@ -133,7 +133,7 @@ export interface SitePart {
 
 export interface ScriptPart {
   id: string;
-  name: string;
+  name?: string;
   /** The version each environment runs. */
   pinned: Record<string, number>;
   latest_version: number;

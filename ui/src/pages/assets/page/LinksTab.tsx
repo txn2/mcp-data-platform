@@ -37,14 +37,14 @@ export function LinksTab({ thing, onNavigate }: Props) {
   return (
     <>
       <Uses thing={thing} onNavigate={onNavigate} />
-      <UsedByCard noun="asset" read={uses} about={pinned ? `Readers of these items continue to see version ${pinned}.` : "New versions appear in these items immediately."} onNavigate={onNavigate} />
+      <UsedByCard noun="asset" read={uses} about={pinned ? `Readers of these items will continue to see version ${pinned}.` : "New versions appear in these items immediately."} onNavigate={onNavigate} />
       <ProducersCard kind="asset" id={thing.id} noun="asset" mine={thing.mine} owner={thing.asset.owner_email} admin={thing.admin} madeAt={thing.asset.created_at} onNavigate={onNavigate} />
     </>
   );
 }
 
 const placeOf = ({ target_kind: kind, target_id: id }: AssetRef) => `/${kind === "asset" ? "assets" : "resources"}/${encodeURIComponent(id)}`;
-const nameOf = (r: AssetRef) => r.display_name || r.filename || "An item without a name";
+const nameOf = (r: AssetRef) => r.display_name || r.filename || "Unnamed item";
 
 /** What to know before adding: said only when others can open the asset. */
 const noticeOf = ({ audience, notice }: AssetRefsResponse) => (audience.public || audience.shared_with_users ? notice : "");
@@ -54,7 +54,7 @@ function Uses({ thing: { id }, onNavigate }: Props) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<AssetRef | null>(null);
   const answer = read.data;
-  if (!answer) return <FactCard title="Uses">{read.isError ? <NotLoaded small what="What this asset uses" onRetry={() => void read.refetch()} /> : <LoadingRows rows={2} />}</FactCard>;
+  if (!answer) return <FactCard title="Uses">{read.isError ? <NotLoaded small what="The list of used items" onRetry={() => void read.refetch()} /> : <LoadingRows rows={2} />}</FactCard>;
   // What its page asks for while it is open is shown with the data.
   const items = answer.data.filter((r) => r.target_kind === "asset" || r.target_kind === "resource");
   const full = answer.total >= answer.max;
@@ -75,7 +75,7 @@ function OneUse({ item, can, onRemove, onNavigate }: { item: AssetRef; can: bool
   const Icon = item.target_kind === "asset" ? LayoutGrid : FileText;
   const open = !item.broken && item.readable !== false;
   const what = item.target_kind === "asset" ? "Asset" : "Resource";
-  const says = item.broken ? "Deleted. The asset shows an empty space here." : !open ? "You cannot open this item." : `${what}${item.occurrences?.length ? ", shown in the content" : ""}`;
+  const says = item.broken ? "Deleted. The asset shows a gap here." : !open ? "You do not have access to this item." : `${what}${item.occurrences?.length ? ", embedded in the content" : ""}`;
   return (
     <div className="flex items-start gap-1 py-1.5">
       <div className="min-w-0 flex-1">
@@ -84,8 +84,8 @@ function OneUse({ item, can, onRemove, onNavigate }: { item: AssetRef; can: bool
       </div>
       {can && (
         <ActionMenu
-          label={`More for ${nameOf(item)}`}
-          groups={[[{ id: "copy", label: "Copy the address for assistants", icon: Copy, onSelect: () => copyText(item.uri, "The address") }]]}
+          label={`More actions for ${nameOf(item)}`}
+          groups={[[{ id: "copy", label: "Copy reference", icon: Copy, onSelect: () => copyText(item.uri, "The reference") }]]}
           destructive={[{ id: "remove", label: "Remove…", icon: Trash2, onSelect: onRemove }]}
         />
       )}
@@ -102,7 +102,7 @@ function RemoveItem({ id, item, sure, onClose }: { id: string; item: AssetRef; s
   const run = () =>
     remove.mutate(target, {
       onSuccess: () => {
-        toast({ text: `${quoted(nameOf(item))} removed`, undo: item.broken ? undefined : () => add.mutate(target, { onSuccess: () => toast({ text: "Undone" }), onError: (e) => toast({ text: `It could not be undone: ${e.message}` }) }) });
+        toast({ text: `${quoted(nameOf(item))} removed`, undo: item.broken ? undefined : () => add.mutate(target, { onSuccess: () => toast({ text: "Item restored" }), onError: (e) => toast({ text: `The change could not be undone: ${e.message}` }) }) });
         onClose();
       },
     });
@@ -113,10 +113,10 @@ function RemoveItem({ id, item, sure, onClose }: { id: string; item: AssetRef; s
       destructive
       title={`Remove ${quoted(nameOf(item))}?`}
       description={shown
-        ? `The content of this asset shows this item in ${lines.length === 1 ? "line" : "lines"} ${lines.join(", ")}${item.occurrences!.length > 3 ? " and others" : ""}. After you remove it, the asset shows an empty space there.`
-        : sure ? "The content of this asset does not show this item. The item itself is not deleted." : "It is not known whether the content of this asset shows this item. If it does, the asset shows an empty space there afterwards."}
+        ? `The content of this asset shows this item in ${lines.length === 1 ? "line" : "lines"} ${lines.join(", ")}${item.occurrences!.length > 3 ? " and others" : ""}. If you remove it, the asset shows a gap there.`
+        : sure ? "This item is not embedded in the content. The item itself is not deleted." : "If the content embeds this item, the asset will show a gap there. The item itself is not deleted."}
       confirmLabel="Remove"
-      cancelLabel="Keep it"
+      cancelLabel="Cancel"
       busyLabel="Removing…"
       loading={remove.isPending}
       error={remove.error?.message}
@@ -154,7 +154,7 @@ function AddItems({ id, held, max, notice, onClose }: { id: string; held: AssetR
   });
   const left = max - held.length;
   const n = chosen.resource.length + chosen.asset.length;
-  const sending = useSending("Not everything was added");
+  const sending = useSending("Some items could not be added");
   const send = () =>
     sending.run(async () => {
       // One after another: each is put after the one before it.
@@ -180,9 +180,9 @@ function AddItems({ id, held, max, notice, onClose }: { id: string; held: AssetR
       onClose={onClose}
       onSubmit={send}
       failure={sending.failure}
-      footer={<><Button type="button" variant="outline" disabled={sending.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={sending.busy && "Adding…"} reason={n === 0 && "Choose what to add."}>{n ? `Add ${plural(n, "item")}` : "Add"}</Button></>}
+      footer={<><Button type="button" variant="outline" disabled={sending.busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={sending.busy && "Adding…"} reason={n === 0 && "Select at least one item."}>{n ? `Add ${plural(n, "item")}` : "Add"}</Button></>}
     >
-      <p className="text-muted-foreground">The content of this asset can then show them. Copy the address of an item from its menu and put it in the content.</p>
+      <p className="text-muted-foreground">Added items can be embedded in the content of this asset. Copy the reference from the item’s menu and paste it into the content.</p>
       <SegmentField required label="Add" value={kind} onChange={setKind} options={[{ value: "resource", label: "Resources" }, { value: "asset", label: "Assets" }]} />
       <PickManyField
         key={kind}
@@ -193,7 +193,7 @@ function AddItems({ id, held, max, notice, onClose }: { id: string; held: AssetR
         value={chosen[kind]}
         onChange={(v) => setChosen((c) => ({ ...c, [kind]: v }))}
       />
-      {notice && <Note tone="warn" title="Others will see what you add.">{notice}</Note>}
+      {notice && <Note tone="warn" title="The added items will be visible to others">{notice}</Note>}
     </Sheet>
   );
 }

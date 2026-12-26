@@ -21,18 +21,15 @@ type Folders struct {
 const foldersShown = 50
 
 // folderQuery is the folders of the libraries $2 with ids $3, or of every
-// library when $1, whose path holds each word: the ones that hold a file and
-// the ones stored empty, with every folder above them.
+// library when $1, whose path holds each word. Every folder is stored, with
+// the ones above it, when a file is put into it: reading them out of the paths
+// of all files took seconds (#3628).
 const folderQuery = `
-	SELECT f.id, COUNT(*) OVER () FROM (
-		SELECT DISTINCT held.library || array_to_string(held.parts[1:i], '/') AS id, array_to_string(held.parts[1:i], '/') AS path
-		  FROM (SELECT DISTINCT CASE WHEN scope = 'global' THEN 'global/' ELSE scope || '/' || COALESCE(scope_id, '') || '/' END AS library, string_to_array(path, '/') AS parts
-		          FROM (SELECT scope, scope_id, path FROM resources WHERE deleted_at IS NULL AND path <> ''
-		                UNION SELECT scope, scope_id, path FROM resource_folders) filed
-		         WHERE $1 OR (scope, COALESCE(scope_id, '')) IN (SELECT * FROM unnest($2::text[], $3::text[]))) held
-		 CROSS JOIN generate_subscripts(held.parts, 1) i) f
-	 WHERE NOT EXISTS (SELECT 1 FROM unnest($4::text[]) word WHERE position(lower(word) IN lower(f.path)) = 0)
-	 ORDER BY length(f.path), f.path, f.id LIMIT $5`
+	SELECT scope || '/' || CASE WHEN scope = 'global' THEN '' ELSE scope_id || '/' END || path AS id, COUNT(*) OVER ()
+	  FROM resource_folders
+	 WHERE ($1 OR (scope, COALESCE(scope_id, '')) IN (SELECT * FROM unnest($2::text[], $3::text[])))
+	   AND lower(path) LIKE ALL (ARRAY(SELECT '%' || regexp_replace(lower(word), '([\\%_])', '\\\1', 'g') || '%' FROM unnest($4::text[]) word))
+	 ORDER BY length(path), path, id LIMIT $5`
 
 // Folders is the folders actor opens whose path holds every word of query.
 func (s *Service) Folders(ctx context.Context, actor project.Actor, query string) (*Folders, error) {

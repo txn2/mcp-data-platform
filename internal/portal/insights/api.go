@@ -92,7 +92,7 @@ func (a *api) reader(w http.ResponseWriter, r *http.Request) (Reader, bool) {
 func (a *api) reviewer(w http.ResponseWriter, r *http.Request) (Reader, bool) {
 	who, ok := a.reader(w, r)
 	if ok && !who.Reviewer {
-		httpjson.WriteError(w, http.StatusForbidden, "Only people who review insights can do this.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only reviewers can do this.")
 		return who, false
 	}
 	return who, ok
@@ -111,11 +111,11 @@ func refuse(w http.ResponseWriter, r *http.Request, err error) {
 	case stays:
 		httpjson.WriteError(w, http.StatusConflict, conflict.Msg)
 	case errors.Is(err, ErrNotThere):
-		httpjson.WriteError(w, http.StatusNotFound, "This insight was withdrawn, or it belongs to someone else.")
+		httpjson.WriteError(w, http.StatusNotFound, "This insight was withdrawn or you do not have access to it.")
 	case errors.Is(err, context.Canceled):
 	default:
 		reqlog.FailedAt(r, "a request for insights failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "It did not work. Nothing has changed.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "Something went wrong. No changes were made.")
 	}
 }
 
@@ -138,7 +138,7 @@ func (a *api) asked(w http.ResponseWriter, r *http.Request) (asking, bool) {
 		return asking{}, false
 	}
 	if of != Mine && !who.Reviewer {
-		httpjson.WriteError(w, http.StatusForbidden, "Only people who review insights can see those of others.")
+		httpjson.WriteError(w, http.StatusForbidden, "Only reviewers can view insights of other people.")
 		return asking{}, false
 	}
 	req, err := listquery.Read(r, listed.Fields())

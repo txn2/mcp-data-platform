@@ -576,7 +576,7 @@ func TestWriteAspectRefusesAnEditMadeFromAStaleRead(t *testing.T) {
 		t.Fatalf("an edit from the current value: %d %v", status, out)
 	}
 	status, out := put([]string{"pii", "finance"}, []string{"pii"}, true)
-	if status != http.StatusConflict || !strings.Contains(str(out["detail"]), "changed since you read it") {
+	if status != http.StatusConflict || !strings.Contains(str(out["detail"]), "changed since you opened it") {
 		t.Fatalf("an edit from a stale read: %d %v", status, out)
 	}
 	if got := f.store.Aspects(f.ds).Tags; len(got) != 2 || got[1] != "gold" {

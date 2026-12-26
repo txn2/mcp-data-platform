@@ -15,7 +15,7 @@ const person = (name: string, i: number): PickItem => ({ id: address(name, i), n
 
 const people: PickItem[] = [
   ...NAMES.map(person),
-  { id: "tablet@example.com", name: "tablet@example.com", email: "tablet@example.com", detail: "Has not set a name", group: "People" },
+  { id: "tablet@example.com", name: "tablet@example.com", email: "tablet@example.com", detail: "No name set", group: "People" },
   { ...person("Maximiliana-Theodora Featherstonehaugh-Cholmondeley van der Westerlaken-Oudekerk", 40), id: "long" },
 ];
 const crowd = Array.from({ length: 1200 }, (_, i) => person(`Store ${String(i + 1).padStart(4, "0")}`, i));
@@ -51,11 +51,11 @@ const connections: PickSource = {
 const tagItem = (name: string, n?: number): PickItem => ({ id: `t:${name.toLowerCase()}`, name, icon: Tag, detail: n === undefined ? undefined : plural(n, "item") });
 const tags: PickSource = {
   word: ["tag", "tags"],
-  placeholder: "Search tags, or type a new one",
+  placeholder: "Search tags or enter a new one",
   items: [tagItem("weekly", 41), tagItem("sales", 212), tagItem("stores", 96), tagItem("returns", 18), tagItem("needs a review by the regional operations team before it is shared with any store", 3), ...Array.from({ length: 400 }, (_, i) => tagItem(`campaign-${String(i + 1).padStart(4, "0")}`, i % 40))],
   recent: ["t:weekly", "t:sales", "t:stores"],
   recentTitle: "Used most",
-  create: { label: "Create the tag", make: (name) => ({ ...tagItem(name), fresh: "New" }) },
+  create: { label: "Create tag", make: (name) => ({ ...tagItem(name), fresh: "New" }) },
   whenEmpty: "Type a word to make the first one.",
 };
 const tables: PickSource = {
@@ -109,7 +109,7 @@ function Told() {
   const [sent, setSent] = useState(false);
   return (
     <Form aria-label="Run failures" className="w-full max-w-lg" onSubmit={() => setSent(true)}>
-      <PickManyField label="Who is told" required missing="Choose at least one person, persona or channel, or nobody hears about a failure." help="Up to 50 people, 20 personas and 10 channels. A persona means everyone who has it, now or later." source={told} value={who} onChange={(ids, chosen) => { setWho(ids); setItems(chosen); setSent(false); }} limit={(all) => (all.filter((i) => kindOf(i) === "channel").length > 10 ? "Up to 10 channels. Remove one to go on." : "")} note={sayTold(items)} />
+      <PickManyField label="Recipients" required missing="Select at least one person, persona or channel." help="Up to 50 people, 20 personas and 10 channels. A persona means everyone who has it, now or later." source={told} value={who} onChange={(ids, chosen) => { setWho(ids); setItems(chosen); setSent(false); }} limit={(all) => (all.filter((i) => kindOf(i) === "channel").length > 10 ? "Up to 10 channels. Remove one to go on." : "")} note={sayTold(items)} />
       <PickManyField label="Only for these connections" help="Leave empty to be told about automations on every connection." empty="Every connection" source={connections} value={only} onChange={setOnly} />
       <div className="flex items-center gap-2"><Button type="submit">Save</Button>{sent && <span role="status">Saved</span>}</div>
     </Form>
@@ -128,7 +128,7 @@ export const pickers: GalleryEntry = {
   use: "Every value that comes from the portal: people, personas, connections, tables, folders, tags and items. It opens with something useful, finds by any word, takes a pasted list, and keeps what was typed until it is chosen or cleared.",
   avoid: "Up to about six fixed choices that never grow, such as a role: use a menu or radio buttons. For free text, use a text field.",
   specimens: [
-    { name: "Who is told in an alert", show: () => <Told /> },
+    { name: "Recipients of an alert", show: () => <Told /> },
     {
       name: "One value",
       show: () => (
@@ -185,7 +185,7 @@ export const pickers: GalleryEntry = {
           {one((v, set) => <PickOneField label="Column" required reason="Choose a connection first." source={tables} value={v} onChange={set} />)}
           {one((v, set) => <PickOneField label="Time zone" reason="Set by your administrator." source={none(["time zone", "time zones"], {})} known={[{ id: "ch", name: "Chicago", detail: "America · Central · UTC-06:00", icon: Clock }]} value={v} onChange={set} />, "ch")}
           {one((v, set) => <PickOneField label="Runs as" required error="This persona was deleted a moment ago. Choose another." source={none(["persona", "personas"], { items: personas })} value={v} onChange={set} />, "persona:Finance")}
-          <div className="w-full max-w-lg"><PickManyField label="People told" readOnly source={told} known={[left]} value={["persona:Administrator", "left", "long"]} onChange={() => {}} note="Only an administrator can change this." /></div>
+          <div className="w-full max-w-lg"><PickManyField label="People told" readOnly source={told} known={[left]} value={["persona:Administrator", "left", "long"]} onChange={() => {}} note="Only administrators can change this." /></div>
         </>
       ),
     },

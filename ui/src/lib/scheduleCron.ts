@@ -84,7 +84,7 @@ function endsOf(first: string, second: string | undefined, stepped: boolean, rul
 
 /** The first and last value of one item of a list, and its step. */
 function rangeOf(item: string, rule: PartRule): { from: number; to: number; step: number } | CronError {
-  const unknown = { error: `“${item}” is not a ${rule.name}. Write ${rule.hint}.` };
+  const unknown = { error: `“${item}” is not a valid ${rule.name}. Use ${rule.hint}.` };
   const m = /^(\*|\?|[a-z0-9]+)(?:-([a-z0-9]+))?(?:\/(\d+))?$/i.exec(item);
   if (!m) return unknown;
   const [, first = "", second, step] = m;
@@ -101,7 +101,7 @@ function readPart(text: string, rule: PartRule): CronPart | CronError {
     const range = rangeOf(item || text, rule);
     if ("error" in range) return range;
     const { from, to, step } = range;
-    if (from > to) return { error: `The ${rule.name} goes from ${from} back to ${to}. Write the smaller one first.` };
+    if (from > to) return { error: `The ${rule.name} goes from ${from} back to ${to}. Enter the smaller one first.` };
     if (step === 0) return { error: `The step of the ${rule.name} is 0. It has to be 1 or more.` };
     for (let n = from; n <= to; n += step) values.add(n);
   }
@@ -116,7 +116,7 @@ function readEvery(text: string): Cron | CronError | null {
   const m = /^@every\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text);
   if (!m || !(m[1] || m[2] || m[3])) return null;
   const minutes = Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) + Number(m[3] ?? 0) / 60;
-  return minutes >= 1 ? { every: minutes } : { error: "It can run once a minute at most." };
+  return minutes >= 1 ? { every: minutes } : { error: "The minimum interval is one minute." };
 }
 
 const LAST: CronPart = { values: [], star: false, step: 0, last: true };
@@ -129,7 +129,7 @@ export interface CronOptions {
 function readParts(text: string, { lastDay }: CronOptions): Cron | CronError {
   const parts = text.split(/\s+/);
   if (parts.length !== 5) {
-    return { error: `It has ${parts.length === 1 ? "1 part" : `${parts.length} parts`} and needs 5: minute, hour, day of the month, month, day of the week.` };
+    return { error: `The expression has ${parts.length === 1 ? "1 part" : `${parts.length} parts`}, but needs 5: minute, hour, day of the month, month, day of the week.` };
   }
   const [mi, h, d, mo, w] = parts as [string, string, string, string, string];
   const day = lastDay && d === "L" ? LAST : readPart(d, DAY_RULE);
@@ -143,12 +143,12 @@ function readParts(text: string, { lastDay }: CronOptions): Cron | CronError {
 /** Reads an expression, or says which part of it is wrong and what it may be. */
 export function readCron(text: string, options: CronOptions = {}): Cron | CronError {
   const spec = text.trim();
-  if (!spec) return { error: "Type an expression, such as 0 8 * * 1-5." };
-  if (/^(CRON_)?TZ=/.test(spec)) return { error: "Leave the time zone out here. It has its own field." };
+  if (!spec) return { error: "Enter an expression, such as 0 8 * * 1-5." };
+  if (/^(CRON_)?TZ=/.test(spec)) return { error: "Remove the time zone. Use the time zone field instead." };
   if (!spec.startsWith("@")) return readParts(spec, options);
   const known = WORDS[spec];
   if (known) return readParts(known, options);
-  return readEvery(spec) ?? { error: `${spec} is not known. Use @hourly, @daily, @weekly, @monthly, @yearly, or @every 30m.` };
+  return readEvery(spec) ?? { error: `${spec} is not supported. Use @hourly, @daily, @weekly, @monthly, @yearly, or @every 30m.` };
 }
 
 // ---- moments ----

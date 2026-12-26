@@ -19,7 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 )
 
-var errGone = errors.New("no such domain")
+var errGone = errors.New("this domain does not exist")
 
 type privateNames struct{}
 

@@ -252,7 +252,7 @@ func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) 
 		Join("portal_assets ON portal_assets.id = e.target_id").
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindAsset)}).
 		Where("portal_assets.deleted_at IS NULL").
-		Where(reachstore.AssetPredicate(reach))
+		Where(opened(reach, reachstore.AssetPredicate))
 	colls := sq.Select("'collection'", "portal_collections.id", "portal_collections.name",
 		"''", "portal_collections.owner_email", "e."+at+" AS at", "portal_collections.updated_at",
 		`(SELECT count(DISTINCT ci.asset_id) FROM portal_collection_sections cs JOIN portal_collection_items ci ON ci.section_id = cs.id
@@ -261,7 +261,7 @@ func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) 
 		Join("portal_collections ON portal_collections.id = e.target_id").
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindCollection)}).
 		Where("portal_collections.deleted_at IS NULL").
-		Where(reachstore.CollectionPredicate(reach))
+		Where(opened(reach, reachstore.CollectionPredicate))
 	// A view is listed while it is shared with the person (#2505).
 	saved := sq.Select("'view'", "portal_views.id", "portal_views.name",
 		"''", "portal_views.owner_email", "e."+at+" AS at", "portal_views.updated_at", "NULL::bigint").
@@ -270,6 +270,15 @@ func buildItems(table, at, userID string, reach *portaldomain.Reach, limit int) 
 		Where(sq.Eq{"e.user_id": userID, "e.target_type": string(KindView)}).
 		Where(views.VisiblePredicate(reach))
 	return union("ORDER BY at DESC LIMIT ?", []any{limit}, assets, colls, saved)
+}
+
+// opened is what the person can still open: an administrator everything, others
+// what is within their reach.
+func opened(reach *portaldomain.Reach, within func(*portaldomain.Reach) sq.Sqlizer) sq.Sqlizer {
+	if reach.Admin {
+		return sq.Expr("TRUE")
+	}
+	return within(reach)
 }
 
 // union renders parts as one UNION ALL followed by tail, numbered for

@@ -81,11 +81,11 @@ var (
 		"trino": "Trino", "s3": "S3", "mcp": "MCP server", "api": "API", kindGraphQL: "GraphQL", kindDatabase: "Application database",
 	}
 	stateWords = map[string]string{
-		connhealth.StateWaiting: "Waiting for a value", connhealth.StateDown: "Does not answer",
-		connhealth.StateRefused: "Refused the key or password", connhealth.StateSignIn: "Sign in again",
-		connhealth.StateNotRenewed: "Sign-in was not renewed", connhealth.StateNoSchema: "No schema",
-		connhealth.StateTrouble: "Needs attention", connhealth.StateNoDescription: "No API description", connhealth.StateSignInUnknown: "Sign-in not known",
-		connhealth.StateUnknown: "Not known", connhealth.StateWorks: "Works",
+		connhealth.StateWaiting: "Value missing", connhealth.StateDown: "Not responding",
+		connhealth.StateRefused: "Key or password rejected", connhealth.StateSignIn: "Sign-in required",
+		connhealth.StateNotRenewed: "Sign-in not renewed", connhealth.StateNoSchema: "No schema",
+		connhealth.StateTrouble: "Needs attention", connhealth.StateNoDescription: "No API description", connhealth.StateSignInUnknown: "Sign-in status unknown",
+		connhealth.StateUnknown: "Unknown", connhealth.StateWorks: "Working",
 	}
 )
 

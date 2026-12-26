@@ -15,7 +15,7 @@ import { asSentence, toRelease, wordsOf, type Navigate } from "../words";
 // them come from what somebody published, so they are only ever text.
 
 interface Problem {
-  file: string;
+  file?: string;
   line?: number;
   message: string;
 }
@@ -50,7 +50,7 @@ export function Problems({ site, number, online, onNavigate }: { site: Site; num
     <>
       {warnings.length > 0 && (
         <SectionCard title={<Title icon={TriangleAlert}>{plural(warnings.length, "warning")}</Title>}>
-          <p className="text-muted-foreground">The pages were made, but something may be missing in them.</p>
+          <p className="text-muted-foreground">The pages were created, but may be incomplete.</p>
           <List label="Warnings" problems={warnings} site={site.name} number={number} onNavigate={onNavigate} />
         </SectionCard>
       )}
@@ -60,13 +60,13 @@ export function Problems({ site, number, online, onNavigate }: { site: Site; num
 }
 
 const STATES: Record<CheckStatus, { icon: LucideIcon; title: (mistakes: number) => string; text: (check: ScriptCheck, online: boolean) => string }> = {
-  queued: { icon: Clock, title: () => "The check of the scripts has not started", text: (c) => (c.ahead ? `${plural(c.ahead, "other release is", "other releases are")} checked first.` : "It is the next one.") },
-  running: { icon: LoaderCircle, title: () => "Checking the scripts", text: () => "This takes about a minute. You can leave this page." },
-  clean: { icon: CircleCheck, title: () => "The scripts have no mistakes", text: () => "" },
-  errors: { icon: TriangleAlert, title: (n) => `${plural(n, "mistake")} in the scripts`, text: (_, online) => `${online ? "The release is online anyway." : "The release can be used anyway."} Parts of the site may not work.` },
-  over_limit: { icon: Clock, title: () => "The check of the scripts was stopped", text: (c) => c.result?.message || "It took too long, or it needed too much memory. No mistake was found until then." },
+  queued: { icon: Clock, title: () => "Script check waiting", text: (c) => (c.ahead ? `${plural(c.ahead, "other release is", "other releases are")} ahead in the queue.` : "This release is next.") },
+  running: { icon: LoaderCircle, title: () => "Checking the scripts", text: () => "This takes about a minute." },
+  clean: { icon: CircleCheck, title: () => "No errors in the scripts", text: () => "" },
+  errors: { icon: TriangleAlert, title: (n) => `${plural(n, "error")} in the scripts`, text: (_, online) => `${online ? "The release is online." : "The release can still be used."} Parts of the site may not work.` },
+  over_limit: { icon: Clock, title: () => "Script check stopped", text: (c) => c.result?.message || "The check took too long or needed too much memory. No errors were found up to that point." },
   unsupported: { icon: Ban, title: () => "The scripts cannot be checked", text: (c) => c.result?.message || "The settings of the scripts are not supported." },
-  failed: { icon: Ban, title: () => "The scripts could not be checked", text: (c) => `${c.result?.message ? `${c.result.message} ` : ""}This says nothing about your scripts.` },
+  failed: { icon: Ban, title: () => "The scripts could not be checked", text: (c) => `${c.result?.message ? `${c.result.message} ` : ""}This does not mean that your scripts have errors.` },
 };
 
 /** What was checked can be checked again, except where nothing would change. */
@@ -83,9 +83,9 @@ function Scripts({ site, number, online, onNavigate }: { site: Site; number: num
     <SectionCard title={<Title icon={icon} turns={check.status === "running"}>{title(mistakes.length)}</Title>} action={canCheck(site, check.status) && <Again busy={again.isPending} onAgain={() => again.mutate()} />}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-live="polite">
         {said && <p className="text-muted-foreground wrap-anywhere">{said}</p>}
-        {mistakes.length > 0 && <List label="Mistakes in the scripts" problems={mistakes} site={site.name} number={number} onNavigate={onNavigate} />}
+        {mistakes.length > 0 && <List label="Script errors" problems={mistakes} site={site.name} number={number} onNavigate={onNavigate} />}
         <Unread result={check.result} />
-        {again.error && <Note tone="error" title="The check was not started">{wordsOf(again.error)}</Note>}
+        {again.error && <Note tone="error" title="The check could not be started">{wordsOf(again.error)}</Note>}
       </div>
     </SectionCard>
   );
@@ -96,5 +96,5 @@ const Again = ({ busy, onAgain }: { busy: boolean; onAgain: () => void }) => <Bu
 function Unread({ result }: { result: ScriptCheck["result"] }) {
   const packages = [...(result?.missing ?? []), ...(result?.unverifiable ?? [])];
   if (packages.length === 0) return null;
-  return <p className="text-muted-foreground wrap-anywhere">{plural(packages.length, "package")} could not be read, so mistakes in how the scripts use {packages.length === 1 ? "it" : "them"} are not found: {packages.join(", ")}.</p>;
+  return <p className="text-muted-foreground wrap-anywhere">{plural(packages.length, "package")} could not be read. Errors in the use of {packages.length === 1 ? "it" : "them"} may be missing: {packages.join(", ")}.</p>;
 }

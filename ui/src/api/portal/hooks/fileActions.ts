@@ -56,7 +56,7 @@ export async function filesUnder(library: string, path: string): Promise<FileRow
   const out: FileRow[] = [];
   for (let page = 1; ; page++) {
     const { items, total } = await apiFetch<{ items: FileRow[]; total: number }>(`/resources/list?${new URLSearchParams({ library, path, page: String(page), per_page: String(PAGE) })}`);
-    if (total > MOST) throw new Error(`It holds ${plural(total, "file")}, and at most ${MOST} can go at once`);
+    if (total > MOST) throw new Error(`The folder has ${plural(total, "file")}. The limit is ${MOST} at once`);
     out.push(...items);
     if (items.length === 0 || out.length >= total) return out;
   }
@@ -66,7 +66,7 @@ export async function filesUnder(library: string, path: string): Promise<FileRow
 export async function trashFolder(library: string, at: LibraryScope, path: string): Promise<string[]> {
   const files = await filesUnder(library, path);
   const { applied, skipped } = files.length ? await changeFiles(files.map((f) => f.id), { action: "trash" }) : { applied: [], skipped: [] };
-  if (skipped.length) throw new Error(`${skipped.length} of its files stayed: ${skipped[0]!.reason}`);
+  if (skipped.length) throw new Error(`${skipped.length} files could not be processed: ${skipped[0]!.reason}`);
   await dropFolder(at, path);
   return applied;
 }
@@ -88,7 +88,7 @@ export async function trashFile(id: string, force = false): Promise<void> {
 export const markOpened = (id: string) => apiFetch(`/resources/${encodeURIComponent(id)}/opened`, { method: "POST" });
 
 export interface EndedShare {
-  name: string;
+  name?: string;
   ended_by?: string;
   ended_at: string;
 }

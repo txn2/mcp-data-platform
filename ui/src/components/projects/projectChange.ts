@@ -30,8 +30,8 @@ const counts = (changes: Change[]) => {
 /** What the button does: "Add", "Add to 3 projects", "Add to 1, take out of 2". */
 export function sayChanges(changes: Change[]): string {
   const { added, taken } = counts(changes);
-  if (added && taken) return `Add to ${added}, take out of ${taken}`;
-  if (taken) return `Take out of ${plural(taken, "project")}`;
+  if (added && taken) return `Add to ${added}, remove from ${taken}`;
+  if (taken) return `Remove from ${plural(taken, "project")}`;
   return added > 1 ? `Add to ${added} projects` : "Add";
 }
 
@@ -39,13 +39,13 @@ export function sayChanges(changes: Change[]): string {
 export function sayChanged(changes: Change[], nameOf: (id: string) => string): string {
   const { added, taken } = counts(changes);
   const to = (on: boolean, n: number) => (n === 1 ? nameOf(changes.find((c) => c.on === on)!.id) : `${n} projects`);
-  return [added && `Added to ${to(true, added)}`, taken && `${added ? "taken" : "Taken"} out of ${to(false, taken)}`].filter(Boolean).join(", ");
+  return [added && `Added to ${to(true, added)}`, taken && `${added ? "removed" : "Removed"} from ${to(false, taken)}`].filter(Boolean).join(", ");
 }
 
 /** Why no more can be added, or "". */
 export function tooManyProjects(changes: Change[]): string {
   const over = counts(changes).added - MAX_ADDED;
-  return over > 0 ? `You can add to ${MAX_ADDED} projects at a time. Clear ${over} to go on.` : "";
+  return over > 0 ? `You can add to ${MAX_ADDED} projects at a time. Clear ${over} to continue.` : "";
 }
 
 /** The projects as the tree shows them. One whose parent the reader is not on stands at the top. */

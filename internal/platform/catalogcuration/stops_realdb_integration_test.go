@@ -214,7 +214,7 @@ func TestOneEntryIsChangedAsItWasRead_RealDB(t *testing.T) {
 		require.ErrorIs(t, err, catalog.ErrInvalidAspect, name)
 	}
 	err := edit(facts, ItemSet, `{"name":"Owner","value":"6 AM"}`, `{"name":"Loaded at","value":"5 AM"}`)
-	require.EqualError(t, err, `"Owner" is there already. Change that one, or choose another name.`)
+	require.EqualError(t, err, `"Owner" already exists. Edit it or enter another name.`)
 	require.NoError(t, edit(tags, ItemRemove, `"weekly"`, ""), "it is not there, as wanted")
 	assert.Equal(t, []string{"daily", "checked"}, w.tags(t, sales))
 	require.NoError(t, edit(tags, ItemSet, `"weekly"`, `"daily"`))

@@ -41,8 +41,8 @@ export function HomePage({ onNavigate }: { onNavigate: Go }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
           <Waiting query={waiting} onNavigate={onNavigate} />
-          <Part title="Opened last" query={opened} still="Your recent items are not lost.">
-            {(items) => items.length === 0 ? <Nothing>What you open is listed here, so that you find it again.</Nothing> : (
+          <Part title="Recently opened" query={opened}>
+            {(items) => items.length === 0 ? <Nothing>Items you open appear here.</Nothing> : (
               <Rows>
                 {items.map((it) => <Row key={`${it.kind}-${it.id}`} icon={LIBRARY_ICONS[it.kind]} name={it.name} line={sayOpened(it, ownerOf(it))} at={it.at} to={libraryItemPath(it)} onNavigate={onNavigate} />)}
               </Rows>
@@ -50,17 +50,17 @@ export function HomePage({ onNavigate }: { onNavigate: Go }) {
           </Part>
         </div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-          <Part title="Favorites" query={starred} still="Your stars are not lost.">
-            {(items) => items.length === 0 ? <Nothing>Press the star beside a name to keep it here.</Nothing> : (
+          <Part title="Favorites" query={starred}>
+            {(items) => items.length === 0 ? <Nothing>No favorites yet. Select the star next to an item to add it here.</Nothing> : (
               <Folded items={items} first={STARRED} show={(it) => <Row key={`${it.kind}-${it.id}`} icon={LIBRARY_ICONS[it.kind]} name={it.name} line={sayStarred(it, ownerOf(it))} to={libraryItemPath(it)} onNavigate={onNavigate} />} />
             )}
           </Part>
           {owns && (
-            <Part title="My drafts" query={drafts} still="Your drafts are not lost." link={drafts.data?.total ? <PartLink to={DRAFTS} onNavigate={onNavigate}>All drafts</PartLink> : undefined}>
-              {({ items, total }) => items.length === 0 ? <Nothing>No drafts. A draft is an asset you have not finished.</Nothing> : (
+            <Part title="Drafts" query={drafts} link={drafts.data?.total ? <PartLink to={DRAFTS} onNavigate={onNavigate}>All drafts</PartLink> : undefined}>
+              {({ items, total }) => items.length === 0 ? <Nothing>No drafts. Assets you mark as a draft appear here.</Nothing> : (
                 <>
                   <Rows>{items.map((a) => <Row key={a.id} icon={LayoutGrid} name={a.name} line={sayChanged(a.updated_at).replace("changed", "Changed")} to={`/assets/${a.id}`} onNavigate={onNavigate} />)}</Rows>
-                  {total > items.length && <PartLink to={DRAFTS} onNavigate={onNavigate}>{total - items.length} more in Assets, drafts</PartLink>}
+                  {total > items.length && <PartLink to={DRAFTS} onNavigate={onNavigate}>{total - items.length} more drafts</PartLink>}
                 </>
               )}
             </Part>
@@ -91,13 +91,13 @@ function Waiting({ query, onNavigate }: { query: ReturnType<typeof useWaiting>; 
       title="Waiting for you"
       count={query.data?.total}
       query={query}
-      still="Your Inbox may still open."
+      still="Your Inbox is still available."
       link={<PartLink to={inbox} onNavigate={onNavigate}>Open Inbox</PartLink>}
       more={rest > 0 && <PartLink to={inbox} onNavigate={onNavigate}>{rest} more in your Inbox</PartLink>}
     >
       {({ data, unavailable }) => (
         <>
-          {data.length === 0 && unavailable.length === 0 && <Nothing>Nothing waits for you.</Nothing>}
+          {data.length === 0 && unavailable.length === 0 && <Nothing>Nothing is waiting for you.</Nothing>}
           <Rows>
             {data.map((e) => {
               const from = waitingFrom(e);
@@ -105,7 +105,7 @@ function Waiting({ query, onNavigate }: { query: ReturnType<typeof useWaiting>; 
               return <Row key={waitingId(e)} icon={icon} name={waitingName(e)} line={`${one} · ${sayWhyItWaits(e, names[from.toLowerCase()] ?? (from || "Someone"))}`} at={e.since} to={waitingPath(e)} onNavigate={onNavigate} />;
             })}
           </Rows>
-          {unavailable.length > 0 && <Nothing>{sayMissing(unavailable)} did not load. Your Inbox may show more.</Nothing>}
+          {unavailable.length > 0 && <Nothing>{sayMissing(unavailable)} could not be loaded. Open your Inbox to see everything.</Nothing>}
         </>
       )}
     </Part>
@@ -113,20 +113,20 @@ function Waiting({ query, onNavigate }: { query: ReturnType<typeof useWaiting>; 
 }
 
 function Empty({ guest, onNavigate }: { guest: boolean; onNavigate: Go }) {
-  if (guest) return <div className="mt-3 rounded-lg border bg-card px-5"><Say icon={House} title="Nothing is shared with you just now">When someone shares something, it appears here. You also get an email if you have that on.</Say></div>;
+  if (guest) return <div className="mt-3 rounded-lg border bg-card px-5"><Say icon={House} title="Nothing has been shared with you">Items other people share with you appear here.</Say></div>;
   return (
     <div className="mt-3 rounded-lg border bg-card px-5">
       <Say
         icon={House}
-        title="This page fills as you work"
+        title="Welcome"
         actions={
           <>
-            <Button type="button" onClick={() => onNavigate("/assets")}>Look at Assets</Button>
-            <Button type="button" variant="outline" onClick={() => onNavigate("/projects")}>Look at Projects</Button>
+            <Button type="button" onClick={() => onNavigate("/assets")}>Go to Assets</Button>
+            <Button type="button" variant="outline" onClick={() => onNavigate("/projects")}>Go to Projects</Button>
           </>
         }
       >
-        Requests that need your answer are listed first. Items you opened and starred are below.
+        Requests that need your answer, recently opened items and your favorites appear here.
       </Say>
     </div>
   );

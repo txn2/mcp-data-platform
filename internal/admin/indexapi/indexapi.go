@@ -128,10 +128,10 @@ type Run struct {
 	ResultName string `json:"result_name" example:"Indexed"`
 	// Trigger is write, reconciler or manual_retry, and TriggerName why it ran.
 	Trigger     string `json:"trigger" example:"write"`
-	TriggerName string `json:"trigger_name" example:"It was saved or changed"`
+	TriggerName string `json:"trigger_name" example:"Saved or changed"`
 	Tries       int    `json:"tries" example:"1"`
 	Reason      string `json:"reason,omitempty" example:"too_slow"`
-	ReasonName  string `json:"reason_name,omitempty" example:"The embedding service did not answer in time"`
+	ReasonName  string `json:"reason_name,omitempty" example:"The embedding service timed out"`
 	Error       string `json:"error,omitempty"`
 	// Parts is how many parts of a long text are done, while it runs.
 	Parts int `json:"parts" example:"68"`
@@ -215,9 +215,9 @@ func (c *Config) failed(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	whatFailed = "what could not be indexed"
+	whatFailed = "the failed items"
 	whatRuns   = "the runs"
-	whatAll    = "what is indexed"
+	whatAll    = "the indexing status"
 )
 
 func label(counts *listquery.Counts) {

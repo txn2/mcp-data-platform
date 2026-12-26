@@ -26,7 +26,7 @@ function Blocking({ detail, id, go }: AppPage) {
             {sentence(f.message)}
             <div className="flex flex-wrap gap-x-4">
               {namedAutomations(f).map(({ path, label }) => <Button key={path} type="button" variant="link" className="px-0" onClick={() => go(path)}>Open “{label}”</Button>)}
-              <Button type="button" variant="link" className="px-0" onClick={() => go(pageOf(id, "diagram", f.node ? `?show=${encodeURIComponent(f.node)}` : ""))}>Show in the diagram</Button>
+              <Button type="button" variant="link" className="px-0" onClick={() => go(pageOf(id, "flow", f.node ? `?show=${encodeURIComponent(f.node)}` : ""))}>Show it in the flow</Button>
             </div>
           </li>
         ))}

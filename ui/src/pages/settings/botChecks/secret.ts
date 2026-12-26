@@ -10,15 +10,15 @@ import type { PickSource } from "@/lib/picker";
 /** What such a secret lists among the places it may be sent to. */
 const USE = "bot_check";
 
-export const secretInput = (check: string, key: string): SecretInput => ({ description: `Secret key of the bot check ${check}`, kind: "value", value: key, allow_connections: [USE], allow_personas: [] });
+export const secretInput = (check: string, key: string): SecretInput => ({ description: `Secret key for the bot check ${check}`, kind: "value", value: key, allow_connections: [USE], allow_personas: [] });
 
 const fits = (s: Secret) => (s.kind ?? "value") === "value" && s.allow_connections.includes(USE) && s.allow_personas.length === 0;
 
 /** The stored secrets that a bot check can use. */
 export const secretsSource = ({ data, isError, refetch }: { data?: { secrets: Secret[] }; isError: boolean; refetch: () => unknown }): PickSource => ({
   word: ["secret", "secrets"],
-  placeholder: "Search the secrets",
-  hint: "Only secrets that are stored for bot checks and for no persona are listed.",
+  placeholder: "Search secrets",
+  hint: "Lists only secrets that are stored for bot checks and not limited to a persona.",
   loading: !data && !isError,
   failed: isError,
   onRetry: () => void refetch(),

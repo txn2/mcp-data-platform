@@ -46,13 +46,13 @@ func (req BulkRequest) refused() string {
 	_, known := reasonOf(req.Reason)
 	switch {
 	case changeTools[req.Action] == "":
-		return "The action is retry or remove."
+		return "The action must be retry or remove."
 	case (len(req.Keys) == 0) == (req.Reason == ""):
-		return "Name the items, or one reason."
+		return "Choose the items, or a reason."
 	case len(req.Keys) > bulkroute.MaxItems:
-		return fmt.Sprintf("At most %d items can be named at once.", bulkroute.MaxItems)
+		return fmt.Sprintf("You can choose up to %d items at once.", bulkroute.MaxItems)
 	case req.Reason != "" && !known:
-		return "There is no such reason."
+		return "This reason was not found."
 	}
 	return ""
 }
@@ -74,7 +74,7 @@ func (req BulkRequest) refused() string {
 func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 	var req BulkRequest
 	if err := httpjson.DecodeBody(w, r, &req, maxBody); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The request is not readable.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The request is not valid.")
 		return
 	}
 	if msg := req.refused(); msg != "" {
@@ -93,7 +93,7 @@ func (c *Config) bulk(w http.ResponseWriter, r *http.Request) {
 	c.Trail.Record(r.Context(), c.Admin(r), changeTools[req.Action], params, err)
 	if err != nil {
 		reqlog.Failed(r, "changing what could not be indexed failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "The change could not be made. Try again.")
+		httpjson.WriteError(w, http.StatusInternalServerError, "The change could not be saved. Try again.")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)
@@ -161,8 +161,8 @@ func (c *Config) change(ctx context.Context, req BulkRequest) (BulkAnswer, error
 }
 
 var skipped = map[string]string{
-	doRetry:  "It is being indexed already, or it is not on the list any more.",
-	doRemove: "It is not on the list any more.",
+	doRetry:  "The item is already being indexed or is no longer on the list.",
+	doRemove: "The item is no longer on the list.",
 }
 
 func (c *Config) kindsIndexed() []string {

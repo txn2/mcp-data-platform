@@ -28,7 +28,7 @@ describe("the settings of sites", () => {
     const less = { ...was, releases_keep: 10 };
     expect(sitesRisks(was, less, facts, { releases: 3, sites: 2 } as Parameters<typeof sitesRisks>[3])[0]?.text).toContain("about 3 releases of 2 sites");
     expect(sitesRisks(was, less, facts, { releases: 0, sites: 0 } as Parameters<typeof sitesRisks>[3])).toEqual([]);
-    expect(sitesRisks(was, less, facts, undefined)[0]?.text).toContain("every release that is older");
+    expect(sitesRisks(was, less, facts, undefined)[0]?.text).toContain("all releases older");
   });
 
   it("notice a word in double braces that nothing is filled in for", () => {

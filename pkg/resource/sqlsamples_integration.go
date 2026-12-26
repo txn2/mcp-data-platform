@@ -110,6 +110,10 @@ func SQLSamples() map[string]string {
 	bySize := filter
 	bySize.Sort = SortSizeDesc
 	_, bySizePage, _ := buildList(bySize)
+	// The page resources/list continues with (#3615).
+	after := filter
+	after.ByID, after.AfterID = true, "r-1"
+	afterCount, afterPage, _ := buildList(after)
 
 	return map[string]string{
 		"buildHybridSearch":       hybrid,
@@ -145,6 +149,8 @@ func SQLSamples() map[string]string {
 		"buildList/page.name":     byNamePage,
 		"buildList/page.ids":      narrowedPage,
 		"buildList/page.sizeDesc": bySizePage,
+		"buildList/count.after":   afterCount,
+		"buildList/page.after":    afterPage,
 		"insertFolder":            insertFolder,
 		"selectPeople":            selectPeople,
 		"moveGrantsQuery":         moveGrantsQuery(),

@@ -31,13 +31,13 @@ const (
 )
 
 var sentences = map[Kind]string{
-	Unreachable: "No mail server answers at this address and port.",
-	SignIn:      "The mail server refused the sign-in name or the password.",
-	Sender:      "The mail server does not let this sign-in send from this address.",
-	Recipient:   "The mail server does not accept this recipient.",
-	Encryption:  "The mail server and this platform could not agree on a protected connection. Check the connection and the port.",
-	TooLong:     "The mail server took too long to answer.",
-	Other:       "The mail server did not take the message.",
+	Unreachable: "No mail server responded at this address and port.",
+	SignIn:      "The mail server rejected the username or password.",
+	Sender:      "The mail server does not allow this account to send from this address.",
+	Recipient:   "The mail server rejected this recipient.",
+	Encryption:  "A secure connection to the mail server could not be established. Check the encryption setting and the port.",
+	TooLong:     "The mail server did not respond in time.",
+	Other:       "The mail server rejected the message.",
 }
 
 // Sentence is the kind in words for a person.

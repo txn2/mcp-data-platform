@@ -50,7 +50,7 @@ export const dashboardHandlers = [
     if (noDatabase()) return HttpResponse.json({ metrics: "off" });
     const q = asked(request);
     const answer = mockApiActivity(q.get("at") ?? "7d", q.get("connection") ?? undefined, q.get("endpoint") ?? undefined);
-    return answer ? HttpResponse.json(answer) : problem(404, "There is no connection with this name.");
+    return answer ? HttpResponse.json(answer) : problem(404, "This connection was not found.");
   }),
   http.get(`${DASHBOARD}/health`, ({ request }) => {
     const answer = mockHealth(asked(request).get("at") ?? "24h");
@@ -58,6 +58,6 @@ export const dashboardHandlers = [
   }),
   http.get(`${DASHBOARD}/health/copies/:name`, ({ params, request }) => {
     const answer = mockCopyHistory(String(params.name), asked(request).get("at") ?? "24h");
-    return answer ? HttpResponse.json(answer) : problem(404, "Nothing was measured of this copy in this time.");
+    return answer ? HttpResponse.json(answer) : problem(404, "No data for this instance in this period.");
   }),
 ];

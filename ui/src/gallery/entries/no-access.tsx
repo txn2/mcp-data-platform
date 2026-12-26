@@ -90,7 +90,7 @@ export const noAccess: GalleryEntry = {
     { name: "Asked", show: () => <Item sent={sentOn(0, "For the meeting on Monday.")} /> },
     { name: "Declined, with a reason", show: () => <Item last={{ how: "declined", by: "Priya Shah", at: new Date(Date.now() - 20 * HOURS), reason: "These numbers are only for the finance team. Ask me for the summary." }} /> },
     { name: "Ended without an answer", show: () => <Item last={{ how: "expired", at: new Date(Date.now() - 90 * HOURS) }} /> },
-    { name: "The owner has left", show: () => <Inside><ItemRefusal noun="asset" name="Weekly sales by store" left me={ME}><Ask reader={undefined} /></ItemRefusal></Inside> },
+    { name: "Owner is no longer active", show: () => <Inside><ItemRefusal noun="asset" name="Weekly sales by store" left me={ME}><Ask reader={undefined} /></ItemRefusal></Inside> },
     { name: "Asking for more of the portal", show: () => <Ask reader={undefined} chooses={false} more /> },
     { name: "Asked some days ago", show: () => <Item sent={sentOn(9 * 24)} /> },
     { name: "Could not be sent", show: () => <Item sends={false} asking="failed" /> },

@@ -104,7 +104,7 @@ func (a *api) each(r *http.Request, days int, fn func(ctx context.Context, c con
 	defer done()
 	read, err := conncalls.Each(ctx, a.DB, a.connection(r), time.Now().AddDate(0, 0, -days), func(c conncalls.Call) { fn(ctx, c) })
 	if err != nil && ctx.Err() != nil && r.Context().Err() == nil {
-		err = &listquery.RefusedError{Code: listquery.TooMuch, Msg: "Reading that many calls takes too long. Ask for fewer days."}
+		err = &listquery.RefusedError{Code: listquery.TooMuch, Msg: "Loading this many calls takes too long. Choose a shorter period."}
 	}
 	return Looked{Days: days, Calls: read.Calls, All: read.All, Since: read.Oldest}, err
 }

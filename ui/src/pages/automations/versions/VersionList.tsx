@@ -56,7 +56,7 @@ export function VersionList({ one, onBack }: Props) {
           ...(older ? [{ id: "compare", label: `Compare with version ${sayCount(now)}, ${newest.said}`, icon: GitCompare, onSelect: () => go(toShown(one, { version: v.version, against: now })) }] : []),
           { id: "code", label: "Show the code", icon: FileCode, onSelect: () => go(toShown(one, { version: v.version, code: true })) },
         ],
-        ...(writes && older ? [[{ id: "back", label: "Go back to this version…", icon: Undo2, onSelect: () => onBack(v.version) }]] : []),
+        ...(writes && older ? [[{ id: "back", label: "Restore this version…", icon: Undo2, onSelect: () => onBack(v.version) }]] : []),
       ],
     };
   };

@@ -42,8 +42,8 @@ export function BuildNotice({
   }, [pending, shown, isBusy]);
   if (!pending || pending === putOff || !(shown || watch.alreadyTried())) return null;
   return (
-    <Notice icon={RefreshCw} actions={<><Button variant="outline" onClick={reload}>Load it</Button><Button variant="ghost" onClick={() => setPutOff(pending)}>Not now</Button></>}>
-      <b>There is a new version of the portal.</b> Save your changes first, then load it.
+    <Notice icon={RefreshCw} actions={<><Button variant="outline" onClick={reload}>Reload</Button><Button variant="ghost" onClick={() => setPutOff(pending)}>Not now</Button></>}>
+      <b>A new version of the portal is available.</b> Save your changes before you reload.
     </Notice>
   );
 }
@@ -84,19 +84,19 @@ export function OfflineNotice() {
     void client.refetchQueries({ type: "active" }, { cancelRefetch: true }).finally(() => setTrying(false));
   };
   return (
-    <Notice warn icon={WifiOff} actions={<Button variant="outline" busy={trying && "Trying"} onClick={again}>Try now</Button>}>
-      <b>No connection.</b> What you see may be old. The portal tries again by itself.
+    <Notice warn icon={WifiOff} actions={<Button variant="outline" busy={trying && "Connecting"} onClick={again}>Try now</Button>}>
+      <b>No connection.</b> The information shown may be outdated. Reconnecting automatically.
     </Notice>
   );
 }
 
-/** Shown while the sign-in service has not verified the reader's address: what belongs to the address stays closed until then. */
+/** Shown while the sign-in service has not confirmed the reader's address: what belongs to the address stays closed until then. */
 export function UnverifiedNotice() {
   const address = useAuthStore((s) => s.user?.unverified_email);
   if (!address) return null;
   return (
     <Notice warn icon={MailWarning}>
-      <b>Your sign-in service has not verified <bdi className="wrap-anywhere">{address}</bdi>.</b> Until it has, things owned by or shared with this address are not open to you. Ask an administrator to verify it.
+      <b>Your sign-in service has not confirmed <bdi className="wrap-anywhere">{address}</bdi>.</b> Until then, you do not have access to items owned by or shared with this address. Contact an administrator.
     </Notice>
   );
 }

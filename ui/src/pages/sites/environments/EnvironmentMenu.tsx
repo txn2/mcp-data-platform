@@ -9,8 +9,8 @@ import { sayCount } from "@/lib/values";
 import { useSiteDialog, type DialogKind } from "../frame/dialogs";
 import { wordsOf } from "../words";
 
-const FIXED = "Each site has a dev and a prod";
-const EMPTY = "There is no release yet";
+const FIXED = "The dev and prod environments are required";
+const EMPTY = "No release yet";
 
 type Open = (kind: DialogKind) => () => void;
 
@@ -18,14 +18,14 @@ function settingsOf(e: SiteEnvironment, open: Open): Action[] {
   return [
     { id: "share", label: "Share…", icon: Share2, onSelect: open("share") },
     { id: "settings", label: "Settings…", icon: Settings, onSelect: open("settings") },
-    { id: "rollback", label: "Roll back…", icon: Undo2, reason: e.release < 2 ? "There is no earlier release" : undefined, onSelect: open("rollback") },
+    { id: "rollback", label: "Roll back…", icon: Undo2, reason: e.release < 2 ? "No earlier release" : undefined, onSelect: open("rollback") },
   ];
 }
 
 function looksOf(e: SiteEnvironment, open: Open): Action[] {
   const reason = e.release ? undefined : EMPTY;
   return [
-    { id: "capture", label: "Take a picture of a page…", icon: Camera, reason, onSelect: open("capture") },
+    { id: "capture", label: "Take a screenshot…", icon: Camera, reason, onSelect: open("capture") },
     { id: "addresses", label: "Check a list of addresses…", icon: SquareCheck, reason, onSelect: open("addresses") },
   ];
 }
@@ -36,7 +36,7 @@ function visitorsOf(e: SiteEnvironment, open: Open, onOnline: () => void): Actio
   const status = statusOf(e);
   return [
     status === "offline" ? { id: "online", label: "Bring online", icon: CircleCheck, onSelect: onOnline } : { id: "offline", label: "Take offline…", icon: Ban, onSelect: open("offline") },
-    { id: "redirect", label: status === "redirect" ? "Change the redirect…" : "Redirect to another website…", icon: ArrowRight, onSelect: open("redirect") },
+    { id: "redirect", label: status === "redirect" ? "Change redirect…" : "Redirect to another website…", icon: ArrowRight, onSelect: open("redirect") },
   ];
 }
 
@@ -46,7 +46,7 @@ export function EnvironmentMenu({ site, environment: e }: { site: Site; environm
   const change = useChangeEnvironment(site.name);
   const done = useSiteDone(site.name);
   const open: Open = (kind) => () => ask({ kind, environment: e.name });
-  const menu = { label: `More for ${e.name}`, heading: e.name };
+  const menu = { label: `More actions for ${e.name}`, heading: e.name };
   if (!mayChange(site)) return <ActionMenu {...menu} groups={[looksOf(e, open)]} />;
   const said = e.release ? `${e.name} is online with release ${sayCount(e.release)}` : `${e.name} is online. It has no release yet.`;
   const online = () => change.mutate({ name: e.name, status: "online" }, { onSuccess: (a) => done(said, a.undo), onError: (x) => toast({ text: `${e.name} could not be brought online. ${wordsOf(x)}` }) });

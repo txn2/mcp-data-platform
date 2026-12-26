@@ -33,14 +33,14 @@ func TestAddingAConnectionRefusesATakenName(t *testing.T) {
 	const body = `{"config":{"base_url":"https://other.example.com"}}`
 	w := add(t, h, "maps", body, true)
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.Contains(t, w.Body.String(), "already a connection")
+	assert.Contains(t, w.Body.String(), "already exists")
 	assert.Empty(t, store.setCalls)
 	assert.Equal(t, http.StatusOK, add(t, h, "maps", body, false).Code, "a change of the one that is there")
 
 	store.getResult, store.getErr = nil, platform.ErrConnectionNotFound
 	w = add(t, h, "maps", `{"config":{"base_url":"https://x.example.com","auth_mode":"bearer","credential":"[REDACTED]"}}`, true)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "Enter it", "the placeholder is never stored as the secret")
+	assert.Contains(t, w.Body.String(), "Enter a value", "the placeholder is never stored as the secret")
 	for _, name := range []string{"Maps", "9maps", "a.b", strings.Repeat("a", 65), "~trying:maps"} {
 		assert.Equal(t, http.StatusBadRequest, add(t, h, name, body, false).Code, name)
 	}

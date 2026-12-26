@@ -387,7 +387,7 @@ func (s stores) editsPrompt(ctx context.Context, u *access.User, id string) bool
 	if err != nil || pr == nil {
 		return false
 	}
-	if pr.Scope != prompt.ScopePersonal || s.checker.IsAdmin(u) || pr.OwnerEmail != "" && strings.EqualFold(pr.OwnerEmail, u.Email) {
+	if pr.Scope != prompt.ScopePersonal || s.checker.IsAdmin(u) || pr.OwnedBy(u.Email) {
 		return true
 	}
 	refs, err := s.shares.ListSharedPromptsWithUser(ctx, u.UserID, u.Email)

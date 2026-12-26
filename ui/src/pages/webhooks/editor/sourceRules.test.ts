@@ -38,7 +38,7 @@ describe("where something is in the body", () => {
   });
 
   it("says a path and a value in words", () => {
-    expect([sayPath("$"), sayPath("$.order.id"), sayPath("$[0]")]).toEqual(["The whole body", "order.id", "[0]"]);
+    expect([sayPath("$"), sayPath("$.order.id"), sayPath("$[0]")]).toEqual(["Entire body", "order.id", "[0]"]);
     expect([sayValue([1]), sayValue([1, 2]), sayValue(null), sayValue(12), sayValue("x".repeat(200)).length]).toEqual(["A list with 1 entry", "A list with 2 entries", "Empty", "12", 80]);
   });
 
@@ -86,38 +86,38 @@ describe("what an example is judged as", () => {
   const answer = (more: Partial<TriedRequest>): TriedRequest => ({ state: "accepted", events: [], total: 0, age_checked: false, ...more });
 
   it("knows a sender by its header, and offers it", () => {
-    expect(beforeJudging(http({ mode: "" }), signed)).toMatchObject({ title: "This looks like GitHub.", fix: { preset: "github" } });
+    expect(beforeJudging(http({ mode: "" }), signed)).toMatchObject({ title: "This request looks like GitHub.", fix: { preset: "github" } });
     expect(beforeJudging(http({ mode: "hmac", preset: "github" }), signed)).toBeNull();
   });
 
   it("says what stops it from telling", () => {
     const body = example("{}");
     expect(beforeJudging(http({ mode: "" }), body)?.text).toMatch(/Choose the sender above/);
-    expect(beforeJudging(http({ mode: "path_token" }), body)?.text).toMatch(/in the address/);
-    expect(beforeJudging(http({ mode: "hmac", preset: "github" }), body)?.text).toMatch(/Without the headers/);
-    expect(beforeJudging(http(), example("X-Other: 1\n\n{}"))?.title).toMatch(/does not recognize a signature/);
+    expect(beforeJudging(http({ mode: "path_token" }), body)?.text).toMatch(/in the URL/);
+    expect(beforeJudging(http({ mode: "hmac", preset: "github" }), body)?.text).toMatch(/The headers are needed/);
+    expect(beforeJudging(http(), example("X-Other: 1\n\n{}"))?.title).toMatch(/No signature was found/);
   });
 
   it("names the header or the field that is not there, and offers the settings of the request", () => {
     const other = example(`X-Shop-Signature: ${HEX}\n\n{"id":1}`);
     expect(beforeJudging(http({ mode: "hmac", signature_header: "X-Signature" }), other)).toMatchObject({ title: "This request has no header X-Signature.", fix: { guess: { signature_header: "X-Shop-Signature" } } });
-    expect(beforeJudging(http({ mode: "header_token", header: "X-Token" }), other)).toEqual({ tone: "warn", title: "This request has no header X-Token.", text: "It would be refused." });
+    expect(beforeJudging(http({ mode: "header_token", header: "X-Token" }), other)).toEqual({ tone: "warn", title: "This request has no header X-Token.", text: "The request would be rejected." });
     expect(beforeJudging(http({ mode: "body_token", token_path: "$.token" }), other)?.title).toBe("This request has no field token.");
     expect(beforeJudging(http({ mode: "basic" }), other)?.title).toBe("This request has no header Authorization.");
   });
 
   it("says what the server found, and which part to look at", () => {
     const github = http({ mode: "hmac", preset: "github" });
-    expect(judge(github, answer({}))).toEqual({ tone: "ok", title: "It would be accepted.", text: "The secret fits." });
-    expect(judge(http({ mode: "hmac", timestamp_header: "X-Time" }), answer({})).text).toMatch(/age is not checked/);
-    expect(judge(github, answer({ state: "setup_check" })).title).toMatch(/tests the address/);
+    expect(judge(github, answer({}))).toEqual({ tone: "ok", title: "The request would be accepted.", text: "The secret is correct." });
+    expect(judge(http({ mode: "hmac", timestamp_header: "X-Time" }), answer({})).text).toMatch(/age of the request is not checked/);
+    expect(judge(github, answer({ state: "setup_check" })).title).toMatch(/verification request/);
     expect(judge(github, answer({ state: "no_secret" })).text).toMatch(/^Enter the webhook secret/);
-    expect(judge(github, answer({ state: "refused", reason: "x" })).text).toMatch(/from GitHub once more/);
-    expect(judge(http(), answer({ state: "refused", reason: "x" })).text).toMatch(/signs something else/);
-    expect(judge(http({ mode: "header_token" }), answer({ state: "refused" })).title).toMatch(/secret is another one/);
+    expect(judge(github, answer({ state: "refused", reason: "x" })).text).toMatch(/from GitHub again/);
+    expect(judge(http(), answer({ state: "refused", reason: "x" })).text).toMatch(/signs different content/);
+    expect(judge(http({ mode: "header_token" }), answer({ state: "refused" })).title).toMatch(/wrong secret/);
     expect(judge(http(), answer({ state: "refused", fits: { preset: "github" } })).fix).toEqual({ label: "Choose GitHub as the sender", preset: "github" });
     expect(judge(http(), answer({ state: "refused", fits: { signed: "body" } })).fix?.fit).toEqual({ signed: "body" });
-    expect(judge(http(), answer({ state: "refused", reason: "no list", events_error: "no list" })).title).toMatch(/no event could be made/);
+    expect(judge(http(), answer({ state: "refused", reason: "no list", events_error: "no list" })).title).toMatch(/no event could be created/);
   });
 });
 
@@ -175,18 +175,18 @@ describe("what is saved", () => {
   it("names what was changed, and what somebody else saved, without a secret", () => {
     const was = mailbox();
     const now = { ...mailbox({ secret: "example-password", enabled: false }) };
-    expect(changedLabels(was, now)).toEqual(["Password", "Take events"]);
-    expect(theirChanges(was, now)).toEqual([{ label: "Password", theirs: "Another one, not shown" }, { label: "Take events", theirs: "Off" }]);
+    expect(changedLabels(was, now)).toEqual(["Password", "Receive events"]);
+    expect(theirChanges(was, now)).toEqual([{ label: "Password", theirs: "New value, not shown" }, { label: "Receive events", theirs: "Off" }]);
     expect(changedLabels(http(), http(undefined, { secret: "x" }), "Webhook secret")).toEqual(["Webhook secret"]);
     expect(changedLabels(was, was)).toEqual([]);
   });
 
   it.each([
-    [new Error("offline"), /network connection dropped/],
-    [new ApiError(409, "a source of that name already exists"), /already a source or a table/],
-    [new ApiError(400, "the mail server changed, so enter the password again"), /Enter it again/],
-    [new ApiError(400, "secrets need ENCRYPTION_KEY"), /Whoever runs the server/],
-    [new ApiError(400, "something new"), /still here/],
+    [new Error("offline"), /Check your network connection/],
+    [new ApiError(409, "a source of that name already exists"), /already exists/],
+    [new ApiError(400, "the mail server changed, so enter the password again"), /Enter the password again/],
+    [new ApiError(400, "secrets need ENCRYPTION_KEY"), /server administrator/],
+    [new ApiError(400, "something new"), /still on this page/],
   ])("says what to do when it is refused: %s", (error, text) => expect(sayRefusal(error, http()).text).toMatch(text));
 
   it("shows what the other system said where that helps", () => {
@@ -209,9 +209,9 @@ describe("a mailbox", () => {
   it("says what a sign-in still needs", () => {
     expect(whyNoLook(start, start, "")).toBe("");
     expect(whyNoLook(start, moved, "")).toBe("Still needed: password.");
-    expect(whyNoLook(start, { ...start, secret: "", auth: { mode: "imap" }, config: { input: "imap", imap: { host: "" } } }, "")).toBe("Still needed: mail server, user, password.");
+    expect(whyNoLook(start, { ...start, secret: "", auth: { mode: "imap" }, config: { input: "imap", imap: { host: "" } } }, "")).toBe("Still needed: mail server, username, password.");
     expect(waitsForPerson(start, { ...start, auth: person })).toBe(false);
-    expect(whyNoLook(start, { ...moved, auth: person }, "Lisa")).toBe("Not possible before Lisa has entered the password.");
+    expect(whyNoLook(start, { ...moved, auth: person }, "Lisa")).toBe("Available after Lisa enters the password.");
   });
 
   it("sends the stored password's source or the typed password, and nothing else", () => {
@@ -232,20 +232,20 @@ describe("a mailbox", () => {
 });
 
 describe("what is wrong with a value", () => {
-  it.each([["shop-orders", ""], ["1shop", "start with"], ["shop.orders", "small letters"], ["new", "cannot be used"], ["a".repeat(64), "up to 63"]])("a name %s", (name, why) => expect(wrongSourceName(name)).toContain(why));
+  it.each([["shop-orders", ""], ["1shop", "start with"], ["shop.orders", "lowercase letters"], ["new", "cannot be used"], ["a".repeat(64), "up to 63"]])("a name %s", (name, why) => expect(wrongSourceName(name)).toContain(why));
   it("makes a name of what is typed", () => expect(tidySourceName(" Shop Orders_2")).toBe("shop-orders-2"));
 
   it.each([
-    [wrongHeader("X-Sign"), ""], [wrongHeader("X Sign"), "only letters"], [wrongUser("a:b"), "no colon"], [wrongUser("a"), ""],
-    [wrongPattern("{timestamp}|{signature}"), ""], [wrongPattern("{timestamp}{signature}"), "between the two"], [wrongPattern("{timestamp}"), "needs {signature}"], [wrongPattern("{signature}{x}"), "{x} is not known"],
-    [wrongSigned("{body}{body}"), "there once"], [wrongSigned("v0:{timestamp}:{body}"), ""],
-    [wrongMailHost("imap.example.com"), ""], [wrongMailHost("imap example"), "no address"],
+    [wrongHeader("X-Sign"), ""], [wrongHeader("X Sign"), "only letters"], [wrongUser("a:b"), "cannot contain a colon"], [wrongUser("a"), ""],
+    [wrongPattern("{timestamp}|{signature}"), ""], [wrongPattern("{timestamp}{signature}"), "between the two"], [wrongPattern("{timestamp}"), "{signature} is required"], [wrongPattern("{signature}{x}"), "{x} is not supported"],
+    [wrongSigned("{body}{body}"), "only once"], [wrongSigned("v0:{timestamp}:{body}"), ""],
+    [wrongMailHost("imap.example.com"), ""], [wrongMailHost("imap example"), "valid server name"],
     [wrongAllowed("@example.com"), ""], [wrongAllowed("a@example.com"), ""], [wrongAllowed("example.com"), "an address"],
   ])("%j", (said, why) => (why ? expect(said).toContain(why) : expect(said).toBe("")));
 
   it("a secret, without repeating it", () => {
     const hmac = { mode: "hmac", sender: "", base64: true };
-    expect(wrongSecret("no base64!", hmac)).toMatch(/not Base64/);
+    expect(wrongSecret("no base64!", hmac)).toMatch(/not valid Base64/);
     expect(wrongSecret("YWJj", hmac)).toBe("");
     expect(wrongSecret("a/b", { mode: "path_token", sender: "", base64: false })).toMatch(/slash/);
     expect(wrongSecret("abc", { mode: "ed25519", sender: "", base64: false })).toMatch(/64 characters/);

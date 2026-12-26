@@ -12,7 +12,7 @@ import { mockUndo } from "./shared";
 
 const KEYS = "/api/v1/admin/api-keys";
 
-const STATES: Record<string, string> = { ended: "Ended", owner_no_access: "Its owner has No access", nothing: "Can use nothing", ends_soon: "Ends within 7 days", works: "Works" };
+const STATES: Record<string, string> = { ended: "Ended", owner_no_access: "Its owner has No access", nothing: "Can use nothing", ends_soon: "Expires within 7 days", works: "Working" };
 const text = (a?: string, b?: string) => (a ?? "").localeCompare(b ?? "");
 const madeBy = (k: ApiKey) => (k.set_in === "file" ? "file" : k.made_by_owner ? "owner" : (k.created_by ?? "unknown"));
 
@@ -27,16 +27,16 @@ const list: MockList<ApiKey> = {
   sorts: { name: (a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()), last: (a, b) => text(a.last_used_at, b.last_used_at), end: (a, b) => text(a.expires_at ?? "9", b.expires_at ?? "9"), made: (a, b) => text(a.created_at, b.created_at) },
   order: (a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()),
   labels: {
-    state: (v) => STATES[v] ?? v, belongs_to: (v) => (v === "person" ? "A person" : "A program"), persona: (v) => (v === "none" ? "None" : (mockPersonaOf(v)?.display_name ?? v)),
-    last_used: (v) => LAST_USED[v] ?? v, set_in: (v) => (v === "file" ? "The configuration file" : "The portal"), attention: (v) => ({ unconfirmed: "Has to be confirmed", was_contact: "Acted as its contact before" })[v] ?? "Nothing",
-    made_by: (v) => ({ owner: "Its owner", file: "The configuration file", unknown: "Not known" })[v] ?? v,
+    state: (v) => STATES[v] ?? v, belongs_to: (v) => (v === "person" ? "Person" : "Program"), persona: (v) => (v === "none" ? "None" : (mockPersonaOf(v)?.display_name ?? v)),
+    last_used: (v) => LAST_USED[v] ?? v, set_in: (v) => (v === "file" ? "Configuration file" : "Portal"), attention: (v) => ({ unconfirmed: "Confirmation required", was_contact: "Previously used the permissions of its contact" })[v] ?? "Nothing",
+    made_by: (v) => ({ owner: "Owner", file: "Configuration file", unknown: "Unknown" })[v] ?? v,
   },
 };
 
 const keys = () => mockApiKeys.all.filter((k) => !noDatabase() || k.set_in === "file");
 const rows = () => keys().map(mockKeyRow);
 const byName = (name: unknown) => mockApiKeys.all.find((k) => k.name === String(name));
-const gone = () => problem(404, "This key does not exist any more.");
+const gone = () => problem(404, "This key no longer exists.");
 const value = () => Array.from({ length: 8 }, () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, "0")).join("");
 const DAYS: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30, "90d": 90, "1y": 365 };
 
@@ -52,9 +52,9 @@ const rolesOf = ({ persona, roles }: KeyWishes) => {
 
 /** Why a name cannot be used. */
 function taken(name: string) {
-  if (/^user:/i.test(name)) return "Names that begin with user: are only for keys that people make themselves.";
-  if (name && !/^[A-Za-z0-9._-]+$/.test(name)) return "A name can have the letters a to z and A to Z, numbers, and . _ -.";
-  return byName(name) ? "There is a key with this name already." : undefined;
+  if (/^user:/i.test(name)) return "Names that start with user: are reserved for personal keys.";
+  if (name && !/^[A-Za-z0-9._-]+$/.test(name)) return "Names can contain only letters without accents, numbers and the characters . _ -.";
+  return byName(name) ? "A key with this name already exists." : undefined;
 }
 
 export const apiKeyHandlers = [

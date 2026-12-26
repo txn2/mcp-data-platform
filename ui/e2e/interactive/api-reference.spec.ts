@@ -9,7 +9,7 @@ const REFERENCE = "/portal/admin/api-reference";
 test("an operation is found, copied and tried, and Back returns to the search", async ({ page }) => {
   await authenticate(page);
   await page.goto(REFERENCE);
-  await expect(page.getByRole("heading", { name: "How to start" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
   const list = page.getByRole("region", { name: "Operations" });
   await list.getByRole("searchbox").fill("revoke");
   await list.getByRole("link", { name: /Revoke one of my API keys/ }).click();
@@ -18,7 +18,7 @@ test("an operation is found, copied and tried, and Back returns to the search", 
   await page.getByRole("button", { name: "Try it…" }).click();
   const sheet = page.getByRole("dialog", { name: "Try it" });
   await expect(sheet).toContainText("This changes real data in this portal.");
-  await expect(sheet).toContainText("The portal cannot undo it.");
+  await expect(sheet).toContainText("It cannot be undone in the portal.");
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${REFERENCE}\\?q=revoke$`));
@@ -49,7 +49,7 @@ test("asks nothing outside the portal", async ({ page, baseURL }) => {
   });
   await authenticate(page);
   await page.goto(REFERENCE);
-  await expect(page.getByRole("heading", { name: "How to start" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
   expect(outside).toEqual([]);
 });
 
@@ -57,5 +57,5 @@ test("an operation that is not there says so", async ({ page }) => {
   await authenticate(page);
   await page.addInitScript(() => localStorage.setItem("mock-persona", "admin"));
   await page.goto(`${REFERENCE}/get.no.such`);
-  await expect(page.getByText("This version of the portal does not have it.")).toBeVisible();
+  await expect(page.getByText("This version of the portal does not contain it.")).toBeVisible();
 });

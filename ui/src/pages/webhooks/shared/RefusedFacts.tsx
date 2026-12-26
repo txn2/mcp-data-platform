@@ -21,21 +21,21 @@ export function sayRun({ at, first_at: first }: Pick<RefusedLine, "at" | "first_
 /** Several refused at once are of one kind of thing: requests, messages, rows. */
 export const sayUnits = (n: number, kind: SourceKind = "http"): string => plural(n, ...KINDS[kind].unit);
 
-export const copyEventIds = ({ event_ids: ids }: RefusedLine): void => copyText(ids.join("\n"), ids.length === 1 ? "The event ID" : "The list of event IDs", ids.length === 1 ? "The event ID is copied" : `${ids.length} event IDs are copied`);
+export const copyEventIds = ({ event_ids: ids }: RefusedLine): void => copyText(ids.join("\n"), ids.length === 1 ? "The event ID" : "The list of event IDs", ids.length === 1 ? "The event ID was copied" : `${ids.length} event IDs were copied`);
 
 function Events({ ids }: { ids: string[] }) {
   const [all, setAll] = useState(false);
-  if (ids.length === 0) return <span className="text-muted-foreground">It was refused before its events were read</span>;
+  if (ids.length === 0) return <span className="text-muted-foreground">Rejected before the events were read</span>;
   return (
     <>
       <ul>{(all ? ids : ids.slice(0, FEW)).map((id) => <li key={id} className="wrap-anywhere">{id}</li>)}</ul>
       {ids.length > FEW && <Button type="button" variant="link" className="px-0" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${ids.length}`}</Button>}
-      <div><Button type="button" variant="link" className="px-0" onClick={() => copyText(ids.join("\n"), "The list of event IDs", ids.length === 1 ? "The event ID is copied" : `${ids.length} event IDs are copied`)}><Copy aria-hidden />{ids.length === 1 ? "Copy the event ID" : "Copy the event IDs"}</Button></div>
+      <div><Button type="button" variant="link" className="px-0" onClick={() => copyText(ids.join("\n"), "The list of event IDs", ids.length === 1 ? "The event ID was copied" : `${ids.length} event IDs were copied`)}><Copy aria-hidden />{ids.length === 1 ? "Copy event ID" : "Copy event IDs"}</Button></div>
     </>
   );
 }
 
-const READS: Partial<Record<SourceKind, string>> = { imap: "None. The portal reads the mailbox itself", postgres: "None. The portal reads the database itself" };
+const READS: Partial<Record<SourceKind, string>> = { imap: "None. The portal reads the mailbox directly", postgres: "None. The portal reads the database directly" };
 
 /** One refusal, with what it means and what to do. Everything a sender wrote is shown as text. */
 export function RefusedFacts({ line, kind }: { line: RefusedLine; kind?: SourceKind }) {
@@ -45,18 +45,18 @@ export function RefusedFacts({ line, kind }: { line: RefusedLine; kind?: SourceK
   return (
     <>
       <p>{words.what}</p>
-      <Note title="What to do:">{words.todo}</Note>
+      <Note title="Solution:">{words.todo}</Note>
       <Facts>
-        <Fact label="When">{sayRun(line)}</Fact>
-        <Fact label="How many">{sayUnits(line.count, kind)}</Fact>
-        <Fact label="Answer to the sender">{reads ?? words.answer}</Fact>
-        <Fact label="Noted by the server"><span className="wrap-anywhere">{line.reason}</span></Fact>
+        <Fact label="Time">{sayRun(line)}</Fact>
+        <Fact label="Count">{sayUnits(line.count, kind)}</Fact>
+        <Fact label="Response">{reads ?? words.answer}</Fact>
+        <Fact label="Server message"><span className="wrap-anywhere">{line.reason}</span></Fact>
         {!reads && <Fact label="Events"><Events ids={line.event_ids} /></Fact>}
         {hash && (
-          <Fact label="Fingerprint of the content">
+          <Fact label="Content fingerprint">
             <span className="text-code break-all">{hash}</span>
-            <p className="text-xs text-muted-foreground">SHA-256. The content itself is not kept.</p>
-            <Button type="button" variant="link" className="px-0" onClick={() => copyText(hash, "The fingerprint")}><Copy aria-hidden />Copy the fingerprint</Button>
+            <p className="text-xs text-muted-foreground">SHA-256. The content is not stored.</p>
+            <Button type="button" variant="link" className="px-0" onClick={() => copyText(hash, "The fingerprint")}><Copy aria-hidden />Copy fingerprint</Button>
           </Fact>
         )}
       </Facts>

@@ -21,36 +21,36 @@ import { SignaturePart } from "./SignaturePart";
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-const HAND: PickItem = { id: "hand", name: "Another sender", detail: "You say how its requests are recognized", group: "Not in the list", icon: Pencil };
-const KNOWN: PickItem[] = Object.entries(SENDERS).map(([id, s]) => ({ id, name: s.name, detail: `Needs its ${lower(s.secret)}`, group: "Known senders", icon: Webhook }));
+const HAND: PickItem = { id: "hand", name: "Other sender", detail: "Enter the authentication settings yourself", group: "Other", icon: Pencil };
+const KNOWN: PickItem[] = Object.entries(SENDERS).map(([id, s]) => ({ id, name: s.name, detail: `Requires ${lower(s.secret)}`, group: "Known senders", icon: Webhook }));
 const SOURCE: PickSource = { word: ["sender", "senders"], placeholder: "Search senders", items: [HAND, ...KNOWN] };
 
 const WAYS: Option<WebhookAuthMode>[] = [
-  { value: "hmac", label: "A signature in a header", help: <>The usual way. The secret itself is not sent. <Code>X-Signature: sha256=9f0c2b…</Code></> },
-  { value: "header_token", label: "The secret in a header", help: <Code>X-Token: the-secret</Code> },
-  { value: "body_token", label: "The secret in the body", help: <Code>{'{"token": "the-secret", …}'}</Code> },
-  { value: "basic", label: "A user and a password", help: <Code>Authorization: Basic …</Code> },
-  { value: "jwt", label: "A signed token (JWT)", help: <>The sender signs it with the secret (HS256). <Code>Authorization: Bearer eyJ…</Code></> },
-  { value: "ed25519", label: "A signature with a key pair (Ed25519)", help: "The sender keeps the private key and gives you the public one." },
-  { value: "path_token", label: "The secret in the address", help: "For a sender where you can enter only an address." },
+  { value: "hmac", label: "Signature in a header (HMAC)", help: <>Recommended. The secret itself is not sent. <Code>X-Signature: sha256=9f0c2b…</Code></> },
+  { value: "header_token", label: "Secret in a header", help: <Code>X-Token: the-secret</Code> },
+  { value: "body_token", label: "Secret in the body", help: <Code>{'{"token": "the-secret", …}'}</Code> },
+  { value: "basic", label: "Username and password", help: <Code>Authorization: Basic …</Code> },
+  { value: "jwt", label: "Signed token (JWT)", help: <>The sender signs it with the secret (HS256). <Code>Authorization: Bearer eyJ…</Code></> },
+  { value: "ed25519", label: "Signature with a key pair (Ed25519)", help: "The sender keeps the private key and gives you the public key." },
+  { value: "path_token", label: "Secret in the URL", help: "For senders where you can enter only a URL." },
 ];
 
 /** The one more thing that some of the ways need. */
 function WayFields() {
   const { draft, auth } = useSourceEditor();
   const { mode, username, header, token_path: field } = draft.auth;
-  if (mode === "basic") return <TextField label="User" required max={200} check={wrongUser} value={username ?? ""} onChange={(v) => auth({ username: v })} />;
+  if (mode === "basic") return <TextField label="Username" required max={200} check={wrongUser} value={username ?? ""} onChange={(v) => auth({ username: v })} />;
   if (mode === "header_token" || mode === "jwt") return <TextField label="Header" required max={200} example="X-Token" code check={wrongHeader} value={header ?? ""} onChange={(v) => auth({ header: v })} />;
   if (mode !== "body_token") return null;
   return (
     <PathField
-      label="Field with the secret" required star missing="Choose the field with the secret." value={field} onChange={(v) => auth({ token_path: v })}
-      help="In a list, [*] stands for every entry, such as value[*].token. The portal takes the secret out before it stores the event."
+      label="Field that contains the secret" required star missing="Choose the field that contains the secret." value={field} onChange={(v) => auth({ token_path: v })}
+      help="In a list, [*] matches every entry, such as value[*].token. The secret is removed before the event is stored."
     />
   );
 }
 
-const MADE = "A secret is made. Copy it now. After saving, nobody can read it here.";
+const MADE = "A secret was created. Copy it now. It cannot be viewed after you save the source.";
 const LONGEST_OVERLAP = 30;
 
 /** Whether the stored secret can still be the one of the chosen sender. */
@@ -64,8 +64,8 @@ function MakeSecret({ secret }: { secret: string }) {
   const { set } = useSourceEditor();
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => { set({ secret: makeSecret() }); toast({ text: MADE }); }}>Make a secret</Button>
-      {secret && <Button type="button" variant="link" onClick={() => copyText(secret, "The secret")}>Copy the secret</Button>}
+      <Button type="button" variant="outline" onClick={() => { set({ secret: makeSecret() }); toast({ text: MADE }); }}>Create secret</Button>
+      {secret && <Button type="button" variant="link" onClick={() => copyText(secret, "The secret")}>Copy secret</Button>}
     </div>
   );
 }
@@ -74,8 +74,8 @@ function OldSecret() {
   const { draft, set } = useSourceEditor();
   return (
     <DurationField
-      label="Take the old secret too, for" required min={0} max={LONGEST_OVERLAP * DAY} units={["m", "h", "d"]} example="1 day" value={draft.overlap} onChange={(overlap) => set({ overlap })}
-      help="Until then both work, so that nothing is refused while you change it at the sender. With 0, the old one stops at once."
+      label="Keep the old secret valid for" required min={0} max={LONGEST_OVERLAP * DAY} units={["m", "h", "d"]} example="1 day" value={draft.overlap} onChange={(overlap) => set({ overlap })}
+      help="Both secrets work during this time, so that no requests are rejected while you change the sender. With 0, the old secret stops working immediately."
     />
   );
 }
@@ -88,10 +88,10 @@ function SecretPart() {
   const wrong = (v: string) => wrongSecret(v, { mode, sender: senderOf(draft), base64: secret_encoding === "base64" });
   return (
     <div data-part="password" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-      {start.secret === null && !stored && <Note>You chose another sender, so its secret has to be entered.</Note>}
-      <SecretField label={name} required missing={`Enter the ${lower(name)}.`} help="After saving, nobody can read it here." stored={stored && "Saved with this source"} value={secret} onChange={(v) => set({ secret: v })} check={wrong} />
+      {start.secret === null && !stored && <Note>You chose another sender. Enter its secret.</Note>}
+      <SecretField label={name} required missing={`Enter the ${lower(name)}.`} help="It cannot be viewed after you save the source." stored={stored && "Saved with this source"} value={secret} onChange={(v) => set({ secret: v })} check={wrong} />
       {secret !== null && makesSecret(draft) && <MakeSecret secret={secret} />}
-      {inAddress(draft) && <Note tone="warn" title="Whoever sees the address can send events.">Servers on the way may write it into their logs. Choose another way if the sender has one.</Note>}
+      {inAddress(draft) && <Note tone="warn" title="Anyone who knows the URL can send events.">The URL can appear in the logs of other servers. Use another method if the sender supports one.</Note>}
       {start.secret === null && secret && <OldSecret />}
     </div>
   );
@@ -104,10 +104,10 @@ function AddressTest() {
   return (
     <>
       <ListField
-        label="How does the sender test the address?" required options={TEST_LIST} value={handshake ?? "none"} onChange={(v) => config({ handshake: v as WebhookHandshake })}
-        help="If it says that it cannot verify the address, look in its instructions for what it expects."
+        label="URL verification method" required options={TEST_LIST} value={handshake ?? "none"} onChange={(v) => config({ handshake: v as WebhookHandshake })}
+        help="If the sender reports that it cannot verify the URL, check its documentation for the expected response."
       />
-      {handshake === "challenge_echo" && <TextField label="Field with the word" required example="challenge" missing="Type the field that has the word." code check={(v) => (/[.[\]$]/.test(v) ? "Type the name of one field at the top of the body." : "")} value={field ?? "challenge"} onChange={(v) => config({ challenge_field: v })} />}
+      {handshake === "challenge_echo" && <TextField label="Field that contains the challenge" required example="challenge" missing="Enter the field that contains the challenge." code check={(v) => (/[.[\]$]/.test(v) ? "Enter the name of one field at the top level of the body." : "")} value={field ?? "challenge"} onChange={(v) => config({ challenge_field: v })} />}
     </>
   );
 }
@@ -120,10 +120,10 @@ export function SenderCard() {
   return (
     <Card title="Sender">
       <PickOneField
-        label="Who sends the events?" required missing="Choose the sender." help="If yours is not in the list, choose “Another sender”." source={SOURCE} known={SOURCE.items}
+        label="Sender" required missing="Choose a sender." help="If the sender is not in the list, choose “Other sender”." source={SOURCE} known={SOURCE.items}
         value={sender || null} onChange={(v) => set(chooseSender(start, draft, v ?? ""))}
       />
-      {hand && <RadioField label="How do you know that a request comes from the sender?" required options={WAYS} value={draft.auth.mode as WebhookAuthMode} onChange={(mode) => set(chooseMode(start, draft, mode))} />}
+      {hand && <RadioField label="Authentication method" required options={WAYS} value={draft.auth.mode as WebhookAuthMode} onChange={(mode) => set(chooseMode(start, draft, mode))} />}
       {hand && <WayFields />}
       {sender && <SecretPart />}
       {hasSignature(draft) && <SignaturePart />}

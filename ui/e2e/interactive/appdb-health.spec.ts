@@ -12,8 +12,8 @@ async function open(page: Page, part: string) {
 
 test("health says what needs attention, and ends a session only after a question", async ({ page }) => {
   await open(page, "health");
-  await expect(page.getByRole("heading", { name: /^The database is in trouble: \d+ things need attention$/ })).toBeVisible();
-  await page.getByRole("button", { name: "End the session…" }).first().click();
+  await expect(page.getByRole("heading", { name: /^The database has problems: \d+ items? needs? attention$/ })).toBeVisible();
+  await page.getByRole("button", { name: "End session…" }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -21,15 +21,15 @@ test("health says what needs attention, and ends a session only after a question
 
 test("a waiting migration is tried and taken back", async ({ page }) => {
   await open(page, "migrations?schema=shop");
-  await page.getByRole("button", { name: "Try them now…" }).click();
-  await expect(page.getByRole("dialog")).toContainText("the tables they change can be locked");
-  await page.getByRole("dialog").getByRole("button", { name: /^Try (it|them)$/ }).click();
-  await expect(page.getByText("Everything was taken back, so the database is as before.")).toBeVisible();
+  await page.getByRole("button", { name: "Test now…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("the changed tables can be locked");
+  await page.getByRole("dialog").getByRole("button", { name: /^Test (it|them)$/ }).click();
+  await expect(page.getByText("All changes were rolled back.")).toBeVisible();
 });
 
 test("the console reads only until somebody allows more, and asks before it changes data", async ({ page }) => {
   await open(page, "console");
-  const readOnly = page.getByRole("switch", { name: /^Read only/ });
+  const readOnly = page.getByRole("switch", { name: /^Read-only/ });
   await expect(readOnly).toBeChecked();
   await page.getByRole("textbox", { name: /^SQL/ }).fill("SELECT * FROM stores LIMIT 3");
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -37,8 +37,8 @@ test("the console reads only until somebody allows more, and asks before it chan
   await readOnly.click();
   await page.getByRole("textbox", { name: /^SQL/ }).fill("DROP TABLE coupons");
   await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("There is no undo.");
-  await page.getByRole("dialog").getByRole("button", { name: "Run it" }).click();
+  await expect(page.getByRole("dialog")).toContainText("cannot be undone.");
+  await page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
   await expect(readOnly).toBeChecked();
 });
 

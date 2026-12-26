@@ -5,11 +5,11 @@ import { inputOf, levelOf, nameProblem, newCheck, sayLevel, sayWait, secretProbl
 import { secretInput, secretsSource } from "./secret";
 
 describe("a bot check", () => {
-  it("says how long a visitor waits", () => {
-    expect(sayWait(14)).toBe("a visitor notices no wait");
-    expect(sayWait(16)).toBe("a visitor waits about a quarter of a second");
-    expect(sayWait(19)).toBe("a visitor waits about 2 seconds");
-    expect(sayWait(28)).toBe("a visitor waits about 18 minutes");
+  it("says how long visitors wait", () => {
+    expect(sayWait(14)).toBe("no noticeable wait for visitors");
+    expect(sayWait(16)).toBe("visitors wait about a quarter of a second");
+    expect(sayWait(19)).toBe("visitors wait about 2 seconds");
+    expect(sayWait(28)).toBe("visitors wait about 18 minutes");
     expect(waitSentence(3)).toBe("");
     expect(sayLevel(20)).toBe("Level 20");
   });

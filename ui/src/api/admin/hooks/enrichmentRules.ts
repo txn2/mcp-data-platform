@@ -8,12 +8,12 @@ import { CONNECTIONS } from "./connectionList";
 
 export interface RuleInput {
   tool_name: string;
-  name: string;
+  name?: string;
   description?: string;
   enabled: boolean;
   /** "always", or "response_contains" with the fields that have to be there. */
   when_predicate: { kind?: string; paths?: string[] };
-  enrich_action: { source: string; operation: string; parameters: Record<string, unknown> };
+  enrich_action: { source: string; operation: string; parameters?: Record<string, unknown> };
   merge_strategy: { kind?: string; path?: string };
 }
 
@@ -99,7 +99,7 @@ export const useServerTools = (connection: string) =>
 export const callTool = (tool: string, args: unknown) => apiFetch<TryAnswer>(`/tools/${encodeURIComponent(tool)}/try`, { method: "POST", body: JSON.stringify({ arguments: args }) });
 
 export interface CatalogThing {
-  reference: string;
+  reference?: string;
   name: string;
   description?: string;
   kind?: string;

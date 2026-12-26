@@ -23,7 +23,7 @@ const FLAT = 50;
 
 /** "Show 50 more. 120 are left" */
 export const ShowMore = ({ left, onMore }: { left: number; onMore: () => void }) =>
-  left > 0 ? <Button type="button" variant="link" className="self-start justify-self-start" onClick={onMore}>Show {Math.min(MORE, left)} more{left > MORE && `. ${sayCount(left)} are left`}</Button> : null;
+  left > 0 ? <Button type="button" variant="link" className="self-start justify-self-start" onClick={onMore}>Show {Math.min(MORE, left)} more{left > MORE && ` (${sayCount(left)} remaining)`}</Button> : null;
 
 interface ListLook {
   group: Grouping;
@@ -62,8 +62,8 @@ function Head({ count, look, onLook, children }: { count: string; children?: Rea
     <div className="flex flex-wrap items-center gap-2">
       <p role="status" className="mr-auto font-semibold text-soft-foreground">{count}</p>
       {children}
-      <Choose label="Group" value={look.group} options={[["epic", "By epic"], ["none", "Not grouped"]]} onChange={(v) => onLook({ group: v === "none" ? v : "" })} />
-      {look.group !== "none" && <Choose label="Order of the epics" value={look.order} options={Object.entries(EPIC_ORDERS)} onChange={(v) => onLook({ order: v === "due" ? "" : v })} />}
+      <Choose label="Group" value={look.group} options={[["epic", "By epic"], ["none", "No grouping"]]} onChange={(v) => onLook({ group: v === "none" ? v : "" })} />
+      {look.group !== "none" && <Choose label="Sort epics" value={look.order} options={Object.entries(EPIC_ORDERS)} onChange={(v) => onLook({ order: v === "due" ? "" : v })} />}
     </div>
   );
 }
@@ -82,10 +82,10 @@ function ByEpic(props: WorkListProps) {
   return (
     <>
       <Head count={plural(epics.length, "epic")} look={look} onLook={onLook}>
-        {epics.length > 1 && !filtered && <Button type="button" variant="link" className="max-md:hidden" onClick={() => setFolds(Object.fromEntries(epics.map((e) => [e.id, !all])))}>{all ? "Hide the work in all" : "Show the work in all"}</Button>}
+        {epics.length > 1 && !filtered && <Button type="button" variant="link" className="max-md:hidden" onClick={() => setFolds(Object.fromEntries(epics.map((e) => [e.id, !all])))}>{all ? "Collapse all" : "Expand all"}</Button>}
       </Head>
       {epics.map((e) => <EpicCard key={e.id} epic={e} open={isOpen(e)} onFlip={() => setFolds({ ...folds, [e.id]: !isOpen(e) })} {...props} />)}
-      {!filtered && shut > 0 && <CheckField label={`Also closed and archived epics (${sayCount(shut)})`} value={look.closedEpics} onChange={(on) => onLook({ epics: on ? "all" : "" })} />}
+      {!filtered && shut > 0 && <CheckField label={`Show closed and archived epics (${sayCount(shut)})`} value={look.closedEpics} onChange={(on) => onLook({ epics: on ? "all" : "" })} />}
     </>
   );
 }
@@ -121,7 +121,7 @@ function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate 
   return (
     <Card className="gap-0 px-2 py-2" role="region" aria-label={e.title}>
       <div className="flex items-start gap-1.5">
-        <IconButton label={`${open ? "Hide" : "Show"} the work in ${short(e.title)}`} aria-expanded={open} onClick={onFlip}><Fold aria-hidden /></IconButton>
+        <IconButton label={`${open ? "Hide" : "Show"} work items in ${short(e.title)}`} aria-expanded={open} onClick={onFlip}><Fold aria-hidden /></IconButton>
         <div className="flex min-w-0 flex-1 gap-x-3 gap-y-1 pt-0.5 max-md:flex-col md:items-center">
           <div className="min-w-0 flex-1">
             <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="flex w-fit max-w-full items-center rounded-sm font-medium outline-none hover:text-link hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring max-md:min-h-11"><span className="line-clamp-2 wrap-anywhere">{e.title}</span></a>
@@ -133,7 +133,7 @@ function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate 
       {risk && <p className="flex gap-1.5 px-1 py-1 text-destructive md:pl-2.5"><TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span>{risk}.</span></p>}
       {open && (mine.length > 0
         ? <><ul className="mt-1 grid grid-cols-[minmax(0,1fr)] border-t md:ml-7">{mine.slice(0, n).map((x) => <ItemRow key={x.id} item={x} can={board.can_write} desk={desk} find={find} onNavigate={onNavigate} />)}</ul><div className="md:ml-7"><ShowMore left={mine.length - n} onMore={() => setN(n + MORE)} /></div></>
-        : <p className="py-2 text-muted-foreground md:pl-10">{e.counts.total > 0 ? "No work items of this epic are on the board. Open the epic to see the rest." : "No work in it yet."}</p>)}
+        : <p className="py-2 text-muted-foreground md:pl-10">{e.counts.total > 0 ? "No work items of this epic are on the board. Open the epic to see all of them." : "No work items yet."}</p>)}
     </Card>
   );
 }
@@ -142,15 +142,15 @@ function EpicCard({ epic: e, open, onFlip, board, items, find, desk, onNavigate 
 function EpicLine({ epic: e }: { epic: Epic }) {
   const owner = useName(e.owner) || e.owner;
   const late = !isShut(e) && Boolean(e.due) && e.due! < today();
-  const when = e.perpetual ? "Ongoing, without an end" : e.due ? `${isShut(e) || late ? "Was due" : "Due"} ${sayDay(e.due)}` : "No date yet";
-  return <p className="text-xs wrap-anywhere text-muted-foreground"><span className={cn(late && "font-medium text-destructive")}>{when}</span> · {owner || "Nobody owns it"}</p>;
+  const when = e.perpetual ? "Ongoing" : e.due ? `${isShut(e) || late ? "Was due" : "Due"} ${sayDay(e.due)}` : "No due date";
+  return <p className="text-xs wrap-anywhere text-muted-foreground"><span className={cn(late && "font-medium text-destructive")}>{when}</span> · {owner || "No owner"}</p>;
 }
 
 /** How far it is. An ongoing one has no end to count towards. */
 export function EpicProgress({ epic: e, wide = false }: { epic: Epic; wide?: boolean }) {
   const { total, open, closed, closed_lately } = e.counts;
   if (isShut(e) && !wide) return <span className="self-start rounded-sm bg-muted px-1.5 text-xs font-medium">{e.status === "archived" ? "Archived" : "Closed"}</span>;
-  if (total === 0) return <span className="text-xs text-muted-foreground">No work yet</span>;
+  if (total === 0) return <span className="text-xs text-muted-foreground">No work items yet</span>;
   if (e.perpetual) return <span className="text-xs text-muted-foreground">{plural(open, "item")} open, {sayCount(closed_lately)} closed in the last 14 days</span>;
   const part = Math.round((closed / total) * 100);
   const said = <><b className={wide ? "" : "font-normal"}>{sayCount(closed)} of {sayCount(total)}</b> closed</>;

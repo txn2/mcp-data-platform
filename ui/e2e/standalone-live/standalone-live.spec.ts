@@ -170,7 +170,7 @@ for (const c of CASES) {
       if (c.check === "dialog") {
         await clickDownload(page, surface);
         const dialog = page.getByRole("dialog", { name: /^An offline copy would/ });
-        await expect(dialog.getByText(/^An offline copy would (have no numbers|not work)$/)).toBeVisible();
+        await expect(dialog.getByText(/^An offline copy would (not include data|not work)$/)).toBeVisible();
         if (c.screenshots && surface === "asset") {
           // The dialog fades in; the picture is taken once it is fully drawn.
           await expect(dialog).toHaveCSS("opacity", "1");
@@ -178,7 +178,7 @@ for (const c of CASES) {
           const darkPage = await open(browser, c, surface, true);
           await clickDownload(darkPage, surface);
           const darkDialog = darkPage.getByRole("dialog", { name: /^An offline copy would/ });
-          await expect(darkDialog.getByText(/^An offline copy would (have no numbers|not work)$/)).toBeVisible();
+          await expect(darkDialog.getByText(/^An offline copy would (not include data|not work)$/)).toBeVisible();
           await expect(darkDialog).toHaveCSS("opacity", "1");
           await darkPage.screenshot({ path: path.join(OUT, "dialog-dark.png") });
           await darkPage.context().close();
@@ -192,7 +192,7 @@ for (const c of CASES) {
 
         await clickDownload(page, surface);
         const wait = page.waitForEvent("download");
-        await page.getByRole("dialog", { name: /^An offline copy would/ }).getByRole("button", { name: "Get the original file" }).click();
+        await page.getByRole("dialog", { name: /^An offline copy would/ }).getByRole("button", { name: "Download original file" }).click();
         const dl = await wait;
         const file = path.join(OUT, `${c.label}-${surface}-source-${dl.suggestedFilename()}`);
         await dl.saveAs(file);

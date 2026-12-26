@@ -67,7 +67,7 @@ export function RowDetailDialog({ columns, kinds, row, one = "row", number, at, 
           <Button type="button" variant="outline" aria-label={`Next ${one}`} disabled={!onNext} onClick={step(onNext)}><ArrowDown aria-hidden />Next</Button>
           <span className="text-muted-foreground tabular-nums">{sayCount(at)} of {sayCount(total)}</span>
           <Button type="button" variant="outline" className="ml-auto" done={copied === "yes" && "Copied"} onClick={() => copy(asLines(columns, row))}><Copy aria-hidden />Copy {one}</Button>
-          {copied === "no" && <span role="status" className="basis-full text-muted-foreground">It could not be copied. Select the text to copy it yourself.</span>}
+          {copied === "no" && <span role="status" className="basis-full text-muted-foreground">The text could not be copied. Select it to copy it manually.</span>}
         </div>
       }
     >

@@ -331,7 +331,7 @@ func TestSomebodyWhoNeverSignedInIsNotTheAdministratorThatIsLeft(t *testing.T) {
 	require.NoError(t, svc.AddPerson(ctx, NewPerson{Email: "nw@example.com", Personas: []string{"admin"}}))
 	err := svc.SetNoAccess(ctx, ana.Email, true, "")
 	assert.Equal(t, RefusedLastAdmin, refusal(t, err))
-	assert.Contains(t, err.Error(), "has not signed in yet")
+	assert.Contains(t, err.Error(), "have not signed in yet are not counted")
 	m.people["nw@example.com"].Confirmed = true
 	require.NoError(t, svc.SetNoAccess(ctx, ana.Email, true, ""))
 }

@@ -39,7 +39,7 @@ func (p *Pages) say(w http.ResponseWriter, r *http.Request, d denial, c func(sit
 // badLink refuses a sign-in link that names no address of an application's.
 func (p *Pages) badLink(w http.ResponseWriter, r *http.Request) {
 	c := p.cards().BadLink()
-	c.Lines = []pageframe.Line{pageframe.Say("Open the application again from where you found it.")}
+	c.Lines = []pageframe.Line{pageframe.Say("Open the application again from its original link.")}
 	p.cards().Refuse(w, r, http.StatusBadRequest, c, func() {
 		httpjson.WriteError(w, http.StatusBadRequest, "this sign-in link is not valid")
 	})

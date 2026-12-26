@@ -61,7 +61,7 @@ function FailedCall({ failure: f, nameOf }: { failure: HandlerFailure; nameOf: (
       <div><Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the call" : "Show the call"}</Button></div>
       {open && (
         <>
-          <JsonBlock title="What the code got" value={f.call} />
+          <JsonBlock title="Input" value={f.call} />
           <p className="font-semibold">What it printed</p>
           {f.prints ? <TextBox label="What it printed">{f.prints}</TextBox> : <p className="text-muted-foreground">Nothing.</p>}
         </>

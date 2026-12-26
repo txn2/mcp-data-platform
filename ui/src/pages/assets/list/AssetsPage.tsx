@@ -27,9 +27,9 @@ const OLD: OldNames = {
 };
 
 const NONE = {
-  "": ["No assets yet", "Ask your assistant for a report, a page or a table, and tell it to save it as an asset. For example: “Make a page with the sales of each store, and save it.” A file that you already have belongs in Resources."],
-  mine: ["You have not made an asset yet", "Ask your assistant for a report, a page or a table, and tell it to save it as an asset. For example: “Make a page with the sales of each store, and save it.”"],
-  shared: ["Nothing is shared with you yet", "Assets that other people share with you appear here."],
+  "": ["No assets yet", "Reports, charts and pages that you, an assistant or an automation make are listed here. To create one, ask your assistant to save its result as an asset. Upload existing files to Resources."],
+  mine: ["No assets yet", "Reports, charts and pages that you, an assistant or an automation make are listed here. To create one, ask your assistant to save its result as an asset."],
+  shared: ["No shared assets", "Assets that other people share with you appear here."],
 } as const;
 
 type Scope = keyof typeof NONE;
@@ -56,15 +56,15 @@ export function ScopeSwitch({ label, state, onState, counts }: { label: string; 
   );
 }
 
-const LOST: Record<string, string> = { project: "a project that was deleted or that you cannot open", collection: "a collection that was deleted or that you cannot open" };
+const LOST: Record<string, string> = { project: "a project that was deleted or is not shared with you", collection: "a collection that was deleted or is not shared with you" };
 
 /** The link asked for something the reader lost, so the list was read without it. */
 export function RemovedFilters({ removed, onHide }: { removed: string[]; onHide: () => void }) {
   if (removed.length === 0) return null;
   return (
     <Note tone="warn" title={removed.length === 1 ? "One filter was removed" : "Some filters were removed"}>
-      This link also asked for {removed.map((r) => LOST[r] ?? r).join(" and for ")}. The list is shown without {removed.length === 1 ? "it" : "them"}.
-      <div><Button type="button" variant="link" className="px-0" onClick={onHide}>Hide this</Button></div>
+      This link also included {removed.map((r) => LOST[r] ?? r).join(" and for ")}. The list is shown without {removed.length === 1 ? "it" : "them"}.
+      <div><Button type="button" variant="link" className="px-0" onClick={onHide}>Close</Button></div>
     </Note>
   );
 }
@@ -105,7 +105,7 @@ export function AssetsPage({ currentPath, onNavigate }: PageProps) {
         total={rows.total}
         title="Assets"
         within="bar"
-        parts={<ScopeSwitch label="Whose assets" state={state} onState={onState} counts={data?.filters.scope ?? []} />}
+        parts={<ScopeSwitch label="Filter by owner" state={state} onState={onState} counts={data?.filters.scope ?? []} />}
         partFilter="scope"
         nouns={ASSETS}
         icon={Boxes}
@@ -117,7 +117,7 @@ export function AssetsPage({ currentPath, onNavigate }: PageProps) {
         open={open.id}
         filters={filters}
         tools={<AttributeTermButton kind="asset" filters={state.filters} onFilters={(f) => onState({ ...state, page: 1, filters: f })} nouns={ASSETS} total={list.total} />}
-        searchLabel="Try: monthly sales by region"
+        searchLabel="Search assets"
         pictures
         views={views}
         selection={rows.selection}

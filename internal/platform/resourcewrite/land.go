@@ -322,7 +322,7 @@ type ExistsError struct {
 }
 
 func (e *ExistsError) Error() string {
-	return fmt.Sprintf("A file named %s is already in %s. Choose another name.", e.Filename, e.Folder)
+	return fmt.Sprintf("A file named %s already exists in %s. Enter another name.", e.Filename, e.Folder)
 }
 
 // Is makes an ExistsError a refusal.

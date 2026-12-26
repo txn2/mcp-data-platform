@@ -53,13 +53,13 @@ func title(r Request) string {
 	who := user.Shown("", r.RequesterEmail)
 	switch {
 	case r.TargetType == TargetPortal && r.Wanted == WantMore:
-		return who + " asks for more access"
+		return who + " requests more access"
 	case r.TargetType == TargetPortal || r.TargetType == TargetSection:
-		return who + " asks for access to " + nameOr(r.TargetName, portalName)
+		return who + " requests access to " + nameOr(r.TargetName, portalName)
 	case r.Wanted == WantEdit:
-		return fmt.Sprintf("%s asks to change %s", who, nameOr(r.TargetName, "an item of yours"))
+		return fmt.Sprintf("%s requests edit access to %s", who, nameOr(r.TargetName, "one of your items"))
 	}
-	return fmt.Sprintf("%s asks to open %s", who, nameOr(r.TargetName, "an item of yours"))
+	return fmt.Sprintf("%s requests access to %s", who, nameOr(r.TargetName, "one of your items"))
 }
 
 func nameOr(name, fallback string) string {

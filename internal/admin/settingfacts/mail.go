@@ -96,7 +96,7 @@ type NotDelivered struct {
 type Use struct {
 	Kind string `json:"kind" enums:"setting,script,endpoint,site,application" example:"setting"`
 	ID   string `json:"id" example:"script_run_alert"`
-	Name string `json:"name,omitempty" example:"Run failures"`
+	Name string `json:"name,omitempty" example:"Failed runs"`
 }
 
 const activity = `

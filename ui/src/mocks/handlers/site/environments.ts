@@ -54,7 +54,7 @@ function tell(s: MockSite, name: string, b: EnvironmentChange) {
 
 function refusedName(s: MockSite, name: string) {
   if (s.environments.some((e) => e.name === name)) return problem(422, `The site already has an environment called ${name}.`);
-  return s.environments.length >= 10 ? problem(422, "A site has at most 10 environments.") : undefined;
+  return s.environments.length >= 10 ? problem(422, "A site can have up to 10 environments.") : undefined;
 }
 
 const answer = (s: MockSite, e: MockEnvironment, back?: () => void, more: object = {}) =>

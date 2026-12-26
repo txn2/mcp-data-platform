@@ -12,7 +12,7 @@ import { useEditor } from "../context";
 
 const PAGE = "/admin/api-catalogs";
 
-const itemOf = (c: CatalogChoice): PickItem => ({ id: c.id, name: [c.name, c.version].filter(Boolean).join(" "), detail: plural(c.operations, "operation"), group: c.fits ? "For this address" : "Others", icon: BookOpen });
+const itemOf = (c: CatalogChoice): PickItem => ({ id: c.id, name: [c.name, c.version].filter(Boolean).join(" "), detail: plural(c.operations, "operation"), group: c.fits ? "Matching this URL" : "Other", icon: BookOpen });
 
 /** Chooses the API catalog. Those for the same address come first. */
 export function CatalogField({ label, help, required }: { label: string; help?: string; required?: boolean }) {
@@ -28,9 +28,9 @@ export function CatalogField({ label, help, required }: { label: string; help?: 
       <PickOneField
         label={label} help={help} required={required} missing="Choose a catalog." value={id || null} onChange={(v) => set({ catalog_id: v, ...(v ? {} : { trust_level: undefined }) })}
         known={id ? [items?.find((c) => c.id === id) ?? { id, name: id, icon: BookOpen }] : []}
-        source={{ word: ["catalog", "catalogs"], placeholder: "Search catalogs", items, loading: isPending, failed: isError, onRetry: () => void refetch(), whenEmpty: "There is no catalog yet." }}
+        source={{ word: ["catalog", "catalogs"], placeholder: "Search catalogs", items, loading: isPending, failed: isError, onRetry: () => void refetch(), whenEmpty: "No catalogs yet." }}
       />
-      {id ? link(`${PAGE}/${encodeURIComponent(id)}`, "Open the catalog") : link(PAGE, "Create a catalog")}
+      {id ? link(`${PAGE}/${encodeURIComponent(id)}`, "Open catalog") : link(PAGE, "Create catalog")}
     </div>
   );
 }

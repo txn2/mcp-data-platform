@@ -87,7 +87,7 @@ func (s *Scanner) ScanFile(ctx context.Context, source string, f File) Result {
 	}
 	if f.Size > cfg.MaxBytes {
 		res := scan(ctx, cfg, source, f)
-		res.Message = fmt.Sprintf("%s is %s and this deployment scans files up to %s (Admin, Settings, File scanner)",
+		res.Message = fmt.Sprintf("%s is %s and this deployment scans files up to %s (Admin > Settings > Virus scanner)",
 			cmp.Or(f.Name, "the file"), megabytes(f.Size, math.Ceil), megabytes(cfg.MaxBytes, math.Floor))
 		return res
 	}
@@ -100,7 +100,7 @@ func (s *Scanner) ScanFile(ctx context.Context, source string, f File) Result {
 	return scan(ctx, cfg, source, f)
 }
 
-// megabytes is a size as the File scanner settings count it, to a tenth of a
+// megabytes is a size as the Virus scanner settings count it, to a tenth of a
 // MiB rounded by round, so a file just over the limit never reads as equal to
 // it; one under 1 MiB is in bytes.
 func megabytes(n int64, round func(float64) float64) string {

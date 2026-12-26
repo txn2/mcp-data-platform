@@ -412,7 +412,6 @@ func (p *Platform) initializeComponents(opts *Options) error {
 		startup.Do("session_gate", p.initSessionGate),
 		{Name: "extensions", Run: p.initExtensions},
 		startup.Do("finalize", p.finalizeSetup),
-		startup.Do("managed_resources", p.LoadManagedResources),
 	})
 }
 
@@ -1964,35 +1963,26 @@ func (p *Platform) ResourceS3Client() resource.S3Client {
 	return p.resources.S3Client()
 }
 
-// RegisterManagedResource registers a managed resource with the MCP server so it
-// appears in the SDK's native resource list. Delegates to the resourcelayer
-// owner, passing the live p.mcpServer (created after the resource layer is
-// built); wired as the create callback of the REST resources API.
+// RegisterManagedResource tells connected clients that a managed resource was
+// created, so they read the list again without reconnecting (#927). The list
+// itself is read from the store (#3615). Wired as the create callback of the
+// REST resources API.
 func (p *Platform) RegisterManagedResource(res *resource.Resource) {
-	p.resources.Register(p.mcpServer, res)
-	// Emit resources/list_changed so connected clients re-list without
-	// reconnecting (#927). Wired as the REST create callback; the startup
-	// LoadAll path calls resources.Register directly and does not notify.
-	p.resources.NotifyListChanged()
+	if res != nil {
+		p.resources.Changed(p.mcpServer)
+	}
 }
 
-// UnregisterManagedResource removes a managed resource from the MCP server's
-// resource list. Delegates to the resourcelayer owner; wired as the delete
-// callback of the REST resources API.
-func (p *Platform) UnregisterManagedResource(uri string) {
-	p.resources.Unregister(p.mcpServer, uri)
-	// Emit resources/list_changed so connected clients re-list without
-	// reconnecting (#927). Wired as the REST delete callback.
-	p.resources.NotifyListChanged()
-}
+// UnregisterManagedResource tells connected clients that the managed resource
+// at an address was deleted. Wired as the delete callback of the REST resources
+// API.
+func (p *Platform) UnregisterManagedResource(string) { p.resources.Changed(p.mcpServer) }
 
-// LoadManagedResources registers all existing managed resources with the MCP
-// server so they're visible on the first resources/list call. Delegates to the
-// resourcelayer owner, passing the live p.mcpServer; called during platform
-// initialization after finalizeSetup has created the server.
-func (p *Platform) LoadManagedResources() {
-	p.resources.LoadAll(p.mcpServer)
-}
+// LoadManagedResources does nothing.
+//
+// Deprecated: resources/list reads the managed resources from the store, so
+// nothing is loaded at the start (#3615).
+func (*Platform) LoadManagedResources() {}
 
 // initMCPApps initializes MCP Apps support. The branding owner is built first
 // (regardless of whether MCP Apps are enabled) so BrandLogoHTML() / BrandURL() /
@@ -2369,6 +2359,7 @@ func (p *Platform) addManagedResourceMiddleware() {
 		return
 	}
 	cfg := middleware.ManagedResourceConfig{
+		HiddenURI:     resourcelayer.ListChangedURI,
 		Store:         p.resources.Store(),
 		S3Client:      p.resources.S3Client(),
 		S3Bucket:      p.config.Resources.Managed.S3Bucket,

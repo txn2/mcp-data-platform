@@ -5,7 +5,7 @@ import { openShareDialog, openShareDialogAccessMenu, openShareDialogPublicLink, 
 import type { ScreenshotRoute } from "./route-types";
 
 const at = (id: string, tab?: string) => `/portal/assets/${id}${tab ? `?tab=${tab}` : ""}`;
-const MORE = "More for this asset";
+const MORE = "More actions";
 
 /** One thing on the page of an asset. */
 const shot = (slug: string, path: string, beforeCapture?: (page: Page) => Promise<void>): ScreenshotRoute => ({ slug, path, category: "user", beforeCapture });
@@ -27,14 +27,14 @@ export const assetViewerRoutes: ScreenshotRoute[] = [
   shot("collection-asset", "/portal/collections/col-001/assets/ast-001"),
 
   shot("asset-producers", at("ast-001", "links"), from("Created by")),
-  shot("asset-thumbnail", at("ast-003", "details"), from("Picture in lists")),
+  shot("asset-thumbnail", at("ast-003", "details"), from("Preview image")),
   shot("asset-provenance", at("ast-001", "data")),
   shot("asset-provenance-earlier", at("ast-001", "data"), pressing(/^Show \d+ earlier version/)),
   shot("asset-provenance-call", at("ast-003", "data"), async (page) => {
     await page.getByRole("list", { name: /^Queries and requests/ }).first().getByRole("button").first().click();
     await page.getByRole("dialog").waitFor();
   }),
-  shot("asset-table", at("ast-008", "data"), from("As a table")),
+  shot("asset-table", at("ast-008", "data"), from("Tables")),
   shot("asset-versions", at("ast-001", "versions")),
   shot("asset-old-version", "/portal/assets/ast-001?version=2"),
   shot("asset-refs", at("ast-001", "links")),
@@ -50,7 +50,7 @@ export const assetViewerRoutes: ScreenshotRoute[] = [
   shot("asset-metadata-edit-inherited", at("ast-002", "versions"), pressing(/^Change….*versions are kept/)),
   shot("asset-status", at("ast-001"), fromMenu(MORE, "Set status…")),
   shot("asset-verify", at("ast-001"), fromMenu(MORE, /^Verify/)),
-  shot("asset-readers-see", at("ast-001"), fromMenu(MORE, /^Version readers see/)),
+  shot("asset-readers-see", at("ast-001"), fromMenu(MORE, /^Version shown to readers/)),
   shot("asset-copy", at("ast-001"), fromMenu(MORE, "Save a copy…")),
   shot("asset-to-trash", at("ast-001"), fromMenu(MORE, "Move to Trash…")),
 

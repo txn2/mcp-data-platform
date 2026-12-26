@@ -11,7 +11,8 @@ for (const entry of entries) {
         const context = await browser.newContext({ colorScheme, viewport: { width, height: 900 }, reducedMotion: "reduce" });
         const page = await context.newPage();
         await page.goto(`/portal/gallery/${entry.id}`);
-        await page.getByRole("heading", { name: entry.title }).waitFor();
+        await page.getByRole("heading", { name: entry.title, level: 2 }).waitFor();
+        if (entry.id === "viewers") await page.getByTestId("vegalite-drawing").locator("svg").first().waitFor();
 
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(wide, "the page scrolls sideways").toBeLessThanOrEqual(0);

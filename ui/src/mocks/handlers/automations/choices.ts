@@ -25,7 +25,7 @@ const forOwner = (act: (a: NonNullable<ReturnType<typeof findAutomation>>, reque
   return mayChange(a.owner) ? act(a, request, params) : gone();
 };
 
-const NOT_THERE = "No file that you can choose has this reference. Check it, or ask an administrator. You can choose only files that you own.";
+const NOT_THERE = "File not found. Check the reference. You can select only files that you own.";
 
 const says = ["This refund is over $500.", "", "", "Refunds are not possible for orders from last year.", ""];
 const does: Record<string, NonNullable<Tried["calls"]>[number]["does"][]> = { policy: ["waits", "sent", "sent", "refused", "sent"], watch: ["starts", "starts", "nothing", "starts", "starts"] };
@@ -64,7 +64,7 @@ export const choiceHandlers = [
   http.get(`${PORTAL}/scripts/:id/event-sources/:name/last`, forOwner((_, __, params) => {
     const s = sourceNamed(params.name);
     const last = s && lastEvent(s);
-    return last ? HttpResponse.json(last.too_large ? { event: { id: "evt_81", source: s.name, received_at: s.last_at }, encrypted: [], too_large: true } : last) : problem(404, "No event has arrived yet.");
+    return last ? HttpResponse.json(last.too_large ? { event: { id: "evt_81", source: s.name, received_at: s.last_at }, encrypted: [], too_large: true } : last) : problem(404, "No events received yet.");
   })),
   http.get(`${PORTAL}/scripts/:id/handler-file`, forOwner((_, request) => {
     const f = fileNow(new URL(request.url).searchParams.get("ref") ?? "");

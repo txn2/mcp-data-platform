@@ -308,7 +308,7 @@ func TestPages_Variables_RealDB(t *testing.T) {
 
 	code, out := p.call(dana, "PUT", path, `{"new":true,"values":{"":"x"}}`)
 	assert.Equal(t, http.StatusConflict, code)
-	assert.Contains(t, out["detail"], "exists already")
+	assert.Contains(t, out["detail"], "already exists")
 
 	// Another person saved first.
 	first, _ := got[0]["version"].(string)
@@ -443,7 +443,7 @@ func TestPages_SignIn_RealDB(t *testing.T) {
 	assert.Equal(t, "no_answer", p.ok(theAdmin, "POST", at+"/check-address", `{"issuer":"`+p.service+`/elsewhere"}`)["outcome"])
 	unsaved := p.ok(theAdmin, "POST", at+"/test", body("shop", "good"))
 	assert.Equal(t, "not_saved", unsaved["outcome"], "a stored secret goes to no service that is not saved here")
-	assert.Contains(t, unsaved["detail"], "Save the settings first, or type the secret")
+	assert.Contains(t, unsaved["detail"], "Save the settings first or enter the secret")
 	typed := func(secret string) string {
 		return `{"issuer":"` + p.service + `","client_id":"shop","typed_secret":"` + secret + `"}`
 	}

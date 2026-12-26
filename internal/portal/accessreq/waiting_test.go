@@ -54,7 +54,7 @@ func TestWaitingSource_IsTheOwnersPendingRequests(t *testing.T) {
 		byID[e.ID] = e
 	}
 	col := byID["ar1"]
-	assert.Equal(t, "lee@example.com asks to open Q3 forecast", col.Title)
+	assert.Equal(t, "lee@example.com requests access to Q3 forecast", col.Title)
 	assert.Equal(t, "lee@example.com", col.AskedBy)
 	assert.Equal(t, &waiting.About{Type: TargetCollection, ID: "col_1", Title: "Q3 forecast"}, col.About)
 	assert.Equal(t, "/portal/collections/col_1", col.Link)
@@ -63,7 +63,7 @@ func TestWaitingSource_IsTheOwnersPendingRequests(t *testing.T) {
 	assert.Equal(t, "Q3 forecast", rec.TargetName)
 
 	gone := byID["ar2"]
-	assert.Equal(t, "kim@example.com asks to open an item of yours", gone.Title, "an item that cannot be read is not named")
+	assert.Equal(t, "kim@example.com requests access to one of your items", gone.Title, "an item that cannot be read is not named")
 	assert.Equal(t, "/portal/assets/gone", gone.Link)
 
 	// An administrator answers every request.
@@ -95,10 +95,10 @@ func TestWaitingSource_StoreDown(t *testing.T) {
 // TestTitle is a request in a line, for each thing one can be for.
 func TestTitle(t *testing.T) {
 	for want, r := range map[string]Request{
-		"a@example.com asks to change Totals":             {TargetType: TargetAsset, TargetName: "Totals", Wanted: WantEdit},
-		"a@example.com asks for access to the portal":     {TargetType: TargetPortal},
-		"a@example.com asks for more access":              {TargetType: TargetPortal, Wanted: WantMore},
-		"a@example.com asks for access to Scratch tables": {TargetType: TargetSection, TargetName: "Scratch tables"},
+		"a@example.com requests edit access to Totals":    {TargetType: TargetAsset, TargetName: "Totals", Wanted: WantEdit},
+		"a@example.com requests access to the portal":     {TargetType: TargetPortal},
+		"a@example.com requests more access":              {TargetType: TargetPortal, Wanted: WantMore},
+		"a@example.com requests access to Scratch tables": {TargetType: TargetSection, TargetName: "Scratch tables"},
 	} {
 		r.RequesterEmail = "a@example.com"
 		assert.Equal(t, want, title(r))

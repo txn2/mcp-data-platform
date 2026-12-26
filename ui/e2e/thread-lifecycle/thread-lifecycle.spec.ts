@@ -19,7 +19,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("THREAD_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -43,16 +43,16 @@ test("the owner asks the author to validate from the thread", async ({ page }) =
   const asked = page.waitForResponse(
     (r) => r.url().endsWith(`/api/v1/portal/threads/${env("THREAD_ID")}/validation-request`) && r.ok(),
   );
-  await page.getByRole("button", { name: "More for this thread" }).click();
-  await page.getByRole("menuitem", { name: /^Ask if it is fixed/ }).click();
+  await page.getByRole("button", { name: "More actions for this thread" }).click();
+  await page.getByRole("menuitem", { name: /^Request confirmation/ }).click();
   await asked;
-  await expect(page.getByTestId("validation-waiting")).toContainText(/^Waiting for .+ to say if it is fixed/);
+  await expect(page.getByTestId("validation-waiting")).toContainText(/^Waiting for .+ to confirm that it is resolved/);
 });
 
 test("the author says from the Inbox that it is fixed", async ({ page }) => {
   await page.goto("/portal/feedback#waiting");
   const row = page.locator(`[id="validation-${env("THREAD_ID")}"]`);
-  await row.getByRole("button", { name: "Yes, it is fixed" }).click();
+  await row.getByRole("button", { name: "Yes, fixed" }).click();
   await expect(row.getByRole("status")).toBeVisible();
 });
 
@@ -60,7 +60,7 @@ test("the sign-off shows where the asset's threads are listed", async ({ page })
   await openAssetFeedback(page);
   const panel = page.getByTestId("feedback-panel");
   await expect(panel.getByText("2 of 5 people have approved this.")).toBeVisible();
-  await expect(panel.getByText("The owner and the 4 people it is shared with.", { exact: false })).toBeVisible();
+  await expect(panel.getByText("Counts one approval per person, from the owner and the 4 people it is shared with.", { exact: false })).toBeVisible();
   // An item shared with nobody has no sign-off: its owner alone is not one.
   await page.goto(`/portal/assets/${env("THREAD_UNSHARED")}`);
   await page.getByRole("button", { name: /^Feedback/ }).click();
@@ -72,7 +72,7 @@ test("a knowledge page's thread is in Recent", async ({ page }) => {
   await page.goto("/portal/feedback#recent");
   const row = page.getByRole("listitem").filter({ hasText: env("THREAD_BODY") });
   await row.getByRole("link").click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Open the knowledge page" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Open knowledge page" })).toBeVisible();
 });
 
 test("a person on the General feedback list resolves a General thread", async ({ page }) => {

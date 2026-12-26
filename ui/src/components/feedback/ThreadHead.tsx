@@ -17,7 +17,7 @@ export function ThreadHead({ title, onBack, children, sheet, onClose }: PanelFra
   const leave = useLeave();
   return (
     <div className={cn("flex min-h-13 flex-none items-center gap-1 border-b px-3 py-1.5 md:px-4", onBack && "pl-1 md:pl-2")} data-testid="thread-head">
-      {onBack && <IconButton label="Back to the list" onClick={() => leave(onBack)}><ArrowLeft aria-hidden /></IconButton>}
+      {onBack && <IconButton label="Back to list" onClick={() => leave(onBack)}><ArrowLeft aria-hidden /></IconButton>}
       <h2 tabIndex={-1} data-panel-title className="min-w-0 flex-1 truncate font-semibold outline-none">{title}</h2>
       {children}
       {/* A conversation's own row has no room for it. The handle above does the same. */}

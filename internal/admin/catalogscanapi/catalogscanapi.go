@@ -269,7 +269,7 @@ func (h *handler) requestScan(w http.ResponseWriter, r *http.Request) {
 		err = h.cfg.Scanner.ScanOne(r.Context(), one, h.author(r))
 	}
 	if errors.Is(err, catalogscan.ErrNoConnection) {
-		httpjson.WriteError(w, http.StatusNotFound, "This connection cannot be scanned. It was deleted, or it does not start.")
+		httpjson.WriteError(w, http.StatusNotFound, "This connection cannot be scanned. It was deleted or could not be started.")
 		return
 	}
 	if err != nil {

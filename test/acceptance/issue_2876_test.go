@@ -110,7 +110,7 @@ func TestIssue2876_ApprovalEmailsReachAnAdministratorWithSharesOff(t *testing.T)
 	if got["status"] != "awaiting_approval" {
 		t.Fatalf("the promote did not wait on Approvals: %v", got["_raw"])
 	}
-	asked := issue2876History(t, emailAdminKC2604, "needs your approval: Release 1 of site "+s.name)
+	asked := issue2876History(t, emailAdminKC2604, "requests your approval: Release 1 of site "+s.name)
 	if len(asked) != 1 || !strings.HasSuffix(asked[0], "[approval]") {
 		t.Fatalf("an administrator with shares off was sent %v; want one approval request under approval", asked)
 	}

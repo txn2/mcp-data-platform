@@ -52,21 +52,21 @@ func TestIssue3533_EmailsAreStoppedAndTurnedOnAgain(t *testing.T) {
 	for range 2 { // a mail scanner opens it first
 		says3532(t, "the question", open(), "Stop emails about messages in channels?", to)
 	}
-	says3532(t, "one kind stopped", press("one", ""), "These emails are off", "Turn them on again", "Stop all other emails too")
-	says3532(t, "opened later", open(), "These emails are off already")
-	says3532(t, "turned on", press("back", ""), "Emails are on again")
+	says3532(t, "one kind stopped", press("one", ""), "These emails are turned off", "Turn on again", "Stop all other emails too")
+	says3532(t, "opened later", open(), "These emails are already turned off")
+	says3532(t, "turned on", press("back", ""), "Emails are turned on")
 	says3532(t, "asked again", open(), "Stop emails about messages in channels?")
-	says3532(t, "one a day", press("day", ""), "One email a day", "Undo")
-	says3532(t, "undone", press("undo", ""), "Changed back")
-	says3532(t, "all stopped", press("all", ""), "All emails are off")
-	says3532(t, "all turned on", press("back", "all"), "Emails are on again")
+	says3532(t, "one a day", press("day", ""), "Daily email turned on", "Undo")
+	says3532(t, "undone", press("undo", ""), "Previous settings restored")
+	says3532(t, "all stopped", press("all", ""), "All emails are turned off")
+	says3532(t, "all turned on", press("back", "all"), "Emails are turned on")
 
 	status, page := unsubscribe2906(t, http.MethodGet, baseURL()+"/portal/notifications/unsubscribe?tok=cut", nil)
-	if status != http.StatusBadRequest || !strings.Contains(page, "This link is not complete") || strings.Contains(page, to) {
+	if status != http.StatusBadRequest || !strings.Contains(page, "This link is incomplete") || strings.Contains(page, to) {
 		t.Errorf("a cut link: %d\n%.600s", status, page)
 	}
 	if status, _ := unsubscribe2906(t, http.MethodPost, link, url.Values{"List-Unsubscribe": {"One-Click"}}); status != http.StatusOK {
 		t.Errorf("a mail program's one click: %d", status)
 	}
-	says3532(t, "after one click", open(), "These emails are off already")
+	says3532(t, "after one click", open(), "These emails are already turned off")
 }

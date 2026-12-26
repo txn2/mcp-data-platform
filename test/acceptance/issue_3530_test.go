@@ -54,7 +54,7 @@ func TestIssue3530_ASharedCollectionListsItsItemsAndOpensThem(t *testing.T) {
 	}
 
 	status, _, page = page3289(t, baseURL()+link+"/items/"+outside+"/view", "")
-	if status != http.StatusForbidden || !strings.Contains(page, "This is not in the collection") || strings.Contains(page, "Acceptance 3530 outside") {
+	if status != http.StatusForbidden || !strings.Contains(page, "Item not found in this collection") || strings.Contains(page, "Acceptance 3530 outside") {
 		t.Errorf("an item the collection does not hold: %d\n%.900s", status, page)
 	}
 }

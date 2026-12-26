@@ -50,7 +50,7 @@ describe("the open list", () => {
 
   it("starts with what was used recently, then a few of each group", () => {
     const got = listed({ ...people, recent: ["3", "gone"] }, groups(2), "");
-    expect(got.map((s) => [s.title, s.offers.length, s.total])).toEqual([["Used recently", 1, 1], ["g0", 6, 10], ["g1", 6, 9]]);
+    expect(got.map((s) => [s.title, s.offers.length, s.total])).toEqual([["Recently used", 1, 1], ["g0", 6, 10], ["g1", 6, 9]]);
   });
 
   it("shows one list when there are too many groups", () => {
@@ -98,11 +98,11 @@ describe("pasting", () => {
     const far: PickSource = { ...people, items: undefined, accept: undefined, search: async (t) => { if (t === "x") throw new Error("offline"); return { items: [sam] }; } };
     const got = await takeSeveral(["Sam Ortiz", "x", "y"], { ...around, source: far, items: [], value: [] });
     expect(got.ids).toEqual(["sam@example.com"]);
-    expect(got.missed.map((m) => m.why)).toEqual(["Could not be looked up", "Not found"]);
+    expect(got.missed.map((m) => m.why)).toEqual(["Could not be checked", "Not found"]);
   });
 
   it("says what came of it", () => {
-    expect(sayPasted(2, 1, 3)).toBe("2 were added, 1 was there already, 3 were not added");
+    expect(sayPasted(2, 1, 3)).toBe("2 were added, 1 was already added, 3 were not added");
     expect(sayPasted(1, 0, 0)).toBe("1 was added");
   });
 });
@@ -121,5 +121,24 @@ describe("undo", () => {
   it("puts back what one step took out, where it was, and keeps later choices", () => {
     expect(putBack(["a", "c", "new"], ["a", "b", "c"], ["b"])).toEqual(["a", "b", "c", "new"]);
     expect(putBack(["new"], ["a", "b"], ["a", "b"])).toEqual(["a", "b", "new"]);
+  });
+});
+
+describe("a list by group", () => {
+  const items = ["Sites", "Tables", "Sites", "Assets", "Files", "Folders", "Pages", "Prompts"].map((group, i) => ({ id: `${i}`, name: `Store ${i}`, group }));
+  const source: PickSource = { word: ["item", "items"], placeholder: "Search", grouped: true, recent: ["3"], recentTitle: "Recently used" };
+
+  it("keeps the groups in the order of their first item, however many there are", () => {
+    expect(listed(source, items, "store", { total: 8 }).map((s) => s.title)).toEqual(["Sites", "Tables", "Assets", "Files", "Folders", "Pages", "Prompts"]);
+  });
+
+  it("puts what was used last above them", () => {
+    const all = listed(source, items, "");
+    expect(all[0]).toMatchObject({ title: "Recently used", offers: [items[3]] });
+    expect(all.slice(1).map((s) => s.title)).toEqual(["Sites", "Tables", "Files", "Folders", "Pages", "Prompts"]);
+  });
+
+  it("offers a near name when the server found nothing", () => {
+    expect(listed(source, [], "store", { total: 0 })).toEqual([]);
   });
 });

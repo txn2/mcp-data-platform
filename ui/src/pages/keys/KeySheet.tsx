@@ -43,19 +43,19 @@ function Heed({ k, onDo }: { k: ApiKey; onDo: (doing: KeyDoing) => void }) {
     <>
       <AttentionNote k={k} onDo={onDo} />
       {wrong && <Note tone="warn" title={wrong.title}>{wrong.text}</Note>}
-      {k.reserved_name && <Note tone="warn" title="Replace this key by one with another name.">Names that begin with user: are only for keys that people make themselves now. This one was made earlier and still works. Make a new key, give it to the program, and then delete this one.</Note>}
-      {!wrong && k.access.administrator && <Note tone="warn" title="It can do everything here,">also make other keys and change who can do what.</Note>}
+      {k.reserved_name && <Note tone="warn" title="Replace this key with one that has a different name.">Names that start with “user:” are now reserved for keys that people create themselves. This key still works. Create a new key, update the program, then delete this one.</Note>}
+      {!wrong && k.access.administrator && <Note tone="warn" title="This key can change everything in the portal,">including other keys and permissions.</Note>}
     </>
   );
 }
 
 function Ways({ k, onDo }: { k: ApiKey; onDo: (doing: KeyDoing) => void }) {
-  if (k.set_in === "file") return <p className="text-muted-foreground">It is set in the configuration file of the server. Change it or remove it there.</p>;
+  if (k.set_in === "file") return <p className="text-muted-foreground">Set in the configuration file of the server. Change or remove it there.</p>;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" onClick={() => onDo({ what: "change", k })}><Pencil aria-hidden />Change…</Button>
+      <Button type="button" variant="outline" onClick={() => onDo({ what: "change", k })}><Pencil aria-hidden />Edit…</Button>
       <Button type="button" variant="outline" reason={whyNotReplace(k)} onClick={() => onDo({ what: "replace", k })}><RefreshCw aria-hidden />Replace…</Button>
-      <ActionMenu label="More for this key" variant="outline" destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => onDo({ what: "delete", keys: [k] }) }]} />
+      <ActionMenu label="More actions" variant="outline" destructive={[{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => onDo({ what: "delete", keys: [k] }) }]} />
     </div>
   );
 }
@@ -64,17 +64,17 @@ function About({ k, onNavigate }: { k: OneKey; onNavigate: (path: string) => voi
   const link = (path: string, name: string) => <ItemLink name={name} href={inBase(path)} onOpen={() => onNavigate(path)} />;
   return (
     <Facts>
-      <Fact label="What it is for">{k.description ? <Long text={k.description} /> : <Gap kind="none">Nobody wrote it down</Gap>}</Fact>
-      <Fact label="Belongs to">
-        {k.owner ? <>{link(userPage(k.owner.email), nameOf(k.owner))}<Under>{sayAddress(k.owner.email)}</Under><Under>What it does counts as done by them.</Under></> : "A program"}
+      <Fact label="Description">{k.description ? <Long text={k.description} /> : <Gap kind="none">No description</Gap>}</Fact>
+      <Fact label="Owner">
+        {k.owner ? <>{link(userPage(k.owner.email), nameOf(k.owner))}<Under>{sayAddress(k.owner.email)}</Under><Under>Activity is recorded as this person’s activity.</Under></> : "A program"}
       </Fact>
       {!k.owner && <Program k={k} />}
       <Fact label="Persona">{k.access.personas.length ? <>{k.access.personas.map((p, i) => <React.Fragment key={p.name}>{i > 0 && ", "}{link(personaPage(p.name), p.display_name)}</React.Fragment>)}{!cannot(k) && <Under>{sayUse(k.access)}</Under>}</> : <Gap kind="none" />}</Fact>
       <Fact label="Roles"><Roles k={k} /></Fact>
-      {Object.keys(k.attributes ?? {}).length > 0 && <Fact label="Fixed values"><Values of={k.attributes!} /></Fact>}
-      <Fact label="Ends"><Ends k={k} /></Fact>
+      {Object.keys(k.attributes ?? {}).length > 0 && <Fact label="Fixed attributes"><Values of={k.attributes!} /></Fact>}
+      <Fact label="Expires"><Ends k={k} /></Fact>
       <Fact label="Last used"><LastUsed k={k} />{k.calls > 0 && <span className="mt-1.5 block">{link(callsOf("key", k.name), `${plural(k.calls, "call")} in 7 days`)}</span>}</Fact>
-      <Fact label="Made"><MadeBy k={k} /></Fact>
+      <Fact label="Created"><MadeBy k={k} /></Fact>
     </Facts>
   );
 }
@@ -83,8 +83,8 @@ function About({ k, onNavigate }: { k: OneKey; onNavigate: (path: string) => voi
 function Program({ k }: { k: ApiKey }) {
   return (
     <>
-      <Fact label="Who to ask">{k.contact ? <Person email={k.contact} /> : <Gap kind="none">Not set</Gap>}</Fact>
-      {k.address && <Fact label="Acts as"><span className="wrap-anywhere">{k.address}</span><Under>Share something with this address to give it to the program.</Under></Fact>}
+      <Fact label="Contact">{k.contact ? <Person email={k.contact} /> : <Gap kind="none">Not set</Gap>}</Fact>
+      {k.address && <Fact label="Acts as"><span className="wrap-anywhere">{k.address}</span><Under>To give the program access to an item, share the item with this address.</Under></Fact>}
     </>
   );
 }
@@ -93,9 +93,9 @@ const Under = ({ children }: { children: React.ReactNode }) => <span className="
 
 function MadeBy({ k }: { k: ApiKey }) {
   const name = useName(k.created_by);
-  if (k.set_in === "file") return <>In the configuration file</>;
+  if (k.set_in === "file") return <>Configuration file</>;
   if (!k.created_at) return <Gap kind="unknown" />;
-  return <><When at={k.created_at} /> {k.made_by_owner ? "by its owner" : k.created_by && <>by <bdi>{name ?? k.created_by}</bdi></>}</>;
+  return <><When at={k.created_at} /> {k.made_by_owner ? "by the owner" : k.created_by && <>by <bdi>{name ?? k.created_by}</bdi></>}</>;
 }
 
 /** A list or a text whose rest waits for a press. */
@@ -108,19 +108,19 @@ const LONG_TEXT = 160;
 function Long({ text }: { text: string }) {
   const [all, setAll] = React.useState(false);
   if (text.length <= LONG_TEXT) return <>{text}</>;
-  return <><span className="block">{all ? text : `${text.slice(0, LONG_TEXT - 10).trimEnd()}…`}</span><Rest all={all} onAll={setAll} more="Show all of it" less="Show less" /></>;
+  return <><span className="block">{all ? text : `${text.slice(0, LONG_TEXT - 10).trimEnd()}…`}</span><Rest all={all} onAll={setAll} more="Show more" less="Show less" /></>;
 }
 
 const FIRST = 5;
 
 function Roles({ k }: { k: ApiKey }) {
   const [all, setAll] = React.useState(false);
-  if (k.roles.length === 0) return <>The same as its owner has, also after a change</>;
+  if (k.roles.length === 0) return <>Same as the owner’s roles, including later changes</>;
   return (
     <>
       <span className="block">{(all ? k.roles : k.roles.slice(0, FIRST)).join(", ")}</span>
       {k.roles.length > FIRST && <Rest all={all} onAll={setAll} more={`Show all ${k.roles.length}`} less="Show fewer" />}
-      {k.owner && <Under>Only for this key, in place of the roles of {ownerName(k)}.</Under>}
+      {k.owner && <Under>Set for this key. They replace the roles of {ownerName(k)}.</Under>}
     </>
   );
 }
@@ -132,7 +132,7 @@ function Values({ of }: { of: Record<string, string> }) {
     <>
       <ul>{(all ? values : values.slice(0, FIRST)).map(([name, value]) => <li key={name}><code className="font-mono text-code">{name}</code> {value}</li>)}</ul>
       {values.length > FIRST && <Rest all={all} onAll={setAll} more={`Show all ${values.length}`} less="Show fewer" />}
-      <Under>Automations can read them, for example to know which company calls. {IN_FILE}</Under>
+      <Under>Automations can read these values, for example to identify the calling company. {IN_FILE}</Under>
     </>
   );
 }

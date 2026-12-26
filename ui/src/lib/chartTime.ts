@@ -40,9 +40,9 @@ export function sayRange(range: TimeRange, today: string): string {
 
 /** What the figures of a range are compared with. */
 export function sayBefore(range: TimeRange): string {
-  if (range.key !== "own") return `Compared with the ${RANGES[range.key].before} before`;
+  if (range.key !== "own") return `Compared with the previous ${RANGES[range.key].before}`;
   const days = daysBetween(range.from, range.to);
-  return `Compared with the ${days === 1 ? "day" : `${days} days`} before`;
+  return `Compared with the previous ${days === 1 ? "day" : `${days} days`}`;
 }
 
 export interface DayLimits {
@@ -53,13 +53,13 @@ export interface DayLimits {
   keeps?: number;
 }
 
-const FUTURE = "These days have not come yet. Choose days up to today.";
+const FUTURE = "Select dates up to today.";
 
 /** What is wrong with the first day of one's own dates, or "". */
 export function checkFrom(from: string, { today, keeps }: DayLimits): string {
   if (from > today) return FUTURE;
   if (keeps !== undefined && daysBetween(from, today) > keeps) {
-    return `There is nothing older than ${keeps} days. Choose days from ${sayDay(dayAfter(today, 1 - keeps), today)} on.`;
+    return `Data is kept for ${keeps} days. Select a date from ${sayDay(dayAfter(today, 1 - keeps), today)} onwards.`;
   }
   return "";
 }
@@ -67,9 +67,9 @@ export function checkFrom(from: string, { today, keeps }: DayLimits): string {
 /** What is wrong with the last day, or "". */
 export function checkTo(from: string, to: string, { today, longest }: DayLimits): string {
   if (to > today) return FUTURE;
-  if (from && to < from) return "The last day is before the first. Swap them, or choose a later one.";
+  if (from && to < from) return "The end date is before the start date.";
   const days = from ? daysBetween(from, to) : 0;
-  return days > longest ? `That is ${days.toLocaleString("en-US")} days. Choose ${longest} or fewer.` : "";
+  return days > longest ? `The range has ${days.toLocaleString("en-US")} days. The limit is ${longest}.` : "";
 }
 
 const NAMED_STEPS: Record<number, string> = { 5: "five minutes", 60: "hour", 1440: "day", 10080: "week" };
@@ -83,14 +83,14 @@ export function stepName(ms: number): string {
 const isMany = (step: string) => /(minutes|hours)$/.test(step);
 
 /** "The last day is not over yet." */
-export const stillOpen = (step: string) => `The last ${step} ${isMany(step) ? "are" : "is"} not over yet.`;
+export const stillOpen = (step: string) => `The last ${step} ${isMany(step) ? "are" : "is"} incomplete.`;
 
 /** What each bar or point stands for: "For each day", "For every 15 minutes". */
-export const forEach = (step: string) => `For ${isMany(step) ? "every" : "each"} ${step}`;
+export const forEach = (step: string) => `Per ${step}`;
 
 /** "The next day", "The 15 minutes before". */
-export const nextOne = (step: string) => `The next ${step}`;
-export const oneBefore = (step: string) => `The ${step} before`;
+export const nextOne = (step: string) => `Next ${step}`;
+export const oneBefore = (step: string) => `Previous ${step}`;
 
 /** The names of a chart's moments from when each starts, in the reader's time. */
 export function momentsFrom(starts: readonly string[], now = Date.now()): { moments: ChartMoment[]; step: string } {

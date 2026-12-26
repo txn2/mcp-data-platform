@@ -65,9 +65,9 @@ const SHARING = [
   { title: "Who can open something", text: "A new asset is yours alone. People you add by name, and everyone with a persona you add, can open it from Shared with me." },
   { title: "View and edit", text: "Someone who can view can open it, save a copy and leave feedback. Someone who can edit can also change it, and each change is kept as a version you can go back to." },
   { title: "Links", text: "A link does not give access unless you choose that option. Anyone with the link means no sign-in at all, so it always has an end date." },
-  { title: "Guests", text: "You can add someone who has no account by typing their email address. They get an email with a link, and can only view." },
+  { title: "Guests", text: "You can add someone who has no account by typing their email address. They will get an email with a link and can only view." },
   { title: "Collections", text: "Sharing a collection shares everything in it, including what you add later. Taking an asset out of the collection takes that access away." },
-  { title: "Asking for access", text: "Someone who opens a link they have no access to can ask you for it. You choose view or edit, or say no. They are told either way." },
+  { title: "Access requests", text: "Someone who opens a link they have no access to can ask you for it. You choose view or edit, or say no. They are told either way." },
   { title: "Stopping", text: "You can remove a person or stop a link at any time. It works straight away. Copies people have already downloaded stay with them." },
 ];
 
@@ -103,7 +103,7 @@ export const confirm: GalleryEntry = {
       name: "Leaving with changes, and what cannot be done",
       show: () => (
         <>
-          <Ask opener="Leave" title="Leave without saving?" description="Your changes to this page will be lost." confirmLabel="Leave" cancelLabel="Keep editing" busyLabel="Leaving…" destructive />
+          <Ask opener="Leave" title="Close without saving?" description="Your changes to this page will be lost." confirmLabel="Leave" cancelLabel="Keep editing" busyLabel="Leaving…" destructive />
           <Ask opener="Not possible" title="“Store reports” cannot be deleted yet" blocked description="Two applications still read from it. Change them to use another connection, then delete this one." affected={{ label: "Used by", items: USES.slice(0, 2) }} />
         </>
       ),

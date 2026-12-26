@@ -64,7 +64,7 @@ const FAILURE_MARKERS = [
   "ReferenceError:",
   "Cannot read properties of",
   // The mock server did not start, for example while one of its files is changed.
-  "cannot be reached just now",
+  "is currently unavailable",
   // What a page or a card says when its content did not load.
   "Try again in a moment.",
 ] as const;

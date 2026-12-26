@@ -18,11 +18,11 @@ const SECRETS = "/api/v1/admin/secrets";
 export const waitingSecrets = () => mockStored().filter((s) => s.waiting).map((s) => s.name);
 
 const STATES: Record<string, string> = {
-  not_stored: "Not stored", waiting: "Waiting for its value", refused: "The service refused it", cannot_use: "Something cannot use it", ran_out: "Its value has run out",
-  runs_out_soon: "Its value runs out within 30 days", not_used: "Not used", works: "Works",
+  not_stored: "Not stored", waiting: "Value missing", refused: "Rejected by the service", cannot_use: "Permission missing", ran_out: "Expired",
+  runs_out_soon: "Expires within 30 days", not_used: "Not used", works: "Working",
 };
-const PERSONAS: Record<string, string> = { all: "All", own_runs: "Only its own runs", not_set: "Not set" };
-const USES: Record<string, string> = { application_identity: "Sign-in to applications", bot_check: "Bot checks of endpoints", script_token: "Tokens signed by automations" };
+const PERSONAS: Record<string, string> = { all: "All", own_runs: "Only runs of its automation", not_set: "Not set" };
+const USES: Record<string, string> = { application_identity: "Sign-in to applications", bot_check: "Bot protection of endpoints", script_token: "Tokens signed by automations" };
 
 function personasOf(s: SecretRow) {
   if (s.state === "not_stored") return ["not_set"];
@@ -67,7 +67,7 @@ const NEEDS_VALUE = "invalid secret: value is required when a secret is created;
 
 /** Why what was sent for a secret is refused. */
 function refusal(name: string, body: SecretInput, prior: MockSecret | undefined, request: Request) {
-  if (prior && request.headers.get("If-Match")?.includes("0")) return problem(409, "There is a secret with this name already.");
+  if (prior && request.headers.get("If-Match")?.includes("0")) return problem(409, "A secret with this name already exists.");
   if (!prior && !body.value && !body.waiting) return problem(400, NEEDS_VALUE);
   if (body.allow_connections.length === 0) return problem(400, "invalid secret: allow_connections must name at least one connection");
   return /^[a-z0-9][a-z0-9_.-]{0,62}$/.test(name) ? undefined : problem(400, "invalid secret: the name is not valid");
@@ -101,7 +101,7 @@ export const secretHandlers = [
   }),
   http.get(`${SECRETS}/name-available`, ({ request }) => {
     const available = !mockSecretOf(new URL(request.url).searchParams.get("name") ?? "");
-    return HttpResponse.json({ available, reason: available ? undefined : "There is a secret with this name already." });
+    return HttpResponse.json({ available, reason: available ? undefined : "A secret with this name already exists." });
   }),
   http.post(`${SECRETS}/bulk`, async ({ request }) => bulkAnswer((await request.json()) as { action: string; ids: string[] }, remove)),
   http.get(`${SECRETS}/:name`, ({ params }) => {

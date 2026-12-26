@@ -22,7 +22,7 @@ function PrepareFirst({ detail, admin, ask }: AppPage) {
   if (left === 0 || application.environments.length > 1) return null;
   return (
     <Note title="Remove the schema name from the code before you add an environment.">
-      The automations and migrations contain the name “{schema?.schema ?? application.schema}”. In a second environment, they would change the data of the first one.{" "}
+      The automations and migrations use the schema name “{schema?.schema ?? application.schema}”. In a second environment, they would change the data of the first one.{" "}
       {admin ? <Button type="button" variant="link" size="text" onClick={() => ask({ is: "prepare" })}>Review the changes…</Button> : "An administrator can do this in one step."}
     </Note>
   );

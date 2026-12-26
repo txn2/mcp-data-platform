@@ -81,7 +81,7 @@ func (d Deps) check(w http.ResponseWriter, r *http.Request) {
 	}
 	var in Request
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxList)).Decode(&in); err != nil {
-		httpjson.WriteError(w, http.StatusBadRequest, "The list is not valid JSON, or it has more than 5 MB.")
+		httpjson.WriteError(w, http.StatusBadRequest, "The list is not valid JSON or is larger than 5 MB.")
 		return
 	}
 	req := sitepaths.ListRequest{Site: s.Site.ID, Environment: env, Text: in.Text}
@@ -185,7 +185,7 @@ func rulesOf(in Redirects) ([]sitebranch.PageRedirect, error) {
 		}
 		to := strings.TrimSpace(one.To)
 		if !strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "https://") {
-			return nil, &sitesvc.RefusedError{Msg: "A redirect goes to a page of this site, such as /contact, or to an address that starts with https://."}
+			return nil, &sitesvc.RefusedError{Msg: "Enter a page of this site, such as /contact, or an address that starts with https://."}
 		}
 		if seen[p] {
 			continue

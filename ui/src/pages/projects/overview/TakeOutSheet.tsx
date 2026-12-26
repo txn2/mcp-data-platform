@@ -13,15 +13,15 @@ export function TakeOutSheet({ project, item: i, onClose }: { project: ProjectHe
   const go = () => out.mutate({ kind: i.kind, item: i.id }, {
     onSuccess: ({ undo }) => {
       onClose();
-      toastWithUndo("Taken out of the project", undo && (() => undoChange(undo)), () => void refresh(), "It is back in the project");
+      toastWithUndo("Removed from the project", undo && (() => undoChange(undo)), () => void refresh(), "Added back to the project");
     },
   });
   return (
-    <AskSheet title={`Take “${i.name.slice(0, 80)}” out of the project?`} act="Take it out" no="Leave it" busy={out.isPending && "Taking it out…"} failure={out.error && `It was not taken out: ${out.error.message}`} onClose={onClose} onAct={go}>
+    <AskSheet title={`Remove “${i.name.slice(0, 80)}” from the project?`} act="Remove" no="Cancel" busy={out.isPending && "Removing…"} failure={out.error && `The item could not be removed: ${out.error.message}`} onClose={onClose} onAct={go}>
       {i.kind === "webhook_source"
-        ? <p>Its files are no longer listed here, and it leaves the Overview. The source goes on working, and its files stay in Resources.</p>
-        : <p>The item itself is not deleted, and its own sharing does not change.</p>}
-      {access && <p><b>{plural(project.people, "person", "people")} on the team {project.people === 1 ? "loses" : "lose"} access to this site,</b> except people who also have access of their own.</p>}
+        ? <p>The webhook source and its files are no longer listed in the project. The source continues to work and its files remain in Resources.</p>
+        : <p>The item itself is not deleted and its sharing settings are not changed.</p>}
+      {access && <p><b>{plural(project.people, "person", "people")} on the team {project.people === 1 ? "loses" : "lose"} access to this site,</b> except people who have access in another way.</p>}
     </AskSheet>
   );
 }

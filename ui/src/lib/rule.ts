@@ -65,8 +65,8 @@ export function testFor(kind: RuleKind, pattern: string): (id: string) => boolea
 }
 
 function wrongStart(pattern: string, example: string): string {
-  if (/[*?[]/.test(pattern)) return `Wildcards (*) are not supported here. Write the start of the name, such as ${example}.`;
-  if (/^\.|\.$|\.\./.test(pattern)) return `Write the parts with one dot between them, such as ${example}.`;
+  if (/[*?[]/.test(pattern)) return `Wildcards (*) are not supported here. Enter the start of the name, such as ${example}.`;
+  if (/^\.|\.$|\.\./.test(pattern)) return `Separate the parts with a single dot, such as ${example}.`;
   return "";
 }
 
@@ -74,7 +74,7 @@ function wrongStart(pattern: string, example: string): string {
 export function wrongPattern(kind: RuleKind, pattern: string): string {
   const start = kind.starts ? wrongStart(pattern, kind.example) : "";
   if (start) return start;
-  if (/\s|,/.test(pattern)) return `A name has no spaces or commas. Add one ${kind.starts ? "name" : "pattern"} at a time, such as ${kind.example}.`;
+  if (/\s|,/.test(pattern)) return `Names cannot contain spaces or commas. Add one ${kind.starts ? "name" : "pattern"} at a time, such as ${kind.example}.`;
   return kind.starts ? "" : (readPattern(pattern).wrong ?? "");
 }
 
@@ -159,9 +159,9 @@ export function factsOf(kind: RuleKind, hits: RuleHits[], own: RuleHits, items: 
   const { flag, by } = flagOf(kind, own.rule, { matched, rest: hits.filter((h) => h.rule !== own.rule) }, items.length);
   const say: Record<RuleFlag, string> = {
     "no-effect": `Has no effect: ${matched.length === 1 ? "access is" : "access to them is"} already denied`,
-    "all-denied": "Has no effect: every one it matches is denied",
+    "all-denied": "Has no effect: all matches are already denied",
     covered: `Already covered by ${by?.pattern}`,
-    none: `Matches no ${kind.word[0]} today`,
+    none: `No matching ${kind.word[1]} at the moment`,
     every: `Matches every ${kind.word[0]}`,
   };
   return { matched, flag, note: flag ? say[flag] : "" };

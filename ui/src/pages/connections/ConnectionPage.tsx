@@ -59,7 +59,7 @@ function useTesting(connection?: ListedConnection) {
     testing: test.isPending,
     run: () => connection && test.mutate(connection, {
       onSuccess: (answer) => toast({ text: sayTest(connection.name, answer) }),
-      onError: (e) => toast({ text: `It was not tested: ${e.message}` }),
+      onError: (e) => toast({ text: `The connection could not be tested: ${e.message}` }),
     }),
   };
 }
@@ -75,7 +75,7 @@ function useComingBack({ kind, name, currentPath, onNavigate }: Props, again: (c
     rest.delete("signed_in");
     rest.delete("sign_in_again");
     onNavigate(`${path}${rest.size ? `?${rest}` : ""}`, { replace: true });
-    if (done) toast({ text: `You signed in. “${name}” can be used now.` });
+    if (done) toast({ text: `Signed in to “${name}”.` });
     else if (code) again(code);
   }, [done, code, path, search, name, kind, onNavigate, again]);
 }
@@ -104,7 +104,7 @@ export function ConnectionPage(props: Props) {
   const { data, error, refetch } = useConnection(kind, name);
   const [deleted, setDeleted] = useState(false);
   usePlaceName(name);
-  if (deleted || (!data && isMissing(error))) return <DetailPage {...frameOf(props)} gone={{ kind: "deleted", by: deleted ? "Its settings and secrets are gone." : "Someone deleted it, or the link is wrong." }} />;
+  if (deleted || (!data && isMissing(error))) return <DetailPage {...frameOf(props)} gone={{ kind: "deleted", by: deleted ? "Its settings and secrets were deleted." : "It was deleted, or the link is incorrect." }} />;
   if (!data) return <DetailPage {...frameOf(props)} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
   return <Whole {...props} connection={data} onDeleted={() => { setDeleted(true); onNavigate(pageOf(data), { replace: true }); }} />;
 }

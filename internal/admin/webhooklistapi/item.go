@@ -308,7 +308,7 @@ func namesOf[T any](list []T, name func(T) string) []string {
 
 var (
 	kindWords = map[string]string{
-		whsource.InputHTTP: "Posted requests", whsource.InputIMAP: "Mailbox", whsource.InputPostgres: "Application database", whsource.InputForm: "Form",
+		whsource.InputHTTP: "HTTP requests", whsource.InputIMAP: "Mailbox", whsource.InputPostgres: "Application database", whsource.InputForm: "Form",
 	}
 	stateWords = map[string]string{stateFailing: "Failing", stateSilent: "Silent", stateReceiving: "Receiving", stateOff: "Turned off"}
 	stateRank  = map[string]int{stateFailing: 1, stateSilent: 3, stateReceiving: 4, stateOff: 5}

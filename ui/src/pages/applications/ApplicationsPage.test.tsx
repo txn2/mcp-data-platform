@@ -18,7 +18,7 @@ describe("the list", () => {
     open(search("loyalty"));
     const loyalty = await row("loyalty-cards");
     expect(loyalty).toHaveTextContent("1 problem stops a release");
-    expect(loyalty).toHaveTextContent("Counted 3 hours ago");
+    expect(loyalty).toHaveTextContent("Checked 3 hours ago");
   });
 
   it("does not wait for a status that is still being read, and says when one cannot be read", async () => {
@@ -51,15 +51,15 @@ describe("the list", () => {
   it("lists the other things to know about an application behind a number", async () => {
     open(search("loyalty"));
     const loyalty = await row("loyalty-cards");
-    const more = within(loyalty).getByRole("button", { name: /^\d more to know about loyalty-cards$/ });
+    const more = within(loyalty).getByRole("button", { name: /^\d more for loyalty-cards$/ });
     fireEvent.keyDown(more, { key: "Enter" });
     expect((await screen.findAllByRole("menuitem")).length).toBe(Number(more.textContent!.replace("+", "")));
   });
 
   it("says that a filter of an older link is not there any more", async () => {
     open(`${LIST}?old=region`);
-    expect(await screen.findByText(/^The link also had a filter by “.*” that does not exist any more\.$/)).toBeInTheDocument();
-    await press("Close this note");
+    expect(await screen.findByText(/^This link included a filter by “.*” that no longer exists\.$/)).toBeInTheDocument();
+    await press("Close");
     expect(at()).toBe(LIST);
   });
 
@@ -85,7 +85,7 @@ describe("the list", () => {
     open(LIST);
     await row("shop");
     expect(await button("New application")).toBeInTheDocument();
-    await menu("More for this list");
+    await menu("More actions for this list");
     await screen.findAllByRole("menuitem");
     expect(screen.queryByRole("menuitem", { name: /^Import/ })).toBeNull();
   });
@@ -113,7 +113,7 @@ describe("a new application", () => {
 describe("an import", () => {
   const BUNDLE = { format: "mcp-data-platform.application", format_version: 2, application: { name: "shop-copy", description: "Takes orders" }, release: 4, scripts: [{ name: "orders-api" }, { name: "nightly-report" }], names: { connections: ["other-warehouse"] } };
   const choose = async (content: unknown) => {
-    await menu("More for this list", /^Import an application/);
+    await menu("More actions for this list", /^Import an application/);
     const window = await screen.findByRole("dialog");
     const file = new File([typeof content === "string" ? content : JSON.stringify(content)], "shop.json", { type: "application/json" });
     fireEvent.change(window.querySelector('input[type="file"]')!, { target: { files: [file] } });
@@ -126,7 +126,7 @@ describe("an import", () => {
     expect(await screen.findByText(/No connection here has this name\./)).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toHaveTextContent(/still needs? a match/);
     await act("Import application");
-    expect(await screen.findByText("Choose a connection.")).toBeInTheDocument();
+    expect(await screen.findByText("Select a connection.")).toBeInTheDocument();
     expect(findApp("shop-copy")).toBeUndefined();
     await pick(/^other-warehouse/, /acme-warehouse/);
     await act("Import application");

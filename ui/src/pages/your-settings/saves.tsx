@@ -56,7 +56,7 @@ export function SaveNote({ save }: { save?: Save }) {
       </span>
       {bad && (
         <span role="alert" className="text-xs text-destructive">
-          <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Not saved. {save.still ? `It is still “${save.still}”.` : "Nothing changed."}
+          <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />Not saved. {save.still ? `It is still “${save.still}”.` : "Nothing was changed."}
         </span>
       )}
     </>

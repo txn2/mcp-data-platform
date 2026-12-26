@@ -68,7 +68,7 @@ func (c *Config) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(found) == 0 {
-		httpjson.WriteError(w, http.StatusNotFound, "There is no event with this address. Events are removed after some time.")
+		httpjson.WriteError(w, http.StatusNotFound, "This event was not found. Old events are deleted automatically.")
 		return
 	}
 	out := Page{Event: found[0]}

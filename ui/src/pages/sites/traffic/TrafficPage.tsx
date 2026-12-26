@@ -28,18 +28,18 @@ const KEPT_DAYS = 90;
 export function TrafficPage(props: SitePageProps) {
   const { site } = props;
   const ask = useSiteDialog();
-  if (site.environments.length === 0) return <Say icon={Lock} title="No environment is shared with you">Ask <PersonName email={site.owner_email} /> to share an environment with you.</Say>;
+  if (site.environments.length === 0) return <Say icon={Lock} title="You do not have access to an environment">Contact <PersonName email={site.owner_email} /> for access.</Say>;
   if (!site.environments.some((e) => e.release > 0)) {
     const publish = mayChange(site) && <Button type="button" onClick={() => ask({ kind: "publish" })}><Upload aria-hidden />Publish files…</Button>;
-    return <Say icon={ChartColumn} title="There is no traffic yet" actions={publish || undefined}>The numbers start when the first release is online.</Say>;
+    return <Say icon={ChartColumn} title="No traffic yet" actions={publish || undefined}>Data appears after the first release is online.</Say>;
   }
   return <Traffic {...props} />;
 }
 
 function NotRecorded({ onNavigate }: { onNavigate: Navigate }) {
   const admin = useAuthStore((s) => s.user?.is_admin ?? false);
-  if (!admin) return <Say icon={ChartColumn} title="Traffic is not recorded">An administrator turned off the recording of traffic for all sites.</Say>;
-  return <Say icon={ChartColumn} title="Traffic is not recorded" actions={<Button type="button" onClick={() => onNavigate("/admin/settings/sites")}>Open the settings for sites</Button>}>The recording of traffic is turned off for all sites of this portal.</Say>;
+  if (!admin) return <Say icon={ChartColumn} title="Traffic recording is turned off">An administrator turned off traffic recording for all sites.</Say>;
+  return <Say icon={ChartColumn} title="Traffic recording is turned off" actions={<Button type="button" onClick={() => onNavigate("/admin/settings/sites")}>Open site settings</Button>}>Traffic recording is turned off for all sites.</Say>;
 }
 
 function Traffic({ site, location, onNavigate }: SitePageProps) {
@@ -51,7 +51,7 @@ function Traffic({ site, location, onNavigate }: SitePageProps) {
   if (data && !data.recording) return <NotRecorded onNavigate={onNavigate} />;
   return (
     <>
-      <p className="text-muted-foreground">Each page, picture and file that a browser loads is one request. Visitors are not counted, and neither are the pages they open.</p>
+      <p className="text-muted-foreground">Each page, image and file loaded by a browser counts as one request.</p>
       <div className="flex flex-wrap items-start gap-2">
         <TimeRangeControl ranges={OFFERED} value={asked.range} onChange={(range) => go({ range })} keeps={data?.kept_days ?? KEPT_DAYS} compared={whyNotCompared(data)} />
         {site.environments.length > 1 && (
@@ -70,22 +70,22 @@ function Traffic({ site, location, onNavigate }: SitePageProps) {
 }
 
 const WHY = {
-  not_kept: (kept: number) => `Not compared. The numbers go back ${kept} days`,
-  not_measured: () => "Not compared. The time before was not recorded",
-  too_new: () => "Not compared. The site is newer than that",
+  not_kept: (kept: number) => `No comparison. Data is kept for ${kept} days`,
+  not_measured: () => "No comparison. The previous period was not recorded",
+  too_new: () => "No comparison. The site is too new",
 };
 const whyNotCompared = (data?: TrafficFigures) => (data?.not_compared ? WHY[data.not_compared](data.kept_days) : undefined);
 
 function Answer({ site, data, error, period, environment, onRetry, onNavigate }: { site: Site; data?: TrafficFigures; error: Error | null; period: string; environment: string; onRetry: () => void; onNavigate: Navigate }) {
-  if (!data) return error ? <NotLoaded what="The numbers" still={wordsOf(error)} onRetry={onRetry} /> : <Coming />;
+  if (!data) return error ? <NotLoaded what="The traffic data" still={wordsOf(error)} onRetry={onRetry} /> : <Coming />;
   return (
     <>
-      {error && <Note tone="warn" title="The numbers could not be read again.">{wordsOf(error)} <Button type="button" variant="link" className="px-1" onClick={onRetry}>Try again</Button></Note>}
+      {error && <Note tone="warn" title="The data could not be updated">{wordsOf(error)} <Button type="button" variant="link" className="px-1" onClick={onRetry}>Try again</Button></Note>}
       <Failing site={site} data={data} onNavigate={onNavigate} />
       <Slow total={data.total} before={data.before} />
       <TrafficNumbers data={data} period={period} />
       {!environment && site.environments.length > 1 && <EnvironmentTraffic site={site} of={data.environments} />}
-      <p className="text-muted-foreground">Requests to an environment that is offline count as failed. The numbers go back {data.kept_days} days.</p>
+      <p className="text-muted-foreground">Requests to an offline environment count as failed. Data is kept for {data.kept_days} days.</p>
     </>
   );
 }
@@ -94,13 +94,13 @@ function Answer({ site, data, error, period, environment, onRetry, onNavigate }:
 function Coming() {
   return (
     <>
-      <Figures>{["Requests", "Half answered within", "Failed", "Turned away"].map((label) => <FigureCard key={label} label={label} shown={null} loading />)}</Figures>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">{["Requests", "Time until the answer"].map((title) => <ChartFrame key={title} title={title} height={220} loading>{null}</ChartFrame>)}</div>
+      <Figures>{["Requests", "Median response time", "Failed", "Rejected"].map((label) => <FigureCard key={label} label={label} shown={null} loading />)}</Figures>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">{["Requests", "Response time"].map((title) => <ChartFrame key={title} title={title} height={220} loading>{null}</ChartFrame>)}</div>
     </>
   );
 }
 
-/** Where answers fail, since when, and which release was online then. */
+/** Where answers fail, since when, and which release was online at that time. */
 function Failing({ site, data, onNavigate }: { site: Site; data: TrafficFigures; onNavigate: Navigate }) {
   const f = data.failing;
   if (!f) return null;
@@ -108,8 +108,8 @@ function Failing({ site, data, onNavigate }: { site: Site; data: TrafficFigures;
   return (
     <Note tone="error" title={`${sayCount(f.failed)} requests to ${f.environment} failed since ${sayWhen(new Date(f.since))}.`}>
       <p>
-        That is {formatShare(f.failed, Math.max(requests, f.failed))} of its requests in this time.
-        {f.release ? <> <PageLink to={toRelease(site.name, f.release)} onNavigate={onNavigate} className="inline underline underline-offset-2 max-md:min-h-0">Release {sayCount(f.release)}</PageLink> was online then.</> : null}
+        That is {formatShare(f.failed, Math.max(requests, f.failed))} of its requests in this period.
+        {f.release ? <> <PageLink to={toRelease(site.name, f.release)} onNavigate={onNavigate} className="inline underline underline-offset-2 max-md:min-h-0">Release {sayCount(f.release)}</PageLink> was online at that time.</> : null}
       </p>
     </Note>
   );
@@ -121,5 +121,5 @@ const TIMES_SLOWER = 2;
 function Slow({ total, before }: { total: TrafficTotals; before?: TrafficTotals }) {
   const [now, was] = [total.p95_ms, before?.p95_ms];
   if (now === undefined || was === undefined || now < SLOW_MS || now < was * TIMES_SLOWER) return null;
-  return <Note tone="warn" title="The site is slower than before.">One in 20 requests takes longer than {formatTook(now)}. In the time before, it was {formatTook(was)}. Large pictures are a common reason.</Note>;
+  return <Note tone="warn" title="The site has become slower">The 95th percentile response time is {formatTook(now)}, compared with {formatTook(was)} in the previous period. Large images are a common cause.</Note>;
 }

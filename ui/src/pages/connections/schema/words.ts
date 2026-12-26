@@ -10,13 +10,13 @@ const TRY = "Try again later, or upload the schema.";
 
 /** Why it could not be read, and what to do. */
 const PROBLEMS: Record<SchemaProblem, { why: string; todo: string }> = {
-  not_given: { why: "The API does not give out its schema.", todo: "Upload the schema instead. The people who run the API can give you the file." },
-  no_answer: { why: "The API did not answer in time.", todo: "Try again later." },
-  firewall: { why: "A firewall in front of the API refused the request.", todo: "It may refuse the name that the portal gives itself (User-Agent). The people who run the API can allow it, or you can send another name in the settings, or upload the schema." },
-  too_large: { why: "The schema is larger than the largest answer that the settings allow.", todo: "Allow larger answers in the settings, or upload the schema." },
-  sign_in: { why: "The API did not accept the sign-in.", todo: "Check the sign-in of this connection, then read the schema again." },
+  not_given: { why: "The API does not publish its schema.", todo: "Upload the schema instead. You can get the file from the provider of the API." },
+  no_answer: { why: "The API did not respond in time.", todo: "Try again later." },
+  firewall: { why: "A firewall in front of the API blocked the request.", todo: "The firewall may block the User-Agent of the portal. Ask the provider of the API to allow it, set another User-Agent in the settings, or upload the schema." },
+  too_large: { why: "The schema is larger than the maximum response size.", todo: "Increase the maximum response size in the settings, or upload the schema." },
+  sign_in: { why: "The API rejected the sign-in.", todo: "Check the sign-in of this connection, then refresh the schema." },
   no_catalog: { why: "The API catalog has no GraphQL schema.", todo: "Add the schema to the catalog." },
-  other: { why: "The API gave another answer than a schema.", todo: TRY },
+  other: { why: "The API returned a response that is not a schema.", todo: TRY },
 };
 
 /** An uploaded schema stays right when the API does not give out its own. */
@@ -24,12 +24,12 @@ export const isCalm = (s: SchemaState): boolean => holdsOne(s) && s.source === "
 
 export function sayProblem(s: SchemaState): string {
   const { why, todo } = PROBLEMS[s.error_kind ?? "other"];
-  if (isCalm(s)) return `${why} You need to do nothing. The uploaded schema stays in use. When the API changes, upload the new one.`;
-  return [why, todo, holdsOne(s) && "The portal uses the schema it has."].filter(Boolean).join(" ");
+  if (isCalm(s)) return `${why} The uploaded schema is still in use. When the API changes, upload a new schema.`;
+  return [why, todo, holdsOne(s) && "The current schema is still in use."].filter(Boolean).join(" ");
 }
 
 export const LISTS = [
-  { id: "removed", title: "Removed", help: "Calls of these fail." },
+  { id: "removed", title: "Removed", help: "Calls to these operations fail." },
   { id: "changed", title: "Changed", help: "" },
   { id: "added", title: "New", help: "" },
 ] as const;
@@ -49,5 +49,5 @@ export function sayInUse(d: SchemaDifference): { title: string; by: string } | n
   if (!n) return null;
   const by = [...new Set(inUse(d).flatMap((o) => (o.used_by ?? []).map((u) => `the ${KINDS[u.kind]} “${u.name}”`)))];
   const some = by.length > 3 ? [...by.slice(0, 2), `${sayCount(by.length - 2)} more`] : by;
-  return { title: `${plural(n, "operation")} that ${n === 1 ? "is" : "are"} removed or changed ${n === 1 ? "is" : "are"} used here.`, by: some.length ? `By ${listed(some)}.` : "" };
+  return { title: `${plural(n, "removed or changed operation")} ${n === 1 ? "is" : "are"} in use.`, by: some.length ? `Used by: ${listed(some)}.` : "" };
 }

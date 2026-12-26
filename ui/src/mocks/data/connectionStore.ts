@@ -109,7 +109,7 @@ const addressOf = (kind: string, config: Record<string, unknown>) => {
 
 /** The ones the other pages of the mock portal name. */
 const others = (): Given[] =>
-  mockConnectionInstances.map(({ kind, name, config, description }, i) => ({
+  mockConnectionInstances.map(({ kind, name, config = {}, description = "" }, i) => ({
     kind: kind as ConnectionKind, name, config, description, address: addressOf(kind, config), tools: kind === "appdb" ? 0 : 3, last_answer_at: ago(20 + i * 7),
     unused: name === "acme-analytics-api" ? ["oauth2_client_id", "oauth2_client_secret", "oauth2_scopes"] : [],
     problems: name === "acme-partners-graphql" ? [problem("no_schema")] : name === "acme-shop" ? [problem("trouble", "critical", 4)] : [],

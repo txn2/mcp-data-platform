@@ -38,13 +38,13 @@ const sayVersions = (all: NamedMigration[]) => `${all.length === 1 ? "Migration"
 /** Migrations that no release brought are in the way: nothing can be reversed below them. */
 function InTheWay({ others, environment }: { others: NamedMigration[]; environment: string }) {
   const one = others.length === 1;
-  return <Note tone="warn" title={`${environment} cannot be rolled back now.`}>{sayVersions(others)} {one ? "was" : "were"} applied to {environment}, but by none of the releases that would be taken back. Reverse {one ? "it" : "them"} first, or make a release that includes {one ? "it" : "them"}.</Note>;
+  return <Note tone="warn" title={`${environment} cannot be rolled back now.`}>{sayVersions(others)} {one ? "was" : "were"} applied to {environment}, but by none of the releases that would be rolled back. Reverse {one ? "it" : "them"} first, or create a release that includes {one ? "it" : "them"}.</Note>;
 }
 
 /** The release needs tables that are not there any more, and a rollback adds none. */
 function NotThere({ missing, environment, release }: { missing: NamedMigration[]; environment: string; release: number }) {
   const one = missing.length === 1;
-  return <Note tone="warn" title={`${environment} cannot go to release ${release} now.`}>It needs {one ? "migration" : "migrations"} {listed(missing.map(sayVersion))}, which {one ? "is" : "are"} not applied to {environment}, and a rollback applies none. Choose an older release, or promote or make a release that has {one ? "it" : "them"}.</Note>;
+  return <Note tone="warn" title={`${environment} cannot go to release ${release} now.`}>It needs {one ? "migration" : "migrations"} {listed(missing.map(sayVersion))}, which {one ? "is" : "are"} not applied to {environment}, and a rollback applies none. Select an older release, or promote or create a release that has {one ? "it" : "them"}.</Note>;
 }
 
 /** Why the tables stay as they are, or what is lost when they do not. */
@@ -102,7 +102,7 @@ function Choice({ earlier: { offered, data, isError, refetch }, target, onChoose
   if (offered.length === 0) return <p>There is no earlier release.</p>;
   return (
     <RadioField
-      label="Go back to"
+      label="Release"
       help={data.all > OFFERED + 1 ? "These are the newest. For an older release, use its menu in the tab Releases." : undefined}
       value={String(target)}
       onChange={(v) => onChoose(Number(v))}
@@ -133,15 +133,15 @@ function sayReversed(job: Job, move: Move | undefined): string {
 function resultOf(job: Job, environment: string, runs: string, move?: Move): JobResult {
   const reversed = reversedBy(move);
   if (siteWasLeft(job)) return { title: `${environment} is back to release ${move?.release}, but a site was not updated`, text: sentence(refusalIn(job).detail ?? ""), todo: "Open the site and roll it back there." };
-  if (job.status !== "done") return failedMove(job, { nothing: "Nothing was rolled back.", runs, stays: sayReversed(job, move), todo: "Correct the part of the migration that reverses it, or go back to a release that needs no reversing." });
-  const data = reversed ? `${plural(reversed, "migration was", "migrations were")} reversed.` : "The tables and their data are as they were.";
+  if (job.status !== "done") return failedMove(job, { nothing: "Nothing was rolled back.", runs, stays: sayReversed(job, move), todo: "Correct the part of the migration that reverses it, or roll back to a release that does not need it." });
+  const data = reversed ? `${plural(reversed, "migration was", "migrations were")} reversed.` : "The tables and their data did not change.";
   return { title: `${environment} is back to release ${move?.release}`, text: `${move?.recorded_as ? `It is recorded as release ${move.recorded_as}. ` : ""}${data}` };
 }
 
 /** The environment runs another release than the one the question was about. */
 function Newer({ newer, environment }: { newer: NewerVersion; environment: string }) {
   const made = useMadeBy(newer);
-  return <Note tone="warn" title={`${environment} runs release ${newer.latest_version} now. Nothing was rolled back.`}>It ran release {newer.version} when you were asked.{made} Read below what going back changes, and decide again.</Note>;
+  return <Note tone="warn" title={`${environment} runs release ${newer.latest_version} now. Nothing was rolled back.`}>It ran release {newer.version} when you opened this window.{made} Review the changes below, then try again.</Note>;
 }
 
 /** Said when the window was closed before it ended. */
@@ -149,7 +149,7 @@ function sayEnd(job: Job, environment: string, open: () => void): JobEnd {
   if (job.status === "done") return { text: `${environment} is back to an earlier release` };
   if (siteWasLeft(job)) return { text: `${environment} was rolled back, but a site was not updated` };
   const newer = newerVersion(job.answer);
-  return { text: newer ? `${environment} was not rolled back: it runs release ${newer.latest_version} now` : `${environment} was not rolled back`, openLabel: newer ? "Look again" : "See why", open };
+  return { text: newer ? `${environment} was not rolled back: it runs release ${newer.latest_version} now` : `${environment} was not rolled back`, openLabel: newer ? "Open" : "See why", open };
 }
 
 /** What was chosen stays, unless it is no earlier release than the one that runs by now. */
@@ -179,13 +179,13 @@ function useRollback(props: Props) {
 }
 
 function whyNot(move: Move | undefined): string | undefined {
-  if (!move) return "What it changes is not known yet.";
-  if (othersIn(move.migrations).length > 0) return "Migrations that belong to no release would be reversed.";
+  if (!move) return "The changes are not loaded yet.";
+  if (othersIn(move.migrations).length > 0) return "Migrations that are not part of a release would be reversed.";
   return missingIn(move.migrations).length > 0 ? `Release ${move.release} needs migrations that are not applied.` : undefined;
 }
 
 /** After a refusal of the moment the same is tried again; after another one, another release may do. */
-const goOn = (job: Job) => (job.answer?.status === 409 ? "Try again" : "Choose another release");
+const goOn = (job: Job) => (job.answer?.status === 409 ? "Try again" : "Select another release");
 
 /** Puts an environment back to an earlier release (#3370, #3375). */
 export function RollbackSheet(props: Props) {

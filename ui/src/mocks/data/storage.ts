@@ -43,10 +43,10 @@ const STORES: Seed[] = [
 ];
 
 const TABLES: [name: string, gib: number, rows: number, holds: string][] = [
-  ["audit_logs", 14.2, 48_210_334, "The record of events"], ["search_embeddings", 7.9, 1_204_120, "What search needs"], ["search_embeddings_vector_idx", 5.1, 0, ""],
-  ["script_runs", 3.3, 2_210_455, "Runs of automations"], ["audit_logs_created_at_idx", 2.2, 0, ""], ["webhook_events", 1.4, 912_004, "Webhooks"],
-  ["portal_asset_versions", 0.9, 88_310, "Assets"], ["memory_records", 0.6, 40_122, "Memory"], ["notifications", 0.4, 310_877, "Messages"], ["script_run_logs", 0.3, 1_500_220, "Runs of automations"],
-  ["knowledge_pages", 0.09, 1_240, "Knowledge"], ["config_changelog", 0.01, 62, "Settings and the Change log"], ["api_keys", 0.001, 1, "API keys"],
+  ["audit_logs", 14.2, 48_210_334, "Audit events"], ["search_embeddings", 7.9, 1_204_120, "Search index"], ["search_embeddings_vector_idx", 5.1, 0, ""],
+  ["script_runs", 3.3, 2_210_455, "Automation runs"], ["audit_logs_created_at_idx", 2.2, 0, ""], ["webhook_events", 1.4, 912_004, "Webhooks"],
+  ["portal_asset_versions", 0.9, 88_310, "Assets"], ["memory_records", 0.6, 40_122, "Memory"], ["notifications", 0.4, 310_877, "Notifications"], ["script_run_logs", 0.3, 1_500_220, "Automation runs"],
+  ["knowledge_pages", 0.09, 1_240, "Knowledge"], ["config_changelog", 0.01, 62, "Settings and Change log"], ["api_keys", 0.001, 1, "API keys"],
 ];
 const tableOf = ([name, gib, rows, holds]: (typeof TABLES)[number]): StorageTable => ({ name, index: name.endsWith("_idx"), bytes: gib * GIB, rows, holds });
 

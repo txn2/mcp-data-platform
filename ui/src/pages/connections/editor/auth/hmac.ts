@@ -34,7 +34,7 @@ const SYSTEMS: Record<string, Signing> = {
 };
 
 export const SYSTEM_NAMES = [
-  ["", "None of these"], ["standard_webhooks", "Standard Webhooks"], ["github", "GitHub"], ["gitlab", "GitLab"], ["jira", "Jira"], ["linear", "Linear"],
+  ["", "Custom"], ["standard_webhooks", "Standard Webhooks"], ["github", "GitHub"], ["gitlab", "GitLab"], ["jira", "Jira"], ["linear", "Linear"],
   ["teams", "Microsoft Teams"], ["platform", "This portal"], ["shopify", "Shopify"], ["slack", "Slack"], ["stripe", "Stripe"], ["zoom", "Zoom"],
 ] as const;
 

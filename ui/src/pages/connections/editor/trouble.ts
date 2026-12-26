@@ -11,19 +11,19 @@ export interface Trouble {
 }
 
 const CERTIFICATE: Trouble = {
-  title: "Its certificate was not accepted.",
-  todo: "The address may be written another way than in the certificate, or a private authority made it. Then add the certificate of that authority under “Certificates to trust”.",
+  title: "The certificate of the server was rejected.",
+  todo: "Check that the host matches the certificate. If the certificate was issued by a private authority, add the certificate of that authority under “Trusted certificates (CA)”.",
 };
-const TRINO_CERTIFICATE: Trouble = { title: CERTIFICATE.title, todo: "Compare the host with the name in the certificate. For a server with a certificate of its own, choose “Encrypted, without checking the certificate”." };
-const NOT_ENCRYPTED: Trouble = { title: "It does not speak encrypted here.", todo: "The port may be the one without encryption. Look at the port and at the encryption." };
-const NO_HOST: Trouble = { title: "There is no server with this address.", todo: "Look for a typing mistake in the address." };
-const CLOSED: Trouble = { title: "The server is there, but nothing answers at this port.", todo: "Check the port, and whether the service runs." };
-const SILENT: Trouble = { title: "It does not answer.", todo: "Check the address, and whether this platform may reach it. A firewall may have to let it through." };
-const WRONG_PLACE: Trouble = { title: "The server answers, but there is nothing at this address.", todo: "Check the part after the host. The page of the vendor for developers has the whole address." };
-const RIGHTS: Trouble = { title: "It accepts the sign-in, but does not allow this.", todo: "Give the user or the key the right to read at the other system." };
-const SIGN_IN: Trouble = { title: "It answers, but refuses the user, key or password.", todo: "Copy it again from the other system. Look for a space at the end, and whether it has expired." };
-const NO_DATABASE: Trouble = { title: "The server answers, but has no database of this name.", todo: "Check the name of the database. Capitals count." };
-const NOT_SAID: Trouble = { title: "It did not work.", todo: "Check the address, and whether this platform may reach it." };
+const TRINO_CERTIFICATE: Trouble = { title: CERTIFICATE.title, todo: "Compare the host with the name in the certificate. If the server uses a self-signed certificate, choose “TLS, no verification”." };
+const NOT_ENCRYPTED: Trouble = { title: "The server does not support TLS on this port.", todo: "Check the port and the encryption." };
+const NO_HOST: Trouble = { title: "Server not found.", todo: "Check the address for typing errors." };
+const CLOSED: Trouble = { title: "The connection was refused on this port.", todo: "Check the port and whether the service is running." };
+const SILENT: Trouble = { title: "The server did not respond.", todo: "Check the address and whether the platform can reach it. A firewall may block the connection." };
+const WRONG_PLACE: Trouble = { title: "The server responded with 404 Not Found.", todo: "Check the path after the host. The full URL is in the documentation of the provider." };
+const RIGHTS: Trouble = { title: "The sign-in was accepted, but permission is missing.", todo: "Give the user or the key read permission in the other system." };
+const SIGN_IN: Trouble = { title: "The username, key or password was rejected.", todo: "Copy the value again from the other system. Check for spaces at the end and whether it has expired." };
+const NO_DATABASE: Trouble = { title: "This database does not exist on the server.", todo: "Check the name of the database. It is case-sensitive." };
+const NOT_SAID: Trouble = { title: "The connection failed.", todo: "Check the address and whether the platform can reach it." };
 
 /** From the most certain sign to the least. */
 const SIGNS: [RegExp, Trouble][] = [

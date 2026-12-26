@@ -173,7 +173,7 @@ func refused2604(t *testing.T, host, cookie, what string) {
 		r := onHost(t, host, http.MethodGet, "/", withCookie2559(cookie), "")
 		return r, r.status == http.StatusForbidden
 	})
-	if strings.Contains(r.body, marker2604) || !strings.Contains(r.body, "You cannot open this site") {
+	if strings.Contains(r.body, marker2604) || !strings.Contains(r.body, "You do not have access to this site") {
 		t.Errorf("%s: the refusal is not the no-access page, or holds the release: %s", what, r.body)
 	}
 }
@@ -406,7 +406,7 @@ func TestIssue2604_TheMainAddressMovesCleanly(t *testing.T) {
 		r := onHost(t, s.host(""), http.MethodGet, "/", nil, "")
 		return r, r.status == http.StatusNotFound
 	})
-	if !strings.Contains(r.body, "There is no site here") || strings.Contains(r.body, marker2604) {
+	if !strings.Contains(r.body, "Site not found") || strings.Contains(r.body, marker2604) {
 		t.Errorf("the main address given to none: %s", r.body)
 	}
 }
@@ -417,7 +417,7 @@ func TestIssue2604_NamesAreRefusedWhereTheyMustBe(t *testing.T) {
 	long := "acc2604-" + strings.Repeat("x", 51) // 59: dev's address would be 64
 	status, got := rest2559(t, keyOwner2604, http.MethodPost, portal2559, map[string]any{"name": long})
 	want2559(t, "a site whose dev address is too long", status, http.StatusUnprocessableEntity, got)
-	if !strings.Contains(fmt.Sprint(got["_raw"]), "at most 63") {
+	if !strings.Contains(fmt.Sprint(got["_raw"]), "It can have up to 57") {
 		t.Errorf("the refusal does not say why: %v", got["_raw"])
 	}
 	_, text, _ := connectAs(t, keyOwner2604).callRaw("manage_site", map[string]any{"command": "create", "name": "xn"})

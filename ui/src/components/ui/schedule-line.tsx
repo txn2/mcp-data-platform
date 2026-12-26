@@ -33,11 +33,11 @@ function standing(status: ScheduleStatus, here: Here): Shown {
     case "late":
       return { icon: Clock, tone: "text-warn", text: `Was due at ${when(status.due, here)}. It has not started yet.` };
     case "paused":
-      return { icon: CirclePause, text: `Paused${status.by ? ` by ${status.by}` : ""}. It does not run.` };
+      return { icon: CirclePause, text: `Paused${status.by ? ` by ${status.by}` : ""}` };
     case "stopped":
-      return { icon: CirclePause, text: "It does not run while the automation is off." };
+      return { icon: CirclePause, text: "Not running, because the automation is turned off." };
     case "unreadable":
-      return { icon: CircleX, tone: "text-destructive", text: `It cannot be read: ${status.why}` };
+      return { icon: CircleX, tone: "text-destructive", text: `Invalid schedule: ${status.why}` };
   }
 }
 
@@ -45,7 +45,7 @@ function standing(status: ScheduleStatus, here: Here): Shown {
 const unreadable = (error: string): ScheduleStatus => ({ kind: "unreadable", why: error.charAt(0).toLowerCase() + error.slice(1) });
 
 function waiting(at: number | undefined, zone: string, here: Here): Shown {
-  if (at === undefined) return { icon: TriangleAlert, tone: "text-warn", text: "It never runs. No year has this day." };
+  if (at === undefined) return { icon: TriangleAlert, tone: "text-warn", text: "It never runs, because this date does not exist." };
   const mine = forReader(at, zone, here);
   return { icon: CalendarClock, text: <>Next: {momentText(at, zone, here)}{mine && <span className="text-muted-foreground">. {mine}</span>}</> };
 }

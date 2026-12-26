@@ -42,7 +42,7 @@ var ErrNotThere = errors.New("this change is not here")
 type BlockedError struct{ Block Block }
 
 // Error implements the error interface.
-func (e *BlockedError) Error() string { return "nothing was undone: " + e.Block.sentence() }
+func (e *BlockedError) Error() string { return "the change was not undone: " + e.Block.sentence() }
 
 // Block is why a change cannot be undone.
 type Block struct {
@@ -61,18 +61,18 @@ type Block struct {
 func (b Block) sentence() string {
 	switch b.Why {
 	case Deleted:
-		return "what it changed was deleted since"
+		return "the changed item has been deleted"
 	case madePrompt:
-		return "it also made a prompt, and a prompt is not taken back with it"
+		return "it also created a prompt, which cannot be undone here"
 	case readOnly:
-		return "you can read the project of this page and not change it"
+		return "you do not have permission to edit the project of this page"
 	case oldCatalog:
-		return "it was written into the catalog that was used before this one"
+		return "it was made in the previous catalog"
 	}
 	if b.By == "" {
-		return "it was changed again since"
+		return "the item has been changed again"
 	}
-	return b.By + " changed it again since"
+	return b.By + " has changed the item again"
 }
 
 // Target is something a change wrote.

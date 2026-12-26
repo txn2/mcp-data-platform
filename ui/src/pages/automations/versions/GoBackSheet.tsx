@@ -68,7 +68,7 @@ export function GoBackSheet({ one, version, onClose }: Props) {
         open
         onOpenChange={(open) => { if (!open) onClose(); }}
         title="Save or discard your changes first"
-        description={`Your changes in Source are not saved. Going back to version ${sayCount(version)} would lose them.`}
+        description={`Your changes in Source are not saved. Restoring version ${sayCount(version)} would lose them.`}
         confirmLabel="Go to Source"
         destructive={false}
         onConfirm={() => { onClose(); one.open("source"); }}
@@ -100,18 +100,18 @@ export function GoBackSheet({ one, version, onClose }: Props) {
     <Sheet
       open
       kind="small"
-      title={`Go back to version ${sayCount(version)}?`}
+      title={`Restore version ${sayCount(version)}?`}
       about={titleOf(row)}
       dirty={said !== ""}
       busy={busy}
       onClose={onClose}
       onSubmit={send}
       failure={work.isError ? failure() : read.newer && sayNewer(read.newer)}
-      footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Checking and saving…"}>Go back to version {sayCount(version)}</Button></>}
+      footer={<><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Checking and saving…"}>Restore version {sayCount(version)}</Button></>}
     >
       {read.newer && <SavedSince id={id} newer={read.newer} />}
       <Effects one={one} version={version} now={now} />
-      <TextAreaField label="What is different" required missing="Write what changes." help="It is shown in the list of versions and in the overview." max={SUMMARY_MAX} rows={3} value={said} onChange={setSaid} />
+      <TextAreaField label="What is different" required missing="Describe the change." help="It is shown in the list of versions and in the overview." max={SUMMARY_MAX} rows={3} value={said} onChange={setSaid} />
     </Sheet>
   );
 }

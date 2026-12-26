@@ -47,7 +47,7 @@ func (a App) Fault(w http.ResponseWriter, r *http.Request, f Failure, plain func
 		return
 	}
 	a.pages.Show(w, f.Status, pageframe.Card{
-		Heading: "This application cannot be opened just now", At: r.Host, Lines: say(ourFault),
+		Heading: "This application is temporarily unavailable", At: r.Host, Lines: say(ourFault),
 		Actions: again(r), More: []pageframe.Line{a.pages.from().FaultLine(refnumber.Fault(r, f.What, f.Err))},
 	})
 }
@@ -56,13 +56,13 @@ func (a App) Fault(w http.ResponseWriter, r *http.Request, f Failure, plain func
 // other is where another account is chosen. An empty email is one that is not
 // known here.
 func (a App) NoAccess(host, email, other string) pageframe.Card {
-	who := pageframe.Say("You are signed in as ", pageframe.Bold(email), ". "+a.name+" is not open to this account.")
+	who := pageframe.Say("You are signed in as ", pageframe.Bold(email), ". This account does not have access to "+a.name+".")
 	if email == "" {
-		who = pageframe.Say(a.name + " is not open to the account you are signed in with.")
+		who = pageframe.Say("The account you are signed in with does not have access to " + a.name + ".")
 	}
 	c := pageframe.Card{
-		Heading: "You cannot use this application", At: host,
-		Lines: []pageframe.Line{who, pageframe.Say("Ask the person who told you about it.")},
+		Heading: "You do not have access to this application", At: host,
+		Lines: []pageframe.Line{who, pageframe.Say("Contact the person who shared it with you.")},
 	}
 	if other != "" {
 		c.Actions = []pageframe.Action{{Label: otherAccount, Href: other}}
@@ -73,9 +73,9 @@ func (a App) NoAccess(host, email, other string) pageframe.Card {
 // NoSignIn is an application that signs nobody in.
 func (a App) NoSignIn(host string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "Nobody can sign in here", At: host,
-		Lines: []pageframe.Line{append(pageframe.Say("Signing in to "+a.name+" is not set up. "),
-			a.pages.from().HelpLine("and name the address above.", "Tell the person who sent you the address.")...)},
+		Heading: "Sign-in is not available", At: host,
+		Lines: []pageframe.Line{append(pageframe.Say("Sign-in has not been set up for "+a.name+". "),
+			a.pages.from().HelpLine("and include the address above.", "Contact the person who sent you the address.")...)},
 	}
 }
 
@@ -85,15 +85,15 @@ func (a App) OnceMore(host, target string) pageframe.Card { return a.pages.OnceM
 // NoPage is an address the application has no page at.
 func (App) NoPage(host string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "This page does not exist", At: host,
-		Lines:   say("The application is here, but it has no page at this address. The link may be old."),
+		Heading: "Page not found", At: host,
+		Lines:   say("The application has no page at this address. The link may be out of date."),
 		Actions: []pageframe.Action{{Label: toFirstPage, Href: firstPage, Primary: true}},
 	}
 }
 
 // Busy is an application asked for more often than it answers.
 func (App) Busy(r *http.Request) pageframe.Card {
-	return pageframe.Card{Heading: "This application is very busy just now", At: r.Host, Lines: say("It has too much to do. Wait a moment, then try again."), Actions: again(r)}
+	return pageframe.Card{Heading: "This application is busy", At: r.Host, Lines: say("It is receiving too many requests. Try again in a moment."), Actions: again(r)}
 }
 
 // Seen is what is known of who asked for a page an application does not give.

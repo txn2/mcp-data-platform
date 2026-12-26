@@ -26,20 +26,20 @@ interface Names {
   nameOf: (email: string) => string;
 }
 
-const why = (project: string): ListColumn<SecretRow> => ({ id: "why", label: "Why it is in the project", text: (s) => reasons(s, project).join(". "), cell: (s) => <First items={reasons(s, project)} />, width: 200 });
+const why = (project: string): ListColumn<SecretRow> => ({ id: "why", label: "Purpose in the project", text: (s) => reasons(s, project).join(". "), cell: (s) => <First items={reasons(s, project)} />, width: 200 });
 
 export function columnsOf({ project, personas, nameOf }: Names): ListColumn<SecretRow>[] {
   return [
     // In a project, why each one is there comes first. It is a column of its own, so the choice of columns is kept.
     ...(project ? [why(project)] : []),
-    { id: "to", label: "May be sent to", text: (s) => s.allow_connections.map(sentTo).join(", "), cell: (s) => <First items={s.allow_connections.map(sentTo)} />, width: 170 },
+    { id: "to", label: "Destinations", text: (s) => s.allow_connections.map(sentTo).join(", "), cell: (s) => <First items={s.allow_connections.map(sentTo)} />, width: 170 },
     { id: "value", label: "Value", text: valueText, cell: (s) => <Value s={s} />, width: 170, order: "time" },
     { id: "personas", label: "Personas", text: (s) => personasText(s, personas), cell: (s) => <span className="line-clamp-2 whitespace-normal wrap-anywhere">{personasText(s, personas)}</span>, width: 130 },
-    { id: "used", label: "Used by", text: sayUses, cell: (s) => (s.used_by.total ? <span className="line-clamp-2 whitespace-normal">{sayUses(s)}</span> : <Gap kind="none">Nothing</Gap>), width: 150 },
+    { id: "used", label: "Used by", text: sayUses, cell: (s) => (s.used_by.total ? <span className="line-clamp-2 whitespace-normal">{sayUses(s)}</span> : <Gap kind="none">None</Gap>), width: 150 },
     { id: "last", label: "Last used", text: lastUsedText, cell: (s) => <LastUsed s={s} />, width: 105, order: "time" },
     {
       id: "changed",
-      label: "Changed",
+      label: "Last changed",
       text: (s) => (s.state === "not_stored" ? "Never" : `${sayWhen(new Date(s.updated_at))}, ${nameOf(s.updated_by)}`),
       cell: (s) => (s.state === "not_stored" ? <Gap kind="never" /> : <span className="block min-w-0"><When at={s.updated_at} /><Small>{nameOf(s.updated_by)}</Small></span>),
       width: 125,

@@ -51,7 +51,7 @@ func TestCollectionNameAvailable(t *testing.T) {
 		return out
 	}
 	assert.Equal(t, nameAvailable{Available: true}, ask("Stock", ""))
-	assert.Equal(t, nameAvailable{Reason: "There is a collection with this name. Choose another one."}, ask(" sales ", ""))
+	assert.Equal(t, nameAvailable{Reason: "A collection with this name already exists. Enter another name."}, ask(" sales ", ""))
 	assert.True(t, ask("Sales", "col-1").Available, "a group may keep its name")
 	empty := ask("  ", "")
 	assert.False(t, empty.Available)

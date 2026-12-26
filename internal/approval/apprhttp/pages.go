@@ -77,7 +77,7 @@ func (h *handler) pageOfList(w http.ResponseWriter, r *http.Request) {
 func (h *handler) person(w http.ResponseWriter, r *http.Request) (approval.Actor, bool) {
 	actor, ok := h.actor(w, r)
 	if ok && strings.TrimSpace(actor.Email) == "" {
-		httpjson.WriteError(w, http.StatusForbidden, "Sign in with an account that has an email address to use approvals.")
+		httpjson.WriteError(w, http.StatusForbidden, "Approvals require an account with an email address.")
 		return actor, false
 	}
 	return actor, ok
@@ -206,7 +206,7 @@ func (h *handler) decline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(in.Reason) == "" {
-		httpjson.WriteError(w, http.StatusUnprocessableEntity, "Say why, so that it can be done better next time.")
+		httpjson.WriteError(w, http.StatusUnprocessableEntity, "Enter a reason.")
 		return
 	}
 	h.rule(w, r, actor, approval.Ruling{Decision: approval.DecisionDeny, Comment: in.Reason})

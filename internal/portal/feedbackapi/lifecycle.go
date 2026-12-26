@@ -112,11 +112,11 @@ func writeOvertaken(w http.ResponseWriter, o *threads.OvertakenError) {
 // errAuthorCannotOpen refuses a validation request whose author can no
 // longer open the thread's target: they would be asked about something they
 // cannot read.
-const errAuthorCannotOpen = "the person who raised this feedback can no longer open what it is about, " +
-	"so they cannot be asked to validate it; share it with them first"
+const errAuthorCannotOpen = "the author of this feedback no longer has access to the item, " +
+	"so they cannot confirm the fix; share the item with them first"
 
 // errValidateOwn refuses a validation request from the feedback's author.
-const errValidateOwn = "you raised this feedback; someone who acts on it asks you to validate it"
+const errValidateOwn = "you are the author of this feedback; confirmation can be requested only by someone else"
 
 // viewOf is the thread with the caller's permissions on it.
 func (h *Handler) viewOf(r *http.Request, user *access.User, thread *threads.Thread) threadView {
@@ -170,7 +170,7 @@ func (h *Handler) statusOnly(w http.ResponseWriter, r *http.Request, user *acces
 	if (req.RequiresResolution == nil && req.Visibility == nil) || h.canModerateThread(r, user, thread) {
 		return true
 	}
-	httpjson.WriteError(w, http.StatusForbidden, "people on the General feedback list change a General thread's status, nothing else")
+	httpjson.WriteError(w, http.StatusForbidden, "people on the General feedback list can change only the status of a General thread")
 	return false
 }
 
@@ -318,7 +318,7 @@ func (h *Handler) respondValidation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if thread.ValidationState != threads.ValidationStatePending {
-		httpjson.WriteError(w, http.StatusConflict, "nobody waits for your answer any longer; the thread is as it was")
+		httpjson.WriteError(w, http.StatusConflict, "this confirmation is no longer needed; the thread was not changed")
 		return
 	}
 	asked := h.lastOf(r.Context(), thread.ID, threads.EventTypeValidationRequest)

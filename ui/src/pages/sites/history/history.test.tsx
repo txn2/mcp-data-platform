@@ -24,7 +24,7 @@ describe("the history of a site", () => {
   it("shows one kind of change, and keeps that in the address", async () => {
     open(PAGE);
     await screen.findAllByRole("region", { name: LAST_DAY });
-    await press(/^Kind of change/);
+    await press(/^Type of change/);
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Domains/ }));
     await waitFor(() => expect(at()).toContain("f.kind=domains"));
     expect(await screen.findByText(/^\d+ of \d+ changes$/)).toBeInTheDocument();

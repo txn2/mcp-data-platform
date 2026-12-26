@@ -54,8 +54,8 @@ export function WrittenText(props: WrittenTextProps) {
       title={title}
       sub={text && about}
       tools={onSave && (
-        <Button ref={button} type="button" variant="ghost" aria-label={`${text ? "Change" : "Write it"}: ${title}`} onClick={() => setWriting(true)}>
-          <Pencil aria-hidden />{text ? "Change" : "Write it"}
+        <Button ref={button} type="button" variant="ghost" aria-label={`${text ? "Edit" : "Add text"}: ${title}`} onClick={() => setWriting(true)}>
+          <Pencil aria-hidden />{text ? "Edit" : "Add text"}
         </Button>
       )}
     >
@@ -76,7 +76,7 @@ export function Reading({ text }: { text: string }) {
       <div ref={box} onFocus={reveal} className={cn("max-w-[72ch] wrap-anywhere", long && !all && "max-h-47.5 overflow-hidden mask-b-from-70%")}>
         <MarkdownRenderer content={text} bare />
       </div>
-      {long && <div><Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button></div>}
+      {long && <div><Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button></div>}
     </>
   );
 }
@@ -120,34 +120,34 @@ function Writing({ title, text, max = 8000, onSave, newer, onDone }: WrittenText
     }
   };
   return (
-    <DocumentCard title={title} tools={<ShowAs label="Show" value={view} onChange={setView} options={[{ value: "write", label: "Write" }, { value: "preview", label: "Preview" }]} />}>
+    <DocumentCard title={title} tools={<ShowAs label="Show" value={view} onChange={setView} options={[{ value: "write", label: "Edit" }, { value: "preview", label: "Preview" }]} />}>
       {newer && (
         <Note tone="warn" title={newer.title}>
           <p className="my-1.5 leading-relaxed whitespace-pre-wrap"><ChangedWords words={compareWords(text, newer.text)} /></p>
-          <p className="text-muted-foreground">You can still change your own text below before you keep it.</p>
+          <p className="text-muted-foreground">You can still edit your text below.</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" busy={saving === "busy" && "Saving…"} onClick={() => void send(newer.onKeep)}>Keep mine</Button>
+            <Button type="button" variant="outline" busy={saving === "busy" && "Saving…"} onClick={() => void send(newer.onKeep)}>Use my version</Button>
             <Button type="button" variant="outline" onClick={() => { release(); newer.onUse(); onDone(); }}>{newer.useLabel}</Button>
           </div>
         </Note>
       )}
       {view === "preview"
-        ? <div className="max-w-[72ch] wrap-anywhere">{draft.trim() ? <MarkdownRenderer content={draft} bare /> : <p className="text-muted-foreground">Nothing is written yet.</p>}</div>
+        ? <div className="max-w-[72ch] wrap-anywhere">{draft.trim() ? <MarkdownRenderer content={draft} bare /> : <p className="text-muted-foreground">No text yet.</p>}</div>
         : <>
           <textarea autoFocus rows={8} maxLength={max} aria-label={title} className={cn(boxClass, "h-auto min-h-47.5 py-2 leading-relaxed")} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={key} />
-          <p className="text-muted-foreground">An empty line starts a paragraph, a dash starts a list.</p>
+          <p className="text-muted-foreground">Leave an empty line for a new paragraph. Start a line with a dash for a list.</p>
         </>}
-      {saving === "failed" && <Note tone="error" title="It was not saved">The connection dropped. Your text is still here.</Note>}
+      {saving === "failed" && <Note tone="error" title="Your changes could not be saved">The connection was lost. Your text is kept.</Note>}
       {!newer && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" busy={saving === "busy" && "Saving…"} onClick={save}>{saving === "failed" ? "Try again" : "Save"}</Button>
           <Button type="button" variant="outline" disabled={saving === "busy"} onClick={cancel}>Cancel</Button>
         </div>
       )}
-      <Sheet open={asking} kind="small" dirty={false} startAt="title" title={`Leave without saving the ${title.toLowerCase()}?`} onClose={() => setAsking(false)}
-        footer={<><Button type="button" variant="outline" onClick={() => { release(); onDone(); }}>Leave without saving</Button><Button type="button" onClick={() => setAsking(false)}>Keep editing</Button></>}
+      <Sheet open={asking} kind="small" dirty={false} startAt="title" title={`Discard changes to ${title.toLowerCase()}?`} onClose={() => setAsking(false)}
+        footer={<><Button type="button" variant="outline" onClick={() => { release(); onDone(); }}>Discard</Button><Button type="button" onClick={() => setAsking(false)}>Keep editing</Button></>}
       >
-        <p>What you changed is not kept.</p>
+        <p>Your changes will be lost.</p>
       </Sheet>
     </DocumentCard>
   );

@@ -11,7 +11,7 @@ import { NoAccess } from "@/pages/gate/ItemNoAccess";
 /** A file the reader cannot open: one that was shared with them says so, and can be asked for again. */
 export function Closed({ id, onNavigate }: { id: string; onNavigate: Navigate }) {
   const ended = useEndedShare(id, true);
-  if (ended.isPending) return <Loading label="Looking whether you can open this" />;
+  if (ended.isPending) return <Loading label="Checking access" />;
   return ended.data ? <Ended id={id} share={ended.data} /> : <NoAccess type="resource" id={id} onNavigate={onNavigate} />;
 }
 
@@ -20,7 +20,7 @@ function Ended({ id, share }: { id: string; share: EndedShare }) {
   return (
     <Say icon={FileX2} title={`“${share.name}” is no longer shared with you`}>
       <div className="grid gap-4 text-left">
-        <p>{name ? <><bdi>{name}</bdi> stopped sharing the file</> : "It is not shared any more"} <When at={share.ended_at} />.</p>
+        <p>{name ? <><bdi>{name}</bdi> stopped sharing the file</> : "This item is no longer shared"} <When at={share.ended_at} />.</p>
         <AskForAccess target={{ type: "resource", id }} />
       </div>
     </Say>

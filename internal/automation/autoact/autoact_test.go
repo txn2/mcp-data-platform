@@ -44,7 +44,7 @@ func TestRoutes(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, ask("/scripts/a/enable", "").Code)
 	assert.True(t, saved.Enabled)
-	assert.Contains(t, ask("/scripts/a/disable", "").Body.String(), "Turned off.")
+	assert.Contains(t, ask("/scripts/a/disable", "").Body.String(), "The automation is turned off.")
 	assert.False(t, saved.Enabled)
 
 	got := ask("/scripts/bulk", `{"action":"disable","ids":["a","hidden"]}`)

@@ -142,7 +142,7 @@ function makeFolder(body: Named) {
 
 function dropFolder(body: Named) {
   const lib = libOf(body);
-  if (holds(lib, body.path)) return refused(409, "the folder still holds files; delete or move them first");
+  if (holds(lib, body.path)) return refused(409, "the folder is not empty; delete or move its files first");
   const keep = mockResourceFolders.filter((f) => !(f.scope === lib.scope && f.scope_id === lib.scope_id && under(f.path, body.path)));
   const none = keep.length === mockResourceFolders.length;
   mockResourceFolders.splice(0, mockResourceFolders.length, ...keep);

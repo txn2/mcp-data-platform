@@ -34,7 +34,7 @@ const LIST: MockList<ListedAutomation> = {
     last_run: (a, b) => (a.last_run?.created_at ?? "").localeCompare(b.last_run?.created_at ?? ""),
   },
   order: (a, b) => a.display_name.localeCompare(b.display_name),
-  labels: { project: (id) => (id === "none" ? "In no project" : (automations.flatMap((a) => listed(a).projects).find((p) => p.id === id)?.name ?? id)) },
+  labels: { project: (id) => (id === "none" ? "No project" : (automations.flatMap((a) => listed(a).projects).find((p) => p.id === id)?.name ?? id)) },
 };
 
 const taken = (name: string, except?: string) => automations.some((a) => a.id !== except && (a.code === slug(name) || a.name.toLowerCase() === name.trim().toLowerCase()));
@@ -94,7 +94,7 @@ export const listHandlers = [
     if (!answer.available) return problem(400, answer.reason!);
     if (/taken-just-now/.test(slug(sent.display_name))) return problem(409, "Somebody took this name a moment ago. Choose another name.");
     const from = sent.copy_of ? findAutomation(sent.copy_of) : undefined;
-    if (sent.start_with === "copy" && !from) return problem(404, "The automation to copy does not exist any more.");
+    if (sent.start_with === "copy" && !from) return problem(404, "The automation to copy no longer exists.");
     const made = addAutomation({ name: sent.display_name, code: slug(sent.display_name), description: sent.description ?? "" }, from);
     return HttpResponse.json({ id: made.id, name: made.code, display_name: made.name, version: 1 }, { status: 201 });
   }),

@@ -258,7 +258,7 @@ func TestJWTBearerRefusalReachesTheAlert_Integration(t *testing.T) {
 	if mail.Recipient != "oncall@example.com" {
 		t.Errorf("alert went to %q, want the operator's recipient", mail.Recipient)
 	}
-	if got := notifyrender.Subject(mail); got != "Not working: the connection “erp”" {
+	if got := notifyrender.Subject(mail); got != "Access refused for the connection “erp”" {
 		t.Errorf("subject = %q", got)
 	}
 	if conn := mail.Payload.Connection; conn == nil || !conn.SignedAssertion || conn.Kind != apigateway.Kind ||

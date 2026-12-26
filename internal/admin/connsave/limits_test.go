@@ -26,7 +26,7 @@ func TestASaveIsHeldToTheUpperLimits(t *testing.T) {
 	var no *RefusedError
 	require.ErrorAs(t, prepare("new", config(float64(1001))), &no)
 	assert.Equal(t, http.StatusBadRequest, no.Status)
-	assert.Equal(t, "Most levels in a query (max_query_depth) can be up to 1,000.", no.Text)
+	assert.Equal(t, "Maximum query depth (max_query_depth) can be up to 1,000.", no.Text)
 
 	same := config(float64(5000))
 	same["read_only"] = true
@@ -49,9 +49,9 @@ func TestAnAPIConnectionIsHeldToTheUpperLimits(t *testing.T) {
 	}
 	require.NoError(t, prepare("new", map[string]any{"connect_timeout": "1h", "call_timeout": "60m", "max_response_bytes": float64(2 << 30)}))
 	for text, change := range map[string]map[string]any{
-		"Longest wait for a connection (connect_timeout) can be up to 1 hour.": {"connect_timeout": "61m"},
-		"Longest call (call_timeout) can be up to 1 hour.":                     {"call_timeout": "2h"},
-		"Largest answer (max_response_bytes) can be up to 2 GB.":               {"max_response_bytes": float64(2<<30 + 1)},
+		"Connection timeout (connect_timeout) can be up to 1 hour.":     {"connect_timeout": "61m"},
+		"Call timeout (call_timeout) can be up to 1 hour.":              {"call_timeout": "2h"},
+		"Maximum response size (max_response_bytes) can be up to 2 GB.": {"max_response_bytes": float64(2<<30 + 1)},
 	} {
 		var no *RefusedError
 		require.ErrorAs(t, prepare("new", change), &no)

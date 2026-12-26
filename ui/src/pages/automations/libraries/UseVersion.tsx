@@ -78,7 +78,7 @@ function Different({ differences, to, was, said, onSay }: { differences: Differe
     <>
       <p>With version {sayCount(to)} of the library, the last runs give another result than with version {sayCount(was)}:</p>
       <Differences list={differences} />
-      <TextAreaField label="What will it do differently?" required missing="Write what changes." help="People see this text under “What changed”." max={SUMMARY_MAX} rows={3} value={said} onChange={onSay} />
+      <TextAreaField label="What changes?" required missing="Describe the change." help="People see this text under “What changed”." max={SUMMARY_MAX} rows={3} value={said} onChange={onSay} />
     </>
   );
 }
@@ -90,7 +90,7 @@ function sayRefused(error: unknown, to: number, library: UsedLibrary): ReactNode
   return (
     <Note tone="error" title={`Nothing was changed. With version ${sayCount(to)}: ${refusals[0]!.title}`}>
       <Refusals refusals={refusals} />
-      <p>Change the code in Source, or stay with version {sayCount(library.version)}.</p>
+      <p>Change the code in Source, or keep using version {sayCount(library.version)}.</p>
     </Note>
   );
 }

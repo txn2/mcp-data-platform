@@ -12,18 +12,18 @@ no scanner. A deployment runs `clamd` and an administrator gives its address.
 
 ## Set the scanner
 
-In the portal, **Admin > Settings > File scanner** turns scanning on, takes the
+In the portal, **Admin > Settings > Virus scanner** turns scanning on, takes the
 address, the timeout and the largest file, and lists the forms and automations
-that scan files. It shows whether the scanner answers:
+that scan files. It shows whether the scanner responds:
 
 | Shown | Meaning |
 |---|---|
-| **The scanner answers** | `clamd` answered a `PING` when the page was read |
-| **The scanner does not answer** | it did not, with the reason; forms with scanning on are refusing files |
+| **The scanner is working** | `clamd` answered a `PING` when the page was read |
+| **The scanner does not respond** | it did not, with the reason; forms with scanning on are refusing files |
 | **Files are not scanned** | scanning is off, and files are taken unchecked |
 
-An address can be tried before it is saved, and **Check again** asks the scanner
-again. A save applies to the next scan on
+An address can be tested before it is saved, and **Check again** checks the
+scanner again. A save applies to the next scan on
 every replica, with no restart.
 
 The configuration file sets the same three until an administrator saves them:
@@ -91,13 +91,13 @@ through.
 ### Large files
 
 A stored file of any size up to the largest file set in **Admin > Settings >
-File scanner** can be scanned (#3197). It is streamed from object storage to the
+Virus scanner** can be scanned (#3197). It is streamed from object storage to the
 scanner, 4 MiB at a time, so it costs the script's run and the platform no
 memory for its size, and the 8 MiB a script can read of a file does not apply. One over
 the setting is not sent, and `message` names its size and the setting:
 
 ```text
-cad-export.zip is 812 MiB and this deployment scans files up to 500 MiB (Admin, Settings, File scanner)
+cad-export.zip is 812 MiB and this deployment scans files up to 500 MiB (Admin > Settings > Virus scanner)
 ```
 
 A stored file is `clean` only when every byte of it was sent and it is still the

@@ -53,7 +53,7 @@ function WordsCard({ kind, address, isNew, words, onWords }: Pick<Props, "kind" 
         {isNew && <NameField kind={kind} address={address} name={words.name} onChange={(name) => onWords({ ...words, name })} />}
         <TextAreaField
           label="Description" rows={4} max={longest} value={words.description} onChange={(description) => onWords({ ...words, description })}
-          help="Assistants read it to decide when to use this connection. Say what is in it, and what is not. Markdown can be used."
+          help="Assistants use the description to decide when to use this connection. Describe what it contains and what it does not contain. Markdown is supported."
         />
       </div>
     </SectionCard>

@@ -76,16 +76,16 @@ describe("the page of an asset", () => {
     expect(screen.getByText("Shared by Priya Shah")).toBeInTheDocument();
     expect(screen.getByText(/^Open until /)).toBeInTheDocument();
     expect(screen.getByText("The final numbers come in January.")).toBeInTheDocument();
-    expect(within(bar).getByRole("link", { name: "Sign in to write feedback" })).toHaveAttribute("href", "/portal/auth/login?return_to=x");
+    expect(within(bar).getByRole("link", { name: "Sign in to leave feedback" })).toHaveAttribute("href", "/portal/auth/login?return_to=x");
     expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute("href", "/portal/view/tok/content");
 
-    fireEvent.click(screen.getByRole("button", { name: "Show the text behind it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
     expect(await screen.findByText(/# Sales/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Show the page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show page" }));
 
     fireEvent.click(screen.getByRole("button", { name: "About" }));
-    const about = screen.getByRole("dialog", { name: "About this text page" });
-    expect(within(about).getByText("Text page (Markdown), 18 KB")).toBeInTheDocument();
+    const about = screen.getByRole("dialog", { name: /^About this/ });
+    expect(within(about).getByText("Markdown, 18 KB")).toBeInTheDocument();
     expect(within(about).getByText("None")).toBeInTheDocument();
     fireEvent.click(within(about).getAllByRole("button", { name: "Close" })[0]!);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -93,9 +93,9 @@ describe("the page of an asset", () => {
 
   it("folds a long title, notice and description", async () => {
     render(<SharedAsset page={page({ name: "Sales of the week ".repeat(14).trim(), notice: "Do not send this on. ".repeat(20).trim() })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Show the whole title" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show full title" }));
     expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Show the whole notice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show full notice" }));
     expect(screen.getAllByRole("button", { name: "Show less" })).toHaveLength(2);
   });
 
@@ -103,9 +103,9 @@ describe("the page of an asset", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(<SharedAsset page={page({ until: new Date(Date.now() + 60_000).toISOString() })} />);
-      expect(screen.getByText(/This link ends in 1 minute, at/)).toBeInTheDocument();
+      expect(screen.getByText(/This link expires in 1 minute, at/)).toBeInTheDocument();
       act(() => void vi.advanceTimersByTime(70_000));
-      expect(screen.getByText("This link has ended.")).toBeInTheDocument();
+      expect(screen.getByText("This link has expired.")).toBeInTheDocument();
       expect(within(bar).queryByRole("link")).toBeNull();
       expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
       expect(screen.getByRole("button", { name: "Download" })).toHaveAttribute("aria-disabled", "true");
@@ -116,7 +116,7 @@ describe("the page of an asset", () => {
 
   it("tells a guest how long they can read, and offers no feedback", () => {
     render(<SharedAsset page={page({ guest: true, signIn: undefined, until: new Date(Date.now() + 9e8).toISOString() })} />);
-    expect(screen.getByText("You read as a guest until you close the browser, 12 hours at most")).toBeInTheDocument();
+    expect(screen.getByText("Guest access. Ends when you close the browser, or after 12 hours")).toBeInTheDocument();
     expect(screen.queryByText(/Open until/)).toBeNull();
     expect(within(bar).queryByRole("link")).toBeNull();
   });
@@ -124,11 +124,11 @@ describe("the page of an asset", () => {
   it("changes its colors, for the server's part of the page too", async () => {
     render(<SharedAsset page={page({ open: "/portal/assets/a1", signIn: undefined })} />);
     expect(within(bar).getByRole("link", { name: "Open in ACME Data" })).toHaveAttribute("href", "/portal/assets/a1");
-    open(within(bar).getByRole("button", { name: "Colors of this page" }));
+    open(within(bar).getByRole("button", { name: "Theme" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }));
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-    open(within(bar).getByRole("button", { name: "Colors of this page" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Same as this device" }));
+    open(within(bar).getByRole("button", { name: "Theme" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "System" }));
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
   });
 
@@ -136,9 +136,9 @@ describe("the page of an asset", () => {
     onPhone();
     render(<SharedAsset page={page()} />);
     open(within(bar).getByRole("button", { name: "More" }));
-    expect(screen.getByRole("menuitem", { name: "Sign in to write feedback" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Show the text behind it" }));
-    expect(await screen.findByRole("button", { name: "Show the page" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Sign in to leave feedback" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show source" }));
+    expect(await screen.findByRole("button", { name: "Show page" })).toBeInTheDocument();
     open(within(bar).getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "About" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe("the page of an asset", () => {
     render(<SharedAsset page={page({ file: { contentType: "text/csv", sizeBytes: 9, url: "/x", content: `store,sales\n${rows}` } })} />);
     expect(screen.queryByText(/Rows 1 to 200/)).toBeNull();
     act(() => void window.dispatchEvent(new Event("beforeprint")));
-    expect(screen.getByText("Rows 1 to 200 of 240. The file has them all.")).toBeInTheDocument();
+    expect(screen.getByText("Rows 1 to 200 of 240. Download the file to see all rows.")).toBeInTheDocument();
     expect(screen.getAllByText("Store 199").length).toBeGreaterThan(0);
     act(() => void window.dispatchEvent(new Event("afterprint")));
     expect(screen.queryByText(/Rows 1 to 200/)).toBeNull();
@@ -202,7 +202,7 @@ describe("the page of a collection", () => {
     expect(screen.getByText("31 items")).toBeInTheDocument();
     expect(await screen.findByText("Read me first", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText("One item was deleted.")).toBeInTheDocument();
-    expect(screen.getByText("Nothing in this section yet.")).toBeInTheDocument();
+    expect(screen.getByText("No items in this section.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /week/ })).toHaveLength(12);
     fireEvent.click(screen.getByRole("button", { name: "Show all 30" }));
     expect(screen.getAllByRole("link", { name: /week/ })).toHaveLength(30);
@@ -213,14 +213,14 @@ describe("the page of a collection", () => {
 
   it("finds items by every word", async () => {
     render(<SharedCollection page={collection(full, "none")} />);
-    const find = screen.getByRole("searchbox", { name: "Find an item" });
+    const find = screen.getByRole("searchbox", { name: "Search items" });
     fireEvent.change(find, { target: { value: "returns table" } });
     expect(screen.getByRole("heading", { name: "30 items found" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show 6 more" }));
     expect(screen.getAllByRole("link", { name: /week/ })).toHaveLength(30);
     fireEvent.change(find, { target: { value: "returns table robots" } });
-    expect(screen.getByText("No item matches “returns table robots”.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear the search" }));
+    expect(screen.getByText("No items match “returns table robots”.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.getByRole("heading", { name: /Start here/ })).toBeInTheDocument();
   });
 
@@ -234,13 +234,13 @@ describe("the page of a collection", () => {
     onPhone();
     render(<SharedCollection page={collection(full)} />);
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
-    open(screen.getByRole("button", { name: "Go to a section" }));
+    open(screen.getByRole("button", { name: "Go to section" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Later/ }));
     await waitFor(() => expect(screen.getByRole("heading", { name: /^Later/ })).toHaveFocus());
   });
 
   it("says when there is nothing in it", () => {
     render(<SharedCollection page={collection([])} />);
-    expect(screen.getByText("Priya Shah has not put anything in this collection yet.")).toBeInTheDocument();
+    expect(screen.getByText("Priya Shah has not added any items yet.")).toBeInTheDocument();
   });
 });

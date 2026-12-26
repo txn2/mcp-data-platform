@@ -59,8 +59,8 @@ export function ValueSection({ items, count, phone, open, heads, onOpen, onSort,
 }
 
 function TheRest({ rest, left, onMore }: { rest: ReturnType<typeof useValueWorkOf>; left: number; onMore: () => void }) {
-  if (rest.isError) return <p role="alert" className="text-destructive">The others could not be loaded. <Button type="button" variant="link" size="text" onClick={() => void rest.refetch()}>Try again</Button></p>;
-  return left > 0 && <Button type="button" variant="link" className="-ml-1 w-fit px-1" busy={rest.isFetching && "Loading…"} onClick={onMore}>Show more. {sayCount(left)} are left</Button>;
+  if (rest.isError) return <p role="alert" className="text-destructive">More items could not be loaded. <Button type="button" variant="link" size="text" onClick={() => void rest.refetch()}>Try again</Button></p>;
+  return left > 0 && <Button type="button" variant="link" className="-ml-1 w-fit px-1" busy={rest.isFetching && "Loading…"} onClick={onMore}>Show more ({sayCount(left)} remaining)</Button>;
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -74,7 +74,7 @@ function Name({ item, asked, onNavigate }: { item: FoundItem } & Pick<RowProps, 
 const Owner = ({ item }: { item: FoundItem }) => (ownerOf(item) ? <Person email={ownerOf(item)} /> : <span className="text-muted-foreground">No owner</span>);
 const Changed = ({ item }: { item: FoundItem }) => (text(item.facts.updated_at) ? <When at={text(item.facts.updated_at)} /> : null);
 
-const HEADS: [string, WorkSort | "", string][] = [["Name", "name", ""], ["Why it is here", "", "w-[34%]"], ["Owner", "owner", "w-[19%]"], ["Changed", "changed", "w-[14%]"]];
+const HEADS: [string, WorkSort | "", string][] = [["Name", "name", ""], ["Reason", "", "w-[34%]"], ["Owner", "owner", "w-[19%]"], ["Last changed", "changed", "w-[14%]"]];
 
 function Rows({ items, heads, many, onSort, ...row }: RowProps & { items: FoundItem[]; heads: boolean; many: string; onSort: (sort: WorkSort) => void }) {
   return (
@@ -126,7 +126,7 @@ function Line({ item, ...row }: RowProps & { item: FoundItem }) {
 const FEW = 2;
 
 /** Why it is in the list: it has the value, or a project it is in does. */
-function Why({ item: { kind, reasons }, asked, noun, onNavigate }: RowProps & { item: FoundItem }) {
+function Why({ item: { kind, reasons = [] }, asked, onNavigate }: RowProps & { item: FoundItem }) {
   const [all, setAll] = useState(false);
   const fits = (r: AttributeReason) => Number(Boolean(asked.q) && (r.project_name ?? "").toLowerCase().includes(asked.q.toLowerCase()));
   const sorted = [...reasons].sort((a, b) => fits(b) - fits(a));
@@ -135,7 +135,7 @@ function Why({ item: { kind, reasons }, asked, noun, onNavigate }: RowProps & { 
     <div className="grid justify-items-start md:-mt-0.5 text-xs text-muted-foreground">
       {shown.map((r) => r.project
         ? <span key={r.project} className="flex max-w-full min-w-0 items-center gap-1"><FolderKanban aria-hidden className="size-3.25 shrink-0" /><span className="shrink-0">{kind === "project" ? "Sub-project of" : "In"}</span><LinkTo to={toProject(r.project)} onNavigate={onNavigate} className="min-h-6 min-w-0 text-link"><span className="line-clamp-2 wrap-anywhere"><Marked text={r.project_name || "a project"} find={asked.q} /></span></LinkTo></span>
-        : <span key="own" className="flex min-h-6 items-center gap-1"><Check aria-hidden className="size-3.25 shrink-0" />Has this {noun} itself</span>)}
+        : <span key="own" className="flex min-h-6 items-center gap-1"><Check aria-hidden className="size-3.25 shrink-0" />Set directly on this item</span>)}
       {sorted.length > FEW && <Button type="button" variant="link" className="-ml-1 px-1 text-xs md:h-6" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `and ${sorted.length - FEW} more`}</Button>}
     </div>
   );

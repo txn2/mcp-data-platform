@@ -299,7 +299,7 @@ type table struct {
 }
 
 func memory(cols []*Column, rows []Row) table {
-	names := map[string]string{onTop: "None, it is on top", underHidden: "A project you cannot open"}
+	names := map[string]string{onTop: "None", underHidden: "A project without access"}
 	people := map[string]string{}
 	for i := range rows {
 		names[rows[i].ID] = rows[i].Name

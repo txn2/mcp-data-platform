@@ -28,7 +28,7 @@ export function byDay(points: StoragePoint[], days: number, now = new Date()) {
 
 function sayBoth({ growth7, growth30 }: Place) {
   if (growth7 === null || growth30 === null) return "";
-  return `${sayGrowth(growth7)} in the last 7 days, ${sayGrowth(growth30)} in the last 30 days.`;
+  return `${sayGrowth(growth7)} over the last 7 days, ${sayGrowth(growth30)} over the last 30 days.`;
 }
 
 /** How a place grew, with the limit it has. */
@@ -41,12 +41,12 @@ export function History({ place }: { place: Place }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <ShowAs label="Time shown" value={span} onChange={setSpan} options={(Object.keys(SPANS) as Span[]).map((s) => ({ value: s, label: phone ? RANGES[s].short : RANGES[s].label }))} />
+        <ShowAs label="Period" value={span} onChange={setSpan} options={(Object.keys(SPANS) as Span[]).map((s) => ({ value: s, label: phone ? RANGES[s].short : RANGES[s].label }))} />
         <span className="text-muted-foreground">{sayBoth(place)}</span>
       </div>
       <Chart
         kind="lines"
-        title="How it grew"
+        title="Growth"
         sub="At the end of each day"
         height={phone ? 180 : 210}
         loading={isPending}
@@ -59,7 +59,7 @@ export function History({ place }: { place: Place }) {
         axis={formatBytesAxis}
         scale={byteTicks}
         limit={limit}
-        missingWhy="Where nothing is drawn, it was not measured."
+        missingWhy="Gaps mean that no measurement was taken."
         series={[{ name: "Used", tone: 1, values, overall: place.used }]}
       />
     </div>

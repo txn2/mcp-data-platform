@@ -11,7 +11,7 @@ import { apiFetch } from "../client";
 const entry = (key: string) => `/config/entries/${encodeURIComponent(key)}`;
 
 interface Saved {
-  version: string;
+  version?: string;
 }
 
 export const writeText = (key: string, value: string, version?: string) => apiFetch<Saved>(entry(key), { method: "PUT", headers: basedOn(version), body: JSON.stringify({ value }) });

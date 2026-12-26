@@ -48,7 +48,7 @@ export function StartsTile({ one }: { one: One }) {
   const { row, can, writes } = one;
   const here = useHere();
   const buttons = can && <Buttons one={one} />;
-  if (row.starts.length === 0) return <Tile title="Starts" icon={Play} says="Only by hand" buttons={buttons}>{writes ? "Add a schedule, a form, an address or an event if it should start by itself." : "Nothing starts it by itself."}</Tile>;
+  if (row.starts.length === 0) return <Tile title="Starts" icon={Play} says="Only by hand" buttons={buttons}>{writes ? "Add a schedule, a form, an address or an event to start it automatically." : "Nothing starts it automatically."}</Tile>;
   const { says, icon, title, planned } = standing(row, here);
   const when = title === "Next run" && [planned && capital(sayWhen(new Date(row.next_run_at!))), main(row)].filter(Boolean).map((t) => `${t}.`).join(" ");
   return <Tile title={title} icon={icon} says={says} buttons={buttons}>{when && <p>{when}</p>}{others(row) && <p>{others(row)}</p>}</Tile>;

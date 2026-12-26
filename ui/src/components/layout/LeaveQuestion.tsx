@@ -9,9 +9,9 @@ export function LeaveQuestion() {
       open={open}
       onOpenChange={(next) => { if (!next) answer(false); }}
       title="Leave without saving?"
-      description="What you changed on this page is lost if you leave without saving it."
+      description="Your changes on this page will be lost."
       confirmLabel="Leave without saving"
-      cancelLabel="Stay here"
+      cancelLabel="Keep editing"
       onConfirm={() => answer(true)}
     />
   );

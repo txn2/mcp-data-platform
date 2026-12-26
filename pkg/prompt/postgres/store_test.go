@@ -574,7 +574,7 @@ func TestBuildWhere_MultipleConditions(t *testing.T) {
 		Enabled:    &enabled,
 	})
 	assert.Contains(t, where, "scope = $1")
-	assert.Contains(t, where, "owner_email = $2")
+	assert.Contains(t, where, "LOWER(owner_email) = LOWER($2)")
 	assert.Contains(t, where, "enabled = $3")
 	assert.Len(t, args, 3)
 }

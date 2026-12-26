@@ -244,7 +244,7 @@ func (a *api) assets(w http.ResponseWriter, r *http.Request) {
 		Page: number(q, "page", 1), PerPage: min(number(q, "per_page", defaultPerPage), maxPerPage),
 	}
 	if utf8.RuneCountInString(in.Query) > maxSearch {
-		httpjson.WriteError(w, http.StatusBadRequest, "Search for at most 200 characters.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Enter up to 200 characters.")
 		return
 	}
 	items, total, err := a.cfg.Lists.Items(r.Context(), caller, in)
@@ -288,7 +288,7 @@ func (a *api) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.access.CanEditCollection(r.Context(), coll, user) {
-		httpjson.WriteError(w, http.StatusForbidden, "you can view this collection but not change it")
+		httpjson.WriteError(w, http.StatusForbidden, "you do not have permission to edit this collection")
 		return
 	}
 	err := collitems.RemoveItem(r.Context(), a.cfg.DB, coll.ID, r.PathValue("item"))
@@ -298,7 +298,7 @@ func (a *api) remove(w http.ResponseWriter, r *http.Request) {
 			a.answer(w, r, coll, user)
 		}
 	case errors.Is(err, collitems.ErrItemNotFound), errors.Is(err, collitems.ErrCollectionNotFound):
-		httpjson.WriteError(w, http.StatusNotFound, "that is not in the collection")
+		httpjson.WriteError(w, http.StatusNotFound, "this item is not in the collection")
 	default:
 		failed(w, r, err)
 	}

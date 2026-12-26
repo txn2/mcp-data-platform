@@ -31,10 +31,10 @@ function endOf(till: Till, own: string): Date | null {
 const until = (till: Till) => `Until ${sayDateAndHour(endOf(till, "")!)}`;
 const TILLS = (): { value: Till; label: string; help: string }[] => [
   { value: "h1", label: "1 hour", help: until("h1") },
-  { value: "day", label: "The rest of today", help: "Until midnight" },
+  { value: "day", label: "Until end of day", help: "Until midnight" },
   { value: "d1", label: "24 hours", help: until("d1") },
   { value: "d7", label: "7 days", help: until("d7") },
-  { value: "own", label: "Another time", help: `Up to ${MOST_DAYS} days from now` },
+  { value: "own", label: "Custom", help: `Up to ${MOST_DAYS} days from now` },
 ];
 
 export interface Settled {
@@ -68,7 +68,7 @@ function useSending({ page, note, onSettled }: SheetsProps) {
         const first = answeredBefore(error);
         if (first) return onSettled({ first, kept: note.trim() });
         if (error instanceof ApiError && error.status === 404) return onSettled({ gone: true, kept: note.trim() });
-        setFailure(error instanceof Error ? error.message : "The connection dropped.");
+        setFailure(error instanceof Error ? error.message : "The connection was lost.");
       },
     });
   };
@@ -95,28 +95,28 @@ export function ApproveSheet(props: SheetsProps) {
   const submit = () => send({ answer: "approve", ...(isCall && { calls: calls ?? asked, until: endOf(till, own)?.toISOString() }) });
   return (
     <Sheet
-      open kind="small" title="Approve this?" about={page.asks} onClose={onClose} onSubmit={submit} busy={busy}
+      open kind="small" title="Approve this request?" about={page.asks} onClose={onClose} onSubmit={submit} busy={busy}
       dirty={note.trim() !== ""} question={KEPT}
-      failure={failure && <Failed what="It was not approved." why={failure} />}
+      failure={failure && <Failed what="The request could not be approved." why={failure} />}
       footer={<Foot busy={busy && "Approving…"} label="Approve" />}
     >
       <Does sentences={page.words.approve} warning={page.words.warning} end="An approval cannot be undone." />
-      {isCall && asked > 1 && <NumberField label="Calls to allow" value={calls} onChange={setCalls} min={1} max={asked} required help={`${who === "you" ? "You" : who} asked for ${asked}. You can allow fewer.`} />}
-      {isCall && <RadioField label="Allowed for" value={till} onChange={setTill} options={TILLS()} required under={{ own: <Own value={own} onChange={setOwn} /> }} />}
-      <TextAreaField label={`A note for ${who}`} rows={2} max={NOTE_MAX} value={note} onChange={onNote} help={who === "you" ? "It stays with the request." : `${who} can read it.`} />
+      {isCall && asked > 1 && <NumberField label="Number of calls" value={calls} onChange={setCalls} min={1} max={asked} required help={`${who === "you" ? "You" : who} requested ${asked}. You can allow fewer.`} />}
+      {isCall && <RadioField label="Valid for" value={till} onChange={setTill} options={TILLS()} required under={{ own: <Own value={own} onChange={setOwn} /> }} />}
+      <TextAreaField label={`Note for ${who}`} rows={2} max={NOTE_MAX} value={note} onChange={onNote} help={who === "you" ? "The note is saved with the request." : `Visible to ${who}.`} />
     </Sheet>
   );
 }
 
-const KEPT = { title: "Close without answering?", text: "What you wrote stays here until you leave the page.", leave: "Close", stay: "Keep writing" };
+const KEPT = { title: "Close without deciding?", text: "Your text is kept until you leave the page.", leave: "Close", stay: "Keep editing" };
 
 function Own({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const last = new Date(Date.now() + MOST_DAYS * DAY);
   const late = (momentOf(value, homeZone())?.at ?? new Date(0)) > last;
   return (
     <div className="grid gap-1">
-      <DateTimeField label="Until when" value={value} onChange={onChange} when="future" required />
-      {late && <p role="alert" className="text-destructive">It can be up to {MOST_DAYS} days from now, until {sayDate(last)}.</p>}
+      <DateTimeField label="Valid until" value={value} onChange={onChange} when="future" required />
+      {late && <p role="alert" className="text-destructive">Up to {MOST_DAYS} days from now, until {sayDate(last)}.</p>}
     </div>
   );
 }
@@ -136,13 +136,13 @@ export function DeclineSheet(props: SheetsProps) {
   const { send, failure, busy } = useSending(props);
   return (
     <Sheet
-      open kind="small" title="Decline this?" about={page.asks} onClose={onClose} onSubmit={() => send({ answer: "decline" })} busy={busy}
+      open kind="small" title="Decline this request?" about={page.asks} onClose={onClose} onSubmit={() => send({ answer: "decline" })} busy={busy}
       dirty={note.trim() !== ""} question={KEPT}
-      failure={failure && <Failed what="It was not declined." why={failure} />}
+      failure={failure && <Failed what="The request could not be declined." why={failure} />}
       footer={<Foot busy={busy && "Declining…"} label="Decline" destructive />}
     >
       <p>{page.words.decline} This cannot be undone.</p>
-      <TextAreaField label="Why not?" rows={3} max={NOTE_MAX} required missing="Say why, so that it can be done better next time." value={note} onChange={onNote} help={who === "you" ? "It stays with the request." : `${who} reads it. Say what would have to change.`} />
+      <TextAreaField label="Reason" rows={3} max={NOTE_MAX} required missing="Enter a reason." value={note} onChange={onNote} help={who === "you" ? "The note is saved with the request." : `Sent to ${who}. Say what should change.`} />
     </Sheet>
   );
 }

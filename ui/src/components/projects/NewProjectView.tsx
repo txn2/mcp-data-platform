@@ -28,7 +28,7 @@ export function useNewProject(choices: TreeChoice[], onMade: (id: string, name: 
   };
   async function make() {
     if (!ready || create.isPending) return;
-    if (nameTaken(choices, typed, where)) return setError(`There is already a project called ${typed} here. Choose another name, or put it inside another project.`);
+    if (nameTaken(choices, typed, where)) return setError(`A project named ${typed} already exists here. Choose another name or another parent project.`);
     setError("");
     try {
       const made = await create.mutateAsync({ name: typed, description: "", ...(where && { parent: where }) });
@@ -36,7 +36,7 @@ export function useNewProject(choices: TreeChoice[], onMade: (id: string, name: 
       toast({ text: `Created ${typed}` });
       onMade(made.id, typed);
     } catch (e) {
-      setError(`The project was not created. ${e instanceof Error ? e.message : ""}`.trim());
+      setError(`The project could not be created. ${e instanceof Error ? e.message : ""}`.trim());
     }
   }
   return { name, typed, where, error, ready, busy: create.isPending, start, make, setName: (v: string) => { setName(v); setError(""); }, setWhere: (v: string) => { setWhere(v); setError(""); } };
@@ -48,18 +48,18 @@ export function NewProjectView({ form, choices }: { form: ReturnType<typeof useN
   useEscapeFirst(text !== "", () => setText(""));
   return (
     <>
-      <TextField label="Name" required max={MAX_PROJECT_NAME} help="You become its lead. You can add people and a description later." value={form.name} onChange={form.setName} />
+      <TextField label="Name" required max={MAX_PROJECT_NAME} help="You will be the lead. You can add people and a description later." value={form.name} onChange={form.setName} />
       {form.error && <Note tone="error">{form.error}</Note>}
-      {choices.length > EASY_TO_SEE && <TreeSearch noun={{ one: "project to put it inside", many: "projects" }} value={text} onChange={setText} />}
+      {choices.length > EASY_TO_SEE && <TreeSearch noun={{ one: "parent project", many: "projects" }} value={text} onChange={setText} />}
       {choices.length > 0 && (
         <PickerTree
-          title="Put it inside"
+          title="Parent project"
           none="None (top level)"
           items={choices}
           chosen={new Set([form.where])}
           onChange={(id) => form.setWhere(id)}
           text={text}
-          whenNone={<b className="wrap-anywhere">No project matches “{text.trim()}”.</b>}
+          whenNone={<b className="wrap-anywhere">No projects match “{text.trim()}”.</b>}
         />
       )}
     </>

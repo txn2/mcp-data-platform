@@ -337,7 +337,7 @@ func TestMove_ASiteServesIt(t *testing.T) {
 		return names, others, nil
 	}
 	_, err := m.Move(context.Background(), admin(), toMarketing())
-	r := refused(t, err, http.StatusConflict, "the site docs and 1 site you cannot open")
+	r := refused(t, err, http.StatusConflict, "the site docs and 1 site you do not have access to")
 	assert.NotContains(t, r.Error(), "site_2", "a site they cannot open is counted, never named")
 	assert.Empty(t, l.trees)
 
@@ -346,7 +346,7 @@ func TestMove_ASiteServesIt(t *testing.T) {
 	again := toMarketing()
 	again.Confirm = r.Plan.Confirm
 	_, err = m.Move(context.Background(), admin(), again)
-	r2 := refused(t, err, http.StatusConflict, "2 sites you cannot open")
+	r2 := refused(t, err, http.StatusConflict, "2 sites you do not have access to")
 	assert.NotEqual(t, r.Plan.Confirm, r2.Plan.Confirm)
 
 	// The value is for this move, not for another of the same folder.
@@ -452,7 +452,7 @@ func TestReaders(t *testing.T) {
 		assert.Contains(t, Readers(me, lib, Sites{}), want)
 	}
 	assert.True(t, strings.HasSuffix(Readers(me, mine, Sites{Names: []string{"docs", "shop"}, Others: 2}),
-		"the sites docs, shop and 2 sites you cannot open"))
+		"the sites docs, shop and 2 sites you do not have access to"))
 }
 
 // A refusal keeps its cause for a caller that reads it by identity, and a

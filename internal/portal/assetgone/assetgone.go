@@ -120,7 +120,7 @@ func (t *Teller) tell(ctx context.Context, links []link) {
 	}
 	p := notification.Payload{
 		Kind: notification.KindAssetGone, ItemID: first.id, ItemTitle: first.name,
-		Message: strings.Join(lines, " ") + " It can be restored for a while; ask for it if you need it.",
+		Message: strings.Join(lines, " ") + " It can still be restored. Contact them if you need it.",
 	}
 	if t.BaseURL != "" {
 		p.Link = strings.TrimRight(t.BaseURL, "/") + "/portal/assets/" + first.id

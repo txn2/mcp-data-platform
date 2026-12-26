@@ -134,7 +134,7 @@ func TestRenderDocument_CarriesFilesAndNamesTheRestByLink(t *testing.T) {
 	if len(email.Attachments) != 1 || email.Attachments[0].Name != "chart.png" {
 		t.Errorf("Attachments = %+v, want the one file", email.Attachments)
 	}
-	for _, want := range []string{"3 files:\n- chart.png, 3 bytes\n- raw.csv, open it in the portal: https://p.example.com/portal/resources/r1\n- gone.pdf, it could not be sent"} {
+	for _, want := range []string{"3 files:\n- chart.png, 3 bytes\n- raw.csv, open in the portal: https://p.example.com/portal/resources/r1\n- gone.pdf, could not be sent"} {
 		if !strings.Contains(email.Text, want) {
 			t.Errorf("the text part did not name %q:\n%s", want, email.Text)
 		}
@@ -190,7 +190,7 @@ func TestMarkdownHTML_APictureIsALink(t *testing.T) {
 	if strings.Contains(out, "<img") {
 		t.Errorf("a picture is loaded from another host: %s", out)
 	}
-	for _, want := range []string{`<a href="https://elsewhere.example.net/p.png">Picture: Sales</a>`, `<a href="https://a.example">Picture: Logo</a>`} {
+	for _, want := range []string{`<a href="https://elsewhere.example.net/p.png">Image: Sales</a>`, `<a href="https://a.example">Image: Logo</a>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%s has no %s", out, want)
 		}
@@ -210,7 +210,7 @@ func TestLongDocumentGoesOnInThePortal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(email.HTML, "The end.") != whole || strings.Contains(email.HTML, "The report goes on.") == whole {
+		if strings.Contains(email.HTML, "The end.") != whole || strings.Contains(email.HTML, "This report is shortened.") == whole {
 			t.Errorf("link %q: the end is there = %v, want %v", link, strings.Contains(email.HTML, "The end."), whole)
 		}
 	}

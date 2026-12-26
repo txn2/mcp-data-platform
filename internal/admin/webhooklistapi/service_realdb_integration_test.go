@@ -76,7 +76,7 @@ func TestThePageCountsTheRowsThatWait_RealDB(t *testing.T) {
 	code, body = r.call(http.MethodGet, "sources/new-orders/page", "", &page)
 	require.Equal(t, 200, code, body)
 	assert.Nil(t, page.Waiting)
-	assert.Equal(t, "The database did not say how many rows wait.", page.WaitingError, "the rest of the page stands")
+	assert.Equal(t, "The number of waiting rows could not be loaded.", page.WaitingError, "the rest of the page stands")
 	assert.Equal(t, "new-orders", page.Name)
 }
 
@@ -130,7 +130,7 @@ func TestAnAnswerThatFailsSaysWhatWasDone_RealDB(t *testing.T) {
 	for path, body := range map[string]string{"sources/new-orders/enabled": `{"enabled":false}`, "sources/new-orders/silence": `{"minutes":60}`} {
 		code, answer := r.call(http.MethodPut, path, body, nil)
 		assert.Equal(t, 500, code)
-		assert.Contains(t, answer, "It is saved, but the source could not be read again.")
+		assert.Contains(t, answer, "The change was saved, but the source could not be loaded.")
 	}
 	stored, err := r.source.Get(context.Background(), "new-orders")
 	require.NoError(t, err)

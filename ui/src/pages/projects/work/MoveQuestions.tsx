@@ -30,15 +30,15 @@ const itemOf = (x: WorkItem): PickItem => ({
 /** The open work items of the same project. */
 const useOthers = (item: WorkItem) => useMemo((): PickSource => ({
   word: ["work item", "work items"],
-  placeholder: "Find by name or number",
+  placeholder: "Search work items",
   search: async (text, signal) => {
     const found = await findWork(item.project, text, signal);
     return { items: found.items.filter((x) => x.id !== item.id).map(itemOf), total: Math.max(0, found.total - 1) };
   },
 }), [item.project, item.id]);
 
-const FIRST = { title: "Reason it is blocked", no: "Leave it where it was", act: "Move to Blocked", goes: "goes to" };
-const NOW = { title: "Change the reason it is blocked", no: "Cancel", act: "Save", goes: "is in" };
+const FIRST = { title: "Reason for blocking", no: "Cancel", act: "Move to Blocked", goes: "will be moved to" };
+const NOW = { title: "Change reason", no: "Cancel", act: "Save", goes: "is in" };
 
 /** What an item waits for: a sentence, or another item. */
 export function BlockedSheet({ item, busy, failure, onAnswer }: { item: WorkItem; busy?: boolean; failure?: string; onAnswer: (answer: MoveAnswer | null) => void }) {
@@ -59,18 +59,18 @@ export function BlockedSheet({ item, busy, failure, onAnswer }: { item: WorkItem
       busy={busy}
       onClose={() => onAnswer(null)}
       onSubmit={() => onAnswer(by === "why" ? { blocked_reason: why.trim() } : { blocked_by: other! })}
-      failure={failure && <Note tone="error" title="It was not saved">{failure}</Note>}
+      failure={failure && <Note tone="error" title="Your change could not be saved">{failure}</Note>}
       footer={<SheetButtons busy={busy} no={words.no} onClose={() => onAnswer(null)}>{words.act}</SheetButtons>}
     >
-      <p className="text-muted-foreground wrap-anywhere">“{short(item.title)}” {words.goes} Blocked. Everyone on the project can read this reason.</p>
+      <p className="text-muted-foreground wrap-anywhere">“{short(item.title)}” {words.goes} Blocked. The reason is visible to everyone on the project.</p>
       <RadioField
-        label="What it waits for"
+        label="Blocked by"
         value={by}
         onChange={setBy}
         options={[{ value: "why", label: "A reason" }, { value: "item", label: "Another work item" }]}
         under={{
-          why: <TextAreaField label="Reason" required missing="Say what it waits for." max={REASON_MAX} rows={3} value={why} onChange={setWhy} />,
-          item: <PickOneField label="Work item" required missing="Choose a work item." source={source} known={known} value={other} onChange={setOther} />,
+          why: <TextAreaField label="Reason" required missing="Enter a reason." max={REASON_MAX} rows={3} value={why} onChange={setWhy} />,
+          item: <PickOneField label="Work item" required missing="Select a work item." source={source} known={known} value={other} onChange={setOther} />,
         }}
       />
     </Sheet>
@@ -85,15 +85,15 @@ export function ClosedSheet({ item, onAnswer }: { item: WorkItem; onAnswer: (ans
     <Sheet
       open
       kind="small"
-      title="How did it end?"
+      title="Close work item"
       dirty={note.trim() !== ""}
       onClose={() => onAnswer(null)}
       onSubmit={() => onAnswer({ outcome, note: note.trim() })}
-      footer={<SheetButtons no="Leave it where it was" onClose={() => onAnswer(null)}>Move to Closed</SheetButtons>}
+      footer={<SheetButtons no="Cancel" onClose={() => onAnswer(null)}>Move to Closed</SheetButtons>}
     >
-      <p className="text-muted-foreground wrap-anywhere">“{short(item.title)}” goes to Closed.</p>
-      <RadioField label="How it ended" value={outcome} onChange={setOutcome} options={[{ value: "done", label: "Done", help: "It is finished." }, { value: "dropped", label: "Dropped", help: "Nobody will do it." }]} />
-      <TextAreaField label="Note" help={`${outcome === "dropped" ? "Give a reason so nobody starts it again. " : ""}Your note is added to the discussion.`} max={NOTE_MAX} rows={2} value={note} onChange={setNote} />
+      <p className="text-muted-foreground wrap-anywhere">“{short(item.title)}” will be moved to Closed.</p>
+      <RadioField label="Outcome" value={outcome} onChange={setOutcome} options={[{ value: "done", label: "Done", help: "The work is finished." }, { value: "dropped", label: "Dropped", help: "The work is no longer needed." }]} />
+      <TextAreaField label="Note" help={`${outcome === "dropped" ? "Enter a reason. " : ""}Your note is added to the discussion.`} max={NOTE_MAX} rows={2} value={note} onChange={setNote} />
     </Sheet>
   );
 }

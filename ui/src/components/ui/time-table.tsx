@@ -188,7 +188,7 @@ function ColumnHead({ column: { label, says }, at, labeled, atEdge, stop, onKey,
 }) {
   if (!onCloser) return <span className={cn("whitespace-nowrap", atEdge && "absolute right-0 bottom-1.5")}>{labeled ? label : <span className="sr-only">{says}</span>}</span>;
   return (
-    <button type="button" data-focus={`column:${at}`} tabIndex={stop ? 0 : -1} title={`${says}. Look closer`} aria-label={`${labeled ? `${label}: ` : ""}${says}. Look closer`} className={cn("flex size-full items-center justify-center rounded-sm text-link hover:underline", OUTLINE)} onKeyDown={(e) => onKey(e, at)} onClick={() => onCloser(at)}>
+    <button type="button" data-focus={`column:${at}`} tabIndex={stop ? 0 : -1} title={`${says}. Show details`} aria-label={`${labeled ? `${label}: ` : ""}${says}. Show details`} className={cn("flex size-full items-center justify-center rounded-sm text-link hover:underline", OUTLINE)} onKeyDown={(e) => onKey(e, at)} onClick={() => onCloser(at)}>
       <span aria-hidden className={cn("whitespace-nowrap", atEdge && labeled && "absolute right-0")}>{labeled ? label : "·"}</span>
     </button>
   );
@@ -212,7 +212,7 @@ const KEYS: [TimePlace, string][] = [
   [{ column: 2, changes: 0, runs: 24, says: "" }, "runs"],
   [{ column: 3, changes: 0, runs: 9, failed: 3, says: "" }, "runs that failed"],
   [{ column: 4, changes: 1, rolledBack: 1, says: "" }, "rolled back"],
-  [{ column: 5, changes: 1, runs: 24, says: "" }, "runs, and a change to the automation"],
+  [{ column: 5, changes: 1, runs: 24, says: "" }, "runs and a change to the automation"],
 ];
 
 /** What the marks of the table mean. */

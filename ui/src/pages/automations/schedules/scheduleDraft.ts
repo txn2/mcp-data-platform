@@ -52,11 +52,11 @@ export interface About {
 /** What is wrong with a last day, or "". */
 export function lastDayProblem(day: string, { cron, zone }: Draft): string {
   const at = Math.round(Date.parse(day) / DAY);
-  if (at < dayNumber(Date.now(), zone)) return "Choose today or a later day.";
+  if (at < dayNumber(Date.now(), zone)) return "Select today or a later day.";
   const read = readCron(cron, { lastDay: true });
   if ("error" in read) return "";
   const [first] = nextRuns(read, zone, Date.now(), 1);
-  return first && first.at < startOfDay(at + 1, zone) ? "" : "There is no run before the end of this day. Choose a later one.";
+  return first && first.at < startOfDay(at + 1, zone) ? "" : "There is no run before the end of this day. Select a later one.";
 }
 
 const zoneOf = (timezone: string | undefined) => (!timezone || timezone === "Local" ? "UTC" : timezone);

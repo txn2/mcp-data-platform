@@ -34,12 +34,12 @@ test("nothing opens to anyone until that is agreed to", async ({ page }) => {
       return real(input, init);
     };
   });
-  const dialog = await open(page, "Nobody yet");
+  const dialog = await open(page, "Not shared yet");
   const menu = dialog.getByRole("button", { name: /^General access:/ });
   await menu.click();
   await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
-  const question = ask(page, "Let anyone with the link open this?");
-  await expect(question).toContainText("without signing in, and can forward it");
+  const question = ask(page, "Make this link public?");
+  await expect(question).toContainText("without signing in");
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(menu).toHaveAccessibleName("General access: Only people added");
   expect(sent).toEqual([]);
@@ -48,28 +48,28 @@ test("nothing opens to anyone until that is agreed to", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: /Anyone with the link/ }).click();
   await question.getByRole("button", { name: "Turn on" }).click();
   await expect(menu).toHaveAccessibleName("General access: Anyone with the link");
-  await expect(dialog.getByTestId("link-settings")).toContainText("Link stops working");
-  await expect(dialog.getByTestId("share-footer")).toContainText("Anyone who gets this link can open it, without signing in.");
+  await expect(dialog.getByTestId("link-settings")).toContainText("Link expires");
+  await expect(dialog.getByTestId("share-footer")).toContainText("Anyone with this link can open it without signing in.");
   expect(sent).toHaveLength(1);
 });
 
 test("someone removed can be put back, and the cursor is not lost", async ({ page }) => {
   await open(page, "People, a persona and a guest");
-  await page.getByRole("button", { name: "What Marcus Webb can do: Can edit" }).click();
+  await page.getByRole("button", { name: "Role of Marcus Webb: Can edit" }).click();
   await page.getByRole("menuitem", { name: "Remove access" }).click();
   await expect(said(page)).toContainText("Removed Marcus Webb");
   await expect(rows(page).filter({ hasText: "Marcus Webb" })).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null)).toBe(true);
   await said(page).getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("button", { name: "What Marcus Webb can do: Can edit" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Role of Marcus Webb: Can edit" })).toBeVisible();
 });
 
 test("a guest can only view, and it says why", async ({ page }) => {
   await open(page, "People, a persona and a guest");
-  await page.getByRole("button", { name: "What dana@partner.example can do: Can view" }).click();
+  await page.getByRole("button", { name: "Role of dana@partner.example: Can view" }).click();
   const edit = page.getByRole("menuitemradio", { name: /Can edit/ });
   await expect(edit).toHaveAttribute("aria-disabled", "true");
-  await expect(edit).toContainText("Needs an account first.");
+  await expect(edit).toContainText("Requires an account.");
 });
 
 test("one that is refused stays with the reason, and the others have access", async ({ page }) => {
@@ -79,7 +79,7 @@ test("one that is refused stays with the reason, and the others have access", as
   await add(page, "refused", /Rae Fused/);
   await box(page).press("Escape");
   await dialog.getByRole("button", { name: "Share with 2" }).click();
-  await expect(dialog.getByTestId("share-refusal")).toContainText("Rae Fused was not added. That account is closed.");
+  await expect(dialog.getByTestId("share-refusal")).toContainText("Rae Fused could not be added. That account is closed.");
   await expect(dialog.locator("[data-slot=picker-chip]")).toHaveText(/Rae Fused/);
   await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -88,13 +88,13 @@ test("one that is refused stays with the reason, and the others have access", as
 });
 
 test("two people chosen are not lost without a question", async ({ page }) => {
-  const dialog = await open(page, "Nobody yet");
+  const dialog = await open(page, "Not shared yet");
   await add(page, "sam", /Sam Ortiz/);
   await add(page, "alex", /Alex Rivera/);
   await box(page).press("Escape");
   await page.keyboard.press("Escape");
   const question = page.getByRole("alertdialog", { name: "Leave without sharing?" });
-  await question.getByRole("button", { name: "Stay here" }).click();
+  await question.getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog.locator("[data-slot=picker-chip]")).toHaveCount(2);
 });
 
@@ -102,15 +102,15 @@ test("someone who has access is not added twice", async ({ page }) => {
   await open(page, "People, a persona and a guest");
   await box(page).fill("marcus");
   await expect(page.getByRole("option", { name: /Marcus Webb/ })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("option", { name: /Marcus Webb/ })).toContainText("Can edit already");
+  await expect(page.getByRole("option", { name: /Marcus Webb/ })).toContainText("Already can edit");
 });
 
 test("an editor adds viewers and decides nothing else", async ({ page }) => {
   const dialog = await open(page, "An editor, who can add viewers");
   await expect(dialog.getByRole("button", { name: /^General access:/ })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Post to a channel" })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: /What Marcus Webb can do/ })).toHaveCount(0);
-  await dialog.getByRole("button", { name: /What Lena Fischer can do/ }).click();
+  await expect(dialog.getByRole("button", { name: /Role of Marcus Webb/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: /Role of Lena Fischer/ }).click();
   await expect(page.getByRole("menuitemradio")).toHaveCount(1);
   await expect(page.getByRole("menuitem", { name: "Remove access" })).toBeVisible();
 });
@@ -134,7 +134,7 @@ test("a link that lets more people in than General access says is pointed out, a
 
 test("a list that did not load says that nothing changed", async ({ page }) => {
   const dialog = await open(page, "Not loaded");
-  await expect(dialog).toContainText("Nobody’s access has changed.");
+  await expect(dialog).toContainText("The list of people could not be loaded. Try again in a moment.");
   await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(dialog.getByTestId("general-sentence")).toHaveCount(0);
 });

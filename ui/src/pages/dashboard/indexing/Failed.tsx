@@ -30,9 +30,9 @@ function useTryAgain() {
   const run = async (body: FailedChange) => {
     try {
       const { done, skipped } = await change.mutateAsync(body);
-      toast({ text: done > 0 ? `${plural(done, "item is", "items are")} being indexed again` : `Nothing was tried: ${skipped[0]?.reason ?? "it is not on the list any more."}` });
+      toast({ text: done > 0 ? `${plural(done, "item is", "items are")} being indexed again` : `The item could not be indexed again: ${skipped[0]?.reason ?? "it is no longer in the list."}` });
     } catch (e) {
-      toast({ text: `Not tried again: ${whyNot(e)}` });
+      toast({ text: `The item could not be indexed again: ${whyNot(e)}` });
     }
   };
   return { run, running: change.isPending };
@@ -46,19 +46,19 @@ function TakeOff({ item, onClose }: { item: IndexFailure; onClose: () => void })
     try {
       const { skipped } = await change.mutateAsync({ action: "remove", keys: [item.key] });
       onClose();
-      toast({ text: skipped[0] ? `It was not taken off: ${skipped[0].reason}` : "Taken off the list" });
+      toast({ text: skipped[0] ? `The item could not be removed: ${skipped[0].reason}` : "Removed from the list" });
     } catch (e) {
-      setFailed(`It is still on the list: ${whyNot(e)}`);
+      setFailed(`The item could not be removed: ${whyNot(e)}`);
     }
   };
   return (
     <ConfirmDialog
-      open onOpenChange={(open) => { if (!open) onClose(); }} title="Take it off this list?" confirmLabel="Take off the list" error={failed} onConfirm={run}
+      open onOpenChange={(open) => { if (!open) onClose(); }} title="Remove from the list?" confirmLabel="Remove from list" error={failed} onConfirm={run}
       description={
         <div className="grid gap-2">
           <p className="font-semibold wrap-anywhere">{itemName(item)}</p>
-          <p>This does not index it. Search still finds it only when the words match.</p>
-          <p>The platform looks for missing items every few minutes. If this one still exists and fails again, it is listed again.</p>
+          <p>The item is not indexed. Search finds it only by exact words.</p>
+          <p>The platform checks for missing items every few minutes. If this item still exists and fails again, it returns to the list.</p>
         </div>
       }
     />
@@ -68,7 +68,7 @@ function TakeOff({ item, onClose }: { item: IndexFailure; onClose: () => void })
 const NOW = { running: <Status word="Being indexed" tone="go" />, pending: <Status word="Waiting" tone="wait" /> };
 
 const sayTries = ({ kind_name, tries, last_at, now, next_at }: IndexFailure) =>
-  `${kind_name}. Tried ${tries === 1 ? "once" : `${formatCount(tries)} times`}, last ${sayWhen(new Date(last_at))}. ${now ? "" : sayNextTry(next_at)}`.trim();
+  `${kind_name}. ${tries === 1 ? "1 attempt" : `${formatCount(tries)} attempts`}, last ${sayWhen(new Date(last_at))}. ${now ? "" : sayNextTry(next_at)}`.trim();
 
 function Item({ item, onNavigate, onRuns }: Ways & { item: IndexFailure }) {
   const { run, running } = useTryAgain();
@@ -81,17 +81,17 @@ function Item({ item, onNavigate, onRuns }: Ways & { item: IndexFailure }) {
       <div className="min-w-0">
         <p className="line-clamp-2 font-medium wrap-anywhere">{name}</p>
         <p className="text-xs text-muted-foreground">{sayTries(item)}</p>
-        {said && <TextBox label="What the service said"><span className="font-mono text-code">{item.error || "Nothing was recorded."}</span></TextBox>}
+        {said && <TextBox label="Error message"><span className="font-mono text-code">{item.error || "No error message was recorded."}</span></TextBox>}
       </div>
       <div className="flex items-center gap-2 sm:self-start">
-        {item.now ? NOW[item.now] : <Button type="button" variant="outline" busy={running && "Trying…"} aria-label={`Try again: ${name}`} onClick={() => void run({ action: "retry", keys: [item.key] })}>Try again</Button>}
+        {item.now ? NOW[item.now] : <Button type="button" variant="outline" busy={running && "Indexing…"} aria-label={`Try again: ${name}`} onClick={() => void run({ action: "retry", keys: [item.key] })}>Try again</Button>}
         <ActionMenu
-          label={`More for ${name}`}
+          label={`More actions for ${name}`}
           groups={[[
-            { id: "said", label: said ? "Hide what the service said" : "What the service said", icon: Terminal, onSelect: () => setSaid(!said) },
+            { id: "said", label: said ? "Hide error message" : "Error message", icon: Terminal, onSelect: () => setSaid(!said) },
             ...(path ? [{ id: "open", label: `Open the ${item.kind_name.charAt(0).toLowerCase()}${item.kind_name.slice(1)}`, icon: ExternalLink, onSelect: () => onNavigate(path) }] : []),
-            { id: "runs", label: "See its runs", icon: History, onSelect: () => onRuns({ item: item.key }) },
-          ], [{ id: "off", label: "Take it off this list…", icon: EyeOff, onSelect: () => setTaking(true) }]]}
+            { id: "runs", label: "View indexing runs", icon: History, onSelect: () => onRuns({ item: item.key }) },
+          ], [{ id: "off", label: "Remove from list…", icon: EyeOff, onSelect: () => setTaking(true) }]]}
         />
       </div>
       {taking && <TakeOff item={item} onClose={() => setTaking(false)} />}
@@ -108,7 +108,7 @@ function Newest({ reason: { value, count, newest }, ...ways }: Ways & { reason: 
       <ul>{newest.slice(0, all ? undefined : FIRST).map((f) => <Item key={f.key} item={f} {...ways} />)}</ul>
       {!all && <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => setMore(true)}>Show {newest.length - FIRST} more</Button>}
       {all && count > newest.length && (
-        <p className="text-muted-foreground">The first {newest.length} of {formatCount(count)}. <Button type="button" variant="link" size="text" onClick={() => ways.onRuns({ st: "failed", why: value })}>See their runs</Button></p>
+        <p className="text-muted-foreground">Showing {newest.length} of {formatCount(count)}. <Button type="button" variant="link" size="text" onClick={() => ways.onRuns({ st: "failed", why: value })}>View indexing runs</Button></p>
       )}
     </div>
   );
@@ -126,8 +126,8 @@ function Reason({ reason, start, ...ways }: Ways & { reason: IndexReason; start:
         <h4 className="min-w-0 flex-1 basis-60">
           <Button type="button" variant="ghost" className="h-auto min-h-control w-full justify-start px-1 text-left font-semibold whitespace-normal" aria-expanded={open} onClick={() => setOpen(!open)}><Sign aria-hidden />{name} <span className="font-normal text-muted-foreground">{formatCount(count)}</span></Button>
         </h4>
-        {again > 0 && <Status word={left > 0 ? `${formatCount(again)} being tried again` : "All being tried again"} tone="go" />}
-        {left > 1 && <Button type="button" variant="outline" busy={running && "Trying…"} aria-label={`Try all again: ${name}`} onClick={() => void run({ action: "retry", reason: value })}>Try all again</Button>}
+        {again > 0 && <Status word={left > 0 ? `Indexing ${formatCount(again)} items again` : "Indexing all items again"} tone="go" />}
+        {left > 1 && <Button type="button" variant="outline" busy={running && "Indexing…"} aria-label={`Try all again: ${name}`} onClick={() => void run({ action: "retry", reason: value })}>Try all again</Button>}
       </div>
       {open && <Newest reason={reason} {...ways} />}
     </li>
@@ -136,9 +136,9 @@ function Reason({ reason, start, ...ways }: Ways & { reason: IndexReason; start:
 
 /** What search finds only by its words, grouped by why, and the ways to repair it. */
 export function Failed({ failed, reasons, ...ways }: Ways & { failed: number; reasons: IndexReason[] }) {
-  if (failed === 0) return <ChartFrame title="Could not be indexed" height={40}><p className="inline-flex items-center gap-1.5"><CircleCheck aria-hidden className="size-4 text-ok" />Nothing failed.</p></ChartFrame>;
+  if (failed === 0) return <ChartFrame title="Not indexed" height={40}><p className="inline-flex items-center gap-1.5"><CircleCheck aria-hidden className="size-4 text-ok" />No failed items.</p></ChartFrame>;
   return (
-    <ChartFrame title="Could not be indexed" sub={`${plural(failed, "item")} failed. Search finds ${failed === 1 ? "it" : "them"} only when the words match, not by meaning.`} height={160}>
+    <ChartFrame title="Not indexed" sub={`${plural(failed, "item")} failed. Search finds ${failed === 1 ? "it" : "them"} only by exact words, not by meaning.`} height={160}>
       <ul>{reasons.map((r, i) => <Reason key={r.value} reason={r} start={i === 0} {...ways} />)}</ul>
     </ChartFrame>
   );

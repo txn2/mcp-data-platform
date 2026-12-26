@@ -95,7 +95,7 @@ function Ends(props: Props) {
   return (
     <span className="flex items-center gap-1 max-md:ml-auto">
       <SwitchField alone label={`${name}, on or off`} value={h.enabled} busy={busy} reason={(h.enabled ? may.off : may.on) ? undefined : may.why ?? "Only an administrator can turn it on"} onChange={onTurn} />
-      <ActionMenu label={`More for ${name}`} groups={menuOf(props)} destructive={may.remove ? [{ id: "delete", label: `Delete the ${kindName(h.type)}…`, icon: Trash2, reason: whyKept(h), onSelect: onDelete }] : []} />
+      <ActionMenu label={`More actions for ${name}`} groups={menuOf(props)} destructive={may.remove ? [{ id: "delete", label: `Delete the ${kindName(h.type)}…`, icon: Trash2, reason: whyKept(h), onSelect: onDelete }] : []} />
     </span>
   );
 }

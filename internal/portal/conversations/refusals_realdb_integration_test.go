@@ -67,7 +67,7 @@ func TestWrongQuestionsRealDB(t *testing.T) {
 	for path, says := range map[string]string{
 		recentPath + "?f.must=no":                   "must is yes, or left out",
 		generalPath + "?f.open=yes&f.open=no":       "open is yes, or left out",
-		generalPath + "/alike?text=+":               "text holds 1 to 2000 characters",
+		generalPath + "/alike?text=+":               "text must have 1 to 2000 characters",
 		ofPagePath:                                  "knowledge_page_id names the page",
 		ofPagePath + "?knowledge_page_id=kp&page=x": "page",
 	} {
@@ -111,7 +111,7 @@ func TestAConversationThatCannotBeReadRealDB(t *testing.T) {
 	t.Run("that it was read cannot be noted", func(t *testing.T) {
 		f := newInbox(t)
 		f.exec(`ALTER TABLE portal_thread_reads ADD CONSTRAINT refuse CHECK (reader = '')`)
-		f.failing("priya", http.MethodPost, threadOf+"t-mine/read", "it was not saved; try again")
+		f.failing("priya", http.MethodPost, threadOf+"t-mine/read", "your message could not be saved; try again")
 	})
 }
 

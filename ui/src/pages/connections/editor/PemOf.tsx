@@ -46,26 +46,26 @@ const nameIn = (subject = "") => /(?:^|,\s*)CN=([^,]+)/.exec(subject)?.[1] ?? su
 function sayEnd(end: string): { tone: "ok" | "warn" | "bad"; text: string } {
   const days = Math.ceil((new Date(end).getTime() - Date.now()) / DAY);
   if (days <= 0) return { tone: "bad", text: `Expired on ${sayDate(new Date(end))}` };
-  return days <= SOON ? { tone: "warn", text: `Works until ${sayDate(new Date(end))}, ${plural(days, "more day")}` } : { tone: "ok", text: `Works until ${sayDate(new Date(end))}` };
+  return days <= SOON ? { tone: "warn", text: `Expires on ${sayDate(new Date(end))}, in ${plural(days, "day")}` } : { tone: "ok", text: `Expires on ${sayDate(new Date(end))}` };
 }
 
 /** What a certificate says of itself. */
 function CertificateFacts({ facts }: { facts: FileFacts }) {
   if (!facts.ok || !facts.not_after) return null;
   const { tone, text } = sayEnd(facts.not_after);
-  const several = (facts.certificates ?? 1) > 1 && `${facts.certificates} certificates are in it`;
-  return <Status tone={tone} word={text} why={[`made for ${nameIn(facts.subject)} by ${nameIn(facts.issuer)}`, several].filter(Boolean).join(", ")} />;
+  const several = (facts.certificates ?? 1) > 1 && `contains ${facts.certificates} certificates`;
+  return <Status tone={tone} word={text} why={[`issued for ${nameIn(facts.subject)} by ${nameIn(facts.issuer)}`, several].filter(Boolean).join(", ")} />;
 }
 
 /** Marks a private key in the field of the certificate, before anything is sent. */
 export const wrongCertificate = (text: string): string =>
-  /PRIVATE KEY/.test(text) ? "This is a private key. It belongs in the field below."
+  /PRIVATE KEY/.test(text) ? "This is a private key. Enter it in the field below."
     : /-----BEGIN CERTIFICATE-----[^]*-----END CERTIFICATE-----/.test(text) ? ""
-      : "This is not a certificate in PEM form. It starts with -----BEGIN CERTIFICATE-----.";
+      : "This is not a PEM certificate. It must start with -----BEGIN CERTIFICATE-----.";
 
 export function wrongKey(text: string): string {
-  if (/ENCRYPTED/.test(text)) return "This key has a password of its own. Enter a key without one.";
-  return /^-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*-----END [A-Z ]*PRIVATE KEY-----$/.test(text.trim()) ? "" : "This is not a private key in PEM form. It starts with -----BEGIN PRIVATE KEY-----.";
+  if (/ENCRYPTED/.test(text)) return "This key is protected with a password. Enter a key without a password.";
+  return /^-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*-----END [A-Z ]*PRIVATE KEY-----$/.test(text.trim()) ? "" : "This is not a PEM private key. It must start with -----BEGIN PRIVATE KEY-----.";
 }
 
 /** A certificate: a file, or its text. It says who it is for and how long it works. */
@@ -79,7 +79,7 @@ export function CertificateOf({ k, label, help, required, missing }: { k: string
         className="w-full" label={label} help={help} required={required} missing={missing} rows={4} code value={text} onChange={(v) => set({ [k]: v })}
         check={(v) => wrongCertificate(v) || (facts?.ok === false ? (facts.reason ?? "This certificate cannot be read.") : "")}
       />
-      <TextFileButton accept=".pem,.crt,.cer,.txt" onText={(v) => set({ [k]: v })}>Choose a file<span className="sr-only">: {label}</span></TextFileButton>
+      <TextFileButton accept=".pem,.crt,.cer,.txt" onText={(v) => set({ [k]: v })}>Choose file<span className="sr-only">: {label}</span></TextFileButton>
       {facts && <CertificateFacts facts={facts} />}
     </div>
   );

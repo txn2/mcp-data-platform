@@ -25,9 +25,9 @@ const sayEvents = ({ event_ids: ids }: RefusedLine) => (ids.length === 0 ? "Not 
 
 const COLUMNS: ListColumn<RefusedLine>[] = [
   { id: "source", label: "Source", text: (r) => r.source, width: 180, order: "text" },
-  { id: "at", label: "When", text: (r) => sayWhen(new Date(r.at)), cell: (r) => <When at={r.at} />, width: 130, order: "time" },
-  { id: "count", label: "How many", text: (r) => sayCount(r.count), cell: (r) => <Count n={r.count} />, width: 100, order: "amount", number: true },
-  { id: "answer", label: "Answer", text: (r) => outcomeWords(r).answer, width: 100, hidden: true },
+  { id: "at", label: "Time", text: (r) => sayWhen(new Date(r.at)), cell: (r) => <When at={r.at} />, width: 130, order: "time" },
+  { id: "count", label: "Count", text: (r) => sayCount(r.count), cell: (r) => <Count n={r.count} />, width: 100, order: "amount", number: true },
+  { id: "answer", label: "Response", text: (r) => outcomeWords(r).answer, width: 100, hidden: true },
   { id: "events", label: "Events", text: sayEvents, cell: (r) => <span className={r.event_ids.length ? "line-clamp-2 wrap-anywhere" : "text-muted-foreground"}>{sayEvents(r)}</span>, width: 170 },
 ];
 
@@ -38,11 +38,11 @@ const rowOf = (r: RefusedLine, open: OpenRow, go: Navigate): ListRow => ({
   onOpen: () => open.onOpen(r.id),
   under: upper(r.reason).slice(0, 200),
   line: [r.source, <When key="at" at={r.at} />, ...(r.count > 1 ? [sayUnits(r.count)] : [])],
-  only: [{ filter: "source", value: r.source, label: "Only what this source refused" }, { filter: "outcome", value: r.outcome, label: "Only with this reason" }],
+  only: [{ filter: "source", value: r.source, label: "Show only this source" }, { filter: "outcome", value: r.outcome, label: "Show only this reason" }],
   actions: [[
     { id: "details", label: "Details", icon: Info, onSelect: () => open.onOpen(r.id) },
-    { id: "ids", label: "Copy the event IDs", icon: Copy, reason: r.event_ids.length ? undefined : "It was refused before its events were read.", onSelect: () => copyEventIds(r) },
-    { id: "source", label: "Open the source", icon: Webhook, onSelect: () => go(sourceAt(r.source)) },
+    { id: "ids", label: "Copy event IDs", icon: Copy, reason: r.event_ids.length ? undefined : "The request was rejected before its events were read.", onSelect: () => copyEventIds(r) },
+    { id: "source", label: "Open source", icon: Webhook, onSelect: () => go(sourceAt(r.source)) },
   ]],
 });
 
@@ -52,7 +52,7 @@ function Cut({ list, state }: { list: List; state: ListState }) {
   const outcomes = state.filters.outcome ?? [];
   const cut = Object.entries(facts?.totals ?? {}).filter(([o, n]) => n > (list.total || 0) && n > (facts?.kept ?? 0) && (outcomes.length === 0 || outcomes.includes(o)));
   if (cut.length === 0 || !facts) return null;
-  return <p className="text-xs text-muted-foreground">{cut.map(([o, n]) => `${outcomeTitle(o)}: ${sayCount(n)} in this time.`).join(" ")} The newest {facts.kept} rows for each source and reason are listed.</p>;
+  return <p className="text-xs text-muted-foreground">{cut.map(([o, n]) => `${outcomeTitle(o)}: ${sayCount(n)} in this period.`).join(" ")} Only the newest {facts.kept} rows for each source and reason are listed.</p>;
 }
 
 /** What it is a refusal of depends on the kind of its source. */
@@ -72,7 +72,7 @@ function Details({ list, open, state, go }: { list: List; open: OpenRow; state: 
   const steps = useSteps({ open, list, state });
   const load = list.load === "loading" ? "loading" : list.load === "failed" ? "failed" : "gone";
   return (
-    <ListSheet id={open.id!} icon={Ban} title={line ? outcomeWords(line, kind).title : "What was refused"} what="This row" load={line ? undefined : load} onAgain={list.onAgain} steps={steps} onClose={open.onClose}>
+    <ListSheet id={open.id!} icon={Ban} title={line ? outcomeWords(line, kind).title : "The rejected request"} what="This row" load={line ? undefined : load} onAgain={list.onAgain} steps={steps} onClose={open.onClose}>
       {line && (
         <>
           <Button type="button" variant="link" className="justify-self-start px-0 wrap-anywhere" onClick={() => go(sourceAt(line.source))}><Webhook aria-hidden />{line.source}</Button>
@@ -95,8 +95,8 @@ export function RefusedTab({ currentPath, onNavigate }: { currentPath: string; o
       <ListPage
         {...list}
         within="bar"
-        title="Refused requests"
-        holds="What was refused"
+        title="Rejected requests"
+        holds="The rejected request"
         nouns={["row", "rows"]}
         icon={Ban}
         state={state}
@@ -114,12 +114,12 @@ export function RefusedTab({ currentPath, onNavigate }: { currentPath: string; o
         filters={[
           { id: "outcome", label: "Reason", options: list.choices("outcome", outcomeTitle) },
           { id: "source", label: "Source", options: list.choices("source") },
-          { id: "at", label: "When", kind: "days", elsewhere: true, options: list.choices("at") },
+          { id: "at", label: "Time", kind: "days", elsewhere: true, options: list.choices("at") },
         ]}
         searchLabel="Search by source, reason or event ID"
         notes={<Cut list={list} state={state} />}
-        emptyTitle="Nothing was refused in this time"
-        empty="When a source does not accept something, it is listed here with the reason."
+        emptyTitle="No rejected requests in this period"
+        empty="Rejected requests are listed here with the reason."
       />
       {open.id && <Details list={list} open={open} state={state} go={onNavigate} />}
     </>

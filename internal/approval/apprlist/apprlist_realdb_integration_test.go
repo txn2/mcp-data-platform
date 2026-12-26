@@ -259,7 +259,7 @@ func TestRealDB_AFileWaitedForByOthersIsNotTakenBack(t *testing.T) {
 	assert.NotContains(t, q.keys(q.list(kim, PartDecide, all)), "file", "whose own run needs it does not decide it")
 	assert.Contains(t, q.keys(q.list(kim, PartAll, all)), "file")
 	p := q.page(admin, "file")
-	assert.Contains(t, p.Words.Decline, "1 run that waits for it stops.")
+	assert.Contains(t, p.Words.Decline, "1 waiting run will stop.")
 }
 
 func TestRealDB_FiltersOrdersAndSearch(t *testing.T) {
@@ -346,8 +346,8 @@ func TestRealDB_ApprovedIsNotDone(t *testing.T) {
 	before := q.page(admin, "release")
 	assert.Equal(t, 14, before.Facts.Now.Version)
 	assert.Equal(t, []string{"www.example.com"}, before.Facts.Now.Hosts)
-	assert.Equal(t, "This allows Zoe Ortiz’s assistant to put it there, now or later, without another approval. This does not start automatically.", before.Words.Approve[0])
-	assert.Equal(t, "Then visitors of www.example.com see release 15 instead of release 14. The site can go back to release 14.", before.Words.Approve[1])
+	assert.Equal(t, "This allows Zoe Ortiz’s assistant to publish this release without another approval. It is not done automatically.", before.Words.Approve[0])
+	assert.Equal(t, "Release 15 will be shown to visitors of www.example.com instead of release 14. You can roll back to release 14.", before.Words.Approve[1])
 	assert.Equal(t, Facts{To: "https://shop.example.com/a", KeepsPath: true, Now: Now{Version: 14, Hosts: []string{"www.example.com"}}}, q.page(admin, "redirect").Facts)
 	assert.Equal(t, []Folder{{Path: "/photos", Now: "global:photos-2026", To: "persona/finance:photos to 2027"}}, q.page(admin, "folder").Facts.Folders)
 
@@ -356,21 +356,21 @@ func TestRealDB_ApprovedIsNotDone(t *testing.T) {
 		require.NoError(t, err, key)
 		p := q.page(admin, key)
 		assert.False(t, p.Facts.Done, key)
-		assert.Equal(t, "It is not done yet. Zoe Ortiz can do it now.", p.Words.Outcome, key)
-		assert.Contains(t, q.page(sam, key).Words.Outcome, "It is not done yet.", key)
+		assert.Equal(t, "Not completed yet. Zoe Ortiz can do this now.", p.Words.Outcome, key)
+		assert.Contains(t, q.page(sam, key).Words.Outcome, "Not completed yet.", key)
 		q.exec(made[key])
 		p = q.page(admin, key)
 		assert.True(t, p.Facts.Done, key)
-		assert.NotContains(t, p.Words.Outcome, "not done", key)
+		assert.NotContains(t, p.Words.Outcome, "Not completed", key)
 	}
 	// Everything else takes effect with the approval.
 	_, err := q.svc.DecideAllowance(ctx, admin, q.id["call"], approval.Ruling{Decision: approval.DecisionApprove, Allowance: approval.Allowance{Calls: 3}})
 	require.NoError(t, err)
-	assert.Equal(t, "3 calls allowed. None is used so far. Make the call again to use it.", q.page(sam, "call").Words.Outcome)
+	assert.Equal(t, "3 calls allowed. None used yet. Repeat the call to use the approval.", q.page(sam, "call").Words.Outcome)
 	_, err = q.svc.Decide(ctx, admin, q.id["handler"], approval.DecisionApprove, "")
 	require.NoError(t, err)
-	assert.Equal(t, "Version 1 checks calls now, with your rights.", q.page(admin, "handler").Words.Outcome)
-	assert.Equal(t, "Version 1 checks calls now, with the rights of root@example.com.", q.page(sam, "handler").Words.Outcome)
+	assert.Equal(t, "Version 1 now checks calls with your permissions.", q.page(admin, "handler").Words.Outcome)
+	assert.Equal(t, "Version 1 now checks calls with the permissions of root@example.com.", q.page(sam, "handler").Words.Outcome)
 	assert.Equal(t, 1, q.page(sam, "handler").Facts.Now.Version)
 }
 
@@ -403,7 +403,7 @@ func TestRealDB_ADeletedConnectionBlocks(t *testing.T) {
 	have = map[string]bool{"other": true}
 	for _, key := range []string{"call", "plan"} {
 		p := q.page(admin, key)
-		assert.Equal(t, "The connection was deleted since.", p.Words.Blocked, key)
+		assert.Equal(t, "The connection has been deleted.", p.Words.Blocked, key)
 		assert.True(t, p.CanDecide, "it can be declined")
 	}
 	assert.Empty(t, q.page(admin, "release").Words.Blocked)
@@ -418,13 +418,13 @@ func TestRealDB_ADeletedConnectionBlocks(t *testing.T) {
 	require.NoError(t, err)
 	blocked := 0
 	for _, p := range waits {
-		if p.Words.Blocked == "The connection was deleted since." {
+		if p.Words.Blocked == "The connection has been deleted." {
 			blocked++
 		}
 	}
 	assert.Equal(t, 2, blocked)
 	_, err = q.svc.Decide(ctx, admin, q.id["call"], approval.DecisionApprove, "")
-	require.ErrorContains(t, err, "the connection was deleted since")
+	require.ErrorContains(t, err, "the connection has been deleted, so the request can only be declined")
 	_, err = q.svc.Decide(ctx, admin, q.id["call"], approval.DecisionDeny, "It is gone")
 	require.NoError(t, err)
 	assert.Empty(t, q.page(admin, "call").Words.Blocked, "nothing waits any more")

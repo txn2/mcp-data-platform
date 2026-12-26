@@ -29,7 +29,7 @@ export interface FormProps {
 function ViewOnly({ items }: { items: AssetRow[] }) {
   const n = items.filter((a) => !a.may_change).length;
   if (n === 0) return null;
-  if (n === items.length) return <Note tone="warn" title={n === 1 ? "You cannot change this asset." : "You cannot change these assets."}>You have view-only access.</Note>;
+  if (n === items.length) return <Note tone="warn" title={n === 1 ? "You cannot edit this asset." : "You cannot edit these assets."}>You have view-only access.</Note>;
   return <p className="text-muted-foreground">{plural(n, "asset")} will not change. You have view-only access to {n === 1 ? "it" : "them"}.</p>;
 }
 
@@ -72,7 +72,7 @@ export function AddTagsSheet({ items, onClose, onDone }: FormProps) {
   return (
     <FormSheet title="Add tags" items={items} act="Add" doing="Adding…" state={state} dirty={tags.length > 0} onClose={onClose} onSubmit={() => state.run({ action: "add_tags", tags }, { done: (what) => `${tagsSaid(tags)} added to ${what}`, did: "changed" })}>
       <ViewOnly items={items} />
-      <PickManyField label="Tags" required missing="Choose a tag, or type a new one." max={20} source={source} value={tags} onChange={setTags} />
+      <PickManyField label="Tags" required missing="Select a tag or enter a new one." max={20} source={source} value={tags} onChange={setTags} />
     </FormSheet>
   );
 }
@@ -90,19 +90,19 @@ export function RemoveTagsSheet({ items, onClose, onDone }: FormProps) {
   const [tags, setTags] = useState<string[]>([]);
   const on = items.filter((a) => a.tags.some((t) => tags.includes(t)));
   const state = useApply(on, onDone);
-  const source: PickSource = { word: ["tag", "tags"], placeholder: "Search their tags", items: tagsOn(items) };
+  const source: PickSource = { word: ["tag", "tags"], placeholder: "Search tags", items: tagsOn(items) };
   return (
     <FormSheet title="Remove tags" items={items} act="Remove" doing="Removing…" state={state} dirty={tags.length > 0} onClose={onClose} onSubmit={() => state.run({ action: "remove_tags", tags }, { done: (what) => `${tagsSaid(tags)} removed from ${what}`, did: "changed" })}>
       <ViewOnly items={items} />
-      <PickManyField label="Tags" required missing="Choose a tag." source={source} value={tags} onChange={setTags} />
+      <PickManyField label="Tags" required missing="Select a tag." source={source} value={tags} onChange={setTags} />
     </FormSheet>
   );
 }
 
 const STATUS_HELP: Record<AssetStatusValue | "none", string> = {
-  published: "Finished and ready to use.",
-  draft: "Not finished. The status appears next to the asset’s name.",
-  deprecated: "Marked as replaced. People can still open it.",
+  published: "Ready to use.",
+  draft: "Not finished. The status is shown next to the asset’s name.",
+  deprecated: "Replaced by something newer. The asset can still be opened.",
   none: "No status label is shown.",
 };
 const STATUSES = (["published", "draft", "deprecated", "none"] as const).map((value) => ({ value, label: STATUS[value].word, help: STATUS_HELP[value] }));
@@ -126,7 +126,7 @@ export function SetStatusSheet({ items, onClose, onDone }: FormProps) {
     state.run(change, said);
   };
   return (
-    <FormSheet title="Set the status" items={items} act="Set" doing="Setting…" state={state} dirty={value !== start.value || note !== start.note} onClose={onClose} onSubmit={save}>
+    <FormSheet title="Set status" items={items} act="Set" doing="Setting…" state={state} dirty={value !== start.value || note !== start.note} onClose={onClose} onSubmit={save}>
       <ViewOnly items={items} />
       <RadioField label="Status" value={value} onChange={setValue} options={STATUSES} />
       {value === "deprecated" && <TextAreaField label="Replacement or reason" help="Shown at the top of the asset." max={500} value={note} onChange={setNote} />}
@@ -153,17 +153,17 @@ const NEW = "new:";
 
 function collectionItem(c: CollectionRow): PickItem {
   const size = [plural(c.assets, "asset"), c.sections > 1 && plural(c.sections, "section")].filter(Boolean).join(", ");
-  return { id: c.id, name: c.name, detail: size, icon: FolderOpen, reason: c.may_change ? undefined : "You can view it, but not change it" };
+  return { id: c.id, name: c.name, detail: size, icon: FolderOpen, reason: c.may_change ? undefined : "You have view-only access" };
 }
 
 const COLLECTIONS: PickSource = {
   word: ["collection", "collections"],
-  placeholder: "Search collections you can change",
+  placeholder: "Search collections",
   search: async (text, signal) => {
     const found = await findCollections(text, signal);
     return { items: found.items.map(collectionItem), total: found.total };
   },
-  create: { label: "Create the collection", make: (name) => ({ id: `${NEW}${name}`, name, detail: "A new collection. Only you can open it at first", icon: FolderPlus, fresh: "New" }) },
+  create: { label: "Create collection", make: (name) => ({ id: `${NEW}${name}`, name, detail: "New collection, visible only to you", icon: FolderPlus, fresh: "New" }) },
 };
 
 /** Which section of the collection they go to. A collection with one has nothing to ask. */
@@ -190,13 +190,13 @@ export function AddToCollectionSheet({ items, onClose, onDone }: FormProps) {
       if (id !== to.id) setTo({ id, name: to.name });
       state.run({ action: "add_to_collection", collection_id: id, ...(section && { section_id: section }) }, { done: (what) => `${what} added to ${quoted(to.name)}`, did: "added" });
     } catch (e) {
-      setRefused(`Nothing was added. The collection was not created: ${(e as Error).message}`);
+      setRefused(`The collection could not be created: ${(e as Error).message}`);
     }
   };
   return (
-    <FormSheet title="Add to a collection" items={items} act="Add" doing="Adding…" state={{ busy: state.busy || create.isPending, failure: refused || state.failure }} dirty={to !== null} onClose={onClose} onSubmit={() => void add()}>
-      <p className="text-muted-foreground">The {items.length === 1 ? "asset stays where it is" : "assets stay where they are"}. Everyone who can open the collection can also open its assets.</p>
-      <PickOneField label="Collection" required missing="Choose a collection." source={COLLECTIONS} known={to ? [{ id: to.id, name: to.name }] : []} value={to?.id ?? null} onChange={(id, item) => { setTo(id && item ? { id, name: item.name } : null); setSection(""); }} />
+    <FormSheet title="Add to collection" items={items} act="Add" doing="Adding…" state={{ busy: state.busy || create.isPending, failure: refused || state.failure }} dirty={to !== null} onClose={onClose} onSubmit={() => void add()}>
+      <p className="text-muted-foreground">The {items.length === 1 ? "asset is not moved" : "assets are not moved"}. People with access to the collection can open its assets.</p>
+      <PickOneField label="Collection" required missing="Select a collection." source={COLLECTIONS} known={to ? [{ id: to.id, name: to.name }] : []} value={to?.id ?? null} onChange={(id, item) => { setTo(id && item ? { id, name: item.name } : null); setSection(""); }} />
       {to && !to.id.startsWith(NEW) && <SectionField collection={to.id} value={section} onChange={setSection} />}
     </FormSheet>
   );

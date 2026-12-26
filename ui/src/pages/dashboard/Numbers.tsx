@@ -38,7 +38,7 @@ const clock = (at: number) => sayHour(new Date(at));
 /** The numbers of a tab, which come together: their shape first, and what is still true when they do not come. */
 export function Numbers<T>({ read, what, shape, still, children }: {
   read: NumbersQuery<T>;
-  /** "The numbers of the calls" */
+  /** "The call data" */
   what: string;
   shape: Shape;
   still?: React.ReactNode;
@@ -48,7 +48,7 @@ export function Numbers<T>({ read, what, shape, still, children }: {
   if (data === undefined) return isError ? <NotLoaded what={what} still={still} onRetry={() => void refetch()} /> : <Coming shape={shape} />;
   return (
     <>
-      {isError && <Note tone="warn">The numbers could not be read again. These are from {clock(dataUpdatedAt)}.</Note>}
+      {isError && <Note tone="warn">The data could not be updated. Showing data from {clock(dataUpdatedAt)}.</Note>}
       {children(data)}
     </>
   );

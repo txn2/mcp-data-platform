@@ -22,17 +22,17 @@ const SEGMENT_RE = /^[a-z0-9][a-z0-9-]{0,30}$/;
 export function pathProblem(path: string): string | null {
   if (path === "") return "A folder path is required.";
   if (path.startsWith("/") || path.endsWith("/")) {
-    return "A path must not start or end with a slash.";
+    return "The path must not start or end with a slash.";
   }
   const parts = path.split("/");
   // Depth before length: a path that breaks both is fixed by removing folders,
   // and naming the character limit would send the person shortening names that
   // were never the problem.
   if (parts.length > MAX_PATH_SEGMENTS) {
-    return `A path is at most ${MAX_PATH_SEGMENTS} folders deep; this one is ${parts.length}.`;
+    return `The path can be up to ${MAX_PATH_SEGMENTS} folders deep. This path has ${parts.length}.`;
   }
   if (path.length > MAX_PATH_LENGTH) {
-    return `A path is at most ${MAX_PATH_LENGTH} characters; this one is ${path.length}.`;
+    return `The path can have up to ${MAX_PATH_LENGTH} characters. This path has ${path.length}.`;
   }
   return parts.map(segmentProblem).find((problem) => problem !== null) ?? null;
 }
@@ -59,10 +59,10 @@ export function folderName(typed: string): string {
 
 /** segmentProblem states why one folder name cannot be used, or null. */
 function segmentProblem(part: string): string | null {
-  if (part === "") return "A path has an empty folder name in it.";
-  if (part === "." || part === "..") return `"${part}" names no folder.`;
+  if (part === "") return "The path contains an empty folder name.";
+  if (part === "." || part === "..") return `"${part}" is not a valid folder name.`;
   if (!SEGMENT_RE.test(part)) {
-    return `"${part}" must be lowercase letters, digits and hyphens, starting with a letter or digit, at most 31 characters.`;
+    return `"${part}" is not valid. Use up to 31 lowercase letters, digits and hyphens, starting with a letter or digit.`;
   }
   return null;
 }

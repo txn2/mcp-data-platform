@@ -33,7 +33,7 @@ export function WorkPage({ project, may, location, onNavigate }: PartProps) {
 
   if (view === "archive") return <WorkArchive project={project.id} epics={data?.epics ?? []} boss={may.lead} location={archiveAddress(location)} onView={onView} onNavigate={onNavigate} />;
   if (!data) {
-    if (isError) return <Card className="px-5 py-0"><NotLoaded what="The work" still="Nothing has changed." onRetry={() => { if (!isFetching) void refetch(); }} /></Card>;
+    if (isError) return <Card className="px-5 py-0"><NotLoaded what="The work items" onRetry={() => { if (!isFetching) void refetch(); }} /></Card>;
     return <><div><ViewSwitch view={view} onView={onView} /></div><Waiting board={view === "board"} /></>;
   }
   return <Loaded board={data} view={view} location={location} go={go} onView={onView} onNew={sheets.open} onNavigate={onNavigate} sheets={sheets.drawn} />;
@@ -110,7 +110,7 @@ function Loaded({ board, view, location, go, onView, onNew, onNavigate, sheets }
     <>
       {tools}
       {body}
-      {!board.can_write && <p className="text-muted-foreground">You can read all of it and join the discussions. To change work, ask a Lead to make you a Member.</p>}
+      {!board.can_write && <p className="text-muted-foreground">You can view work items and comment. To make changes, ask a lead to make you a member.</p>}
       {desk.sheets}
       {sheets}
     </>
@@ -128,8 +128,8 @@ const firstColumn = (board: Board) => {
 function NothingYet({ can, onAdd }: { can: boolean; onAdd: () => void }) {
   return (
     <Card className="px-5 py-0">
-      <Say icon={SquareCheck} title="No work is planned yet" actions={can && <Button type="button" onClick={onAdd}><Plus aria-hidden />Add the first one</Button>}>
-        {can ? "Add the first task. It starts in Backlog. Move it to To Do when it is planned, and to Closed when it is finished. Larger work can be put together in an epic, such as “Open the store”." : "When the team plans something, you see here how it goes."}
+      <Say icon={SquareCheck} title="No work items yet" actions={can && <Button type="button" onClick={onAdd}><Plus aria-hidden />New work item</Button>}>
+        {can ? "Create work items to plan and track the project. New items start in Backlog. Use epics to group related items." : "Work items created by the team appear here."}
       </Say>
     </Card>
   );
@@ -140,16 +140,16 @@ function NothingFits({ filter, board, me, onAll }: { filter: WorkFilter; board: 
   const n = board.items.length;
   return (
     <Card className="px-5 py-0">
-      <Say icon={Search} title="No work item fits" actions={<Button type="button" onClick={onAll}>Show all work</Button>}>{said}. {plural(n, "work item")} {n === 1 ? "is" : "are"} hidden.</Say>
+      <Say icon={Search} title="No matching work items" actions={<Button type="button" onClick={onAll}>Show all work items</Button>}>{said}. {plural(n, "work item")} {n === 1 ? "is" : "are"} hidden.</Say>
     </Card>
   );
 }
 
 function Waiting({ board }: { board: boolean }) {
   const phone = useIsMobile();
-  if (!board || phone) return <Card className="px-4 py-1"><Loading label="Loading the work" /></Card>;
+  if (!board || phone) return <Card className="px-4 py-1"><Loading label="Loading work items" /></Card>;
   return (
-    <Loading label="Loading the work">
+    <Loading label="Loading work items">
       <div className="grid grid-cols-4 items-start gap-2">
         {STATES.map((s, i) => (
           <div key={s.id} className="grid gap-2 rounded-md bg-muted p-2">

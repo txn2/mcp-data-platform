@@ -62,7 +62,7 @@ export function FilesPage({ site, facts, location, onNavigate }: SitePageProps) 
     <>
       {change && <PromoteBar site={site} facts={facts} />}
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput type="search" className="min-w-55 flex-1 max-md:basis-full md:max-w-80" value={typed} maxLength={200} placeholder="Search file names and text" aria-label="Search file names and text" onChange={(e) => setTyped(e.target.value)} />
+        <SearchInput type="search" className="min-w-55 flex-1 max-md:basis-full md:max-w-80" value={typed} maxLength={200} placeholder="Search files" aria-label="Search files" onChange={(e) => setTyped(e.target.value)} />
         {change && <><Button type="button" variant="outline" onClick={() => setAsked({ kind: "new", path: place.folder })}><FilePlus aria-hidden />New file…</Button><Button type="button" onClick={() => setAsked({ kind: "upload", path: place.folder })}><Upload aria-hidden />Upload…</Button></>}
       </div>
       <p className="text-muted-foreground">These are the files of release {sayCount(dev.release)} in dev. {sayMay(site, change)}</p>
@@ -73,8 +73,8 @@ export function FilesPage({ site, facts, location, onNavigate }: SitePageProps) 
 }
 
 function sayMay(site: Site, change: boolean): string {
-  if (change) return "When you save a change, dev shows it right away.";
-  return site.permissions.manage && isReadOnly(site) ? `This branch is ${site.branch?.status}, so the files cannot be changed.` : "You can read them. Only people who manage the site can change them.";
+  if (change) return "Saved changes are published to dev immediately.";
+  return site.permissions.manage && isReadOnly(site) ? `This branch is ${site.branch?.status}, so the files cannot be changed.` : "You have read-only access. Only people who can manage the site can edit files.";
 }
 
 function Folder({ site, place, change, onAsk, onNavigate }: { site: Site; place: FilePlace; change: boolean; onAsk: (asked: FileAsked) => void; onNavigate: Navigate }) {
@@ -86,8 +86,8 @@ function NoFiles({ manage, onNew, asked, onAsked, page }: { manage: boolean; onN
   const open = useSiteDialog();
   return (
     <>
-      <Say icon={FolderOpen} title="There are no files yet" actions={manage && <><Button type="button" onClick={() => open({ kind: "publish", environment: DEV })}><Upload aria-hidden />Publish files…</Button><Button type="button" variant="outline" onClick={onNew}><FilePlus aria-hidden />New file…</Button></>}>
-        {manage ? "Publish a folder from your computer, or write the first page here." : "Files appear here after the first release."}
+      <Say icon={FolderOpen} title="No files yet" actions={manage && <><Button type="button" onClick={() => open({ kind: "publish", environment: DEV })}><Upload aria-hidden />Publish files…</Button><Button type="button" variant="outline" onClick={onNew}><FilePlus aria-hidden />New file…</Button></>}>
+        {manage ? "Publish a folder from your computer or create a page here." : "Files appear here after the first release."}
       </Say>
       {asked && <FileDialogs {...page} asked={asked} onClose={() => onAsked(null)} onFolder={() => undefined} />}
     </>

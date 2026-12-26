@@ -16,7 +16,7 @@ import (
 )
 
 // Acceptance for #3197: platform.scan(resource=...) streams a stored file of any
-// size up to the File scanner setting to the scanner, so a file larger than a
+// size up to the Virus scanner setting to the scanner, so a file larger than a
 // script can read is scanned, at no cost in memory. A file over the setting is
 // refused by name, size and setting. A file that changed, or a scanner that
 // stopped, is error and never clean, and a resource the run may not read is
@@ -238,7 +238,7 @@ func TestIssue3197_AFileLargerThanAReadIsScanned(t *testing.T) {
 	for where, sink := range map[string]string{"the recording": recording, "the run": asJSON(run), "the logs and spans": devSinkText(t)} {
 		noCanary(t, where, []byte(sink), map[string]string{"scanned file": canary})
 	}
-	want := "cad-export.zip is 60 MiB and this deployment scans files up to 50 MiB (Admin, Settings, File scanner)"
+	want := "cad-export.zip is 60 MiB and this deployment scans files up to 50 MiB (Admin > Settings > Virus scanner)"
 	if got, _ := scan(large.uri); got["verdict"] != "error" || got["message"] != want {
 		t.Errorf("a file over the setting: %v, want %q", got, want)
 	}
@@ -365,7 +365,7 @@ func TestIssue3197_TenScansAtOnceHoldNoFile(t *testing.T) {
 	t.Logf("the live heap grew by at most %.0f MB; %d scans at once", grew/1e6, most)
 }
 
-// TestIssue3197_TheSettingTakesUpTo2GiB: the File scanner settings hold 2 GiB,
+// TestIssue3197_TheSettingTakesUpTo2GiB: the Virus scanner settings hold 2 GiB,
 // refuse one byte more and a size that is no number, and 0 is still 25 MiB.
 func TestIssue3197_TheSettingTakesUpTo2GiB(t *testing.T) {
 	admin := connect(t)

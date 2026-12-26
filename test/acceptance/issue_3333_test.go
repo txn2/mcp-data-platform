@@ -53,5 +53,5 @@ func TestIssue3333_AnotherPersonsInsightIsNeitherShownNorCounted(t *testing.T) {
 
 // TestIssue3333_TooShortASearchSaysSo.
 func TestIssue3333_TooShortASearchSaysSo(t *testing.T) {
-	says(t, connectAs(t, devOwnerAPIKey).does(http.StatusBadRequest, http.MethodGet, "/api/v1/portal/search/results?q=a", "", nil), "Type at least 2 characters.")
+	says(t, connectAs(t, devOwnerAPIKey).does(http.StatusBadRequest, http.MethodGet, "/api/v1/portal/search/results?q=a", "", nil), "Enter at least 2 characters.")
 }

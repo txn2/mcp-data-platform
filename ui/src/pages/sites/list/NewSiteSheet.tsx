@@ -28,13 +28,13 @@ export function NameResult({ check }: { check?: NameCheck }) {
   const { dev, prod } = check.addresses;
   return (
     <div role="status" className="grid gap-1.5 rounded-md bg-muted px-3 py-2.5">
-      <p className="wrap-anywhere">{prod ? <><CircleCheck aria-hidden className="mr-1 inline size-3.75 text-ok" /><b>This name is available.</b></> : <>It will be called <b>{check.name}</b>.</>} It cannot be changed later.</p>
+      <p className="wrap-anywhere">{prod ? <><CircleCheck aria-hidden className="mr-1 inline size-3.75 text-ok" /><b>This name is available.</b></> : <>The site will be named <b>{check.name}</b>.</>} The name cannot be changed later.</p>
       {prod && dev ? (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
           <dt className="text-muted-foreground">For visitors</dt><dd className="wrap-anywhere">{bareAddress(prod)}</dd>
-          <dt className="text-muted-foreground">For your changes</dt><dd className="wrap-anywhere">{bareAddress(dev)}</dd>
+          <dt className="text-muted-foreground">For testing changes</dt><dd className="wrap-anywhere">{bareAddress(dev)}</dd>
         </dl>
-      ) : <p className="text-muted-foreground">It gets no web address, because the domain for sites is not set. You can add a domain of your own later.</p>}
+      ) : <p className="text-muted-foreground">The site has no web address, because the domain for sites is not set up. You can add your own domain later.</p>}
     </div>
   );
 }
@@ -53,7 +53,7 @@ export function NewSiteSheet({ onClose, onNavigate }: { onClose: () => void; onN
         void qc.invalidateQueries({ queryKey: SITES });
         onClose();
         onNavigate(toSite(site.name));
-        toast({ text: `${quoted(site.name)} is created` });
+        toast({ text: `${quoted(site.name)} created` });
       },
     });
   const again = (value: string) => {
@@ -65,16 +65,16 @@ export function NewSiteSheet({ onClose, onNavigate }: { onClose: () => void; onN
       open
       onClose={onClose}
       title="New site"
-      about="You become the owner."
+      about="You will be the owner."
       dirty={Boolean(name || description)}
       busy={create.isPending}
       onSubmit={send}
-      failure={create.error && !refused && <Note tone="error" title="The site was not created">{create.error.message}</Note>}
+      failure={create.error && !refused && <Note tone="error" title="The site could not be created">{create.error.message}</Note>}
       footer={<><Button type="button" variant="outline" disabled={create.isPending} onClick={onClose}>Cancel</Button><Button type="submit" busy={create.isPending && "Creating…"}>Create site</Button></>}
     >
-      <CheckedField label="Name" required example="Store finder" help="The name becomes part of the web address." value={name} onChange={again} error={refused} refusal={check?.refusal} />
+      <CheckedField label="Name" required example="Store finder" help="The name is part of the web address." value={name} onChange={again} error={refused} refusal={check?.refusal} />
       <NameResult check={check} />
-      <TextAreaField label="Description" help="Say what the site is for. People see the description in the list and in search results." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
+      <TextAreaField label="Description" help="Shown in the list of sites and in search results." max={DESCRIPTION_MAX} value={description} onChange={setDescription} />
     </Sheet>
   );
 }

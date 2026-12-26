@@ -75,12 +75,12 @@ export function ViewBoard({ by, asked, name, nameOf, onOpen, onLook, onDo }: Pro
   const drawn: BoardColumn[] = columns.map(({ count, ...c }) => {
     const here = cards.filter((card) => card.in === c.id).length;
     const more = Math.max(0, (count ?? here) - here);
-    return { ...c, ...(more > 0 && { foot: <p className="px-1 text-xs text-muted-foreground">{sayCount(more)} more, not shown here</p> }) };
+    return { ...c, ...(more > 0 && { foot: <p className="px-1 text-xs text-muted-foreground">{sayCount(more)} more not shown</p> }) };
   });
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {by === "tag" && <p className="text-muted-foreground">An asset with several tags appears in several columns.</p>}
-      {total > items.length && <p className="text-muted-foreground">The board shows the first {sayCount(items.length)} of {sayCount(total)}. Search or add a filter to see the others.</p>}
+      {total > items.length && <p className="text-muted-foreground">The board shows the first {sayCount(items.length)} of {sayCount(total)}. Search or filter to see the others.</p>}
       <Board label={`${name}, by ${by}`} columns={drawn} startAt={drawn.find((c) => cards.some((card) => card.in === c.id))?.id} cards={cards} onOpen={(id) => onOpen(id.slice(id.lastIndexOf("/") + 1))} />
     </div>
   );

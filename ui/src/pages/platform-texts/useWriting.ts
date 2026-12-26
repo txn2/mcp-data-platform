@@ -10,8 +10,8 @@ import { toast } from "@/lib/toast";
 import { bytesOf } from "./words";
 
 const JUST_READ = 2000;
-const SAVED = "Saved. Assistants read it in their next conversation.";
-const SAVED_EMPTY = "Saved. Assistants get no text from you now.";
+const SAVED = "Text saved. Assistants use it from their next conversation.";
+const SAVED_EMPTY = "Text saved. Assistants no longer receive a text from you.";
 
 /** What undoing a change writes, undefined for the original. */
 const before = ({ origin, value }: PlatformText) => (origin === "portal" ? value : undefined);

@@ -31,7 +31,7 @@ describe("a Google key file", () => {
 
 describe("signing in for a session", () => {
   it("needs the place of the secret in the text", () => {
-    expect(wrongBody('{"a":1}', "")).toMatch(/does not have/);
+    expect(wrongBody('{"a":1}', "")).toMatch(/\{\{secret\}\} is missing/);
     expect(wrongBody('{"a":{{secret}}}', "")).toMatch(/quotation marks/);
     expect(wrongBody("user=a&password={{secret}}", "application/x-www-form-urlencoded")).toBe("");
   });
@@ -49,13 +49,13 @@ describe("signing in for a session", () => {
     expect(wrongSignIn("ftp://a")).not.toBe("");
     expect(wrongSignIn("/auth/signin")).toBe("");
     expect(statusesOf("401, 403")).toEqual([401, 403]);
-    expect(wrongStatuses("200")).toMatch(/400 to 599/);
+    expect(wrongStatuses("200")).toMatch(/between 400 and 599/);
     expect(headersOf("Accept: application/json\n\n")).toEqual({ Accept: "application/json" });
     expect(headersOf("")).toBeUndefined();
     expect(linesOf({ Accept: "a" })).toBe("Accept: a");
     // A stored value is not shown, and stays stored while its line is not changed.
-    expect(linesOf({ "X-Key": "[REDACTED]" })).toBe("X-Key: (stored, not shown)");
-    expect(headersOf("X-Key: (stored, not shown)")).toEqual({ "X-Key": "[REDACTED]" });
+    expect(linesOf({ "X-Key": "[REDACTED]" })).toBe("X-Key: (stored, hidden)");
+    expect(headersOf("X-Key: (stored, hidden)")).toEqual({ "X-Key": "[REDACTED]" });
     expect(wrongHeaderLines("Accept")).not.toBe("");
     expect(wrongTokenHeader("Host")).not.toBe("");
     expect(wrongTokenHeader("X-Session")).toBe("");

@@ -128,15 +128,15 @@ const percentOf = (more: number, before: number) => Math.round((Math.abs(more) /
 
 /** Why there is no change to speak of, or "". */
 function unchanged(value: number, before: Measured): string {
-  if (before === null) return "Nothing earlier to compare with";
-  if (value === before) return "The same as before";
+  if (before === null) return "No earlier data";
+  if (value === before) return "No change";
   if (before === 0) return "None before";
-  return percentOf(value - before, before) === 0 ? "The same as before" : "";
+  return percentOf(value - before, before) === 0 ? "No change" : "";
 }
 
 function sayChange(percent: number, before: string, few: boolean, word: string): string {
   // From 2 to 9 is 350% more, which says less than both numbers do.
-  if (percent > 100 && few) return `It was ${before} before`;
+  if (percent > 100 && few) return `Previously ${before}`;
   return `${percent > 999 ? "much" : `${percent}%`} ${word}`;
 }
 

@@ -53,7 +53,7 @@ export function EndpointHead({ of: { endpoint: e }, nameOf, turn, period, onSett
           <>
             {e.enabled ? <Button type="button" variant="outline" onClick={() => turn([switchable(e, period)], false)}><Ban aria-hidden />Turn off…</Button> : <Button type="button" onClick={() => turn([switchable(e, period)], true)}><Play aria-hidden />Turn on</Button>}
             <Button type="button" variant="outline" onClick={onSettings}><Settings aria-hidden />Settings</Button>
-            <ActionMenu label="More for this endpoint" groups={more} />
+            <ActionMenu label="More actions for this endpoint" groups={more} />
           </>
         }
       />

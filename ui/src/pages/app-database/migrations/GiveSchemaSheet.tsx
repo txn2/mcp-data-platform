@@ -15,9 +15,9 @@ function useSource() {
   const can = new Set((free.data?.items ?? []).map((a) => a.id));
   const failed = all.isError || free.isError;
   const source: PickSource = {
-    word: ["application", "applications"], placeholder: "Search applications", whenEmpty: "There is no application yet. Make one under Applications first.",
+    word: ["application", "applications"], placeholder: "Search applications", whenEmpty: "No applications yet. Create one under Applications first.",
     loading: !failed && (!all.data || !free.data), failed, onRetry: () => { void all.refetch(); void free.refetch(); },
-    items: (free.data ? (all.data ?? []) : []).map((a) => ({ id: a.id, name: a.name, detail: a.description, icon: Boxes, reason: can.has(a.id) ? undefined : "It has a schema already" })),
+    items: (free.data ? (all.data ?? []) : []).map((a) => ({ id: a.id, name: a.name, detail: a.description, icon: Boxes, reason: can.has(a.id) ? undefined : "Already has a schema" })),
   };
   return { source, nameOf: (id: string) => all.data?.find((a) => a.id === id)?.name ?? id };
 }
@@ -36,11 +36,11 @@ export function GiveSchemaSheet({ name, schema, onClose }: { name: string; schem
       dirty={app !== null}
       busy={give.isPending}
       onSubmit={() => app && give.mutate({ app, called: nameOf(app) }, { onSuccess: onClose })}
-      failure={refusal("The schema was not added.", give.error)}
+      failure={refusal("The schema could not be added.", give.error)}
       footer={<Buttons onClose={onClose} act="Add schema" busy={give.isPending} doing="Adding…" again={give.isError} />}
     >
-      <PickOneField label="Application" required missing="Choose an application." source={source} value={app} onChange={(id) => setApp(id)} help="An application can have one schema. The ones that have one cannot be chosen." />
-      <p>The portal then makes a database user for the automations of the application. It can read and change the data of this schema.</p>
+      <PickOneField label="Application" required missing="Choose an application." source={source} value={app} onChange={(id) => setApp(id)} help="Each application can have one schema. Applications that already have a schema cannot be selected." />
+      <p>The portal creates a database user for the automations of the application. This user can read and change the data in the schema.</p>
     </Sheet>
   );
 }

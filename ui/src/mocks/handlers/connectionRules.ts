@@ -38,7 +38,7 @@ const START = (): Record<string, EnrichmentRule[]> => ({
     rule("en-1", "get_event", "Store of the event", { when_predicate: has("$.store_id"), enrich_action: query("SELECT name, region, manager\nFROM hive.sales.stores\nWHERE id = :store_id", { store_id: "$.response.store_id" }) }),
     rule("en-2", "get_event", "Orders of the first attendee", { when_predicate: has("$.attendees[0].email"), enrich_action: query("SELECT count(*) AS orders, max(day) AS last_order\nFROM hive.sales.orders\nWHERE email = :email", { email: "$.response.attendees[0].email" }), merge_strategy: { kind: "path", path: "orders" } }),
     rule("en-3", "list_calendars", "What a region is", { enabled: false, enrich_action: { source: "catalog", operation: "get_definition", parameters: { reference: "mcp:glossary_term:region" } }, merge_strategy: { kind: "path", path: "region_definition" } }),
-    rule("en-4", "find_free_time", "Mark the search", { enabled: false, off_reason: "The query of this rule does more than read, and a rule may only read", enrich_action: query("INSERT INTO hive.audit.searches VALUES (:people)", { people: "$.args.people" }), merge_strategy: { kind: "path", path: "marked" } }),
+    rule("en-4", "find_free_time", "Mark the search", { enabled: false, off_reason: "the query cannot be used: only a single read-only statement is allowed, such as SELECT", enrich_action: query("INSERT INTO hive.audit.searches VALUES (:people)", { people: "$.args.people" }), merge_strategy: { kind: "path", path: "marked" } }),
     rule("en-5", "read_event", "", { description: "Adds the name of the room", tool_missing: true, enrich_action: query("SELECT name FROM hive.sales.rooms WHERE id = :room", { room: "$.response.room" }), merge_strategy: { kind: "path", path: "room_name" } }),
   ],
 });
@@ -50,8 +50,8 @@ export function resetMockRules(): void {
 }
 
 const of = (name: string) => (rules[name] ??= []);
-const writes = ({ enrich_action: { parameters } }: RuleInput) => /\b(insert|delete|update|drop)\b/i.test(String(parameters.sql_template ?? ""));
-const REFUSED = "The query of this rule does more than read, and a rule may only read.";
+const writes = ({ enrich_action: { parameters } }: RuleInput) => /\b(insert|delete|update|drop)\b/i.test(String(parameters?.sql_template ?? ""));
+const REFUSED = "the query cannot be used: only a single read-only statement is allowed, such as SELECT";
 
 const valueOf = (from: Record<string, unknown>, path: unknown): unknown =>
   typeof path === "string" && path.startsWith("$.") ? path.slice(2).replace(/\[(\d+)\]/g, ".$1").split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], from) : path;
@@ -61,7 +61,7 @@ const FOUND: Record<string, unknown[]> = { stores: [{ name: "Harbor Street", reg
 function tried({ rule: r, args, response, user }: { rule: RuleInput; args: unknown; response: unknown; user: unknown }): RuleTrial {
   const missing = r.when_predicate.kind === "response_contains" ? (r.when_predicate.paths ?? []).filter((p) => valueOf(response as Record<string, unknown>, p) === undefined) : [];
   if (missing.length) return { applies: false, missing, duration_ms: 1, response };
-  const { connection: _connection, sql_template: sql, reference, ...values } = r.enrich_action.parameters;
+  const { connection: _connection, sql_template: sql, reference, ...values } = r.enrich_action.parameters ?? {};
   const sent = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, valueOf({ args, response, user }, v)]));
   const base = { applies: true, name: r.merge_strategy.path, duration_ms: 120, values: sent };
   const empty = Object.keys(sent).find((k) => sent[k] === undefined);

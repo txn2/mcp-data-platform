@@ -7,7 +7,7 @@ import { sayNumber, sayDate } from "@/lib/values";
 // The attributes of a list: its columns, and what a filter by one says. In the
 // address each is `f.a:<group>.<attribute>`, a value or two ends.
 
-export const NOT_FILLED_IN = "Not filled in";
+export const NOT_FILLED_IN = "Not set";
 export const MAX_ATTRIBUTES = 10;
 
 const NUMBERS = ["whole_number", "number", "money"];
@@ -93,7 +93,7 @@ const viewOf = (groups: AttributeGroupView[] | undefined, name: string): Attribu
 /** What a row says for an attribute. */
 export function heldText(groups: AttributeGroupView[] | undefined, a: ListedAttribute): string {
   const held = viewOf(groups, a.name);
-  return (held?.values ?? []).map((v) => (v.hidden ? "One you cannot see" : sayValue({ type: a.type, unit: undefined }, v.text ?? ""))).join(", ");
+  return (held?.values ?? []).map((v) => (v.hidden ? "No access" : sayValue({ type: a.type, unit: undefined }, v.text ?? ""))).join(", ");
 }
 
 const orderOf = (a: ListedAttribute) => (a.type === "date" ? "time" : NUMBERS.includes(a.type) ? "amount" : "text") as "time" | "amount" | "text";

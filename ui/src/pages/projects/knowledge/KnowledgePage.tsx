@@ -39,7 +39,7 @@ export function KnowledgePage(props: PartProps & { page: string }) {
   }
   // A page that was named is shown while the list is not.
   if (props.page && !location.includes("edit=1")) return <ListMissing failed={list.isError} onRetry={() => void list.refetch()}><Alone {...props} /></ListMissing>;
-  if (list.isError) return <NotLoaded what="The pages" still="Nothing has changed." onRetry={() => void list.refetch()} />;
+  if (list.isError) return <NotLoaded what="The pages" onRetry={() => void list.refetch()} />;
   return <Beside side={<SideLoading />}><PageLoading /></Beside>;
 }
 
@@ -70,7 +70,7 @@ const NO_ASKS = { onEdit: nothing, onAdd: nothing, onMove: nothing, onDelete: no
 
 function useWriteBrief({ project, onNavigate }: Pick<PartProps, "project" | "onNavigate">) {
   return useChangePages(project.id, async () => {
-    const made = await makePage(project.id, { title: "Brief", body: BRIEF_START, brief: true });
+    const made = await makePage(project.id, { title: "About this project", body: BRIEF_START, brief: true });
     onNavigate(toPage(project.id, made.id, true));
   });
 }
@@ -85,12 +85,12 @@ function NoPages(props: PartProps) {
     <>
       <Say
         icon={BookOpen}
-        title={may.write ? "Write down what this project is for" : "Nobody has written anything yet"}
-        actions={may.write && <><Button type="button" busy={brief.isPending && "Creating…"} onClick={() => brief.mutate(undefined)}><Pencil aria-hidden />Write the brief</Button><Button type="button" variant="outline" onClick={() => setLink(true)}>Add a page from Knowledge</Button></>}
+        title={may.write ? "Describe this project" : "No pages yet"}
+        actions={may.write && <><Button type="button" busy={brief.isPending && "Creating…"} onClick={() => brief.mutate(undefined)}><Pencil aria-hidden />Add a description</Button><Button type="button" variant="outline" onClick={() => setLink(true)}>Add page from Knowledge</Button></>}
       >
-        {may.write ? "The first page is the brief: the goal, where the project stands, and what was decided. People read it first, and assistants get it when they open the project." : "When the team writes a page, you can read it here."}
+        {may.write ? "The first page describes the goal, the current status and the decisions made. Assistants read it when they work on the project." : "Pages created by the team appear here."}
       </Say>
-      {brief.isError && <Note tone="error" title="It was not created">{brief.error.message}</Note>}
+      {brief.isError && <Note tone="error" title="The page could not be created">{brief.error.message}</Note>}
       {link && <LinkPagesSheet project={project.id} list={list} onClose={() => setLink(false)} onAdded={(id) => onNavigate(toPage(project.id, id))} />}
       {form.asked === "page" && may.write && <NewPageSheet project={project.id} nodes={[]} under="" onClose={form.close} onMade={(id) => onNavigate(toPage(project.id, id, true), { replace: true })} />}
     </>
@@ -142,7 +142,7 @@ function Pages(props: PartProps & { page: string; list: PageList }) {
       {phone
         ? <OnPhone side={side} showList={showList} plain={!edit && !trail.trail.length} count={list.own.length + list.linked.length} onOpen={() => onNavigate(`${base}?list=1`)} onClose={() => returnTo(base, onNavigate)}>{reading}</OnPhone>
         : <Beside side={side}>{reading}</Beside>}
-      {asked && <Asked open={asked} project={project.id} list={list} nodes={nodes} onClose={close} onMove={(id, where) => { close(); void move({ id, to: { in: where } }).then(() => toast({ text: "Moved" }), (e: Error) => toast({ text: `It did not move. ${e.message}` })); }} onOpen={(id, edit) => { close(); if (edit) setMade(id); onNavigate(toPage(project.id, id, edit)); }} at={at} />}
+      {asked && <Asked open={asked} project={project.id} list={list} nodes={nodes} onClose={close} onMove={(id, where) => { close(); void move({ id, to: { in: where } }).then(() => toast({ text: "Page moved" }), (e: Error) => toast({ text: `The page could not be moved. ${e.message}` })); }} onOpen={(id, edit) => { close(); if (edit) setMade(id); onNavigate(toPage(project.id, id, edit)); }} at={at} />}
     </div>
   );
 }
@@ -154,7 +154,7 @@ const firstOf = (list: PageList) => (list.own[0] ?? list.linked[0])?.id ?? "";
 function OnPhone({ side, showList, plain, count, onOpen, onClose, children }: { side: React.ReactNode; showList: boolean; /** Nothing is being written, and nothing was opened from the page. */ plain: boolean; count: number; onOpen: () => void; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      {showList && <Button type="button" variant="outline" className="justify-self-start" onClick={onClose}><X aria-hidden />Close the list</Button>}
+      {showList && <Button type="button" variant="outline" className="justify-self-start" onClick={onClose}><X aria-hidden />Close list</Button>}
       {!showList && plain && <Button type="button" variant="outline" data-focus="all-pages" className="justify-self-start max-md:w-full max-md:justify-start" onClick={onOpen}><List aria-hidden />All pages <span className="font-normal text-muted-foreground">{count}</span></Button>}
       {showList ? side : children}
     </div>

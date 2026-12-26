@@ -13,7 +13,8 @@
 //
 // The rules the graph is built by:
 //
-//   - Every platform.* call is a step, except platform.progress.
+//   - Every platform.* call is a step, except those that reach nothing
+//     (starcalls.NoStep).
 //   - Edges follow values. A value carries the set of steps (and run.state) it
 //     was computed from, and a step's inputs are the origins of its arguments.
 //     The user functions a value passed through on the way are recorded on the

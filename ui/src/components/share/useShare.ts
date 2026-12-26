@@ -22,7 +22,7 @@ export type ShareTarget = {
   thumbnail?: string;
 };
 
-const ALREADY: Record<SharePermission, string> = { viewer: "Can view already", editor: "Can edit already" };
+const ALREADY: Record<SharePermission, string> = { viewer: "Already can view", editor: "Already can edit" };
 
 /** whyNot is why someone cannot be added here: they are the owner, the reader, or have access. */
 function whyNot(owner: ReturnType<typeof useOwner>, has: HasAccess) {

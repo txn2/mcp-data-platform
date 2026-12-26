@@ -77,6 +77,9 @@ type AuditEvent struct {
 	// sent, never a value (#3489).
 	KeyName string   `json:"api_key,omitempty"`
 	Secrets []string `json:"secrets,omitempty"`
+	// WorkEnded is true on the event of work that outlived its call: see
+	// audit.Event.WorkEnded.
+	WorkEnded bool `json:"-"`
 }
 
 // NoopAuditLogger discards all audit events.

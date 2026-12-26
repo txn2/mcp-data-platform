@@ -48,7 +48,7 @@ function Note({ insight }: { insight: InsightDetail }) {
   return insight.status === "declined" ? <p className="text-muted-foreground">No reason was given.</p> : null;
 }
 
-const ONLY = "only you, your assistant and the people who review can find it";
+const ONLY = "it is visible only to you, your assistant and reviewers";
 
 /** It was in a page or the catalog, and that was undone. */
 function CameBack({ insight: { came_back: back, written }, onNavigate }: StandingProps) {
@@ -56,7 +56,7 @@ function CameBack({ insight: { came_back: back, written }, onNavigate }: Standin
   const { undone } = written;
   return (
     <>
-      <p>It was approved and written into <Places where={written.where} onNavigate={onNavigate} /> before. That change was undone, so the insight needs a new decision.</p>
+      <p>It was approved and added to <Places where={written.where} onNavigate={onNavigate} />. That change was undone, so the insight needs a new decision.</p>
       {undone?.reason && <Wrote by={undone.by} note={undone.reason} />}
     </>
   );
@@ -66,7 +66,7 @@ function SentAgain({ insight: { declined_before: before, since } }: StandingProp
   if (!before) return null;
   return (
     <>
-      <p>It was declined{before.at && ` ${sayWhen(new Date(before.at))}`} and sent again {sayWhen(new Date(since))}.</p>
+      <p>It was declined{before.at && ` ${sayWhen(new Date(before.at))}`} and resubmitted {sayWhen(new Date(since))}.</p>
       {before.note && <Wrote by={before.by} note={before.note} then />}
     </>
   );
@@ -76,7 +76,7 @@ function Waits(props: StandingProps) {
   return (
     <>
       <CameBack {...props} />
-      {props.mine && <p>Until someone reviews it, {ONLY}.{props.insight.decided_soon && " Most are decided within a week."}</p>}
+      {props.mine && <p>Until someone reviews it, {ONLY}.{props.insight.decided_soon && " Most insights are reviewed within a week."}</p>}
       <SentAgain {...props} />
     </>
   );
@@ -88,18 +88,18 @@ function Applied({ insight, onNavigate }: StandingProps) {
   const change = written?.change && changePath(written.change);
   return (
     <>
-      <p>{written?.at ? `Since ${sayDateAndHour(new Date(written.at))} it stands in ` : "It stands in "}<Places where={written?.where ?? []} onNavigate={onNavigate} />. Everyone and every assistant can find it.</p>
+      <p>{written?.at ? `Since ${sayDateAndHour(new Date(written.at))} it is part of ` : "Added to "}<Places where={written?.where ?? []} onNavigate={onNavigate} />. It is available to everyone and to assistants.</p>
       {by && <p className="text-muted-foreground">Approved by {by}</p>}
-      {change && <ItemLink name="See what was changed" href={inBase(change)} onOpen={() => onNavigate(change)} />}
+      {change && <ItemLink name="View changes" href={inBase(change)} onOpen={() => onNavigate(change)} />}
       <Note insight={insight} />
     </>
   );
 }
 
 function SaidBy({ insight: { replaced_by: other }, onNavigate }: Pick<StandingProps, "insight" | "onNavigate">) {
-  if (!other) return <>Nothing was named that replaces it.</>;
-  if (!other.name) return <>What replaces it is something that you may not open.</>;
-  return <><RefLink reference={other.reference} name={other.name} kind={other.kind ?? "other"} onNavigate={onNavigate} /> says it now.</>;
+  if (!other) return <>No replacement was specified.</>;
+  if (!other.name) return <>You do not have access to its replacement.</>;
+  return <><RefLink reference={other.reference} name={other.name} kind={other.kind ?? "other"} onNavigate={onNavigate} /> replaces it.</>;
 }
 
 function Outdated({ insight, onNavigate }: StandingProps) {
@@ -107,7 +107,7 @@ function Outdated({ insight, onNavigate }: StandingProps) {
   const by = useBy(decision);
   return (
     <>
-      <p>{by && `By ${by}. `}<SaidBy insight={insight} onNavigate={onNavigate} /> It no longer appears in search.{written && " What it wrote stays where it is, until someone changes it."}</p>
+      <p>{by && `By ${by}. `}<SaidBy insight={insight} onNavigate={onNavigate} /> It no longer appears in search.{written && " Text already added to pages or the catalog is kept."}</p>
       <Note insight={insight} />
     </>
   );
@@ -117,7 +117,7 @@ function Approved({ insight, mine }: StandingProps) {
   const by = useBy(insight.decision);
   return (
     <>
-      <p>{by && `By ${by}. `}{mine ? `A reviewer’s assistant still has to add it to a page or the catalog. Until then, ${ONLY}.` : "Nothing is changed yet. Ask your assistant to “apply the approved insights”, and it writes them into a page or the catalog."}</p>
+      <p>{by && `By ${by}. `}{mine ? `A reviewer’s assistant still has to add it to a page or the catalog. Until then, ${ONLY}.` : "No changes have been made yet. Ask your assistant to “apply the approved insights” to add them to a page or the catalog."}</p>
       <Note insight={insight} />
     </>
   );
@@ -129,7 +129,7 @@ function Declined({ insight, mine, onCorrect }: StandingProps) {
     <>
       <p>{by && `By ${by}. `}{mine ? "Your assistant no longer uses it. It stays in your insights." : "Assistants do not use it."}</p>
       <Note insight={insight} />
-      {insight.may.correct && <div><Button type="button" variant="outline" onClick={onCorrect}><Pencil aria-hidden />Correct it and send it again</Button></div>}
+      {insight.may.correct && <div><Button type="button" variant="outline" onClick={onCorrect}><Pencil aria-hidden />Edit and resubmit</Button></div>}
     </>
   );
 }

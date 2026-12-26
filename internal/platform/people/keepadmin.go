@@ -88,7 +88,7 @@ func (s *Service) CheckAdmin(ctx context.Context, c Change) error {
 	return &RefusalError{Code: RefusedLastAdmin, Message: msg}
 }
 
-const notSignedIn = "Somebody who has not signed in yet does not count."
+const notSignedIn = "People who have not signed in yet are not counted."
 
 func (s *Service) lastAdminMessage(c Change) string {
 	if c.Refusal != "" {
@@ -98,7 +98,7 @@ func (s *Service) lastAdminMessage(c Change) string {
 	if p, ok := s.Registry.Get(name); ok {
 		name = displayName(p)
 	}
-	return fmt.Sprintf("Nobody would be an administrator. Add the persona “%s” to someone else first.", name)
+	return fmt.Sprintf("At least one administrator is required. Assign the persona “%s” to another person first.", name)
 }
 
 // Draft is who holds what once a change is made.

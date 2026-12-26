@@ -71,7 +71,7 @@ function Shown({ shown, onOpen, label }: Pick<FigureCardProps, "shown" | "onOpen
 
 /** A figure whose number is already written. A page that has the numbers uses
  * Figure, which also says how they compare. */
-export function FigureCard({ label, shown, of, change, none = "Not measured", why, loading, failed, onRetry, onOpen }: FigureCardProps) {
+export function FigureCard({ label, shown, of, change, none = "No data", why, loading, failed, onRetry, onOpen }: FigureCardProps) {
   const card = React.useRef<HTMLDivElement>(null);
   const asked = React.useRef(false);
   React.useEffect(() => {
@@ -137,7 +137,7 @@ export interface FigureProps extends Omit<FigureCardProps, "shown" | "change">, 
 export function Figure({ value, before, incomplete, good, words, format = formatCount, ...card }: FigureProps) {
   let change: Change | undefined;
   if (value !== null && before !== undefined) {
-    change = incomplete ? { text: "Not compared" } : compare({ value, before, good, words, format });
+    change = incomplete ? { text: "No comparison" } : compare({ value, before, good, words, format });
   }
   return <FigureCard {...card} shown={value === null ? null : format(value)} change={change} />;
 }
@@ -178,7 +178,7 @@ export interface CapacityProps {
 }
 
 /** How full something with a limit is. The words say it; the bar helps. */
-export function Capacity({ title, used, limit, format = formatBytes, over, told, unlimited = "There is no limit. An administrator can set one.", outlook }: CapacityProps) {
+export function Capacity({ title, used, limit, format = formatBytes, over, told, unlimited = "No limit set. An administrator can set one.", outlook }: CapacityProps) {
   const percent = limit ? (used / limit) * 100 : null;
   const says = (p: number) => {
     if (p > 100) return `Over the limit. ${over}`;

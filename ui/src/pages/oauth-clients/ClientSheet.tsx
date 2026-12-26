@@ -35,27 +35,27 @@ export function ClientSheet({ item, id, off, onDo, ...sheet }: ReturnType<typeof
 
 function Heed({ c }: { c: OAuthClient }) {
   const by = useName(c.revoked_by) ?? c.revoked_by;
-  if (c.state === "revoked") return <Note tone="warn" title={`Revoked ${sayWhen(new Date(c.revoked_at!))}${by ? ` by ${by}` : ""}.`}>Nobody can sign in through it, and it cannot be brought back. Register it again if it is needed.</Note>;
-  if (c.source === "removed_configuration") return <Note tone="warn" title="It was removed from the configuration file, but it still works.">People can sign in through it until you revoke it.</Note>;
+  if (c.state === "revoked") return <Note tone="warn" title={`Revoked ${sayWhen(new Date(c.revoked_at!))}${by ? ` by ${by}` : ""}.`}>New sign-ins are blocked. A revoked client cannot be restored. Register it again if you need it.</Note>;
+  if (c.source === "removed_configuration") return <Note tone="warn" title="This client was removed from the configuration file but is still active.">People can still sign in with it until you revoke it.</Note>;
   return null;
 }
 
 function Ways({ c, onDo }: { c: OAuthClient; onDo: (doing: ClientDoing) => void }) {
-  if (c.source === "configuration") return <p className="text-muted-foreground">It is set in the configuration file of the server. Change it there. To stop it, remove it there, and then revoke it here.</p>;
+  if (c.source === "configuration") return <p className="text-muted-foreground">Set in the configuration file of the server. Change it there. To stop using this client, remove it from the file, then revoke it here.</p>;
   const revoke = () => onDo({ what: "revoke", client: c });
   if (whyNotChange(c)) return <div><Button type="button" variant="outline" onClick={revoke}><Ban aria-hidden />Revoke…</Button></div>;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" onClick={() => onDo({ what: "change", client: c })}><Pencil aria-hidden />Change…</Button>
-      <Button type="button" variant="outline" onClick={() => onDo({ what: "secret", client: c })}><RefreshCw aria-hidden />New secret…</Button>
-      <ActionMenu label="More for this client" variant="outline" destructive={[{ id: "revoke", label: "Revoke…", icon: Ban, onSelect: revoke }]} />
+      <Button type="button" variant="outline" onClick={() => onDo({ what: "change", client: c })}><Pencil aria-hidden />Edit…</Button>
+      <Button type="button" variant="outline" onClick={() => onDo({ what: "secret", client: c })}><RefreshCw aria-hidden />Replace secret…</Button>
+      <ActionMenu label="More actions" variant="outline" destructive={[{ id: "revoke", label: "Revoke…", icon: Ban, onSelect: revoke }]} />
     </div>
   );
 }
 
 function signedIn({ state, people }: OAuthClient, off: boolean) {
-  if (state === "revoked" || people === 0) return "Nobody is signed in through it";
-  return `${off ? plural(people, "person was", "people were") : plural(people, "person is", "people are")} signed in through it`;
+  if (state === "revoked" || people === 0) return "No one is signed in with it";
+  return `${off ? plural(people, "person was", "people were") : plural(people, "person is", "people are")} signed in with it`;
 }
 
 function About({ c, off }: { c: OAuthClient; off: boolean }) {
@@ -64,7 +64,7 @@ function About({ c, off }: { c: OAuthClient; off: boolean }) {
       <Fact label="Client ID"><CopyId id={c.client_id} what="the client ID" whole /></Fact>
       <Fact label="Redirect URIs"><Uris uris={c.redirect_uris} /></Fact>
       <Fact label="People">{signedIn(c, off)}</Fact>
-      <Fact label="Last used">{c.last_used_at ? <When at={c.last_used_at} /> : <Gap kind="never" />}<span className="block text-xs text-muted-foreground">The last sign-in through it, or the last time one was renewed.</span></Fact>
+      <Fact label="Last used">{c.last_used_at ? <When at={c.last_used_at} /> : <Gap kind="never" />}<span className="block text-xs text-muted-foreground">The last time someone signed in or a sign-in was renewed.</span></Fact>
       <Fact label="Added"><Added c={c} /></Fact>
     </Facts>
   );
@@ -73,7 +73,7 @@ function About({ c, off }: { c: OAuthClient; off: boolean }) {
 function Added({ c }: { c: OAuthClient }) {
   const by = useName(c.added_by) ?? c.added_by;
   if (c.source === "portal") return <><When at={c.added_at} />{by && <> by <bdi>{by}</bdi></>}</>;
-  if (c.source === "registered_itself") return <><When at={c.added_at} />. It registered itself. The name is the one that it gave.</>;
+  if (c.source === "registered_itself") return <><When at={c.added_at} />. Registered automatically. The name was provided by the program.</>;
   return <>{SOURCE[c.source]}</>;
 }
 
@@ -87,8 +87,8 @@ function Uris({ uris }: { uris: string[] }) {
   return (
     <>
       <ul className="grid gap-1">{(all ? uris : uris.slice(0, FIRST)).map((u) => <li key={u}><code className="font-mono text-code break-all">{short(u)}</code></li>)}</ul>
-      {more && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all of ${uris.length === 1 ? "it" : "them"}`}</Button>}
-      <span className="block text-xs text-muted-foreground">People return to {uris.length === 1 ? "this address" : "one of these addresses"} after they have signed in.</span>
+      {more && <Button type="button" variant="link" className="px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show more`}</Button>}
+      <span className="block text-xs text-muted-foreground">People are sent to {uris.length === 1 ? "this address" : "one of these addresses"} after they sign in.</span>
     </>
   );
 }

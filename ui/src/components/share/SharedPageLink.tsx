@@ -26,7 +26,7 @@ export function SharedPageLink() {
         href={sharedPagePath(token)}
         target="_blank"
         rel="noopener noreferrer"
-        title="Open the shared page as its recipient sees it"
+        title="Open the shared page"
       >
         <ExternalLink />
         Shared page

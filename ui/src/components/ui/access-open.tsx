@@ -14,7 +14,7 @@ export type OpenTo = "people" | "signin" | "public";
 
 const MODES: Record<OpenTo, { icon: typeof Lock; label: string; help: string }> = {
   people: { icon: Lock, label: "Only people with access", help: "The people listed below." },
-  signin: { icon: Building2, label: "Anyone with an account here", help: "Everyone who can sign in to this portal." },
+  signin: { icon: Building2, label: "Anyone with an account", help: "Everyone who can sign in to this portal." },
   public: { icon: Globe, label: "Anyone on the internet", help: "No sign-in. Search engines can list it." },
 };
 const ORDER: OpenTo[] = ["people", "signin", "public"];
@@ -58,7 +58,7 @@ export function AccessOpen({ title, places, canChange = false, ...rest }: Access
         {places.map((p) => (
           <li key={p.id} data-place={p.id} className="border-b last:border-b-0">
             <AccessLine picture={<KindPicture icon={MODES[p.to].icon} size="large" />} name={<><b>{p.name}</b>: {MODES[p.to].label.toLowerCase()}</>} detail={`${p.address}. ${MODES[p.to].help}`}>
-              {canChange && editing !== p.id && <Button type="button" variant="outline" aria-label={`Change who can open ${p.called}`} onClick={() => setEditing(p.id)}>Change…</Button>}
+              {canChange && editing !== p.id && <Button type="button" variant="outline" aria-label={`Change access to ${p.called}`} onClick={() => setEditing(p.id)}>Change…</Button>}
             </AccessLine>
             {editing === p.id && <Change place={p} onDone={(to) => close(p, to)} {...rest} />}
           </li>
@@ -79,7 +79,7 @@ function useSaving(place: OpenPlace, onChange: AccessOpenProps["onChange"], onDo
       await onChange(place, to);
       onDone(to);
     } catch (e) {
-      setFailure(e instanceof Error && e.message ? e.message : "The connection dropped.");
+      setFailure(e instanceof Error && e.message ? e.message : "The connection was lost.");
       setBusy(false);
     }
   };
@@ -93,22 +93,22 @@ function Change({ place, onChange, exposes, onVisit, onDone }: Pick<AccessOpenPr
   const opens = to === "public" && place.to !== "public";
   return (
     <Form onSubmit={() => (opens ? setAsking(true) : void save(to))} className="mb-2.5 gap-3 rounded-md bg-muted p-3" onKeyDown={(e) => { if (e.key === "Escape" && !busy && !asking) onDone(); }}>
-      <RadioField label={`Who can open ${place.called}`} required value={to} onChange={setTo} options={ORDER.map((value) => ({ value, label: MODES[value].label, help: MODES[value].help }))} />
+      <RadioField label={`Access to ${place.called}`} required value={to} onChange={setTo} options={ORDER.map((value) => ({ value, label: MODES[value].label, help: MODES[value].help }))} />
       {opens && <Exposed lines={exposes?.(place) ?? []} onVisit={onVisit && (() => onVisit(place))} />}
-      {failure && <Note tone="error" title="It was not changed.">{failure} The same people as before can open it.</Note>}
+      {failure && <Note tone="error" title="The access could not be changed">{failure} Access is the same as before.</Note>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" busy={busy && "Saving…"} disabled={to === place.to}>{opens ? "Make it public…" : "Save"}</Button>
+        <Button type="submit" busy={busy && "Saving…"} disabled={to === place.to}>{opens ? "Make public…" : "Save"}</Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={() => onDone()}>Cancel</Button>
       </div>
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
         title={`Make ${place.address} public?`}
-        confirmLabel="Make it public"
+        confirmLabel="Make public"
         description={
           <>
-            <p>From now on anyone on the internet can open <b>{place.address}</b>, without signing in.</p>
-            <p className="mt-2">You can close it again at any time. What someone saved or a search engine copied stays with them.</p>
+            <p>Anyone on the internet will be able to open <b>{place.address}</b>, without signing in.</p>
+            <p className="mt-2">You can change this at any time. Copies saved by visitors or search engines may remain.</p>
           </>
         }
         onConfirm={() => { setAsking(false); void save("public"); }}
@@ -121,9 +121,9 @@ function Exposed({ lines, onVisit }: { lines: ReactNode[]; onVisit?: () => void 
   if (lines.length === 0 && !onVisit) return null;
   return (
     <div className="rounded-md border bg-card px-3 py-2.5 wrap-anywhere">
-      <b>What the whole internet would see</b>
+      <b>Public address</b>
       <ul className="my-1 grid list-disc gap-1 pl-5">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      {onVisit && <Button type="button" variant="link" className="px-0" onClick={onVisit}>Look at it as a visitor</Button>}
+      {onVisit && <Button type="button" variant="link" className="px-0" onClick={onVisit}>Preview as visitor</Button>}
     </div>
   );
 }

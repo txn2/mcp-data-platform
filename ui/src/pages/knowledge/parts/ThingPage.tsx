@@ -98,7 +98,7 @@ export function ThingPage({ up, word, name, line, actions, load, onAgain, gone, 
   if (load === "gone") {
     return (
       <DetailPage crumbs={crumbs} word={word} name={capital(word)}>
-        <Card className="px-5 py-0"><Say icon={SearchX} title={`This ${word} is not here`} actions={<Button type="button" onClick={up.onOpen}>{gone.go}</Button>}>{gone.text}</Say></Card>
+        <Card className="px-5 py-0"><Say icon={SearchX} title={`This ${word} was not found`} actions={<Button type="button" onClick={up.onOpen}>{gone.go}</Button>}>{gone.text}</Say></Card>
       </DetailPage>
     );
   }

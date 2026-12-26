@@ -49,17 +49,29 @@ const (
 	// changedBy is who saved the newest version of the file r.
 	changedBy = `COALESCE((SELECT v.uploader_email FROM resource_versions v WHERE v.resource_id = r.id ORDER BY v.version DESC LIMIT 1), r.uploader_email)`
 
+	// The files are added up by their own folder first: comparing each file of a
+	// large library with each folder asked for took seconds (#3628).
 	folderFacts = `
-		SELECT f.id, jsonb_build_object('files', COUNT(held.id), 'size_bytes', COALESCE(SUM(held.size_bytes), 0), 'updated_at', MAX(held.updated_at),
-		       'changed_by', COALESCE((SELECT ` + changedBy + ` FROM resources r WHERE r.id = (array_agg(held.id ORDER BY held.updated_at DESC, held.id))[1]), ''))
-		  FROM (SELECT id, split_part(id, '/', 1) AS scope,
-		               CASE WHEN split_part(id, '/', 1) = 'global' THEN '' ELSE split_part(id, '/', 2) END AS scope_id,
-		               CASE WHEN split_part(id, '/', 1) = 'global' THEN substr(id, 8)
-		                    ELSE substr(id, length(split_part(id, '/', 1)) + length(split_part(id, '/', 2)) + 3) END AS path
-		          FROM unnest($1::text[]) id) f
-		  LEFT JOIN resources held ON held.scope = f.scope AND COALESCE(held.scope_id, '') = f.scope_id AND held.deleted_at IS NULL
-		        AND (f.path = '' OR held.path = f.path OR starts_with(held.path, f.path || '/'))
-		 GROUP BY f.id`
+		WITH f AS (
+			SELECT id, split_part(id, '/', 1) AS scope,
+			       CASE WHEN split_part(id, '/', 1) = 'global' THEN '' ELSE split_part(id, '/', 2) END AS scope_id,
+			       CASE WHEN split_part(id, '/', 1) = 'global' THEN substr(id, 8)
+			            ELSE substr(id, length(split_part(id, '/', 1)) + length(split_part(id, '/', 2)) + 3) END AS path
+			  FROM unnest($1::text[]) id
+		), held AS (
+			SELECT scope, COALESCE(scope_id, '') AS scope_id, path, COUNT(*) AS files, SUM(size_bytes) AS size_bytes, MAX(updated_at) AS updated_at
+			  FROM resources WHERE deleted_at IS NULL AND (scope, COALESCE(scope_id, '')) IN (SELECT scope, scope_id FROM f) GROUP BY 1, 2, 3
+		), added AS (
+			SELECT f.id, f.scope, f.scope_id, f.path, COALESCE(SUM(held.files), 0) AS files, COALESCE(SUM(held.size_bytes), 0) AS size_bytes, MAX(held.updated_at) AS updated_at
+			  FROM f LEFT JOIN held ON held.scope = f.scope AND held.scope_id = f.scope_id AND (f.path = '' OR held.path = f.path OR starts_with(held.path, f.path || '/'))
+			 GROUP BY 1, 2, 3, 4
+		)
+		SELECT added.id, jsonb_build_object('files', added.files, 'size_bytes', added.size_bytes, 'updated_at', added.updated_at, 'changed_by', COALESCE((
+		       SELECT ` + changedBy + ` FROM resources r
+		        WHERE r.updated_at = added.updated_at AND r.deleted_at IS NULL AND r.scope = added.scope AND COALESCE(r.scope_id, '') = added.scope_id
+		          AND (added.path = '' OR r.path = added.path OR starts_with(r.path, added.path || '/'))
+		        ORDER BY r.id LIMIT 1), ''))
+		  FROM added`
 )
 
 // Facts adds to rows what their kinds' readers leave out: how much a collection

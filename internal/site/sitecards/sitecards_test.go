@@ -48,20 +48,20 @@ func TestClosed_SaysWhenInTheDeploymentsZone(t *testing.T) {
 	}{
 		"today":           {now.Add(3 * time.Hour), "<b>Expected back today at 5:00 PM,</b> Chicago time (11:00 PM UTC)."},
 		"another UTC day": {now.Add(5 * time.Hour), "<b>Expected back today at 7:00 PM,</b> Chicago time (1:00 AM UTC on December 23)."},
-		"it has passed":   {now.Add(-time.Hour), "It was expected back today at 1:00 PM, Chicago time. It is taking longer."},
+		"it has passed":   {now.Add(-time.Hour), "The site was expected back today at 1:00 PM, Chicago time. The work is taking longer than planned."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := drawn(p, p.Closed(ask(http.MethodGet, "http://news.example/a?b=1"), Offline{Site: "Store <news>", Message: "New hours.\nCall us.", BackAt: &tc.back, Now: now}))
 			assert.Contains(t, body, tc.want)
-			assert.Contains(t, body, "Store &lt;news&gt; is closed for now")
+			assert.Contains(t, body, "Store &lt;news&gt; is temporarily offline")
 			assert.Contains(t, body, "New hours.\nCall us.")
 			assert.Contains(t, body, `<meta http-equiv="refresh" content="60">`)
 			assert.Contains(t, body, `href="/a?b=1"`)
-			assert.NotContains(t, body, "have not said why")
+			assert.NotContains(t, body, "Please try again later.")
 		})
 	}
 	body := drawn(p, p.Closed(ask(http.MethodPost, "http://news.example/a"), Offline{Site: "News", Now: now}))
-	assert.Contains(t, body, "The people who run it have not said why.")
+	assert.Contains(t, body, "Please try again later.")
 	assert.NotContains(t, body, `http-equiv="refresh"`, "what was sent is not sent again")
 }
 
@@ -109,5 +109,5 @@ func TestSigningOut_GoesOnByItself(t *testing.T) {
 	w := httptest.NewRecorder()
 	pages(t).SigningOut(w, "news.example", "https://data.example.com/sites/signout?host=news.example")
 	assert.Equal(t, "1; url=https://data.example.com/sites/signout?host=news.example", w.Header().Get("Refresh"))
-	assert.Contains(t, w.Body.String(), "signed out of Harbor Data too")
+	assert.Contains(t, w.Body.String(), "You are now being signed out of Harbor Data.")
 }

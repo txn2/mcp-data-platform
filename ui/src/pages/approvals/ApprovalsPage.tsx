@@ -26,18 +26,18 @@ type List = ReturnType<typeof useRequests>;
 
 /** What each part of the list is called, and what stands in it when there is nothing. */
 const PARTS: Record<RequestPart, { emptyTitle: string; empty: string }> = {
-  decide: { emptyTitle: "Nothing waits for your decision", empty: "When something needs your approval, it appears here and in your Inbox." },
-  asked: { emptyTitle: "You have not asked for anything", empty: "When something you or your assistant do needs a yes from someone, you can follow it here." },
-  all: { emptyTitle: "There are no requests yet", empty: "When something needs a yes from someone, it is listed here." },
+  decide: { emptyTitle: "No requests to decide", empty: "Requests that need your approval appear here and in your Inbox." },
+  asked: { emptyTitle: "No requests yet", empty: "Requests for approval made by you or your assistant appear here." },
+  all: { emptyTitle: "No requests yet", empty: "Requests for approval appear here." },
 };
 
 function introOf(part: RequestPart, admin: boolean): string {
-  if (part === "asked") return "Requests you made, with the decision on each.";
+  if (part === "asked") return "Requests you made and their decisions.";
   if (part === "decide") return admin ? "Requests waiting for approval. You can approve or decline any of them." : "Requests waiting for approval that list you as an approver.";
-  return admin ? "All past requests, with the decision on each." : "Requests you made, and requests that list you as an approver.";
+  return admin ? "All requests and their decisions." : "Requests you made, and requests that list you as an approver.";
 }
 
-const nameOfPart = (part: RequestPart, admin: boolean): string => ({ decide: "To decide", asked: "I asked", all: admin ? "Everyone’s" : "All I can see" })[part];
+const nameOfPart = (part: RequestPart): string => ({ decide: "To decide", asked: "My requests", all: "All requests" })[part];
 
 /** The filters that mean nothing in a part. They wait for the part they were set in. */
 const UNUSED: Record<RequestPart, string[]> = { decide: ["status", "decided_by", "closed"], asked: ["by"], all: [] };
@@ -73,9 +73,9 @@ function Requests({ part, admin, tabs, currentPath, onNavigate }: { part: Reques
       <PageHeader title="Approvals" subtitle={introOf(part, admin)} />
       {tabs && (
         <Tabs value={part} onValueChange={(p) => open(p as RequestPart)}>
-          <TabsList aria-label="Which requests">
+          <TabsList aria-label="Requests to show">
             {(["decide", "asked", "all"] as const).map((p) => (
-              <TabsTrigger key={p} value={p}>{nameOfPart(p, admin)}{counts && <span className="font-normal text-muted-foreground">{sayCount(counts[p].all)}</span>}</TabsTrigger>
+              <TabsTrigger key={p} value={p}>{nameOfPart(p)}{counts && <span className="font-normal text-muted-foreground">{sayCount(counts[p].all)}</span>}</TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
@@ -83,24 +83,24 @@ function Requests({ part, admin, tabs, currentPath, onNavigate }: { part: Reques
       <ListPage
         {...list}
         within="bar"
-        title={nameOfPart(part, admin)}
+        title={nameOfPart(part)}
         holds="The requests"
         nouns={["request", "requests"]}
         icon={Stamp}
         state={state}
         onState={(next) => onWhole({ ...next, filters: { ...waiting, ...next.filters } })}
         startSort={part === "decide" ? { key: "ends", dir: "asc" } : { key: "at", dir: "desc" }}
-        nameLabel="What is asked"
+        nameLabel="Request"
         ranked={false}
         columns={columnsOf(part, list)}
         rowOf={(r) => rowOf(r, { part, list, typed: state.q.trim(), onNavigate, onWithdraw: setWithdraw })}
         filters={filtersOf(part, list)}
-        searchLabel="Search by what is asked, why or who"
+        searchLabel="Search requests"
         views={views}
         notes={<StillSet filters={waiting} list={list} onRemove={() => onWhole({ ...whole, filters: state.filters })} />}
         {...PARTS[part]}
       />
-      {!list.load && list.total === 0 && <Instead part={part} admin={admin} list={list} searched={tabs && state.q.trim() !== ""} onOpen={open} onNavigate={onNavigate} />}
+      {!list.load && list.total === 0 && <Instead part={part} list={list} searched={tabs && state.q.trim() !== ""} onOpen={open} onNavigate={onNavigate} />}
       {withdraw && <WithdrawDialog request={withdraw} onClose={() => setWithdraw(null)} />}
     </div>
   );
@@ -124,7 +124,7 @@ function StillSet({ filters, list, onRemove }: { filters: ListState["filters"]; 
   };
   return (
     <p className="text-muted-foreground">
-      Still set, but not used in this tab: {set.map(say).join(", ")}.{" "}
+      Filters that do not apply to this tab: {set.map(say).join(", ")}.{" "}
       <Button type="button" variant="link" className="px-0" onClick={onRemove}>Remove</Button>
     </p>
   );
@@ -132,7 +132,7 @@ function StillSet({ filters, list, onRemove }: { filters: ListState["filters"]; 
 
 const wordFor = (filter: string, value: string): string | undefined => {
   if (filter === "status") return STATUS[value as keyof typeof STATUS]?.word;
-  return { not_yet: "Not yet", nobody: "Nobody" }[value];
+  return { not_yet: "Not yet", nobody: "No one" }[value];
 };
 
 const status = (r: RequestRow) => <Status word={STATUS[r.status].word} />;
@@ -146,14 +146,14 @@ function Ends({ r }: { r: RequestRow }) {
 
 const sayEnds = (r: RequestRow): string => {
   if (r.status !== "pending") return "";
-  return r.expires_at ? sayTimeLeft(r.expires_at) : "No end";
+  return r.expires_at ? sayTimeLeft(r.expires_at) : "No deadline";
 };
 
 /** Who decided: a person, nobody when it was taken back or ran out, or not yet. */
 function sayDecidedBy(r: RequestRow, nameOf: (email: string) => string): string {
   if (r.status === "pending") return "Not yet";
-  if (!r.decided_by || r.status === "withdrawn" || r.status === "expired") return "Nobody";
-  return r.decided_by === r.requested_by ? `${nameOf(r.decided_by)}, who asked` : nameOf(r.decided_by);
+  if (!r.decided_by || r.status === "withdrawn" || r.status === "expired") return "No one";
+  return r.decided_by === r.requested_by ? `${nameOf(r.decided_by)} (requester)` : nameOf(r.decided_by);
 }
 
 function columnsOf(part: RequestPart, { nameOf, query }: List): ListColumn<RequestRow>[] {
@@ -161,14 +161,14 @@ function columnsOf(part: RequestPart, { nameOf, query }: List): ListColumn<Reque
   const hidden: Record<RequestPart, string[]> = { decide: ["status", "decided_by", "closed", "agent"], asked: ["by", "ends", "agent"], all: ["ends", "agent", "closed"] };
   const closed = (r: RequestRow) => (r.closed_at ? sayWhen(new Date(r.closed_at)) : "Not yet");
   const columns: ListColumn<RequestRow>[] = [
-    { id: "ends", label: "Time left", text: sayEnds, cell: (r) => <Ends r={r} />, width: 104, order: "time" },
-    { id: "at", label: "Asked", text: (r) => sayWhen(new Date(r.created_at)), width: 100, order: "time" },
-    { id: "by", label: "Asked by", text: (r) => nameOf(r.requested_by), width: 150, order: "text" },
+    { id: "ends", label: "Expires in", text: sayEnds, cell: (r) => <Ends r={r} />, width: 104, order: "time" },
+    { id: "at", label: "Requested", text: (r) => sayWhen(new Date(r.created_at)), width: 100, order: "time" },
+    { id: "by", label: "Requested by", text: (r) => nameOf(r.requested_by), width: 150, order: "text" },
     { id: "status", label: "Status", text: (r) => STATUS[r.status].word, cell: status, width: 180, order: "text" },
     { id: "type", label: "Type", text: typeOf, width: 160, order: "text" },
     { id: "decided_by", label: "Decided by", text: (r) => sayDecidedBy(r, nameOf), width: 170, order: "text" },
     { id: "closed", label: "Closed", text: closed, width: 110, order: "time" },
-    { id: "agent", label: "Asked with", text: (r) => (r.by_agent ? "An assistant" : "The portal"), width: 110 },
+    { id: "agent", label: "Requested with", text: (r) => (r.by_agent ? "An assistant" : "The portal"), width: 110 },
   ];
   return columns.map((c) => (hidden[part].includes(c.id) ? { ...c, hidden: true } : c));
 }
@@ -178,10 +178,10 @@ function filtersOf(part: RequestPart, { choices, query }: List): ListFilter[] {
   const all: ListFilter[] = [
     { id: "type", label: "Type", options: choices("type").map((o) => ({ ...o, help: means(o.value) })) },
     { id: "status", label: "Status", options: choices("status", (v) => wordFor("status", v)).map((o) => ({ ...o, help: STATUS[o.value as keyof typeof STATUS]?.help })) },
-    { id: "by", label: "Asked by", options: choices("by") },
+    { id: "by", label: "Requested by", options: choices("by") },
     { id: "at", label: "When", kind: "days", options: choices("at") },
     { id: "decided_by", label: "Decided by", options: choices("decided_by", (v) => wordFor("decided_by", v)) },
-    { id: "agent", label: "Asked with an assistant", kind: "only", options: choices("agent") },
+    { id: "agent", label: "Requested with an assistant", kind: "only", options: choices("agent") },
   ];
   return all.filter((f) => !UNUSED[part].includes(f.id));
 }
@@ -223,32 +223,32 @@ function lineOf(r: RequestRow, part: RequestPart, nameOf: List["nameOf"]): React
 }
 
 /** An empty list says where to look next. */
-function Instead({ part, admin, list, searched, onOpen, onNavigate }: { part: RequestPart; admin: boolean; list: List; searched: boolean; onOpen: (part: RequestPart) => void; onNavigate: Navigate }) {
-  if (searched) return <Elsewhere part={part} admin={admin} found={list.query.data?.parts} onOpen={onOpen} />;
-  return part === "decide" && list.all === 0 ? <DecidedLately admin={admin} onNavigate={onNavigate} onAll={() => onOpen("all")} /> : null;
+function Instead({ part, list, searched, onOpen, onNavigate }: { part: RequestPart; list: List; searched: boolean; onOpen: (part: RequestPart) => void; onNavigate: Navigate }) {
+  if (searched) return <Elsewhere part={part} found={list.query.data?.parts} onOpen={onOpen} />;
+  return part === "decide" && list.all === 0 ? <DecidedLately onNavigate={onNavigate} onAll={() => onOpen("all")} /> : null;
 }
 
 /** Where else the same words find something, when they find nothing here. */
-function Elsewhere({ part, admin, found, onOpen }: { part: RequestPart; admin: boolean; found?: Record<RequestPart, { total: number }>; onOpen: (part: RequestPart) => void }) {
+function Elsewhere({ part, found, onOpen }: { part: RequestPart; found?: Record<RequestPart, { total: number }>; onOpen: (part: RequestPart) => void }) {
   const others = (["decide", "asked", "all"] as const).filter((p) => p !== part && (found?.[p].total ?? 0) > 0);
   if (others.length === 0) return null;
   return (
     <p className="rounded-lg border bg-card px-4 py-3">
-      The same search finds something elsewhere:{" "}
-      {others.map((p) => <Button key={p} type="button" variant="link" className="mr-3 px-0" onClick={() => onOpen(p)}>{plural(found![p].total, "request")} in “{nameOfPart(p, admin)}”</Button>)}
+      This search has results in other tabs:{" "}
+      {others.map((p) => <Button key={p} type="button" variant="link" className="mr-3 px-0" onClick={() => onOpen(p)}>{plural(found![p].total, "request")} in “{nameOfPart(p)}”</Button>)}
     </p>
   );
 }
 
 /** With nothing to decide, what was decided lately is what people look for next. */
-function DecidedLately({ admin, onNavigate, onAll }: { admin: boolean; onNavigate: Navigate; onAll: () => void }) {
+function DecidedLately({ onNavigate, onAll }: { onNavigate: Navigate; onAll: () => void }) {
   const rows = useDecidedLately(true).data?.items ?? [];
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="decided-lately" className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 rounded-lg border bg-card p-4">
       <h2 id="decided-lately" className="font-semibold">Decided in the last 7 days</h2>
       <ul className="w-full">{rows.map((r) => <Lately key={r.id} r={r} onNavigate={onNavigate} />)}</ul>
-      <Button type="button" variant="link" className="px-0" onClick={onAll}>{admin ? "Show everyone’s requests" : "Show all I can see"}</Button>
+      <Button type="button" variant="link" className="px-0" onClick={onAll}>Show all requests</Button>
     </section>
   );
 }
@@ -261,10 +261,10 @@ function Lately({ r, onNavigate }: { r: RequestRow; onNavigate: Navigate }) {
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 border-b py-2">
       <span className="grid min-w-0">
         <a href={inBase(path)} onClick={openHere(() => onNavigate(path))} className="font-medium wrap-anywhere hover:text-link hover:underline max-md:py-1.5">{r.asks}</a>
-        <span className="text-xs text-muted-foreground">{asked} asked</span>
+        <span className="text-xs text-muted-foreground">{asked} requested</span>
       </span>
       <span className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
-        {status(r)}{r.status !== "expired" && ` by ${r.decided_by === r.requested_by ? `${decided}, who asked` : decided}`}, {r.closed_at && sayWhen(new Date(r.closed_at))}
+        {status(r)}{r.status !== "expired" && ` by ${r.decided_by === r.requested_by ? `${decided} (requester)` : decided}`}, {r.closed_at && sayWhen(new Date(r.closed_at))}
       </span>
     </li>
   );

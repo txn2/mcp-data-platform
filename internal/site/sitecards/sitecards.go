@@ -37,9 +37,9 @@ const (
 const (
 	tryAgain     = "Try again"
 	otherAccount = "Use another account"
-	toFirstPage  = "Go to the first page"
-	ourFault     = "The fault is on our side. Try again in a few minutes."
-	notYet       = "The address is right, but nothing has been put here yet. Try again later, or ask the person who sent it."
+	toFirstPage  = "Go to home page"
+	ourFault     = "Something went wrong on our side. Try again in a few minutes."
+	notYet       = "The site has not been published yet. Try again later or contact the person who sent you the link."
 )
 
 // firstPage is the address of the first page of a site or an application.
@@ -87,7 +87,7 @@ func (p *Pages) Fault(w http.ResponseWriter, r *http.Request, f Failure, plain f
 		return
 	}
 	p.Show(w, f.Status, pageframe.Card{
-		Heading: "This file cannot be read just now", At: r.Host, Lines: say(ourFault),
+		Heading: "This page is temporarily unavailable", At: r.Host, Lines: say(ourFault),
 		Actions: again(r), More: []pageframe.Line{p.from().FaultLine(refnumber.Fault(r, f.What, f.Err))},
 	})
 }
@@ -126,10 +126,10 @@ func SignIn(path, target, account string) string {
 // NotSaved is for something sent after the sign-in had ended.
 func (*Pages) NotSaved(host, signIn string) pageframe.Card {
 	return pageframe.Card{
-		Warn:    pageframe.Say(pageframe.Bold("What you just sent was not saved,"), " because your sign-in had ended."),
-		Heading: "Sign in to go on", At: host,
-		Lines: say("Go back one page first if you want to copy what you typed. Your browser often still has it.",
-			"Then sign in, and send it again."),
+		Warn:    pageframe.Say(pageframe.Bold("Your entries were not saved"), " because your session had expired."),
+		Heading: "Sign in to continue", At: host,
+		Lines: say("To keep your entries, go back one page and copy them before you sign in.",
+			"Then sign in and submit them again."),
 		Actions: []pageframe.Action{{Label: "Sign in", Href: signIn, Primary: true}},
 	}
 }
@@ -176,11 +176,11 @@ func (p *Pages) Refused(v Visitor, before Asked, just bool, now time.Time) pagef
 // address, which they have.
 func (*Pages) NoAccess(v Visitor) pageframe.Card {
 	c := pageframe.Card{
-		Heading: "You cannot open this site", At: v.Host, Ask: v.MayAsk,
-		Lines: []pageframe.Line{pageframe.Say("You are signed in as ", pageframe.Bold(v.Email), ". The site is not shared with this account.")},
+		Heading: "You do not have access to this site", At: v.Host, Ask: v.MayAsk,
+		Lines: []pageframe.Line{pageframe.Say("You are signed in as ", pageframe.Bold(v.Email), ". The site has not been shared with this account.")},
 	}
 	if v.Email == "" {
-		c.Lines = say("The site is not shared with the account you are signed in with.")
+		c.Lines = say("The site has not been shared with the account you are signed in with.")
 	}
 	if !v.MayAsk {
 		c.Lines = append(c.Lines, pageframe.Say("Ask the person who sent you the link to share it with this account."))
@@ -190,7 +190,7 @@ func (*Pages) NoAccess(v Visitor) pageframe.Card {
 	}
 	if v.MayAsk {
 		c.Actions = append(c.Actions, pageframe.Action{
-			Label: "Ask for access", Post: v.AskPath, Fields: []pageframe.Field{{Name: "path", Value: v.Target}}, Primary: true,
+			Label: "Request access", Post: v.AskPath, Fields: []pageframe.Field{{Name: "path", Value: v.Target}}, Primary: true,
 		})
 	}
 	c.Actions = append(c.Actions, v.other(!v.MayAsk))
@@ -200,9 +200,9 @@ func (*Pages) NoAccess(v Visitor) pageframe.Card {
 // Asked says that their request was sent.
 func (p *Pages) Asked(v Visitor) pageframe.Card {
 	c := pageframe.Card{
-		Heading: "Your request was sent", At: v.Host,
+		Heading: "Request sent", At: v.Host,
 		Lines: []pageframe.Line{
-			pageframe.Say("The owner of the site gets it now. The answer comes to ", pageframe.Bold(v.Email), " and to your Inbox in "+p.from().Name()+"."),
+			pageframe.Say("The owner of the site has been notified. The decision will be sent to ", pageframe.Bold(v.Email), " and to your Inbox in "+p.from().Name()+"."),
 			pageframe.Say("You can close this page."),
 		},
 	}
@@ -215,8 +215,8 @@ func (p *Pages) Asked(v Visitor) pageframe.Card {
 // Waiting is a request of theirs that nobody answered yet.
 func (p *Pages) Waiting(v Visitor, since, now time.Time) pageframe.Card {
 	return pageframe.Card{
-		Heading: "You have asked for access", At: v.Host,
-		Lines:   []pageframe.Line{pageframe.Say("You asked "+asked(since, now, p.from().Zone)+" with ", pageframe.Bold(v.Email), ". There is no answer yet.")},
+		Heading: "Your request is pending", At: v.Host,
+		Lines:   []pageframe.Line{pageframe.Say("You requested access "+asked(since, now, p.from().Zone)+" as ", pageframe.Bold(v.Email), ". The owner has not responded yet.")},
 		Actions: []pageframe.Action{v.other(false)},
 	}
 }
@@ -228,12 +228,12 @@ func asked(t, now time.Time, zone *time.Location) string {
 
 // AskedTooOften is for the fourth request of a day.
 func (p *Pages) AskedTooOften(v Visitor) pageframe.Card {
-	line := pageframe.Say("Try again tomorrow.")
+	line := pageframe.Say("You can send another request tomorrow.")
 	if help := p.from().Brand.Help; help != "" {
 		line = pageframe.Say("Try again tomorrow, or write to ", pageframe.Bold(help), ".")
 	}
 	return pageframe.Card{
-		Heading: "You have asked three times today", At: v.Host, Lines: []pageframe.Line{line}, Actions: []pageframe.Action{v.other(false)},
+		Heading: "Too many requests today", At: v.Host, Lines: []pageframe.Line{line}, Actions: []pageframe.Action{v.other(false)},
 	}
 }
 
@@ -241,15 +241,15 @@ func (p *Pages) AskedTooOften(v Visitor) pageframe.Card {
 // address they signed in with. It does not say whether the site is shared with
 // that address, which they have not shown to be theirs.
 func (p *Pages) Unconfirmed(v Visitor) pageframe.Card {
-	first := pageframe.Say("You signed in with ", pageframe.Bold(v.Email), ", but your organization has not confirmed that this address is yours. What is shared with it opens after that.")
+	first := pageframe.Say("You signed in with ", pageframe.Bold(v.Email), ", but your organization has not verified this address. Items shared with it are available after verification.")
 	if v.Email == "" { // a sign-in from before the address was kept
-		first = pageframe.Say("Your organization has not confirmed that the address you signed in with is yours. What is shared with it opens after that.")
+		first = pageframe.Say("Your organization has not verified the address you signed in with. Items shared with it are available after verification.")
 	}
 	return pageframe.Card{
-		Heading: "Your email address is not confirmed", At: v.Host,
+		Heading: "Your email address is not verified", At: v.Host,
 		Lines: []pageframe.Line{
 			first,
-			p.from().HelpLine("and ask for that. Then sign in again.", "Ask the people who gave you your account to do that. Then sign in again."),
+			p.from().HelpLine("to have it verified, then sign in again.", "Contact your account administrator to have it verified, then sign in again."),
 		},
 		Actions: []pageframe.Action{{Label: "Sign in again", Href: SignIn(v.SignInPath, v.Target, Again), Primary: true}, v.other(false)},
 	}
@@ -261,19 +261,19 @@ func (p *Pages) SigningOut(w http.ResponseWriter, host, next string) {
 	w.Header().Set("Refresh", "1; url="+next)
 	p.Show(w, http.StatusOK, pageframe.Card{
 		Heading: "Signing you out", At: host,
-		Lines: say("You are signed out of this site. Now you are signed out of "+p.from().Name()+" too.",
-			"This goes on by itself. If it does not, press Go on."),
-		Actions: []pageframe.Action{{Label: "Go on", Href: next, Primary: true}},
+		Lines: say("You have signed out of this site. You are now being signed out of "+p.from().Name()+".",
+			"You are redirected automatically. If nothing happens, select Continue."),
+		Actions: []pageframe.Action{{Label: "Continue", Href: next, Primary: true}},
 	})
 }
 
 // SignedOut is where signing out ends.
 func (p *Pages) SignedOut(host, signIn string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "You are signed out", At: host,
+		Heading: "You have signed out", At: host,
 		Lines: []pageframe.Line{
-			pageframe.Say("This site and " + p.from().Name() + " are closed for this browser. Other sites that you opened can stay open for up to one hour."),
-			pageframe.Say(pageframe.Bold("On a shared computer,"), " close the browser too. You may still be signed in at your organization."),
+			pageframe.Say("You have signed out of this site and of " + p.from().Name() + ". Other sites that are open in this browser can remain accessible for up to one hour."),
+			pageframe.Say(pageframe.Bold("On a shared computer,"), " close the browser as well. You may still be signed in at your organization."),
 		},
 		Actions: []pageframe.Action{{Label: "Sign in again", Href: signIn}},
 	}
@@ -291,8 +291,8 @@ func (*Pages) AskSignOut(host, path string) pageframe.Card {
 // TakesNothing is for something sent to a page that is only read.
 func (*Pages) TakesNothing(host string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "What you sent did not arrive", At: host,
-		Lines:   say("This page of the site takes nothing. Tell the person who sent you the address."),
+		Heading: "Your entries could not be submitted", At: host,
+		Lines:   say("This page does not accept submissions. Contact the owner of the site."),
 		Actions: []pageframe.Action{{Label: toFirstPage, Href: firstPage}},
 	}
 }
@@ -301,32 +301,32 @@ func (*Pages) TakesNothing(host string) pageframe.Card {
 // deleted one read the same.
 func (p *Pages) Nothing(host string) pageframe.Card {
 	c := pageframe.Card{
-		Heading: "There is no site here", At: host,
-		Lines: say("The address may have a mistake in it, or the site was renamed or deleted.", "Check the address, or ask the person who sent it."),
+		Heading: "Site not found", At: host,
+		Lines: say("The address may be incorrect, or the site was renamed or deleted.", "Check the address or contact the person who sent it."),
 	}
 	if to := p.Portal("/portal/sites"); to != "" {
-		c.Actions = []pageframe.Action{{Label: "Find it in " + p.from().Name(), Href: to}}
+		c.Actions = []pageframe.Action{{Label: "Find sites in " + p.from().Name(), Href: to}}
 	}
 	return c
 }
 
 // NoRelease is a site nothing was put on yet.
 func (*Pages) NoRelease(r *http.Request) pageframe.Card {
-	return pageframe.Card{Heading: "This site is not ready yet", At: r.Host, Lines: say(notYet), Actions: again(r)}
+	return pageframe.Card{Heading: "This site is not available yet", At: r.Host, Lines: say(notYet), Actions: again(r)}
 }
 
 // NoPage is an address the site has no page at.
 func (*Pages) NoPage(host string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "This page does not exist", At: host,
-		Lines:   say("The site is here, but it has no page at this address. The link may be old."),
+		Heading: "Page not found", At: host,
+		Lines:   say("The site has no page at this address. The link may be out of date."),
 		Actions: []pageframe.Action{{Label: toFirstPage, Href: firstPage, Primary: true}},
 	}
 }
 
 // Busy is a site with more visitors at once than it answers.
 func (*Pages) Busy(r *http.Request) pageframe.Card {
-	return pageframe.Card{Heading: "This site is very busy just now", At: r.Host, Lines: say("It has too much to do. Wait a moment, then try again."), Actions: again(r)}
+	return pageframe.Card{Heading: "This site is busy", At: r.Host, Lines: say("It is receiving too many requests. Try again in a moment."), Actions: again(r)}
 }
 
 // Offline is a site its people closed.
@@ -342,14 +342,14 @@ const lookAgain = 60
 // Closed says so, in their words, and when it is expected back.
 func (p *Pages) Closed(r *http.Request, o Offline) pageframe.Card {
 	c := pageframe.Card{
-		Heading: o.Site + " is closed for now", At: r.Host, Quote: o.Message, Actions: again(r),
-		More: say("This page looks again every minute, and opens the site when it is back."),
+		Heading: o.Site + " is temporarily offline", At: r.Host, Quote: o.Message, Actions: again(r),
+		More: say("This page checks every minute and opens the site when it is available again."),
 	}
 	if r.Method == http.MethodGet {
 		c.Refresh = &pageframe.Refresh{Seconds: lookAgain}
 	}
 	if o.Message == "" {
-		c.Lines = say("The people who run it have not said why.")
+		c.Lines = say("Please try again later.")
 	}
 	if o.BackAt != nil {
 		c.Lines = append(c.Lines, expected(*o.BackAt, o.Now, p.from().Zone))
@@ -361,7 +361,7 @@ func (p *Pages) Closed(r *http.Request, o Offline) pageframe.Card {
 func expected(at, now time.Time, zone *time.Location) pageframe.Line {
 	when := timewords.DayWord(at, now, zone) + " at "
 	if !at.After(now) {
-		return pageframe.Say("It was expected back " + when + timewords.ClockAt(at, zone) + ". It is taking longer.")
+		return pageframe.Say("The site was expected back " + when + timewords.ClockAt(at, zone) + ". The work is taking longer than planned.")
 	}
 	place := timewords.Place(zone)
 	if place == "UTC" {
@@ -379,24 +379,24 @@ func expected(at, now time.Time, zone *time.Location) pageframe.Line {
 // browser.
 func (*Pages) OnceMore(host, target string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "Open the page once more", At: host,
-		Lines: say("This sign-in did not finish. It may be too old, or it was already used.",
-			"If you see this page again, allow cookies for this address."),
-		Actions: []pageframe.Action{{Label: "Open the page", Href: target, Primary: true}},
+		Heading: "The sign-in was not completed", At: host,
+		Lines: say("It may have expired or was already used. Open the page again to sign in.",
+			"If this message appears again, allow cookies for this address."),
+		Actions: []pageframe.Action{{Label: "Open page", Href: target, Primary: true}},
 	}
 }
 
 // BadLink is a sign-in link with an address in it that is not one of a site.
 // The address is not shown, because anyone can write one into a link.
 func (*Pages) BadLink() pageframe.Card {
-	return pageframe.Card{Heading: "This link does not work", Lines: say("Open the site again from where you found it.")}
+	return pageframe.Card{Heading: "This link is not valid", Lines: say("Open the site again from its original link.")}
 }
 
 // NoSignIn is a private site on a deployment that signs nobody in to sites.
 func (p *Pages) NoSignIn(host string) pageframe.Card {
-	lead := "The site is private, but signing in to sites is not set up at " + p.from().Name() + ". "
+	lead := "The site is private, but sign-in for sites has not been set up in " + p.from().Name() + ". "
 	return pageframe.Card{
-		Heading: "Nobody can sign in here", At: host,
-		Lines: []pageframe.Line{append(pageframe.Say(lead), p.from().HelpLine("and name the address above.", "Tell the person who sent you the address.")...)},
+		Heading: "Sign-in is not available", At: host,
+		Lines: []pageframe.Line{append(pageframe.Say(lead), p.from().HelpLine("and include the address above.", "Contact the person who sent you the address.")...)},
 	}
 }

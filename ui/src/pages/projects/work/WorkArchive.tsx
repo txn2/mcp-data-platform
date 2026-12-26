@@ -41,8 +41,8 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
   const columns: ListColumn<WorkItem>[] = [
     { id: "reference", label: "Number", text: (x) => x.reference, width: 92, order: "amount" },
     { id: "epic", label: "Epic", text: (x) => x.epic_title, width: 150, order: "text" },
-    { id: "person", label: "Assigned to", text: (x) => nameOf(x.assignee) || "Nobody", width: 130, order: "text" },
-    { id: "ended", label: "How it ended", text: endOf, width: 104 },
+    { id: "person", label: "Assigned to", text: (x) => nameOf(x.assignee) || "Unassigned", width: 130, order: "text" },
+    { id: "ended", label: "Outcome", text: endOf, width: 104 },
     { id: "closed", label: "Closed", text: (x) => (x.state === "closed" ? sayWhen(new Date(x.state_at)) : "Not closed"), cell: (x) => (x.state === "closed" ? <When at={x.state_at} /> : <span className="text-muted-foreground">Not closed</span>), width: 104, order: "time" },
     { id: "archived", label: "Archived", text: (x) => sayWhen(new Date(x.archived_at!)), cell: (x) => <When at={x.archived_at!} />, width: 104, order: "time" },
     { id: "by", label: "Archived by", text: (x) => nameOf(x.archived_by), width: 130, hidden: true },
@@ -76,23 +76,23 @@ export function WorkArchive({ project, epics, boss, location, onView, onNavigate
       columns={columns}
       rowOf={rowOf}
       wraps
-      searchLabel="Find in the archive"
+      searchLabel="Search archive"
       filters={[
         { id: "epic", label: "Epic", options: list.choices("epic", (v) => epics.find((e) => e.id === v)?.title) },
-        { id: "person", label: "Assigned to", options: list.choices("person", (v) => (v === "" ? "Nobody" : nameOf(v))) },
-        { id: "outcome", label: "How it ended", options: list.choices("outcome", (v) => OUTCOMES[v]) },
+        { id: "person", label: "Assigned to", options: list.choices("person", (v) => (v === "" ? "Unassigned" : nameOf(v))) },
+        { id: "outcome", label: "Outcome", options: list.choices("outcome", (v) => OUTCOMES[v]) },
         { id: "closed", label: "Closed", kind: "days", options: list.choices("closed") },
         { id: "archived", label: "Archived", kind: "days", options: list.choices("archived") },
       ]}
       selection={boss ? { ids: chosen.ids, onChange: chosen.onChange, max: 200, running: busy ? "Restoring…" : undefined, actions: [[{ id: "restore", label: "Restore", icon: ArchiveRestore, onSelect: () => restore(chosen.items) }]] } : undefined}
       notes={refused && (
-        <Note tone="warn" title={refused.length === 1 ? "It was not restored" : `${plural(refused.length, "item")} were not restored`}>
+        <Note tone="warn" title={refused.length === 1 ? "The item could not be restored" : `${plural(refused.length, "item")} could not be restored`}>
           <ul>{refused.map((r) => <li key={r.ref}>{r.reason}</li>)}</ul>
           <Button type="button" variant="link" className="-ml-1 px-1 max-md:min-w-11" onClick={forget}>OK</Button>
         </Note>
       )}
       emptyTitle="The archive is empty"
-      empty={boss ? "Archive work items that are in Closed or Backlog, so that the board stays short. Use the menu of a card, or “Archive closed items” below the Closed column." : "A Lead can archive work items that are in Closed or Backlog. You can read them here."}
+      empty={boss ? "Archived work items appear here. To archive an item, use the menu of its card, or “Archive closed items” below the Closed column." : "Archived work items appear here. Leads can archive items that are in Closed or Backlog."}
     />
   );
 }
@@ -108,7 +108,7 @@ function useRestore(project: string, onDone: () => void) {
         onDone();
         if (out.refused.length > 0) setRefused(out.refused);
         const n = out.items.length;
-        if (n > 0) toastWithUndo(n === 1 ? `“${short(out.items[0]!.title, 40)}” is on the board again` : `${plural(n, "work item")} are on the board again`, () => away.mutateAsync(out.items.map((x) => x.id)), () => undefined);
+        if (n > 0) toastWithUndo(n === 1 ? `“${short(out.items[0]!.title, 40)}” restored to the board` : `${plural(n, "work item")} restored to the board`, () => away.mutateAsync(out.items.map((x) => x.id)), () => undefined);
       },
       onError: (e) => setRefused([{ ref: "", reason: `${e.message} Nothing was changed.` }]),
     });

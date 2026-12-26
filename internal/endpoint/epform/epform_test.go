@@ -200,32 +200,32 @@ func TestCheck_RefusesEachFieldItGetsWrong(t *testing.T) {
 	_, errs, err = Check(contact(), issued, bad, nil, later)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
-		"name":     "This can have up to 20 characters. Take out 1.",
-		"email":    "This is not a whole address. It should look like name@example.com.",
-		"age":      "Type a number from 18 to 120.",
-		"start":    "This is not a day. It should look like 2026-12-31.",
-		"plan":     "This is not one of the choices.",
-		"topics":   "This is not one of the choices.",
-		"agree":    "Tick this box to send the form.",
-		"customer": "This value may not be changed.",
-		"color":    "This form has no such field.",
-		"message":  "This takes one answer.",
+		"name":     "The limit is 20 characters. Remove 1.",
+		"email":    "Enter a valid email address, such as name@example.com.",
+		"age":      "Enter a number from 18 to 120.",
+		"start":    "Enter a valid date, such as 2026-12-31.",
+		"plan":     "Select one of the options.",
+		"topics":   "Select one of the options.",
+		"agree":    "Select this box to submit the form.",
+		"customer": "This value cannot be changed.",
+		"color":    "This form does not have this field.",
+		"message":  "Only one answer is allowed.",
 	}, errs)
 
 	_, errs, _ = Check(contact(), issued, map[string][]string{"age": {"x"}, "agree": {"maybe"}}, nil, later)
-	assert.Equal(t, "Type your answer.", errs["name"])
-	assert.Equal(t, "This has to be a number.", errs["age"])
-	assert.Equal(t, "This is not a ticked or unticked box.", errs["agree"])
+	assert.Equal(t, "Enter an answer.", errs["name"])
+	assert.Equal(t, "Enter a valid number.", errs["age"])
+	assert.Equal(t, "This value is not valid for a checkbox.", errs["agree"])
 
 	over := map[string][]string{"age": {"121.5"}, "agree": {"1", "1"}}
 	_, errs, _ = Check(contact(), issued, over, nil, later)
-	assert.Equal(t, "Type a number from 18 to 120.", errs["age"])
-	assert.Equal(t, "This takes one answer.", errs["agree"])
+	assert.Equal(t, "Enter a number from 18 to 120.", errs["age"])
+	assert.Equal(t, "Only one answer is allowed.", errs["agree"])
 
 	required := contact()
 	required.Fields[6].Required = true
 	_, errs, _ = Check(required, issued, map[string][]string{}, nil, later)
-	assert.Equal(t, "Choose at least one.", errs["topics"])
+	assert.Equal(t, "Select at least one option.", errs["topics"])
 
 	fractional := map[string][]string{"name": {"Ann"}, "email": {"a@example.com"}, "agree": {"yes"}, "age": {"30.5"}, "customer": {"c-42"}}
 	values, errs, _ = Check(contact(), issued, fractional, nil, later)
@@ -290,15 +290,15 @@ func TestRefusal(t *testing.T) {
 // type, and a range names the ends it has.
 func TestMissingAndRange(t *testing.T) {
 	for typ, want := range map[string]string{
-		TypeText: "Type your answer.", TypeEmail: "Type your answer.", TypeNumber: "Type a number.", TypeDate: "Choose the day.",
-		TypeSingleChoice: "Choose one.", TypeMultipleChoice: "Choose at least one.", TypeCheckbox: "Tick this box to send the form.", TypeFile: "Choose a file.",
+		TypeText: "Enter an answer.", TypeEmail: "Enter an answer.", TypeNumber: "Enter a number.", TypeDate: "Select a date.",
+		TypeSingleChoice: "Select an option.", TypeMultipleChoice: "Select at least one option.", TypeCheckbox: "Select this box to submit the form.", TypeFile: "Select a file.",
 	} {
 		assert.Equal(t, want, Field{Type: typ}.missing(), typ)
 	}
 	low, high := 0.5, 500.0
-	assert.Equal(t, "Type 0.5 or more.", Field{Min: &low}.inRange())
-	assert.Equal(t, "Type 500 or less.", Field{Max: &high}.inRange())
-	assert.Equal(t, "Type a number from 0.5 to 500.", Field{Min: &low, Max: &high}.inRange())
+	assert.Equal(t, "Enter 0.5 or more.", Field{Min: &low}.inRange())
+	assert.Equal(t, "Enter 500 or less.", Field{Max: &high}.inRange())
+	assert.Equal(t, "Enter a number from 0.5 to 500.", Field{Min: &low, Max: &high}.inRange())
 }
 
 // #3534: the form's name is one line and its introduction is bounded.

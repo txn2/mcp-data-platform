@@ -110,7 +110,7 @@ func (a Admin) change(w http.ResponseWriter, r *http.Request, kind Kind) {
 	}
 	if err != nil {
 		reqlog.Failed(r, "changing owners failed", err)
-		httpjson.WriteError(w, http.StatusInternalServerError, "not every owner was changed; look at the list again")
+		httpjson.WriteError(w, http.StatusInternalServerError, "some owners could not be changed; check the list")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, out)

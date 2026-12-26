@@ -62,7 +62,7 @@ export interface Query {
 
 export interface Health {
   generated_at: string;
-  status: "healthy" | "warning" | "critical";
+  status?: "healthy" | "warning" | "critical";
   findings: Finding[] | null;
   server: {
     version: string;

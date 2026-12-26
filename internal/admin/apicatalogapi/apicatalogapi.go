@@ -348,7 +348,7 @@ func (h *handler) move(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.To == "" || len(in.Connections) == 0 || len(in.Connections) > bulkroute.MaxItems {
-		httpjson.WriteError(w, http.StatusBadRequest, "Choose the connections and the version to move them to.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Choose the connections and the new version.")
 		return
 	}
 	id := r.PathValue(pathID)
@@ -394,7 +394,7 @@ func notMoved(users []apicatalog.UsingConnection, conn string) string {
 		}
 		return ""
 	}
-	return "It does not use this catalog any more."
+	return "This catalog is no longer used by the connection."
 }
 
 func hostOf(address string) string {

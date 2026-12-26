@@ -33,18 +33,18 @@ describe("the files of dev", () => {
   it("says when the folder of a link is gone", async () => {
     open("/sites/marketing/files?folder=nothing%2F");
     expect(await screen.findByText("This folder has no files")).toBeInTheDocument();
-    await press("Go to the top folder");
+    await press("Go to top folder");
     expect(await screen.findByRole("link", { name: /^index\.html/ })).toBeInTheDocument();
   });
 
   it("says when the preview is not the whole page", async () => {
     open("/sites/marketing/file/index.html", http.post("*/sites/marketing/files/preview", () => HttpResponse.json({ page: { path: "index.html", address: "/" }, html: "<p>x</p>", left_out: 2, failures: [] })));
-    await reads("2 files of this page are not in the preview.");
+    await reads("2 files of this page are not included in the preview.");
   });
 
   it("deletes a page after saying who uses it, and gives it back", async () => {
     open("/sites/marketing/files");
-    await menu("More for contact.html", "Delete…");
+    await menu("More actions for contact.html", "Delete…");
     await screen.findByRole("dialog", { name: /contact\.html/ });
     await reads(/use/);
     await act(/^Delete/);
@@ -55,8 +55,8 @@ describe("the files of dev", () => {
 
   it("renames a page and keeps its old address working", async () => {
     const sent = open("/sites/marketing/files");
-    await menu("More for contact.html", "Rename or move…");
-    const redirect = await screen.findByRole("checkbox", { name: /^Redirect the old address to the new one/ });
+    await menu("More actions for contact.html", "Rename or move…");
+    const redirect = await screen.findByRole("checkbox", { name: /^Redirect the old address/ });
     expect(redirect).toBeChecked();
     await fill(/^Name/, "touch.html");
     await act("Save");
@@ -68,19 +68,19 @@ describe("the files of dev", () => {
   it("replaces a file, and gives the one before back", async () => {
     const before = newest(findSite("marketing")!)!.number;
     open("/sites/marketing/files");
-    await menu("More for contact.html", "Replace…");
+    await menu("More actions for contact.html", "Replace…");
     const window = await screen.findByRole("dialog", { name: /contact\.html/ });
     fireEvent.change(window.querySelector("input[type=file]")!, { target: { files: [new File(["<h1>New</h1>"], "new.html", { type: "text/html" })] } });
     await act("Replace file");
     await waitFor(() => expect(newest(findSite("marketing")!)!.number).toBe(before + 1));
-    await waitFor(() => expect(said()).toBe(`“contact.html” replaced. dev shows release ${before + 1}`));
+    await waitFor(() => expect(said()).toBe(`“contact.html” replaced. dev now has release ${before + 1}`));
     useToastState.getState().shown!.undo!();
     await waitFor(() => expect(newest(findSite("marketing")!)!.number).toBe(before));
   });
 
   it("says that somebody published meanwhile, and saves on top of it only after a second press", async () => {
     open("/sites/marketing/files");
-    await menu("More for contact.html", "Rename or move…");
+    await menu("More actions for contact.html", "Rename or move…");
     await fill(/^Name/, "touch.html");
     const s = findSite("marketing")!;
     publish(s, { ...newest(s)!.files }, "Meanwhile", { by: PRIYA });
@@ -95,7 +95,7 @@ describe("the files of dev", () => {
   it("shows somebody who may only open the site no way to change a file", async () => {
     begin(false);
     open("/sites/staff-handbook/files");
-    await reads(/Only people who can manage this site|cannot open|You can/);
+    await reads(/This page is available to people who can manage this site/);
     expect(screen.queryByRole("button", { name: /^New file|^Upload/ })).toBeNull();
   });
 });
@@ -108,10 +108,10 @@ describe("changing a file", () => {
     await write(`${before.value}\n<p>New line</p>`);
     await press("Save…");
     await screen.findByRole("dialog", { name: "Save “index.html”" });
-    await reads("dev shows the change right away. Visitors do not see it yet.");
+    await reads("The change is published to dev. Visitors do not see it yet.");
     await fill("What changed", "One more line");
     await act("Save");
-    expect(await screen.findByText("Release 43 is saved. dev shows the change.")).toBeInTheDocument();
+    expect(await screen.findByText("Release 43 was saved to dev.")).toBeInTheDocument();
     expect(changes(sent).find((s) => s.method === "PUT")?.path).toMatch(/\/sites\/marketing\/file/);
     expect(newest(findSite("marketing")!)!.files["index.html"]!.text).toContain("New line");
     expect(screen.getByRole("button", { name: "Promote to stage…" })).toBeInTheDocument();
@@ -135,8 +135,8 @@ describe("changing a file", () => {
     await act("Save");
     await screen.findByText(/changed this file/);
     expect((await editor() as HTMLTextAreaElement).value).toContain("mine at the end");
-    await press("Combine both…");
-    await act("Use this text");
+    await press("Merge…");
+    await act("Use merged text");
     await waitFor(async () => expect((await editor() as HTMLTextAreaElement).value).toBe(`theirs at the start\n${before}\nmine at the end`));
   });
 

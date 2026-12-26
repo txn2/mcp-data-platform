@@ -34,7 +34,7 @@ interface CardProps {
 export function AttributesCard(props: CardProps) {
   const read = useItemAttributes(props.kind, props.id);
   if (read.data) return <Groups key={`${props.kind}:${props.id}`} {...props} card={read.data} />;
-  if (read.isError) return <NotLoaded small what="The attributes" still="The saved values are not lost." onRetry={() => void read.refetch()} />;
+  if (read.isError) return <NotLoaded small what="The attributes" onRetry={() => void read.refetch()} />;
   return props.narrow ? <LoadingRows rows={2} /> : <Card className="px-3.5 py-3"><LoadingRows rows={4} /></Card>;
 }
 
@@ -87,7 +87,7 @@ function None({ kind, narrow, add }: { kind: AttributeKind; narrow?: boolean; ad
   if (!add && !undefinedYet) return null;
   const said = (
     <Say small icon={ListChecks} title="No attributes yet" actions={add}>
-      {undefinedYet ? "Attributes label projects, assets and files with facts such as a phase or a billing code. An administrator sets them up in Settings." : `Attributes are facts such as a phase or a billing code. They come in groups. Choose the group that fits this ${KINDS[kind].noun}.`}
+      {undefinedYet ? "Attributes add information, such as a phase or a billing code. An administrator can set them up in Settings." : `Attributes add information, such as a phase or a billing code. Add an attribute group to this ${KINDS[kind].noun}.`}
     </Say>
   );
   return narrow ? said : <Card className="px-3.5 py-3">{said}</Card>;
@@ -99,7 +99,7 @@ function AddGroup({ card, kind, id }: { card: AttributeCard; kind: AttributeKind
   const add = (g: AttributeCard["addable"][number]) =>
     change.mutate({ add_group: g.key }, {
       onSuccess: () => toastWithUndo(`“${g.label}” added`, () => change.mutateAsync({ remove_group: g.key }), () => undefined),
-      onError: (e) => toast({ text: `“${g.label}” was not added: ${refusalText(e, "try again.")}` }),
+      onError: (e) => toast({ text: `“${g.label}” could not be added: ${refusalText(e, "try again.")}` }),
     });
   return (
     <DropdownMenu>
@@ -139,9 +139,9 @@ function GroupCard({ group, kind, narrow, can, onEdit, onRemove, onNavigate, onS
         <GroupMenu group={group} kind={kind} onSeeChanges={onSeeChanges} onRemove={onRemove} />
       </div>
       {none
-        ? <p className="text-muted-foreground">Nothing in this group is shown to you.</p>
+        ? <p className="text-muted-foreground">You do not have access to the values in this group.</p>
         : <dl className="@container divide-y border-t">{group.attributes.map((a) => <AttributeLine key={a.key} group={group.key} view={a} narrow={narrow} can={can} managers={onlyFor(kind)} onEdit={() => onEdit(a.key)} onNavigate={onNavigate} />)}</dl>}
-      {group.held > 0 ? <LastChanged attributes={group.attributes} /> : !none && !can && <p className="text-xs text-muted-foreground">Nothing is filled in yet</p>}
+      {group.held > 0 ? <LastChanged attributes={group.attributes} /> : !none && !can && <p className="text-xs text-muted-foreground">No values yet</p>}
     </>
   );
   const shared = { role: "region", "aria-labelledby": heading } as const;
@@ -151,16 +151,16 @@ function GroupCard({ group, kind, narrow, can, onEdit, onRemove, onNavigate, onS
 function GroupMenu({ group, kind, onSeeChanges, onRemove }: { group: AttributeGroupView; kind: AttributeKind; onSeeChanges?: () => void; onRemove?: () => void }) {
   return (
     <ActionMenu
-      label={`More for ${group.label}`}
+      label={`More actions for ${group.label}`}
       groups={[
-        onSeeChanges ? [{ id: "changes", label: "See what changed", icon: History, onSelect: onSeeChanges }] : [],
-        onRemove ? [{ id: "remove", label: "Remove the group…", icon: X, reason: whyKept(group, kind), onSelect: onRemove }] : [],
+        onSeeChanges ? [{ id: "changes", label: "View history", icon: History, onSelect: onSeeChanges }] : [],
+        onRemove ? [{ id: "remove", label: "Remove group…", icon: X, reason: whyKept(group, kind), onSelect: onRemove }] : [],
       ]}
     />
   );
 }
 
-const whyKept = (group: AttributeGroupView, kind: AttributeKind) => (group.on_every_project && kind === "project" ? "An administrator put it on every project" : undefined);
+const whyKept = (group: AttributeGroupView, kind: AttributeKind) => (group.on_every_project && kind === "project" ? "Required on every project by an administrator" : undefined);
 
 function Needed({ group }: { group: AttributeGroupView }) {
   const n = group.attributes.filter((a) => a.missing).length;
@@ -181,7 +181,7 @@ function AttributeLine({ group, view, narrow, can, managers, onEdit, onNavigate 
     >
       <div className="flex flex-wrap items-start justify-between gap-x-3 max-md:items-center">
         <div className="max-w-full min-w-0"><AttributeRead view={view} /></div>
-        {found.length > 0 && <span className="flex flex-wrap gap-x-3 text-xs">{found.slice(0, 5).map((l) => <a key={l.path} className={LINK} href={inBase(l.path)} aria-label={found.length === 1 ? `All work with this: ${l.says}` : undefined} onClick={openHere(() => onNavigate(l.path))}>{found.length === 1 ? "All work with this" : `All work with ${l.says}`}</a>)}</span>}
+        {found.length > 0 && <span className="flex flex-wrap gap-x-3 text-xs">{found.slice(0, 5).map((l) => <a key={l.path} className={LINK} href={inBase(l.path)} aria-label={found.length === 1 ? `Show all items with this value: ${l.says}` : undefined} onClick={openHere(() => onNavigate(l.path))}>{found.length === 1 ? "Show all items with this value" : `Show all items with ${l.says}`}</a>)}</span>}
       </div>
     </FactLine>
   );

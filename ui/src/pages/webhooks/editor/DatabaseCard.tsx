@@ -30,31 +30,31 @@ function DatabaseField() {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <PickOneField
-        label="Database of the application" required missing="Choose the database." source={source} value={chosen || null} known={chosen ? [{ id: chosen, name: chosen, icon: Database }] : []}
+        label="Application database" required missing="Choose a database." source={source} value={chosen || null} known={chosen ? [{ id: chosen, name: chosen, icon: Database }] : []}
         // Another database has other tables. The channels are typed, so they stay.
         onChange={(connection) => postgres({ connection: connection ?? "", table: undefined })}
       />
-      {data?.length === 0 && <Note tone="warn" title="There is no application database yet.">Add a connection to one first.<div><Elsewhere to="/admin/connections/new?kind=appdb">Add a connection in a new tab</Elsewhere></div></Note>}
+      {data?.length === 0 && <Note tone="warn" title="No application databases yet.">Add a database connection first.<div><Elsewhere to="/admin/connections/new?kind=appdb">Add connection in a new tab</Elsewhere></div></Note>}
     </div>
   );
 }
 
 const waits = ({ waiting }: DatabaseTable) => (waiting?.rows ? `. ${waiting.more ? "More than " : ""}${plural(waiting.rows, "row")} ${waiting.rows === 1 ? "waits" : "wait"}` : "");
-const tableItem = (t: DatabaseTable): PickItem => ({ id: t.name, name: t.name, detail: t.outbox ? `An outbox${waits(t)}` : undefined, icon: Table2, reason: t.usable ? undefined : capital(t.why ?? "The portal cannot read it") });
+const tableItem = (t: DatabaseTable): PickItem => ({ id: t.name, name: t.name, detail: t.outbox ? `Outbox${waits(t)}` : undefined, icon: Table2, reason: t.usable ? undefined : capital(t.why ?? "The portal cannot read this table") });
 
 /** What taking the events does to the table that they are in. */
 function Emptied({ table }: { table: string }) {
   const most = useNumbers()("postgres", "max_payload_bytes").value;
   return (
-    <Note tone="warn" title={`The portal deletes each row of ${table} after it has taken it.`}>
-      Other programs should not rely on these rows.{most !== null && ` A row over ${sayQuantity(most, SIZE)} is deleted without being stored.`}
+    <Note tone="warn" title={`The portal deletes each row of ${table} after it is stored.`}>
+      Other programs must not depend on these rows.{most !== null && ` Rows larger than ${sayQuantity(most, SIZE)} are deleted without being stored.`}
     </Note>
   );
 }
 
 const NoTables = ({ error, onRetry }: { error: Error; onRetry: () => void }) => (
-  <Note tone="error" title="The tables could not be read.">
-    {error.name === "ApiError" ? error.message : "Your network connection dropped."}
+  <Note tone="error" title="The tables could not be loaded.">
+    {error.name === "ApiError" ? error.message : "Check your network connection."}
     <div><Button type="button" variant="link" className="px-0" onClick={onRetry}>Try again</Button></div>
   </Note>
 );
@@ -73,22 +73,22 @@ function TableField({ connection }: { connection: string }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <PickOneField
-        label="Table" required missing="Choose the table." source={source} value={table || null} known={known(table, data?.items)}
-        error={useless ? "This table cannot be used. Choose another one." : undefined} onChange={(t) => postgres({ table: t ?? undefined })}
+        label="Table" required missing="Choose a table." source={source} value={table || null} known={known(table, data?.items)}
+        error={useless ? "This table cannot be used. Choose another table." : undefined} onChange={(t) => postgres({ table: t ?? undefined })}
       />
       {isError && <NoTables error={error} onRetry={() => void refetch()} />}
       {table && <Emptied table={table} />}
-      <p className="text-xs text-muted-foreground">No outbox in the list? A change to the database adds one. <Elsewhere to={`/admin/connections/appdb/${encodeURIComponent(connection)}/migrations`}>Have an outbox added to this database</Elsewhere></p>
+      <p className="text-xs text-muted-foreground">If no outbox is listed, you can add one with a change to the database. <Elsewhere to={`/admin/connections/appdb/${encodeURIComponent(connection)}/migrations`}>Add an outbox to this database</Elsewhere></p>
     </div>
   );
 }
 
 const MODES: Option<WebhookPostgres["mode"]>[] = [
-  { value: "outbox", label: "From a table (an outbox)", help: "The events wait in the table until the portal takes them. The portal then deletes these rows." },
-  { value: "notify", label: "From notifications of the database", help: "Quick to set up. What is sent while the portal does not listen, for example during a restart, is lost." },
+  { value: "outbox", label: "From a table (outbox)", help: "Events wait in the table until the portal stores them. The portal then deletes the rows." },
+  { value: "notify", label: "From database notifications", help: "Quick to set up. Notifications sent while the portal is not connected, for example during a restart, are lost." },
 ];
 const LONGEST = 63;
-const wrongChannel = (name: string) => (name === "" ? "Type a channel." : new TextEncoder().encode(name).length > LONGEST ? `A channel can have up to ${LONGEST} characters.` : "");
+const wrongChannel = (name: string) => (name === "" ? "Enter a channel." : new TextEncoder().encode(name).length > LONGEST ? `A channel can have up to ${LONGEST} characters.` : "");
 
 /** The application's database, and how its events get here (#3493). */
 export function DatabaseCard() {
@@ -97,16 +97,16 @@ export function DatabaseCard() {
   return (
     <Card title="Database">
       <DatabaseField />
-      <RadioField label="How do the events get here?" required options={MODES} value={mode} onChange={(next) => postgres({ mode: next, table: undefined, channels: undefined })} />
+      <RadioField label="Method" required options={MODES} value={mode} onChange={(next) => postgres({ mode: next, table: undefined, channels: undefined })} />
       {mode === "outbox" && connection && <TableField connection={connection} />}
-      {mode === "notify" && <LinesField label="Channels" word={["channel", "channels"]} example="orders" missing="Type at least one channel." max={20} help="The names that the application uses with NOTIFY. Up to 20." wrong={wrongChannel} value={channels ?? []} onChange={(next) => postgres({ channels: next })} />}
+      {mode === "notify" && <LinesField label="Channels" word={["channel", "channels"]} example="orders" missing="Enter at least one channel." max={20} help="The channel names that the application uses with NOTIFY. Up to 20." wrong={wrongChannel} value={channels ?? []} onChange={(next) => postgres({ channels: next })} />}
     </Card>
   );
 }
 
 const LOOKS = {
-  notify: { what: "What a notification looks like. What is in payload is up to the application.", one: "notification", id: "Given by the portal" },
-  outbox: { what: "What a row of an outbox looks like. What is in row is up to the application.", one: "row", id: "outbox-48210" },
+  notify: { what: "Format of a notification. The application defines the content of payload.", one: "notification", id: "Assigned by the portal" },
+  outbox: { what: "Format of an outbox row. The application defines the content of row.", one: "row", id: "outbox-48210" },
 };
 
 /** What an event looks like with the fields that are chosen. */
@@ -128,8 +128,8 @@ function ExampleOf({ mode, draft }: { mode: WebhookPostgres["mode"]; draft: Draf
         <p className="text-xs text-muted-foreground">{words.what}</p>
         <pre tabIndex={0} aria-label="Example event" className="max-h-72 overflow-auto rounded-md border bg-background p-2.5 font-mono text-code">{example}</pre>
         {data && events.length > 0 && (split
-          ? <EventsSeen events={events} total={data.total} title={`This ${words.one} holds ${plural(data.total, "event")}`} noId="Made from the row and its place in the list" />
-          : <EventsSeen events={events} total={data.total} title="An event looks like this" noId={words.id} />)}
+          ? <EventsSeen events={events} total={data.total} title={`This ${words.one} contains ${plural(data.total, "event")}`} noId="Created from the row and its position in the list" />
+          : <EventsSeen events={events} total={data.total} title="Example event" noId={words.id} />)}
       </div>
     </Card>
   );

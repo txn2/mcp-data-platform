@@ -229,12 +229,12 @@ func Outside(flow scriptflow.Graph, catalogConns []string) []string {
 func (h *handler) template(w http.ResponseWriter, r *http.Request, c Caller) (*apiknowledge.VendorAutomation, []string, bool) {
 	catalog, name := r.PathValue("catalog"), r.PathValue("name")
 	if !slices.Contains(h.cfg.Visible(r.Context(), c.Roles), catalog) {
-		httpjson.WriteError(w, http.StatusNotFound, "no such template")
+		httpjson.WriteError(w, http.StatusNotFound, "this template does not exist")
 		return nil, nil, false
 	}
 	a, err := h.cfg.Knowledge.Automation(r.Context(), catalog, name, 0)
 	if errors.Is(err, apiknowledge.ErrNotFound) || (err == nil && a.Kind != apiknowledge.KindTemplate) {
-		httpjson.WriteError(w, http.StatusNotFound, "no such template")
+		httpjson.WriteError(w, http.StatusNotFound, "this template does not exist")
 		return nil, nil, false
 	}
 	if err != nil {
@@ -297,7 +297,7 @@ func (h *handler) use(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if NeedsConnection(a.Params) && !slices.Contains(conns, req.Connection) {
-		httpjson.WriteError(w, http.StatusBadRequest, "choose one of this catalog's connections you reach")
+		httpjson.WriteError(w, http.StatusBadRequest, "select a connection of this catalog that you have access to")
 		return
 	}
 	sc, refusal, err := h.cfg.Adopt(r.Context(), Adoption{Template: *a, Caller: c, Name: req.Name, DisplayName: req.DisplayName, Connection: req.Connection, Connections: conns})

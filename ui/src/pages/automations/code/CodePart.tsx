@@ -1,17 +1,15 @@
 import { Segments } from "../parts/Segments";
-import { CODE_NAMES, CODE_PARTS, codePartOf, type CodePart as Part } from "../page/tabs";
+import { CODE_NAMES, codePartOf, codePartsOf, type CodePart as Part } from "../page/tabs";
 import type { One } from "../page/useOne";
-import { FlowPart } from "../flow/FlowPart";
+import { LibraryFunctions } from "../flow/FlowPart";
 import { LibrariesPart } from "../libraries/LibrariesPart";
 import { VersionsPart } from "../versions/VersionsPart";
 import { SourcePart } from "./SourcePart";
 import { TestsPart } from "./TestsPart";
 
-const nameOf = (part: Part, library: boolean) => (library && part === "flow" ? "Functions" : CODE_NAMES[part]);
-
 function Shown({ part, one }: { part: Part; one: One }) {
   switch (part) {
-    case "flow": return <FlowPart one={one} />;
+    case "flow": return <LibraryFunctions one={one} />;
     case "tests": return <TestsPart one={one} />;
     case "libraries": return <LibrariesPart one={one} />;
     case "versions": return <VersionsPart one={one} />;
@@ -19,12 +17,12 @@ function Shown({ part, one }: { part: Part; one: One }) {
   }
 }
 
-/** The code of an automation: to read and change, its tests, its steps and every version of it. */
+/** The code of an automation: to read and change, its tests, every version of it and the libraries it uses. */
 export function CodePart({ one, part }: { one: One; part?: string }) {
   const at = codePartOf(part);
   return (
     <>
-      <div className="flex"><Segments label="View of the code" now={at} onShow={(to) => one.open(to)} options={CODE_PARTS.map((p) => [p, nameOf(p, one.row.library)])} /></div>
+      <div className="flex"><Segments label="View of the code" now={at} onShow={(to) => one.open(to)} options={codePartsOf(one.row).map((p) => [p, CODE_NAMES[p]])} /></div>
       <Shown part={at} one={one} />
     </>
   );

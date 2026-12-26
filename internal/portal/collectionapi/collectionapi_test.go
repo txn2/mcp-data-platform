@@ -208,7 +208,7 @@ func TestAssetsOfACollection(t *testing.T) {
 	s := serve(t)
 	w := s.ask(t, http.MethodGet, "pack/assets/list?q="+strings.Repeat("a", 201), "", viewer)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "Search for at most 200 characters.")
+	assert.Contains(t, w.Body.String(), "Enter up to 200 characters.")
 	assert.Equal(t, http.StatusForbidden, s.ask(t, http.MethodGet, "pack/assets/list?everyone=true", "", viewer).Code)
 	s.mock.ExpectQuery("FROM portal_collection_sections").WillReturnError(errors.New("down"))
 	assert.Equal(t, http.StatusInternalServerError, s.ask(t, http.MethodGet, "pack/assets/list", "", viewer).Code)
@@ -218,7 +218,7 @@ func TestRemoveAnItem(t *testing.T) {
 	s := serve(t)
 	w := s.ask(t, http.MethodDelete, "pack/items/i1", "", viewer)
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "you can view this collection but not change it")
+	assert.Contains(t, w.Body.String(), "you do not have permission to edit this collection")
 	require.NoError(t, s.mock.ExpectationsWereMet(), "nothing was started")
 
 	held := func(s *server) *sqlmock.ExpectedQuery {
@@ -232,7 +232,7 @@ func TestRemoveAnItem(t *testing.T) {
 	s.mock.ExpectRollback()
 	w = s.ask(t, http.MethodDelete, "pack/items/i1", "", editor)
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
-	assert.Contains(t, w.Body.String(), "that is not in the collection")
+	assert.Contains(t, w.Body.String(), "this item is not in the collection")
 
 	s = serve(t)
 	held(s).WillReturnError(errors.New("down"))

@@ -36,7 +36,7 @@ function Lines({ text }: { text: string }) {
 
 function Value({ name, value, go }: { name: string; value: unknown; go: Props["go"] }) {
   const secret = storedSecret(value);
-  if (value === HIDDEN) return <>Set, not shown</>;
+  if (value === HIDDEN) return <>Set, hidden</>;
   if (secret) return <><InnerLink inText to={`/admin/secrets/${encodeURIComponent(secret)}`} go={go}>{secret}</InnerLink> <span className="text-muted-foreground">a stored secret</span></>;
   if (name === "catalog_id" && typeof value === "string" && value) return <InnerLink to={`/admin/api-catalogs/${encodeURIComponent(value)}`} go={go}>{value}</InnerLink>;
   const said = sayValue(name, value);
@@ -44,7 +44,7 @@ function Value({ name, value, go }: { name: string; value: unknown; go: Props["g
 }
 
 /** Said under a value that was saved before there was a limit (#3476). */
-const Over = ({ most }: { most?: string }) => (most ? <span className="block text-warn">Over the limit of {most}. It works, and can stay.</span> : null);
+const Over = ({ most }: { most?: string }) => (most ? <span className="block text-warn">Above the limit of {most}. The current value still works and is kept.</span> : null);
 
 /** Settings nothing reads any more, and one button that takes them out. */
 function Unused({ connection, config }: { connection: OneConnection; config: Record<string, unknown> }) {
@@ -54,14 +54,14 @@ function Unused({ connection, config }: { connection: OneConnection; config: Rec
   const back = useMutation({
     mutationFn: () => apiFetch(connectionPath(connection.kind, connection.name), { method: "PUT", body: JSON.stringify({ config, description: connection.description ?? "" }) }),
     onSettled: () => changed(),
-    onError: (e) => toast({ text: `They could not be put back: ${e.message}` }),
+    onError: (e) => toast({ text: `The settings could not be restored: ${e.message}` }),
   });
   const keys = connection.unused ?? [];
   if (keys.length === 0) return null;
   const one = keys.length === 1;
   const hidden = keys.some((k) => config[k] === HIDDEN);
   return (
-    <Note tone="warn" title={connection.set_in === "file" ? `${plural(keys.length, "setting")} in the configuration file ${one ? "does" : "do"} nothing.` : one ? "1 old setting is still stored." : `${keys.length} old settings are still stored.`}>
+    <Note tone="warn" title={connection.set_in === "file" ? `${plural(keys.length, "setting")} in the configuration file ${one ? "has" : "have"} no effect.` : one ? "1 unused setting is still stored." : `${keys.length} unused settings are still stored.`}>
       The portal does not use {one ? "it" : "them"}: {keys.map((k) => settingWord(connection.kind, k)).join(" and ")}.
       {connection.can_change && (
         <Button
@@ -70,8 +70,8 @@ function Unused({ connection, config }: { connection: OneConnection; config: Rec
           className="px-1"
           busy={remove.isPending && "Removing…"}
           onClick={() => remove.mutate(connection.version, {
-            onSuccess: () => toast({ text: "The old settings are removed", undo: hidden ? undefined : () => back.mutate() }),
-            onError: (e) => toast({ text: `Nothing was removed: ${e.message}` }),
+            onSuccess: () => toast({ text: "The unused settings were removed", undo: hidden ? undefined : () => back.mutate() }),
+            onError: (e) => toast({ text: `The settings could not be removed: ${e.message}` }),
           })}
         >
           Remove {one ? "it" : "them"}
@@ -90,8 +90,8 @@ function LastChange({ changes }: Pick<Keeping, "changes">) {
   return (
     <p className="text-muted-foreground">
       Turned {last.kept ? "on" : "off"}{last.by && <> by <Person email={last.by} /></>} <When at={last.at} />.
-      {!last.kept && " Calls from before keep what was sent."}
-      {last.kept && before && <> Calls from <When at={before.at} /> to <When at={last.at} /> have nothing.</>}
+      {!last.kept && " Earlier calls keep their request data."}
+      {last.kept && before && <> Calls from <When at={before.at} /> to <When at={last.at} /> have no request data.</>}
     </p>
   );
 }
@@ -99,9 +99,9 @@ function LastChange({ changes }: Pick<Keeping, "changes">) {
 /** What the records of the calls keep. */
 function Kept({ kept: { kept, changes } }: { kept: Keeping }) {
   return (
-    <SectionCard title="What the call records keep">
+    <SectionCard title="Call logging">
       <div className="grid gap-1.5">
-        <p>{kept ? "All that was sent: the path, the query, the headers and the body. Secrets are removed." : "Who called, when, which operation, the result and the sizes. What was sent is not kept."}</p>
+        <p>{kept ? "Full request: the path, the query, the headers and the body. Secrets are removed." : "Basic: person, time, operation, result and sizes. Request data is not stored."}</p>
         <LastChange changes={changes} />
       </div>
     </SectionCard>
@@ -110,7 +110,7 @@ function Kept({ kept: { kept, changes } }: { kept: Keeping }) {
 
 function SettingList({ connection, config, go }: Props & { config: Record<string, unknown> }) {
   const keys = settingKeys(connection.kind, config).filter((k) => !connection.unused?.includes(k));
-  if (keys.length === 0) return <p>It has no settings.</p>;
+  if (keys.length === 0) return <p>This connection has no settings.</p>;
   return (
     <dl className="grid gap-y-2 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] md:gap-x-4">
       {keys.map((k) => (

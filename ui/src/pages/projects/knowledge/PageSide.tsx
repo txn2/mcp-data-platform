@@ -41,7 +41,7 @@ export function PageSide({ project, list, nodes, current, write, q, onFind, onOp
   });
   return (
     <Card role="region" aria-label="All pages" className="grid grid-cols-[minmax(0,1fr)] content-start gap-2 px-2.5 py-2.5">
-      {(q || list.own.length + list.linked.length > FEW) && <FindBox label="Find in all pages" value={q} onChange={onFind} className="w-full" />}
+      {(q || list.own.length + list.linked.length > FEW) && <FindBox label="Search pages" value={q} onChange={onFind} className="w-full" />}
       {q ? <PageFinds project={project} q={q} nodes={nodes} current={current} onOpen={onOpen} onAll={() => onFind("")} /> : (
         <>
           <Tree

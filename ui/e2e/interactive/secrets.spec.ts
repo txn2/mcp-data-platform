@@ -8,18 +8,18 @@ test("a new secret is saved, and its value is nowhere on the page after", async 
   await page.getByRole("button", { name: "New secret" }).click();
   await page.getByLabel(/^Name/).fill("warehouse-key");
   await page.getByLabel(/^Value/).fill("example-value-123");
-  await pick(page, /^Where it may be sent/, "acme-warehouse", /acme-warehouse/, true);
-  await page.getByRole("button", { name: "Save the secret" }).click();
+  await pick(page, /^Allowed destinations/, "acme-warehouse", /acme-warehouse/, true);
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "warehouse-key", level: 1 })).toBeVisible();
   expect(await page.content()).not.toContain("example-value-123");
 });
 
 test("what a destination takes with it is said before the change is saved, by keyboard", async ({ page }) => {
   await openAdmin(page, "secrets/shop-key", "shop-key");
-  await page.getByRole("button", { name: "Change where it may be sent" }).press("Enter");
-  const sheet = page.getByRole("dialog", { name: /Where it may be sent/ });
+  await page.getByRole("button", { name: "Edit the allowed destinations" }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: /Allowed destinations/ });
   await sheet.getByRole("button", { name: "Remove acme-shop" }).press("Enter");
-  await expect(sheet.getByText("acme-shop uses it now.")).toBeVisible();
+  await expect(sheet.getByText("acme-shop uses this secret now.")).toBeVisible();
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
 });
@@ -30,8 +30,8 @@ test("a secret that was not saved keeps the form", async ({ page }) => {
   await page.getByRole("button", { name: "New secret" }).click();
   await page.getByLabel(/^Name/).fill("warehouse-key");
   await page.getByLabel(/^Value/).fill("example-value-123");
-  await pick(page, /^Where it may be sent/, "acme-warehouse", /acme-warehouse/, true);
-  await page.getByRole("button", { name: "Save the secret" }).click();
+  await pick(page, /^Allowed destinations/, "acme-warehouse", /acme-warehouse/, true);
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/the database did not answer/)).toBeVisible();
   await expect(page.getByLabel(/^Name/)).toHaveValue("warehouse-key");
 });

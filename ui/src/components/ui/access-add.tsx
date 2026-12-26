@@ -39,20 +39,20 @@ export function AddAccess({ source, roles, refuse, onAdd, onDone, max }: Props) 
       await onAdd(items, role);
       onDone(items);
     } catch (e) {
-      setFailure(e instanceof Error && e.message ? e.message : "The connection dropped.");
+      setFailure(e instanceof Error && e.message ? e.message : "The connection was lost.");
       setBusy(false);
     }
   };
   return (
     <Form onSubmit={() => void add()} className="gap-3.5 rounded-md bg-muted p-3" onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !busy) onDone([]); }}>
       <h4 ref={box} className="font-semibold">Add people</h4>
-      <PickManyField label="Who" required help="Several at once. You can also paste addresses." source={source} value={items.map((i) => i.id)} known={items} onChange={(_, chosen) => setItems(chosen)} refuse={refuse} max={max} />
-      <RadioField label="What they may do" required value={role} onChange={setRole} options={roles.map((r) => ({ value: r.value, label: r.label, help: r.help }))} />
-      {failure && <Note tone="error" title="No one was added.">{failure} Your choice is still here.</Note>}
+      <PickManyField label="People" required help="You can add several people at once or paste email addresses." source={source} value={items.map((i) => i.id)} known={items} onChange={(_, chosen) => setItems(chosen)} refuse={refuse} max={max} />
+      <RadioField label="Role" required value={role} onChange={setRole} options={roles.map((r) => ({ value: r.value, label: r.label, help: r.help }))} />
+      {failure && <Note tone="error" title="The people could not be added">{failure} Your selection is kept.</Note>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" busy={busy && "Adding…"}>{items.length ? `Add ${items.length > 1 ? `${items.length} ` : ""}as ${label}` : "Add"}</Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={() => onDone([])}>Cancel</Button>
-        <span className="min-w-0 text-xs text-muted-foreground">They are told in the Inbox, and by email if they have that on.</span>
+        <span className="min-w-0 text-xs text-muted-foreground">They will be notified in their Inbox and by email.</span>
       </div>
     </Form>
   );

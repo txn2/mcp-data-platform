@@ -97,11 +97,24 @@ const (
 	targetStandalone    = "standalone"
 )
 
-// Decide reports whether u may open the target. The caller's persona is the
-// one on ctx (portaldomain.WithCallerPersona), as on every portal request.
-// known says whether the person is one the platform knows: a signed-in caller
-// always is; a named address only when the directory holds it.
+// Decide reports whether u, who asks for themselves, may open the target: as
+// its page does, which an administrator opens without a share (#3626). The
+// caller's persona is the one on ctx (portaldomain.WithCallerPersona), as on
+// every portal request. known says whether the person is one the platform
+// knows: a signed-in caller always is; a named address only when the directory
+// holds it.
 func (r *Reach) Decide(ctx context.Context, u *access.User, known bool, targetType, targetID string) Outcome {
+	if outcome := r.given(ctx, u, known, targetType, targetID); outcome != Denied {
+		return outcome
+	}
+	onAPage := targetType == targetAsset || targetType == targetCollection
+	return openIf(onAPage && r.cfg.Access.IsAdmin(u))
+}
+
+// given is whether the target is u's own or shared with them. It decides for a
+// person somebody else names: a mention, a reply and a publish never take an
+// administrator for one of the people an item was shared with (#3100).
+func (r *Reach) given(ctx context.Context, u *access.User, known bool, targetType, targetID string) Outcome {
 	if r == nil || r.cfg.Access == nil || u == nil {
 		return Failed
 	}
@@ -136,7 +149,7 @@ func (r *Reach) asset(ctx context.Context, u *access.User, id string) Outcome {
 	if err != nil || asset == nil || asset.DeletedAt != nil {
 		return Missing
 	}
-	granted, err := r.cfg.Access.AssetViewGrant(ctx, id, asset, u)
+	granted, err := r.cfg.Access.AssetGiven(ctx, id, asset, u)
 	if err != nil {
 		return Failed
 	}
@@ -258,13 +271,14 @@ func (r *Reach) PersonaName(roles []string) string {
 // Access is the authorization core the decisions are made with.
 func (r *Reach) Access() *access.Checker { return r.cfg.Access }
 
-// CanOpen reports whether the person at an address can open the target now.
+// CanOpen reports whether the person at an address can open the target now,
+// because it is theirs or shared with them.
 func (r *Reach) CanOpen(ctx context.Context, email, targetType, targetID string) bool {
 	if r == nil || strings.TrimSpace(email) == "" {
 		return false
 	}
 	p := r.personOf(ctx, email)
-	return r.Decide(asPerson(ctx, p), p.User, p.Known, targetType, targetID) == Open
+	return r.given(asPerson(ctx, p), p.User, p.Known, targetType, targetID) == Open
 }
 
 // asPerson is ctx with p as its caller. A knowledge page's store takes who is

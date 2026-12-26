@@ -20,7 +20,7 @@ export function AddressCheck({ app, environment, issuer }: { app: string; enviro
   const { data, isFetching, isError } = useQuery({ queryKey: ["sign-in-address", settled], queryFn: () => checkAddress(app, environment, settled), enabled: settled !== "", retry: false, staleTime: 60_000 });
   if (issuer === "") return null;
   if (settled !== issuer || isFetching) return <p role="status" className="text-xs text-muted-foreground">Looking for the sign-in service…</p>;
-  if (isError) return <Result ok={false}>The address could not be checked just now. You can save it all the same.</Result>;
+  if (isError) return <Result ok={false}>The address could not be checked just now. You can still save it.</Result>;
   if (!data) return null;
   return data.outcome === "found" ? <Said result={data} /> : <div role="status"><Note tone="warn">{sayCheck(data).text}</Note></div>;
 }
@@ -28,7 +28,7 @@ export function AddressCheck({ app, environment, issuer }: { app: string; enviro
 /** The secret itself, for a service that is not saved: a stored one goes only to a service that is. */
 const TypedSecret = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
   <div className="w-full">
-    <SecretField label="Secret for the test" stored={false} value={value} onChange={(next) => onChange(next ?? "")} help="This sign-in service is not saved yet, so the stored secret is not sent to it. Type the secret to test it now. It is not saved." />
+    <SecretField label="Secret for the test" stored={false} value={value} onChange={(next) => onChange(next ?? "")} help="This sign-in service is not saved yet, so the stored secret is not sent to it. Enter the secret to test it now. It is not saved." />
   </div>
 );
 

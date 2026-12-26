@@ -190,7 +190,7 @@ func (s *Service) validatePersonas(names []string) error {
 	}
 	for _, p := range names {
 		if !known[p] {
-			return &InvalidError{Msg: fmt.Sprintf("The persona %s was deleted, so nobody is told through it. Take it out and save again.", p)}
+			return &InvalidError{Msg: fmt.Sprintf("The persona %s no longer exists. Remove it from the list and save again.", p)}
 		}
 	}
 	return nil

@@ -68,12 +68,12 @@ function refused({ one, onLine, onAgain }: ResultProps, { refusals }: Extract<Ou
 function failed({ dirty, onAgain }: ResultProps, { work, error }: Extract<Outcome, { kind: "failed" }>): Told {
   const { status, message } = (error ?? {}) as { status?: number; message?: string };
   if (work === "try" && status === BUSY_SERVER) {
-    return { tone: "warn", title: "Four tries are running at the moment", body: <p>No more can run at the same time. Wait a moment and try again.</p>, actions: <Button type="button" variant="outline" onClick={() => onAgain("try")}>Try again…</Button> };
+    return { tone: "warn", title: "Four test runs are active", body: <p>Wait until one of them ends, then try again.</p>, actions: <Button type="button" variant="outline" onClick={() => onAgain("try")}>Try again…</Button> };
   }
   return {
     tone: "bad",
     title: FAILED[work],
-    body: <p className="wrap-anywhere">{status ? message : "The connection dropped."} {dirty ? "Your changes are still here." : ""}</p>,
+    body: <p className="wrap-anywhere">{status ? message : "The connection was lost."} {dirty ? "Your changes are still here." : ""}</p>,
     actions: <Button type="button" variant="outline" onClick={() => onAgain(work)}>Try again</Button>,
   };
 }

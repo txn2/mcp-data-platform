@@ -74,13 +74,13 @@ func TestEachEndOfASignInSaysWhatHappened_RealDB(t *testing.T) {
 	require.Equal(t, http.StatusFound, w.Code, w.Body.String())
 	assert.Equal(t, "/portal/admin/connections/mcp/alpha?signed_in=1&tab=signin", w.Header().Get("Location"))
 	w = h.back(code)
-	assert.Contains(t, w.Body.String(), "This sign-in is not open any more")
+	assert.Contains(t, w.Body.String(), "This sign-in is no longer valid")
 	assert.NotContains(t, w.Body.String(), "alpha")
 
 	_, state = h.start(`{"own_window":true}`)
 	w = h.back("code=c&state=" + url.QueryEscape(state))
 	require.Equal(t, http.StatusOK, w.Code)
-	for _, said := range []string{"You are signed in", "alpha", "login.example.com", "ana@example.com", "does not let the portal renew it"} {
+	for _, said := range []string{"You are signed in", "alpha", "login.example.com", "ana@example.com", "The sign-in cannot be renewed automatically. Someone has to sign in again after that."} {
 		assert.Contains(t, w.Body.String(), said)
 	}
 
@@ -88,7 +88,7 @@ func TestEachEndOfASignInSaysWhatHappened_RealDB(t *testing.T) {
 	_, state = h.start(`{"return_url":"/portal/here"}`)
 	w = h.back("error=access_denied&error_description=" + url.QueryEscape("<b>no</b>"+strings.Repeat("x", 3000)) + "&state=" + url.QueryEscape(state))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "The sign-in was not finished")
+	assert.Contains(t, w.Body.String(), "Sign-in was not completed")
 	assert.Contains(t, w.Body.String(), "&lt;b&gt;no")
 	assert.NotContains(t, w.Body.String(), strings.Repeat("x", 2001))
 	assert.Contains(t, w.Body.String(), "sign_in_again="+url.QueryEscape(state))
@@ -113,22 +113,22 @@ func TestWhyAnExchangeFailed_RealDB(t *testing.T) {
 		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status); _, _ = w.Write([]byte(body)) }
 	}
 	for heading, answer := range map[string]http.HandlerFunc{
-		"The service does not accept the portal": refuse(http.StatusUnauthorized, `{"error":"invalid_client","error_description":"secret-hush is wrong"}`),
-		"The sign-in failed":                     refuse(http.StatusBadRequest, `{"error":"invalid_scope"}`),
-		"The service does not answer the portal": func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"The client ID or secret was rejected": refuse(http.StatusUnauthorized, `{"error":"invalid_client","error_description":"secret-hush is wrong"}`),
+		"The sign-in failed":                   refuse(http.StatusBadRequest, `{"error":"invalid_scope"}`),
+		"The service did not respond":          func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
 	} {
 		h.answer = answer
 		_, state := h.start("")
 		w := h.back("code=c&state=" + url.QueryEscape(state))
 		assert.Contains(t, w.Body.String(), heading)
-		assert.Contains(t, w.Body.String(), "that sign-in is as it was")
+		assert.Contains(t, w.Body.String(), "The connection has not been changed.")
 	}
 	_, state := h.start("")
-	assert.Contains(t, h.back("state="+url.QueryEscape(state)).Body.String(), "The answer was not complete")
+	assert.Contains(t, h.back("state="+url.QueryEscape(state)).Body.String(), "The response was incomplete")
 
 	_, state = h.start("")
 	h.conns.getErr = platform.ErrConnectionNotFound
-	assert.Contains(t, h.back("code=c&state="+url.QueryEscape(state)).Body.String(), "The connection does not exist any more")
+	assert.Contains(t, h.back("code=c&state="+url.QueryEscape(state)).Body.String(), "The connection no longer exists")
 	h.conns.getErr = nil
 
 	// One that came back late is named by the code it brings.
@@ -136,6 +136,6 @@ func TestWhyAnExchangeFailed_RealDB(t *testing.T) {
 	_, err := h.signs.DB.Exec(`UPDATE connection_sign_ins SET started_at = NOW() - INTERVAL '11 minutes'`)
 	require.NoError(t, err)
 	w := h.back("code=c&state=late")
-	assert.Contains(t, w.Body.String(), "It took too long")
+	assert.Contains(t, w.Body.String(), "The sign-in has expired")
 	assert.Contains(t, w.Body.String(), "alpha")
 }

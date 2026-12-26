@@ -20,7 +20,7 @@ export const tableSource = (domains = false): PickSource => ({
   placeholder: "Search tables",
   search: async (text, signal) => {
     const { items, total } = await findTables(text, signal);
-    const said = (row: CatalogRow) => (domains ? (row.domain_name ? `In ${row.domain_name} now` : "In no domain") : short(markdownToPlainText(row.description), LINE));
+    const said = (row: CatalogRow) => (domains ? (row.domain_name ? `Currently in ${row.domain_name}` : "No domain") : short(markdownToPlainText(row.description), LINE));
     return { items: items.map((row) => ({ id: row.reference, name: row.name, detail: [`${row.connection}: ${row.path}`, said(row)].filter(Boolean).join(". "), icon: Table2 })), total };
   },
 });

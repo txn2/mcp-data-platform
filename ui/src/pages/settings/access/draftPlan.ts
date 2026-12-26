@@ -28,7 +28,7 @@ export interface DraftForm {
 export const draftPlan = (nameOf: (persona: string) => string): SectionPlan<DraftSettings, DraftForm, object> => ({
   id: "draft-limits",
   path: "/settings/draft-limits",
-  fields: [{ id: "personas", label: "Personas that may test for longer", noUsual: true, say: (limits: Limit[]) => sayThings(limits.map((l) => `${nameOf(l.persona)} ${sayTime(l.seconds)}`), "nobody") }],
+  fields: [{ id: "personas", label: "Longer limits for personas", noUsual: true, say: (limits: Limit[]) => sayThings(limits.map((l) => `${nameOf(l.persona)} ${sayTime(l.seconds)}`), "none") }],
   read: (s) => ({ personas: s.personas ?? [] }),
   write: (f) => f,
 });
@@ -38,6 +38,6 @@ export const allOf = (s: DraftSettings | undefined) => s?.default_seconds ?? MIN
 
 /** What about a limit does not work any more, or "". */
 export function limitTrouble(l: Limit, s: DraftSettings | undefined, known: string[] | undefined): string {
-  if (s?.unknown_personas?.includes(l.persona) || (known && !known.includes(l.persona))) return "This persona does not exist any more";
-  return l.seconds > mostOf(s) ? `Counts as ${sayTime(mostOf(s))}, the most there can be here` : "";
+  if (s?.unknown_personas?.includes(l.persona) || (known && !known.includes(l.persona))) return "This persona no longer exists";
+  return l.seconds > mostOf(s) ? `Limited to ${sayTime(mostOf(s))}, the highest possible value` : "";
 }

@@ -3,10 +3,10 @@ import { sayDate } from "@/lib/values";
 import { STATUS as INSIGHT_STATUS } from "../insights/words";
 
 export const STATUS: Record<MemoryStatus, { word: string; help: string }> = {
-  in_use: { word: "In use", help: "Your assistant knows it, and uses it when it fits" },
-  out_of_date: { word: "May be out of date", help: "A table it is about changed. Your assistant leaves it out until you say it is right" },
-  replaced: { word: "Replaced", help: "A newer memory took its place" },
-  forgotten: { word: "Forgotten", help: "Your assistant no longer uses it" },
+  in_use: { word: "In use", help: "Used by your assistant when relevant" },
+  out_of_date: { word: "May be out of date", help: "A related table changed. Not used until you confirm it" },
+  replaced: { word: "Replaced", help: "Replaced by a newer memory" },
+  forgotten: { word: "Forgotten", help: "No longer used by your assistant" },
 };
 
 export const KIND: Record<MemoryKind, { word: string; help: string }> = {
@@ -19,12 +19,12 @@ export const KIND: Record<MemoryKind, { word: string; help: string }> = {
 
 /** How the insight stands that a memory also is. */
 export const sayInsight = (insight: NonNullable<Memory["insight"]>): { word: string; tone?: "off" } =>
-  insight === "taken_back" ? { word: "Taken back", tone: "off" } : { word: INSIGHT_STATUS[insight].word };
+  insight === "taken_back" ? { word: "Withdrawn", tone: "off" } : { word: INSIGHT_STATUS[insight].word };
 
 const READERS: Record<MemoryDetail["readers"]["who"], string> = {
   you: "You",
   assistant: "You and your assistant",
-  reviewers: "You, your assistant and the people who review",
+  reviewers: "You, your assistant and reviewers",
   everyone: "Everyone",
 };
 
@@ -39,15 +39,15 @@ const DAY = 86_400_000;
 
 /** What becomes of a forgotten memory. A server may keep them. */
 export function sayKept(deletedAt: string | undefined, now = Date.now()): string {
-  if (!deletedAt) return "It stays in this list until you delete it.";
+  if (!deletedAt) return "It is kept in this list until you delete it.";
   const at = new Date(deletedAt);
   const days = Math.max(1, Math.ceil((at.getTime() - now) / DAY));
-  return `It stays in this list for ${days === 1 ? "1 more day" : `${days} more days`}, until ${sayDate(at)}, then it is deleted. You can delete it sooner.`;
+  return `It will be deleted in ${days === 1 ? "1 day" : `${days} days`}, on ${sayDate(at)}.`;
 }
 
 /** What forgetting did, which depends on the insight it also is. */
 export function sayForgotten({ insight }: Pick<Memory, "insight">): string {
-  if (insight === "waiting") return "Forgotten. Its insight is taken out of the review too";
-  if (insight === "applied" || insight === "approved") return "Forgotten. Other people no longer find its insight. Text already added to pages and tables is kept";
-  return "Forgotten. Your assistant no longer uses it";
+  if (insight === "waiting") return "Memory forgotten. Its insight was also removed from review";
+  if (insight === "applied" || insight === "approved") return "Memory forgotten. Its insight is no longer visible to others";
+  return "Memory forgotten";
 }

@@ -93,7 +93,7 @@ function overtaken(t: MockThread, after: string | null | undefined) {
   const at = all.findIndex((e) => e.id === after);
   const newer = at < 0 ? [] : all.slice(at + 1).filter((e) => e.author_email !== ME && !e.deleted_at);
   if (newer.length === 0) return undefined;
-  return problem(409, "somebody else wrote in this thread first; nothing of yours was saved", {
+  return problem(409, "someone else replied first; your reply was not saved", {
     type: "urn:mcp-data-platform:problem:changed-since", event: newer[newer.length - 1], newest: all[all.length - 1]!.id, thread_status: t.status,
   });
 }

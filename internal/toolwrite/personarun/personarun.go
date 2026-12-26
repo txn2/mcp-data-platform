@@ -21,12 +21,12 @@ const thisPlatform = "platform-admin"
 
 // Why a call cannot be run with the rights of a persona.
 const (
-	whyPlatform   = "The connection “" + thisPlatform + "” is this platform itself, and answers for the person who calls. “Run as” cannot show what a persona would get from it. Choose your own access."
-	whyAutomation = "Automations run with the rights of the person who owns them, so “Run as” cannot show what a persona would get. Choose your own access."
-	whyApp        = "The automations of an application run with the rights of the people who own them, so an application cannot be changed with “Run as”. Choose your own access."
-	whySite       = "The pages of a site can call automations, and its picture is drawn as its owner, so a site cannot be changed or captured with “Run as”. Choose your own access."
-	whyApproval   = "An approval can start an automation, which runs with the rights of the person who owns it. It cannot be given with “Run as”. Choose your own access."
-	whyUnknown    = "It is not known with whose rights this call would work, so it cannot be run with “Run as”. Choose your own access."
+	whyPlatform   = "The connection “" + thisPlatform + "” is this platform itself and always uses the permissions of the caller, so “Run as” cannot show what a persona would get. Choose your own access."
+	whyAutomation = "Automations run with the permissions of the person who owns them, so “Run as” cannot show what a persona would get. Choose your own access."
+	whyApp        = "The automations of an application run with the permissions of the people who own them, so an application cannot be changed with “Run as”. Choose your own access."
+	whySite       = "The pages of a site can call automations, and its preview image is created with the permissions of its owner, so a site cannot be changed or captured with “Run as”. Choose your own access."
+	whyApproval   = "An approval can start an automation, which runs with the permissions of the person who owns it, so approvals are not possible with “Run as”. Choose your own access."
+	whyUnknown    = "It is unknown which permissions this call would use, so it cannot be run with “Run as”. Choose your own access."
 )
 
 // rule is one tool. Without arg the whole tool is in starts or in neither;
@@ -216,7 +216,7 @@ type Limits struct {
 	Argument string   `json:"argument,omitempty" example:"command"`
 	Refused  []string `json:"refused" example:"handler_set,run_draft"`
 	// Why is the reason, as a sentence.
-	Why string `json:"why,omitempty" example:"Automations run with the rights of the person who owns them."`
+	Why string `json:"why,omitempty" example:"Automations run with the permissions of the person who owns them."`
 }
 
 // LimitsOf is what of a tool cannot be run with the rights of a persona.

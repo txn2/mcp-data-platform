@@ -30,14 +30,14 @@ describe("PageArea sheet", () => {
   it("opens at 60% and is made full size with the handle, remembering the choice", () => {
     const { unmount } = render(<PageArea><Panel /></PageArea>);
     expect(slot().className).toContain("h-[60dvh]");
-    fireEvent.click(screen.getByRole("button", { name: "Make the feedback sheet bigger" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand feedback" }));
     expect(slot().className).toContain("absolute inset-0");
     expect(slot().dataset.sheetSize).toBe("full");
     expect(localStorage.getItem("feedback-sheet-size")).toBe("full");
     unmount();
     render(<PageArea><Panel /></PageArea>);
     expect(slot().dataset.sheetSize).toBe("full");
-    fireEvent.click(screen.getByRole("button", { name: "Make the feedback sheet smaller" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse feedback" }));
     expect(slot().className).toContain("h-[60dvh]");
   });
 
@@ -70,7 +70,7 @@ describe("PageArea sheet", () => {
       throw new Error("blocked");
     });
     render(<PageArea><Panel /></PageArea>);
-    fireEvent.click(screen.getByRole("button", { name: "Make the feedback sheet bigger" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand feedback" }));
     expect(slot().dataset.sheetSize).toBe("full");
   });
 });

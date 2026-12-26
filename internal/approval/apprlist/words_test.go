@@ -24,12 +24,13 @@ func TestACallSaysHowManyAreAllowedAndUsed(t *testing.T) {
 		return &approval.Request{CallsAsked: asked, CallsApproved: approved, CallsUsed: used, Handlers: []approval.HandlerAsk{{Script: "guard"}}}
 	}
 	one := saying(TypeCall, "pending", "root@example.com", call(1, 0, 0), Facts{})
-	assert.Equal(t, []string{"Sam Ortiz can make this call once, until the time you choose.", "After that the script “guard” stops such calls again."}, one.Approve)
+	assert.Equal(t, []string{"Sam Ortiz can make this call once until the time you set.", "After that, the script “guard” will block these calls again."}, one.Approve)
 	many := saying(TypeCall, "pending", "sam@example.com", call(20, 0, 0), Facts{})
-	assert.Equal(t, "You can make up to 20 calls like this one, until the time the person who approves it chooses.", many.Approve[0])
+	assert.Equal(t, "You can make up to 20 calls of this kind until the time set by the approver.", many.Approve[0])
+	assert.Equal(t, "After that, or once all are used, the script “guard” will block these calls again.", many.Approve[1])
 	for used, want := range map[int]string{
-		0: "20 calls allowed. None is used so far.", 1: "20 calls allowed. 1 is used.", 3: "20 calls allowed. 3 are used.",
-		20: "20 calls allowed. All are used, so the next one is stopped again.",
+		0: "20 calls allowed. None used yet.", 1: "20 calls allowed. 1 used.", 3: "20 calls allowed. 3 used.",
+		20: "20 calls allowed. All used. Further calls need a new approval.",
 	} {
 		assert.Equal(t, want, saying(TypeCall, "approved", "root@example.com", call(20, 20, used), Facts{}).Outcome)
 	}
@@ -41,20 +42,20 @@ func TestARunSaysWhatWasSent(t *testing.T) {
 		return &approval.Request{ScriptName: "mailer", Plan: &p}
 	}
 	exact := saying(TypePlan, "pending", "root@example.com", plan(approval.Plan{Mode: approval.PlanExact, Calls: 240}), Facts{})
-	assert.Equal(t, "The automation makes exactly these 240 calls, in this order, for Sam Ortiz. It starts at once.", exact.Approve[0])
-	assert.Equal(t, "Calls that were sent cannot be undone.", exact.Warning)
+	assert.Equal(t, "The automation will make these 240 calls in this order for Sam Ortiz. It starts immediately.", exact.Approve[0])
+	assert.Equal(t, "Calls cannot be undone after they are made.", exact.Warning)
 	again := saying(TypePlan, "pending", "root@example.com", plan(approval.Plan{Mode: approval.PlanRerun, MaxCalls: 264, MaxItems: 2640}), Facts{})
-	assert.Equal(t, "The automation runs again, and may make up to 264 calls with 2,640 items.", again.Approve[0])
+	assert.Equal(t, "The automation will run again and can make up to 264 calls with 2,640 items.", again.Approve[0])
 	for want, res := range map[string]*approval.PlanResult{
-		"It is being sent now.":    nil,
-		"All 240 calls were made.": {Sent: 240, Of: 240},
-		"The call was made.":       {Sent: 1, Of: 1},
-		"3 of 5 calls were made. Then the run stopped. The rest is not sent on its own.":        {Sent: 3, Of: 5, Error: "422"},
-		"It stopped after 240 calls, which is what was approved, and asked again for the rest.": {Sent: 240, Of: 300, NextRequestID: "apr_2", Error: "over"},
+		"The calls are in progress.": nil,
+		"All 240 calls were made.":   {Sent: 240, Of: 240},
+		"The call was made.":         {Sent: 1, Of: 1},
+		"3 of 5 calls were made before the run stopped. The remaining calls will not be made automatically.": {Sent: 3, Of: 5, Error: "422"},
+		"It stopped after the approved 240 calls and requested approval for the rest.":                       {Sent: 240, Of: 300, NextRequestID: "apr_2", Error: "over"},
 	} {
 		assert.Equal(t, want, saying(TypePlan, "approved", "sam@example.com", plan(approval.Plan{Result: res}), Facts{}).Outcome)
 	}
-	assert.Equal(t, "Nothing was sent.", saying(TypePlan, "expired", "sam@example.com", plan(approval.Plan{}), Facts{}).Outcome)
+	assert.Equal(t, "No calls were made.", saying(TypePlan, "expired", "sam@example.com", plan(approval.Plan{}), Facts{}).Outcome)
 }
 
 func TestAFileVersionSaysWhoWaits(t *testing.T) {
@@ -63,37 +64,37 @@ func TestAFileVersionSaysWhoWaits(t *testing.T) {
 	}
 	two := file(approval.File{Kept: true, ApprovedBefore: &approval.FileApproved{Version: 3}, NeededBy: []approval.FileNeed{{Script: "a", Waiting: 1}, {Script: "b", Waiting: 1}}})
 	got := saying(TypeFile, "pending", "root@example.com", two, Facts{})
-	assert.Equal(t, "2 automations can read version 4. 2 runs that wait for it go on at once.", got.Approve[0])
-	assert.Equal(t, "Version 4 is not used. 2 runs that wait for it stop. Later runs go on with version 3.", got.Decline)
+	assert.Equal(t, "2 automations can read version 4. 2 waiting runs will continue immediately.", got.Approve[0])
+	assert.Equal(t, "Version 4 will not be used. 2 waiting runs will stop. Later runs continue to use version 3.", got.Decline)
 	assert.Empty(t, got.Blocked)
 	first := file(approval.File{NeededBy: []approval.FileNeed{{Script: "a"}}})
 	got = saying(TypeFile, "pending", "root@example.com", first, Facts{})
 	assert.Equal(t, "“a” can read version 4.", got.Approve[0])
-	assert.Equal(t, "Version 4 is not used. No version is approved, so the automation cannot read the file.", got.Decline)
+	assert.Equal(t, "Version 4 will not be used. The automation cannot read the file until a version is approved.", got.Decline)
 	assert.NotEmpty(t, got.Blocked)
 	assert.Equal(t, "Version 4 is not used.", saying(TypeFile, "withdrawn", "sam@example.com", first, Facts{}).Outcome)
 }
 
 func TestVersionsNameTheOneBeforeThem(t *testing.T) {
 	r := &approval.Request{Version: 3, Changes: approval.Changes{ApprovedVersion: 2}, DecidedBy: "dana@example.com"}
-	assert.Equal(t, "Version 2 goes on checking calls.", saying(TypeHandler, "pending", "root@example.com", r, Facts{}).Decline)
-	assert.Equal(t, "The script runs with your permissions. Review the changes before you approve it.", saying(TypeHandler, "pending", "root@example.com", r, Facts{}).Approve[1])
-	assert.Equal(t, "Version 3 checks calls now, with the rights of Dana Park.", saying(TypeHandler, "approved", "sam@example.com", r, Facts{Now: Now{Version: 3}}).Outcome)
-	assert.Equal(t, "It was approved. Version 5 is in use now.", saying(TypeForm, "approved", "sam@example.com", r, Facts{Now: Now{Version: 5}}).Outcome)
-	assert.Equal(t, "The form is not open to everyone.", saying(TypeForm, "denied", "sam@example.com", &approval.Request{Version: 1}, Facts{}).Outcome)
+	assert.Equal(t, "Version 2 continues to check calls.", saying(TypeHandler, "pending", "root@example.com", r, Facts{}).Decline)
+	assert.Equal(t, "The script will run with your permissions. Review the changes before you approve it.", saying(TypeHandler, "pending", "root@example.com", r, Facts{}).Approve[1])
+	assert.Equal(t, "Version 3 now checks calls with the permissions of Dana Park.", saying(TypeHandler, "approved", "sam@example.com", r, Facts{Now: Now{Version: 3}}).Outcome)
+	assert.Equal(t, "Approved. Version 5 is now in use.", saying(TypeForm, "approved", "sam@example.com", r, Facts{Now: Now{Version: 5}}).Outcome)
+	assert.Equal(t, "The form requires sign-in.", saying(TypeForm, "denied", "sam@example.com", &approval.Request{Version: 1}, Facts{}).Outcome)
 }
 
 func TestTheFirstReleaseReplacesNothing(t *testing.T) {
 	r := &approval.Request{Version: 1, Target: "staging"}
 	got := saying(TypeRelease, "pending", "sam@example.com", r, Facts{})
-	assert.Equal(t, "Then visitors see release 1. Nothing is on staging now.", got.Approve[1])
-	assert.Equal(t, "This allows you to put it there, now or later, without another approval. This does not start automatically.", got.Approve[0])
-	assert.Equal(t, "Nothing is put on staging.", got.Decline)
+	assert.Equal(t, "Release 1 will be shown to visitors. staging currently has no release.", got.Approve[1])
+	assert.Equal(t, "This allows you to publish this release without another approval. It is not done automatically.", got.Approve[0])
+	assert.Equal(t, "No release will be published to staging.", got.Decline)
 	move := saying(TypeMove, "pending", "root@example.com", r, Facts{})
-	assert.Equal(t, "Then people see the previous version. If something else is released first, it has to ask again.", move.Approve[1])
-	assert.Equal(t, "Nothing is released to staging.", move.Decline)
+	assert.Equal(t, "This releases the previous version. If another version is released first, a new request is needed.", move.Approve[1])
+	assert.Equal(t, "No release will be made to staging.", move.Decline)
 	kept := saying(TypeRedirect, "pending", "root@example.com", r, Facts{KeepsPath: true})
-	assert.Contains(t, kept.Approve[1], "Page paths are kept")
+	assert.Contains(t, kept.Approve[1], "The page path is kept")
 }
 
 // TestEveryPurposeIsAType holds that a request filed for any purpose is listed
@@ -137,5 +138,5 @@ func TestEveryTypeHasItsWords(t *testing.T) {
 	assert.Equal(t, Words{Approve: []string{}}, saying("another", "pending", "sam@example.com", r, Facts{}))
 	assert.Empty(t, labelOf("another"))
 	mine := saying(TypeRename, "approved", "sam@example.com", r, Facts{})
-	assert.Equal(t, "It is not done yet. You can do it now, on the page of the automation.", mine.Outcome)
+	assert.Equal(t, "Not completed yet. You can do this now on the page of the automation.", mine.Outcome)
 }

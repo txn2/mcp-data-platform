@@ -81,10 +81,10 @@ func (t *Text) tidy() {
 func (t *Text) check(was *knowledgepage.Page) error {
 	t.tidy()
 	if t.Title == "" {
-		return refused("Give the page a title.")
+		return refused("Enter a title.")
 	}
 	if t.Body != was.Body && len(t.Body) > project.MaxPageBody {
-		return refused("The text is longer than 1 MB. Move a part of it to another page.")
+		return refused("The text is longer than 1 MB. Move part of it to another page.")
 	}
 	long := func(text, old string, most int) bool { return text != old && utf8.RuneCountInString(text) > most }
 	for _, l := range []struct {
@@ -92,11 +92,11 @@ func (t *Text) check(was *knowledgepage.Page) error {
 		msg  string
 		most int
 	}{
-		{long(t.Title, was.Title, maxTitle), "A title can have at most %d characters.", maxTitle},
-		{long(t.Summary, was.Summary, maxSummary), "A summary can have at most %d characters.", maxSummary},
-		{long(t.ChangeSummary, "", maxChange), "What you changed can have at most %d characters.", maxChange},
-		{!slices.Equal(t.Tags, was.Tags) && len(t.Tags) > maxTags, "A page can have at most %d tags.", maxTags},
-		{slices.ContainsFunc(t.Tags, func(tag string) bool { return !slices.Contains(was.Tags, tag) && long(tag, "", maxTag) }), "A tag can have at most %d characters.", maxTag},
+		{long(t.Title, was.Title, maxTitle), "The title can have up to %d characters.", maxTitle},
+		{long(t.Summary, was.Summary, maxSummary), "The summary can have up to %d characters.", maxSummary},
+		{long(t.ChangeSummary, "", maxChange), "The change summary can have up to %d characters.", maxChange},
+		{!slices.Equal(t.Tags, was.Tags) && len(t.Tags) > maxTags, "A page can have up to %d tags.", maxTags},
+		{slices.ContainsFunc(t.Tags, func(tag string) bool { return !slices.Contains(was.Tags, tag) && long(tag, "", maxTag) }), "A tag can have up to %d characters.", maxTag},
 	} {
 		if l.over {
 			return refused(l.msg, l.most)
@@ -162,7 +162,7 @@ func (s *Service) briefless(ctx context.Context, p *project.Opened) error {
 		return err
 	}
 	if brief != "" {
-		return refused("This project has a brief already. Look at the list again.")
+		return refused("This project already has a main page. Reload the list.")
 	}
 	return nil
 }
@@ -234,7 +234,7 @@ func (s *Service) Version(ctx context.Context, actor project.Actor, id, page str
 	return v, err
 }
 
-var errBriefStays = refused("The brief stands first, so it cannot be moved.")
+var errBriefStays = refused("The main page is always first and cannot be moved.")
 
 // Save writes the next version of a page and puts it where it says. A save that
 // changes nothing of the text makes no version. One that began from an older
@@ -462,10 +462,10 @@ func placeable(rows []Row, page, under string) error {
 		return nil
 	}
 	if !slices.ContainsFunc(rows, func(r Row) bool { return r.ID == under }) {
-		return refused("A page can only stand under another page of this project.")
+		return refused("The parent page must be in the same project.")
 	}
 	if slices.Contains(below(rows, page), under) {
-		return refused("A page cannot stand under itself or under a page that is under it.")
+		return refused("A page cannot be moved under itself or one of its subpages.")
 	}
 	return nil
 }
@@ -495,7 +495,7 @@ func reordered(rows []Row, page string, to Place) ([]string, error) {
 	}
 	n := slices.IndexFunc(rows, func(r Row) bool { return r.ID == to.Before && r.ParentPageID == to.Under })
 	if n < 0 || to.Before == page {
-		return nil, refused("The page it should stand before is not there any more. Look at the list again.")
+		return nil, refused("The page order has changed. Reload the list and try again.")
 	}
 	return slices.Insert(order, slices.Index(order, to.Before), page), nil
 }

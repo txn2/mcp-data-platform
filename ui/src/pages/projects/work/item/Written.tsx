@@ -35,7 +35,7 @@ export function Written({ thing, can, editing, onEditing, onNavigate }: { thing:
       </div>
       {text
         ? <Reading text={text} onNavigate={onNavigate} />
-        : <><p className="text-muted-foreground">{can ? "Add details for the person doing the work." : "No description yet."}</p>{edit("Write a description", "outline")}</>}
+        : <><p className="text-muted-foreground">No description yet.</p>{edit("Add description", "outline")}</>}
     </Card>
   );
 }
@@ -47,7 +47,7 @@ function Reading({ text, onNavigate }: { text: string; onNavigate: (path: string
   return (
     <>
       <div className={cut ? "relative max-h-80 overflow-hidden mask-b-from-70%" : ""} inert={cut}><MarkdownRenderer content={text} bare onNavigate={onNavigate} /></div>
-      {long && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</Button>}
+      {long && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
 }
@@ -77,8 +77,8 @@ function useWriting(thing: Thing, onDone: () => void) {
   const refused = (e: Error) => {
     const since = changedSince(e);
     if (!since) return setFailure(whyRefused(e, sayName));
-    const by = since.by ? sayName(since.by, thing.project) : "Somebody";
-    void refetch(thing).then((theirs) => setClash({ by, theirs }), () => setFailure("Somebody changed it meanwhile, and it could not be read again."));
+    const by = since.by ? sayName(since.by, thing.project) : "Someone";
+    void refetch(thing).then((theirs) => setClash({ by, theirs }), () => setFailure("Someone else changed this, and the latest version could not be loaded."));
   };
   const save = (now: Text, over: Thing = based) => {
     const from = textOf(over);
@@ -122,10 +122,10 @@ function Writing({ thing, onDone }: { thing: Thing; onDone: () => void }) {
         {(clash || failure) && (
           <div ref={trouble} className="grid grid-cols-[minmax(0,1fr)] gap-3">
             {clash && <ClashNote clash={clash} based={based} mine={{ title, text }} busy={busy} onMine={() => send(clash.theirs)} onTheirs={() => takeTheirs(clash.theirs)} />}
-            {failure && <Note tone="error" title="It was not saved">{failure} Everything you typed is still here.</Note>}
+            {failure && <Note tone="error" title="Your changes could not be saved">{failure} Your text is kept.</Note>}
           </div>
         )}
-        <TextField label="Title" required missing="Type a title." max={TITLE_MAX} value={title} onChange={setTitle} />
+        <TextField label="Title" required missing="Enter a title." max={TITLE_MAX} value={title} onChange={setTitle} />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <span className="font-medium">Description</span>
           <Suspense fallback={<Loading label="Loading the editor" />}>
@@ -147,13 +147,13 @@ function ClashNote({ clash: { by, theirs }, based, mine, busy, onMine, onTheirs 
   const [compare, setCompare] = useState(false);
   const both = (t: Text) => `${t.title}\n\n${t.text}`;
   return (
-    <Note tone="warn" title={`${by} changed ${theirs.title === based.title ? "the description" : "this"} while you were writing.`}>
-      <p role="alert">Yours is not saved yet. “Save mine” takes their change out again, unless you add it to yours first.</p>
-      {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="From theirs to yours" before={both(textOf(theirs))} after={both(mine)} /></div>}
+    <Note tone="warn" title={`${by} changed ${theirs.title === based.title ? "the description" : "this"} while you were editing.`}>
+      <p role="alert">Your version has not been saved. “Overwrite” replaces their change with your version.</p>
+      {compare && <div className="my-2 rounded-md border bg-card p-3"><CompareText label="Differences between their version and yours" before={both(textOf(theirs))} after={both(mine)} /></div>}
       <div className="mt-1.5 flex flex-wrap gap-2">
-        <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide the difference" : "Show the difference"}</Button>
-        <Button type="button" variant="outline" busy={busy && "Saving…"} onClick={onMine}>Save mine</Button>
-        <Button type="button" variant="outline" onClick={onTheirs}>Take theirs</Button>
+        <Button type="button" variant="outline" aria-expanded={compare} onClick={() => setCompare(!compare)}>{compare ? "Hide differences" : "Show differences"}</Button>
+        <Button type="button" variant="outline" busy={busy && "Saving…"} onClick={onMine}>Overwrite</Button>
+        <Button type="button" variant="outline" onClick={onTheirs}>Use their version</Button>
       </div>
     </Note>
   );

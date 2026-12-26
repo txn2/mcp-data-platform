@@ -28,10 +28,10 @@ func notRead(msg string) error { return &NotReadError{Msg: msg} }
 
 // The refusals.
 const (
-	msgEmpty      = "the query is empty"
-	msgOnlyRead   = "only one query that reads can be used here, such as SELECT"
-	msgUnfinished = "the query has a quote or a comment that never ends"
-	msgHandedOn   = "a query handed on to another database has to stand in the query as one text, and may only read"
+	msgEmpty      = "it is empty"
+	msgOnlyRead   = "only a single read-only statement is allowed, such as SELECT"
+	msgUnfinished = "a quote or a comment is not closed"
+	msgHandedOn   = "a query passed on to another database must be written as one read-only text"
 )
 
 // reads are the words a statement that only reads begins with. EXPLAIN is

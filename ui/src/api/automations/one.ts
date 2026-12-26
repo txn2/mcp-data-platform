@@ -33,9 +33,9 @@ export interface Param {
 export interface Contract {
   id: string;
   name: string;
-  display_name: string;
-  description: string;
-  owner_email: string;
+  display_name?: string;
+  description?: string;
+  owner_email?: string;
   version: number;
   enabled: boolean;
   library?: boolean;
@@ -55,7 +55,7 @@ export interface FullAutomation {
 
 export interface UsedConnection {
   name: string;
-  kind: string;
+  kind?: string;
   description?: string;
   problem?: "missing" | "no_access";
 }
@@ -83,14 +83,17 @@ export interface Overview {
   more_connections?: boolean;
   files?: WrittenFile[];
   file_count?: number;
-  owner_known: boolean;
+  owner_known?: boolean;
   owner_signed_in_at?: string;
   /** Of a library: how many use it, and how many of them an older version. */
   used_by: number;
   behind: number;
 }
 
-export const fullQuery = (id: string) => ({ queryKey: [...one(id), "full"], queryFn: () => apiFetch<FullAutomation>(pathOf(id)) });
+export const fullQuery = (id: string) => ({ queryKey: [...one(id), "full"], queryFn: async (): Promise<FullAutomation> => {
+  const { source = "", ...full } = await apiFetch<Omit<FullAutomation, "source"> & { source?: string }>(pathOf(id));
+  return { ...full, source };
+} });
 export const useFull = (id: string, enabled = true) => useQuery({ ...fullQuery(id), enabled });
 export const useOverview = (id: string) => useQuery({ queryKey: [...one(id), "overview"], queryFn: () => apiFetch<Overview>(pathOf(id, "/overview")) });
 

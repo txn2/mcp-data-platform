@@ -26,8 +26,8 @@ func SignInFailed(p *platform.Platform) func(w http.ResponseWriter, r *http.Requ
 // address that starts it once more.
 func SignInCard(d pageframe.Deployment, again, number string) pageframe.Card {
 	return pageframe.Card{
-		Heading: "Signing in could not start",
-		Lines:   []pageframe.Line{pageframe.Say("The fault is on our side, not in your account."), pageframe.Say("Try again in a few minutes.")},
+		Heading: "Sign-in could not be started",
+		Lines:   []pageframe.Line{pageframe.Say("Something went wrong on our side."), pageframe.Say("Try again in a few minutes.")},
 		Actions: []pageframe.Action{{Label: "Try again", Href: again, Primary: true}},
 		More:    []pageframe.Line{d.FaultLine(number)},
 	}

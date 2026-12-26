@@ -80,7 +80,7 @@ function timeIn({ headers, body }: Example): Found {
 
 /**
  * The settings of a signature as far as the look of the request tells them.
- * What is signed is a guess until the server has tried it with the secret.
+ * Signed content is a guess until the server has tried it with the secret.
  */
 export function guessSignature(example: Example): Found | null {
   const all = example.headers.flatMap(([n, v]) => signatureIn(n, v) ?? []);

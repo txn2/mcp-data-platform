@@ -37,10 +37,10 @@ afterEach(() => {
 describe("an approval link opened signed out (#3174)", () => {
   it("asks for a sign-in, then shows the request it named", async () => {
     render(<App />);
-    expect(await screen.findByText("After that the approval request opens.")).toBeInTheDocument();
+    expect(await screen.findByText("The approval request opens after you sign in.")).toBeInTheDocument();
     expect(screen.queryByText(ASKS)).toBeNull();
     fireEvent.change(screen.getByLabelText("Access key"), { target: { value: "key-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in with the key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { level: 1, name: ASKS }, { timeout: 10_000 })).toBeInTheDocument();
     expect(window.location.pathname).toBe(REQUEST);
   }, 20_000);

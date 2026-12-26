@@ -18,10 +18,10 @@ import { statusWord } from "../parts/words";
 type Side = "a" | "b";
 
 function sayWho(who: WhoCanOpen | undefined): string {
-  if (!who) return "Not known";
+  if (!who) return "Unknown";
   if (who.link) return "Anyone with the link";
   if (who.everyone) return "Everyone signed in";
-  if (!who.counted) return "Not known";
+  if (!who.counted) return "Unknown";
   const others = who.total - 1;
   return others <= 0 && who.personas.length === 0 ? "Only the owner" : [others > 0 && `${plural(others, "other person", "other people")}`, who.personas.length > 0 && plural(who.personas.length, "persona")].filter(Boolean).join(" and ");
 }
@@ -41,13 +41,13 @@ const date = (at: string) => sayDate(new Date(at));
 const LINES: [label: string, of: (asset: Asset, facts: Facts) => string][] = [
   ["Name", (a) => a.name],
   ["Description", (a) => a.description || "None"],
-  ["Kind", (a) => fileKindName({ contentType: a.content_type, fileName: a.name })],
+  ["Type", (a) => fileKindName({ contentType: a.content_type, fileName: a.name })],
   ["Status", (a) => statusWord(a.status?.value) || "None"],
   ["Tags", (a) => a.tags.join(", ") || "None"],
-  ["Owner", (a) => a.owner_email || "Not known"],
-  ["Who can open it", (_, f) => sayWho(f.who)],
-  ["Linked from", (_, f) => (f.links === undefined ? "Not known" : f.links ? plural(f.links, "item") : "Nothing")],
-  ["Opens", (_, f) => sayCount(f.member.opens)],
+  ["Owner", (a) => a.owner_email || "Unknown"],
+  ["Visible to", (_, f) => sayWho(f.who)],
+  ["Linked from", (_, f) => (f.links === undefined ? "Unknown" : f.links ? plural(f.links, "item") : "Nothing")],
+  ["Views", (_, f) => sayCount(f.member.opens)],
   ["Changed", (a) => date(a.updated_at)],
   ["Created", (a) => date(a.created_at)],
   ["Versions", (a) => sayCount(a.current_version)],
@@ -78,10 +78,10 @@ function Head({ side, facts, members, other, kept, onChoose, onKeep }: { side: S
   return (
     <div className="grid min-w-0 content-start gap-2">
       {members.length > 2
-        ? <ListField required label={side === "a" ? "First asset" : "Second asset"} value={member.id} onChange={onChoose} options={members.map((m) => ({ value: m.id, label: `${m.name}, changed ${date(m.updated_at)}`, reason: m.id === other ? "It is on the other side" : undefined }))} />
+        ? <ListField required label={side === "a" ? "First asset" : "Second asset"} value={member.id} onChange={onChoose} options={members.map((m) => ({ value: m.id, label: `${m.name}, changed ${date(m.updated_at)}`, reason: m.id === other ? "Selected on the other side" : undefined }))} />
         : <p className="font-semibold wrap-anywhere">{member.name}</p>}
       {asset ? <AssetThumb asset={asset} className="rounded-md border" /> : <span className="block aspect-4/3 rounded-md bg-muted" />}
-      <div><Button type="button" variant="outline" aria-pressed={kept} onClick={onKeep}>{kept && <Check aria-hidden />}{kept ? "Keeping this one" : "Keep this one"}</Button></div>
+      <div><Button type="button" variant="outline" aria-pressed={kept} onClick={onKeep}>{kept && <Check aria-hidden />}{kept ? "Keeping this asset" : "Keep this asset"}</Button></div>
     </div>
   );
 }
@@ -99,8 +99,8 @@ function Compared({ a, b, lines }: { a: Facts; b: Facts; lines?: Line[] }) {
   const names: [string, string] = [a.member.name, b.member.name];
   return (
     <>
-      <Lines title="Different" lines={lines.filter(differs)} names={names} none="No differences in these facts. Preview each asset to compare the content." />
-      <Lines title="The same" lines={lines.filter((l) => !differs(l))} names={names} none="Nothing is the same." />
+      <Lines title="Differences" lines={lines.filter(differs)} names={names} none="No differences in these details. Preview each asset to compare the content." />
+      <Lines title="In common" lines={lines.filter((l) => !differs(l))} names={names} none="Nothing in common." />
     </>
   );
 }

@@ -52,11 +52,11 @@ export function DetailsTab({ thing, onDo, onNavigate }: Props) {
   );
 }
 
-const SEARCH: Record<string, string> = Object.fromEntries(SEARCH_CHOICES.map((c) => [c.value, c.value === "none" ? "No. People open it from its folder" : c.label]));
+const SEARCH: Record<string, string> = Object.fromEntries(SEARCH_CHOICES.map((c) => [c.value, c.value === "none" ? "No" : c.label]));
 
 function Who({ id, mine }: { id: string; mine: boolean }) {
   const who = useWhoCanOpen("resources", id);
-  if (who.isError) return <NotLoaded small what="Who can open it" onRetry={() => void who.refetch()} />;
+  if (who.isError) return <NotLoaded small what="Visible to" onRetry={() => void who.refetch()} />;
   return who.data ? <WhoHas who={who.data} mine={mine} noun="file" /> : null;
 }
 
@@ -74,12 +74,12 @@ function About({ thing, onDo, onNavigate }: Props) {
       <LongText text={file.description} none="No description yet." />
       {file.tags.length > 0 ? <TagList tags={file.tags} onOpen={list} limit={8} /> : <p className="text-muted-foreground">No tags</p>}
       <FactRows>
-        <FactRow label="Who can open it">
+        <FactRow label="Visible to">
           <Who id={id} mine={mine} />
           {shares && <div className="-ml-1"><CardAct about="this file" onClick={() => onDo("share")}>Share…</CardAct></div>}
         </FactRow>
         <FactRow label="Uploaded by">{mine ? "You" : <Person email={file.uploader_email} />}, <When at={file.created_at} /></FactRow>
-        <FactRow label="Kind">{kind}{can && <CardAct about="the kind of the file" onClick={() => onDo("kind")}>Change…</CardAct>}</FactRow>
+        <FactRow label="Type">{kind}{can && <CardAct about="the file type" onClick={() => onDo("kind")}>Change…</CardAct>}</FactRow>
         <FactRow label="Size">{formatBytes(file.size_bytes)}</FactRow>
         <FactRow label="Included in search">{SEARCH[file.index_policy ?? "full"]}</FactRow>
         <Read file={file} />
@@ -100,7 +100,7 @@ function byWhom({ by_surface_30d: ways = {} }: ResourceUsage): string {
 
 function Read({ file: { usage, last_read_at: own } }: { file: Resource }) {
   const last = own ?? usage?.last_read_at;
-  if (!usage) return last ? <FactRow label="Last read"><When at={last} /></FactRow> : null;
+  if (!usage) return last ? <FactRow label="Last opened"><When at={last} /></FactRow> : null;
   const by = byWhom(usage);
   return (
     <>
@@ -108,7 +108,7 @@ function Read({ file: { usage, last_read_at: own } }: { file: Resource }) {
         {usage.reads_30d > 0 ? `${plural(usage.reads_30d, "time")} in the last 30 days` : "Not opened in the last 30 days"}
         {last && <>, last <When at={last} /></>}
       </FactRow>
-      {by && <FactRow label="By whom">{by}</FactRow>}
+      {by && <FactRow label="Read by">{by}</FactRow>}
     </>
   );
 }
@@ -116,10 +116,10 @@ function Read({ file: { usage, last_read_at: own } }: { file: Resource }) {
 function Address({ uri }: { uri: string }) {
   return (
     <div className="grid gap-1 border-t pt-2">
-      <h3 className="text-muted-foreground">Address for assistants and automations</h3>
+      <h3 className="text-muted-foreground">Reference for assistants and automations</h3>
       <div className="flex items-start gap-2">
         <span className="min-w-0 flex-1 font-mono text-code break-all">{uri}</span>
-        <Button type="button" variant="outline" className="shrink-0" onClick={() => copyText(uri, "The address")}>Copy</Button>
+        <Button type="button" variant="outline" className="shrink-0" onClick={() => copyText(uri, "The reference")}>Copy</Button>
       </div>
     </div>
   );
@@ -129,9 +129,9 @@ function Shown({ file }: { file: Resource }): ReactNode {
   const state = siteState(file);
   return (
     <FactRows>
-      <FactRow label="Now">{state?.label ?? "Always shown"}</FactRow>
-      {file.visible_from && state?.kind !== "waiting" && <FactRow label="Shown from">{siteTime(file.visible_from)}</FactRow>}
-      {file.visible_until && <FactRow label="Until">{siteTime(file.visible_until)}</FactRow>}
+      <FactRow label="Status">{state?.label ?? "Always shown"}</FactRow>
+      {file.visible_from && state?.kind !== "waiting" && <FactRow label="Visible from">{siteTime(file.visible_from)}</FactRow>}
+      {file.visible_until && <FactRow label="Visible until">{siteTime(file.visible_until)}</FactRow>}
     </FactRows>
   );
 }
@@ -150,10 +150,10 @@ function OnSites({ thing: { id, file, can }, onDo }: Pick<Props, "thing" | "onDo
   const timed = hasSiteTimes(file);
   if (!timed && !read.isError && !isServed(read.data)) return null;
   return (
-    <FactCard title="On sites" action={can && timed && <CardAct about="when sites show it" onClick={() => onDo("edit")}>Change…</CardAct>}>
+    <FactCard title="On sites" action={can && timed && <CardAct about="when it is visible on sites" onClick={() => onDo("edit")}>Change…</CardAct>}>
       {file.on_sites && <p>{sitesSentence(file.on_sites)}</p>}
       {timed && <Shown file={file} />}
-      {read.isError && <NotLoaded small what="The addresses on sites" onRetry={() => void read.refetch()} />}
+      {read.isError && <NotLoaded small what="The website addresses" onRetry={() => void read.refetch()} />}
       {read.data && <Addresses file={file} at={read.data} />}
     </FactCard>
   );
@@ -167,12 +167,12 @@ function Addresses({ file, at: { addresses, others } }: { file: Resource; at: Si
   return (
     <>
       {some && (
-        <Few of={addresses} keyOf={(a) => a.address} label="Addresses on sites">
+        <Few of={addresses} keyOf={(a) => a.address} label="Website addresses">
           {(a) => <div className="py-1"><span className="block text-muted-foreground">{a.site}, {a.environment}</span><SiteLink address={a.address} /></div>}
         </Few>
       )}
-      {given && <p className="text-muted-foreground">Pages that ask for this file as <span className="font-mono text-code break-all">{given}</span> get it too.</p>}
-      {others && <p className="text-muted-foreground">{some ? "It is also shown" : "It is shown"} on sites that you cannot open.</p>}
+      {given && <p className="text-muted-foreground">Pages that request this file as <span className="font-mono text-code break-all">{given}</span> also receive it.</p>}
+      {others && <p className="text-muted-foreground">{some ? "It is also shown" : "It is shown"} on sites you do not have access to.</p>}
     </>
   );
 }

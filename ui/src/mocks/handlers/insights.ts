@@ -13,7 +13,7 @@ const PATH = "/api/v1/portal/knowledge/insights";
 
 const refused = (status: number, detail: string, more: object = {}) => HttpResponse.json({ type: "about:blank", title: detail, status, detail, ...more }, { status });
 const reviews = () => globalThis.localStorage?.getItem("mock-persona") !== "analyst";
-const gone = () => refused(404, "This insight was withdrawn, or it belongs to someone else.");
+const gone = () => refused(404, "This insight was withdrawn or belongs to someone else.");
 
 const by = (key: (i: InsightDetail) => string) => (a: InsightDetail, b: InsightDetail) => key(a).localeCompare(key(b));
 
@@ -82,7 +82,7 @@ export const insightHandlers = [
     const newer = (id: string) => id in versions && versions[id] !== mockInsight(id)?.version;
     const can = ids.filter((id) => mockInsight(id)?.status === "waiting" && !newer(id));
     const restores = can.map((id) => decided(id, { decision: action, note: args?.reason }));
-    const skipped = ids.filter((id) => !can.includes(id)).map((id) => ({ id, reason: !mockInsight(id) ? "not found or no access" : mockInsight(id)!.status === "waiting" ? "Dana Kim changed it since you read it." : "It is decided already." }));
+    const skipped = ids.filter((id) => !can.includes(id)).map((id) => ({ id, reason: !mockInsight(id) ? "not found or no access" : mockInsight(id)!.status === "waiting" ? "Dana Kim has changed it since you opened it." : "It is already decided." }));
     return HttpResponse.json({ action, requested: ids.length, applied: can, skipped, undo: mockUndo(() => [...restores].reverse().forEach((r) => r())) });
   }),
   http.get(`${PATH}/:id/place`, ({ params, request }) => {
@@ -107,7 +107,7 @@ export const insightHandlers = [
     const one = shown(String(params.id));
     if (!one) return gone();
     const sent = (await request.json()) as Decision;
-    if (sent.decision === "decline" && !sent.note) return refused(400, "Say why. The person who found it reads this.");
+    if (sent.decision === "decline" && !sent.note) return refused(400, "Enter a reason.");
     return stale(request, one) ?? withUndo(one.id, decided(one.id, sent));
   }),
   http.post(`${PATH}/:id/take-back`, ({ params }) => {

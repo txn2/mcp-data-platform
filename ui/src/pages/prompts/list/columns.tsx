@@ -3,7 +3,7 @@ import type { ListColumn } from "@/components/ui/list";
 import type { FilterChoice } from "@/components/ui/list-filters";
 import { cn } from "@/lib/utils";
 import { plural, sayCount, sayWhen } from "@/lib/values";
-import { isNew, isUnused, sayFor, sayStatus, STATUS } from "../parts/words";
+import { isUnused, sayFor, sayStatus, STATUS } from "../parts/words";
 
 // The columns of the lists of prompts, those of administrators included.
 
@@ -18,7 +18,7 @@ const orNone = (text: string) => (text ? <span className="block truncate" title=
 
 export function sayLastRun(p: PromptRow): string {
   if (p.last_run_at) return sayWhen(new Date(p.last_run_at));
-  return isNew(p) ? "Not yet" : "Never";
+  return "Never";
 }
 
 const Description = ({ text }: { text: string }) => (text ? <span className="line-clamp-2 whitespace-normal wrap-anywhere" title={text.slice(0, 400)}>{text}</span> : <Quiet>No description</Quiet>);
@@ -31,7 +31,7 @@ const Status = ({ p }: { p: PromptRow }) => (
 );
 
 const runs = (): ListColumn<PromptRow>[] => [
-  { id: "runs", label: "Runs", text: (p) => sayCount(p.runs), width: 80, order: "amount", number: true },
+  { id: "runs", label: "Runs", text: (p) => sayCount(p.runs ?? 0), width: 80, order: "amount", number: true },
   { id: "last_run", label: "Last run", text: sayLastRun, cell: (p) => <span className={cn(isUnused(p) && "text-muted-foreground")}>{sayLastRun(p)}</span>, width: 110, order: "time" },
 ];
 
@@ -41,7 +41,7 @@ export const promptColumns = ({ ownerOf, personaOf }: Naming, used: boolean, sam
   { id: "status", label: "Status", text: sayStatus, cell: (p) => <Status p={p} />, width: 136, order: "text", hidden: sameStatus },
   ...(used ? runs() : []),
   { id: "owner", label: "Owner", text: ownerOf, width: 130, order: "text" },
-  { id: "for", label: "For", text: (p) => sayFor(p, personaOf), width: 130, order: "text" },
+  { id: "for", label: "Available to", text: (p) => sayFor(p, personaOf), width: 130, order: "text" },
   { id: "collection", label: "Collection", text: (p) => p.collection || "None", cell: (p) => orNone(p.collection ?? ""), width: 150, order: "text", hidden: true },
   { id: "tags", label: "Tags", text: (p) => p.tags.join(", ") || "None", cell: (p) => orNone(p.tags.join(", ")), width: 130, order: "text", hidden: true },
   { id: "changed", label: "Changed", text: (p) => (p.system ? "Never" : sayWhen(new Date(p.updated_at))), width: 110, order: "time", hidden: true },

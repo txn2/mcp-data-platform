@@ -32,11 +32,11 @@ const PLAN: SectionPlan<Settings, Form, object> = {
   id: "resources",
   path: "/settings/resources",
   fields: [
-    { id: "max_upload_bytes", label: "Largest file", say: saySize },
-    { id: "extract_max_members", label: "Most files in it", say: (n: number | null) => (n === null ? "empty" : sayCount(n)) },
-    { id: "extract_max_member_bytes", label: "Largest file in it", say: saySize },
-    { id: "extract_max_total_bytes", label: "All files together", say: saySize },
-    { id: "zip_max_bytes", label: "Largest folder download", say: saySize },
+    { id: "max_upload_bytes", label: "Largest upload", say: saySize },
+    { id: "extract_max_members", label: "Files in an archive", say: (n: number | null) => (n === null ? "empty" : sayCount(n)) },
+    { id: "extract_max_member_bytes", label: "Largest file in an archive", say: saySize },
+    { id: "extract_max_total_bytes", label: "Unpacked size of an archive", say: saySize },
+    { id: "zip_max_bytes", label: "Folder download size", say: saySize },
   ],
   read: (s) => ({ ...each((n) => s[n] || s.limits?.[n]?.value || null), unset: each((n) => s.limits?.[n]?.unset_value) }),
   // 0 takes the value away, so that a later change of the configuration file counts again.
@@ -56,20 +56,20 @@ export function sayDownload(bytes: number): string {
 export function Resources() {
   const s = useSection(PLAN);
   return (
-    <Section of={s} title="Resources" about="How large files can be when people upload, unpack and download them." works="Changes count for the next file. An upload link that somebody has keeps its old limit">
+    <Section of={s} title="Resources" about="Size limits for uploads, archives and downloads." works="Changes apply to new files. Existing upload links keep their limit">
       {(form) => (
         <>
-          <SettingsGroup title="Uploading">
+          <SettingsGroup title="Uploads">
             <Setting {...s.setting("max_upload_bytes")} wide>
-              <SizeField {...s.on("max_upload_bytes")} required min={MB} max={50 * GB} units={SIZES} help="For uploads in the portal, upload links, forms, exports and attachments of a mailbox. If something in front of the portal, such as a proxy, has a limit too, the smaller one counts." />
+              <SizeField {...s.on("max_upload_bytes")} required min={MB} max={50 * GB} units={SIZES} help="Applies to uploads in the portal, upload links, forms, exports and mailbox attachments. If a proxy in front of the portal has a lower limit, the lower limit applies." />
             </Setting>
           </SettingsGroup>
-          <SettingsGroup title="Unpacking an archive or a folder of a bucket" about="If one of these is passed, nothing is unpacked, and the person is told why.">
+          <SettingsGroup title="Archives and bucket folders" about="If a limit is exceeded, nothing is unpacked and the person sees the reason.">
             <Setting {...s.setting("extract_max_members")}>
               <NumberField {...s.on("extract_max_members")} required min={1} max={500_000} example="100,000" />
             </Setting>
             <Setting {...s.setting("extract_max_member_bytes")}>
-              <SizeField {...s.on("extract_max_member_bytes")} required min={MB} max={50 * GB} units={SIZES} help="After it is unpacked." />
+              <SizeField {...s.on("extract_max_member_bytes")} required min={MB} max={50 * GB} units={SIZES} help="Size after unpacking." />
             </Setting>
             <Setting {...s.setting("extract_max_total_bytes")}>
               <SizeField
@@ -78,19 +78,19 @@ export function Resources() {
                 min={MB}
                 max={TB}
                 units={SIZES}
-                also={(n) => (n < (form.extract_max_member_bytes ?? 0) ? "All files together have to be at least as large as the largest file." : "")}
-                help="After they are unpacked."
+                also={(n) => (n < (form.extract_max_member_bytes ?? 0) ? "The unpacked size must be at least the size of the largest file." : "")}
+                help="Total size after unpacking."
               />
             </Setting>
           </SettingsGroup>
-          <SettingsGroup title="Downloading">
+          <SettingsGroup title="Downloads">
             <Setting {...s.setting("zip_max_bytes")} wide>
-              <SizeField {...s.on("zip_max_bytes")} required min={MB} max={TB} units={SIZES} help="The size of all files in it, before they are packed. When it is larger, people are asked to choose fewer files." />
-              {form.zip_max_bytes !== null && <p className="text-xs text-muted-foreground">With 100 Mbit in a second, a download of this size takes about {sayDownload(form.zip_max_bytes)}.</p>}
+              <SizeField {...s.on("zip_max_bytes")} required min={MB} max={TB} units={SIZES} help="Total size of the files before compression. If a folder is larger, people are asked to choose fewer files." />
+              {form.zip_max_bytes !== null && <p className="text-xs text-muted-foreground">At 100 Mbit/s, a download of this size takes about {sayDownload(form.zip_max_bytes)}.</p>}
             </Setting>
             <div className="col-span-full grid gap-0.5">
-              <span className="font-semibold">Most files in one download</span>
-              <span>1,000 chosen files, or 100,000 in folders</span>
+              <span className="font-semibold">Files per download</span>
+              <span>1,000 selected files, or 100,000 in folders</span>
               <span className="text-xs text-muted-foreground">This cannot be changed.</span>
             </div>
           </SettingsGroup>

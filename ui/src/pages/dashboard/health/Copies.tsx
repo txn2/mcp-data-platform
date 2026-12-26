@@ -18,7 +18,7 @@ import { minutesSince, sayLength } from "./length";
 const FIRST = 5;
 
 function stateOf({ state, started_at }: HealthCopy): { word: string; tone: Tone } {
-  if (state === "memory") return { word: "Memory is almost full", tone: "bad" };
+  if (state === "memory") return { word: "Memory almost full", tone: "bad" };
   if (state === "restarted") return { word: `Restarted ${plural(minutesSince(started_at), "minute")} ago`, tone: "warn" };
   return { word: "Running", tone: "ok" };
 }
@@ -36,7 +36,7 @@ function Meter({ label, value, limit, says }: { label: string; value: number; li
 
 function Used({ label, value, limit, format, unit = "" }: { label: string; value?: number; limit?: number; format: (n: number) => string; unit?: string }) {
   if (value === undefined) return <span className="text-muted-foreground">Not measured</span>;
-  if (!limit) return <>{format(value)}{unit} <span className="text-muted-foreground">No limit is set</span></>;
+  if (!limit) return <>{format(value)}{unit} <span className="text-muted-foreground">No limit</span></>;
   const says = `${format(value)} of ${format(limit)}${unit}`;
   return <>{says}<Meter label={label} value={value} limit={limit} says={says} /></>;
 }
@@ -53,21 +53,21 @@ export function CopyName({ name }: { name: string }) {
 
 function History({ copy, at, period }: { copy: HealthCopy; at: string; period: string }) {
   const { data, isPending, isError, refetch } = useCopyHistory(copy.name, at);
-  if (isError) return <NotLoaded small what="What was measured of this copy" onRetry={() => void refetch()} />;
-  if (isPending) return <div className={TWO}>{["Memory", "Processor"].map((title) => <ChartFrame key={title} title={title} height={150} loading>{null}</ChartFrame>)}</div>;
+  if (isError) return <NotLoaded small what="The metrics of this instance" onRetry={() => void refetch()} />;
+  if (isPending) return <div className={TWO}>{["Memory", "CPU"].map((title) => <ChartFrame key={title} title={title} height={150} loading>{null}</ChartFrame>)}</div>;
   const { moments, step } = momentsFrom(data.steps.map((s) => s.at));
-  const shared = { kind: "lines", moments, step, period, height: 150, nothing: { word: "nothing", some: "Where there is no line, it was not running.", all: "It was not running." } } as const;
+  const shared = { kind: "lines", moments, step, period, height: 150, nothing: { word: "nothing", some: "Gaps mean that the instance was not running.", all: "The instance was not running." } } as const;
   return (
     <>
       <div className={TWO}>
         <Chart {...shared} title="Memory" sub={forEach(step)} format={formatBytes} axis={formatBytesAxis} scale={byteTicks}
           limit={copy.memory_limit_bytes ? { value: copy.memory_limit_bytes, label: `Limit: ${formatBytes(copy.memory_limit_bytes)}` } : undefined}
           series={[{ name: "Memory", tone: 1, values: data.steps.map((s) => s.memory_bytes ?? null), overall: copy.memory_bytes ?? null }]} />
-        <Chart {...shared} title="Processor" sub={`Cores in use${copy.cpu_limit ? `, of ${cores(copy.cpu_limit)}` : ""}, ${forEach(step).toLowerCase()}`} format={cores}
-          series={[{ name: "Processor", tone: 1, values: data.steps.map((s) => s.cpu ?? null), overall: copy.cpu ?? null }]} />
+        <Chart {...shared} title="CPU" sub={`Cores in use${copy.cpu_limit ? `, of ${cores(copy.cpu_limit)}` : ""}, ${forEach(step).toLowerCase()}`} format={cores}
+          series={[{ name: "CPU", tone: 1, values: data.steps.map((s) => s.cpu ?? null), overall: copy.cpu ?? null }]} />
       </div>
       {copy.heap_bytes !== undefined && copy.goroutines !== undefined && (
-        <p className="text-xs text-muted-foreground">For support: {formatBytes(copy.heap_bytes)} of the memory is in use by the program itself, and {plural(copy.goroutines, "small task runs", "small tasks run")} in it.</p>
+        <p className="text-xs text-muted-foreground">For support: heap {formatBytes(copy.heap_bytes)}, {plural(copy.goroutines, "goroutine", "goroutines")}.</p>
       )}
     </>
   );
@@ -80,12 +80,12 @@ function Copy({ copy, at, period }: { copy: HealthCopy; at: string; period: stri
     <li className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t py-3 first:border-t-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><CopyName name={copy.name} /><Status word={word} tone={tone} /></div>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 lg:grid-cols-4">
-        <Fact label="Running for">{sayLength(minutesSince(copy.started_at))}{copy.version && <span className="block text-xs text-muted-foreground">Version {copy.version.replace(/^v/, "")}</span>}</Fact>
-        <Fact label="Processor"><Used label="Processor" value={copy.cpu} limit={copy.cpu_limit} format={cores} unit=" cores" /></Fact>
+        <Fact label="Uptime">{sayLength(minutesSince(copy.started_at))}{copy.version && <span className="block text-xs text-muted-foreground">Version {copy.version.replace(/^v/, "")}</span>}</Fact>
+        <Fact label="CPU"><Used label="CPU" value={copy.cpu} limit={copy.cpu_limit} format={cores} unit=" cores" /></Fact>
         <Fact label="Memory"><Used label="Memory" value={copy.memory_bytes} limit={copy.memory_limit_bytes} format={formatBytes} /></Fact>
-        <Fact label="Calls it answers now">{copy.busy ? formatCount(copy.busy) : "None"}</Fact>
+        <Fact label="Active calls">{copy.busy ? formatCount(copy.busy) : "None"}</Fact>
       </dl>
-      <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={open} aria-label={`${open ? "Hide the charts of" : "Show how it changed:"} ${copy.name}`} onClick={() => setOpen(!open)}>{open ? "Hide the charts" : "Show how it changed"}</Button>
+      <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={open} aria-label={`${open ? "Hide charts for" : "Show charts for"} ${copy.name}`} onClick={() => setOpen(!open)}>{open ? "Hide charts" : "Show charts"}</Button>
       {open && <History copy={copy} at={at} period={period} />}
     </li>
   );
@@ -93,9 +93,9 @@ function Copy({ copy, at, period }: { copy: HealthCopy; at: string; period: stri
 
 function sayAll(copies: HealthCopy[], bad: number): string {
   const well = copies.length - bad;
-  if (bad > 1 && well === 0) return "All need attention";
-  if (bad > 0) return `${bad} ${bad === 1 ? "needs" : "need"} attention, ${well} ${well === 1 ? "is" : "are"} well`;
-  return copies.length === 1 ? "One copy answers everyone. If it stops, the portal cannot be reached." : "All are well. They share the work, so one can stop without a break.";
+  if (bad > 1 && well === 0) return "All instances need attention";
+  if (bad > 0) return `${bad} ${bad === 1 ? "needs" : "need"} attention, ${well} working`;
+  return copies.length === 1 ? "Only one instance is running. If it stops, the portal is not available." : "All instances are working. If one stops, the others take over.";
 }
 
 /** Every copy of the platform that runs now, those that need attention first. */
@@ -105,13 +105,13 @@ export function Copies({ copies, at, period }: { copies: HealthCopy[]; at: strin
   const sorted = [...needs, ...copies.filter((c) => c.state === "running")];
   if (copies.length === 0) {
     return (
-      <ChartFrame title="Running copies" height={260}>
-        <p><b className="font-semibold">No copy has reported in the last few minutes.</b> This page was answered by one, so the platform runs. The metrics server may not reach it.</p>
+      <ChartFrame title="Instances" height={260}>
+        <p><b className="font-semibold">No instance has reported in the last few minutes.</b> The platform is running, but the metrics server may not be able to reach it.</p>
       </ChartFrame>
     );
   }
   return (
-    <ChartFrame title={`Running copies: ${copies.length}`} sub={sayAll(copies, needs.length)} height={260}>
+    <ChartFrame title={`Instances: ${copies.length}`} sub={sayAll(copies, needs.length)} height={260}>
       <ul>{(all ? sorted : sorted.slice(0, FIRST)).map((c) => <Copy key={c.name} copy={c} at={at} period={period} />)}</ul>
       {copies.length > FIRST && <Button type="button" variant="link" className="justify-self-start px-0" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${copies.length}`}</Button>}
     </ChartFrame>

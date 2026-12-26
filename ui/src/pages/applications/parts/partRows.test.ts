@@ -11,7 +11,7 @@ const only = (more: Partial<Part>, detail = shop()) => rowsOf({ ...detail, parts
 
 describe("a part of an application", () => {
   it("never shows an identifier for one that is gone or closed", () => {
-    expect(only({ state: "deleted", name: "" })).toMatchObject({ name: "An automation that was deleted", under: "Somebody deleted this part. Remove it from the application." });
+    expect(only({ state: "deleted", name: "" })).toMatchObject({ name: "An automation that was deleted", under: "Someone deleted this part. Remove it from the application." });
     expect(only({ state: "closed", kind: "site", id: "secret-web/dev" })).toMatchObject({ name: "A site that you cannot open", under: "Ask its owner for access." });
   });
 

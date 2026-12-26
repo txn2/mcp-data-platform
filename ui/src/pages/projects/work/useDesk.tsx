@@ -109,8 +109,8 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
       notes.current.set(item.id, id);
     } catch {
       say(item.id, {
-        text: `It is closed, but your note was not saved: the connection dropped. “${short(note, 120)}”`,
-        again: () => { dismiss(item.id); void post(item, note).then(() => toast({ text: "Your note is in its discussion" })); },
+        text: `The item was closed, but your note could not be saved. “${short(note, 120)}”`,
+        again: () => { dismiss(item.id); void post(item, note).then(() => toast({ text: "Your note was added to the discussion" })); },
       });
     }
   };
@@ -119,7 +119,7 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     await send(item, backTo(before.current.get(item.id) ?? { ...item, state: to.state }, to));
     const note = notes.current.get(item.id);
     notes.current.delete(item.id);
-    if (note) await deleteConversation(note).catch(() => toast({ text: "It is back, but your note is still in its discussion" }));
+    if (note) await deleteConversation(note).catch(() => toast({ text: "The item was reopened. Your note stays in the discussion" }));
   };
 
   const move: Desk["move"] = async (item, to, answer = {}, undo = false) => {
@@ -143,10 +143,10 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     setMoving((all) => [...all, item.id]);
     try {
       await move(item, { state }, answer);
-      const hiddenNow = hidden.current({ ...item, state }) ? ". Your filters hide it" : "";
-      toastWithUndo(`“${short(item.title, 40)}” is in ${stateOf(state).title}${hiddenNow}`, () => latestUndo.current(item), () => void refresh(item.project));
+      const hiddenNow = hidden.current({ ...item, state }) ? ". It is hidden by your filters" : "";
+      toastWithUndo(`“${short(item.title, 40)}” moved to ${stateOf(state).title}${hiddenNow}`, () => latestUndo.current(item), () => void refresh(item.project));
     } catch (e) {
-      say(item.id, { text: `It stayed in ${stateOf(item.state).title}. ${(e as Error).message}`, again: isFinal(e) ? undefined : () => { dismiss(item.id); void latestGo.current(item.id, state); } });
+      say(item.id, { text: `The item could not be moved. ${(e as Error).message}`, again: isFinal(e) ? undefined : () => { dismiss(item.id); void latestGo.current(item.id, state); } });
     } finally {
       setMoving((all) => all.filter((id) => id !== item.id));
     }
@@ -166,7 +166,7 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     setSaving({ busy: true });
     send(item, patch).then((now) => {
       close();
-      toastWithUndo(`${said}${hidden.current(now) ? ". Your filters hide it" : ""}`, () => patchWork(item.project, item.id, { ...back, base_version: now.version }), () => void refresh(item.project));
+      toastWithUndo(`${said}${hidden.current(now) ? ". It is hidden by your filters" : ""}`, () => patchWork(item.project, item.id, { ...back, base_version: now.version }), () => void refresh(item.project));
     }, (e: Error) => setSaving({ busy: false, failure: e.message }));
   };
 
@@ -176,17 +176,17 @@ export function useDesk({ mayWrite, mayArchive, epics = [], hides = () => false 
     const write = mayWrite(item);
     const rest = item.state === "closed" || item.state === "backlog";
     return actions(
-      write && { id: "who", label: item.assignee ? "Give it to someone else…" : "Give it to someone…", icon: User, onSelect: () => open("who", item) },
-      write && { id: "due", label: item.due ? "Change the day…" : "Set a day…", icon: CalendarDays, onSelect: () => open("due", item) },
-      write && item.state === "blocked" && { id: "reason", label: "Change the reason…", icon: Pencil, onSelect: () => open("reason", item) },
+      write && { id: "who", label: item.assignee ? "Change assignee…" : "Assign…", icon: User, onSelect: () => open("who", item) },
+      write && { id: "due", label: item.due ? "Change due date…" : "Set due date…", icon: CalendarDays, onSelect: () => open("due", item) },
+      write && item.state === "blocked" && { id: "reason", label: "Change reason…", icon: Pencil, onSelect: () => open("reason", item) },
       { id: "copy", label: `Copy ${item.reference}`, icon: Copy, onSelect: () => copyText(item.reference, "The number", `${item.reference} copied`) },
-      mayArchive(item) && { id: "archive", label: "Archive…", icon: Archive, reason: rest ? undefined : "Only from Closed or Backlog", onSelect: () => open("archive", item) },
+      mayArchive(item) && { id: "archive", label: "Archive…", icon: Archive, reason: rest ? undefined : "Available only in Closed or Backlog", onSelect: () => open("archive", item) },
     );
   };
   const states: Desk["states"] = (item) => {
     seen(item);
     if (!mayWrite(item)) return [];
-    return STATES.filter((s) => s.id !== item.state).map((s) => ({ id: `to:${s.id}`, label: `To ${s.title}${s.id === "blocked" || s.id === "closed" ? "…" : ""}`, icon: ArrowRight, onSelect: () => void go(item, s.id) }));
+    return STATES.filter((s) => s.id !== item.state).map((s) => ({ id: `to:${s.id}`, label: `Move to ${s.title}${s.id === "blocked" || s.id === "closed" ? "…" : ""}`, icon: ArrowRight, onSelect: () => void go(item, s.id) }));
   };
 
   return {
@@ -213,18 +213,18 @@ function Sheets({ asked, epics, saving, onClose, onSave }: { asked: Ask; epics: 
     return <BlockedSheet item={item} busy={saving.busy} failure={saving.failure} onAnswer={(a) => (a ? onSave(item, { state: "blocked", ...a }, "Saved", { state: "blocked", ...back }) : onClose())} />;
   }
   if (what === "who") {
-    return <PersonSheet {...fact} title="Who does it?" project={item.project} value={item.assignee} onSave={(assignee) => onSave(item, { assignee }, assignee ? sayDoes(sayName(assignee, item.project)) : "Nobody does it now", { assignee: item.assignee ?? "" })} />;
+    return <PersonSheet {...fact} title="Set assignee" project={item.project} value={item.assignee} onSave={(assignee) => onSave(item, { assignee }, assignee ? sayDoes(sayName(assignee, item.project)) : "Assignee removed", { assignee: item.assignee ?? "" })} />;
   }
   if (what === "due") {
-    return <DaySheet {...fact} title="When is it due?" value={item.due} note={afterEpic(epics.find((e) => e.id === item.epic))} onSave={(due) => onSave(item, { due }, due ? `Due ${nearDay(due)}` : "It has no date now", { due: item.due ?? "" })} />;
+    return <DaySheet {...fact} title="Set due date" value={item.due} note={afterEpic(epics.find((e) => e.id === item.epic))} onSave={(due) => onSave(item, { due }, due ? `Due ${nearDay(due)}` : "Due date removed", { due: item.due ?? "" })} />;
   }
   if (what === "epic") {
-    return <EpicSheet {...fact} title="Which epic is it in?" epics={epics} value={item.epic} onSave={(epic) => onSave(item, { epic }, `It is in “${short(epics.find((e) => e.id === epic)?.title ?? "", 40)}” now`, { epic: item.epic })} />;
+    return <EpicSheet {...fact} title="Set epic" epics={epics} value={item.epic} onSave={(epic) => onSave(item, { epic }, `Moved to “${short(epics.find((e) => e.id === epic)?.title ?? "", 40)}”`, { epic: item.epic })} />;
   }
   return <ArchiveSheet item={item} onClose={onClose} />;
 }
 
-const sayDoes = (name: string) => (name === "You" ? "You do it now" : `${name} does it now`);
+const sayDoes = (name: string) => (name === "You" ? "Assigned to you" : `Assigned to ${name}`);
 
 function ArchiveSheet({ item, onClose }: { item: WorkItem; onClose: () => void }) {
   const archive = useArchiveItems(item.project, "archive");
@@ -234,12 +234,12 @@ function ArchiveSheet({ item, onClose }: { item: WorkItem; onClose: () => void }
     onSuccess: ({ refused: no }) => {
       if (no.length > 0) return setRefused(no[0]!.reason);
       onClose();
-      toastWithUndo(`“${short(item.title, 40)}” is in the archive`, () => restore.mutateAsync([item.id]), () => undefined);
+      toastWithUndo(`“${short(item.title, 40)}” archived`, () => restore.mutateAsync([item.id]), () => undefined);
     },
   });
   return (
-    <AskSheet title={`Archive “${short(item.title)}”?`} act="Archive" busy={archive.isPending && "Archiving…"} failure={refused || (archive.isError && `It was not archived. ${archive.error.message}`)} onClose={onClose} onAct={send}>
-      <p>It leaves the board, the list and My work. It can still be read in the archive, but not changed or discussed until a Lead restores it.</p>
+    <AskSheet title={`Archive “${short(item.title)}”?`} act="Archive" busy={archive.isPending && "Archiving…"} failure={refused || (archive.isError && `The item could not be archived. ${archive.error.message}`)} onClose={onClose} onAct={send}>
+      <p>It is removed from the board, the list and My work. You can still view it in the archive. A lead can restore it.</p>
     </AskSheet>
   );
 }

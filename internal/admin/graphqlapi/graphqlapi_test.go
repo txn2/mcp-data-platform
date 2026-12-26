@@ -364,11 +364,11 @@ func TestAnUploadIsComparedBeforeItIsUsed(t *testing.T) {
 
 	decode(call(t, mux, http.MethodPost, base+"refresh-schema?held="+checked.Held, next), &now)
 	rec := call(t, mux, http.MethodPost, base+"refresh-schema?held="+checked.Held, "type Query { other: String }")
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "alex@example.com changed the schema meanwhile") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "alex@example.com changed the schema in the meantime") {
 		t.Errorf("an upload compared with another schema answered %d: %s", rec.Code, rec.Body)
 	}
 	rec = call(t, mux, http.MethodPost, base+"schema/check", "openapi: 3.0.0\npaths: {}")
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "REST API") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "OpenAPI description") {
 		t.Errorf("an OpenAPI description answered %d: %s", rec.Code, rec.Body)
 	}
 	rec = call(t, mux, http.MethodPost, base+"schema/check", strings.Repeat(" ", maxSchemaUploadBytes+1))

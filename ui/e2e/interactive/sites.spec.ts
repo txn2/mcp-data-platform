@@ -20,10 +20,10 @@ test("every page of the section is a page the portal knows, and one it has not i
   for (const path of ["", "/marketing", "/marketing/access", "/marketing/releases/12", "/marketing/files", "/marketing/media", "/marketing/file/index.html", "/marketing/newfile/about-us.html"]) {
     await page.goto(`/portal/sites${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByText("There is no page at this address")).toHaveCount(0);
+    await expect(page.getByText("Page not found")).toHaveCount(0);
   }
   await page.goto(`${SITE}/nope`);
-  await expect(page.getByText("There is no page at this address")).toBeVisible();
+  await expect(page.getByText("Page not found")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Environments" })).toHaveCount(0);
 });
 
@@ -76,23 +76,23 @@ test("files from a computer go to dev, then to the next environment, and prod go
   const publish = page.getByRole("dialog", { name: "Publish files to dev" });
   const zip = Buffer.from(zipSync({ "site/index.html": strToU8("<h1>New</h1>") }));
   const chooser = page.waitForEvent("filechooser");
-  await publish.getByRole("button", { name: "Choose a .zip file" }).click();
+  await publish.getByRole("button", { name: "Choose .zip file" }).click();
   await (await chooser).setFiles({ name: "site.zip", mimeType: "application/zip", buffer: zip });
   await expect(publish.getByText(/^Compared with release 42: 1 file changed/)).toBeVisible();
   await publish.getByRole("button", { name: "Publish to dev" }).click();
-  await expect(publish.getByText("Release 43 is in dev")).toBeVisible({ timeout: 20_000 });
+  await expect(publish.getByText("Release 43 published to dev")).toBeVisible({ timeout: 20_000 });
   await publish.getByRole("button", { name: "Promote to stage…" }).click();
   const promote = page.getByRole("dialog", { name: "Promote release 43 to stage?" });
-  await expect(promote.getByRole("img", { name: "The start page afterwards" })).toBeVisible();
+  await expect(promote.getByRole("img", { name: "New home page" })).toBeVisible();
   await promote.getByRole("button", { name: "Promote to stage" }).click();
-  await expect(page.getByText("stage has release 43")).toBeVisible();
+  await expect(page.getByText("stage now has release 43")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("button", { name: "Promote release 43 to stage…" })).toBeVisible();
 });
 
 test("a release that waits for approval says so, and is not online", async ({ page }) => {
   await open(page, "/portal/sites/supplier-portal");
-  await expect(page.getByText(/waits for approval before it goes to prod/)).toBeVisible();
+  await expect(page.getByText(/is waiting for approval for prod/)).toBeVisible();
   await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "prod", exact: true }) })).toContainText("Release 8");
 });
 
@@ -102,12 +102,12 @@ test("a file is changed as text, and leaving with unsaved words is asked about",
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("\n<!-- one more line -->");
   await page.getByRole("button", { name: "Back to marketing" }).or(page.getByRole("button", { name: "Files" })).first().click();
-  await page.getByRole("dialog", { name: "Leave without saving?" }).getByRole("button", { name: "Stay here" }).click();
+  await page.getByRole("dialog", { name: "Leave without saving?" }).getByRole("button", { name: "Keep editing" }).click();
   await expect(page.locator(".cm-content")).toContainText("one more line");
   await page.locator(".cm-content").focus();
   await page.keyboard.press("ControlOrMeta+s");
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Release 43 is saved. dev shows the change.")).toBeVisible();
+  await expect(page.getByText("Release 43 was saved to dev.")).toBeVisible();
 });
 
 test("a release never shows its pages as pages of the portal", async ({ page }) => {
@@ -127,10 +127,10 @@ test("access is given to one environment, and taken away after a question", asyn
   await page.getByRole("option", { name: /Marcus Johnson/ }).click();
   await share.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByText("Shared with Marcus Johnson. An email was sent")).toBeVisible();
-  await page.getByRole("button", { name: "More for Marcus Johnson" }).click();
+  await page.getByRole("button", { name: "More actions for Marcus Johnson" }).click();
   await page.getByRole("menuitem", { name: "Remove access…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove access" }).click();
-  await expect(page.getByRole("button", { name: "More for Marcus Johnson" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "More actions for Marcus Johnson" })).toHaveCount(0);
 });
 
 test("a branch is brought up to date and released into dev", async ({ page }) => {
@@ -139,9 +139,9 @@ test("a branch is brought up to date and released into dev", async ({ page }) =>
   await expect(page.getByRole("heading", { name: /2 files changed in marketing/ })).toBeVisible();
   await page.getByRole("button", { name: "Release into marketing…" }).click();
   const asked = page.getByRole("dialog", { name: "Release into marketing" });
-  await expect(asked).toContainText("Still open: 2 files from step 1 and 2 pages from step 2.");
+  await expect(asked).toContainText("Unresolved: 2 files from step 1 and 2 pages from step 2.");
   await asked.getByRole("button", { name: "Release", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Release 43 is in dev of marketing" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Release 43 is now in dev of marketing" })).toBeVisible();
 });
 
 test("nothing scrolls sideways on a phone", async ({ page }) => {

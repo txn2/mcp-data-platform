@@ -13,13 +13,13 @@ export interface PortalLevel {
 
 /** The parts with levels, the lowest first. */
 export const LEVELS: { id: Leveled & keyof PortalAccess; label: string; options: PortalLevel[] }[] = [
-  { id: "assets", label: "Assets", options: [{ value: "shared", label: "Only shared with them" }, { value: "own", label: "Create their own" }] },
-  { id: "resources", label: "Resources", options: [{ value: "none", label: "No access" }, { value: "shared", label: "Read shared folders" }, { value: "own", label: "Also upload to their own folder" }, { value: "persona", label: "Also write to the persona’s folder" }] },
+  { id: "assets", label: "Assets", options: [{ value: "shared", label: "Only shared assets" }, { value: "own", label: "Create own assets" }] },
+  { id: "resources", label: "Resources", options: [{ value: "none", label: "No access" }, { value: "shared", label: "View shared folders" }, { value: "own", label: "Upload to own folder" }, { value: "persona", label: "Upload to persona folder" }] },
   { id: "knowledge", label: "Knowledge", options: [{ value: "none", label: "No access" }, { value: "read", label: "Read" }, { value: "write", label: "Read and edit" }] },
   { id: "catalog", label: "Catalog", options: [{ value: "none", label: "No access" }, { value: "read", label: "Read" }, { value: "write", label: "Read and edit" }] },
   { id: "apis", label: "APIs", options: [{ value: "none", label: "No access" }, { value: "browse", label: "Read" }] },
-  { id: "scratch_tables", label: "Scratch tables", options: [{ value: "none", label: "No access" }, { value: "list", label: "See them" }, { value: "register", label: "Also create them" }] },
-  { id: "external_files", label: "External files", options: [{ value: "none", label: "No access" }, { value: "view", label: "Open them" }, { value: "manage", label: "Also change them" }] },
+  { id: "scratch_tables", label: "Scratch tables", options: [{ value: "none", label: "No access" }, { value: "list", label: "View" }, { value: "register", label: "Create" }] },
+  { id: "external_files", label: "External files", options: [{ value: "none", label: "No access" }, { value: "view", label: "View" }, { value: "manage", label: "Edit" }] },
 ];
 
 /** The parts that are open or closed. */
@@ -28,7 +28,7 @@ export const SWITCHES: { id: Switched & keyof PortalAccess; label: string }[] = 
   { id: "search", label: "Search" }, { id: "memory", label: "Memory" }, { id: "download", label: "PDF export" }, { id: "history", label: "Earlier versions" }, { id: "verify_assets", label: "Verify assets" },
 ];
 
-const MORE: Record<string, string> = { uploads: "Uploads to their own folder", sharing: "Sharing", messages: "Messages to people" };
+const MORE: Record<string, string> = { uploads: "Uploads to own folder", sharing: "Sharing", messages: "Message people" };
 const NAMES = new Map<string, string>([...LEVELS.map((l) => [l.id, l.label] as const), ...SWITCHES.map((s) => [s.id, s.label] as const), ...Object.entries(MORE)]);
 const ORDER = [...NAMES.keys()];
 

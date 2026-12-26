@@ -40,16 +40,16 @@ export function ReleaseBranchSheet({ site, check, kept, onClose, onReleased }: {
   });
   const left = stillOpen(check, kept);
   return (
-    <FormSheet title={`Release into ${check.original}`} about={quoted(site.name)} act="Release" acting="Releasing…" fault="The branch was not released" dirty={Boolean(note) || release !== now} busy={send.isPending} error={send.error} onSubmit={go} onClose={onClose}>
-      <p>The files become a new release in dev of {check.original}. Visitors still see the present site until you promote the release. The branch can then no longer be changed.</p>
+    <FormSheet title={`Release into ${check.original}`} about={quoted(site.name)} act="Release" acting="Releasing…" fault="The branch could not be released" dirty={Boolean(note) || release !== now} busy={send.isPending} error={send.error} onSubmit={go} onClose={onClose}>
+      <p>The files are published as a new release in dev of {check.original}. Visitors see the current site until you promote the release. The branch can no longer be changed afterwards.</p>
       {left && (
-        <Note tone="warn" title={`Still open: ${left}.`}>
-          <p>{check.changes.some((c) => isOpen(c, kept)) && `Changes in ${check.original} are lost if you do not copy them. `}{check.missing_pages.some(isMissing) && "Old links to missing pages show “Not found”."}</p>
+        <Note tone="warn" title={`Unresolved: ${left}.`}>
+          <p>{check.changes.some((c) => isOpen(c, kept)) && `Changes in ${check.original} will be lost if you do not copy them.  `}{check.missing_pages.some(isMissing) && "Old links to missing pages show “Not found”."}</p>
         </Note>
       )}
       <Waiting check={check} />
-      <PickOneField label="Release of this branch" required missing="Choose a release." value={release} known={[{ id: now, name: `Release ${sayCount(check.branch_release)}`, detail: "In dev now", icon: Package }]} onChange={setRelease} source={releaseSource(site.name, check.branch_release)} />
-      <TextAreaField label="Note" help="Say what is new. People see this note next to the release." max={NOTE_MAX} value={note} onChange={setNote} />
+      <PickOneField label="Release of this branch" required missing="Select a release." value={release} known={[{ id: now, name: `Release ${sayCount(check.branch_release)}`, detail: "In dev now", icon: Package }]} onChange={setRelease} source={releaseSource(site.name, check.branch_release)} />
+      <TextAreaField label="Note" help="Describe the changes. The note is shown next to the release." max={NOTE_MAX} value={note} onChange={setNote} />
     </FormSheet>
   );
 }

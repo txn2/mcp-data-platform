@@ -18,8 +18,8 @@ describe("the mail server", () => {
 
   it("asks before email stops, and before the password goes unprotected", () => {
     const ask = (now: Partial<typeof was>) => MAIL_PLAN.risks!(was, { ...was, ...now }, undefined).map((r) => r.act);
-    expect(ask({ enabled: false })).toEqual(["Turn it off"]);
-    expect(ask({ tls_mode: "none" })).toEqual(["Save it anyway"]);
+    expect(ask({ enabled: false })).toEqual(["Turn off"]);
+    expect(ask({ tls_mode: "none" })).toEqual(["Save anyway"]);
     expect(ask({ tls_mode: "implicit" })).toEqual([]);
   });
 
@@ -27,14 +27,14 @@ describe("the mail server", () => {
     expect(readHost("smtp://Mail.example.com:465/")).toEqual({ host: "mail.example.com", port: 465 });
     expect(readHost("mail.example.com")).toEqual({ host: "mail.example.com" });
     expect(hostProblem("mail server")).not.toBe("");
-    expect(portProblem(465, "starttls")).toContain("Protected from the start");
+    expect(portProblem(465, "starttls")).toContain("TLS");
     expect(portProblem(465, "implicit")).toBe("");
   });
 
   it("says what to do about each way a message is not taken", () => {
-    const err = (failure?: string) => new ApiError(502, "The mail server refused the sign-in name or the password.", { failure });
-    expect(sayMailFailure(err("sign_in"))).toEqual({ why: "The mail server refused the sign-in name or the password.", act: "Check the sign-in name, and type the password again." });
-    expect(sayMailFailure(err("something_new")).act).toContain("Ask whoever runs the mail server");
+    const err = (failure?: string) => new ApiError(502, "The mail server rejected the username or password.", { failure });
+    expect(sayMailFailure(err("sign_in"))).toEqual({ why: "The mail server rejected the username or password.", act: "Check the username, and enter the password again." });
+    expect(sayMailFailure(err("something_new")).act).toContain("Contact the administrator of the mail server");
     expect(sayMailFailure(new Error("offline")).act).toBe("");
   });
 });
@@ -58,12 +58,12 @@ describe("a channel", () => {
 
   it("does not show the identifier a chat service has for a channel", () => {
     expect(sayGoesTo(channel)).toBe("#ops, connection chat");
-    expect(sayGoesTo({ ...channel, target: "C04ABCDEFGH" })).toBe("One channel there, connection chat");
-    expect(sayGoesTo({ ...channel, target: "" })).toContain("People choose");
+    expect(sayGoesTo({ ...channel, target: "C04ABCDEFGH" })).toBe("One channel, connection chat");
+    expect(sayGoesTo({ ...channel, target: "" })).toContain("Chosen when something is shared");
   });
 
   it("says why a post did not arrive, and what to do", () => {
-    expect(sayNotDelivered("slack: not_in_channel")).toContain("Invite it there");
+    expect(sayNotDelivered("slack: not_in_channel")).toContain("Invite it, then send a test");
     expect(sayNotDelivered("x".repeat(200)).length).toBeLessThan(170);
     const state = { name: "ops", sent_last_hour: 0, waiting: 0, held_back: 0, used_by: [] };
     expect(standingOf(channel, state)).toBe("new");

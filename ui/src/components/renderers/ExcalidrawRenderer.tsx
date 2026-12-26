@@ -58,7 +58,7 @@ export function ExcalidrawRenderer({ content, fileName, onEdit, still, dark, onD
     if (typeof scene === "string") onDrawn?.(`the scene could not be read: ${scene}`);
   }, [scene, onDrawn]);
   if (typeof scene === "string") {
-    return <ViewerFrame name={name}><ViewerSays error title="This could not be drawn" details={scene}>{mistakeIn(scene)} Correct it to see the drawing.</ViewerSays></ViewerFrame>;
+    return <ViewerFrame name={name}><ViewerSays error title="This drawing could not be displayed" details={scene}>{mistakeIn(scene)} Correct the error to see the drawing.</ViewerSays></ViewerFrame>;
   }
   if (still) return <StillScene scene={scene} dark={!!dark} onDrawn={onDrawn} />;
   return <SceneEditor name={name} content={content} scene={scene} onEdit={onEdit} />;

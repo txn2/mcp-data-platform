@@ -29,7 +29,7 @@ describe("AccessDenied", () => {
   it("says that signing in worked and access is what is missing", () => {
     render(<AccessDenied />);
     expect(screen.getByRole("heading", { name: "You do not have access yet" })).toBeInTheDocument();
-    expect(screen.getByText(/Nobody has given this account access/)).toBeInTheDocument();
+    expect(screen.getByText(/this account does not have access to/)).toBeInTheDocument();
   });
 
   // Naming the refused account is the whole point: it is what the person has to
@@ -78,7 +78,7 @@ describe("AccessDenied", () => {
 
   describe("looking again", () => {
     const answer = (status: number, body: unknown) => vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
-    const look = () => fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    const look = () => fireEvent.click(screen.getByRole("button", { name: "Check again" }));
 
     beforeEach(() => useAuthStore.setState({ accessDenied: true, authMethod: "cookie", user: null }));
     afterEach(() => useAuthStore.setState({ user: null }));
@@ -87,15 +87,15 @@ describe("AccessDenied", () => {
       answer(403, { email: "nobody@example.com" });
       render(<AccessDenied />);
       look();
-      expect(await screen.findByRole("status")).toHaveTextContent("Still no access. Looked just now.");
+      expect(await screen.findByRole("status")).toHaveTextContent("You still do not have access. Checked just now.");
     });
 
     it("goes in only when the person goes on", async () => {
       answer(200, { user_id: "u1", roles: [], is_admin: false });
       render(<AccessDenied />);
       look();
-      const on = await screen.findByRole("button", { name: "Go on" });
-      await waitFor(() => expect(screen.getByRole("heading", { name: "You have access now" })).toHaveFocus());
+      const on = await screen.findByRole("button", { name: "Continue" });
+      await waitFor(() => expect(screen.getByRole("heading", { name: "You now have access" })).toHaveFocus());
       expect(useAuthStore.getState().user).toBeNull();
       fireEvent.click(on);
       expect(useAuthStore.getState().user?.user_id).toBe("u1");
@@ -105,7 +105,7 @@ describe("AccessDenied", () => {
       vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
       render(<AccessDenied />);
       look();
-      expect(await screen.findByRole("status")).toHaveTextContent("Could not look. Try again.");
+      expect(await screen.findByRole("status")).toHaveTextContent("Your access could not be checked. Try again.");
       expect(useAuthStore.getState().accessDenied).toBe(true);
     });
   });

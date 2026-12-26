@@ -16,11 +16,11 @@ export function Newer({ one, code, className }: { one: One; code: Code; classNam
   const { version } = one.full.contract;
   const by = useVersion(one.id, version).data?.saved_by;
   const nameOf = usePeople([by]);
-  const who = by ? nameOf(by) : "Somebody";
+  const who = by ? nameOf(by) : "Someone";
   const [asks, setAsks] = useState(false);
   return (
     <Note tone="warn" className={className} title={`${who} saved version ${sayCount(version)} while you were editing`}>
-      <p>Your changes are not saved. If you save now, your code becomes version {sayCount(version + 1)} and the changes by {who === "Somebody" ? "the other person" : inText(who)} are only in version {sayCount(version)}.</p>
+      <p>Your changes are not saved. If you save now, your code becomes version {sayCount(version + 1)} and the changes by {who === "Someone" ? "the other person" : inText(who)} are only in version {sayCount(version)}.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => one.go(toShown(one, { version, against: code.from }))}>Show what changed</Button>
         <Button type="button" variant="outline" onClick={code.saveMine}>Save mine as version {sayCount(version + 1)}</Button>

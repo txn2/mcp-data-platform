@@ -28,7 +28,7 @@ interface Known {
 const Small = ({ children }: { children: ReactNode }) => <div className="text-xs text-muted-foreground">{children}</div>;
 
 const stopped = ({ r }: Known): Row => Boolean(r.handlers?.length) && ["Stopped by", r.handlers!.map((h) => <div key={h.id}>{h.script}{h.summary && <Small>“{h.summary}”</Small>}</div>)];
-const place = ({ r }: Known): Row => r.target && ["Where", r.target === "prod" ? "On production" : r.target];
+const place = ({ r }: Known): Row => r.target && ["Where", r.target === "prod" ? "In production" : r.target];
 /** What is in use today, said as such only while it can still differ from what was asked. */
 const inUse = ({ page, nameOf }: Known, label: string, noun: string): Row => {
   const { version, since, by } = page.facts.now;
@@ -38,7 +38,7 @@ const script = ({ r, link }: Known, label: string): Row => [label, link(r.script
 const site = ({ r, link }: Known): Row => [ "Site", link(r.site_name, `/sites/${encodeURIComponent(r.site_name ?? "")}`)];
 const application = ({ r, link }: Known): Row => Boolean(r.application_id) && ["Application", link(r.application_name || "The application", `/applications/${encodeURIComponent(r.application_id!)}`)];
 
-const RUN: Record<string, string> = { waiting: "It waits for the answer", running: "It is going on now", succeeded: "It has ended", failed: "It failed", canceled: "It was stopped" };
+const RUN: Record<string, string> = { waiting: "Paused until the decision", running: "Running", succeeded: "Finished", failed: "Failed", canceled: "Stopped" };
 
 function run({ page, r, link }: Known): Row {
   const of = page.facts.run;
@@ -58,10 +58,10 @@ function fileFacts({ r, link, nameOf }: Known): Row[] {
   const others = file.others ?? 0;
   return [
     ["File", link(file.name, entityHref(file.kind, file.id))],
-    (file.needed_by.length > 0 || others > 0) && ["Needed by", <>{file.needed_by.map((n) => <div key={n.script_id}>{link(n.script, `/automations/${encodeURIComponent(n.script_id)}`)}{n.waiting > 0 && <Small>{plural(n.waiting, "run")} {n.waiting === 1 ? "is" : "are"} waiting</Small>}</div>)}{others > 0 && <Small>{file.needed_by.length > 0 ? "and " : ""}{others} of other people</Small>}</>],
+    (file.needed_by.length > 0 || others > 0) && ["Used by", <>{file.needed_by.map((n) => <div key={n.script_id}>{link(n.script, `/automations/${encodeURIComponent(n.script_id)}`)}{n.waiting > 0 && <Small>{plural(n.waiting, "run")} {n.waiting === 1 ? "is" : "are"} waiting</Small>}</div>)}{others > 0 && <Small>{file.needed_by.length > 0 ? "and " : ""}{others} of other people</Small>}</>],
     ["Saved", <><When at={file.saved_at} />{file.saved_by && <Small>by {nameOf(file.saved_by)}</Small>}</>],
     ["Size", formatBytes(file.size_bytes)],
-    ["Approved before", before ? <>Version {before.version}<Small>by {nameOf(before.by)}</Small></> : "No version"],
+    ["Last approved", before ? <>Version {before.version}<Small>by {nameOf(before.by)}</Small></> : "No version"],
   ];
 }
 
@@ -69,15 +69,15 @@ const OF: Record<RequestType, (k: Known) => Row[]> = {
   call: (k) => [stopped(k), k.r.connection && ["Connection", k.link(k.r.connection, null)], allowed(k)],
   plan: (k) => [script(k, "Automation"), run(k), stopped(k)],
   file: fileFacts,
-  handler_version: (k) => [script(k, "Script"), inUse(k, "Checks now", "Version") || ["Checks now", "Nothing"]],
-  form: (k) => [script(k, "Form"), inUse(k, "Open now", "Version") || ["Open now", "No version"]],
-  site_release: (k) => [site(k), place(k), inUse(k, "There now", "Release")],
+  handler_version: (k) => [script(k, "Script"), inUse(k, "Current checks", "Version") || ["Current checks", "Nothing"]],
+  form: (k) => [script(k, "Form"), inUse(k, "Currently open", "Version") || ["Currently open", "No version"]],
+  site_release: (k) => [site(k), place(k), inUse(k, "Current release", "Release")],
   site_public: (k) => [site(k), Boolean(k.page.facts.now.hosts?.length) && ["Address", k.page.facts.now.hosts!.join(", ")], inUse(k, "Shows", "Release")],
-  site_redirect: (k) => [site(k), place(k), ["Page paths", k.page.facts.keeps_path ? "Are kept" : "Are not kept"]],
+  site_redirect: (k) => [site(k), place(k), ["Page paths", k.page.facts.keeps_path ? "Kept" : "Not kept"]],
   site_folder: (k) => [site(k), place(k)],
   site_application: (k) => [site(k), application(k)],
   application_identity: (k) => [application(k), place(k)],
-  application_release: (k) => [application(k), place(k), inUse(k, "There now", "Version")],
+  application_release: (k) => [application(k), place(k), inUse(k, "Current release", "Version")],
   rename: (k) => [application(k) || script(k, "Automation"), k.page.facts.owner && ["Owner", k.nameOf(k.page.facts.owner)]],
 };
 
@@ -90,12 +90,12 @@ export function About({ page, onNavigate }: { page: RequestPage; onNavigate: Nav
   const link: Known["link"] = (name, to) => (to ? <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className="text-link hover:underline max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center">{name}</a> : name);
   const waits = page.status === "pending";
   const rows: Row[] = [
-    ["Asked by", <>{nameOf(page.requested_by)}{r.requester_persona && <Small>as {r.requester_persona}</Small>}</>],
-    ["Asked", <When at={page.created_at} />],
-    page.by_agent && ["Asked with", "An assistant. Only a person can decide it"],
+    ["Requested by", <>{nameOf(page.requested_by)}{r.requester_persona && <Small>as {r.requester_persona}</Small>}</>],
+    ["Requested", <When at={page.created_at} />],
+    page.by_agent && ["Requested with", "An assistant. Only a person can decide"],
     ...OF[page.type]({ page, r, nameOf, link }),
-    [waits ? "Who can decide" : "Who could decide", ["Any administrator", ...named.map(nameOf)].join(", ")],
-    waits && ["Ends", page.expires_at ? <><When at={page.expires_at} /><Small>The request then expires and has to be made again</Small></> : "It waits until someone decides"],
+    ["Approvers", ["Any administrator", ...named.map(nameOf)].join(", ")],
+    waits && ["Expires", page.expires_at ? <><When at={page.expires_at} /><Small>After that, a new request is needed</Small></> : "No deadline"],
   ];
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-3.5 py-3">

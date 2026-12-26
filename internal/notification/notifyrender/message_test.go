@@ -32,12 +32,12 @@ func TestMessageEmail_SaysWhoSentIt(t *testing.T) {
 	if got := Subject(n); got != "Dana Reyes sent you “Weekly store report”" {
 		t.Errorf("the Inbox line = %q", got)
 	}
-	for _, want := range []string{"Sent by Dana Reyes (dana@example.com), by the automation weekly-report.", "Two stores are below target."} {
+	for _, want := range []string{"Sent by Dana Reyes (dana@example.com) from the automation weekly-report.", "Two stores are below target."} {
 		if !strings.Contains(email.Text, want) {
 			t.Errorf("the text part does not say %q:\n%s", want, email.Text)
 		}
 	}
-	if !strings.Contains(email.HTML, "Open the report") {
+	if !strings.Contains(email.HTML, "Open report") {
 		t.Error("the button does not say it opens a report")
 	}
 	if got := Excerpt(n); !strings.HasPrefix(got, "Bookings are up 6%") {

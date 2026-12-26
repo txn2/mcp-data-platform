@@ -183,6 +183,22 @@ type epicSave struct {
 	to string
 }
 
+// openItems is a number of open work items in words.
+func openItems(n int) string {
+	if n == 1 {
+		return "1 open work item"
+	}
+	return fmt.Sprintf("%d open work items", n)
+}
+
+// stillOpen is why an epic with open work items is not closed or archived.
+func stillOpen(title string, open int) string {
+	if open == 1 {
+		return title + " has 1 open work item; close it or move it to another epic first"
+	}
+	return fmt.Sprintf("%s has %s; close them or move them to another epic first", title, openItems(open))
+}
+
 // closable refuses closing an epic that holds an open work item, counted
 // under the epic's lock, so an item added or moved in at the same moment is
 // counted.
@@ -195,7 +211,7 @@ func (e *epicSave) closable(ctx context.Context, tx *sql.Tx, cur *Epic) error {
 		return err
 	}
 	if open > 0 {
-		return refused(fmt.Sprintf("%s holds %d open work items; close them or move them to another epic first", cur.Title, open))
+		return refused(stillOpen(cur.Title, open))
 	}
 	return nil
 }
@@ -297,7 +313,7 @@ func (e *epicSave) moveOpen(ctx context.Context, tx *sql.Tx, cur *Epic, shown in
 		return nil, err
 	}
 	if len(ids) != shown {
-		return nil, &ConflictError{Msg: fmt.Sprintf("%s holds %d open work items now, not %d. Nothing was changed.", cur.Title, len(ids), shown)}
+		return nil, &ConflictError{Msg: fmt.Sprintf("%s now has %s, not %d. Nothing was changed.", cur.Title, openItems(len(ids)), shown)}
 	}
 	return ids, takesWork(ctx, tx, e.to)
 }
@@ -336,7 +352,7 @@ func (s *Service) checkEpic(ctx context.Context, r *reader, cur *Epic, v *epicVa
 		return nil
 	case EpicClosed:
 		if v.status != was.status && cur.Counts.Open > 0 {
-			return refused(fmt.Sprintf("%s holds %d open work items; close them or move them to another epic first", cur.Title, cur.Counts.Open))
+			return refused(stillOpen(cur.Title, cur.Counts.Open))
 		}
 		return nil
 	}

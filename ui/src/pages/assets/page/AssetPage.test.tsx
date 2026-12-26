@@ -10,7 +10,7 @@ const THEIRS = "ast-ext-001";
 const open = (id: string, search = "", ...first: HttpHandler[]) => openPage(`/assets/${id}${search}`, (at) => <AssetPage id={id} {...at} />, ...first);
 const title = () => screen.findByRole("heading", { level: 1 });
 const menu = async () => {
-  fireEvent.pointerDown(screen.getByRole("button", { name: "More for this asset" }), { button: 0, ctrlKey: false });
+  fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), { button: 0, ctrlKey: false });
   return (await screen.findAllByRole("menuitem")).map((i) => i.textContent ?? "");
 };
 
@@ -40,14 +40,14 @@ describe("The page of an asset", () => {
 
   it("says that it cannot be opened without saying whether it exists", async () => {
     open("ast-nobody", "", http.get("/api/v1/portal/assets/ast-nobody", () => HttpResponse.json({ detail: "not found" }, { status: 404 })));
-    expect(await screen.findByText("This asset is not here")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "More for this asset" })).toBeNull();
+    expect(await screen.findByText("This asset was not found")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
 
   it("goes to Trash after a question that names what is lost, and comes back", async () => {
     open(MINE);
     const name = (await title()).textContent!;
-    await choose("More for this asset", /^Move to Trash/);
+    await choose("More actions", /^Move to Trash/);
     const asked = await screen.findByRole("dialog", { name: /Trash\?$/ });
     fireEvent.click(await within(asked).findByRole("button", { name: /^Move to Trash$/ }));
     expect(await screen.findByText(new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.? is in Trash`))).toBeTruthy();
@@ -58,7 +58,7 @@ describe("The page of an asset", () => {
   it("keeps what was typed when it could not be saved", async () => {
     open(MINE, "", http.put(`/api/v1/portal/assets/${MINE}`, () => HttpResponse.json({ detail: "the database did not answer" }, { status: 500 })), http.patch(`/api/v1/portal/assets/${MINE}`, () => HttpResponse.json({ detail: "the database did not answer" }, { status: 500 })));
     await title();
-    await choose("More for this asset", /^Edit name/);
+    await choose("More actions", /^Edit name/);
     const sheet = await screen.findByRole("dialog");
     const field = within(sheet).getByRole<HTMLInputElement>("textbox", { name: /^Name/ });
     fireEvent.change(field, { target: { value: "Revenue, all regions" } });

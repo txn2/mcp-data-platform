@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/apphttp"
 	"github.com/txn2/mcp-data-platform/internal/application/applisting"
@@ -285,20 +287,20 @@ func (p Config) rows(ctx context.Context) ([]*Row, map[string]string, error) {
 			owners = append(owners, email)
 		}
 	}
-	held, err := linkfilter.Rows(ctx, linkfilter.KindApplication, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	names, err := p.namesOf(ctx, owners)
-	if err != nil {
-		return nil, nil, err
-	}
-	failed, err := envfacts.Failing(ctx, p.DB)
-	if err != nil {
+	var held map[string]linkfilter.Row
+	var names map[string]string
+	var failed map[string][]envfacts.Failure
+	var counted []applisting.Listed
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() (err error) { held, err = linkfilter.Rows(gctx, linkfilter.KindApplication, ids); return err })
+	g.Go(func() (err error) { names, err = p.namesOf(gctx, owners); return err })
+	g.Go(func() (err error) { failed, err = envfacts.Failing(gctx, p.DB); return err })
+	g.Go(func() error { counted = p.Service.Counted(gctx, apps, statusAge); return nil })
+	if err := g.Wait(); err != nil {
 		return nil, nil, err
 	}
 	out := make([]*Row, 0, len(apps))
-	for _, l := range p.Service.Counted(ctx, apps, statusAge) {
+	for _, l := range counted {
 		row := &Row{Listed: l, Notes: notesOf(l, failed[l.ID]), Projects: held[l.Name].Projects, Attributes: held[l.Name].Attributes}
 		if row.Projects == nil {
 			row.Projects = []project.Ref{}

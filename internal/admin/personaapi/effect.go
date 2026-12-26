@@ -51,7 +51,7 @@ type New struct {
 // Available says whether a name can be used, and why not.
 type Available struct {
 	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" example:"Another persona has this name."`
+	Reason    string `json:"reason,omitempty" example:"A persona with this name already exists."`
 	// References are what an earlier persona of this name left behind and the
 	// new one gets at once: the people it was given to by hand, shares,
 	// automations and secrets. Left out when there is nothing.

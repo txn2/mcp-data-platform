@@ -20,8 +20,8 @@ export function sayWhy(way: AccessWay, personaName: (id: string) => string): str
     case "administrator": return "Is an administrator";
     case "persona": return `Has the persona ${quoted(personaName(way.persona ?? ""))}`;
     case "organization": return "Is in the organization";
-    case "team": return way.project_name ? `Is ${ROLES[way.role ?? ""] ?? "on the team"} in the project ${quoted(way.project_name)}` : "Is on the team of a project that you cannot open";
-    default: return "Added by name";
+    case "team": return way.project_name ? `Is ${ROLES[way.role ?? ""] ?? "on the team"} in the project ${quoted(way.project_name)}` : "Is on the team of a project you do not have access to";
+    default: return "Added individually";
   }
 }
 
@@ -35,7 +35,7 @@ export function together(ways: AccessWay[], all: string[]): Can & { level: Perso
 
 /** How an entry is named: "the team of Spring sale". */
 export function entryName(e: AccessEntry, person: string, personaName: (id: string) => string): string {
-  if (e.kind === "team") return e.project_name ? `the team of ${e.project_name}` : "the team of a project that you cannot open";
+  if (e.kind === "team") return e.project_name ? `the team of ${e.project_name}` : "the team of a project you do not have access to";
   if (e.kind === "organization") return "everyone in the organization";
   return e.kind === "persona" ? `the persona ${quoted(personaName(e.persona ?? ""))}` : person;
 }

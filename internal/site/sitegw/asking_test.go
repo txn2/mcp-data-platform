@@ -73,7 +73,7 @@ func TestRefused_CanAskForAccess(t *testing.T) {
 	assertRefusalHeaders(t, rec)
 	assertNoRelease(t, rec)
 	body := rec.Body.String()
-	assert.Contains(t, body, "You cannot open this site")
+	assert.Contains(t, body, "You do not have access to this site")
 	assert.Contains(t, body, strangerMail)
 	assert.Contains(t, body, `name="path" value="/plans/?q=1"`)
 	assert.Contains(t, body, "account=other")
@@ -88,11 +88,11 @@ func TestRefused_CanAskForAccess(t *testing.T) {
 	assert.Equal(t, "I plan\nthe launch.", log.message)
 
 	rec = ah.open(rec.Header().Get(headerLoc), me)
-	assert.Contains(t, rec.Body.String(), "Your request was sent")
-	assert.Contains(t, ah.open("/plans/", me).Body.String(), "You asked today with ")
+	assert.Contains(t, rec.Body.String(), "Request sent")
+	assert.Contains(t, ah.open("/plans/", me).Body.String(), "You requested access today as ")
 
 	log.asked = sitecards.Asked{TooOften: true}
-	assert.Contains(t, ah.open("/plans/", me).Body.String(), "You have asked three times today")
+	assert.Contains(t, ah.open("/plans/", me).Body.String(), "Too many requests today")
 
 	ah.db.grants[testSiteID+"/"+strangerMail] = site.LevelView
 	rec = ah.open(pathSiteAsk+"?path=%2Fplans%2F", me)
@@ -109,7 +109,7 @@ func TestAsk_RefusesWhatIsNotTheirs(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, "another site cannot ask in somebody's name")
 
 	rec = ah.post("http://"+testOwnHost, form, me)
-	assert.Contains(t, rec.Body.String(), "Your message has 1001 characters. It can have at most 1000.")
+	assert.Contains(t, rec.Body.String(), "Your message has 1001 characters. The limit is 1000.")
 	assert.Contains(t, rec.Body.String(), `name="path" value="/"`, "a path on another host is dropped")
 
 	rec = ah.post("http://"+testOwnHost, form)
@@ -120,7 +120,7 @@ func TestAsk_RefusesWhatIsNotTheirs(t *testing.T) {
 
 	unverified := ah.cookieFor(epform.Viewer{UserID: "u9", Email: strangerMail, EmailUnverified: true})
 	rec = ah.post("http://"+testOwnHost, url.Values{}, unverified)
-	assert.NotContains(t, rec.Body.String(), "Ask for access", "an address nobody confirmed asks for nothing")
+	assert.NotContains(t, rec.Body.String(), "Request access", "an address nobody confirmed asks for nothing")
 	assert.Empty(t, log.envs)
 
 	log.err = errors.New("db down at 10.0.0.7")
@@ -133,7 +133,7 @@ func TestRefused_AnUnconfirmedAddress(t *testing.T) {
 	ah := newAccessHarness()
 	rec := ah.open("/", ah.cookieFor(epform.Viewer{UserID: "u9", Email: "made-1f2e@unverified.local", Stated: viewerAddr, EmailUnverified: true}))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Your email address is not confirmed")
+	assert.Contains(t, rec.Body.String(), "Your email address is not verified")
 	assert.Contains(t, rec.Body.String(), viewerAddr)
 	assert.NotContains(t, rec.Body.String(), "unverified.local", "nobody has seen the address the platform made")
 	assert.Contains(t, rec.Body.String(), "account=again")
@@ -191,7 +191,7 @@ func TestSignOut_ComesBackToTheSite(t *testing.T) {
 	assert.Empty(t, portal(SiteSignOutPath+"?host=evil.example").Result().Cookies())
 
 	rec = ah.open(pathSiteSignedOut)
-	assert.Contains(t, rec.Body.String(), "You are signed out")
+	assert.Contains(t, rec.Body.String(), "You have signed out")
 	assertRefusalHeaders(t, rec)
 	assert.Equal(t, "/", ah.open(pathSiteSignedOut, ah.cookieFor(viewerOf(ownerMail))).Header().Get(headerLoc))
 }
@@ -221,10 +221,10 @@ func TestDoors_ABrowserGetsAPageAndAProgramItsText(t *testing.T) {
 		status                   int
 		cookie                   *http.Cookie
 	}{
-		"no page":        {host: otherHost, target: "/nope", page: "This page does not exist", text: "not found\n", status: http.StatusNotFound},
-		"no release":     {host: "empty." + testPagesDomain, target: "/", page: "This site is not ready yet", text: "this environment has no release yet\n", status: http.StatusNotFound},
-		"pages domain":   {host: testPagesDomain, target: "/", page: "There is no site here", text: "404 page not found\n", status: http.StatusNotFound},
-		"half a sign-in": {host: testOwnHost, target: "/_auth?path=%2Fplans%2F", page: "Open the page once more", text: "could not be completed", status: http.StatusBadRequest},
+		"no page":        {host: otherHost, target: "/nope", page: "Page not found", text: "not found\n", status: http.StatusNotFound},
+		"no release":     {host: "empty." + testPagesDomain, target: "/", page: "This site is not available yet", text: "this environment has no release yet\n", status: http.StatusNotFound},
+		"pages domain":   {host: testPagesDomain, target: "/", page: "Site not found", text: "404 page not found\n", status: http.StatusNotFound},
+		"half a sign-in": {host: testOwnHost, target: "/_auth?path=%2Fplans%2F", page: "The sign-in was not completed", text: "could not be completed", status: http.StatusBadRequest},
 		"sign out":       {host: testOwnHost, target: pathSiteSignOut, page: "Sign out of this site?", text: "signing out takes a POST\n", status: http.StatusMethodNotAllowed, cookie: me},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -253,7 +253,7 @@ func TestHandoff_ABadLinkShowsNoAddress(t *testing.T) {
 	w := httptest.NewRecorder()
 	ah.access.Handoff(w, r)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.Contains(t, w.Body.String(), "This link does not work")
+	assert.Contains(t, w.Body.String(), "This link is not valid")
 	assert.NotContains(t, w.Body.String(), "evil.example")
 }
 
@@ -262,7 +262,7 @@ func TestCards_AreDrawnWithoutAName(t *testing.T) {
 	var p *sitecards.Pages
 	w := httptest.NewRecorder()
 	p.Show(w, http.StatusNotFound, p.Nothing("x.example"))
-	assert.Contains(t, w.Body.String(), "There is no site here")
-	assert.NotContains(t, w.Body.String(), "Find it in")
+	assert.Contains(t, w.Body.String(), "Site not found")
+	assert.NotContains(t, w.Body.String(), "Find sites in")
 	assert.Equal(t, 5*time.Minute, signedOutTTL)
 }

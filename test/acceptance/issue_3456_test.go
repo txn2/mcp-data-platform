@@ -23,9 +23,9 @@ func TestIssue3456_AWrongAddressIsSaidBeforeAnythingStarts(t *testing.T) {
 	before := number(t, c.got(path+"/list"), "all")
 	token := nonce("secret-token-")
 	for address, words := range map[string]string{
-		"datahub":                         "Type a full address that starts with https:// or http://.",
-		"https://a:b@datahub.example.com": "Type the address without a name and a password.",
-		"https://datahub.invalid":         "The portal did not reach DataHub at this address.",
+		"datahub":                         "Enter a full address that starts with https:// or http://.",
+		"https://a:b@datahub.example.com": "Enter the address without a username and password.",
+		"https://datahub.invalid":         "DataHub could not be reached at this address.",
 	} {
 		out := c.does(http.StatusBadRequest, http.MethodPost, path, "", map[string]any{"url": address, "token": token})
 		says(t, out, words)
@@ -33,7 +33,7 @@ func TestIssue3456_AWrongAddressIsSaidBeforeAnythingStarts(t *testing.T) {
 			t.Errorf("the refusal repeats the token: %v", out)
 		}
 	}
-	says(t, c.does(http.StatusBadRequest, http.MethodPost, path, "", map[string]any{"url": "https://datahub.example.com"}), "Type a token.")
+	says(t, c.does(http.StatusBadRequest, http.MethodPost, path, "", map[string]any{"url": "https://datahub.example.com"}), "Enter a token.")
 	if after := number(t, c.got(path+"/list"), "all"); after != before {
 		t.Errorf("%v imports are kept, %v before", after, before)
 	}

@@ -50,11 +50,11 @@ The platform ships with `platform-info` embedded in the binary. It registers aut
 the person in the conversation: what they are connected to, as whom, and what
 they can do next.
 
-- The deployment's logo or name, with **Open the portal**.
+- The deployment's logo or name, with **Open portal**.
 - The person's persona and its description. Somebody without a persona reads
   that the assistant cannot use anything for them yet, and whom to write to when
   `portal.support_contact` names somebody.
-- **Waiting for you**: their failing automations, new comments on their assets
+- **Needs your attention**: their failing automations, new comments on their assets
   and what was shared with them, each a link to its page in the portal. It is
   left out when nothing waits.
 - **Try asking**: up to three questions. Pressing one puts it into the message
@@ -64,7 +64,7 @@ they can do next.
 
 ![The platform-info app](../images/screenshots/light/app-platform-info-light.webp#only-light)![The platform-info app](../images/screenshots/dark/app-platform-info-dark.webp#only-dark)
 
-**What the assistant was told** opens the standing guidance of the deployment, so
+**Instructions for the assistant** opens the standing guidance of the deployment, so
 a person can read it:
 
 ![The platform-info app with what the assistant was told](../images/screenshots/light/app-platform-info-agent-instructions-light.webp#only-light)![The platform-info app with what the assistant was told](../images/screenshots/dark/app-platform-info-agent-instructions-dark.webp#only-dark)

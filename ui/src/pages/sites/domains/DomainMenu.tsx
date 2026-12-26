@@ -26,8 +26,8 @@ const ONLY_OWNER = "Only the owner or an administrator can do this";
 function roles({ domain: d, all, onAsk }: MenuProps, onServe: () => void): Action[] {
   const main = all.find((x) => x.primary && x.environment === d.environment && x !== d);
   if (d.primary) return [];
-  const become: Action = { id: "main", label: "Make it the main domain…", icon: Star, onSelect: () => onAsk("main") };
-  if (d.mode === "redirect") return [become, { id: "serve", label: "Open the website here instead", icon: Globe, onSelect: onServe }];
+  const become: Action = { id: "main", label: "Set as main domain…", icon: Star, onSelect: () => onAsk("main") };
+  if (d.mode === "redirect") return [become, { id: "serve", label: "Open the website instead of redirecting", icon: Globe, onSelect: onServe }];
   return main ? [become, { id: "redirect", label: "Redirect to the main domain…", hint: main.hostname, icon: ArrowRight, onSelect: () => onAsk("redirect") }] : [become];
 }
 
@@ -35,7 +35,7 @@ function roles({ domain: d, all, onAsk }: MenuProps, onServe: () => void): Actio
 function openness({ site, domain: d, onAsk }: MenuProps): Action[] {
   if (d.mode === "redirect") return [];
   if (d.public) return [{ id: "private", label: "Require sign-in…", icon: Lock, onSelect: () => onAsk("private") }];
-  const waits = d.request?.status === "pending" ? "This waits for approval" : undefined;
+  const waits = d.request?.status === "pending" ? "Waiting for approval" : undefined;
   return [{ id: "public", label: "Make public…", icon: Globe, reason: site.permissions.own ? waits : ONLY_OWNER, onSelect: () => onAsk("public") }];
 }
 
@@ -50,7 +50,7 @@ function moving({ site, domain: d, all, onAsk }: MenuProps): Action[] {
 function facts({ domain: d, recordKnown }: MenuProps, look: (host: string) => void): Action[] {
   const records = d.records ?? [];
   const known = recordKnown && records.length > 0;
-  const copy: Action = { id: "record", label: records.length > 1 ? "Copy the DNS records" : "Copy the DNS record", icon: Copy, reason: known ? undefined : "The portal does not know the record", onSelect: () => copyText(records.map(sayRecord).join("\n"), "The record") };
+  const copy: Action = { id: "record", label: records.length > 1 ? "Copy DNS records" : "Copy DNS record", icon: Copy, reason: known ? undefined : "The record is not set up in the settings", onSelect: () => copyText(records.map(sayRecord).join("\n"), "The record") };
   return d.state.works ? [{ id: "check", label: "Check again", icon: RefreshCw, onSelect: () => look(d.hostname) }, copy] : [copy];
 }
 
@@ -61,11 +61,11 @@ export function DomainMenu(props: MenuProps) {
   const change = useChangeDomain(site.name);
   const look = useLook(site.name);
   const serve = () => change.mutate({ host: d.hostname, mode: "serve" }, {
-    onSuccess: ({ undo }) => done(`${d.hostname} opens the website now`, undo),
-    onError: (e) => toast({ text: `${d.hostname} still redirects. ${wordsOf(e)}` }),
+    onSuccess: ({ undo }) => done(`${d.hostname} now opens the website`, undo),
+    onError: (e) => toast({ text: `${d.hostname} could not be changed. ${wordsOf(e)}` }),
   });
   const gated = Boolean(environmentOf(site, d.environment)?.requires_approval) && !admin;
-  const remove: Action = { id: "remove", label: "Remove…", icon: Trash2, reason: gated ? `${d.environment} needs approvals, so only an administrator can do this` : undefined, onSelect: () => onAsk("remove") };
+  const remove: Action = { id: "remove", label: "Remove…", icon: Trash2, reason: gated ? `${d.environment} requires approval, so only an administrator can do this` : undefined, onSelect: () => onAsk("remove") };
   const groups = [roles(props, serve), [...openness(props), ...moving(props)], facts(props, look)].filter((g) => g.length > 0);
   return <ActionMenu label={`Actions for ${d.hostname}`} groups={groups} destructive={[remove]} />;
 }

@@ -25,7 +25,7 @@ export const platformFeedbackRoutes: ScreenshotRoute[] = [
     path: `${PATH}/pfb_blocked_1`,
     category: "admin",
     beforeCapture: async (page) => {
-      await page.getByRole("button", { name: "Make a task…" }).click();
+      await page.getByRole("button", { name: "Create task…" }).click();
       await page.getByRole("dialog").waitFor();
     },
   },

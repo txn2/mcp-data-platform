@@ -29,8 +29,8 @@ async function lookUp(text: string, { source, items }: Around): Promise<{ item?:
 }
 
 function whyMissing(source: PickSource, failed?: boolean): string {
-  if (failed) return "Could not be looked up";
-  return source.onSearch ? "Not looked up yet" : "Not found";
+  if (failed) return "Could not be checked";
+  return source.onSearch ? "Not checked yet" : "Not found";
 }
 
 /** Looks up each of several values, and sorts out which can be added. */

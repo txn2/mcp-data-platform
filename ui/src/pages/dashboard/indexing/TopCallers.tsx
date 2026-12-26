@@ -4,7 +4,7 @@ import { Breakdown } from "@/components/ui/chart-breakdown";
 import { formatShare } from "@/lib/chart";
 import { formatUser } from "@/lib/formatUser";
 
-const SERVICE = "a service account: its new calls are not recorded";
+const SERVICE = "service account: new calls are not recorded";
 
 function note({ share, persona, service_account: marked, excluded_by_config: excluded }: Caller): string {
   return [formatShare(share, 1), persona || "no persona", (marked || excluded) && SERVICE].filter(Boolean).join(", ");
@@ -19,14 +19,14 @@ export function TopCallers({ onNavigate }: { onNavigate: (path: string) => void 
   return (
     <Breakdown
       title="Top Callers"
-      sub="Whose calls are recorded most. Each recorded call is indexed, so a program that calls all day fills the index. Its persona is where that is turned off."
+      sub="Users with the most recorded calls. Every recorded call is indexed. To reduce the size of the index, turn off recording in the persona of a program with many calls."
       loading={isPending}
       failed={isError && !data}
       onRetry={() => void refetch()}
       first={5}
       whole={data?.total}
       rows={rows}
-      none="No call has been recorded."
+      none="No recorded calls."
       onOpen={(row) => onNavigate(`/admin/personas/${encodeURIComponent(callers.find((c) => `${c.user_id}/${c.persona}` === row.key)!.persona)}`)}
     />
   );

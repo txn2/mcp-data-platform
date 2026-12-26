@@ -72,7 +72,7 @@ export function FileRow({ site, file: f, release, find, change, actions, onNavig
   const does = doesWhat(f.path);
   const { word } = kindOf(f.path);
   const { groups, destructive } = actions.of(f.path, f.size);
-  const open: Action = { id: "open", label: change && isTextFile(f.path, f.content_type) ? "Open and edit" : "Open", icon: FileText, onSelect: () => onNavigate(toFile(site.name, f.path)) };
+  const open: Action = { id: "open", label: change && isTextFile(f.path, f.content_type) ? "Edit" : "Open", icon: FileText, onSelect: () => onNavigate(toFile(site.name, f.path)) };
   return (
     <li className={GRID}>
       <FileMark site={site.name} file={f} release={release} />
@@ -84,7 +84,7 @@ export function FileRow({ site, file: f, release, find, change, actions, onNavig
       <span className="max-md:hidden">{word}</span>
       <span className="text-right tabular-nums max-md:hidden">{formatBytes(f.size)}</span>
       <span className="max-md:hidden">{f.changed_at && <Changed file={f} />}</span>
-      <ActionMenu label={`More for ${name}`} groups={[[open, ...groups[0]!], ...groups.slice(1)]} destructive={destructive} />
+      <ActionMenu label={`More actions for ${name}`} groups={[[open, ...groups[0]!], ...groups.slice(1)]} destructive={destructive} />
     </li>
   );
 }
@@ -92,7 +92,7 @@ export function FileRow({ site, file: f, release, find, change, actions, onNavig
 const Changed = ({ file: f }: { file: SiteFile }) => <><When at={f.changed_at!} />{f.before && " or earlier"}</>;
 
 export function FolderRow({ folder: f, does, change, to, onOpen, onAsk }: { folder: { name: string; path: string; files: number }; does: string; change: boolean; to: string; onOpen: () => void; onAsk: (asked: FileAsked) => void }) {
-  const many = f.files > 500 ? "It has more than 500 files. Delete its folders one by one." : undefined;
+  const many = f.files > 500 ? "The folder has more than 500 files. Delete its sub-folders individually." : undefined;
   return (
     <li className={GRID}>
       <span className="grid h-7.5 w-10 place-items-center"><Folder aria-hidden className="size-4.5 text-muted-foreground" /></span>
@@ -105,7 +105,7 @@ export function FolderRow({ folder: f, does, change, to, onOpen, onAsk }: { fold
       <span className="text-right whitespace-nowrap tabular-nums max-md:hidden">{plural(f.files, "file")}</span>
       <span className="max-md:hidden" />
       {change
-        ? <ActionMenu label={`More for the folder ${f.name}`} groups={[[{ id: "upload", label: "Upload into this folder…", icon: Upload, onSelect: () => onAsk({ kind: "upload", path: f.path }) }]]} destructive={[{ id: "delete", label: "Delete folder…", icon: Trash2, reason: many, onSelect: () => onAsk({ kind: "delete", path: f.path, files: f.files }) }]} />
+        ? <ActionMenu label={`More actions for folder ${f.name}`} groups={[[{ id: "upload", label: "Upload into this folder…", icon: Upload, onSelect: () => onAsk({ kind: "upload", path: f.path }) }]]} destructive={[{ id: "delete", label: "Delete folder…", icon: Trash2, reason: many, onSelect: () => onAsk({ kind: "delete", path: f.path, files: f.files }) }]} />
         : <span />}
     </li>
   );

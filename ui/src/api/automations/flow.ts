@@ -28,6 +28,8 @@ export interface CodePlace {
   id: string;
   kind: string;
   label?: string;
+  /** What its author wrote about it. */
+  caption?: string;
   line?: number;
   /** The step that is done here. */
   step?: string;
@@ -43,7 +45,7 @@ export interface FlowGraph {
   lines?: number;
   truncated?: boolean;
   /** Of a library, which has no steps of its own. */
-  library?: { functions: { name: string; params?: string; doc?: string; line: number }[]; load: string };
+  library?: { functions: { name: string; params?: string; doc?: string; line: number }[]; load?: string };
   structure?: {
     nodes: CodePlace[];
     edges: { from: string; to: string; label?: string }[];

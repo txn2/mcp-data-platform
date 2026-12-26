@@ -485,7 +485,7 @@ func TestIssue2878_RefusalsSayWhy(t *testing.T) {
 	q := cb.Query()
 	q.Set("state", q.Get("state")+"x")
 	tampered := onHost(t, host, http.MethodGet, cb.Path+"?"+q.Encode(), map[string]string{"Cookie": cookieBinder2878 + "=" + binder}, "")
-	if tampered.status != http.StatusBadRequest || !strings.Contains(tampered.body, "too old or was already used") || cookieOf2517(tampered.header, cookieSession2878) != "" {
+	if tampered.status != http.StatusBadRequest || !strings.Contains(tampered.body, "has expired or was already used") || cookieOf2517(tampered.header, cookieSession2878) != "" {
 		t.Errorf("a tampered state: %d %s", tampered.status, tampered.body)
 	}
 	elsewhere := onHost(t, host, http.MethodGet, cb.RequestURI(), nil, "")
@@ -500,7 +500,7 @@ func TestIssue2878_RefusalsSayWhy(t *testing.T) {
 	}
 
 	unverified := signIn2878Walk(t, host, emailUnverif2878)
-	if unverified.done.status != http.StatusForbidden || unverified.session != "" || !strings.Contains(unverified.done.body, "is not confirmed at") {
+	if unverified.done.status != http.StatusForbidden || unverified.session != "" || !strings.Contains(unverified.done.body, "is not verified at") {
 		t.Errorf("an unverified email: %d %s", unverified.done.status, unverified.done.body)
 	}
 
@@ -671,7 +671,7 @@ func TestIssue2878_NamingAProviderRefusesWhatItCannotUse(t *testing.T) {
 		return out
 	}
 	ok, text := a.admin.callRaw2539("manage_application", with(map[string]any{"issuer": "http://10.255.255.1/realms/x", "client_secret": a.secrets["partner-dev"]}))
-	if ok || !strings.Contains(text, "Private address ranges") {
+	if ok || !strings.Contains(text, "Allowed private address ranges") {
 		t.Errorf("an issuer on a private address no operator listed: %s", text)
 	}
 	unscoped := secret2051Like2878(t, a.admin)

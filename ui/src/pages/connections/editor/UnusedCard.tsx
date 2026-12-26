@@ -17,11 +17,11 @@ export function UnusedCard() {
   const remove = (key: string) => {
     const was = config[key];
     set({ [key]: undefined });
-    toast({ text: "Removed. It is gone after you save.", undo: () => set({ [key]: was }) });
+    toast({ text: "Removed. The setting is deleted when you save.", undo: () => set({ [key]: was }) });
   };
   return (
-    <SectionCard title="Settings that do nothing">
-      <p>They are stored with this connection, but a connection of this kind does not read them.</p>
+    <SectionCard title="Unused settings">
+      <p>These settings are stored, but this type of connection does not use them.</p>
       <ul className="mt-2 grid gap-2">
         {keys.map((key) => {
           const meant = probablyMeant(kind, key);
@@ -29,7 +29,7 @@ export function UnusedCard() {
             <li key={key} className="flex items-start justify-between gap-2">
               <div className="min-w-0 wrap-anywhere">
                 <code className="font-mono text-code">{key}</code> <span className="text-muted-foreground">{sayShort(config, key).slice(0, 200)}</span>
-                {meant && <p className="text-xs text-muted-foreground">Perhaps “{settingName(kind, meant)}” was meant.</p>}
+                {meant && <p className="text-xs text-muted-foreground">Did you mean “{settingName(kind, meant)}”?</p>}
               </div>
               <Button type="button" variant="outline" aria-label={`Remove ${key}`} onClick={() => remove(key)}>Remove</Button>
             </li>

@@ -33,11 +33,11 @@ func Labels(values []listquery.Value) {
 	for i := range values {
 		switch values[i].Value {
 		case Left:
-			values[i].Label = "Owner has left"
+			values[i].Label = "Owner is no longer active"
 		case Key:
 			values[i].Label = "Owned by an API key"
 		default:
-			values[i].Label = "Owner can sign in"
+			values[i].Label = "Owner is active"
 		}
 	}
 }

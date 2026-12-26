@@ -25,7 +25,7 @@ func TestFieldsNameNothingSomebodyTyped(t *testing.T) {
 	assert.Equal(t, []string{OtherFields}, Fields(Connection, "api/crm", []string{"hunter2", "sk-live-9", configlog.OtherFields}))
 	assert.Equal(t, []string{OtherFields}, Fields(Setting, "smtp", []string{"Bearer abc.def"}))
 	assert.Equal(t, []string{"Max API calls"}, Fields(Setting, "not_known_here", []string{"max_api_calls"}))
-	assert.Equal(t, []string{"The order of the groups"}, Fields(Setting, "attribute_group/*", []string{"position"}))
+	assert.Equal(t, []string{"Order of the groups"}, Fields(Setting, "attribute_group/*", []string{"position"}))
 	assert.Equal(t, []string{}, Fields(Persona, "analyst", nil))
 }
 

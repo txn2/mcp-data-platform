@@ -39,7 +39,7 @@ export function SourcePage(props: Props) {
   const { data, error, refetch } = useSourcePage(name);
   const [deleted, setDeleted] = useState(false);
   usePlaceName(name);
-  if (deleted || (!data && isMissing(error))) return <DetailPage {...frameOf(props)} gone={{ kind: "deleted", by: deleted ? "Its events, its files and its table are gone." : "Someone deleted it, or the link is wrong." }} />;
+  if (deleted || (!data && isMissing(error))) return <DetailPage {...frameOf(props)} gone={{ kind: "deleted", by: deleted ? "Its events, files and table were deleted." : "It was deleted, or the link is incorrect." }} />;
   if (!data) return <DetailPage {...frameOf(props)} load={error ? "failed" : "loading"} onAgain={() => void refetch()} />;
   return <Whole {...props} source={data} onDeleted={() => setDeleted(true)} />;
 }
@@ -54,8 +54,8 @@ function useFilesAt(name: string, detail?: WebhookSourceDetail): string | undefi
 }
 
 function noAgain(source: Source, detail?: WebhookSourceDetail): string | undefined {
-  if (!source.enabled) return "Turn it on first.";
-  return isRereading(detail?.reread) ? "A folder is being read." : undefined;
+  if (!source.enabled) return "Turn on the source first.";
+  return isRereading(detail?.reread) ? "A folder is being imported." : undefined;
 }
 
 interface Cards {
@@ -120,9 +120,9 @@ function Whole({ source, onDeleted, ...props }: Props & { source: Source; onDele
       >
         {source.kind === "http" && <Address name={name} />}
         <Trouble source={source} detail={read.data} refused={refused} turningOn={on.busy} onTurnOn={turnOn} go={go} />
-        <Loaded from={read} what="The settings and the files of this source">{(detail) => <Body source={source} detail={detail} go={go} onAgain={() => setAsked("again")} />}</Loaded>
+        <Loaded from={read} what="The settings and files of this source">{(detail) => <Body source={source} detail={detail} go={go} onAgain={() => setAsked("again")} />}</Loaded>
       </DetailPage>
-      {asked && <Asking asked={asked} source={source} detail={read.data} onClose={() => setAsked(null)} onDeleted={() => { setAsked(null); toast({ text: `“${name}” is deleted` }); onDeleted(); }} />}
+      {asked && <Asking asked={asked} source={source} detail={read.data} onClose={() => setAsked(null)} onDeleted={() => { setAsked(null); toast({ text: `“${name}” was deleted` }); onDeleted(); }} />}
     </>
   );
 }

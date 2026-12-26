@@ -6,5 +6,5 @@ export function PersonName({ email, start = false }: { email: string; /** It beg
   const name = useName(email);
   const me = useAuthStore((s) => s.user?.email);
   if (email && email.toLowerCase() === me?.toLowerCase()) return start ? "You" : "you";
-  return <bdi>{name ?? (email || (start ? "Somebody" : "somebody"))}</bdi>;
+  return <bdi>{name ?? (email || (start ? "Someone" : "someone"))}</bdi>;
 }

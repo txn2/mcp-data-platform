@@ -19,8 +19,8 @@ const LONG_READ = 2000;
 
 type Which = "description" | "instructions";
 const TEXTS: Record<Which, { title: string; about: string; side: "before" | "after" }> = {
-  description: { title: "Description", about: "What the platform is about.", side: "before" },
-  instructions: { title: "Agent Instructions", about: "Rules that assistants follow.", side: "after" },
+  description: { title: "Description", about: "An introduction to the platform for assistants.", side: "before" },
+  instructions: { title: "Agent Instructions", about: "Rules for assistants.", side: "after" },
 };
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -41,8 +41,8 @@ export function InstructionsTab({ p }: { p: PersonaPage }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
       <div className="grid max-w-[72ch] gap-1">
-        <p>Assistants of these people read this at the start of each conversation, after the fixed rules of the portal.</p>
-        <p className="text-muted-foreground">Someone with several personas gets the texts of all of them, in the order of the personas. If one of them is used instead of the platform’s text, only that one is read.</p>
+        <p>Assistants of people with this persona read this at the start of each conversation, after the built-in rules of the portal.</p>
+        <p className="text-muted-foreground">If a person has several personas, assistants read the texts of all of them in order of priority. If one of them replaces the platform’s text, only that one is read.</p>
       </div>
       {(["description", "instructions"] as const).map((which) => (open === which
         ? <Write key={which} p={p} which={which} onDone={() => setOpen(null)} />
@@ -58,12 +58,12 @@ function Read({ text, which, onChange }: { text: PersonaText; which: Which; onCh
   const { title, about, side } = TEXTS[which];
   const own = text.text.trim();
   return (
-    <SectionCard title={title} action={onChange && <Button type="button" variant="link" className="px-1 max-md:min-w-11" aria-label={`${own ? "Change" : "Write"}: ${title}`} onClick={onChange}>{own ? "Change" : "Write"}</Button>}>
+    <SectionCard title={title} action={onChange && <Button type="button" variant="link" className="px-1 max-md:min-w-11" aria-label={`${own ? "Edit" : "Add"}: ${title}`} onClick={onChange}>{own ? "Edit" : "Add"}</Button>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
         <p className="text-muted-foreground">{about}</p>
-        {!own && <p>Nothing of its own. Assistants read the platform’s text.</p>}
+        {!own && <p>No custom text. Assistants read the platform’s text.</p>}
         {own && (text.mode === "replace"
-          ? <p><b>In place of the platform’s text.</b> Assistants of these people do not read the platform’s.</p>
+          ? <p><b>Replaces the platform’s text.</b> Assistants of people with this persona do not read the platform’s text.</p>
           : <p>Read {side} the platform’s text.</p>)}
         {own && <Shown label={title} text={text.text} />}
         <WhatIsRead read={text.read} which={which} together={own !== "" && text.mode === "add"} />
@@ -79,17 +79,17 @@ function WhatIsRead({ read, which, together }: { read: string; which: Which; tog
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">
       <p className="text-muted-foreground">
-        {together && "Together "}{plural(words, "word")}{which === "instructions" && words > LONG_READ && ". This is long. Assistants read all of it in every conversation"}
+        {together && "Together "}{plural(words, "word")}{which === "instructions" && words > LONG_READ && ". This text is long, and assistants read all of it in every conversation"}
       </p>
-      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide what assistants read" : "Show what assistants read"}</Button>
-      {open && <div className="w-full">{read.trim() ? <Shown label={`What assistants read: ${TEXTS[which].title}`} text={read} /> : <p>Nothing is written.</p>}</div>}
+      <Button type="button" variant="link" className="px-0" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide preview" : "Show preview"}</Button>
+      {open && <div className="w-full">{read.trim() ? <Shown label={`Preview: ${TEXTS[which].title}`} text={read} /> : <p>No text.</p>}</div>}
     </div>
   );
 }
 
 const MODES = (which: Which): { value: TextMode; label: string; text: string }[] => [
   { value: "add", label: `Add ${TEXTS[which].side} the platform’s text`, text: `Add ${TEXTS[which].side} the platform’s text` },
-  { value: "replace", label: "Use instead of it", text: "Use instead of it" },
+  { value: "replace", label: "Replace it", text: "Replace it" },
 ];
 
 function useWriting(p: PersonaPage, which: Which, onDone: () => void) {
@@ -101,7 +101,7 @@ function useWriting(p: PersonaPage, which: Which, onDone: () => void) {
   const first = useSavedFirst({
     start: p,
     read: () => readPersonaPage(p.name),
-    differ: (was, theirs) => (was.texts[which].text === theirs.texts[which].text && was.texts[which].mode === theirs.texts[which].mode ? [] : [{ label: title, theirs: theirs.texts[which].text || "Nothing of its own" }]),
+    differ: (was, theirs) => (was.texts[which].text === theirs.texts[which].text && was.texts[which].mode === theirs.texts[which].mode ? [] : [{ label: title, theirs: theirs.texts[which].text || "No custom text" }]),
     onTheirs: (theirs) => { setMode(theirs.texts[which].mode); setText(theirs.texts[which].text); },
   });
   const dirty = text.trim() !== start.text.trim() || (mode !== start.mode && text.trim() !== "");
@@ -111,7 +111,7 @@ function useWriting(p: PersonaPage, which: Which, onDone: () => void) {
   const send = () => {
     if (why || save.isPending) return;
     save.mutate(
-      { parts: { [which]: { mode, text: text.trim() } }, version: first.based.version, said: () => "Saved. Assistants read it in their next conversation." },
+      { parts: { [which]: { mode, text: text.trim() } }, version: first.based.version, said: () => "Saved. Assistants use the new text in their next conversation." },
       { onSuccess: () => { release(); onDone(); }, onError: (e) => void first.caught(e).then((clash) => clash && save.reset()) },
     );
   };
@@ -126,13 +126,13 @@ function Write({ p, which, onDone }: { p: PersonaPage; which: Which; onDone: () 
     <SectionCard title={title}>
       <Form onSubmit={send} className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
         <p className="text-muted-foreground">{about}</p>
-        {clash ?? (failed && <Note tone="error" title="The text was not saved.">{failed} Your text is still here.</Note>)}
+        {clash ?? (failed && <Note tone="error" title="The text could not be saved.">{failed} Your text is not lost. Try again.</Note>)}
         <SegmentedControl label="How the text is used" value={mode} onChange={setMode} options={MODES(which)} className="max-w-full justify-self-start max-md:grid max-md:w-full" />
         <React.Suspense fallback={<Loading />}>
           <MarkdownEditor label={title} value={text} onChange={setText} saved={start.text} busy={saving} onSave={send} />
         </React.Suspense>
-        {mode === "replace" && own && <Note tone="warn" title={`Assistants of these people no longer read the ${title} of the platform.`}>Later changes to it do not reach them either.</Note>}
-        {over > 0 && <Note tone="error" title={`Take out ${over} KB.`}>Put long rules on a Knowledge page and link to it here.</Note>}
+        {mode === "replace" && own && <Note tone="warn" title={`Assistants of people with this persona no longer read the ${title} of the platform.`}>Later changes to the platform’s text do not apply to them either.</Note>}
+        {over > 0 && <Note tone="error" title={`The text is ${over} KB too long.`}>Move long rules to a Knowledge page and link to it here.</Note>}
         <WhatIsRead read={readOf(which, mode, text, start.platform)} which={which} together={mode === "add" && own} />
         <div className="flex flex-wrap items-center gap-2 max-md:*:grow">
           <Button type="submit" reason={why} busy={saving && "Saving…"}>{failed ? "Try again" : "Save"}</Button>
@@ -144,7 +144,7 @@ function Write({ p, which, onDone }: { p: PersonaPage; which: Which; onDone: () 
 }
 
 function whyNot({ dirty, over, clash }: { dirty: boolean; over: number; clash: boolean }): string | undefined {
-  if (clash) return "Choose first which values to keep.";
+  if (clash) return "Choose which values to keep first.";
   if (over > 0) return "The text is too long.";
-  return dirty ? undefined : "Nothing is changed yet.";
+  return dirty ? undefined : "There are no changes to save.";
 }

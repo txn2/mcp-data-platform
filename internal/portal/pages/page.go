@@ -305,7 +305,7 @@ func (s *Store) unconfirm(ctx context.Context, who Reader, id string, before jso
 }
 
 // errReplaced is a hidden page whose place another page took.
-var errReplaced = errors.New("somebody wrote a page of their own in place of this one, so this one cannot be brought back")
+var errReplaced = errors.New("this page cannot be restored because another page has replaced it")
 
 // bringBack restores a deleted page, or shows a hidden one again. Its last
 // change is dated by its last version, not by the restore. A deleted page whose

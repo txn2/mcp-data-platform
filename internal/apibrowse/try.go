@@ -109,7 +109,7 @@ func (n Runner) try(r *http.Request, tool string, args map[string]any) (TryAnswe
 	}
 	out.read(res, structured)
 	if out.Outcome == outcomeHeld {
-		out.Approval = toolrun.AskApproval(context.WithoutCancel(r.Context()), session, tool, args, "Tried out on the page of the operation.")
+		out.Approval = toolrun.AskApproval(context.WithoutCancel(r.Context()), session, tool, args, "Tested on the page of the operation.")
 	}
 	return out, nil
 }
@@ -161,7 +161,7 @@ func (a *TryAnswer) refused(res *mcp.CallToolResult, raw json.RawMessage) {
 			a.Message = cmp.Or(a.Message, text.Text)
 		}
 	}
-	a.Message = cmp.Or(a.Message, "The service did not answer.")
+	a.Message = cmp.Or(a.Message, "The service did not respond.")
 	switch callnumbers.ReasonOf(why.Category) {
 	case "approval":
 		a.Outcome = outcomeHeld

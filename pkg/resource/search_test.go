@@ -273,8 +273,8 @@ func TestSearchLeavesOutFilesThatAreNotIndexed(t *testing.T) {
 	q := SearchQuery{Embedding: []float32{1}, QueryText: "audience", Scopes: []ScopeFilter{{Scope: ScopeGlobal}}}
 	hybrid, _ := buildHybridSearch(q)
 	lexical, _ := buildLexicalSearch(q)
-	if got := strings.Count(hybrid, searchableClause); got != 1 {
-		t.Errorf("hybrid statement carries the predicate %d times, want 1 (the lexical arm): %s", got, hybrid)
+	if got := strings.Count(hybrid, searchableClause); got != 2 {
+		t.Errorf("hybrid statement carries the predicate %d times, want 2 (the two arms that read words): %s", got, hybrid)
 	}
 	if !strings.Contains(lexical, searchableClause) {
 		t.Errorf("lexical statement lacks %q: %s", searchableClause, lexical)

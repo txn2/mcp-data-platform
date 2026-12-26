@@ -52,7 +52,7 @@ const LIST: MockList<PromptRow & { content?: string }> = {
     project: (v) => store.prompts.flatMap((p) => p.projects).find((p) => p.id === v)?.name ?? "None",
   },
   sorts: {
-    name: (a, b) => text(a.display_name, b.display_name), status: (a, b) => text(a.status, b.status), runs: (a, b) => a.runs - b.runs, last_run: (a, b) => latest(a.last_run_at, b.last_run_at),
+    name: (a, b) => text(a.display_name, b.display_name), status: (a, b) => text(a.status, b.status), runs: (a, b) => (a.runs ?? 0) - (b.runs ?? 0), last_run: (a, b) => latest(a.last_run_at, b.last_run_at),
     owner: (a, b) => text(nameOf(a.owner), nameOf(b.owner)), for: (a, b) => text(forOf(a)[0], forOf(b)[0]), collection: (a, b) => text(a.collection, b.collection), changed: (a, b) => latest(a.updated_at, b.updated_at),
     tags: (a, b) => text(a.tags[0], b.tags[0]), asked: (a, b) => latest(a.request?.asked_at, b.request?.asked_at),
   },
@@ -85,7 +85,7 @@ const find = (id: unknown) => store.prompts.find((p) => p.id === id);
 const canChange = (p: MockPrompt) => mockPromptDetail(p).may_change;
 const whyNot = (p: MockPrompt) => {
   if (p.system) return "This prompt belongs to the setup of the portal.";
-  return mockInLibrary(p) ? "Only an administrator can change a prompt of the library." : "Only the owner can do this.";
+  return mockInLibrary(p) ? "Only an administrator can edit prompts in the library." : "Only the owner can do this.";
 };
 
 const keep = (p: MockPrompt): MockPrompt => ({ ...p, versions: [...p.versions] });
@@ -104,7 +104,7 @@ const DOES: Record<string, (p: MockPrompt, args: Args) => string | undefined | v
   outdated: (p) => { p.status = "deprecated"; },
   replace: (p, { by }) => { const other = find(by); p.status = "superseded"; p.replacement = other && { id: other.id, name: other.name, display_name: other.display_name }; },
   again: (p) => { p.status = "approved"; p.replacement = undefined; },
-  approve: (p) => { if (p.status !== "draft") return "It is approved already."; p.status = "approved"; return undefined; },
+  approve: (p) => { if (p.status !== "draft") return "It is already approved."; p.status = "approved"; return undefined; },
 };
 
 /** Whether an action puts a text in use as approved, which needs the version that was read. */
@@ -113,8 +113,8 @@ const approves = (p: MockPrompt, action: string, { scope }: Args) => action === 
 /** Why the version that was read is not enough for an action. */
 function unread(p: MockPrompt, action: string, args: Args, alone: boolean): string | undefined {
   const read = args.versions?.[p.id];
-  if (action === "people" && approves(p, action, args) && !alone) return p.status === "draft" ? "It is a draft. Read it first." : "Only its owner has it. Read it first.";
-  return (read ? read !== p.base_version : approves(p, action, args)) ? "It was changed since you read it." : undefined;
+  if (action === "people" && approves(p, action, args) && !alone) return p.status === "draft" ? "It is a draft. Review it first." : "Only the owner has access. Review it first.";
+  return (read ? read !== p.base_version : approves(p, action, args)) ? "It has been changed since you opened it." : undefined;
 }
 
 async function answerBulk(request: Request) {
@@ -125,7 +125,7 @@ async function answerBulk(request: Request) {
   const was = store.prompts.map(keep);
   const done = bulkAnswer({ action, ids }, (id) => {
     const p = find(id);
-    if (!p) return "It was deleted.";
+    if (!p) return "This automation no longer exists.";
     if (action !== "project" && !canChange(p)) return whyNot(p);
     const old = unread(p, action, args, alone);
     if (old) return old;
@@ -157,7 +157,7 @@ const FIELDS = ["name", "display_name", "description", "category", "tags", "coll
 function refused(fields: PromptFields, id: string, admin: boolean) {
   const taken = fields.name ? nameTaken({ name: fields.name, id, admin, scope: fields.scope ?? "personal" }) : "";
   if (taken) return problem(409, taken, { field: "name" });
-  if (fields.content !== undefined && fields.content.trim() === "") return problem(400, "Write what the assistant should do.", { field: "content" });
+  if (fields.content !== undefined && fields.content.trim() === "") return problem(400, "Enter the prompt text.", { field: "content" });
   return undefined;
 }
 
@@ -274,7 +274,7 @@ const history = [
   http.get(`${PORTAL}/:id/history`, ({ params }) => {
     const p = find(params.id);
     if (!p) return notThere();
-    if (!mockPromptDetail(p).can.history) return problem(403, "Only the owner sees the versions of this prompt.");
+    if (!mockPromptDetail(p).can.history) return problem(403, "Only the owner can view the versions of this prompt.");
     return HttpResponse.json({ items: p.versions.map(({ content: _c, arguments: _a, ...v }) => v) });
   }),
   http.get(`${PORTAL}/:id/history/:version`, ({ params }) => {

@@ -149,9 +149,9 @@ const firstOnes = (some: string[]) =>
 const administrators = () => mockPeopleOf.all.filter((x) => x.last_sign_in && mockAdministers(mockHeldNow(x))).length;
 
 const REFUSED = {
-  roles: "Nobody would be an administrator. Keep a role that someone has, or add a person by hand first.",
-  other: "Nobody would be an administrator: this persona comes first, and its roles are theirs too. Take one out, or change the order.",
-  order: "Nobody would be an administrator. Choose another place, or add an administrator by hand first.",
+  roles: "At least one administrator is required. Keep a role that someone has, or add a person manually first.",
+  other: "At least one administrator is required. This persona has a higher priority and shares the roles of the administrators. Remove a role or change the order.",
+  order: "At least one administrator is required. Choose another position, or add an administrator manually first.",
 };
 
 export function mockEffect(p: MockPersona, parts: Parts) {
@@ -192,15 +192,15 @@ export function mockMember(p: MockPersona, x: MockPerson) {
   const roles = here?.roles ?? [];
   const last = p.name === "admin" && administrators() === 1 && mockAdministers(held);
   return {
-    email: x.email, first_name: x.first_name, last_name: x.last_name, roles, by_hand: handOf(x, p.name), also: held.filter((h) => h.name !== p.name).map(mockRef), counted: here !== undefined, instead: instead(x, p.name),
-    not_removable: last ? "Nobody would be an administrator. Add another person to this persona first." : roles.length ? `The role ${roles.join(" or ")} gives it. Take the role away in your sign-in system, or on the page of the person` : undefined,
+    email: x.email, first_name: x.first_name || undefined, last_name: x.last_name || undefined, roles, by_hand: handOf(x, p.name), also: held.filter((h) => h.name !== p.name).map(mockRef), counted: here !== undefined, instead: instead(x, p.name),
+    not_removable: last ? "At least one administrator is required. Add another person to this persona first." : roles.length ? `The role ${roles.join(" or ")} assigns this persona. Remove the role in your sign-in system or on the page of the user` : undefined,
     version: String(x.version),
   };
 }
 
 /** Everybody who has it, and those who were added and do not have it yet. */
 export const mockMembers = (p: MockPersona) => mockPeopleOf.all.filter((x) => mockHeldNow(x).some((h) => h.name === p.name) || (handOf(x, p.name) && x.not_confirmed)).map((x) => mockMember(p, x));
-export const mockMemberName = (m: { first_name: string; last_name: string; email: string }) => mockFullName(m as MockPerson) || m.email;
+export const mockMemberName = (m: { first_name?: string; last_name?: string; email: string }) => `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || m.email;
 
 export function mockCompared(p: MockPersona) {
   const at = mockAccess.personas.indexOf(p);

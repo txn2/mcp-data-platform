@@ -104,7 +104,7 @@ func (b *builder) otherVersion(sc *script.Script, library, libID string, loaded,
 	}
 	b.finding(Finding{
 		Kind: FindingLibraryVersion, Node: by.Node, Blocks: true,
-		Message: fmt.Sprintf("“%s” uses version %d of the library “%s”. This application has version %d. Change the number in the %s to %d.",
+		Message: fmt.Sprintf("“%s” uses version %d of the library “%s”. This application has version %d. Update the version in the %s to %d.",
 			by.Label, loaded, library, has, in, has),
 		Parts: []FindingPart{by, {
 			Role: RoleLibrary, Node: "script:" + libID, Kind: NodeLibrary, Label: library, ID: libID, Name: library, Version: has, Loaded: loaded,

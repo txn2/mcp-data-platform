@@ -24,7 +24,7 @@ const LAST = 10;
 /** What became of the thread in Knowledge is said once, under the conversation. */
 const SAID_ELSEWHERE = new Set(["insight_linked", "changeset_linked"]);
 
-const DEEDS: Record<string, string> = { approval: "approved this", rejection: "declined this", rating: "rated this", validation_request: "asked if this is fixed" };
+const DEEDS: Record<string, string> = { approval: "approved this", rejection: "declined this", rating: "rated this", validation_request: "asked for confirmation of the fix" };
 
 function statusDeed(e: ThreadEvent): string {
   const next = e.metadata?.["new_status"] as ThreadStatus | undefined;
@@ -35,7 +35,7 @@ function statusDeed(e: ThreadEvent): string {
 /** What a person did, where it is not a message. */
 function deed(e: ThreadEvent): string {
   if (isStatusEvent(e)) return statusDeed(e);
-  if (e.event_type === "visibility_change") return e.metadata?.["to"] === "shared" ? "let visitors see this" : "hid this from visitors";
+  if (e.event_type === "visibility_change") return e.metadata?.["to"] === "shared" ? "made this visible to visitors" : "hid this from visitors";
   return DEEDS[e.event_type] ?? "changed this";
 }
 
@@ -126,11 +126,11 @@ function Line({ event: e, name, onUndo, undoing }: { event: ThreadEvent; name: s
 
 /** Whether what was wrong is fixed, by whoever said it was wrong (#603). */
 function Answer({ event: e, name }: { event: ThreadEvent; name: string }) {
-  if (e.metadata?.["result"] === "disputed") return <Note tone="warn" title={`${name} ${name === "You" ? "say" : "says"} this is still wrong.`}>{e.body && <>“{e.body}”</>}</Note>;
+  if (e.metadata?.["result"] === "disputed") return <Note tone="warn" title={`${name} reported that this is not fixed.`}>{e.body && <>“{e.body}”</>}</Note>;
   return <Note>{name} confirmed that this is fixed.</Note>;
 }
 
-const NOT_SAVED = { title: "Throw away your changes?", text: "The message stays as it was." };
+const NOT_SAVED = { title: "Discard your changes?", text: "The message is not changed." };
 
 interface MessageProps {
   event: ThreadEvent;
@@ -162,7 +162,7 @@ function Message(props: MessageProps) {
           {!editing && <MessageMenu {...props} onEdit={() => setEditing(true)} onDelete={remove} />}
         </div>
         {editing && threadId && target ? <EditMessage threadId={threadId} event={e} target={target} onDone={() => setEditing(false)} /> : <Said event={e} />}
-        {del.isError && <p role="alert" className="text-destructive">It was not deleted: {whyNot(del.error)}</p>}
+        {del.isError && <p role="alert" className="text-destructive">The message could not be deleted: {whyNot(del.error)}</p>}
       </div>
     </div>
   );
@@ -173,7 +173,7 @@ function MessageMenu({ name, own, canEdit, canDelete, onEdit, onDelete }: Messag
   return (
     <span className="-my-1.5">
       <ActionMenu
-        label={own ? "More for your message" : `More for ${name}’s message`}
+        label={own ? "More actions for your message" : `More actions for ${name}’s message`}
         groups={canEdit ? [[{ id: "edit", label: "Edit", icon: Pencil, onSelect: onEdit }]] : []}
         destructive={[{ id: "delete", label: "Delete", icon: Trash2, onSelect: onDelete }]}
       />
@@ -204,7 +204,7 @@ function EditMessage({ threadId, event, target, onDone }: { threadId: string; ev
   return (
     <form onSubmit={save} className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-2">
       <MentionTextarea target={target} value={text} onChange={setText} rows={3} aria-label="Edit message" />
-      {edit.isError && <p role="alert" className="text-destructive">It was not saved: {whyNot(edit.error)} The message stays as it was.</p>}
+      {edit.isError && <p role="alert" className="text-destructive">Your changes could not be saved: {whyNot(edit.error)} The message is not changed.</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!text.trim()} busy={edit.isPending && "Saving…"}>Save</Button>
         <Button type="button" variant="outline" disabled={edit.isPending} onClick={() => leave(onDone)}>Cancel</Button>

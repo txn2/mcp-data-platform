@@ -24,7 +24,7 @@ describe("Tags", () => {
     await choose(/^Actions for /, "Rename…");
     const name = (await field()) as HTMLInputElement;
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-    expect(await screen.findByText(name.value ? "This is its name now." : "Write a name.")).toBeTruthy();
+    expect(await screen.findByText(name.value ? "This is the current name." : "Enter a name.")).toBeTruthy();
     expect(changes(sent)).toEqual([]);
   });
 
@@ -33,7 +33,7 @@ describe("Tags", () => {
     await choose(/^Actions for /, "Rename…");
     fireEvent.change(await field(), { target: { value: "harbor-visit" } });
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-    expect(await screen.findByText("The tag was not changed.")).toBeTruthy();
+    expect(await screen.findByText("The tag could not be changed.")).toBeTruthy();
     expect(((await field()) as HTMLInputElement).value).toBe("harbor-visit");
   });
 

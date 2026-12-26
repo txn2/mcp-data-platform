@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/txn2/mcp-data-platform/internal/connceiling"
 	"github.com/txn2/mcp-data-platform/internal/connhealth"
 	"github.com/txn2/mcp-data-platform/internal/connkeys"
@@ -117,11 +119,29 @@ type narrowed struct {
 }
 
 func (h *handler) narrowed(r *http.Request) (narrowed, error) {
-	projects, err := linkfilter.ProjectsOf(r.Context(), project.KindConnection, "")
+	out := narrowed{answer: Answer{HasDatabase: h.cfg.DB != nil}}
+	var projects *linkfilter.Projects
+	var held []string
+	var narrows bool
+	g, ctx := errgroup.WithContext(r.Context())
+	g.Go(func() (err error) {
+		if projects, err = linkfilter.ProjectsOf(ctx, project.KindConnection, ""); err != nil {
+			return fmt.Errorf("reading the projects: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() (err error) {
+		if held, narrows, err = linkfilter.AttributedIDs(ctx, r, project.KindConnection); err != nil {
+			return fmt.Errorf("reading the attributes: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() (err error) { out.every, err = h.items(ctx, &out.answer); return err })
+	err := g.Wait()
 	if err != nil {
-		return narrowed{}, fmt.Errorf("reading the projects: %w", err)
+		return out, fmt.Errorf("reading the connections: %w", err)
 	}
-	out := narrowed{of: fields(projects), answer: Answer{HasDatabase: h.cfg.DB != nil}}
+	out.of = fields(projects)
 	if out.req, err = listquery.Read(r, out.of.Fields()); err != nil {
 		return out, fmt.Errorf("reading the list's question: %w", err)
 	}
@@ -129,13 +149,6 @@ func (h *handler) narrowed(r *http.Request) (narrowed, error) {
 		out.of.Default = bestFirst(out.req.Query, out.of.Default)
 	}
 	projects.Keep(&out.req)
-	held, narrows, err := linkfilter.AttributedIDs(r.Context(), r, project.KindConnection)
-	if err != nil {
-		return out, fmt.Errorf("reading the attributes: %w", err)
-	}
-	if out.every, err = h.items(r.Context(), &out.answer); err != nil {
-		return out, err
-	}
 	for i := range out.every {
 		out.every[i].filters = projects.ValuesOf(out.every[i].Projects)
 	}

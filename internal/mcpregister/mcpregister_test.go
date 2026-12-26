@@ -256,30 +256,30 @@ func TestRegisterRefusals(t *testing.T) {
 		code string
 		says string
 	}{
-		"no registration":         {set("server", "registration_endpoint", ""), CodeNotOffered, "choose Client id and secret"},
-		"no sign-in service":      {set("resource", "authorization_servers", []string{}), CodeNotOffered, "offers no client registration"},
-		"no way of signing in":    {set("server", "token_endpoint_auth_methods_supported", []string{"private_key_jwt"}), CodeNotOffered, "offers no client registration"},
+		"no registration":         {set("server", "registration_endpoint", ""), CodeNotOffered, "set Client registration to Manual"},
+		"no sign-in service":      {set("resource", "authorization_servers", []string{}), CodeNotOffered, "does not support client registration"},
+		"no way of signing in":    {set("server", "token_endpoint_auth_methods_supported", []string{"private_key_jwt"}), CodeNotOffered, "does not support client registration"},
 		"another resource":        {set("resource", "resource", "https://mcp.example.net/mcp"), CodeNotTrusted, "another server, mcp.example.net"},
-		"no resource":             {set("resource", "resource", ""), CodeNotTrusted, "an address that cannot be read"},
-		"another issuer":          {set("server", "issuer", "https://login.example.net"), CodeNotTrusted, "name a different one"},
-		"no issuer":               {set("server", "issuer", ""), CodeNotTrusted, "name a different one"},
+		"no resource":             {set("resource", "resource", ""), CodeNotTrusted, "an invalid URL"},
+		"another issuer":          {set("server", "issuer", "https://login.example.net"), CodeNotTrusted, "refer to a different one"},
+		"no issuer":               {set("server", "issuer", ""), CodeNotTrusted, "refer to a different one"},
 		"no S256":                 {set("server", "code_challenge_methods_supported", []string{"plain"}), CodeNotTrusted, "PKCE"},
-		"an http issuer":          {set("resource", "authorization_servers", []string{"http://login.example.net"}), CodeNotTrusted, "not an https address"},
-		"an issuer with a query":  {set("resource", "authorization_servers", []string{"https://127.0.0.1/?a=b"}), CodeNotTrusted, "plain address"},
-		"a userinfo address":      {set("server", "token_endpoint", "https://a:b@127.0.0.1/token"), CodeNotTrusted, "not an address the platform can use"},
-		"no token address":        {set("server", "token_endpoint", ""), CodeNotTrusted, "token address is not an address"},
-		"a script address":        {set("server", "authorization_endpoint", "javascript:alert(1)"), CodeNotTrusted, "sign-in address is not an address"},
-		"a placeholder address":   {set("server", "token_endpoint", "https://127.0.0.1/{{secret:x}}"), CodeNotTrusted, "token address is not an address"},
+		"an http issuer":          {set("resource", "authorization_servers", []string{"http://login.example.net"}), CodeNotTrusted, "does not use https"},
+		"an issuer with a query":  {set("resource", "authorization_servers", []string{"https://127.0.0.1/?a=b"}), CodeNotTrusted, "is not valid"},
+		"a userinfo address":      {set("server", "token_endpoint", "https://a:b@127.0.0.1/token"), CodeNotTrusted, "is not a valid URL"},
+		"no token address":        {set("server", "token_endpoint", ""), CodeNotTrusted, "token URL is not a valid URL"},
+		"a script address":        {set("server", "authorization_endpoint", "javascript:alert(1)"), CodeNotTrusted, "authorization URL is not a valid URL"},
+		"a placeholder address":   {set("server", "token_endpoint", "https://127.0.0.1/{{secret:x}}"), CodeNotTrusted, "token URL is not a valid URL"},
 		"a private address":       {set("server", "authorization_endpoint", "https://10.1.2.3/a"), CodeNotTrusted, egressguard.RegistrationField},
 		"cloud metadata":          {set("server", "registration_endpoint", "https://169.254.169.254/"), CodeNotTrusted, "inside a network"},
 		"a denied range":          {set("server", "registration_endpoint", "https://203.0.113.7/"), CodeNotTrusted, "inside a network"},
-		"a secret's placeholder":  {set("client", "client_secret", "{{secret:prod}}"), CodeNotTrusted, "its secret cannot be used"},
-		"an id's placeholder":     {set("client", "client_id", "x{{secret:prod}}"), CodeNotTrusted, "its id cannot be used"},
-		"an environment variable": {set("client", "client_id", "${HOME}"), CodeNotTrusted, "its id cannot be used"},
-		"a redacted id":           {set("client", "client_id", "[REDACTED]"), CodeNotTrusted, "its id cannot be used"},
-		"a line break in an id":   {set("client", "client_id", "a\nb"), CodeNotTrusted, "its id cannot be used"},
-		"no id":                   {set("client", "client_id", ""), CodeNotTrusted, "its id cannot be used"},
-		"another way of signing":  {set("client", "token_endpoint_auth_method", "tls_client_auth"), CodeNotTrusted, "a way of signing in"},
+		"a secret's placeholder":  {set("client", "client_secret", "{{secret:prod}}"), CodeNotTrusted, "its client secret is not valid"},
+		"an id's placeholder":     {set("client", "client_id", "x{{secret:prod}}"), CodeNotTrusted, "its client ID is not valid"},
+		"an environment variable": {set("client", "client_id", "${HOME}"), CodeNotTrusted, "its client ID is not valid"},
+		"a redacted id":           {set("client", "client_id", "[REDACTED]"), CodeNotTrusted, "its client ID is not valid"},
+		"a line break in an id":   {set("client", "client_id", "a\nb"), CodeNotTrusted, "its client ID is not valid"},
+		"no id":                   {set("client", "client_id", ""), CodeNotTrusted, "its client ID is not valid"},
+		"another way of signing":  {set("client", "token_endpoint_auth_method", "tls_client_auth"), CodeNotTrusted, "an authentication method that is not supported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := newUpstream(t, tc.edit)
@@ -360,7 +360,7 @@ func TestRegisterReachesNothingTheGuardRefuses(t *testing.T) {
 	req := u.request()
 	req.Endpoint = strings.Replace(req.Endpoint, "https://", "http://", 1)
 	_, err = Register(context.Background(), req)
-	assert.Contains(t, refusalOf(t, err).Message, "not an https address")
+	assert.Contains(t, refusalOf(t, err).Message, "does not use https")
 	req = u.request()
 	req.CABundlePEM = ""
 	_, err = Register(context.Background(), req)
@@ -378,8 +378,8 @@ func TestRedirects(t *testing.T) {
 	}{
 		"to the document":  {func(u *upstream) string { return u.URL + "/.well-known/oauth-protected-resource/mcp" }, ""},
 		"into the network": {func(*upstream) string { return "https://10.1.2.3/" }, "inside a network"},
-		"away from https":  {func(*upstream) string { return "http://127.0.0.1/" }, "redirects to an address"},
-		"in a circle":      {func(u *upstream) string { return u.URL + "/hop" }, "redirects to an address"},
+		"away from https":  {func(*upstream) string { return "http://127.0.0.1/" }, "redirects to another URL, which is not allowed"},
+		"in a circle":      {func(u *upstream) string { return u.URL + "/hop" }, "redirects to another URL, which is not allowed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := newUpstream(t, nil)

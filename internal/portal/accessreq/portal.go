@@ -30,13 +30,13 @@ func (h *handler) wantedPortal(w http.ResponseWriter, r *http.Request, section s
 	}
 	switch {
 	case sectionNames[section] == "":
-		httpjson.WriteError(w, http.StatusNotFound, "there is no section of that name")
+		httpjson.WriteError(w, http.StatusNotFound, "this section does not exist")
 		return about, false, false
 	case !assigned:
-		httpjson.WriteError(w, http.StatusForbidden, "this account has no access to the portal yet; ask for that first")
+		httpjson.WriteError(w, http.StatusForbidden, "this account does not have access to the portal yet; request access to the portal first")
 		return about, false, false
 	case perms.External:
-		httpjson.WriteError(w, http.StatusForbidden, "that is not available to an external account")
+		httpjson.WriteError(w, http.StatusForbidden, "this is not available to external accounts")
 		return about, false, false
 	}
 	about.TargetType, about.TargetID = TargetSection, section

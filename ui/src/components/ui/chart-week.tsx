@@ -32,11 +32,11 @@ function shade(value: WeekCell["value"], most: number) {
 
 const say = (value: WeekCell["value"], format: (n: number) => string) => {
   if (value === undefined) return "not yet";
-  return value === null ? "not measured" : format(value);
+  return value === null ? "no data" : format(value);
 };
 
 const wholeWeek = (values: WeekChartProps["values"], format: (n: number) => string) =>
-  values.every((v) => v == null) ? "not measured" : format(total(values));
+  values.every((v) => v == null) ? "no data" : format(total(values));
 
 function Legend({ most, hours, missing, format }: { most: number; hours: number; missing: boolean; format: (n: number) => string }) {
   return (
@@ -44,14 +44,14 @@ function Legend({ most, hours, missing, format }: { most: number; hours: number;
       <span>None</span>
       {SHADES.map((s) => <i key={s} aria-hidden className={cn("h-3 w-4 rounded-xs", s)} />)}
       <span>{format(most)}{hours > 1 ? " in three hours" : " in an hour"}</span>
-      {missing && <span className="ml-3"><ChartNote missing>Not measured</ChartNote></span>}
+      {missing && <span className="ml-3"><ChartNote missing>No data</ChartNote></span>}
     </div>
   );
 }
 
 function WeekTable({ title, cells, perDay }: { title: string; cells: WeekCell[]; perDay: number }) {
   const cell = ({ value }: WeekCell) => {
-    if (value === null || value === undefined) return <><span aria-hidden>–</span><span className="sr-only">{value === null ? "Not measured" : "Not yet"}</span></>;
+    if (value === null || value === undefined) return <><span aria-hidden>–</span><span className="sr-only">{value === null ? "No data" : "Not yet"}</span></>;
     return formatCount(value);
   };
   const rows = cells.slice(0, perDay).map((first, x) => ({
@@ -111,7 +111,7 @@ export function WeekChart({ title, sub, values, period, format, onOpen, ...frame
     <ChartFrame title={title} sub={sub} {...frame} height={hours > 1 ? 410 : 240} readout={readout} table={<WeekTable title={title} cells={cells} perDay={perDay} />}>
       <ChartSlider
         title={title}
-        says={chosen ? `${chosen.name}: ${say(chosen.value, format)}` : "Nothing chosen"}
+        says={chosen ? `${chosen.name}: ${say(chosen.value, format)}` : "Nothing selected"}
         moments={moments}
         count={cells.length}
         step={step}

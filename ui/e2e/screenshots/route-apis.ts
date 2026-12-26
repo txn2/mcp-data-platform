@@ -14,7 +14,7 @@ const inSheet = (name: string | RegExp) => async (page: Page) => {
   await page.getByRole("dialog").waitFor();
 };
 const fromMenu = (item: string) => async (page: Page) => {
-  await press("More for this catalog")(page);
+  await press("More actions")(page);
   await page.getByRole("menuitem", { name: item }).click();
   await page.getByRole("dialog").waitFor();
 };
@@ -42,7 +42,7 @@ const CATALOGS = "/portal/admin/api-catalogs";
 export const apiBrowserAdminRoutes: ScreenshotRoute[] = [
   { slug: "admin-apis", path: "/portal/admin/apis?catalog=stripe-api-2025-01&spec=core&op=createCustomer", category: "admin" },
   { slug: "admin-api-catalogs", path: CATALOGS, category: "admin" },
-  { slug: "admin-catalog-create", path: CATALOGS, category: "admin", beforeCapture: inSheet("Add an API") },
+  { slug: "admin-catalog-create", path: CATALOGS, category: "admin", beforeCapture: inSheet("Add API") },
   { slug: "admin-api-catalog", path: `${CATALOGS}/shop-3`, category: "admin" },
   { slug: "admin-api-catalog-edit", path: `${CATALOGS}/shop-3`, category: "admin", beforeCapture: inSheet("Edit") },
   { slug: "admin-api-catalog-move", path: `${CATALOGS}/shop-3`, category: "admin", beforeCapture: inSheet("Move to another version…") },
@@ -50,9 +50,9 @@ export const apiBrowserAdminRoutes: ScreenshotRoute[] = [
   { slug: "admin-api-descriptions", path: `${CATALOGS}/shop-3/descriptions`, category: "admin" },
   { slug: "admin-api-descriptions-several", path: `${CATALOGS}/salesforce-rest-2025-01/descriptions`, category: "admin" },
   { slug: "admin-api-description", path: `${CATALOGS}/salesforce-rest-2025-01/descriptions/query`, category: "admin" },
-  { slug: "catalog-spec-modal", path: `${CATALOGS}/shop-3/descriptions`, category: "admin", beforeCapture: inSheet("Add an API description") },
+  { slug: "catalog-spec-modal", path: `${CATALOGS}/shop-3/descriptions`, category: "admin", beforeCapture: inSheet("Add API description") },
   { slug: "admin-api-knowledge", path: `${CATALOGS}/stripe-api-2025-01/knowledge`, category: "admin" },
-  { slug: "admin-api-knowledge-edit", path: `${CATALOGS}/stripe-api-2025-01/knowledge`, category: "admin", beforeCapture: async (page) => { await unfold(page); await inSheet("Edit where the knowledge comes from")(page); } },
+  { slug: "admin-api-knowledge-edit", path: `${CATALOGS}/stripe-api-2025-01/knowledge`, category: "admin", beforeCapture: async (page) => { await unfold(page); await inSheet("Edit source")(page); } },
   { slug: "admin-api-reference", path: "/portal/admin/api-reference", category: "admin" },
   { slug: "admin-api-reference-start", path: "/portal/admin/api-reference?start=", category: "admin" },
   { slug: "admin-api-reference-operation", path: "/portal/admin/api-reference/post.admin.auth.keys", category: "admin" },

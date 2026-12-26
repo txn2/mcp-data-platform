@@ -50,7 +50,7 @@ export function AccessPanel({ title, loading, failed, onRetry, ...rest }: Access
       {loading || failed ? (
         <>
           <h3 id={heading} className="text-base font-semibold">{title}</h3>
-          {failed ? <NotLoaded small what="The list" still="Nobody’s access has changed." onRetry={onRetry} /> : <Loading><LoadingRows rows={4} /></Loading>}
+          {failed ? <NotLoaded small what="The access list" onRetry={onRetry} /> : <Loading><LoadingRows rows={4} /></Loading>}
         </>
       ) : (
         <Loaded title={title} heading={heading} {...rest} />
@@ -111,7 +111,7 @@ function Loaded({ title, heading, what, list, roles, canChange = false, readOnly
       <Head title={title} id={heading} onAdd={adder && !adding ? () => { clear(); setAdding(true); } : undefined} />
       <p className="wrap-anywhere"><span className="text-base">{answer.opens}</span> <span className="text-muted-foreground">{answer.changes}</span></p>
       {failure && <Note tone="error">{failure}</Note>}
-      {adding && adder && <AddAccess source={adder.source} roles={roles} max={adder.max} onAdd={adder.onAdd} onDone={added} refuse={(i) => (here.some((a) => a.id === i.id) ? "Has access already" : "")} />}
+      {adding && adder && <AddAccess source={adder.source} roles={roles} max={adder.max} onAdd={adder.onAdd} onDone={added} refuse={(i) => (here.some((a) => a.id === i.id) ? "Already has access" : "")} />}
       <Lists list={list} roles={roles} row={rowOf} />
       {!canChange && readOnly && <p className="text-xs text-muted-foreground">{readOnly} {whoToAsk(list, roles)}</p>}
       <AccessQuestions asking={asking} what={what} list={list} roles={roles} losing={losing} onClose={() => setAsking(null)} onRemove={async (a) => { from(a.id); await remove(a); setAsking(null); }} onLower={(a, role) => { setAsking(null); from(a.id); void setRole(a, role); }} />
@@ -128,12 +128,12 @@ function Lists({ list, roles, row }: { list: Access[]; roles: AccessRole[]; row:
       {list.length >= FIND_FROM && (
         <div className="relative">
           <Search aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" aria-label="Find a person" placeholder="Find a person" value={text} onChange={(e) => setText(e.target.value)} className="h-field w-full rounded-md border border-input bg-card pr-2.5 pl-8.5 text-field outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring" />
+          <input type="search" aria-label="Search people" placeholder="Search people" value={text} onChange={(e) => setText(e.target.value)} className="h-field w-full rounded-md border border-input bg-card pr-2.5 pl-8.5 text-field outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-ring" />
         </div>
       )}
-      <p role="status" className={typed && found.length === 0 ? "text-muted-foreground wrap-anywhere" : "sr-only"}>{typed && (found.length ? `${found.length} found` : <>Nobody here is called “{typed}”.</>)}</p>
-      <Rows title="Added here" list={found.filter((a) => !a.via)} row={row} />
-      <Rows title="From somewhere else" list={found.filter((a) => a.via)} row={row} />
+      <p role="status" className={typed && found.length === 0 ? "text-muted-foreground wrap-anywhere" : "sr-only"}>{typed && (found.length ? `${found.length} found` : <>No results for “{typed}”.</>)}</p>
+      <Rows title="Direct access" list={found.filter((a) => !a.via)} row={row} />
+      <Rows title="Inherited access" list={found.filter((a) => a.via)} row={row} />
     </>
   );
 }

@@ -30,15 +30,15 @@ const SOON = 7;
 
 const Left = ({ row }: { row: TrashRow }) => <span className={row.days_left <= SOON ? "font-medium text-warn" : undefined}>{sayLeft(row.days_left)}</span>;
 
-type NameOf = (email: string) => string;
+type NameOf = (email?: string) => string;
 
 function columnsOf(nameOf: NameOf, everyone: boolean): ListColumn<TrashRow>[] {
   return [
-    { id: "kind", label: "Kind", text: kindOf, width: 120, order: "text" },
-    ...(everyone ? [{ id: "owner", label: "Owner", text: (r: TrashRow) => nameOf(r.owner_email ?? ""), width: 130, order: "text" as const }] : []),
+    { id: "kind", label: "Type", text: kindOf, width: 120, order: "text" },
+    ...(everyone ? [{ id: "owner", label: "Owner", text: (r: TrashRow) => nameOf(r.owner_email), width: 130, order: "text" as const }] : []),
     { id: "deleted_by", label: "Deleted by", text: (r) => nameOf(r.deleted_by), width: 120, order: "text" },
     { id: "deleted", label: "Deleted", text: (r) => sayWhen(new Date(r.deleted_at)), cell: (r) => <When at={r.deleted_at} />, width: 112, order: "time" },
-    { id: "left", label: "Time left", text: (r) => sayLeft(r.days_left), cell: (r) => <Left row={r} />, width: 110, order: "amount" },
+    { id: "left", label: "Kept until", text: (r) => sayLeft(r.days_left), cell: (r) => <Left row={r} />, width: 110, order: "amount" },
     { id: "size", label: "Size", text: (r) => (r.kind === "collection" ? plural(r.assets ?? 0, "asset") : r.size_bytes === undefined ? "None" : formatBytes(r.size_bytes)), width: 90, order: "amount", number: true },
   ];
 }
@@ -68,11 +68,11 @@ function useTrashWork(onDone: (gone: string[]) => void) {
       onSuccess: ({ applied, skipped }) => {
         const back = rows.filter((r) => applied.includes(trashId(r)));
         onDone(applied);
-        if (back.length) toastWithUndo(`${itemsNamed(back)} restored`, () => trashAgain(back), () => againTrash(qc), "Back in Trash");
+        if (back.length) toastWithUndo(`${itemsNamed(back)} restored`, () => trashAgain(back), () => againTrash(qc), "Moved back to Trash");
         const [one] = back;
         if (skipped.length) setOutcome({ tone: back.length ? "warn" : "error", title: `${back.length ? `${itemsNamed(back)} ${back.length === 1 ? "was" : "were"} restored. ` : ""}${plural(skipped.length, "item was", "items were")} not restored.`, text: reasonsOf(rows, skipped) });
-        else if (back.length === 1) setOutcome({ title: `${quoted(one!.name)} was restored to ${KINDS[one!.kind].back}.`, text: "Everyone who had access before has access again.", back: one });
-        else setOutcome({ title: `${plural(back.length, "item was", "items were")} restored.`, text: "Everyone who had access before has access again." });
+        else if (back.length === 1) setOutcome({ title: `${quoted(one!.name)} was restored to ${KINDS[one!.kind].back}.`, text: "Previous access was restored.", back: one });
+        else setOutcome({ title: `${plural(back.length, "item was", "items were")} restored.`, text: "Previous access was restored." });
       },
     });
   };
@@ -80,11 +80,11 @@ function useTrashWork(onDone: (gone: string[]) => void) {
   const purge = async (rows: TrashRow[]) => {
     setOutcome(null);
     const { applied, skipped } = await change.mutateAsync({ action: "purge", ids: rows.map(trashId) });
-    if (applied.length === 0) throw new Error(`Nothing was deleted: ${skipped[0]?.reason ?? "it is not in Trash any more"}.`);
+    if (applied.length === 0) throw new Error(`Nothing was deleted: ${skipped[0]?.reason ?? "the item is no longer in Trash"}.`);
     const gone = rows.filter((r) => applied.includes(trashId(r)));
     onDone(applied);
     toast({ text: `${itemsNamed(gone)} permanently deleted` });
-    if (skipped.length) setOutcome({ tone: "warn", title: `${plural(applied.length, "item")} permanently deleted. ${plural(skipped.length, "was", "were")} not.`, text: reasonsOf(rows, skipped) });
+    if (skipped.length) setOutcome({ tone: "warn", title: `${plural(applied.length, "item")} permanently deleted. ${plural(skipped.length, "item", "items")} could not be deleted.`, text: reasonsOf(rows, skipped) });
   };
   return { restore, purge, busy: change.isPending, outcome, setOutcome };
 }
@@ -100,13 +100,13 @@ function Purge({ rows, everyone, onClose, onPurge }: { rows: TrashRow[]; everyon
       name={one?.name}
       description={(
         <div className="grid gap-2">
-          {everyone && <p><b>{one ? `It belongs to ${one.owner_email ? sayPerson("", one.owner_email) : "nobody"}.` : "Some of them may belong to other people."}</b></p>}
+          {everyone && <p><b>{one ? `It belongs to ${one.owner_email ? sayPerson("", one.owner_email) : "no one"}.` : "Some of them may belong to other people."}</b></p>}
           {whatIsLost(rows).map((text) => <p key={text}>{text}</p>)}
           <p>This cannot be undone.</p>
         </div>
       )}
       confirmLabel="Delete permanently"
-      cancelLabel={one ? "Keep it" : "Keep them"}
+      cancelLabel="Cancel"
       busyLabel="Deleting…"
       onConfirm={async () => { await onPurge(rows); onClose(); }}
     />
@@ -119,7 +119,7 @@ function Empty({ total, hidden, onClose, onOutcome }: { total: number; hidden: n
   const empty = useEmptyTrash(setLeft);
   const run = async () => {
     const { removed, skipped } = await empty.mutateAsync();
-    if (skipped.length) onOutcome({ tone: "warn", title: `${plural(removed, "item")} permanently deleted. ${plural(skipped.length, "was", "were")} not.`, text: skipped[0]!.reason });
+    if (skipped.length) onOutcome({ tone: "warn", title: `${plural(removed, "item")} permanently deleted. ${plural(skipped.length, "item", "items")} could not be deleted.`, text: skipped[0]!.reason });
     else toast({ text: `${plural(removed, "item")} permanently deleted` });
     onClose();
   };
@@ -131,14 +131,14 @@ function Empty({ total, hidden, onClose, onOutcome }: { total: number; hidden: n
       title={total === 1 ? "Permanently delete the only item in Trash?" : `Permanently delete all ${sayCount(total)} items in Trash?`}
       description={(
         <div className="grid gap-2">
-          {hidden > 0 && <p><b>{plural(hidden, "item is", "items are")} not in the list now because of your search or filters.</b> {hidden === 1 ? "It is" : "They are"} deleted too.</p>}
-          <p>Their versions, comments and share links are deleted too, and links to them stay broken.</p>
-          <p>The assets of deleted collections stay in Assets.</p>
+          {hidden > 0 && <p><b>{plural(hidden, "item is", "items are")} hidden by your search or filters.</b> {hidden === 1 ? "It is" : "They are"} also deleted.</p>}
+          <p>Their versions, comments and share links are also deleted, and links to them will stop working.</p>
+          <p>Assets in deleted collections are not deleted.</p>
           <p>This cannot be undone.</p>
         </div>
       )}
       confirmLabel="Delete permanently"
-      cancelLabel="Keep them"
+      cancelLabel="Cancel"
       busyLabel={left ? `Deleting, ${sayCount(left)} left…` : "Deleting…"}
       onConfirm={run}
     />
@@ -147,7 +147,7 @@ function Empty({ total, hidden, onClose, onOutcome }: { total: number; hidden: n
 
 function filtersOf(choices: (filter: string, name?: (value: string) => string | undefined) => ListFilter["options"], everyone: boolean): ListFilter[] {
   return [
-    { id: "kind", label: "Kind", options: choices("kind", (v) => KINDS[v as TrashKind]?.word) },
+    { id: "kind", label: "Type", options: choices("kind", (v) => KINDS[v as TrashKind]?.word) },
     ...(everyone ? [{ id: "owner", label: "Owner", options: choices("owner") }] : []),
     { id: "deleted_by", label: "Deleted by", options: choices("deleted_by") },
     { id: "left", label: "7 days or less left", kind: "only", options: choices("left") },
@@ -169,7 +169,7 @@ function doneWith(r: TrashRow, { onLook, onRestore, onPurge }: { onLook: () => v
   };
 }
 
-const sayKept = (days?: number) => (days === undefined ? undefined : `Deleted assets, collections, views and files are kept for ${plural(days, "day")}, then permanently deleted.`);
+const sayKept = (days?: number) => (days === undefined ? undefined : `Deleted items are kept for ${plural(days, "day")}, then permanently deleted.`);
 const sayEmpty = (days?: number) => `Deleted assets, collections, views and files appear here.${days === undefined ? "" : ` You can restore them for ${plural(days, "day")}.`}`;
 
 interface AskingProps {
@@ -232,7 +232,7 @@ export function TrashPage({ currentPath, onNavigate }: PageProps) {
         open={open.id}
         filters={filtersOf(list.choices, everyone)}
         tools={!everyone && all > 0 && <Button type="button" variant="outline" onClick={() => setAsking("all")}>Empty Trash…</Button>}
-        searchLabel="Search Trash"
+        searchLabel="Search trash"
         selection={{
           ids: chosen.ids,
           onChange: chosen.onChange,
@@ -242,7 +242,7 @@ export function TrashPage({ currentPath, onNavigate }: PageProps) {
           destructive: [{ id: "purge", label: "Delete permanently…", icon: Trash2, onSelect: () => setAsking(chosen.items) }],
         }}
         notes={work.outcome && <Came outcome={work.outcome} onHide={() => work.setOutcome(null)} onOpen={(r) => onNavigate(`${KINDS[r.kind].path}/${encodeURIComponent(r.id)}`)} />}
-        emptyTitle="Trash is empty"
+        emptyTitle="The trash is empty"
         empty={sayEmpty(days)}
       />
       {looked && <TrashLook row={looked} steps={steps} busy={work.busy} onRestore={() => { work.restore([looked]); open.onClose(); }} onClose={open.onClose} onAgain={list.onAgain} />}
@@ -256,8 +256,8 @@ function Came({ outcome: { tone, title, text, back }, onHide, onOpen }: { outcom
     <Note tone={tone} title={title}>
       {text}
       <div className="flex flex-wrap gap-3">
-        {back && <Button type="button" variant="link" className="px-0" onClick={() => onOpen(back)}>Open it</Button>}
-        <Button type="button" variant="link" className="px-0" onClick={onHide}>Hide this</Button>
+        {back && <Button type="button" variant="link" className="px-0" onClick={() => onOpen(back)}>Open</Button>}
+        <Button type="button" variant="link" className="px-0" onClick={onHide}>Close</Button>
       </div>
     </Note>
   );

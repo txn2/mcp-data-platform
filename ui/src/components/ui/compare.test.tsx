@@ -13,5 +13,5 @@ it("marks what was added and removed in a text, and explains the marks", () => {
 
 it("says when nothing changed", () => {
   render(<CompareText label="What changed" before="Same" after="Same" />);
-  expect(screen.getByText("The text is the same.")).toBeInTheDocument();
+  expect(screen.getByText("No text changes.")).toBeInTheDocument();
 });

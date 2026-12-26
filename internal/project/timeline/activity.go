@@ -146,7 +146,7 @@ func (a *Ask) check() error {
 		return err
 	}
 	if !a.From.IsZero() && !a.To.IsZero() && !a.From.Before(a.To) {
-		return refused("The last day is before the first. Swap them, or choose a later one.")
+		return refused("The end date is before the start date.")
 	}
 	if a.Zone == nil {
 		a.Zone = time.UTC

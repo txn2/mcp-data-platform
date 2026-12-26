@@ -34,7 +34,7 @@ export interface RuleEditorProps {
   onAgain?: () => void;
 }
 
-const whyFailed = (err: unknown) => (err instanceof Error && err.message ? err.message.replace(/[.\s]+$/, "") : "the connection dropped");
+const whyFailed = (err: unknown) => (err instanceof Error && err.message ? err.message.replace(/[.\s]+$/, "") : "the connection was lost");
 
 /** The rules on the page beside those that are saved. */
 function useDraft({ saved, onSave }: RuleEditorProps) {
@@ -60,7 +60,7 @@ function useDraft({ saved, onSave }: RuleEditorProps) {
       setBase(rules);
       toast({ text: "Rules saved" });
     } catch (err) {
-      setFailed(`The rules were not saved: ${whyFailed(err)}. Your changes are still here, and the saved rules still apply. Try again.`);
+      setFailed(`The rules could not be saved: ${whyFailed(err)}. Your changes are kept. Try again.`);
     } finally {
       setSaving(false);
     }
@@ -84,7 +84,7 @@ function StartFrom({ sets, onPick }: { sets: RuleSet[]; onPick: (set: RuleSet) =
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" aria-label="Start from a ready-made set">Start from<ChevronDown aria-hidden /></Button>
+        <Button type="button" variant="outline" aria-label="Start from a template">Start from<ChevronDown aria-hidden /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-68">
         {sets.map((set) => (
@@ -102,7 +102,7 @@ function StartFrom({ sets, onPick }: { sets: RuleSet[]; onPick: (set: RuleSet) =
 
 function sayGone(gone: Rule[]): string {
   const names = gone.map((r) => r.pattern).join(", ");
-  return gone.length > 1 ? `Removed ${gone.length} rules: ${names}` : `Removed the rule ${names}`;
+  return gone.length > 1 ? `Removed ${gone.length} rules: ${names}` : `Removed rule ${names}`;
 }
 
 /**
@@ -111,7 +111,7 @@ function sayGone(gone: Rule[]): string {
  * item says which rule decided.
  */
 export function RuleEditor(props: RuleEditorProps) {
-  if (props.load === "failed") return <NotLoaded what="The rules" still="Nothing was changed. The saved rules still apply." onRetry={props.onAgain} />;
+  if (props.load === "failed") return <NotLoaded what="The rules" still="The saved rules still apply." onRetry={props.onAgain} />;
   if (props.load) return <Loading />;
   return <Editing {...props} />;
 }
@@ -187,7 +187,7 @@ function Editing(props: RuleEditorProps) {
       </div>
       <RulesSection {...props} edit={edit} fixed={fixed} />
       <RuleItems kind={kind} hits={hits} rules={rules} items={items} shut={shut?.why} onOwn={fixed ? undefined : edit.own} />
-      {still && <p className="text-muted-foreground">Only an administrator can change this.</p>}
+      {still && <p className="text-muted-foreground">Only administrators can change this.</p>}
       {!fixed && <RuleSave kind={kind} items={items} was={edit.was} now={hits} dirty={edit.dirty} typed={edit.holds} saving={edit.saving} failed={edit.failed} onDiscard={() => edit.setQuestion({ ask: "drop" })} />}
       <RuleQuestions kind={kind} hits={hits} items={items} question={edit.question} onClose={() => edit.setQuestion(null)} onAnswer={edit.answer} />
     </Form>

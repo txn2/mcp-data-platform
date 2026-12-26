@@ -25,7 +25,7 @@ export function sayMoment(at: Date, now = new Date()): string {
 /** When the next scan of everything starts. One that is due waits for the portal to look, which it does each minute. */
 export function sayNext(at: string, now = new Date()): string {
   const next = new Date(at);
-  return next.getTime() <= now.getTime() ? "The next one starts within a minute." : `The next one starts ${sayMoment(next, now)}.`;
+  return next.getTime() <= now.getTime() ? "The next scan starts within a minute." : `The next scan starts ${sayMoment(next, now)}.`;
 }
 
 const UNITS: Record<string, number> = { h: 3600, m: 60, s: 1 };

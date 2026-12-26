@@ -3,263 +3,255 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WebAnswer } from "@/api/portal/hooks/knowledgeWeb";
-import { hushToast, useToastState } from "@/lib/toast";
+import { compareOrdinal } from "@/lib/sortByName";
+import { hushToast } from "@/lib/toast";
 import { pagesNow } from "@/mocks/data/pages";
 import { knowledgePageHandlers } from "@/mocks/handlers/knowledgePages";
 import { signIn } from "@/test/applicationHarness";
 import { openKnowledge } from "@/test/knowledge";
-import { useAuthStore } from "@/stores/auth";
-import { graphPath, readView, viewPath } from "./address";
-import { allFacts, aroundFacts, countKinds, narrowed, saySteps, sidesOf, wayHeads } from "./drawn";
+import { viewPath } from "./address";
 
-const PATH = "/api/v1/portal/knowledge-pages/graph";
-const RETURNS = "mcp:knowledge_page:kp-returns";
-const REVENUE = "mcp:knowledge_page:kp-seed-2";
-const PRICES = "mcp:dataset:(trino,acme-warehouse,iceberg.analytics.product_prices)";
+const EVERYTHING = "/api/v1/portal/knowledge-pages/graph/everything";
+const page = (id: string) => `mcp:knowledge_page:${id}`;
+const RETURNS = page("returns");
+const SALES = "mcp:dataset:(trino,shop,sales.receipts)";
 
+const WEB: WebAnswer = {
+  cut: false,
+  nodes: [
+    { ref: RETURNS, kind: "knowledge_page", name: "Returns", hidden: 2 },
+    { ref: page("stores"), kind: "knowledge_page", name: "Stores" },
+    { ref: page("alone"), kind: "knowledge_page", name: "Holiday plan" },
+    { ref: SALES, kind: "dataset", name: "sales.receipts" },
+    { ref: "mcp:dataset:(trino,shop,sales.old)", kind: "dataset", name: "sales.old", state: "deleted" },
+    { ref: "mcp:script:nightly", kind: "script", name: "Nightly" },
+    { ref: "mcp:asset:report", kind: "asset", name: "Report" },
+    { ref: "mcp:prompt:a", kind: "prompt", name: "Ask" },
+    { ref: "mcp:asset:b", kind: "asset", name: "Answer" },
+  ],
+  edges: [
+    { from: RETURNS, to: SALES, how: ["text"] },
+    { from: RETURNS, to: page("stores"), how: ["text", "hand"] },
+    { from: page("stores"), to: RETURNS, how: ["text"] },
+    { from: page("stores"), to: "mcp:dataset:(trino,shop,sales.old)", how: ["text"] },
+    { from: "mcp:script:nightly", to: SALES, how: ["reads"] },
+    { from: "mcp:script:nightly", to: "mcp:asset:report", how: ["makes"] },
+    { from: "mcp:prompt:a", to: "mcp:asset:b", how: ["uses"] },
+  ],
+};
+
+/** What was written on the canvas, and with which color the last lines were drawn. */
+let written: string[];
 let restore: () => void;
+
+function fakeCanvas() {
+  const g = new Proxy<Record<string, unknown>>({}, {
+    get: (known, key) => known[key as string] ?? ((text: string) => (key === "fillText" ? written.push(text) : key === "measureText" ? { width: text.length * 6 } : key === "clearRect" ? (written = []) : undefined)),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => g) as never);
+  vi.stubGlobal("Path2D", class {});
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+}
+
 beforeEach(() => {
   signIn("sarah.chen@example.com", true);
-  localStorage.clear();
+  written = [];
+  fakeCanvas();
   restore = pagesNow();
 });
 afterEach(() => {
   cleanup();
   hushToast();
   restore();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-const tableFacts = http.get("/api/v1/portal/catalog/dataset", () => HttpResponse.json({ reference: PRICES, aspects: { description: "Every price, day by day", owners: [{ owner: "lena@example.com" }] }, names: {} }));
-const open = (view: Parameters<typeof viewPath>[0] = {}, ...first: HttpHandler[]) => openKnowledge(viewPath(view), ...first, tableFacts, ...knowledgePageHandlers);
-const answers = (what: string, body: object, status = 200) => http.get(`${PATH}/${what}`, () => HttpResponse.json(body, { status }));
+const answers = (body: object, status = 200) => http.get(EVERYTHING, () => HttpResponse.json(body, { status }));
+const open = (view: Parameters<typeof viewPath>[0] = {}, ...first: HttpHandler[]) => openKnowledge(viewPath(view), ...first, answers(WEB), ...knowledgePageHandlers);
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 const press = async (name: string | RegExp) => fireEvent.click(await button(name));
-const box = (ref: string) => waitFor(() => {
-  const found = document.querySelector<HTMLElement>(`[data-spot="box:${CSS.escape(ref)}"]`);
-  expect(found).not.toBeNull();
-  return found!;
-});
-const address = () => window.location.search;
+const panel = () => within(screen.getByRole("complementary", { name: "Details" }));
+const address = () => new URLSearchParams(window.location.search);
+const drawing = () => screen.findByRole("application");
+async function choose(box: string, text: string) {
+  const field = await screen.findByRole("combobox", { name: box });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.mouseDown(await screen.findByRole("option", { name: new RegExp(`^${text}`) }));
+}
 
-const web: WebAnswer = {
-  cut: false,
-  nodes: [
-    { ref: "mcp:knowledge_page:a", kind: "knowledge_page", name: "Returns", tags: ["stores"], step: 0, hidden: 0 },
-    { ref: "mcp:dataset:(t,c,old)", kind: "dataset", name: "old", state: "deleted", step: 1, hidden: 0 },
-    { ref: "mcp:dataset:(t,c,new)", kind: "dataset", name: "new", state: "unknown", step: 1, hidden: 0 },
-    { ref: "mcp:script:s", kind: "script", name: "Nightly", step: 1, hidden: 0 },
-    { ref: "mcp:asset:r", kind: "asset", name: "Report", step: 2, hidden: 0 },
-    { ref: "mcp:knowledge_page:b", kind: "knowledge_page", name: "Alone", hidden: 0 },
-    { ref: "mcp:knowledge_page:c", kind: "knowledge_page", name: "Linked with something closed", hidden: 1 },
-    { ref: "mcp:thing:x", kind: "thing", name: "New kind", hidden: 0 },
-  ],
-  edges: [
-    { from: "mcp:knowledge_page:a", to: "mcp:dataset:(t,c,old)", how: ["text"] },
-    { from: "mcp:knowledge_page:a", to: "mcp:dataset:(t,c,new)", how: ["hand"] },
-    { from: "mcp:script:s", to: "mcp:knowledge_page:a", how: ["reads"] },
-    { from: "mcp:script:s", to: "mcp:asset:r", how: ["makes"] },
-  ],
-};
-const refs = (nodes: { ref: string }[]) => nodes.map((n) => n.ref.split(":")[2]);
-
-describe("the address of a view", () => {
-  it("leaves out what is as usual, and reads back what it wrote", () => {
-    expect(viewPath({})).toBe("/knowledge/graph");
-    expect(graphPath("mcp:asset:a")).toBe("/knowledge/graph?around=mcp%3Aasset%3Aa");
-    const view = { show: "all" as const, around: "x", to: "y", steps: 3, tag: "stores", only: "deleted" as const, off: ["asset", "tag"], item: "z" };
-    expect(readView(viewPath(view))).toEqual(view);
-  });
-
-  it("falls back where the address says something unknown", () => {
-    expect(readView("/knowledge/graph?show=spiral&steps=9&only=few")).toEqual({ show: "around", around: "", to: "", steps: 1, tag: "", only: "", off: [], item: "" });
-  });
-});
-
-describe("what is drawn", () => {
-  it("stands what refers to an item on its left, and what it refers to on its right", () => {
-    const sides = sidesOf(web.edges, "mcp:knowledge_page:a");
-    expect(Object.fromEntries(sides)).toEqual({ "mcp:knowledge_page:a": 0, "mcp:dataset:(t,c,old)": 1, "mcp:dataset:(t,c,new)": 1, "mcp:script:s": -1, "mcp:asset:r": -2 });
-  });
-
-  it("keeps the item in the middle when its kind is off, and drops lines to what is not drawn", () => {
-    const { nodes, edges } = aroundFacts(web, ["knowledge_page", "dataset"]);
-    expect(nodes.map((n) => n.name)).toEqual(["Returns", "Nightly", "Report", "New kind"]);
-    expect(edges).toHaveLength(2);
-    expect(aroundFacts(web, []).nodes.find((n) => n.name === "new")?.note).toBe("not in the catalog");
-  });
-
-  it("finds pages that stand alone, and what still links to deleted items", () => {
-    expect(refs(narrowed(web, "alone"))).toEqual(["b"]);
-    expect(refs(narrowed(web, "deleted"))).toEqual(["a", "(t,c,old)"]);
-    expect(allFacts(web, { only: "", off: [] }).nodes.map((n) => n.column)).toEqual([0, 2, 2, 3, 3, 0, 0, 2]);
-  });
-
-  it("counts kinds in the order of the columns", () => {
-    expect(countKinds(web.nodes).map((k) => `${k.kind} ${k.count}`)).toEqual(["knowledge_page 3", "dataset 2", "asset 1", "script 1", "thing 1"]);
-  });
-
-  it("says each step of a way as a sentence", () => {
-    expect(saySteps(web)).toEqual(["“Returns” refers to “old”, in its text.", "“Returns” refers to “new”, added by hand.", "“Nightly” reads “Returns”.", "“Nightly” makes “Report”."]);
-    expect(wayHeads(3)).toEqual({ 0: "From here", 1: "Step 1", 2: "To here" });
-  });
-});
-
-describe("around one item", () => {
-  it("asks what to start with", async () => {
+describe("the graph", () => {
+  it("opens on the whole network, with nothing to choose first", async () => {
     open();
-    expect(await screen.findByText("Choose something to start with")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Find the way/ })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "9 items, 7 links" })).toBeVisible();
+    await waitFor(() => expect(written).toEqual(expect.arrayContaining(["No links", "Returns"])));
+    expect(panel().getByRole("region", { name: "Topics" })).toBeVisible();
+    expect(panel().getByRole("button", { name: /^sales\.receipts.*2 links/ })).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
-  it("draws it, and tells about the chosen one in the address", async () => {
-    open({ around: RETURNS });
-    expect(await screen.findByRole("region", { name: "Around “Returns without a receipt”" })).toBeInTheDocument();
-    fireEvent.click(await box(PRICES));
-    const about = await screen.findByRole("complementary", { name: "About product_prices" });
-    expect(await within(about).findByText("Every price, day by day")).toBeInTheDocument();
-    expect(within(about).getByText("lena@example.com")).toBeInTheDocument();
-    expect(await within(about).findByText(/Through any number of steps/)).toBeInTheDocument();
-    expect(readView(address()).item).toBe(PRICES);
-    fireEvent.click(within(about).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(readView(address()).item).toBe(""));
+  it("shows what a selected item links to and what links to it, and what the reader may not open", async () => {
+    open();
+    await choose("Search items", "Returns");
+    expect(await panel().findByRole("heading", { name: "Returns" })).toBeVisible();
+    expect(address().get("item")).toBe(RETURNS);
+    const list = (name: string) => within(panel().getByRole("region", { name })).getAllByRole("button").map((b) => b.textContent);
+    expect(list("Mentions")).toEqual(expect.arrayContaining(["sales.receiptsTable", "StoresPage"]));
+    expect(list("Mentioned in")).toEqual(["StoresPage"]);
+    expect(panel().getByText("2 more items are linked with it. You do not have access to them.")).toBeVisible();
+    expect(panel().getByRole("link", { name: "Open page" })).toHaveAttribute("href", expect.stringContaining("/knowledge/pages/returns"));
+    fireEvent.click(panel().getByRole("button", { name: /^sales\.receipts/ }));
+    expect(await panel().findByRole("region", { name: "Read by" })).toHaveTextContent("Nightly");
+    fireEvent.click(panel().getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "9 items, 7 links" })).toBeVisible();
   });
 
-  it("puts another one in the middle, and back", async () => {
-    open({ around: RETURNS, item: REVENUE });
-    await press("Put it in the middle");
-    expect(await screen.findByRole("region", { name: "Around “Revenue Definition”" })).toBeInTheDocument();
-    expect(useToastState.getState().shown?.text).toBe("“Revenue Definition” is in the middle");
-    useToastState.getState().shown!.undo!();
-    expect(await screen.findByRole("region", { name: "Around “Returns without a receipt”" })).toBeInTheDocument();
-    expect(readView(address()).item).toBe(REVENUE);
+  it("shows only the links of one item, up to three steps from it, and goes back", async () => {
+    open({ item: RETURNS });
+    await press("Show only links of this item");
+    await waitFor(() => expect([...written].sort(compareOrdinal)).toEqual(["Returns", "Stores", "sales.receipts"]));
+    await press("2 steps");
+    await waitFor(() => expect(written).toContain("Nightly"));
+    expect(address().get("steps")).toBe("2");
+    await press("Full graph");
+    expect(address().get("around")).toBeNull();
+    expect(address().get("item")).toBe(RETURNS);
   });
 
-  it("goes further, and leaves kinds out", async () => {
-    const sent = open({ around: RETURNS });
-    await screen.findByRole("region", { name: /Around/ });
-    await press("2");
-    await waitFor(() => expect(sent.some((r) => r.path.includes("steps=2"))).toBe(true));
-    await press(/^Tables/);
-    await waitFor(() => expect(readView(address()).off).toEqual(["dataset"]));
-    await waitFor(() => expect(document.querySelector(`[data-spot="box:${CSS.escape(PRICES)}"]`)).toBeNull());
-    await press("All kinds");
-    await box(PRICES);
+  it("finds how two items are linked, and says it in words", async () => {
+    open();
+    await press("Find a connection");
+    await choose("From", "Returns");
+    await choose("To", "Report");
+    expect(await panel().findByRole("heading", { name: "Connection found" })).toBeVisible();
+    expect(panel().getByText("The shortest connection between them, in 3 steps.")).toBeVisible();
+    expect(["mentions", "is read by", "creates"].map((w) => panel().getByText(w).textContent)).toHaveLength(3);
+    await press("Select other items");
+    expect(await screen.findByText("Select two items to see how they are linked.")).toBeVisible();
+    expect(screen.queryByText(/These items are not linked/)).toBeNull();
   });
 
-  it("says how much is hidden, and that not everything is drawn", async () => {
-    open({ around: "mcp:knowledge_page:a" }, answers("around", { ...web, cut: true, nodes: web.nodes.map((n) => (n.step === 0 ? { ...n, hidden: 2 } : n)) }));
-    expect(await screen.findByText(/2 more items are connected with “Returns”/)).toBeInTheDocument();
-    expect(screen.getByText("Not everything is drawn.")).toBeInTheDocument();
+  it("says when two items are not linked at all", async () => {
+    open({ from: RETURNS, to: "mcp:prompt:a" });
+    expect(await screen.findByText("These items are not linked directly or through other items.")).toBeVisible();
   });
 
-  it("says what a deleted item is, and what to do", async () => {
-    open({ around: "mcp:knowledge_page:a", item: "mcp:dataset:(t,c,old)" }, answers("around", web));
-    expect(await screen.findByText(/Remove or replace that link/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open table" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Find the way from here/ })).toBeNull();
+  it("lists what needs a look", async () => {
+    open();
+    await press(/^Pages without links/);
+    expect(panel().getByRole("button", { name: /^Holiday plan/ })).toBeVisible();
+    expect(address().get("check")).toBe("unlinked");
+    fireEvent.click(panel().getByRole("button", { name: /^Holiday plan/ }));
+    expect(await panel().findByText(/This page has no links/)).toBeVisible();
+    fireEvent.click(panel().getByRole("button", { name: "Close" }));
+    await press(/^Deleted items that are still linked/);
+    fireEvent.click(panel().getByRole("button", { name: /^sales\.old/ }));
+    expect(await panel().findByText("This table was deleted. 1 item still links to it.")).toBeVisible();
+    expect(panel().queryByRole("link", { name: /^Open/ })).toBeNull();
   });
 
-  it("says when the catalog does not know a table, and when it did not answer", async () => {
-    const table = { around: "mcp:knowledge_page:a", item: "mcp:dataset:(t,c,new)" };
-    const catalog = (status: number) => http.get("/api/v1/portal/catalog/dataset", () => HttpResponse.json({ status, detail: "no" }, { status }));
-    open(table, catalog(404), answers("around", web));
-    expect(await screen.findByText(/The catalog does not know this table/)).toBeInTheDocument();
-    cleanup();
-    const sent = open(table, catalog(500), answers("around", web));
-    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
-    const asked = () => sent.filter((r) => r.path.includes("catalog/dataset")).length;
-    const before = asked();
+  it("shows a topic, what is in it and which topics it is linked with", async () => {
+    open();
+    const topics = within(await screen.findByRole("region", { name: "Topics" })).getAllByRole("button");
+    fireEvent.click(topics[0]!);
+    expect(await panel().findByRole("region", { name: "Most linked in this topic" })).toBeVisible();
+    expect(panel().getByText(/items that mostly link to each other: /)).toBeVisible();
+    expect(address().get("topic")).not.toBeNull();
+    expect(panel().getByRole("region", { name: "Linked topics" })).toBeVisible();
+  });
+
+  it("hides a type, and offers to show them again when all are hidden", async () => {
+    open({ off: ["knowledge_page", "dataset", "script", "asset"] });
+    await press(/^Prompts/);
+    expect(await screen.findByText("All types are hidden")).toBeVisible();
+    await press("Show all types");
+    expect(address().get("off")).toBeNull();
+    expect(await drawing()).toBeVisible();
+  });
+
+  it("has the same items as a table, in the order of any column", async () => {
+    open({ view: "table" });
+    const rows = async () => within(await screen.findByRole("table", { name: "Items of the graph" })).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(await rows()).toHaveLength(9);
+    expect((await rows())[0]).toMatch(/^Returns/);
+    await press("Name");
+    expect((await rows())[0]).toMatch(/^Answer/);
+    await press("Name");
+    expect((await rows())[0]).toMatch(/^Stores/);
+    await press("Stores");
+    expect(await panel().findByRole("heading", { name: "Stores" })).toBeVisible();
+    expect(address().get("view")).toBe("table");
+  });
+});
+
+describe("the drawing", () => {
+  const at = { clientX: 5, clientY: 5, button: 0 };
+  /** jsdom has no pointer events of its own with a place. */
+  const pointer = (el: Element, type: string, init: object) => fireEvent(el, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }), { pointerId: 1, pointerType: "mouse" }));
+
+  it("is moved with the keys and the pointer, and a press beside every item clears the selection", async () => {
+    open({ item: RETURNS });
+    const canvas = await drawing();
+    fireEvent.keyDown(canvas, { key: "ArrowLeft" });
+    fireEvent.keyDown(canvas, { key: "+" });
+    pointer(canvas, "pointerdown", at);
+    pointer(canvas, "pointermove", { ...at, clientX: 60 });
+    pointer(canvas, "pointerup", { ...at, clientX: 60 });
+    expect(address().get("item")).toBe(RETURNS);
+    pointer(canvas, "pointerdown", at);
+    pointer(canvas, "pointerup", at);
+    await waitFor(() => expect(address().get("item")).toBeNull());
+  });
+
+  it("clears the selection with Escape", async () => {
+    open({ item: RETURNS });
+    fireEvent.keyDown(await drawing(), { key: "Escape" });
+    await waitFor(() => expect(address().get("item")).toBeNull());
+  });
+
+  it("draws the columns by type", async () => {
+    open({ view: "type" });
+    await waitFor(() => expect(written).toEqual(expect.arrayContaining(["Tables", "Automations", "Assets", "Knowledge pages"])));
+  });
+});
+
+describe("when there is nothing to draw", () => {
+  it("asks for an item that the usual answer does not hold", async () => {
+    const far = "mcp:asset:far";
+    const more = { ...WEB, nodes: [...WEB.nodes, { ref: far, kind: "asset", name: "Far away" }], edges: [...WEB.edges, { from: RETURNS, to: far, how: ["text"] as const }] };
+    open({ around: far }, http.get(EVERYTHING, ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get("ref") === far ? more : WEB)));
+    await waitFor(() => expect(written).toContain("Far away"));
+  });
+
+  it("says when an item is not there, and shows the whole network instead", async () => {
+    open({ around: "mcp:asset:gone" }, http.get(EVERYTHING, ({ request }) => (new URL(request.url).searchParams.get("ref") ? HttpResponse.json({ status: 404, title: "Not found" }, { status: 404 }) : undefined)));
+    expect(await screen.findByText("This item is not in the graph")).toBeVisible();
+    await press("Show full graph");
+    expect(await drawing()).toBeVisible();
+  });
+
+  it("says when it could not be loaded, and tries again", async () => {
+    let first = true;
+    open({}, http.get(EVERYTHING, () => {
+      if (!first) return HttpResponse.json(WEB);
+      first = false;
+      return HttpResponse.json({ status: 500, title: "Error" }, { status: 500 });
+    }));
+    expect(await screen.findByText("The graph could not be loaded")).toBeVisible();
     await press("Try again");
-    await waitFor(() => expect(asked()).toBeGreaterThan(before));
+    expect(await drawing()).toBeVisible();
   });
 
-  it("says when the item is gone, and when it did not load", async () => {
-    open({ around: "mcp:knowledge_page:nope" });
-    expect(await screen.findByText("This item is not here")).toBeInTheDocument();
-    expect(screen.queryByText(/mcp:/)).toBeNull();
-    cleanup();
-    open({ around: RETURNS }, answers("around", { status: 500, detail: "no" }, 500));
-    expect(await screen.findByText("The graph could not be loaded")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-  });
-});
-
-describe("the way between two items", () => {
-  it("is found by naming the second one, and said in sentences", async () => {
-    open({ around: RETURNS });
-    await press(/Find the way to something else/);
-    expect(await screen.findByText("Where should the way from “Returns without a receipt” lead?")).toBeInTheDocument();
-    const to = screen.getByRole("combobox", { name: "To" });
-    fireEvent.focus(to);
-    fireEvent.change(to, { target: { value: "revenue def" } });
-    fireEvent.click(await screen.findByRole("option", { name: /^Revenue Definition/ }));
-    expect(await screen.findByText("They are connected directly")).toBeInTheDocument();
-    expect(screen.getByText("“Returns without a receipt” refers to “Revenue Definition”, in its text.")).toBeInTheDocument();
-    await press("Leave the way");
-    expect(await screen.findByRole("region", { name: /^Around/ })).toBeInTheDocument();
+  it("says what will be here when there is nothing yet", async () => {
+    open({}, answers({ nodes: [], edges: [], cut: false }));
+    expect(await screen.findByText("No links yet")).toBeVisible();
+    expect(await button("New page")).toBeVisible();
   });
 
-  it("says when nothing connects them, or when it was not looked far enough", async () => {
-    open({ show: "way", around: RETURNS, to: "mcp:knowledge_page:kp-old" });
-    expect(await screen.findByText("These two are not connected")).toBeInTheDocument();
-    expect(await screen.findByText(/Nothing leads from “Returns without a receipt” to “Prices in spring”/)).toBeInTheDocument();
-    await press("Show what is around the first");
-    expect(await screen.findByRole("region", { name: /^Around/ })).toBeInTheDocument();
-    cleanup();
-    open({ show: "way", around: RETURNS, to: REVENUE }, answers("way", { found: false, nodes: [], edges: [], cut: true }));
-    expect(await screen.findByText(/The search stopped after ten steps/)).toBeInTheDocument();
-  });
-
-  it("asks for a beginning, and for two different ends", async () => {
-    open({ show: "way" });
-    expect(await screen.findByText("Where should the way start?")).toBeInTheDocument();
-    cleanup();
-    open({ show: "way", around: RETURNS, to: RETURNS });
-    expect(await screen.findByText("Both ends are the same")).toBeInTheDocument();
-  });
-});
-
-describe("everything", () => {
-  const everything = (body: Partial<WebAnswer>) => answers("everything", { nodes: [], edges: [], cut: false, pages: 0, alone: 0, deleted: 0, ...body });
-
-  it("shows only pages that stand alone, or what was deleted", async () => {
-    open({ show: "all" });
-    expect(await screen.findByRole("region", { name: "Everything" })).toBeInTheDocument();
-    await press(/^Deleted/);
-    expect(await screen.findByRole("region", { name: "Deleted items and the items that still link to them" })).toBeInTheDocument();
-    await press(/^Not connected to anything/);
-    expect(await screen.findByRole("region", { name: "Not connected to anything" })).toBeInTheDocument();
-    await press(/^Not connected to anything/);
-    expect(await screen.findByRole("region", { name: "Everything" })).toBeInTheDocument();
-  });
-
-  it("says when the kinds that would be seen are off", async () => {
-    open({ show: "all", only: "alone", off: ["knowledge_page"] }, everything(web));
-    expect(await screen.findByText(/Knowledge pages are switched off. 1 item is hidden/)).toBeInTheDocument();
-    await press("Show all kinds");
-    expect(await screen.findByRole("region", { name: "Not connected to anything" })).toBeInTheDocument();
-  });
-
-  it("offers the way back when nothing has the tag, or nothing was deleted", async () => {
-    open({ show: "all", tag: "travel" }, everything({}));
-    expect(await screen.findByText("Nothing has the tag “travel”")).toBeInTheDocument();
-    await press("Show all tags");
-    await waitFor(() => expect(readView(address()).tag).toBe(""));
-    cleanup();
-    open({ show: "all", only: "deleted" }, everything({ nodes: [web.nodes[5]!] }));
-    expect(await screen.findByText("Nothing here was deleted")).toBeInTheDocument();
-    await press("Show everything");
-    expect(await screen.findByRole("region", { name: "Everything" })).toBeInTheDocument();
-  });
-
-  it("offers the first page only to those who write", async () => {
-    open({ show: "all" }, everything({}));
-    expect(await button("Write the first page")).toBeInTheDocument();
-    cleanup();
-    useAuthStore.setState({ user: { user_id: "d", email: "d@example.com", roles: [], is_admin: false, portal: { knowledge: "read" } } });
-    open({ show: "all" }, everything({}));
-    expect(await screen.findByText("There is nothing to connect yet")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Write the first page" })).toBeNull();
+  it("says when not all items are shown", async () => {
+    open({}, answers({ ...WEB, cut: true }));
+    expect(await screen.findByText("Not all items are shown.")).toBeVisible();
   });
 });

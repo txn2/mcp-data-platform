@@ -22,7 +22,7 @@ function sayTests({ tests }: Checked): string {
   return percent === undefined ? pass : `${pass} ${n === 1 ? "It reaches" : "They reach"} ${percent}% of the code.`;
 }
 
-const orNone = (names: string[] = [], open = false) => (names.length === 0 ? (open ? "Chosen by the code while it runs" : "None") : `${names.join(", ")}${open ? ", and others that the code chooses" : ""}`);
+const orNone = (names: string[] = [], open = false) => (names.length === 0 ? (open ? "Selected by the code during the run" : "None") : `${names.join(", ")}${open ? ", and others selected by the code" : ""}`);
 
 function Uses({ checked: c, library }: { checked: Checked; library: boolean }) {
   const rows: [string, string][] = [
@@ -66,7 +66,7 @@ function WhenRuns({ one: { row } }: { one: One }) {
   if (row.library) return <p>New automations can load it. The automations that use this library keep their version until you change it there.</p>;
   if (row.cannot_run) return <p>It does not run, for the reason at the top of this page.</p>;
   if (row.next_run_at) return <p>It runs for the first time <When at={row.next_run_at} />.</p>;
-  return <p>{row.schedules.length > 0 || row.starts?.length ? "It runs the next time something starts it." : "It runs when somebody starts it."}</p>;
+  return <p>{row.schedules.length > 0 || row.starts?.length ? "It runs the next time something starts it." : "It runs when someone starts it."}</p>;
 }
 
 type Shared = NonNullable<SavedCode["shared_code"]>[number];
@@ -74,7 +74,7 @@ type Shared = NonNullable<SavedCode["shared_code"]>[number];
 function Exists({ shared: s }: { shared: Shared }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-      <p><code className="font-mono text-code">{s.function}</code> is also {s.library ? `in the library “${s.library}”.` : `in ${listed((s.scripts ?? []).map((n) => `“${n}”`))}.`} {s.load ? "With this line you can use that one and delete your copy:" : "If both should stay the same, move it to a library."}</p>
+      <p><code className="font-mono text-code">{s.function}</code> is also {s.library ? `in the library “${s.library}”.` : `in ${listed((s.scripts ?? []).map((n) => `“${n}”`))}.`} {s.load ? "With this line you can use that one and delete your copy:" : "To share one copy, move the function to a library."}</p>
       {s.load && <CopyLine title="The line" text={s.load} />}
     </div>
   );
@@ -93,13 +93,13 @@ function Held({ one, of }: { one: One; of: HandlerApproval }) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
       <h4 className="font-semibold">{sayHeld(of)}</h4>
-      <p className="wrap-anywhere">{theirs.length > 0 ? `It contains code that nobody approved: ${listed(theirs)}. An administrator reads and approves it.` : "An administrator reads and approves it."}{" "}
+      <p className="wrap-anywhere">{theirs.length > 0 ? `It contains code that is not approved: ${listed(theirs)}. An administrator reads and approves it.` : "An administrator reads and approves it."}{" "}
         {of.request && <ItemLink name="Open the request" href={linkTo(to)} onOpen={() => one.go(to)} />}</p>
     </section>
   );
 }
 
-/** It is saved: when it runs, and what exists already. */
+/** It is saved: when it runs, and what already exists. */
 export function Saved({ one, saved }: { one: One; saved: SavedCode }) {
   const { shared_code: shared = [], shared_code_count: count = shared.length, handler_approval: calls } = saved;
   return (
@@ -108,7 +108,7 @@ export function Saved({ one, saved }: { one: One; saved: SavedCode }) {
       {calls && !calls.approved && <Held one={one} of={calls} />}
       {shared.length > 0 && (
         <section className="grid grid-cols-[minmax(0,1fr)] gap-2">
-          <h4 className="font-semibold">{count === 1 ? "This function exists already" : `${sayCount(count)} functions exist already`}</h4>
+          <h4 className="font-semibold">{count === 1 ? "This function already exists" : `${sayCount(count)} functions already exist`}</h4>
           {shared.map((s) => <Exists key={s.function} shared={s} />)}
           {count > shared.length && <p className="text-muted-foreground">{plural(count - shared.length, "more function")} not shown.</p>}
         </section>
@@ -141,7 +141,7 @@ function Became({ tried, writes, onLine }: TriedProps) {
   if (tried.refused_write) {
     return (
       <div className="grid gap-1">
-        <p>It would change data at this point. A try writes nothing unless you choose it.</p>
+        <p>This step would change data. A test run does not change data unless you allow it.</p>
         <Line line={lineIn(error)} onLine={onLine} />
       </div>
     );
@@ -163,7 +163,7 @@ export function FormTried({ form, writes, onLine }: { form: TriedForm; writes: b
   const errors = Object.entries(form.errors ?? {});
   return (
     <>
-      {form.accepted && form.confirmation && <div><h4 className="font-semibold">The person reads</h4><p className="whitespace-pre-wrap wrap-anywhere">{form.confirmation}</p></div>}
+      {form.accepted && form.confirmation && <div><h4 className="font-semibold">Message shown to the person</h4><p className="whitespace-pre-wrap wrap-anywhere">{form.confirmation}</p></div>}
       {form.accepted && form.redirect && <p className="wrap-anywhere">Then the page {form.redirect} opens.</p>}
       {errors.length > 0 && <ul className="list-disc pl-5 wrap-anywhere">{errors.map(([field, text]) => <li key={field}>{text}</li>)}</ul>}
       {form.run && <TriedOne tried={form.run} writes={writes} onLine={onLine} />}

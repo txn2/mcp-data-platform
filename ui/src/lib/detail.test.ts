@@ -14,8 +14,8 @@ describe("a fact", () => {
   });
 
   it("says why a save failed, and that nothing typed is lost", () => {
-    expect(saySaveFailed(new Error("the name is taken."))).toBe("It was not saved: the name is taken. What you entered is still here.");
-    expect(saySaveFailed("x")).toContain("the connection dropped");
+    expect(saySaveFailed(new Error("the name is taken."))).toBe("Your changes could not be saved: the name is taken. Your entries are kept.");
+    expect(saySaveFailed("x")).toContain("the connection was lost");
     expect(new ChangedMeanwhile("new", "Jordan Lee").theirs).toBe("new");
   });
 });

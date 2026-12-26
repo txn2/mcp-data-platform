@@ -17,7 +17,7 @@ async function open(page: Page, path: string): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("LISTS_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
   await page.goto(path);
 }
@@ -50,6 +50,8 @@ test("events are filtered by date and exported whole", async ({ page }) => {
   const n = env("LISTS_MATCHING");
   const list = "/portal/admin/audit/events";
   await open(page, list);
+  // The list opens on the last 24 hours.
+  await page.getByRole("button", { name: "Remove Time: Last 24 hours" }).click();
   await page.getByRole("searchbox", { name: "Search by person, tool, purpose or error" }).fill(env("LISTS_SEARCH"));
   await expect(page.getByText(new RegExp(`^${n} of (more than )?[\\d,]+ events$`))).toBeVisible();
 
@@ -59,13 +61,13 @@ test("events are filtered by date and exported whole", async ({ page }) => {
   expect(download.suggestedFilename()).toMatch(/^events-[\d-]+\.csv$/);
   const lines = readFileSync((await download.path())!, "utf8").trimEnd().split("\n");
   expect(lines).toHaveLength(Number(n) + 1);
-  await expect(page.getByText(`It holds ${n} events.`, { exact: false })).toBeVisible();
+  await expect(page.getByText(` was saved with ${n} events.`, { exact: false })).toBeVisible();
 
   // Up to yesterday there are none of them; from yesterday, all.
   const search = `q=${encodeURIComponent(env("LISTS_SEARCH"))}`;
   const yesterday = await day(page, 1);
   await page.goto(`${list}?${search}&f.at=..${yesterday}`);
-  await expect(page.getByText("No event matches")).toBeVisible();
+  await expect(page.getByText("No matching events")).toBeVisible();
   await expect(page.getByRole("button", { name: "Export…" })).toHaveCount(0);
   await page.goto(`${list}?${search}&f.at=${yesterday}..`);
   await expect(page.getByText(new RegExp(`^${n} of (more than )?[\\d,]+ events$`))).toBeVisible();

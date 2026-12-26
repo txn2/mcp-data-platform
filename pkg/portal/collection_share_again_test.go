@@ -92,7 +92,7 @@ func TestShareCollectionAgain(t *testing.T) {
 	shares.held = append(shares.held, Share{ID: "p", CollectionID: "coll-1", SharedWithEmail: "other@example.com", Permission: PermissionViewer})
 	code, out := send("DELETE", "/api/v1/portal/shares/"+shares.held[0].ID, "")
 	assert.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []any{"another share with them is still on"}, out["still_opens"])
+	assert.Equal(t, []any{"it is also shared with them separately"}, out["still_opens"])
 	_, out = send("DELETE", "/api/v1/portal/shares/p", "")
 	assert.Equal(t, []any{}, out["still_opens"])
 }

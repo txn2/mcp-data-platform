@@ -18,20 +18,20 @@ const upOf = (item: Kept) => (item.kind === "folder" ? parentOf(item.row.path) :
 
 /** Why these cannot go to a folder. */
 function whyNotThere(items: Kept[], { library, path }: FilePlace): string | undefined {
-  if (items.every((i) => i.row.library === library && upOf(i) === path)) return "They are here now";
+  if (items.every((i) => i.row.library === library && upOf(i) === path)) return "Current location";
   const folders = items.filter((i): i is FolderItem => i.kind === "folder");
-  if (folders.some((f) => f.row.library === library && isUnder(path, f.row.path))) return "A folder cannot go into itself";
+  if (folders.some((f) => f.row.library === library && isUnder(path, f.row.path))) return "A folder cannot be moved into itself";
   return folders.length && depthOf(path) >= DEEPEST ? NO_DEEPER : undefined;
 }
 
 export const siteNames = ({ names, others = 0 }: FolderMovePlan["sites"]) =>
-  listed([...names.map((n) => `“${n}”`), ...(others ? [`${plural(others, "site")} that you cannot open`] : [])]);
+  listed([...names.map((n) => `“${n}”`), ...(others ? [`${plural(others, "site")} you do not have access to`] : [])]);
 
 function Conflicts({ plan }: { plan: FolderMovePlan }) {
   const [first] = plan.conflicts;
   return (
-    <Note tone="error" title={`${plural(plan.conflict_count, "file has", "files have")} a name that is taken there.`}>
-      {first?.name ? `“${first.name}” is there already. ` : ""}Choose another folder, or rename the {plan.conflict_count === 1 ? "file" : "files"} first. Nothing has moved.
+    <Note tone="error" title={`${plural(plan.conflict_count, "file has", "files have")} a name that already exists in this folder.`}>
+      {first?.name ? `“${first.name}” already exists.  ` : ""}Choose another folder, or rename the {plan.conflict_count === 1 ? "file" : "files"} first. Nothing was moved.
     </Note>
   );
 }
@@ -39,11 +39,11 @@ function Conflicts({ plan }: { plan: FolderMovePlan }) {
 /** What moving one folder does: who can open it then, and which sites stop showing it. */
 function Plan({ plan, agreed, onAgree }: { plan: FolderMovePlan; agreed: boolean; onAgree: (yes: boolean) => void }) {
   if (plan.conflict_count > 0) return <Conflicts plan={plan} />;
-  const reads = plan.readers_after === plan.readers_now ? "" : ` ${plan.readers_after} can open them there. Now it is ${plan.readers_now}.`;
+  const reads = plan.readers_after === plan.readers_now ? "" : ` ${plan.readers_after} will have access there. Currently: ${plan.readers_now}.`;
   return (
     <>
-      <p>{plural(plan.files, "file moves", "files move")} with it.{reads}</p>
-      {plan.confirm && <CheckField label={`Move it anyway. ${siteNames(plan.sites)} will stop showing these files.`} needed="Tick this to move the folder." value={agreed} onChange={onAgree} />}
+      <p>{plural(plan.files, "file", "files")} will be moved.{reads}</p>
+      {plan.confirm && <CheckField label={`Move anyway. ${siteNames(plan.sites)} will stop showing these files.`} needed="Select this option to move the folder." value={agreed} onChange={onAgree} />}
     </>
   );
 }
@@ -51,14 +51,14 @@ function Plan({ plan, agreed, onAgree }: { plan: FolderMovePlan; agreed: boolean
 /** Whether a folder's move is still being looked at, or cannot be made. */
 const whyWait = (one: boolean, plan: { isFetching: boolean; error: Error | null; data?: FolderMovePlan }) => {
   if (!one) return undefined;
-  if (plan.isFetching) return "It is still being checked.";
-  if (plan.data && plan.data.conflict_count > 0) return "A name is taken there.";
+  if (plan.isFetching) return "Still checking.";
+  if (plan.data && plan.data.conflict_count > 0) return "A file name already exists there.";
   return undefined;
 };
 
 function Checked({ plan, agreed, onAgree }: { plan: { isFetching: boolean; error: Error | null; data?: FolderMovePlan }; agreed: boolean; onAgree: (yes: boolean) => void }) {
-  if (plan.isFetching) return <Loading label="Checking what moves"><LoadingRows rows={1} /></Loading>;
-  if (plan.error) return <Note tone="error" title="It cannot go there.">{plan.error.message}</Note>;
+  if (plan.isFetching) return <Loading label="Checking the move"><LoadingRows rows={1} /></Loading>;
+  if (plan.error) return <Note tone="error" title="The items cannot be moved there">{plan.error.message}</Note>;
   return plan.data ? <Plan plan={plan.data} agreed={agreed} onAgree={onAgree} /> : null;
 }
 
@@ -86,7 +86,7 @@ function useMove({ items, mine, scope, onDone }: Pick<Props, "items" | "mine" | 
       await makeFolder(scope(to.library), path);
       return true;
     } catch (e) {
-      setRefused(`Nothing was moved. The folder “${to.made}” was not created: ${(e as Error).message}.`);
+      setRefused(`Nothing was moved, because the folder “${to.made}” could not be created: ${(e as Error).message}.`);
       return false;
     } finally {
       setMaking(false);
@@ -122,7 +122,7 @@ export function MoveSheet({ items, mine, scope, from, only, onto, onClose, onDon
     <FormSheet title={`Move ${sayItems(items)}`} act="Move here" doing="Moving…" state={state} reason={whyWait(asks !== null, plan)} dirty={to.path !== null && !onto} onClose={onClose} onSubmit={send}>
       <PlaceFields value={to} onChange={change} top={!items.some((i) => i.kind === "file")} library={only} people={allFiles} refuse={(at) => whyNotThere(items, at)} />
       {asks && <Checked plan={plan} agreed={agreed} onAgree={setAgreed} />}
-      {!folder && onSite(items) && <p className="flex gap-1.5 text-muted-foreground"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />A site shows some of these files. It stops showing them once they are in another folder.</p>}
+      {!folder && onSite(items) && <p className="flex gap-1.5 text-muted-foreground"><TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />A site uses some of these files. They will no longer be shown on the site after the move.</p>}
     </FormSheet>
   );
 }

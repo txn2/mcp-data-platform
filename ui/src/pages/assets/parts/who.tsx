@@ -22,8 +22,8 @@ function sayOthers(who: WhoCanOpen): string[] {
 /** Who can open a thing, in a few words: "5 people and anyone with the link". */
 export function sayWho(who: WhoCanOpen, mine: boolean): string {
   const [owner, link] = [mine ? "You" : "The owner", who.link ? ["anyone with the link"] : []];
-  if (who.everyone) return ["Everyone who signs in", ...link].join(", and ");
-  if (!who.counted) return ["You, and other people it is shared with", ...link].join(", and ");
+  if (who.everyone) return ["Everyone signed in", ...link].join(", and ");
+  if (!who.counted) return ["You and other people with access", ...link].join(", and ");
   const parts = sayOthers(who);
   if (parts.length) return `${owner}, ${joined([...parts, ...link])}`;
   return link.length ? `${owner}, and ${link[0]}` : `Only ${owner.toLowerCase()}`;
@@ -45,7 +45,7 @@ export function WhoHas({ who, mine, noun }: { who: WhoCanOpen; mine: boolean; no
   return (
     <>
       {sayWho(who, mine)}
-      {several && <Button type="button" variant="link" className="block px-0 md:h-6" onClick={() => setOpen(true)}>Show who</Button>}
+      {several && <Button type="button" variant="link" className="block px-0 md:h-6" onClick={() => setOpen(true)}>Show people</Button>}
       {open && <WhoSheet who={who} noun={noun} onClose={() => setOpen(false)} />}
     </>
   );
@@ -55,10 +55,10 @@ function WhoSheet({ who, noun, onClose }: { who: WhoCanOpen; noun: string; onClo
   const names = useNames(who.people.map((p) => p.email));
   const missing = who.total - who.people.length;
   return (
-    <Sheet open onClose={onClose} kind="small" dirty={false} title={`Who can open this ${noun}`} footer={<Button type="button" onClick={onClose}>Close</Button>}>
+    <Sheet open onClose={onClose} kind="small" dirty={false} title={`People with access to this ${noun}`} footer={<Button type="button" onClick={onClose}>Close</Button>}>
       <ul className="divide-y">
-        {who.everyone && <li><AccessLine picture={<KindPicture icon={Users} size="large" />} name="Everyone who signs in" /></li>}
-        {who.link && <li><AccessLine picture={<KindPicture icon={Link} size="large" />} name="Anyone with the link" detail="Also without signing in" /></li>}
+        {who.everyone && <li><AccessLine picture={<KindPicture icon={Users} size="large" />} name="Everyone signed in" /></li>}
+        {who.link && <li><AccessLine picture={<KindPicture icon={Link} size="large" />} name="Anyone with the link" detail="No sign-in required" /></li>}
         {who.personas.map((p) => <li key={p.name}><AccessLine picture={<KindPicture icon={IdCard} size="large" />} name={<bdi>{p.name}</bdi>} detail={p.people === undefined ? "Persona" : `Persona · ${plural(p.people, "person", "people")}`} /></li>)}
         {who.people.map((p) => {
           const name = names[p.email.toLowerCase()];

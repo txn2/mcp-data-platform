@@ -68,13 +68,15 @@ func effectiveLimit(limit int) int {
 	return limit
 }
 
-// searchHybrid runs two index-backed arms and fuses in Go, mirroring the asset,
+// searchHybrid runs index-backed arms and fuses in Go, mirroring the asset,
 // prompt, memory, and resource hybrid searches: the hnsw ANN index only
 // accelerates a pure `ORDER BY embedding <=> $1 LIMIT k` and the GIN index only
 // accelerates the tsquery match, so a single blended ORDER BY would forfeit
 // both. The vector arm returns the cosine top-k; the lexical arm returns the
 // full-text top-k, including rows whose vector the sweep has not written yet,
-// which is how a freshly synced dataset is findable before it is embedded.
+// which is how a freshly synced dataset is findable before it is embedded, and a
+// third arm those of them named for the query, ranked by ftsquery.Waiting
+// (#3616).
 func (s *Store) searchHybrid(ctx context.Context, q knowledge.CatalogIndexQuery, limit int) ([]knowledge.CatalogIndexHit, error) {
 	tsQuery := ftsquery.AllWords("$2")
 	// #nosec G201 -- the column list and FTS expression are constants and the
@@ -91,9 +93,14 @@ func (s *Store) searchHybrid(ctx context.Context, q knowledge.CatalogIndexQuery,
 			"FROM catalog_datasets WHERE %s @@ %s "+
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
 		ftsExpr, tsQuery, ftsExpr, tsQuery, limit)
-	// #nosec G202 -- both arms are assembled from constant column/expression
+	waiting := ftsquery.Waiting{Param: "$2", Name: "name"}
+	waitArm := fmt.Sprintf(
+		"SELECT urn, name, description, column_text, %s AS vec_score, TRUE AS lex_match FROM catalog_datasets "+
+			"WHERE embedding IS NULL AND %s @@ %s AND %s ORDER BY vec_score DESC, urn LIMIT %d",
+		waiting.Cosine(), ftsExpr, tsQuery, waiting.Named(), limit)
+	// #nosec G202 -- the arms are assembled from constant column/expression
 	// strings with parameterized placeholders; no user input is concatenated.
-	query := "(" + vecArm + ") UNION ALL (" + lexArm + ")"
+	query := "(" + vecArm + ") UNION ALL (" + lexArm + ") UNION ALL (" + waitArm + ")"
 
 	rows, err := s.db.QueryContext(ctx, query, pgvector.NewVector(q.Embedding), q.QueryText)
 	if err != nil {
@@ -103,8 +110,8 @@ func (s *Store) searchHybrid(ctx context.Context, q knowledge.CatalogIndexQuery,
 	return collectHybrid(rows, queryWords(q.QueryText), limit)
 }
 
-// collectHybrid scans both UNION arms, fuses each row into a single score,
-// dedups by URN (a dataset matched by both arms appears twice) keeping the
+// collectHybrid scans the UNION arms, fuses each row into a single score,
+// dedups by URN (a dataset matched by several arms appears in each) keeping the
 // higher score, sorts by descending score with a stable URN tiebreak, and
 // truncates to limit.
 func collectHybrid(rows *sql.Rows, words []string, limit int) ([]knowledge.CatalogIndexHit, error) {

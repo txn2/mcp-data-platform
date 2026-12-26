@@ -75,8 +75,8 @@ function Share({ items, admin, onClose, onDone }: WindowProps) {
       nouns={COLLECTIONS}
       count={items.length}
       others={items.filter((c) => !mayGiveCollection(c, admin)).length}
-      mayEdit="Also change the collection and edit every asset in it."
-      also="People who can open a collection can also open every asset in it."
+      mayEdit="Can also edit the collection and all assets in it."
+      also="People with access to the collection can open all assets in it."
       state={state}
       onClose={onClose}
       onShare={(shares, whom) => state.run({ action: "share", shares }, { done: (what) => `${what} shared with ${whom}`, did: "shared" })}
@@ -91,7 +91,7 @@ function sayWhatStays(gone: CollectionAsked[]): string {
   const assets = gone.reduce((n, c) => n + c.assets, 0);
   const one = gone.length === 1;
   return [
-    assets > 0 && (assets === 1 ? "The asset stays in Assets." : `The ${sayCount(assets)} assets stay in Assets.`),
+    assets > 0 && (assets === 1 ? "The asset is not deleted." : `The ${sayCount(assets)} assets are not deleted.`),
     gone.some((c) => c.shared?.link) && (gone.filter((c) => c.shared?.link).length === 1 ? "The public page will stop working." : "The public pages will stop working."),
     gone.some(sharedWith) && `People who had access only through ${one ? "this collection" : "these collections"} lose access.`,
     `You can restore the ${one ? "collection" : "collections"} from Trash for 30 days.`,
@@ -101,7 +101,7 @@ function sayWhatStays(gone: CollectionAsked[]): string {
 function whose(gone: CollectionAsked[]): string {
   const n = gone.filter((c) => !c.mine).length;
   if (n === 0) return "";
-  if (gone.length === 1) return `This collection belongs to ${gone[0]!.owner_email || "nobody"}.`;
+  if (gone.length === 1) return `This collection belongs to ${gone[0]!.owner_email || "no one"}.`;
   return n === gone.length ? "These collections belong to other people." : `${plural(n, "of these collections belongs", "of these collections belong")} to other people.`;
 }
 
@@ -134,7 +134,7 @@ export function ToTrash<T extends CollectionAsked>({ items, admin, away = 0, als
       name={one?.name}
       description={<Lost items={items} gone={gone} away={away} also={also} />}
       confirmLabel="Move to Trash"
-      cancelLabel={one ? "Keep it" : "Keep them"}
+      cancelLabel="Cancel"
       loading={state.busy}
       error={state.failure || undefined}
       onConfirm={() => state.run({ action: "trash" }, { done: (what) => `${what} moved to Trash`, did: "moved" })}

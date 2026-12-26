@@ -26,12 +26,12 @@ export interface Rights {
   approved: boolean;
 }
 
-const ONLY_ADMIN = "Only an administrator can choose this.";
+const ONLY_ADMIN = "Only an administrator can select this.";
 
 function whyNot({ form, admin, now, inApplication, approved }: Rights, checks: number | undefined): Partial<Record<Access, string>> {
   const never: Partial<Record<Access, string>> = {
     application: !inApplication ? "The automation has to be part of an application." : admin ? undefined : ONLY_ADMIN,
-    bot_check: !admin ? ONLY_ADMIN : checks === 0 ? "No bot check is set up. An administrator adds one in Settings, Bot checks." : undefined,
+    bot_check: !admin ? ONLY_ADMIN : checks === 0 ? "No bot check is set up. An administrator adds one in Settings, Bot protection." : undefined,
     public: !admin && form && !approved ? "An administrator has to approve the form first. Publish it for people who are signed in, then ask." : undefined,
   };
   return { ...never, ...(now && { [now]: undefined }) };
@@ -64,7 +64,7 @@ function Signed({ d, set, form, automation }: DraftProps & { form: boolean; auto
         options={[{ value: "all", label: "All of them" }, { value: "some", label: "Only these" }]}
         under={{ some: <CallersField automation={automation} value={d.callers} onChange={(callers) => set({ callers })} help={none ? undefined : "Administrators always can."} /> }}
       />
-      {none && <Note tone="warn" title="Nobody is chosen.">Only administrators can {form ? "open" : "call"} it.</Note>}
+      {none && <Note tone="warn" title="No one is selected.">Only administrators can {form ? "open" : "call"} it.</Note>}
     </>
   );
 }
@@ -83,7 +83,7 @@ function Checked({ d, set, form }: DraftProps & { form: boolean }) {
           value={d.checked}
           onChange={(checked) => set({ checked })}
           options={[{ value: "all", label: "Every request" }, { value: "some", label: "Only some", help: "For example only POST, so that people can open a page without a check." }]}
-          under={{ some: <ChecksField label="Requests that are checked" required help="Choose at least one, or check every request." value={d.checkedMethods.filter((m) => d.methods.includes(m))} onChange={(checkedMethods) => set({ checkedMethods })} options={offered} /> }}
+          under={{ some: <ChecksField label="Requests that are checked" required help="Select at least one, or check every request." value={d.checkedMethods.filter((m) => d.methods.includes(m))} onChange={(checkedMethods) => set({ checkedMethods })} options={offered} /> }}
         />
       )}
     </>
@@ -118,7 +118,7 @@ export function AccessFields({ d, set, rights, automation, stand }: DraftProps &
       <RadioField label={rights.form ? "Who can open it" : "Who can call it"} required value={d.access} onChange={(access) => set({ access })} options={optionsOf(rights, checks)} />
       {stand && <Approval {...stand} access={d.access} />}
       {d.access === "authenticated" && <Signed d={d} set={set} form={rights.form} automation={automation} />}
-      {d.access === "application" && <Texts label="Also accept tokens for" one="name" max={50} placeholder="partner-portal-api" check={noSpaces} help="For other websites and programs that use the same sign-in service. Type the name under which each one is registered there. It is called “audience”. If the list is empty, only people who signed in to the application can call it." value={d.audiences} onChange={(audiences) => set({ audiences })} />}
+      {d.access === "application" && <Texts label="Also accept tokens for" one="name" max={50} placeholder="partner-portal-api" check={noSpaces} help="For other websites and programs that use the same sign-in service. Enter the name under which each one is registered there, also called the audience. If the list is empty, only people who signed in to the application can call it." value={d.audiences} onChange={(audiences) => set({ audiences })} />}
       {d.access === "bot_check" && <Checked d={d} set={set} form={rights.form} />}
     </>
   );

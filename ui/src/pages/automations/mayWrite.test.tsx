@@ -24,7 +24,7 @@ const LIMITS: [path: string, waits: string | RegExp, button: string | RegExp][] 
   ["/automations/au-region/handlers", "Sales by region", "Add handler…"],
   ["/automations/au-region/source", "Sales by region", "Edit"],
   ["/automations/au-region/tests", "Sales by region", "Run the tests"],
-  ["/automations/au-region/versions?version=2", "Sales by region", "Go back to this version…"],
+  ["/automations/au-region/versions?version=2", "Sales by region", "Restore this version…"],
   ["/automations/au-region/libraries", "Sales by region", /^Use (version|a newer version)/],
   ["/automations/templates/stripe-api-2025-01/refund_report", "refund_report", "Use this template…"],
 ];
@@ -51,7 +51,7 @@ it("still runs, turns off and deletes one's own, and says why the code cannot be
   open("/automations/au-region/source");
   expect(await screen.findByText(/Your persona does not let you write automations\./)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Run now" })).toBeEnabled();
-  fireEvent.keyDown(screen.getByRole("button", { name: "More for this automation" }), { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions for this automation" }), { key: "Enter" });
   const names = (await within(await screen.findByRole("menu")).findAllByRole("menuitem")).map((m) => m.textContent);
   expect(names).toEqual(expect.arrayContaining([expect.stringContaining("Turn off…"), expect.stringContaining("Delete…")]));
   expect(names.join()).not.toMatch(/Rename|Make a copy/);

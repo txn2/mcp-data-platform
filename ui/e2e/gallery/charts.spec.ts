@@ -15,9 +15,9 @@ test.describe("with a mouse and a keyboard", () => {
   test("the arrows read every moment and Escape goes back to all", async ({ page }) => {
     const c = chart(page, "Requests");
     await slider(c).focus();
-    await expect(slider(c)).toHaveAttribute("aria-valuetext", "Nothing chosen");
+    await expect(slider(c)).toHaveAttribute("aria-valuetext", "Nothing selected");
     await page.keyboard.press("ArrowLeft");
-    await expect(slider(c)).toHaveAttribute("aria-valuetext", /^Tuesday, December 22: Answered [\d,]+, Sent on \d+, Not found \d+, Went wrong \d+$/);
+    await expect(slider(c)).toHaveAttribute("aria-valuetext", /^Tuesday, December 22: Answered [\d,]+, Sent on \d+, Not found \d+, Failed \d+$/);
     await page.keyboard.press("ArrowLeft");
     await expect(readout(c)).toContainText("Monday, December 21");
     await page.keyboard.press("Home");
@@ -63,7 +63,7 @@ test.describe("with a mouse and a keyboard", () => {
   test("the buttons go one further, and the cursor is never lost at the end", async ({ page }) => {
     const c = chart(page, "Requests");
     await moment(c, 5).click();
-    await c.getByRole("button", { name: "The next day" }).click();
+    await c.getByRole("button", { name: "Next day" }).click();
     await expect(readout(c)).toContainText("Tuesday, December 22");
     await expect(slider(c)).toBeFocused();
     await c.getByRole("button", { name: "Show all" }).click();
@@ -73,9 +73,9 @@ test.describe("with a mouse and a keyboard", () => {
   test("zero, nothing to measure and not measured are told apart", async ({ page }) => {
     const gap = chart(page, "Not measured for two days");
     await moment(gap, 9).click();
-    await expect(readout(gap)).toContainText("Answered not measured");
+    await expect(readout(gap)).toContainText("Answered no data");
     await expect(moment(gap, 9).locator("*")).toHaveCount(0);
-    await expect(gap.getByText("Not measured. This portal was being updated.")).toBeVisible();
+    await expect(gap.getByText("No data. This portal was being updated.")).toBeVisible();
 
     const zero = chart(page, "Few, and a day of none");
     await moment(zero, 3).click();
@@ -84,11 +84,11 @@ test.describe("with a mouse and a keyboard", () => {
     await expect(moment(zero, 3).locator("*")).toHaveCount(1);
     await expect(zero.getByRole("link")).toHaveCount(0);
 
-    const none = chart(page, "Nothing to time");
+    const none = chart(page, "No data");
     await expect(none.getByText("Nobody asked for a page in this time.")).toBeVisible();
     await slider(none).focus();
     await page.keyboard.press("End");
-    await expect(slider(none)).toHaveAttribute("aria-valuetext", /Half waited less than nothing to time/);
+    await expect(slider(none)).toHaveAttribute("aria-valuetext", /Median/);
   });
 
   test("a line stops at a gap instead of falling to zero", async ({ page }) => {
@@ -99,7 +99,7 @@ test.describe("with a mouse and a keyboard", () => {
   });
 
   test("what went wrong is hatched, so it is told apart without color", async ({ page }) => {
-    const wrong = chart(page, "Requests").locator('[data-part="Went wrong"]').first();
+    const wrong = chart(page, "Requests").locator('[data-part="Failed"]').first();
     expect(await wrong.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("repeating-linear-gradient");
   });
 
@@ -108,8 +108,8 @@ test.describe("with a mouse and a keyboard", () => {
     const toggle = c.getByRole("button", { name: /show Requests as a table/ });
     await toggle.focus();
     await page.keyboard.press("Enter");
-    const table = page.getByRole("region", { name: "Requests, as a table" });
-    await expect(table.getByRole("columnheader")).toHaveText(["When", "Answered", "Sent on", "Not found", "Went wrong"]);
+    const table = page.getByRole("region", { name: "Requests, table" });
+    await expect(table.getByRole("columnheader")).toHaveText(["Time", "Answered", "Sent on", "Not found", "Failed"]);
     await expect(table.getByRole("rowheader").first()).toHaveText("Tuesday, December 22");
     await expect(c.getByRole("button", { name: /as a chart/ })).toBeFocused();
     await page.getByRole("button", { name: "30 days" }).first().click();
@@ -133,18 +133,18 @@ test.describe("with a mouse and a keyboard", () => {
 
   test("own dates are checked, can be left, and end where they began", async ({ page }) => {
     const page1 = page.locator('[data-specimen="A page"]');
-    const own = page1.getByRole("button", { name: "Own dates" });
+    const own = page1.getByRole("button", { name: "Custom range" });
     await own.click();
     await expect(page1.getByRole("textbox", { name: "From" })).toBeFocused();
     await page1.getByRole("textbox", { name: "From" }).fill("2026-12-19");
     await page1.getByRole("textbox", { name: "To" }).fill("2026-12-13");
     await page.keyboard.press("Enter");
     await expect(page1.getByRole("textbox", { name: "To" })).toBeFocused();
-    await expect(page1.getByRole("alert")).toHaveText("The last day is before the first. Swap them, or choose a later one.");
+    await expect(page1.getByRole("alert")).toHaveText("The end date is before the start date.");
     await page1.getByRole("textbox", { name: "To" }).fill("2026-12-20");
-    await page1.getByRole("button", { name: "Show these days" }).click();
+    await page1.getByRole("button", { name: "Apply" }).click();
     await expect(own).toBeFocused();
-    await expect(page1.getByText("Dec 19 to Dec 20. Compared with the 2 days before")).toBeVisible();
+    await expect(page1.getByText("Dec 19 to Dec 20. Compared with the previous 2 days")).toBeVisible();
     await own.click();
     await page.keyboard.press("Escape");
     await expect(own).toBeFocused();

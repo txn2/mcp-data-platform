@@ -12,14 +12,14 @@ import { Part } from "./Part";
 import { SaveNote, type Save } from "./saves";
 import { ALL, useEmailChoices, type Row } from "./useEmailChoices";
 
-const keptFor = (days: number) => (days > 0 ? `Everything is in your Inbox for ${plural(days, "day")}.` : "Everything is in your Inbox.");
+const keptFor = (days: number) => (days > 0 ? `All notifications stay in your Inbox for ${plural(days, "day")}.` : "All notifications appear in your Inbox.");
 
 /** Which of what the person is told is also sent by email, and when (#631, #2906). */
 export function Emails({ onNavigate }: { onNavigate: (path: string) => void }) {
   const prefs = useNotificationPrefs();
-  const about = `Choose what is also sent to you by email. ${keptFor(prefs.data?.inbox_retention_days ?? 0)}`;
+  const about = `Choose which notifications you also receive by email. ${keptFor(prefs.data?.inbox_retention_days ?? 0)}`;
   return (
-    <Part id="emails" title="Emails" about={about} query={prefs} rows={8}>
+    <Part id="emails" title="Email notifications" about={about} query={prefs} rows={8}>
       {(data) => (
         <>
           {!data.delivery_available && <NoMail onNavigate={onNavigate} />}
@@ -33,8 +33,8 @@ export function Emails({ onNavigate }: { onNavigate: (path: string) => void }) {
 function NoMail({ onNavigate }: { onNavigate: (path: string) => void }) {
   const admin = useAuthStore((s) => s.isAdmin());
   return (
-    <Note tone="warn" title="This portal cannot send email yet.">
-      {admin ? "Set up a mail server first." : "An administrator has to set up a mail server. Until then, look in your Inbox."}
+    <Note tone="warn" title="Email is not set up yet.">
+      {admin ? "Set up a mail server to send email notifications." : "An administrator has to set up a mail server. Until then, notifications appear only in your Inbox."}
       {admin && <div className="mt-2"><Button type="button" variant="outline" onClick={() => onNavigate("/admin/settings/email")}>Set up email</Button></div>}
     </Note>
   );
@@ -56,7 +56,7 @@ function Choices({ prefs }: { prefs: NotificationPrefs }) {
   const line = (row: Row, name: string, what: string): Line => ({
     row, name, what, mode: modeOf(row), save: saves[row], off: !prefs.delivery_available, onChoose: (mode) => choose(row, mode),
   });
-  const all = line(ALL, "All of them", modeOf(ALL) ? "" : "Your choices below differ.");
+  const all = line(ALL, "All notifications", modeOf(ALL) ? "" : "The settings below differ.");
   const groups = KINDS.map((g) => ({ title: g.title, lines: g.kinds.map((k) => line(k.id, k.name, k.what)) }));
   const daily = prefs.daily_at ? sayHour(new Date(prefs.daily_at)) : "";
   return phone ? <AsList all={all} groups={groups} daily={daily} /> : <AsTable all={all} groups={groups} daily={daily} />;
@@ -76,7 +76,7 @@ function AsTable({ all, groups, daily }: Shown) {
     <Table className="table-fixed">
       <TableHeader>
         <TableRow>
-          <TableHead scope="col">What happens</TableHead>
+          <TableHead scope="col">Notification</TableHead>
           {MODES.map((m) => (
             <TableHead key={m.value} scope="col" className={`${COLUMN} whitespace-normal`}>
               {m.label}
@@ -93,7 +93,7 @@ function AsTable({ all, groups, daily }: Shown) {
         ])}
         <TableRow>
           <TableHead scope="row" className="h-auto py-2 font-normal whitespace-normal text-foreground"><Words name="Account" what={ACCOUNT_KIND} /></TableHead>
-          <TableCell colSpan={3} className="text-center text-muted-foreground">Always at once</TableCell>
+          <TableCell colSpan={3} className="text-center text-muted-foreground">Always immediately</TableCell>
         </TableRow>
       </TableBody>
     </Table>
@@ -126,14 +126,14 @@ function TableLine({ line: l }: { line: Line }) {
 function AsList({ all, groups, daily }: Shown) {
   return (
     <>
-      {daily && <p className="text-xs text-muted-foreground">“Once a day” is at {daily}.</p>}
+      {daily && <p className="text-xs text-muted-foreground">The daily summary is sent at {daily}.</p>}
       <ul className="grid">
         <ListLine line={all} />
         {groups.map((g) => [
           <li key={g.title} className="border-b bg-muted px-2 py-1.5 font-semibold">{g.title}</li>,
           ...g.lines.map((l) => <ListLine key={l.row} line={l} />),
         ])}
-        <li className="grid gap-1 py-2.5"><Words name="Account" what={ACCOUNT_KIND} /><span className="text-xs text-muted-foreground">Always at once</span></li>
+        <li className="grid gap-1 py-2.5"><Words name="Account" what={ACCOUNT_KIND} /><span className="text-xs text-muted-foreground">Always immediately</span></li>
       </ul>
     </>
   );

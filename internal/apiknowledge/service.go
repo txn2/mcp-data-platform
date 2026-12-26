@@ -378,7 +378,7 @@ func (s *Service) planAutomation(ctx context.Context, catalog string, a Automati
 // once with one source.
 func (s *Service) planLibrary(ctx context.Context, va VendorAutomation, a Automation, current int) (automationPlan, error) {
 	if a.Version <= 0 {
-		return automationPlan{va: va, skip: "It is a library without a version. The vendor has to give it one in manifest.yaml (automations." + a.Name + ".version)."}, nil
+		return automationPlan{va: va, skip: "This library has no version. The provider must add one in manifest.yaml (automations." + a.Name + ".version)."}, nil
 	}
 	va.Version = a.Version
 	hash, err := s.Store.VersionHash(ctx, va.Catalog, a.Name, a.Version)
@@ -387,7 +387,7 @@ func (s *Service) planLibrary(ctx context.Context, va VendorAutomation, a Automa
 	}
 	switch {
 	case hash != "" && hash != SourceHash(a.Source):
-		return automationPlan{va: va, skip: fmt.Sprintf("Version %d was published with other code before. The vendor has to publish this code as version %d.",
+		return automationPlan{va: va, skip: fmt.Sprintf("Version %d was already published with different code. The provider must publish this code as version %d.",
 			a.Version, a.Version+1)}, nil
 	case a.Version == current:
 		return automationPlan{va: va}, nil
@@ -508,7 +508,7 @@ func Summary(r Report) string {
 		parts = append(parts, fmt.Sprintf("%d automations skipped", len(r.Skipped)))
 	}
 	if len(parts) == 0 {
-		return "No change."
+		return "No changes."
 	}
 	return strings.Join(parts, ", ") + "."
 }

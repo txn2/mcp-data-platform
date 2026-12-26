@@ -20,7 +20,7 @@ const MORE = 100;
 /** The rows of a query. It scrolls in its own box. */
 export function RowsOf({ table: { columns, rows } }: { table: AnswerTable }) {
   const [n, setN] = useState(FIRST);
-  if (rows.length === 0) return <p>The query ran and found no rows.</p>;
+  if (rows.length === 0) return <p>The query returned no rows.</p>;
   const isNumber = columns.map((_, i) => rows.slice(0, FIRST).every((r) => r[i] === null || typeof r[i] === "number"));
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -52,12 +52,12 @@ function useBytes(part: AnswerPart) {
 
 function Picture({ part }: { part: AnswerPart }) {
   const url = useBytes(part);
-  return url ? <img src={url} alt={`Picture that the tool returned${part.name ? `: ${part.name}` : ""}`} className="h-auto max-h-120 max-w-full rounded-md border bg-white object-contain" /> : null;
+  return url ? <img src={url} alt={`Image from the tool${part.name ? `: ${part.name}` : ""}`} className="h-auto max-h-120 max-w-full rounded-md border bg-white object-contain" /> : null;
 }
 
 function Sound({ part }: { part: AnswerPart }) {
   const url = useBytes(part);
-  return url ? <audio controls src={url} aria-label={`Sound that the tool returned${part.name ? `: ${part.name}` : ""}`} className="w-full" /> : null;
+  return url ? <audio controls src={url} aria-label={`Audio from the tool${part.name ? `: ${part.name}` : ""}`} className="w-full" /> : null;
 }
 
 function FilePart({ part }: { part: AnswerPart }) {
@@ -65,7 +65,7 @@ function FilePart({ part }: { part: AnswerPart }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border p-3">
       <File aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1"><b className="block">The tool returned a file</b><span className="wrap-anywhere text-muted-foreground">{name}{part.size !== undefined && `, ${formatBytes(part.size)}`}. It cannot be shown here.</span></span>
+      <span className="min-w-0 flex-1"><b className="block">The tool returned a file</b><span className="wrap-anywhere text-muted-foreground">{name}{part.size !== undefined && `, ${formatBytes(part.size)}`}. No preview is available.</span></span>
       <Button type="button" variant="outline" onClick={() => saveBlob(toBlob(part), name)}><Download aria-hidden />Download</Button>
     </div>
   );
@@ -93,7 +93,7 @@ const sayPlain = (v: unknown) => (Array.isArray(v) ? v.join(", ") : cellText(v))
 function AddedValue({ title, value }: { title: string; value: unknown }) {
   if (typeof value === "string") return <p className="whitespace-pre-line wrap-anywhere">{value}</p>;
   if (Array.isArray(value) && isPlain(value)) return <ul className="list-disc pl-5">{value.map((v, i) => <li key={i} className="wrap-anywhere">{cellText(v)}</li>)}</ul>;
-  if (isValues(value) && Object.values(value).every(isPlain)) return <Facts>{Object.entries(value).map(([k, v]) => <Fact key={k} label={labelOf(k)}>{sayPlain(v) || "Not known"}</Fact>)}</Facts>;
+  if (isValues(value) && Object.values(value).every(isPlain)) return <Facts>{Object.entries(value).map(([k, v]) => <Fact key={k} label={labelOf(k)}>{sayPlain(v) || "Unknown"}</Fact>)}</Facts>;
   return <JsonBlock title={title} value={value} />;
 }
 
@@ -111,5 +111,5 @@ function Added({ title, value }: { title: string; value: unknown }) {
 /** What the platform put beside the tool's own answer, one line each. */
 export function PlatformAdded({ added }: { added: NonNullable<ToolAnswer["added"]> }) {
   if (added.length === 0) return null;
-  return <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-3"><h3 className="font-semibold">What the platform added</h3>{added.map((a) => <Added key={a.key} title={a.title} value={a.value} />)}</div>;
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-3"><h3 className="font-semibold">Added by the platform</h3>{added.map((a) => <Added key={a.key} title={a.title} value={a.value} />)}</div>;
 }

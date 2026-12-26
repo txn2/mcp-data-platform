@@ -11,9 +11,11 @@ function read(key: string, atFirst: boolean): boolean {
 
 /** A yes or no of the frame that stays in this browser. */
 export function useRemembered(key: string, atFirst: boolean): [boolean, (next: boolean) => void] {
-  const [value, setValue] = useState(() => read(key, atFirst));
+  // By key, so that a key that changes with the page reads its own value at once.
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const value = chosen[key] ?? read(key, atFirst);
   const set = useCallback((next: boolean) => {
-    setValue(next);
+    setChosen((was) => ({ ...was, [key]: next }));
     try {
       localStorage.setItem(key, String(next));
     } catch {

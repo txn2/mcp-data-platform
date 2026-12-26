@@ -29,7 +29,7 @@ const (
 	// maxCopies bounds one question about copies.
 	maxCopies = 50
 	atOnce    = 4
-	errFailed = "The possible duplicates could not be read. Try again."
+	errFailed = "The possible duplicates could not be loaded. Try again."
 )
 
 // Config is what the page reads from.

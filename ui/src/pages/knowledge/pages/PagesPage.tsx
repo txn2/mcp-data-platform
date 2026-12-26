@@ -50,7 +50,7 @@ function columnsOf({ nameOf }: List, { filters }: ListState): ListColumn<Knowled
   const feedback = (p: KnowledgePageRow) => (p.open_feedback ? sayCount(p.open_feedback) : "None");
   const tags = (p: KnowledgePageRow) => tagsText(p, filters.tag);
   return [
-    { id: "from", label: "From", text: fromOf, width: 130, order: "text" },
+    { id: "from", label: "Source", text: fromOf, width: 130, order: "text" },
     { id: "tags", label: "Tags", text: tags, cell: (p) => orGap(tags(p)), width: 150 },
     { id: "open_feedback", label: "Open feedback", text: feedback, cell: (p) => orGap(feedback(p)), width: 116, order: "amount" },
     { id: "changed_by", label: "Changed by", text: by, width: 130, order: "text" },
@@ -79,15 +79,15 @@ function OfOneProject({ filters, list, onNavigate }: { filters: ListState["filte
   const written = countOf(list, "project");
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-      {plural(written, "page")} written in this project{list.total > written && `, ${sayCount(list.total - written)} added to it from the rest of Knowledge`}.
-      <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`/projects/${encodeURIComponent(project.replace(/^only:/, ""))}`)}>Open the project</Button>
+      {plural(written, "page")} created in this project{list.total > written && `, ${sayCount(list.total - written)} added from Knowledge`}.
+      <Button type="button" variant="link" className="px-0" onClick={() => onNavigate(`/projects/${encodeURIComponent(project.replace(/^only:/, ""))}`)}>Open project</Button>
     </p>
   );
 }
 
 function Lost({ removed }: { removed: string[] }) {
   if (removed.length === 0) return null;
-  return <Note tone="warn" title="One filter was removed">This link also asked for an attribute that no longer exists. The list is shown without it.</Note>;
+  return <Note tone="warn" title="One filter was removed">This link included a filter for an attribute that no longer exists.</Note>;
 }
 
 /** Nothing fits the words: the rest of Knowledge may hold it, or somebody writes it. */
@@ -96,15 +96,15 @@ function OtherWays({ state, list, writes, onNavigate }: { state: ListState; list
   if (!words || list.total > 0 || list.load) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => onNavigate(askedPath({ words }))}><Search aria-hidden />Search all of Knowledge</Button>
-      {writes && <Button type="button" variant="outline" onClick={() => onNavigate(newPagePath(words))}><Plus aria-hidden />Write a page about it</Button>}
+      <Button type="button" variant="outline" onClick={() => onNavigate(askedPath({ words }))}><Search aria-hidden />Search all Knowledge</Button>
+      {writes && <Button type="button" variant="outline" onClick={() => onNavigate(newPagePath(words))}><Plus aria-hidden />Create a page</Button>}
     </div>
   );
 }
 
 const EMPTY = {
-  write: "Write down what people ask again and again, such as “When does our fiscal year start?” or “When do we take something back without a receipt?”. Assistants use it too. A file that should stay as it is belongs in Resources.",
-  read: "Pages that other people write appear here.",
+  write: "Write down what people and assistants should know about your business.",
+  read: "Pages created by other people appear here.",
 };
 
 const removedOf = (data?: PagesExtras) => data?.removed_filters ?? [];
@@ -136,8 +136,8 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
       actions: [
         writes && own ? [{ id: "edit", label: "Edit", icon: Pencil, onSelect: () => onNavigate(editPagePath(page.id)) }] : [],
         [
-          { id: "graph", label: "See how it is connected", icon: Waypoints, onSelect: () => onNavigate(graphPath(refOf("knowledge_page", page.id))) },
-          { id: "project", label: "Add to a project…", icon: FolderPlus, reason: page.from === "project" ? `It is a page of “${fromOf(page)}” already` : undefined, onSelect: () => setAdding(page) },
+          { id: "graph", label: "View in graph", icon: Waypoints, onSelect: () => onNavigate(graphPath(refOf("knowledge_page", page.id))) },
+          { id: "project", label: "Add to project…", icon: FolderPlus, reason: page.from === "project" ? `This page belongs to “${fromOf(page)}”` : undefined, onSelect: () => setAdding(page) },
         ],
       ],
       destructive: writes && own ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setRemoving(page) }] : [],
@@ -161,10 +161,10 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
         rowOf={rowOf}
         filters={[
           { id: "tag", label: "Tag", options: list.choices("tag") },
-          { id: "from", label: "From", options: list.choices("from", saysOf).map((c) => ({ ...c, help: FROM_HELP[c.value] ?? vendorHelp(c.label ?? "this API") })) },
-          { id: "project", label: "Project", options: list.choices("project", (v) => (v === "none" ? "In no project" : undefined)) },
+          { id: "from", label: "Source", options: list.choices("from", saysOf).map((c) => ({ ...c, help: FROM_HELP[c.value] ?? vendorHelp(c.label ?? "this API") })) },
+          { id: "project", label: "Project", options: list.choices("project", (v) => (v === "none" ? "No project" : undefined)) },
           { id: "open_feedback", label: "With open feedback", kind: "only", options: list.choices("open_feedback") },
-          { id: "changed_by", label: "Changed by", options: list.choices("changed_by", (v) => (v === "portal" ? PORTAL : v.startsWith("catalog:") ? "The vendor of an API" : undefined)) },
+          { id: "changed_by", label: "Changed by", options: list.choices("changed_by", (v) => (v === "portal" ? PORTAL : v.startsWith("catalog:") ? "API vendor" : undefined)) },
           { id: "updated", label: "Changed", kind: "days", options: [] },
           ...termFilters(state.filters, groups),
         ]}
@@ -172,12 +172,12 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
           <AttributeTermButton kind="knowledge_page" filters={state.filters} onFilters={(filters) => onState({ ...state, page: 1, filters })} nouns={NOUNS} total={list.total} />
           <Button type="button" variant="outline" onClick={() => onNavigate(graphPath())}><Waypoints aria-hidden />Graph</Button>
         </>}
-        searchLabel="Search titles, text and tags"
+        searchLabel="Search pages"
         views={views}
         action={writes && <Button type="button" onClick={() => onNavigate(NEW_PAGE)}><Plus aria-hidden />New page</Button>}
         more={writes ? [[
           { id: "trash", label: "Trash", icon: Trash2, onSelect: () => onNavigate(TRASH_PATH) },
-          { id: "builtin", label: "Bring back built-in pages", hint: "Shows hidden built-in pages again, with their current text", icon: Undo2, reason: builtin.busy ? "They are being brought back" : undefined, onSelect: builtin.restore },
+          { id: "builtin", label: "Restore built-in pages", hint: "Show hidden built-in pages again", icon: Undo2, reason: builtin.busy ? "Restore in progress" : undefined, onSelect: builtin.restore },
         ]] : undefined}
         notes={<>
           {builtin.note(() => onState({ ...state, q: "", page: 1, filters: { from: ["builtin"] } }))}
@@ -186,7 +186,7 @@ export function PagesPage({ currentPath, onNavigate }: KnowledgePageProps) {
           <OfOneProject filters={state.filters} list={list} onNavigate={onNavigate} />
           <OtherWays state={state} list={list} writes={writes} onNavigate={onNavigate} />
         </>}
-        emptyTitle="Nobody has written a page yet"
+        emptyTitle="No pages yet"
         empty={writes ? EMPTY.write : EMPTY.read}
       />
       {adding && <AddToProjectDialog kind="knowledge_page" items={[{ id: adding.id, name: adding.title }]} onClose={() => setAdding(null)} onNavigate={onNavigate} />}

@@ -153,5 +153,5 @@ func TestLinkMany_Refusals(t *testing.T) {
 func TestReasonOf(t *testing.T) {
 	assert.Equal(t, "x", reasonOf(refused("x")))
 	assert.Contains(t, reasonOf(notAllowed("only an administrator")), "only an administrator")
-	assert.Equal(t, "it could not be saved; try again", reasonOf(errors.New("boom")))
+	assert.Equal(t, "the change could not be saved; try again", reasonOf(errors.New("boom")))
 }

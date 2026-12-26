@@ -13,7 +13,7 @@ import { FilesSheet } from "./FilesSheet";
 import { sayPurpose } from "./stores";
 
 const FIRST = 10;
-const NAMES = { unused: "Files that nothing uses", missing: "Entries without their file" };
+const NAMES = { unused: "Unused files", missing: "Missing files" };
 
 interface CountProps {
   row: StorageBucketUsage;
@@ -26,7 +26,7 @@ function Count({ row, of, onOpen }: CountProps) {
   const n = row[of];
   if (n === undefined) return <span className="text-muted-foreground">Not counted</span>;
   if (n === 0) return <span className="text-muted-foreground">None</span>;
-  return <Button type="button" variant="link" className="-ml-1 min-w-11 justify-start px-1" aria-label={`${sayCount(n)}: ${NAMES[of]}, show them`} onClick={() => onOpen({ of, bucket: row.bucket, purpose: row.purpose })}>{sayCount(n)}</Button>;
+  return <Button type="button" variant="link" className="-ml-1 min-w-11 justify-start px-1" aria-label={`${sayCount(n)}: ${NAMES[of]}, view list`} onClick={() => onOpen({ of, bucket: row.bucket, purpose: row.purpose })}>{sayCount(n)}</Button>;
 }
 
 const keyOf = (b: StorageBucketUsage) => `${b.bucket}/${b.purpose}`;
@@ -50,7 +50,7 @@ function Rows({ rows, onOpen }: { rows: StorageBucketUsage[] } & Pick<CountProps
   return (
     <Table>
       <TableHeader>
-        <TableRow><TableHead>Kind</TableHead><TableHead>Bucket</TableHead><TableHead className="text-right">Size</TableHead><TableHead className="text-right">Files</TableHead><TableHead className="whitespace-normal">{NAMES.unused}</TableHead><TableHead className="whitespace-normal">{NAMES.missing}</TableHead></TableRow>
+        <TableRow><TableHead>Type</TableHead><TableHead>Bucket</TableHead><TableHead className="text-right">Size</TableHead><TableHead className="text-right">Files</TableHead><TableHead className="whitespace-normal">{NAMES.unused}</TableHead><TableHead className="whitespace-normal">{NAMES.missing}</TableHead></TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((b) => (
@@ -68,12 +68,12 @@ function Rows({ rows, onOpen }: { rows: StorageBucketUsage[] } & Pick<CountProps
   );
 }
 
-/** How old a file is before it is deleted: "a day", "36 hours". */
-export const sayAge = (hours: number) => (hours === 24 ? "a day" : hours % 24 === 0 ? plural(hours / 24, "day") : plural(hours, "hour"));
+/** How old a file is before it is deleted: "1 day", "36 hours". */
+export const sayAge = (hours: number) => (hours % 24 === 0 ? plural(hours / 24, "day") : plural(hours, "hour"));
 
 function sayCounted({ last_scan, deletes_unused, unused_after_hours }: StorageReport) {
-  const when = last_scan ? `Counted on ${sayDateAndHour(new Date(last_scan.finished_at))}.` : "The files were never counted, so the sizes are what was saved and deleted since the start.";
-  const what = deletes_unused ? `The platform deletes files that nothing uses when they are older than ${sayAge(unused_after_hours)}.` : "Files that nothing uses are kept: deleting them is turned off on this server.";
+  const when = last_scan ? `Last count: ${sayDateAndHour(new Date(last_scan.finished_at))}.` : "The files have not been counted yet. The sizes are based on files saved and deleted since the server started.";
+  const what = deletes_unused ? `Unused files are deleted after ${sayAge(unused_after_hours)}.` : "Automatic deletion of unused files is turned off on this server.";
   return `${when} ${what}`;
 }
 

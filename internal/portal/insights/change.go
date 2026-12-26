@@ -49,18 +49,18 @@ func (in *Correction) check() error {
 		*in.Text = records.Trimmed(*in.Text)
 		switch n := utf8.RuneCountInString(*in.Text); {
 		case n == 0:
-			return &RefusedError{"Write what is true."}
+			return &RefusedError{"Enter the insight."}
 		case n < memory.MinContentLen:
-			return &RefusedError{"Write at least 10 characters, so that others understand it later."}
+			return &RefusedError{"Enter at least 10 characters."}
 		case n > memory.MaxContentLen:
-			return &RefusedError{"What is true can have at most 4,000 characters."}
+			return &RefusedError{"The insight can have up to 4,000 characters."}
 		}
 	}
 	if in.Kind != nil && (*in.Kind == "" || memory.ValidateCategory(*in.Kind) != nil) {
 		return &RefusedError{"The kind must be correction, business_context, data_quality, usage_guidance, relationship, enhancement or general."}
 	}
 	if in.Tables != nil && len(*in.Tables) > maxTables {
-		return &RefusedError{"An insight can be about at most 10 tables."}
+		return &RefusedError{"An insight can refer to up to 10 tables."}
 	}
 	return nil
 }
@@ -125,15 +125,15 @@ func (who Reader) fixed(ctx context.Context, db sharedtx.DB, r *records.Record, 
 func (who Reader) standing(ctx context.Context, db sharedtx.DB, r *records.Record, status string) (string, error) {
 	switch {
 	case status == Approved:
-		return "A reviewer approved it already", nil
+		return "A reviewer has already approved it", nil
 	case status == Applied:
-		return "It is written into a page or the catalog already", nil
+		return "It has already been added to a page or the catalog", nil
 	case status == Declined:
-		return "A reviewer declined it already", nil
+		return "A reviewer has already declined it", nil
 	case r.Said(keyReviewedBy) != "" && !byNote(r):
-		return "A reviewer marked it as outdated already", nil
+		return "A reviewer has already marked it as outdated", nil
 	case !byNote(r):
-		return "It is outdated already", nil
+		return "It is already outdated", nil
 	}
 	id, _ := records.InsightID(r.ReplacedBy())
 	by, err := records.One(ctx, db, id)
@@ -141,9 +141,9 @@ func (who Reader) standing(ctx context.Context, db sharedtx.DB, r *records.Recor
 		return "", fmt.Errorf("reading what replaced an insight: %w", err)
 	}
 	if by == nil || !who.opens(by) {
-		return "Another note replaced it", nil
+		return "It was replaced by another insight", nil
 	}
-	return fmt.Sprintf("Another note replaced it, “%s”", by.Name()), nil
+	return fmt.Sprintf("It was replaced by another insight, “%s”", by.Name()), nil
 }
 
 // Correct changes one's own insight while it waits. One that was declined is
@@ -154,7 +154,7 @@ func (c *Changer) Correct(ctx context.Context, who Reader, id string, in Correct
 	}
 	return single(c.Own.Change(ctx, who.Email, []string{id}, func(ctx context.Context, db sharedtx.DB, r *records.Record) (string, error) {
 		status := statusOf(r)
-		if reason, err := who.fixed(ctx, db, r, "so it stays as it is.", Waiting, Declined); reason != "" || err != nil {
+		if reason, err := who.fixed(ctx, db, r, "so it cannot be changed.", Waiting, Declined); reason != "" || err != nil {
 			return reason, err
 		}
 		if err := current(ctx, r); err != nil {
@@ -166,7 +166,7 @@ func (c *Changer) Correct(ctx context.Context, who Reader, id string, in Correct
 		}
 		if status == Declined {
 			if r.Version() == before {
-				return "", &RefusedError{"Nothing is different from what was declined. Change what the reviewer asked for."}
+				return "", &RefusedError{"The text is the same as the declined version. Make the changes the reviewer asked for."}
 			}
 			sendAgain(r)
 		}
@@ -206,7 +206,7 @@ func (who Reader) knows(ctx context.Context, db sharedtx.DB, refs []string) erro
 	}
 	for _, ref := range refs {
 		if removed, ok := known[ref]; !ok || removed != nil || !who.Reaches(ref) {
-			return &RefusedError{fmt.Sprintf("%s is not in the catalog, or not for you.", ref)}
+			return &RefusedError{fmt.Sprintf("%s is not in the catalog or you do not have access to it.", ref)}
 		}
 	}
 	return nil
@@ -245,7 +245,7 @@ func sendAgain(r *records.Record) {
 // assistant uses.
 func (c *Changer) TakeBack(ctx context.Context, who Reader, id string) (*records.Changed, error) {
 	return single(c.Own.Change(ctx, who.Email, []string{id}, func(ctx context.Context, db sharedtx.DB, r *records.Record) (string, error) {
-		if reason, err := who.fixed(ctx, db, r, "so it cannot be taken back.", Waiting); reason != "" || err != nil {
+		if reason, err := who.fixed(ctx, db, r, "so it cannot be withdrawn.", Waiting); reason != "" || err != nil {
 			return reason, err
 		}
 		r.Status, r.UpdatedAt = memory.StatusArchived, time.Now()
@@ -273,9 +273,9 @@ func (v *Verdict) asRead(r *records.Record) string {
 		return ""
 	}
 	if by, _ := r.LastChange(); by != "" {
-		return by + " changed it since you read it."
+		return by + " has changed it since you opened it."
 	}
-	return "It was changed since you read it."
+	return "It has been changed since you opened it."
 }
 
 // The decisions a reviewer makes; the third is Outdated.
@@ -292,9 +292,9 @@ func (v *Verdict) check() error {
 	case targets[v.Decision] == "":
 		return &RefusedError{"The decision must be approve, decline or outdated."}
 	case v.Decision == decline && v.Note == "":
-		return &RefusedError{"Say why. The person who found it reads this."}
+		return &RefusedError{"Enter a reason. It is shown to the author."}
 	case utf8.RuneCountInString(v.Note) > maxNote:
-		return &RefusedError{"The reason can have at most 2,000 characters."}
+		return &RefusedError{"The reason can have up to 2,000 characters."}
 	}
 	return nil
 }
@@ -316,13 +316,13 @@ func (c *Changer) Decide(ctx context.Context, who Reader, ids []string, v Verdic
 			return stale, nil
 		}
 		if now := statusOf(r); !leadsTo(now, status) {
-			return "It is " + now + " already.", nil
+			return "It is already " + now + ".", nil
 		}
 		err := knowledge.Review(ctx, c.Insights, c.Pages, r.ID, knowledge.Decision{
 			Status: status, By: who.Email, Notes: v.Note, SupersededBy: v.ReplacedBy,
 		})
 		if errors.Is(err, knowledge.ErrBadReplacement) {
-			return "", &RefusedError{"What replaces it must be a page or another insight that is still there."}
+			return "", &RefusedError{"The replacement must be an existing page or insight."}
 		}
 		return "", err
 	})
@@ -355,7 +355,7 @@ func (c *Changer) tell(ctx context.Context, who Reader, note string, done *recor
 		return
 	}
 	for _, r := range done.After {
-		if strings.EqualFold(r.By, who.Email) {
+		if r.WrittenBy(who.Email) {
 			continue
 		}
 		name, _ := sentence.First(r.Text)

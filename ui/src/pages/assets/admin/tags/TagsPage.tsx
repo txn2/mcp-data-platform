@@ -17,12 +17,12 @@ import { JoinTags, RemoveTags, RenameTag } from "./TagSheets";
 const TAGS: Nouns = ["tag", "tags"];
 const MOST = 100;
 
-const waysOf = ({ spellings }: Tag) => (spellings.length < 2 ? "One way" : spellings.map((s) => `${s.tag} (${sayCount(s.count)})`).join(", "));
+const waysOf = ({ spellings }: Tag) => (spellings.length < 2 ? "One spelling" : spellings.map((s) => `${s.tag} (${sayCount(s.count)})`).join(", "));
 
 const COLUMNS: ListColumn<Tag>[] = [
   { id: "assets", label: "Assets", text: (t) => sayCount(t.count), width: 90, order: "amount", number: true },
-  { id: "spellings", label: "Written as", text: waysOf, cell: (t) => (t.spellings.length < 2 ? <span className="text-muted-foreground">One way</span> : <span className="truncate" title={waysOf(t)}>{waysOf(t)}</span>), width: 230, order: "amount" },
-  { id: "looks_like", label: "Looks like", text: (t) => t.looks_like ?? "", width: 170, order: "text" },
+  { id: "spellings", label: "Spellings", text: waysOf, cell: (t) => (t.spellings.length < 2 ? <span className="text-muted-foreground">One spelling</span> : <span className="truncate" title={waysOf(t)}>{waysOf(t)}</span>), width: 230, order: "amount" },
+  { id: "looks_like", label: "Similar to", text: (t) => t.looks_like ?? "", width: 170, order: "text" },
 ];
 
 type Doing = { what: "rename" | "join" | "remove"; tags: Tag[]; stays?: string };
@@ -43,14 +43,14 @@ export function TagsPage({ currentPath, onNavigate }: PageProps) {
       name: t.tag,
       href: inBase(assets),
       onOpen: () => onNavigate(assets),
-      line: [plural(t.count, "asset"), ...(t.spellings.length > 1 ? [`Written as ${waysOf(t)}`] : []), ...(like ? [`Looks like ${quoted(like)}`] : [])],
+      line: [plural(t.count, "asset"), ...(t.spellings.length > 1 ? [`Spelled ${waysOf(t)}`] : []), ...(like ? [`Similar to ${quoted(like)}`] : [])],
       actions: [
-        [{ id: "show", label: t.count === 1 ? "Show its asset" : `Show its ${sayCount(t.count)} assets`, icon: Filter, onSelect: () => onNavigate(assets) }],
+        [{ id: "show", label: t.count === 1 ? "Show asset" : `Show ${sayCount(t.count)} assets`, icon: Filter, onSelect: () => onNavigate(assets) }],
         [
-          ...(like ? [act("to", `Put together with ${quoted(like)}…`, Merge, { what: "join", tags: [t], stays: like })] : []),
+          ...(like ? [act("to", `Merge with ${quoted(like)}…`, Merge, { what: "join", tags: [t], stays: like })] : []),
           act("rename", "Rename…", Pencil, { what: "rename", tags: [t] }),
-          ...(t.spellings.length > 1 ? [act("way", "Write it in one way…", Check, { what: "rename", tags: [t] })] : []),
-          act("join", like ? "Put together with another tag…" : "Put together with…", Merge, { what: "join", tags: [t] }, list.all === 1 ? "There is no other tag" : undefined),
+          ...(t.spellings.length > 1 ? [act("way", "Use one spelling…", Check, { what: "rename", tags: [t] })] : []),
+          act("join", like ? "Merge with another tag…" : "Merge with…", Merge, { what: "join", tags: [t] }, list.all === 1 ? "There is no other tag" : undefined),
         ],
       ],
       destructive: [act("remove", `Remove from ${plural(t.count, "asset")}…`, X, { what: "remove", tags: [t] })],
@@ -66,24 +66,24 @@ export function TagsPage({ currentPath, onNavigate }: PageProps) {
         title="Tags"
         nouns={TAGS}
         icon={TagIcon}
-        intro="The tags on assets. Upper and lower case count as the same tag. Tables and resources have their own tags."
+        intro="Tags used on assets. Tags are not case-sensitive. Tables and resources have separate tags."
         nameLabel="Tag"
         state={state}
         onState={onState}
         startSort={{ key: "assets", dir: "desc" }}
         columns={COLUMNS}
         rowOf={rowOf}
-        filters={[only("looks_like", "Looks like another tag"), only("many_ways", "Written in more than one way"), only("one_asset", "On one asset")].filter((f) => f.options.length > 0)}
+        filters={[only("looks_like", "Similar to another tag"), only("many_ways", "Several spellings"), only("one_asset", "Used once")].filter((f) => f.options.length > 0)}
         searchLabel="Search tags"
         selection={{
           ids: chosen.ids,
           onChange: chosen.onChange,
           max: MOST,
-          actions: [[act("join", "Put together…", Merge, { what: "join", tags: chosen.items }, chosen.items.length < 2 ? "Choose two or more" : undefined)]],
+          actions: [[act("join", "Merge…", Merge, { what: "join", tags: chosen.items }, chosen.items.length < 2 ? "Select at least two tags" : undefined)]],
           destructive: [act("remove", "Remove from assets…", X, { what: "remove", tags: chosen.items })],
         }}
         emptyTitle="No tags yet"
-        empty="Tags that people and assistants put on assets appear here."
+        empty="Tags added to assets appear here."
       />
       {window && doing.what === "rename" && <RenameTag {...window} />}
       {window && doing.what === "join" && <JoinTags {...window} stays={doing.stays} />}

@@ -80,7 +80,7 @@ func TestSetAndRemove(t *testing.T) {
 	photos.Folder = "other"
 	require.NoError(t, set(ctx, photos, true))
 	assert.Equal(t, "other", w.Site().Media[0].Folder)
-	assert.ErrorContains(t, set(ctx, Change{Prefix: "/gone/", Scope: "global", Folder: "a"}, true), "no folder at /gone/ any more")
+	assert.ErrorContains(t, set(ctx, Change{Prefix: "/gone/", Scope: "global", Folder: "a"}, true), "The folder at /gone/ no longer exists")
 	assert.Error(t, set(ctx, Change{Prefix: "/../"}, false))
 	assert.Error(t, set(ctx, Change{Prefix: "/x/", Scope: "user", ScopeID: "u", Folder: sitetest.Closed}, false))
 
@@ -99,7 +99,7 @@ func TestSetAndRemove(t *testing.T) {
 	w.Store.Sites[sitetest.ShopID].Media = opened.Media
 
 	remove := func(prefix string) error { return s.Remove(ctx, sitetest.Jane, w.Site(), prefix) }
-	assert.ErrorContains(t, remove("/none/"), "any more")
+	assert.ErrorContains(t, remove("/none/"), "no longer exists")
 	require.NoError(t, remove(" /photos/ "))
 	assert.Empty(t, w.Site().Media)
 	assert.ErrorIs(t, s.Set(ctx, sitetest.Vi, w.Site(), photos, false), site.ErrNotAllowed)
@@ -110,5 +110,5 @@ func TestSetAndRemove(t *testing.T) {
 	}
 	refused, ok := errors.AsType[*sitesvc.RefusedError](s.Set(ctx, sitetest.Jane, full, photos, false))
 	require.True(t, ok)
-	assert.Equal(t, "A site can have 20 folders. Remove one first.", refused.Msg)
+	assert.Equal(t, "A site can have up to 20 folders. Remove one first.", refused.Msg)
 }

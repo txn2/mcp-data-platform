@@ -64,7 +64,7 @@ function pageError(read: Read): string {
   if (read.ok) return "the workbook sent no rows";
   // A 404 is a sheet renamed or removed since the list was read; it names the
   // sheets the workbook holds now.
-  if (read.status === 404 && read.body.sheets) return `${read.body.error}. It holds ${read.body.sheets.join(", ")}`;
+  if (read.status === 404 && read.body.sheets) return `${read.body.error}. The available sheets are ${read.body.sheets.join(", ")}`;
   return read.body.error;
 }
 

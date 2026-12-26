@@ -346,7 +346,7 @@ func TestRequestIsTakenBack(t *testing.T) {
 	assert.Equal(t, StatusWithdrawn, out["status"])
 	w, late := f.do("owner", http.MethodPost, "/api/v1/portal/access-requests/"+id+"/approve", `{"permission":"viewer"}`)
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.Equal(t, "the person took this request back", late["detail"])
+	assert.Equal(t, "this request was withdrawn", late["detail"])
 	assert.Empty(t, f.shared, "a request taken back shares nothing")
 	w, _ = f.do("reader", http.MethodDelete, "/api/v1/portal/access-requests/"+id, "")
 	assert.Equal(t, http.StatusConflict, w.Code)

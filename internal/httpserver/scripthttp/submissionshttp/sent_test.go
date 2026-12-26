@@ -22,7 +22,7 @@ func TestSent_OnlyTheOwnersPublishedForm(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, get(mux, sentPath+path, false).Code, path)
 		rec := get(mux, strings.Replace(sentPath, "scr_1", "scr_2", 1)+path, true)
 		assert.Equal(t, http.StatusNotFound, rec.Code, path)
-		assert.Contains(t, rec.Body.String(), "never published")
+		assert.Contains(t, rec.Body.String(), "has not been published yet")
 	}
 	assert.Empty(t, *sql, "nothing was read for them")
 }
@@ -56,7 +56,7 @@ func TestSent_TheStorageIsAway(t *testing.T) {
 	for _, path := range []string{"list", "one/e1", "file"} {
 		rec := get(mux, sentPath+path, true)
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, path)
-		assert.Contains(t, rec.Body.String(), "“scratch” does not answer")
+		assert.Contains(t, rec.Body.String(), "“scratch” is not responding")
 		assert.NotContains(t, rec.Body.String(), "hunter2")
 	}
 }

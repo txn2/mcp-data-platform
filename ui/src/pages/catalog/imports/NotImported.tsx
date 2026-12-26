@@ -22,7 +22,7 @@ function Reasons({ reasons, chosen, onChoose }: { reasons: [SkipCode, number][];
       {reasons.map(([code, n]) => (
         <li key={code}>
           <Button type="button" variant="outline" wrap aria-pressed={chosen === code} onClick={() => onChoose(chosen === code ? null : code)} className="h-auto w-full items-start justify-between gap-3 px-3 py-2 text-left aria-pressed:border-primary aria-pressed:bg-selected">
-            <span className="min-w-0"><b className="block">{WHY[code]?.what ?? "Another reason"}</b>{WHY[code]?.help && <span className="block font-normal text-muted-foreground">{WHY[code].help}</span>}</span>
+            <span className="min-w-0"><b className="block">{WHY[code]?.what ?? "Other reason"}</b>{WHY[code]?.help && <span className="block font-normal text-muted-foreground">{WHY[code].help}</span>}</span>
             <span className="shrink-0 font-normal tabular-nums">{sayNumber(n)}</span>
           </Button>
         </li>
@@ -33,7 +33,7 @@ function Reasons({ reasons, chosen, onChoose }: { reasons: [SkipCode, number][];
 
 function Where({ place, onNavigate }: { place: NonNullable<SkippedItem["place"]>; onNavigate: Navigate }) {
   const { word, path } = placeOf(place);
-  const name = place.name || "one without a name";
+  const name = place.name || "unnamed";
   return <>. Found in the {word} {path ? <ItemLink name={name} href={inBase(path)} onOpen={() => onNavigate(path)} /> : <bdi>{name}</bdi>}</>;
 }
 
@@ -44,7 +44,7 @@ function Item({ item, onNavigate }: { item: SkippedItem; onNavigate: Navigate })
         <span className="mr-2.5 font-mono text-code font-semibold">{item.name || item.urn}</span><span className="text-muted-foreground">{kindOf(item)}</span>
         <span className="block text-muted-foreground">{WHY[item.code]?.what ?? item.reason}{item.place && <Where place={item.place} onNavigate={onNavigate} />}</span>
       </span>
-      <IconButton label={`Copy the DataHub name of ${item.name || item.urn}`} onClick={() => copyText(item.urn, "The DataHub name")}><Copy aria-hidden /></IconButton>
+      <IconButton label={`Copy DataHub name of ${item.name || item.urn}`} onClick={() => copyText(item.urn, "The DataHub name")}><Copy aria-hidden /></IconButton>
     </li>
   );
 }
@@ -52,12 +52,12 @@ function Item({ item, onNavigate }: { item: SkippedItem; onNavigate: Navigate })
 type Found = ReturnType<typeof useSkipped>;
 
 function Items({ found: { data, isError, refetch, fetchNextPage }, onClear, onNavigate }: { found: Found; onClear: () => void; onNavigate: Navigate }) {
-  if (!data) return isError ? <NotLoaded small what="The list" onRetry={() => void refetch()} /> : <Loading label="Loading what was not imported" />;
+  if (!data) return isError ? <NotLoaded small what="The list" onRetry={() => void refetch()} /> : <Loading label="Loading skipped items" />;
   const items = data.pages.flatMap((p) => p.items);
-  if (items.length === 0) return <p>Nothing matches. <Button type="button" variant="link" className="px-0" onClick={onClear}>Show everything</Button></p>;
+  if (items.length === 0) return <p>No results. <Button type="button" variant="link" className="px-0" onClick={onClear}>Show all</Button></p>;
   return (
     <>
-      <ul aria-label="What was not imported" className="border-t">{items.map((item) => <Item key={item.position} item={item} onNavigate={onNavigate} />)}</ul>
+      <ul aria-label="Skipped items" className="border-t">{items.map((item) => <Item key={item.position} item={item} onNavigate={onNavigate} />)}</ul>
       <ShowMore shown={items.length} total={data.pages[0]!.total} onShow={() => void fetchNextPage()} />
     </>
   );
@@ -72,11 +72,11 @@ export function NotImported({ of, onNavigate }: { of: DataHubImport & { report: 
   const scans = tabPath("scans");
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <h3 className="font-semibold">What was not imported <span className="font-normal text-muted-foreground">{sayCount(of.not_imported)}</span></h3>
+      <h3 className="font-semibold">Skipped items <span className="font-normal text-muted-foreground">{sayCount(of.not_imported)}</span></h3>
       <Reasons reasons={reasons} chosen={code} onChoose={setCode} />
       {reasons.some(([c]) => c === "not_cataloged") && <div><Button asChild variant="outline"><a href={inBase(scans)} onClick={openHere(() => onNavigate(scans))}>Open Scans</a></Button></div>}
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput type="search" aria-label="Search what was not imported" placeholder="Search what was not imported" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <SearchInput type="search" aria-label="Search skipped items" placeholder="Search skipped items" value={typed} onChange={(e) => setTyped(e.target.value)} />
         {code && <Button type="button" variant="link" onClick={() => setCode(null)}>Show all reasons</Button>}
       </div>
       <Items found={found} onClear={() => { setCode(null); setTyped(""); }} onNavigate={onNavigate} />

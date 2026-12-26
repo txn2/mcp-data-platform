@@ -20,7 +20,7 @@ it("copies the whole address, and says so", async () => {
 it("gives the link itself where the browser does not copy", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) } });
   copyLink("/a");
-  await vi.waitFor(() => expect(said()).toContain(`The link is ${window.location.origin}/a`));
+  await vi.waitFor(() => expect(said()).toContain(`The link: ${window.location.origin}/a`));
   hushToast();
   vi.stubGlobal("navigator", {});
   copyLink("/b");
@@ -30,5 +30,5 @@ it("gives the link itself where the browser does not copy", async () => {
 it("copies a text by what it is called", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
   copyText("shop", "The name");
-  await vi.waitFor(() => expect(said()).toBe("The name is copied"));
+  await vi.waitFor(() => expect(said()).toBe("The name copied"));
 });

@@ -43,7 +43,7 @@ function Fact({ start, saves = "yes", ...rest }: { start: string; saves?: Saves 
       onTheirs={setValue}
       onSave={async (next, over) => {
         await wait();
-        if (saves === "fails") throw new Error("the connection dropped");
+        if (saves === "fails") throw new Error("the connection was lost");
         if (saves === "clash" && !over) throw new ChangedMeanwhile("Jordan’s new words, saved while you were typing.", "Jordan Lee");
         setValue(next);
       }}
@@ -104,12 +104,12 @@ const TABS: DetailTab[] = [
 const actions = (
   <>
     <Button type="button" variant="outline" className="max-md:hidden" onClick={say("New branch")}><GitBranch aria-hidden />New branch</Button>
-    <Button type="button" variant="outline" className="max-md:hidden" onClick={say("the site")}><ExternalLink aria-hidden />Open the site</Button>
+    <Button type="button" variant="outline" className="max-md:hidden" onClick={say("the site")}><ExternalLink aria-hidden />Open site</Button>
     <SplitButton menuLabel="Release to another environment" groups={[[{ id: "staging", label: "staging", hint: "Shows version 15 already", onSelect: say("staging") }]]} onClick={say("Release to live")}>Release to live</SplitButton>
     <ActionMenu
-      label="More for this site"
+      label="More actions"
       groups={[[{ id: "link", label: "Copy link", icon: Link, onSelect: say("Copy link") }, { id: "share", label: "Share…", icon: Share2, onSelect: say("Share") }]]}
-      destructive={[{ id: "delete", label: "Delete the site…", icon: Trash2, onSelect: say("Delete") }]}
+      destructive={[{ id: "delete", label: "Delete site…", icon: Trash2, onSelect: say("Delete") }]}
     />
   </>
 );
@@ -184,7 +184,7 @@ export const detailPage: GalleryEntry = {
     { name: "One thing", show: () => <Site within={false} marks={<Button type="button" variant="ghost" size="icon" aria-label="Star" onClick={say("your favorites")}><Star aria-hidden /></Button>} needs={NEEDS.slice(0, 2)} /> },
     { name: "Something is wrong, and much waits", show: () => <Site name={LONG_NAME} needs={NEEDS} status={{ word: "Offline", tone: "bad", why: "Visitors have seen a message since yesterday, 4:12 PM" }} about={<About text={`${ABOUT} `.repeat(6)} />} facts={<SiteFacts long />} mainFact={`Owner ${LONG_WORD}`} /> },
     { name: "New, with nothing filled in", show: () => <Site name="Q" status={{ word: "New", tone: "wait", why: "Created just now by you" }} about={<About text="" />} facts={<SiteFacts empty />} tabs={undefined}><Note>Nothing is released yet. Visitors see an empty page until the first release.</Note></Site> },
-    { name: "Only to look at", show: () => <Site name="Shift planner" notice={<Note>This site has a new address, and the old one still works.</Note>} actions={<Button type="button" variant="outline"><ExternalLink aria-hidden />Open the site</Button>} about={<About text={ABOUT} canEdit={false} />} facts={<SiteFacts canEdit={false} empty />} /> },
+    { name: "Only to look at", show: () => <Site name="Shift planner" notice={<Note>This site has a new address, and the old one still works.</Note>} actions={<Button type="button" variant="outline"><ExternalLink aria-hidden />Open site</Button>} about={<About text={ABOUT} canEdit={false} />} facts={<SiteFacts canEdit={false} empty />} /> },
     { name: "Changing a fact", show: () => <Facts /> },
     { name: "A few ways to see one thing", show: () => <Ways /> },
     { name: "One after the other", show: () => <OneAfterAnother /> },

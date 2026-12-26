@@ -40,11 +40,11 @@ export function SaveSheet({ site, path, file, onSaved, onLine, onClose }: { site
   };
   const go = (line: number) => { onClose(); onLine(line); };
   return (
-    <FormSheet title={`Save ${quoted(baseOf(path))}`} about="dev shows the change right away. Visitors do not see it yet." act="Save" acting="Saving…" fault="The file was not saved" dirty={note !== ""} busy={sending === "busy"} error={sending instanceof Error && sending} onSubmit={() => void save()} onClose={onClose}>
+    <FormSheet title={`Save ${quoted(baseOf(path))}`} about="The change is published to dev. Visitors do not see it yet." act="Save" acting="Saving…" fault="The file could not be saved" dirty={note !== ""} busy={sending === "busy"} error={sending instanceof Error && sending} onSubmit={() => void save()} onClose={onClose}>
       {check.isLoading && <Loading label="Checking the pages that use this file"><p>Checking the pages that use this file…</p></Loading>}
       {failures.length > 0 && <Failures failures={failures} path={path} onLine={go} />}
       {check.data && <Effect saved={check.data} path={path} fresh={file.fresh} address={pageIn(site, path)} />}
-      {deleted ? <p>The file was deleted in the meantime. Save creates it again.</p> : <CompareCode title="Your changes" before={file.fresh ? "" : file.saved} after={file.text} />}
+      {deleted ? <p>The file was deleted in the meantime. Saving creates it again.</p> : <CompareCode title="Your changes" before={file.fresh ? "" : file.saved} after={file.text} />}
       <NoteField value={note} onChange={setNote} />
     </FormSheet>
   );
@@ -64,17 +64,17 @@ function Effect({ saved, path, fresh, address }: { saved: Saved; path: string; f
   const { removed, others, total } = effectOf(saved, path);
   return (
     <>
-      {removed.length > 0 && <Note tone="warn" title={`${plural(removed.length, "page is", "pages are")} deleted by this change.`}><p className="wrap-anywhere">{list(removed, removed.length)}</p></Note>}
+      {removed.length > 0 && <Note tone="warn" title={`${plural(removed.length, "page is", "pages are")} removed by this change.`}><p className="wrap-anywhere">{list(removed, removed.length)}</p></Note>}
       {fresh && <p className="wrap-anywhere">This creates the {address ? `page ${address}` : "file"}.</p>}
       {others.length > 0 && <Others paths={others} total={total} fresh={fresh} />}
-      {!fresh && others.length + removed.length === 0 && <p>Only this file changes.</p>}
+      {!fresh && others.length + removed.length === 0 && <p>No other pages are affected.</p>}
       <Warnings of={saved.warnings ?? []} />
     </>
   );
 }
 
 function Others({ paths, total, fresh }: { paths: string[]; total: number; fresh: boolean }) {
-  const words = fresh ? plural(total, "page is made", "pages are made") : plural(total, "page changes", "pages change");
+  const words = fresh ? plural(total, "page is created", "pages are created") : plural(total, "page changes", "pages change");
   return <p className="wrap-anywhere"><b>{words}</b>, because {total === 1 ? "it uses" : "they use"} this file: {list(paths, total)}.</p>;
 }
 

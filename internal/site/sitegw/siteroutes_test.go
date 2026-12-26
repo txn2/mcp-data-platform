@@ -230,7 +230,7 @@ func TestNotPublished_SaysNothingAboutTheSite(t *testing.T) {
 	h := newHarness(Deps{})
 	rec := h.get("docs.pages.example.com", "/secret/path")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
-	assert.Contains(t, rec.Body.String(), "There is no site here")
+	assert.Contains(t, rec.Body.String(), "Site not found")
 	assert.Contains(t, rec.Body.String(), "docs.pages.example.com")
 	assert.NotContains(t, rec.Body.String(), "/secret/path")
 	assert.Equal(t, noIndex, rec.Header().Get(hdrRobots))

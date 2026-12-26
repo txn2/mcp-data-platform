@@ -26,7 +26,7 @@ export function TextPart({ label, noun, of = "", value, max, onChange, onSave }:
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <span className="font-semibold">{label}</span>
         <MarkdownEditor label={of ? `${label} of ${of}` : label} value={value} onChange={onChange} max={max} minHeight="180px" onSave={onSave} />
-        <div><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close the text editor</Button></div>
+        <div><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close editor</Button></div>
       </div>
     );
   }

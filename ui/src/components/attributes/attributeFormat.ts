@@ -24,7 +24,7 @@ export interface KindWords {
 }
 
 export const KINDS: Record<AttributeKind, KindWords> = {
-  project: { icon: FolderKanban, one: "Project", many: "Projects", noun: "project", nouns: "projects", readers: "The team" },
+  project: { icon: FolderKanban, one: "Project", many: "Projects", noun: "project", nouns: "projects", readers: "Project team" },
   site: { icon: Globe, one: "Site", many: "Sites", noun: "site", nouns: "sites", readers: "People the site is shared with" },
   application: { icon: Box, one: "Application", many: "Applications", noun: "application", nouns: "applications", readers: "Everyone signed in" },
   automation: { icon: FileCode, one: "Automation", many: "Automations", noun: "automation", nouns: "automations", readers: "Everyone signed in" },

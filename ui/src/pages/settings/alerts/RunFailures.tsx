@@ -21,8 +21,8 @@ export function RunFailures() {
   return (
     <Section
       of={s}
-      title="Run failures"
-      about="Who hears about it when an automation fails that ran by itself, by its schedule or for a webhook."
+      title="Failed runs"
+      about="Alerts when an automation that runs on a schedule or for a webhook fails."
       actions={<GoTo to={PLACES.failedRuns} variant="outline">Open failed runs</GoTo>}
       side={<><ToldNow {...s.toldNow} /><Failed facts={s.facts} failed={s.factsFailed} /></>}
     >
@@ -30,8 +30,8 @@ export function RunFailures() {
         <WhoIsTold
           {...s.who()}
           kind="Automations"
-          about="The owner of an automation is always told. The people here are told as well, for every automation."
-          more="If an automation keeps failing, only the first failure is told. When it works again, that is told too."
+          about="The owner of an automation is always notified. Recipients here are notified about every automation."
+          more="If an automation keeps failing, only the first failure sends an alert. A message is also sent when it works again."
         />
       )}
     </Section>
@@ -46,7 +46,7 @@ function Failed({ facts, failed }: { facts?: Failures; failed: boolean }) {
     <Beside title="Failed in the last 7 days" failed={failed}>
       {facts?.runs ? <p><b>{plural(facts.runs, "run")}</b> of {plural(all.length, "automation")}.</p> : <p>None.</p>}
       <Lines
-        label="Automations that failed"
+        label="Failed automations"
         lines={all.slice(0, 3).map((a) => ({
           id: a.id,
           title: <Opens to={toAutomation(a.id)}>{a.name}</Opens>,

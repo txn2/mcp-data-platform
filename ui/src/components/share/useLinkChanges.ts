@@ -17,8 +17,8 @@ export type ShareQuestion = Pick<ConfirmDialogProps, "title" | "description" | "
 
 /** What a change to the link says once it is saved. */
 function saidOf(c: LinkChange, was: GeneralMode): string {
-  if (c.mode !== was) return `General access is now: ${MODES[c.mode].label}`;
-  if (c.end) return `The link stops working ${sayDay(endOf(c.end, Date.now())!)}`;
+  if (c.mode !== was) return `General access changed to ${MODES[c.mode].label}`;
+  if (c.end) return `The link expires ${sayDay(endOf(c.end, Date.now())!)}`;
   return c.banner ? "Notice saved" : "Notice removed";
 }
 
@@ -71,9 +71,9 @@ export function useLinkChanges({ data, groups }: ShareState, ask: (q: ShareQuest
     }
     if (mode === "public") {
       return ask({
-        title: "Ask people to sign in?",
-        description: "People without an account here can no longer open this with the link. The link stays the same.",
-        confirmLabel: "Ask for sign-in",
+        title: "Require sign-in?",
+        description: "People without an account will no longer be able to open the link. The link stays the same.",
+        confirmLabel: "Require sign-in",
         busyLabel: "Saving…",
         run: () => save({ mode: m }),
       });
@@ -83,14 +83,14 @@ export function useLinkChanges({ data, groups }: ShareState, ask: (q: ShareQuest
 
   const stop = (link: Share, where?: string) =>
     ask({
-      title: where ? `Stop the link posted in ${where}?` : "Stop this older link?",
-      description: `${where ? "The message stays in the channel, but its link stops working." : "Anyone still using it loses access."} It has been opened ${plural(link.access_count, "time")}. This cannot be undone.`,
-      confirmLabel: "Stop the link",
-      busyLabel: "Stopping…",
+      title: where ? `Turn off the link posted in ${where}?` : "Turn off this older link?",
+      description: `${where ? "The message stays in the channel, but its link will stop working." : "Anyone who still uses it will lose access."} It has been opened ${plural(link.access_count, "time")}. This cannot be undone.`,
+      confirmLabel: "Turn off link",
+      busyLabel: "Turning off…",
       destructive: true,
       run: async () => {
         await data.revoke(link.id);
-        toast({ text: where ? `The link in ${where} stopped working` : "The older link stopped working" });
+        toast({ text: where ? `Link in ${where} turned off` : "Older link turned off" });
       },
     });
 
@@ -113,14 +113,14 @@ export type LinkChanges = ReturnType<typeof useLinkChanges>;
 
 function offQuestion(link: Share | undefined, others: boolean, run: () => Promise<void>): ShareQuestion {
   return {
-    title: "Stop the link working?",
+    title: "Turn off this link?",
     description: [
-      `People who only have this link can no longer open this.${link?.access_count ? ` The link has been opened ${plural(link.access_count, "time")}.` : ""}`,
-      "This link cannot be brought back; turning it on later makes a new one.",
-      others && "Links posted to channels and older links keep working. You can stop them under More sharing settings.",
+      `People who only have this link will lose access.${link?.access_count ? ` The link has been opened ${plural(link.access_count, "time")}.` : ""}`,
+      "If you turn it on again later, a new link is created.",
+      others && "Links posted to channels and older links keep working. You can turn them off under More sharing settings.",
     ].filter(Boolean).join(" "),
-    confirmLabel: "Stop the link",
-    busyLabel: "Stopping…",
+    confirmLabel: "Turn off link",
+    busyLabel: "Turning off…",
     destructive: true,
     run,
   };

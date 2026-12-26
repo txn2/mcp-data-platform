@@ -14,7 +14,6 @@ import { sayWhen } from "@/lib/values";
 import { messageOf } from "../parts/sending";
 import { authorOf } from "./words";
 
-const STILL = "The page itself is right.";
 const PER_READ = 50;
 
 /** Everything of a page that a version keeps, as one text to compare. */
@@ -41,10 +40,10 @@ function AllVersions({ page, onClose, onOpen }: VersionsProps & { onOpen: (versi
   const total = list.data?.total ?? 0;
   return (
     <Sheet open wide title="Versions" about={page.title} dirty={false} onClose={onClose}>
-      {list.isError && <NotLoaded small what="The versions" still={STILL} onRetry={() => void list.refetch()} />}
+      {list.isError && <NotLoaded small what="The versions" onRetry={() => void list.refetch()} />}
       {list.isPending && <LoadingRows rows={4} />}
       <ul aria-label="Versions" className="divide-y" aria-busy={list.isPlaceholderData}>{versions.map((v) => <VersionLine key={v.version} version={v} onOpen={() => onOpen(v)} />)}</ul>
-      {total === 1 && <p className="text-muted-foreground">This is the first version. When someone changes the page, you can see here what changed, and go back.</p>}
+      {total === 1 && <p className="text-muted-foreground">This is the first version. Later changes appear here and can be undone.</p>}
       {total > PER_READ && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" disabled={offset === 0} onClick={() => setOffset(offset - PER_READ)}>Newer</Button>
@@ -60,7 +59,7 @@ function VersionLine({ version: v, onOpen }: { version: PageVersion; onOpen: () 
   return (
     <li className="flex items-center gap-2 py-2">
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex flex-wrap items-center gap-1.5 font-medium">Version {v.version}{v.current && <Badge>Now</Badge>}{v.by_agent && <Badge variant="secondary"><Bot aria-hidden />By an assistant</Badge>}</span>
+        <span className="flex flex-wrap items-center gap-1.5 font-medium">Version {v.version}{v.current && <Badge>Current</Badge>}{v.by_agent && <Badge variant="secondary"><Bot aria-hidden />By an assistant</Badge>}</span>
         <Made version={v} />
       </span>
       <Button type="button" variant="outline" aria-label={`Open version ${v.version}`} onClick={onOpen}>Open<ChevronRight aria-hidden /></Button>
@@ -82,17 +81,17 @@ function useGoBack(page: KnowledgePage, onDone: () => void) {
     setBusy(true);
     setFailure("");
     try {
-      const now = await savePage(page.id, page.current_version, { ...writeOf(old), change_summary: `Back to version ${old.version}` });
+      const now = await savePage(page.id, page.current_version, { ...writeOf(old), change_summary: `Restore version ${old.version}` });
       onDone();
       await refresh();
       toastWithUndo(
-        `People read version ${old.version} again, as version ${now.current_version}`,
-        () => savePage(page.id, now.current_version, { ...writeOf(page), change_summary: `Back to version ${page.current_version}` }),
+        `Version ${old.version} was restored as version ${now.current_version}`,
+        () => savePage(page.id, now.current_version, { ...writeOf(page), change_summary: `Restore version ${page.current_version}` }),
         () => void refresh(),
-        `People read version ${page.current_version} again`,
+        `Version ${page.current_version} was restored`,
       );
     } catch (error) {
-      setFailure(changedSince(error) ? "Somebody changed the page meanwhile. Close this, and look at it again." : messageOf(error));
+      setFailure(changedSince(error) ? "Someone else changed the page. Close this window to see the latest version." : messageOf(error));
       setBusy(false);
     }
   };
@@ -112,17 +111,17 @@ function OneVersion({ page, writes, version, onBack, onClose }: VersionsProps & 
       dirty={false}
       busy={busy}
       onClose={onClose}
-      failure={failure && <Note tone="error" title="Nothing was changed.">{failure}</Note>}
+      failure={failure && <Note tone="error" title="The version could not be restored.">{failure}</Note>}
       footer={<>
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}><ArrowLeft aria-hidden />All versions</Button>
-        {writes && !now && old.data && <Button type="button" busy={busy && "Going back…"} onClick={() => go(old.data)}><Undo2 aria-hidden />Go back to version {version.version}</Button>}
+        {writes && !now && old.data && <Button type="button" busy={busy && "Restoring…"} onClick={() => go(old.data)}><Undo2 aria-hidden />Restore version {version.version}</Button>}
       </>}
     >
-      {old.isError && <NotLoaded small what="This version" still={STILL} onRetry={() => void old.refetch()} />}
+      {old.isError && <NotLoaded small what="This version" onRetry={() => void old.refetch()} />}
       {old.isPending && <LoadingRows rows={5} />}
       {old.data && (now
-        ? <p>This is the version people read now.</p>
-        : <><h3 className="font-semibold">What changed from then to now</h3><CompareText label="What changed from then to now" before={wholeText(old.data)} after={wholeText(page)} /></>)}
+        ? <p>This is the current version.</p>
+        : <><h3 className="font-semibold">Changes since this version</h3><CompareText label="Changes since this version" before={wholeText(old.data)} after={wholeText(page)} /></>)}
     </Sheet>
   );
 }

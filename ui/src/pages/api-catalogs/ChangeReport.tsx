@@ -16,8 +16,8 @@ type Kind = "removed" | "changed" | "deprecated" | "added";
 
 const KINDS: { kind: Kind; title: string; short: string; text?: string }[] = [
   { kind: "removed", title: "Removed", short: "removed" },
-  { kind: "changed", title: "Changed", short: "changed", text: "What is sent or what comes back is different" },
-  { kind: "deprecated", title: "Will be removed", short: "outdated", text: "The vendor marked them as outdated. They still work" },
+  { kind: "changed", title: "Last changed", short: "changed", text: "The request or the response is different" },
+  { kind: "deprecated", title: "Will be removed", short: "outdated", text: "Marked as deprecated by the provider. They still work" },
   { kind: "added", title: "New", short: "new" },
 ];
 
@@ -35,7 +35,7 @@ export const sayVersions = ({ from_version, to_version }: Pick<Report, "from_ver
 export const usedOf = (r: Report): APIChangeOp[] => [...r.removed, ...r.changed].filter((o) => o.used_by?.length);
 export const callersOf = (operations: APIChangeOp[]): APICaller[] => operations.flatMap((o) => o.used_by ?? []);
 
-const PARTS: Record<string, string> = { parameters: "Its parameters", request_body: "What is sent", responses: "The answer" };
+const PARTS: Record<string, string> = { parameters: "the parameters", request_body: "the request body", responses: "the response" };
 const sayParts = (parts: string[]) => {
   const said = parts.map((p, i) => (i === 0 ? (PARTS[p] ?? p) : (PARTS[p] ?? p).charAt(0).toLowerCase() + (PARTS[p] ?? p).slice(1)));
   return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said.join("");
@@ -70,7 +70,7 @@ export function ChangeReport({ report, go }: { report: Report; go: (path: string
   return (
     <div className="grid gap-3">
       {all > SEARCHED && <SearchInput value={text} onChange={(e) => setText(e.target.value)} placeholder="Search operations" aria-label="Search operations in this change" />}
-      {parts.length === 0 && <p>{typed ? "Nothing matches." : "Only the version number changed. The operations are the same."}</p>}
+      {parts.length === 0 && <p>{typed ? "No results." : "Only the version number changed. The operations are the same."}</p>}
       {parts.map(({ kind, title, text: what, found }) => (
         <section key={kind} aria-label={title}>
           <h3 className="font-semibold">{title} <span className="font-normal text-muted-foreground">{typed ? sayCount(found.length) : count(report, kind)}</span></h3>
@@ -78,7 +78,7 @@ export function ChangeReport({ report, go }: { report: Report; go: (path: string
           <Few items={found} few={FEW} idOf={(o) => `${o.method} ${o.path} ${o.id}`}>{(o) => <Operation operation={o} go={go} />}</Few>
         </section>
       ))}
-      {report.truncated && <p className="text-muted-foreground">Each part names at most {sayCount(MOST)} operations.</p>}
+      {report.truncated && <p className="text-muted-foreground">Each section lists up to {sayCount(MOST)} operations.</p>}
     </div>
   );
 }

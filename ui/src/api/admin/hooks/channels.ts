@@ -20,8 +20,8 @@ export interface Channel {
   /** Each alert by itself, or several in one message. */
   mode: string;
   /** How long the same alert is held back, as Go writes a time: "4h0m0s". */
-  repeat_after: string;
-  max_per_hour: number;
+  repeat_after?: string;
+  max_per_hour?: number;
   format?: string;
   /** Every address gets everything, whether it has email turned off or not. */
   delivery_list?: boolean;

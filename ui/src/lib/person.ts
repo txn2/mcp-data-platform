@@ -12,7 +12,7 @@ export const sayAddress = (email: string): string => (isUnconfirmed(email) ? "Ad
 /** The name of a person, or the address when nobody gave one. */
 export function sayPerson(name: string | undefined, email: string): string {
   if (!isUnconfirmed(email)) return name || email;
-  return name?.endsWith(NOT_CONFIRMED) ? name : `${name || "Somebody"}${NOT_CONFIRMED}`;
+  return name?.endsWith(NOT_CONFIRMED) ? name : `${name || "Someone"}${NOT_CONFIRMED}`;
 }
 
 const COLORS = 6;

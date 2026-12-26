@@ -45,8 +45,7 @@ function DeliveryHint({ willNotify, unreachable }: { willNotify: string[]; unrea
       {willNotify.length > 0 && <p className="text-xs text-muted-foreground wrap-anywhere">Notifying {willNotify.join(", ")}</p>}
       {unreachable.length > 0 && (
         <p className="text-xs text-warn wrap-anywhere">
-          {unreachable.join(", ")} {unreachable.length === 1 ? "is" : "are"} not among the people this item is shared with by email,
-          so they will not be notified. Share it with them first.
+          {unreachable.join(", ")} {unreachable.length === 1 ? "is" : "are"} not on the list of people this item is shared with and will not be notified. Share the item with them first.
         </p>
       )}
     </>
@@ -120,7 +119,7 @@ function Tools({ area, value, onChange, previewing, onPreview }: { area: RefObje
   return (
     <div className="flex flex-wrap items-center justify-between gap-1">
       {previewing ? <span /> : <FormatBar area={area} value={value} onChange={onChange} names />}
-      {value.trim() && <Button type="button" variant="ghost" className="text-link" onClick={() => onPreview(!previewing)}>{previewing ? "Keep writing" : "Preview"}</Button>}
+      {value.trim() && <Button type="button" variant="ghost" className="text-link" onClick={() => onPreview(!previewing)}>{previewing ? "Keep editing" : "Preview"}</Button>}
     </div>
   );
 }

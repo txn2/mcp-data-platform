@@ -50,7 +50,7 @@ export function LinesField({ word, example, value, onChange, wrong, items, ...fi
   return (
     <PickManyField
       {...field} required value={value} onChange={onChange} known={value.map((v) => ({ id: v, name: v }))}
-      source={{ word, placeholder: items ? `Search ${word[1]}` : `Type a ${word[0]}, such as ${example}`, items: items ?? [], accept: make, whenEmpty: `Type the ${word[0]} and press Enter.` }}
+      source={{ word, placeholder: items ? `Search ${word[1]}` : `Enter a ${word[0]}, such as ${example}`, items: items ?? [], accept: make, whenEmpty: `Enter a ${word[0]} and press Enter.` }}
     />
   );
 }
@@ -77,14 +77,14 @@ function useLookedAt(inEntry: boolean): unknown {
   return Array.isArray(list) ? list[0] : undefined;
 }
 
-const WHOLE = { id: "$", name: "The whole body" };
+const WHOLE = { id: "$", name: "Entire body" };
 
 const WORDS: Record<"list" | "field", [string, string]> = { list: ["list", "lists"], field: ["field", "fields"] };
 
 /** The fields of the example, or the lists in it, to choose from. */
 function offered(looked: unknown, list: boolean): PickItem[] {
   const found = looked === undefined ? [] : pathsIn(looked).filter((p) => p.list === list && p.path !== "$").map((p) => ({ id: p.path, name: sayPath(p.path), detail: sayValue(p.value) }));
-  return list ? [{ ...WHOLE, detail: Array.isArray(looked) ? sayValue(looked) : "When the body itself is a list" }, ...found] : found;
+  return list ? [{ ...WHOLE, detail: Array.isArray(looked) ? sayValue(looked) : "If the body itself is a list" }, ...found] : found;
 }
 
 /** A place in the body: chosen from the example, or typed as order.id. */
@@ -95,11 +95,11 @@ export function PathField({ value, onChange, list = false, inEntry = false, star
   const known = chosen === null ? [] : [items.find((f) => f.id === chosen) ?? { id: chosen, name: sayPath(chosen), detail: looked === undefined ? undefined : "Not in the example" }];
   const accept = (text: string): PickItem | null => {
     const path = readPath(text, star);
-    return path && (list || path !== "$") ? { id: path, name: sayPath(path), detail: "Typed" } : null;
+    return path && (list || path !== "$") ? { id: path, name: sayPath(path), detail: "Entered" } : null;
   };
   const source: PickSource = {
-    word: WORDS[list ? "list" : "field"], placeholder: "Choose one, or type a path such as order.id", items, accept,
-    whenEmpty: "Type where it is in the body, such as order.id or items[0].id.", hint: "You can also type a path, such as items[0].id",
+    word: WORDS[list ? "list" : "field"], placeholder: "Choose a field or enter a path such as order.id", items, accept,
+    whenEmpty: "Enter the path in the body, such as order.id or items[0].id.", hint: "You can also enter a path, such as items[0].id",
   };
   return <PickOneField {...field} source={source} known={known} value={chosen} onChange={(path) => onChange(path ?? undefined)} />;
 }

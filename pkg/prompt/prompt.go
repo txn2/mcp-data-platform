@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/txn2/mcp-data-platform/pkg/user"
 )
 
 // maxNameLength is the maximum allowed length for a prompt name.
@@ -457,10 +459,14 @@ func lookUp(ctx context.Context, store Store, owner, named string) (*Prompt, err
 	return store.GetByID(ctx, named)
 }
 
+// OwnedBy reports whether the prompt is the person's at an address, however
+// either is written (#3617). A prompt without an owner is nobody's.
+func (p *Prompt) OwnedBy(email string) bool { return user.SameAddress(p.OwnerEmail, email) }
+
 // openToAllOf reports whether everyone who has p can open other: a personal
 // prompt opens for its owner alone.
 func openToAllOf(p, other *Prompt) bool {
-	return other.Scope != ScopePersonal || p.Scope == ScopePersonal && other.OwnerEmail == p.OwnerEmail
+	return other.Scope != ScopePersonal || p.Scope == ScopePersonal && other.OwnedBy(p.OwnerEmail)
 }
 
 // ErrNoSuccessor marks a replacing prompt that cannot take the place.

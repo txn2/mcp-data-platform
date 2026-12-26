@@ -54,7 +54,7 @@ function List({ grants, nameOf, onRemove }: { grants: Grant[]; nameOf: (email: s
     <>
       {grants.length > SEARCH_FROM && <SearchInput aria-label="Search who has access" placeholder="Search" value={words} onChange={(e) => { setWords(e.target.value); setMost(STEP); }} />}
       {words && found.length > 0 && <p role="status" className="text-xs text-muted-foreground">{sayCount(found.length)} of {sayCount(grants.length)}</p>}
-      {found.length === 0 ? <Say title="Nothing fits" actions={<Button type="button" variant="outline" onClick={() => setWords("")}>Show all</Button>}>Search for another word.</Say> : (
+      {found.length === 0 ? <Say title="No matches" actions={<Button type="button" variant="outline" onClick={() => setWords("")}>Show all</Button>}>Search for another word.</Say> : (
         <ul>{found.slice(0, most).map((g) => <GrantRow key={idOfGrant(g)} grant={g} by={nameOf(g.granted_by)} onRemove={() => onRemove(g)} />)}</ul>
       )}
       {rest > 0 && <p className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{sayCount(most)} of {sayCount(found.length)} are shown.</span><Button type="button" variant="outline" onClick={() => setMost(most + STEP)}>Show {sayCount(Math.min(STEP, rest))} more</Button></p>}
@@ -91,11 +91,11 @@ function WhoCan({ one }: { one: One }) {
   const [giving, setGiving] = useState(false);
   const [removing, setRemoving] = useState<Grant | null>(null);
   const body = () => {
-    if (isError) return <NotLoaded small what="Who has access" still="Nobody’s access has changed." onRetry={() => void refetch()} />;
+    if (isError) return <NotLoaded small what="Who has access" still="No access was changed." onRetry={() => void refetch()} />;
     if (!data) return <LoadingRows rows={3} />;
     return (
       <>
-        <p><b className="font-semibold">{sayOwners(one)} can change it and run it.</b> {grants.length > 0 ? `${sayKinds(grants)} access too: they can run it, and they see everything about the runs that they started.` : "Nobody else can run it."}</p>
+        <p><b className="font-semibold">{sayOwners(one)} can change it and run it.</b> {grants.length > 0 ? `${sayKinds(grants)} access too: they can run it, and they see everything about the runs that they started.` : "No one else can run it."}</p>
         <p className="text-muted-foreground">Everyone who is signed in can find it, read its code, and see when it ran and how each run ended.</p>
         {grants.length > 0 && <List grants={grants} nameOf={nameOf} onRemove={setRemoving} />}
       </>
@@ -153,8 +153,8 @@ function Delete({ one: { id, row: { library, state }, ask, open } }: { one: One 
   return (
     <DocumentCard title="Delete">
       <div className="grid gap-2">
-        <p>{library ? "The library and all its versions are deleted. No automation uses it." : "Its code, versions, runs and memory are deleted, and nothing starts it any more. Files that it wrote stay."}</p>
-        {on && <p className="text-muted-foreground">To stop it for a while, turn it off. Everything stays then.</p>}
+        <p>{library ? "The library and all its versions are deleted. No automation uses it." : "Its code, versions, runs and memory are deleted, and it cannot start again. Files that it wrote are kept."}</p>
+        {on && <p className="text-muted-foreground">To stop it for a while, turn it off instead. Everything is kept.</p>}
         <div className="flex flex-wrap gap-2">
           {on && <Button type="button" variant="outline" onClick={() => ask("off")}>Turn off…</Button>}
           <Button type="button" variant="outline" className="text-destructive" onClick={() => ask("delete")}>Delete…</Button>

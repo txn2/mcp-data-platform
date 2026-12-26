@@ -264,7 +264,7 @@ func TestIssue2540_FindingsAreReportedAndALibraryAtAnUnpinnedVersionRefusesTheRe
 	}
 
 	text := refused2539(t, admin, "manage_application", map[string]any{"command": "release", "application": app})
-	if !strings.Contains(text, caller) || !strings.Contains(text, "uses version 1") || !strings.Contains(text, "Change the number in the automation to 2.") {
+	if !strings.Contains(text, caller) || !strings.Contains(text, "uses version 1") || !strings.Contains(text, "Update the version in the automation to 2.") {
 		t.Errorf("the release is not refused naming the script, the version it loads and the one to load: %s", text)
 	}
 	admin.saveEdit(map[string]any{"command": "update", "name": caller, "source": issue1941Caller(lib, 2)}, nil)

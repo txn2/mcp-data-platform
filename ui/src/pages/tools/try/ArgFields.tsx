@@ -27,15 +27,15 @@ const NOT_SET = "-";
 
 function Help({ arg: { about, fallback, kind } }: { arg: Arg }) {
   const ends = about && !/[.!?]$/.test(about) ? "." : "";
-  return <>{about}{ends}{fallback !== undefined && ` Without it: ${sayValue(fallback)}.`}{kind === "any" && " Text, or any value as JSON."}</>;
+  return <>{about}{ends}{fallback !== undefined && ` Default: ${sayValue(fallback)}.`}{kind === "any" && " Text, or any value as JSON."}</>;
 }
 
 const withHelp = (arg: Arg) => (arg.about || arg.fallback !== undefined || arg.kind === "any" ? <Help arg={arg} /> : undefined);
 
 function wrongText({ minLength, pattern, format }: Arg, text: string): string {
-  if (minLength !== undefined && [...text].length < minLength) return `It needs at least ${minLength} characters.`;
-  if (format === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return "Write the day like 2026-12-24.";
-  if (pattern && !matches(pattern, text)) return `It has to fit the pattern ${pattern}.`;
+  if (minLength !== undefined && [...text].length < minLength) return `Enter at least ${minLength} characters.`;
+  if (format === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return "Enter the date in the format 2026-12-24.";
+  if (pattern && !matches(pattern, text)) return `The value must match the pattern ${pattern}.`;
   return "";
 }
 
@@ -59,20 +59,20 @@ function Entries({ arg, value, onChange, needed }: FieldOf) {
   };
   const source = choices
     ? { word: ["value", "values"] as [string, string], placeholder: "Search values", items: choices.map(item) }
-    : { word: ["entry", "entries"] as [string, string], placeholder: kind === "text" ? "Type an entry, then press Enter" : "Type a number, then press Enter", items: [], accept: typed };
+    : { word: ["entry", "entries"] as [string, string], placeholder: kind === "text" ? "Enter a value and press Enter" : "Enter a number and press Enter", items: [], accept: typed };
   return <PickManyField label={labelOf(arg.name)} help={withHelp(arg)} required={needed} missing="Add at least one entry." source={source} known={list.map(item)} value={list} onChange={onChange} />;
 }
 
 function wrongJson({ kind }: Arg, text: string): string {
   if (kind === "any") return "";
   const read = readAny(text);
-  if (kind === "object") return isValues(read) ? "" : "Write an object as JSON, in { }.";
-  return Array.isArray(read) ? "" : "Write a list as JSON, in [ ].";
+  if (kind === "object") return isValues(read) ? "" : "Enter an object as JSON in { }.";
+  return Array.isArray(read) ? "" : "Enter a list as JSON in [ ].";
 }
 
 const named = ({ arg, needed }: FieldOf) => ({ label: labelOf(arg.name), help: withHelp(arg), required: needed });
 const textIn = ({ value }: FieldOf) => String(value ?? "");
-const fillIn = ({ arg }: FieldOf) => `Fill in “${labelOf(arg.name)}”.`;
+const fillIn = ({ arg }: FieldOf) => `Enter a value for “${labelOf(arg.name)}”.`;
 
 function TextOf(props: FieldOf) {
   const { arg, onChange } = props;
@@ -122,7 +122,7 @@ function Groups({ arg, value, onChange, needed }: FieldOf) {
   };
   const remove = (i: number) => {
     onChange(list.filter((_, j) => j !== i));
-    toast({ text: `Number ${i + 1} is removed`, undo: () => onChange(list) });
+    toast({ text: `Entry ${i + 1} was removed`, undo: () => onChange(list) });
   };
   const least = needed ? 1 : 0;
   return (
@@ -135,7 +135,7 @@ function Groups({ arg, value, onChange, needed }: FieldOf) {
           </div>
         ))}
       </div>
-      <Button type="button" variant="outline" className="justify-self-start" onClick={add}><Plus aria-hidden />{list.length ? "Add another" : "Add one"}</Button>
+      <Button type="button" variant="outline" className="justify-self-start" onClick={add}><Plus aria-hidden />{list.length ? "Add another" : "Add"}</Button>
     </Frame>
   );
 }

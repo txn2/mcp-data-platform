@@ -31,8 +31,8 @@ import { useSaveHandler, type Said } from "./useSaveHandler";
 // after them (#3414). Only administrators open this form.
 
 const WHILE_OFF: Record<CallHandlerKind, string> = {
-  policy: "The policy checks calls all the same. To stop it, turn off the policy itself.",
-  transform: "The transform changes answers all the same. To stop it, turn off the transform itself.",
+  policy: "The policy still checks calls. To stop it, turn off the policy itself.",
+  transform: "The transform still changes answers. To stop it, turn off the transform itself.",
   watch: "You can save this. Nothing runs until the automation is on again.",
 };
 
@@ -144,7 +144,7 @@ export function CallForm(props: FormProps) {
       <ConnectionFields value={where} onChange={setWhere} />
       {known
         ? <OfConnection {...props} draft={draft} form={{ kind, connection: known, d, set }} many={many} />
-        : <p className="text-xs text-muted-foreground">Choose the connection of the {kindName(type)} first. Its operations are offered then.</p>}
+        : <p className="text-xs text-muted-foreground">Select the connection of the {kindName(type)} first. Its operations are offered then.</p>}
     </HandlerWindow>
   );
 }

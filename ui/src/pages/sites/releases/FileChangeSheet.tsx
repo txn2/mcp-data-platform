@@ -17,7 +17,7 @@ const HEAD = { added: (_: number, to: number) => `Added in release ${sayCount(to
 export function FileChangeSheet({ site, file: f, from, to, onClose, onNavigate }: { site: string; file: ChangedFile; from: number; to: number; onClose: () => void; onNavigate: Navigate }) {
   const drawn = canDraw(f.path);
   return (
-    <Sheet open wide onClose={onClose} title={f.path} about={HEAD[f.change](from, to)} footer={<>{f.change !== "deleted" && <Button type="button" variant="outline" onClick={() => { onClose(); onNavigate(toFileIn(site, to, f.path)); }}>Open the file</Button>}<Button type="button" onClick={onClose}>Close</Button></>}>
+    <Sheet open wide onClose={onClose} title={f.path} about={HEAD[f.change](from, to)} footer={<>{f.change !== "deleted" && <Button type="button" variant="outline" onClick={() => { onClose(); onNavigate(toFileIn(site, to, f.path)); }}>Open file</Button>}<Button type="button" onClick={onClose}>Close</Button></>}>
       {drawn ? <Pictures site={site} file={f} from={from} to={to} /> : <Lines site={site} file={f} from={from} to={to} />}
     </Sheet>
   );
@@ -51,9 +51,9 @@ function Lines({ site, file: f, from, to }: Change) {
   const readable = small && isTextFile(f.path, f.content_type);
   const before = useTextIn(site, f.change === "added" ? 0 : from, f.path, readable);
   const after = useTextIn(site, f.change === "deleted" ? 0 : to, f.path, readable);
-  if (!readable) return <p>{small ? "This kind of file cannot be compared here." : "This file is too large to compare here."} Download it from both releases to compare it on your computer.</p>;
+  if (!readable) return <p>{small ? "This file type cannot be compared here." : "This file is too large to compare here."} Download the file from both releases to compare it.</p>;
   const both = [before, after];
   if (both.some((r) => r.isError)) return <NotLoaded what="The file" onRetry={() => both.forEach((r) => void r.refetch())} />;
   if (before.data === undefined || after.data === undefined) return <Loading label="Loading the file"><LoadingRows rows={6} /></Loading>;
-  return <CompareCode title={baseOf(f.path)} before={before.data} after={after.data} none="The text of the file is the same." />;
+  return <CompareCode title={baseOf(f.path)} before={before.data} after={after.data} none="No text changes." />;
 }

@@ -242,6 +242,6 @@ func TestZipAnswerOfAWholeFolder(t *testing.T) {
 func TestZipOfAFolderPastTheFileBound(t *testing.T) {
 	l := newLibrary(zipout.MaxFolderFiles + 1)
 	_, refusal := SelectZip(context.Background(), claims, Lookup{Finder: l, ParseRef: parseRef}, l, Request{Folder: "exports/2026-q3"})
-	assert.Contains(t, refusal, "up to 100,000 files beneath its folders")
+	assert.Contains(t, refusal, "can include up to 100,000 files in folders")
 	assert.Contains(t, refusal, "100001")
 }

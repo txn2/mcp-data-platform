@@ -51,9 +51,9 @@ export function TimeDrawing({ project, asked, cell, phone, onCell, onCloser }: {
       <div ref={box}>
         {table.data
           ? <Drawn table={table.data} room={room} cell={cell} onCell={onCell} onCloser={onCloser} />
-          : table.isError ? <NotLoaded small what="The table" still="The list below is right." onRetry={() => void table.refetch()} /> : <LoadingRows rows={7} />}
+          : table.isError ? <NotLoaded small what="The chart" still="The list below is complete." onRetry={() => void table.refetch()} /> : <LoadingRows rows={7} />}
       </div>
-      {table.data && <TimeTableKey><span className="flex items-center gap-1.5"><span aria-hidden className="h-5 w-6 rounded-sm bg-selected" />today</span>{table.data.step !== FINEST && <span>Press a date to look closer.</span>}</TimeTableKey>}
+      {table.data && <TimeTableKey><span className="flex items-center gap-1.5"><span aria-hidden className="h-5 w-6 rounded-sm bg-selected" />today</span>{table.data.step !== FINEST && <span>Select a date to zoom in.</span>}</TimeTableKey>}
     </Card>
   );
 }
@@ -71,7 +71,7 @@ function Drawn({ table: { cuts, step, rows }, room, cell, onCell, onCloser }: { 
   const choose = (kind: string, i: number) => onCell(cell?.kind === kind && at === i ? null : { kind, from: starts[i]!.toISOString(), to: starts[i + 1]!.toISOString() });
   return (
     <TimeTable
-      caption="Changes by kind and time. Arrow keys go from one to the next, Enter lists what happened."
+      caption="Changes by type and time. Use the arrow keys to move and Enter to list the changes."
       columns={columns}
       rows={known}
       every={every}

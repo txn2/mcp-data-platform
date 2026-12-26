@@ -322,7 +322,7 @@ func (s *Service) warn(ctx context.Context, host string, c site.Certificate) {
 // notice is the expiry notice for host.
 func (s *Service) notice(st *site.Site, host string, c site.Certificate) notification.Payload {
 	title := fmt.Sprintf("A certificate on %s expires in %d days", st.Name, *c.DaysLeft)
-	body := fmt.Sprintf("%s serves a certificate from %s that expires on %s.", host, cmpOr(c.Issuer, "an unnamed authority"),
+	body := fmt.Sprintf("%s serves a certificate from %s that expires on %s.", host, cmpOr(c.Issuer, "an unknown authority"),
 		c.NotAfter.UTC().Format("Jan 2, 2006"))
 	if c.LastError != "" {
 		body += " The last check failed: " + c.LastError + "."

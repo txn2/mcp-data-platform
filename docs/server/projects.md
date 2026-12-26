@@ -44,7 +44,7 @@ Linking does not copy anything and does not grant access. A Member can link an i
 - Catalog tables (kind `dataset`, by `mcp:dataset:` reference): the catalog's own read rule, the reader's persona reaching the table's connection.
 - Secrets (kind `secret`, by the name a placeholder writes, see [Secrets](#secrets)): only an administrator links, unlinks or lists one (#3158). Anyone else is refused in the same words whether or not a secret of that name is stored, and is told of a linked one only as part of the count.
 
-In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. No identifier is typed or shown.
+In the portal, work is linked by searching for it by name (#2988): the picker searches every kind the reader can open at once, marks what is already in the project, and links several items in one go. It opens with the items you used last. Each kind is shown as soon as it answers, and a kind that is slow or could not be loaded is named below the list. No identifier is typed or shown.
 
 The Overview shows how the work goes (what is late, blocked and lately closed), the brief, and **What belongs to it**: one list of everything linked to the project, under a heading for each kind (#3317). A box finds an item by name, **Kind** shows one kind, and **Include sub-projects** adds what is linked to them. Beside it are the sub-projects, what the work uses, and the secrets.
 
@@ -70,8 +70,8 @@ The Overview's **Secrets its work uses** shows the stored secrets the project's 
 
 | Why | Reads as |
 |-----|----------|
-| A linked application stores it for itself | Stored by application booking |
-| A linked application's variable names it | Named by MAIL_TOKEN in booking/prod |
+| A linked application stores it for itself | Stored by the application booking |
+| A linked application's variable names it | Used as MAIL_TOKEN in booking/prod |
 | It is the client secret of a linked application's sign-in | Client secret of the sign-in for booking/prod |
 | The configuration of a connection the project links, or its work uses, names it | Sent by connection warehouse |
 | It is allowed on such a connection, and the configuration does not name it | Allowed on connection warehouse |
@@ -87,7 +87,7 @@ An application secret that each person stores their own value of is one row, wit
 
 No value is read to answer this, so none can be returned. Being related to a project grants nothing: a secret is still sent only where its own allowed connections and personas let it be, and opens only for an administrator, or on the application it belongs to.
 
-**Admin > Secrets** has the **Project** filter, kept in the address. Filtered to a project it lists that project's secrets with the reason beside each, an application's own marked with its application. **In no project** lists the stored secrets no active project's work uses. A secret's own page lists the projects it is linked to, with **Add to project**.
+**Admin > Secrets** has the **Project** filter, kept in the address. Filtered to a project it lists that project's secrets with the reason beside each, an application's own marked with its application. **No project** lists the stored secrets no active project's work uses. A secret's own page lists the projects it is linked to, with **Add to project**.
 
 `manage_project get` returns the section as `secrets`: `named`, the secrets the caller may see by name with their `reasons`, and `hidden`, how many more there are. `GET /api/v1/portal/projects/{id}/secrets` answers the same.
 
@@ -114,14 +114,14 @@ The **Knowledge** tab lists the pages beside the one being read (#3048):
 - The brief is first, and the project's other pages follow, each under the page it was placed in. A page with pages under it has a chevron that folds them away.
 - **From Knowledge** are the knowledge pages linked to the project that are not its own. Only those the reader can open are listed. A Lead sorts them **A to Z** for everyone, or moves and pins one from its menu, and takes one out of the project; whoever added one can take it out again for ten minutes. Each says which pages of Knowledge it stands under, or which other project keeps it. The order is the same for every member of the team (#3145).
 - Titles wrap onto as many lines as they need, so pages whose titles share a beginning read apart.
-- **Find in all pages** looks in the titles and the text of both.
+- **Search pages** looks in the titles and the text of both.
 - On a phone the list folds into one button that names the page being read.
 
 A link in a page to a knowledge page, an asset or a resource opens where the page was, with the project's header, tabs and page list still there. It works as it does in the brief on the Overview. Reloading, or sending someone the address, shows the same page. A Member or Lead can **Edit** one of the project's own pages wherever they reached it, and saving returns to it.
 
-A reference in a page reads as the item's name, on the Knowledge tab, in the Overview's brief and in a page opened from either. One the reader cannot open keeps the words its author gave the link, or reads **an item you cannot open**, and never shows a name or an id. Opening its address says **You cannot open this page, or it no longer exists.**
+A reference in a page reads as the item's name, on the Knowledge tab, in the Overview's brief and in a page opened from either. One the reader cannot open keeps the words its author gave the link, or reads **an item without access**, and never shows a name or an id. Opening its address says **You cannot open this page, or it no longer exists.**
 
-Each project has a Resources folder of scope `project` (#2989). It is in Resources like any library: **Resources › Projects** lists a folder for each project the reader is on, where folders, preview, upload, move, rename and delete work as in any library, Leads and Members writing and Viewers reading. The project's **Resources** tab is the same Resources browser, opened at that folder. Below it, **Linked from elsewhere** lists the files and folders linked to the project from other libraries; **Link a file or folder** adds more. **Files saved by webhooks** lists the project's webhook sources, and says of each what it keeps, how often, how many files there are and when the last one came. In Resources, **Add to project...** on a file's menu or the selection bar links files to projects without copying them, and a file's details list its projects.
+Each project has a Resources folder of scope `project` (#2989). It is in Resources like any library: **Resources › Projects** lists a folder for each project the reader is on, where folders, preview, upload, move, rename and delete work as in any library, Leads and Members writing and Viewers reading. The project's **Resources** tab is the same Resources browser, opened at that folder. Below it, **Linked files** lists the files and folders linked to the project from other libraries; **Link a file or folder** adds more. **Webhook files** lists the project's webhook sources, and says of each what it keeps, how often, how many files there are and when the last one came. In Resources, **Add to project...** on a file's menu or the selection bar links files to projects without copying them, and a file's details list its projects.
 
 An agent files a project's work there too (#3567). `manage_project get` returns the folder as `resources_folder`, `{"scope": "project", "scope_id": "<project id>", "files": <how many>}`, and both values go as they are into every tool that takes a library: each `manage_resource` action, the `resource` destination of an export, `manage_asset export` and `capture`, a script's `platform.export`, and a site's media or content folder. The person's team role on the project decides, read on every call: Leads and Members write, Viewers read, a role inherited from a parent project counts, and leaving the team stops the next call and any upload link the person issued. Having uploaded a file gives nobody a say in it once their role does not. A project a person cannot open is refused in the words an id that names no project is.
 
@@ -139,9 +139,9 @@ The portal routes are `GET /api/v1/portal/sites/{site}/team-grants` (the grants 
 
 The **Timeline** tab shows what happened in a project and when (#3159): changes to the project itself, and the releases, versions and runs of the work linked to it. It has two views, **Timeline** and **List**, and the page's address keeps the view, the time and the filters, so a reload or a shared link shows the same thing.
 
-**Timeline** is a table with one row for each kind and one column for each day, week or month. A cell holds how many changes there were and marks failed runs and rollbacks; selecting it lists them below, each with who did it, when, the note written with it and a link to where it happened. Selecting a date looks closer at it, and **Back** goes out again. **7 days**, **30 days**, **90 days**, **Since the start** and **Own dates** set the time, and the arrows go earlier and later. The arrow keys move between cells.
+**Timeline** is a table with one row for each kind and one column for each day, week or month. A cell holds how many changes there were and marks failed runs and rollbacks; selecting it lists them below, each with who did it, when, the note written with it and a link to where it happened. Selecting a date looks closer at it, and **Back** goes out again. **7 days**, **30 days**, **90 days**, **All time** and **Own dates** set the time, and the arrows go earlier and later. The arrow keys move between cells.
 
-**List** has the same entries newest first, under the day each happened. An automation's runs are one row a day, which opens to the runs themselves; a run that failed says why when it gave a reason. **Copy this list** copies the entries as text with links.
+**List** has the same entries newest first, under the day each happened. An automation's runs are one row a day, which opens to the runs themselves; a run that failed says why when it gave a reason. **Copy list** copies the entries as text with links.
 
 Both can be narrowed by kind, person, a word, and to failed runs and rollbacks only, and both can include the sub-projects, whose entries carry their project's name.
 
@@ -204,7 +204,7 @@ Each epic and work item is a knowledge page the project owns, so its text keeps 
 
 **The archive** (#3575). A Lead archives work items that are Closed or in Backlog, one, several, or every one closed before a date, and restores them. A To Do or Blocked item is refused by name, since it is still work in hand; in a list of several the others are archived. Archived is a mark and not a state: the item keeps its state, outcome, epic, reference, text, discussion and history, with `archived_at` and `archived_by`. It is out of the board, the lists, My work, the open counts and searches that do not ask for it, and its reference still opens it. Until it is restored its text, properties and discussion are only read, and a change is refused (409 on the routes) saying to restore it first. A closed item still counts in its dated epic's progress; one archived from Backlog counts nowhere and does not keep an epic from closing. An item blocked by an archived one still names it, with `archived` on `blocked_by`. A restored item goes to the end of the column it was in; one archived from Backlog is refused while its epic is closed or archived. Everyone who opens the project reads and searches the archive. Archiving and restoring are entries in the item's `history` and on the Timeline.
 
-**Changes made at once.** Every change to an item or epic raises its `version`. A change sent with `base_version` older than the current one is refused, on the route with 409, saying who changed it since and how: "It changed since you opened the board: sam@example.com moved it to Blocked." A change sent without `base_version` is not checked.
+**Changes made at once.** Every change to an item or epic raises its `version`. A change sent with `base_version` older than the current one is refused, on the route with 409, saying who changed it since and how: "The item has changed since you opened the board: sam@example.com moved it to Blocked." A change sent without `base_version` is not checked.
 
 A change of state, assignee, owner, due date, epic, title or description is recorded with its value before and after, who made it and whether an agent did. An item answers its changes as `history`, which its discussion shows between the replies, and each is an entry on the Timeline.
 

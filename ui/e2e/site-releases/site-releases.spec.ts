@@ -20,7 +20,7 @@ async function signInWithKey(page: Page): Promise<void> {
   await page.goto("/portal/?login=api_key");
   const key = page.getByLabel("Access key", { exact: true });
   await key.fill(env("SITES_API_KEY"));
-  await page.getByRole("button", { name: "Sign in with the key" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(key).toHaveCount(0);
 }
 
@@ -80,7 +80,7 @@ test("a removed release's page shows its figures and history and nothing to do",
   await expect(page.getByText(/^Replaced in dev by release 3/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Promote|Show files|Compared with)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Open in/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "More for release 2" }).click();
+  await page.getByRole("button", { name: "More actions for release 2" }).click();
   await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Download|Roll back|Promote/ })).toHaveCount(0);
 });

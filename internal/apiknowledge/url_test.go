@@ -19,7 +19,7 @@ func TestValidateURL(t *testing.T) {
 	}
 	err := ValidateURL("https://user:pw@kb.example/x")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "without a name and a password")
+	assert.Contains(t, err.Error(), "without a username and password")
 }
 
 func TestDisplayAndMaskedURL(t *testing.T) {

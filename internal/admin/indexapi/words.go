@@ -130,12 +130,12 @@ const otherReason = "other"
 var reasons = []Reason{
 	{Value: "too_long", Name: "The text is longer than the embedding service accepts", like: []string{"%context length%", "%input length%exceeds%", "%input exceeds%"}},
 	{Value: "not_saved", Name: "The result could not be saved", like: []string{"persist failed%", "%persist batch%", "list existing failed%"}},
-	{Value: "unreadable", Name: "The content could not be read", like: []string{"load items failed%"}},
-	{Value: "no_longer", Name: "This kind of content is not indexed any more", like: []string{"no consumer registered%"}},
-	{Value: "too_slow", Name: "The embedding service did not answer in time", like: []string{"embed failed%deadline exceeded%", "embed failed%timeout%"}},
-	{Value: "unreachable", Name: "The embedding service cannot be reached", like: []string{"embed failed%dial tcp%", "embed failed%connection re%", "embed failed%EOF%"}},
-	{Value: "refused", Name: "The embedding service answered with an error", like: []string{"embed failed%"}},
-	{Value: otherReason, Name: "Another reason"},
+	{Value: "unreadable", Name: "The content could not be loaded", like: []string{"load items failed%"}},
+	{Value: "no_longer", Name: "This type of content is no longer indexed", like: []string{"no consumer registered%"}},
+	{Value: "too_slow", Name: "The embedding service timed out", like: []string{"embed failed%deadline exceeded%", "embed failed%timeout%"}},
+	{Value: "unreachable", Name: "The embedding service could not be reached", like: []string{"embed failed%dial tcp%", "embed failed%connection re%", "embed failed%EOF%"}},
+	{Value: "refused", Name: "The embedding service returned an error", like: []string{"embed failed%"}},
+	{Value: otherReason, Name: "Other reason"},
 }
 
 func reasonOf(value string) (Reason, bool) {
@@ -167,7 +167,7 @@ var reasonSQL = func() string {
 
 // triggers is why something was indexed.
 var triggers = map[string]string{
-	"write": "It was saved or changed", "reconciler": "The platform found it missing", "manual_retry": "Someone asked for it",
+	"write": "Saved or changed", "reconciler": "Automatic check", "manual_retry": "Started manually",
 }
 
 // How a run stands.

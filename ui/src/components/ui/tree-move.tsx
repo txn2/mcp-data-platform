@@ -30,8 +30,8 @@ function placesFor(nodes: TreeNode[], node: TreeNode, text: string, to: string):
   const shown = fits.slice(0, LISTED);
   const chosen = fits.find((x) => x.id === to);
   if (chosen && !shown.includes(chosen)) shown.unshift(chosen);
-  const help = (id: string) => (id === node.in ? "Current place" : pathOf(nodes, id).map((x) => x.title).join(" › ") || "At the top");
-  const top = { value: TOP, label: "At the top", help: node.in === TOP ? "Current place" : undefined };
+  const help = (id: string) => (id === node.in ? "Current location" : pathOf(nodes, id).map((x) => x.title).join(" › ") || "Top level");
+  const top = { value: TOP, label: "Top level", help: node.in === TOP ? "Current location" : undefined };
   return {
     options: [...(text ? [] : [top]), ...shown.map((x) => ({ value: x.id, label: x.title, help: help(x.id) }))],
     more: fits.length - shown.length,
@@ -39,12 +39,12 @@ function placesFor(nodes: TreeNode[], node: TreeNode, text: string, to: string):
 }
 
 function whyNot(to: string, node: TreeNode, options: PlaceOption[]): string | undefined {
-  if (to === node.in) return "It is there now. Choose another place.";
-  return options.some((o) => o.value === to) ? undefined : "Choose one of these.";
+  if (to === node.in) return "This is the current location. Select another one.";
+  return options.some((o) => o.value === to) ? undefined : "Select a location.";
 }
 
 const goesAlong = (n: number, noun: TreeNoun) =>
-  n > 0 && (n === 1 ? `1 ${noun.one} under it goes with it.` : `${n} ${noun.many} under it go with it.`);
+  n > 0 && (n === 1 ? `1 ${noun.one} below it will also be moved.` : `${n} ${noun.many} below it will also be moved.`);
 
 /** Choosing where something goes, for when it is too far to drag. */
 export function TreeMove({ nodes, node, noun, onClose, onMove }: {
@@ -61,7 +61,7 @@ export function TreeMove({ nodes, node, noun, onClose, onMove }: {
     <Sheet
       open
       kind="small"
-      title={`Where does ${quoted(node.title)} go?`}
+      title={`Move ${quoted(node.title)}`}
       about={goesAlong(under(nodes, node.id).length, noun)}
       dirty={false}
       onClose={onClose}
@@ -73,15 +73,15 @@ export function TreeMove({ nodes, node, noun, onClose, onMove }: {
     >
       <TreeSearch noun={noun} value={text} onChange={setText} />
       {options.length > 0
-        ? <RadioField label={`Under which ${noun.one}`} required value={to} onChange={setTo} options={options} />
-        : <p className="text-muted-foreground">No {noun.one} is called that.</p>}
-      {more > 0 && <p className="text-xs text-muted-foreground">and {more.toLocaleString("en-US")} more. Type a name.</p>}
+        ? <RadioField label={`New location`} required value={to} onChange={setTo} options={options} />
+        : <p className="text-muted-foreground">No {noun.one} matches.</p>}
+      {more > 0 && <p className="text-xs text-muted-foreground">and {more.toLocaleString("en-US")} more. Enter a name.</p>}
     </Sheet>
   );
 }
 
 export function TreeSearch({ noun, value, onChange, className }: { noun: TreeNoun; value: string; onChange: (text: string) => void; className?: string }) {
-  const label = `Find a ${noun.one}`;
+  const label = `Search ${noun.many}`;
   return (
     <div className={cn("relative", className)}>
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

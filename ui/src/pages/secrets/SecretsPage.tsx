@@ -5,6 +5,7 @@ import { useSecretList, type SecretRow } from "@/api/admin/hooks/secrets";
 import { useListViews } from "@/api/portal/hooks/listViews";
 import { useNames } from "@/api/portal/hooks/names";
 import { Button } from "@/components/ui/button";
+import { soon } from "@/lib/soon";
 import { ListPage, type ListRow } from "@/components/ui/list";
 import type { FilterChoice } from "@/components/ui/list-filters";
 import type { ListView } from "@/components/ui/list-views";
@@ -21,8 +22,8 @@ import { columnsOf, lineOf, personasText } from "./columns";
 import { doNot, LIST, noRequests, pageOf, pathOf, sayNamed, under, valueAct } from "./words";
 
 const VIEWS: ListView[] = [
-  { id: "needed", name: "Need a value", look: { ...EMPTY_LIST, filters: { state: ["waiting", "not_stored"] } } },
-  { id: "ends", name: "Run out", look: { ...EMPTY_LIST, filters: { state: ["ran_out", "runs_out_soon"] } } },
+  { id: "needed", name: "No value", look: { ...EMPTY_LIST, filters: { state: ["waiting", "not_stored"] } } },
+  { id: "ends", name: "Expired", look: { ...EMPTY_LIST, filters: { state: ["ran_out", "runs_out_soon"] } } },
   { id: "old", name: "Not used for 30 days", look: { ...EMPTY_LIST, filters: { last_used: ["90d", "older", "never"] } } },
 ];
 
@@ -31,15 +32,15 @@ type Doing = { what: "new"; name?: string; kind?: SecretRow["kind"] } | { what: 
 /** What can be done with one from its row. */
 function actionsOf(s: SecretRow, { store, go, on }: { store: boolean; go: (path: string) => void; on: (doing: Doing) => void }): Pick<ListRow, "actions" | "destructive"> {
   const reason = store ? undefined : NO_KEY;
-  if (s.state === "not_stored") return { actions: [[{ id: "save", label: "Save it…", icon: Plus, reason, onSelect: () => on({ what: "new", name: s.name, kind: s.kind }) }]] };
-  if (s.application) return { actions: [[{ id: "app", label: "Open the application", icon: ExternalLink, onSelect: () => go(pathOf(s.href ?? LIST)) }]] };
+  if (s.state === "not_stored") return { actions: [[{ id: "save", label: "Create secret…", icon: Plus, reason, onSelect: () => on({ what: "new", name: s.name, kind: s.kind }) }]] };
+  if (s.application) return { actions: [[{ id: "app", label: "Open application", icon: ExternalLink, onSelect: () => go(pathOf(s.href ?? LIST)) }]] };
   const change = (what: Change) => () => on({ what: "change", name: s.name, change: what });
-  const copy: Action[] = noRequests(s) ? [] : [{ id: "copy", label: "Copy the text for requests", icon: Copy, onSelect: () => copyText(s.placeholder, "The text for requests") }];
+  const copy: Action[] = noRequests(s) ? [] : [{ id: "copy", label: "Copy placeholder", icon: Copy, onSelect: () => copyText(s.placeholder, "The placeholder") }];
   return {
     actions: [copy, [
       { id: "value", label: `${valueAct(s)}…`, icon: KeyRound, reason, onSelect: change("value") },
-      { id: "destinations", label: "Change where it may be sent…", icon: Plug, onSelect: change("destinations") },
-      { id: "who", label: "Change who can use it…", icon: Users, onSelect: change("who") },
+      { id: "destinations", label: "Edit allowed destinations…", icon: Plug, onSelect: change("destinations") },
+      { id: "who", label: "Edit access…", icon: Users, onSelect: change("who") },
     ]],
     destructive: [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => on({ what: "delete", rows: [s] }) }],
   };
@@ -92,7 +93,8 @@ export function SecretsPage({ currentPath, onNavigate, adding }: PageProps) {
         title="Secrets"
         nouns={["secret", "secrets"]}
         icon={Lock}
-        intro={!list.load && <Intro facts={isNarrowed(state) ? undefined : list.query.data} onShow={(filters) => onState({ ...state, page: 1, filters })} />}
+        intro={INTRO}
+        heed={!list.load && !isNarrowed(state) && <Heed facts={list.query.data} onShow={(filters) => onState({ ...state, page: 1, filters })} />}
         state={state}
         onState={onState}
         startSort={{ key: "name", dir: "asc" }}
@@ -103,10 +105,10 @@ export function SecretsPage({ currentPath, onNavigate, adding }: PageProps) {
         filters={FILTERS.map(([id, label]) => ({ id, label, options: list.choices(id) }))}
         searchLabel="Search by name, connection or persona"
         views={views}
-        action={store && list.query.data && <Button type="button" onClick={() => setDoing({ what: "new" })}><Plus aria-hidden />New secret</Button>}
+        action={store && <Button type="button" className={soon(list.query.data)} onClick={() => setDoing({ what: "new" })}><Plus aria-hidden />New secret</Button>}
         selection={{ ...chosen, actions: [], max: 500, destructive: [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => setDoing({ what: "delete", rows: chosen.items }) }] }}
         notes={!store && <NoKey />}
-        empty="Save a password or a key here once. Connections and automations then use its name, and nobody has to see the value."
+        empty="Save a password or key once. Connections and automations then refer to it by name, and the value stays hidden."
       />
       <Open doing={doing} onClose={close} onSaved={(name) => { setDoing(null); onNavigate(pageOf(name)); }} onDeleted={(names) => { close(); chosen.drop(names); }} />
     </>
@@ -124,7 +126,7 @@ function Open({ doing, onClose, onSaved, onDeleted }: { doing: Doing | null; onC
   return doing && <DeleteFromList rows={doing.rows} onClose={onClose} onDone={onDeleted} />;
 }
 
-const FILTERS = [["state", "State"], ["sent_to", "May be sent to"], ["persona", "Persona"], ["project", "Project"], ["last_used", "Last used"]] as const;
+const FILTERS = [["state", "Status"], ["sent_to", "Destination"], ["persona", "Persona"], ["project", "Project"], ["last_used", "Last used"]] as const;
 
 /** The names of personas as the filter gives them. */
 const useSaid = (choices: FilterChoice[]) => React.useMemo(() => {
@@ -134,26 +136,23 @@ const useSaid = (choices: FilterChoice[]) => React.useMemo(() => {
 
 type Facts = NonNullable<ReturnType<typeof useSecretList>["query"]["data"]>;
 
-const INTRO = "Passwords and keys that connections and automations use. Nobody can read a value after it is saved.";
+const INTRO = "Passwords and keys for connections and automations. A value cannot be viewed after it is saved.";
 
-function Intro({ facts, onShow }: { facts?: Facts; onShow: (filters: ListState["filters"]) => void }) {
-  if (!facts || facts.waiting + facts.not_stored === 0) return INTRO;
+function Heed({ facts, onShow }: { facts?: Facts; onShow: (filters: ListState["filters"]) => void }) {
+  if (!facts || facts.waiting + facts.not_stored === 0) return null;
   const { waiting, not_stored: missing } = facts;
   const state = [waiting && "waiting", missing && "not_stored"].filter(Boolean) as string[];
   return (
-    <>
-      {INTRO}
-      <span className="block">{sayNeeded(facts)} <Button type="button" variant="link" size="text" onClick={() => onShow({ state })}>Show {waiting + missing === 1 ? "it" : "them"}</Button></span>
-    </>
+    <span><b className="font-semibold text-foreground">{sayNeeded(facts)}</b> <Button type="button" variant="link" size="text" onClick={() => onShow({ state })}>Show {waiting + missing === 1 ? "it" : "them"}</Button></span>
   );
 }
 
 function sayNeeded({ waiting, not_stored: missing, stopped }: Facts) {
   return [
-    missing === 1 && "One name is used, but no secret is saved under it.",
-    missing > 1 && `${missing} names are used, but no secret is saved under them.`,
-    waiting === 1 && "One secret waits for a value.",
-    waiting > 1 && `${waiting} secrets wait for a value.`,
+    missing === 1 && "One name is in use without a saved secret.",
+    missing > 1 && `${missing} names are in use without a saved secret.`,
+    waiting === 1 && "One secret has no value.",
+    waiting > 1 && `${waiting} secrets have no value.`,
     stopped.total > 0 && `Until then, ${sayNamed(stopped)} ${doNot(stopped.total)} not work.`,
   ].filter(Boolean).join(" ");
 }

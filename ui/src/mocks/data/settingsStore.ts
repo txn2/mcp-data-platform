@@ -42,8 +42,8 @@ export interface MockSection {
   changed_at?: string;
 }
 
-const NO_DATABASE = "Nothing here can be changed. This platform has no database to save settings in. Whoever installed the platform can add one. After a restart, the settings can be changed.";
-export const FIXED = "This list comes from the platform and its configuration file. It cannot be changed here.";
+const NO_DATABASE = "Settings cannot be changed because this platform has no database. Contact the server administrator to add one.";
+export const FIXED = "This list is set by the platform and its configuration file. Read-only.";
 
 const noDatabase = () => localStorage.getItem("mock-persona") === "no-database";
 

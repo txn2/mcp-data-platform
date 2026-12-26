@@ -30,7 +30,7 @@ type Run struct {
 	Started string `json:"started" example:"portal"`
 	By      string `json:"by,omitempty" example:"sam@example.com"`
 	// Why is why a failed run failed, in a sentence (#3322).
-	Why string `json:"why,omitempty" example:"A service did not answer."`
+	Why string `json:"why,omitempty" example:"A service did not respond."`
 }
 
 // Runs is the runs of a range, newest first. Total is how many there are when
@@ -257,7 +257,7 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 		return nil, err
 	}
 	sc.base.From = time.Time{}
-	out := &Offered{Period: s.period(sc)}
+	out := &Offered{Period: s.period(sc), Kinds: []Count{}, What: []Count{}, People: []Count{}}
 	kinds, whats, people := map[string]int{}, map[string]int{}, map[string]int{}
 	stmt, values := sc.offeredSQL()
 	err = s.each(ctx, "timeline filters", stmt, values, func(scan scanner) error {

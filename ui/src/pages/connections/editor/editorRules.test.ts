@@ -34,7 +34,7 @@ describe("the settings", () => {
     expect(withSecret(config, "static_headers.X-Key", undefined)).toEqual({ ...config, static_headers: { "X-Key": "" } });
   });
 
-  it("name the stored secrets they send, each once", () => {
+  it("name the secrets they send, each once", () => {
     expect(secretsNamed({ password: "{{secret:lake}}", static_headers: { a: "Key {{secret:shop.key}}", b: "{{secret:lake}}" } })).toEqual(["lake", "shop.key"]);
     expect(secretsNamed({ google_service_account_secret: "sheets" })).toEqual(["sheets"]);
   });
@@ -78,31 +78,31 @@ describe("another address", () => {
 });
 
 describe("the name", () => {
-  it("is written in small letters with dashes", () => expect(tidyName(" Shop  Orders ")).toBe("shop-orders"));
-  it.each([["2nd", /start with a small letter/], ["a".repeat(65), /up to 64/], ["shop!", /No spaces/], ["shop-2_b", /^$/]])("%s", (name, says) => expect(wrongName(name)).toMatch(says));
+  it("is written in lowercase letters with hyphens", () => expect(tidyName(" Shop  Orders ")).toBe("shop-orders"));
+  it.each([["2nd", /start with a lowercase letter/], ["a".repeat(65), /up to 64/], ["shop!", /Use only lowercase letters/], ["shop-2_b", /^$/]])("%s", (name, says) => expect(wrongName(name)).toMatch(says));
   it.each([["https://api.shop.example.com/v2", "shop"], ["jdbc:trino://lake.example.com:443", "lake"], ["https://api.example.com", ""], ["10.0.0.7:5432", ""], ["", ""]])("is offered from %s", (address, name) => expect(nameFrom(address)).toBe(name));
 });
 
 describe("a check that failed", () => {
   const down = (error: string) => troubleOf("api", { state: "down", error }).title;
   it.each([
-    ["tls: failed to verify certificate: x509: unknown authority", /certificate/], ["dial tcp: lookup x: no such host", /no server with this address/], ["connect: connection refused", /nothing answers at this port/],
-    ["dial tcp: i/o timeout", /does not answer/], ["http: server gave HTTP response to HTTPS client", /does not speak encrypted/], ["404 Not Found", /nothing at this address/], ["odd", /did not work/],
+    ["tls: failed to verify certificate: x509: unknown authority", /certificate/], ["dial tcp: lookup x: no such host", /Server not found/], ["connect: connection refused", /refused on this port/],
+    ["dial tcp: i/o timeout", /did not respond/], ["http: server gave HTTP response to HTTPS client", /does not support TLS/], ["404 Not Found", /404 Not Found/], ["odd", /connection failed/],
   ])("says what is wrong with: %s", (error, title) => expect(down(error)).toMatch(title));
 
   it("tells a wrong key from a missing right", () => {
-    expect(troubleOf("api", { state: "refused", error: "401 Unauthorized" }).title).toMatch(/refuses the user, key or password/);
-    expect(troubleOf("s3", { state: "refused", error: "403 AccessDenied" }).title).toMatch(/does not allow this/);
+    expect(troubleOf("api", { state: "refused", error: "401 Unauthorized" }).title).toMatch(/username, key or password was rejected/);
+    expect(troubleOf("s3", { state: "refused", error: "403 AccessDenied" }).title).toMatch(/permission is missing/);
   });
 
-  it("names the choice that Trino has for a certificate of its own", () => expect(troubleOf("trino", { state: "down", error: "x509: certificate signed by unknown authority" }).todo).toMatch(/without checking the certificate/));
-  it("names a database that is not there", () => expect(troubleOf("appdb", { state: "down", error: 'FATAL: database "shop" does not exist' }).title).toMatch(/no database of this name/));
+  it("names the choice that Trino has for a certificate of its own", () => expect(troubleOf("trino", { state: "down", error: "x509: certificate signed by unknown authority" }).todo).toMatch(/TLS, no verification/));
+  it("names a database that is not there", () => expect(troubleOf("appdb", { state: "down", error: 'FATAL: database "shop" does not exist' }).title).toMatch(/database does not exist/));
 });
 
 describe("a save that was refused", () => {
   it("says what the platform said, and what to do about a server that registers nobody", () => {
     expect(sayRefusal("trino", new ApiError(400, "host is not allowed"))).toMatchObject({ said: "host is not allowed" });
-    expect(sayRefusal("trino", new ApiError(400, "no", { type: "urn:mcp-data-platform:problem:registration-not-offered" })).text).toMatch(/I registered it myself/);
+    expect(sayRefusal("trino", new ApiError(400, "no", { type: "urn:mcp-data-platform:problem:registration-not-offered" })).text).toMatch(/Manual/);
     expect(sayRefusal("trino", new ApiError(409, "taken")).text).toMatch(/Choose another name/);
     expect(sayRefusal("trino", new ApiError(500, "odd")).said).toBe("odd");
   });
@@ -110,12 +110,12 @@ describe("a save that was refused", () => {
     const type = "urn:mcp-data-platform:problem:enter-secret-again";
     const refused = new ApiError(400, "no", { type, fields: ["credential", "static_headers.X-Account", "persona_role_passwords.analyst"] });
     expect(askedAgain(refused)).toHaveLength(3);
-    expect(sayRefusal("api", refused).text).toMatch(/^Still to enter: Key or token, Value of X-Account, Password of the role for analyst\./);
+    expect(sayRefusal("api", refused).text).toMatch(/^Missing: Key or token, Value of X-Account, Password of the role for analyst\./);
     expect(askedAgain(new ApiError(400, "no", { type }))).toEqual([]);
     expect(askedAgain(new ApiError(400, "no", { fields: ["credential"] }))).toEqual([]);
     expect(askedAgain(new TypeError("no"))).toEqual([]);
   });
-  it("tells a lost network from a refusal", () => expect(sayRefusal("trino", new TypeError("Failed to fetch")).text).toMatch(/network connection dropped/));
+  it("tells a lost network from a refusal", () => expect(sayRefusal("trino", new TypeError("Failed to fetch")).text).toMatch(/Check your network connection/));
 });
 
 it("guesses which setting was meant", () => {
@@ -128,5 +128,5 @@ it("guesses which setting was meant", () => {
 it("reads old names of OAuth settings as the new ones", () => {
   expect(tidied("api", { oauth2_client_id: "a", auth_mode: "oauth2_client_credentials" })).toEqual({ oauth_client_id: "a", auth_mode: "oauth", oauth_grant: "client_credentials" });
   expect(tidied("mcp", { endpoint: "e", oauth: { client_id: "a", odd: "b" } })).toEqual({ endpoint: "e", oauth_client_id: "a", oauth_odd: "b" });
-  expect(changedNames("trino", { ssl: true, host: "a" }, { ssl: false, host: "a" })).toEqual(["Encrypted"]);
+  expect(changedNames("trino", { ssl: true, host: "a" }, { ssl: false, host: "a" })).toEqual(["Use TLS"]);
 });

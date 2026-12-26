@@ -4,7 +4,7 @@ import { recipientFrom, useRecipientSource, type HasAccess, type Recipient, type
 
 export type { HasAccess, Recipient } from "./recipients";
 
-const COPY = { guestDetail: "Invite as a guest", footer: "Someone without an account? Type their full email address to invite them." };
+const COPY = { guestDetail: "Invite as a guest", footer: "To invite someone without an account, enter their full email address." };
 
 /**
  * RecipientSearch is the box people and personas are added from (#2291),

@@ -44,7 +44,7 @@ export function useSaving({ kind, words, draft, connection, onAsk }: { kind: Con
     read: async () => { const now = await readSaved({ kind, name }); return { ...now, config: tidied(kind, now.config) }; },
     differ: (was, theirs) => [
       ...(was.description === theirs.description ? [] : [{ label: "Description", theirs: theirs.description || "None" }]),
-      ...Object.keys({ ...was.config, ...theirs.config }).filter((k) => asText(was.config[k]) !== asText(theirs.config[k])).map((k) => ({ label: changedNames(kind, { [k]: 0 }, {})[0] ?? k, theirs: theirs.config[k] === HIDDEN ? "Another value, not shown" : sayValue(k, theirs.config[k]) || "Taken out" })),
+      ...Object.keys({ ...was.config, ...theirs.config }).filter((k) => asText(was.config[k]) !== asText(theirs.config[k])).map((k) => ({ label: changedNames(kind, { [k]: 0 }, {})[0] ?? k, theirs: theirs.config[k] === HIDDEN ? "New value, not shown" : sayValue(k, theirs.config[k]) || "Removed" })),
     ],
     onTheirs: draft.take,
   });

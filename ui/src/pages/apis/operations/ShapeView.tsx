@@ -76,7 +76,7 @@ export function ShapeView({ owner, schema, label, className }: { owner: ShapeOwn
   return (
     <div className={cn("grid min-w-0 gap-1", className)}>
       <Fields owner={owner} fields={fields} label={label} />
-      <div><Button type="button" variant="link" className="px-0" aria-expanded={raw} onClick={() => setRaw(!raw)}>{raw ? "Hide the JSON schema" : "Show the JSON schema"}</Button></div>
+      <div><Button type="button" variant="link" className="px-0" aria-expanded={raw} onClick={() => setRaw(!raw)}>{raw ? "Hide JSON schema" : "Show JSON schema"}</Button></div>
       {raw && <CodeBlock title="JSON schema" text={schemaText(schema, owner.shapes)} />}
     </div>
   );

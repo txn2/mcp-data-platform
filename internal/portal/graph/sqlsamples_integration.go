@@ -16,12 +16,12 @@ import (
 func SQLSamples() map[string]string {
 	out := map[string]string{}
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/portal/knowledge/graph", http.NoBody)
-	sqlrecord.Into(out, "everything", func(ctx context.Context, db *sql.DB) error {
-		_, err := (&Store{DB: db}).Everything(r.WithContext(ctx), Caller{UserID: "u1"}, "sales")
+	sqlrecord.Into(out, "network", func(ctx context.Context, db *sql.DB) error {
+		_, err := (&Store{DB: db}).Network(r.WithContext(ctx), Caller{UserID: "u1"}, "")
 		return err
 	})
 	sqlrecord.Into(out, "pages", func(ctx context.Context, db *sql.DB) error {
-		return (&Store{DB: db}).walk(r.WithContext(ctx), Caller{UserID: "u1"}).pages([]string{"kp_1"}, map[string]Node{})
+		return (&reading{Store: &Store{DB: db}, r: r.WithContext(ctx), who: Caller{UserID: "u1"}}).pages([]string{"kp_1"}, map[string]Node{})
 	})
 	return out
 }

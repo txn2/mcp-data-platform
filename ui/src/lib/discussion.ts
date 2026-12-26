@@ -62,7 +62,7 @@ export interface HistoryEntry {
 export function actorName(who: Actor): string {
   if (who.you) return "You";
   if (who.kind === "portal") return "This portal";
-  return who.name || who.email || "Not known";
+  return who.name || who.email || "Unknown";
 }
 
 /** One key for one actor. A person and their assistant are two. */
@@ -231,9 +231,9 @@ export function applyFormat(text: string, start: number, end: number, f: TextFor
   return { text: text.slice(0, start) + f.before + inside + f.after + text.slice(end), start: from, end: from + inside.length };
 }
 
-/** Why something was not done, to follow "It was not posted": from the server, or that the connection dropped. */
+/** Why something was not done, to follow "It was not posted": from the server, or that the connection was lost. */
 export function whyNot(error: unknown): string {
   // fetch throws a TypeError when no answer came at all.
-  if (error instanceof TypeError || !(error instanceof Error) || !error.message) return "the connection dropped.";
+  if (error instanceof TypeError || !(error instanceof Error) || !error.message) return "the connection was lost.";
   return /[.!?]$/.test(error.message) ? error.message : `${error.message}.`;
 }

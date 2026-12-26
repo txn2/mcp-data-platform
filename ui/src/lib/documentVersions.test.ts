@@ -41,7 +41,7 @@ describe("findVersions", () => {
   });
   it("finds by person, date and mark", () => {
     expect(find("ana lima")).toEqual([1]);
-    expect(find("visitors")).toEqual([7]);
+    expect(find("live")).toEqual([7]);
     expect(find("incomplete")).toEqual([9]);
     expect(find("2026")).toHaveLength(4);
   });
@@ -55,6 +55,6 @@ it("names a version by what it is now", () => {
 });
 
 it("says why only part was kept, with the limit when it is known", () => {
-  expect(whyIncomplete(v(1, { metadata: CUT }))).toBe("The export that made it stopped at its row limit of 100,000");
-  expect(whyIncomplete(v(1, { metadata: { truncated: true } }))).toBe("The export that made it stopped at a limit");
+  expect(whyIncomplete(v(1, { metadata: CUT }))).toBe("The export reached its row limit of 100,000");
+  expect(whyIncomplete(v(1, { metadata: { truncated: true } }))).toBe("The export reached a limit");
 });

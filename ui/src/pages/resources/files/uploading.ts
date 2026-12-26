@@ -89,7 +89,7 @@ const send: SendFile = async (file, { as, signal, onProgress }) => {
   const done = await sendFile(form, onProgress, undefined, signal);
   if (!done.ok) throw done.status === 0 ? new TypeError(done.error) : new Error(done.error);
   if (done.id) setJob({ sent: [...useJob.getState().sent, { id: done.id, name }] });
-  return done.outcome === "unchanged" ? "It is there already, and nothing in it has changed" : undefined;
+  return done.outcome === "unchanged" ? "Already uploaded without changes" : undefined;
 };
 
 const RULES: Pick<UploadRules, "maxCount" | "sign" | "tidy" | "taken" | "ignores"> = {

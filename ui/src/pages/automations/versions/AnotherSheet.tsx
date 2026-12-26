@@ -32,7 +32,7 @@ export function AnotherSheet({ one: { id }, not, onChoose, onClose }: { one: One
   };
   return (
     <Sheet open kind="small" title="Compare with another version" about={`Version ${sayCount(not)}`} dirty={false} onClose={onClose} onSubmit={send} footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit">Compare</Button></>}>
-      <PickOneField label="Version" required missing="Choose a version." source={source} known={item ? [item] : []} value={item?.id ?? null} onChange={(_, chosen) => setItem(chosen)} />
+      <PickOneField label="Version" required missing="Select a version." source={source} known={item ? [item] : []} value={item?.id ?? null} onChange={(_, chosen) => setItem(chosen)} />
     </Sheet>
   );
 }

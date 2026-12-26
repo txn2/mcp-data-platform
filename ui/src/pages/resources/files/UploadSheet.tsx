@@ -51,7 +51,7 @@ const START = /^(mine|global|persona|project)/;
 /** Which folder the files go to, or a new one. */
 function IntoSheet({ upload, scope, only, library, now, onClose, onChosen }: Props & { now: Into | null; onClose: () => void; onChosen: () => void }) {
   const [to, setTo] = useState<Chosen>(now ? { library: now.library, path: now.path } : { library: only ?? (START.test(library) ? library : "mine"), path: null });
-  const state = useSending("The folder was not created");
+  const state = useSending("The folder could not be created");
   const ready = upload.shown.files.filter(willGo).length;
   const place = goesTo(to);
   const send = async () => { if (to.made) await makeFolder(scope(to.library), place!.path); };
@@ -60,13 +60,13 @@ function IntoSheet({ upload, scope, only, library, now, onClose, onChosen }: Pro
     onChosen();
   };
   return (
-    <FormSheet title={ready ? `Upload ${plural(ready, "file")} into which folder?` : "Upload into which folder?"} act="Go on" doing="Creating the folder…" state={state} dirty={ready > 0} onClose={onClose} onSubmit={() => { if (place) state.run(send, { onDone: done }); }}>
+    <FormSheet title={ready ? `Upload ${plural(ready, "file")}` : "Upload files"} act="Continue" doing="Creating the folder…" state={state} dirty={ready > 0} onClose={onClose} onSubmit={() => { if (place) state.run(send, { onDone: done }); }}>
       <PlaceFields value={to} onChange={setTo} library={only} people />
     </FormSheet>
   );
 }
 
-const forAllSaid = ({ tags, description }: ForAll) => [firstOf(tags), description && `“${description.slice(0, 40)}${description.length > 40 ? "…" : ""}”`].filter(Boolean).join(". ") || "Search is set";
+const forAllSaid = ({ tags, description }: ForAll) => [firstOf(tags), description && `“${description.slice(0, 40)}${description.length > 40 ? "…" : ""}”`].filter(Boolean).join(". ") || "Search setting changed";
 
 /** Tags, a description and the reach of search for every file of the upload. */
 function ForAllSheet({ all, onClose }: { all: ForAll; onClose: () => void }) {
@@ -78,10 +78,10 @@ function ForAllSheet({ all, onClose }: { all: ForAll; onClose: () => void }) {
     onClose();
   };
   return (
-    <FormSheet title="For all files in this upload" act="Use for all" doing="" state={{ busy: false, failure: "" }} dirty={JSON.stringify(now) !== JSON.stringify(all)} onClose={onClose} onSubmit={use}>
-      <PickManyField label="Tags" help="Choose an existing tag or type a new one." max={20} source={source} value={now.tags} onChange={(tags) => set({ tags })} />
+    <FormSheet title="Settings for all files" act="Apply to all" doing="" state={{ busy: false, failure: "" }} dirty={JSON.stringify(now) !== JSON.stringify(all)} onClose={onClose} onSubmit={use}>
+      <PickManyField label="Tags" help="Select existing tags or enter new ones." max={20} source={source} value={now.tags} onChange={(tags) => set({ tags })} />
       <TextAreaField label="Description" help="Applied to every new file in this upload. New versions of existing files keep their current description." max={2000} rows={3} value={now.description} onChange={(description) => set({ description })} />
-      <IncludeField value={now.index} onChange={(index) => set({ index })} options={[{ value: "", label: "As set for this kind of file" }, ...SEARCH_CHOICES]} />
+      <IncludeField value={now.index} onChange={(index) => set({ index })} options={[{ value: "", label: "Default for this file type" }, ...SEARCH_CHOICES]} />
     </FormSheet>
   );
 }
@@ -141,8 +141,8 @@ function Extras({ upload, ready, onSet }: { upload: Uploading; ready: number; on
       {zips.length > 0 && <Unpack upload={upload} zips={zips} />}
       {ready > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button type="button" variant="outline" onClick={onSet}><Tag />{set ? "Change tags and description" : "Add tags and a description to all"}</Button>
-          <span className="text-muted-foreground">{set ? forAllSaid(all) : "Files without a description show only their name."}</span>
+          <Button type="button" variant="outline" onClick={onSet}><Tag />{set ? "Edit tags and description" : "Add tags and a description to all"}</Button>
+          <span className="text-muted-foreground">{set ? forAllSaid(all) : "A description makes files easier to find."}</span>
         </div>
       )}
     </>
@@ -162,12 +162,12 @@ function Files({ upload, into, onAnother, ...then }: Props & { into: Into; onAno
       open
       onClose={leave}
       title={`Upload to “${into.name}”`}
-      about={running && "You can close this window. The upload continues, and a message appears when it is done."}
+      about={running && "You can close this window. The upload continues in the background."}
       dirty={untouched && ready > 0}
-      question={{ title: "Leave without uploading?", text: `${plural(ready, "file is", "files are")} chosen and not uploaded.`, leave: "Leave", stay: "Go on" }}
+      question={{ title: "Close without uploading?", text: `${plural(ready, "file is", "files are")} selected but not uploaded.`, leave: "Close", stay: "Continue" }}
     >
       {untouched && <div><Button type="button" variant="outline" onClick={onAnother}><FolderInput />Another folder…</Button></div>}
-      <Upload upload={upload} folders camera versions plain doneLabel={share ? "Share them…" : "Show them"} onDone={done} />
+      <Upload upload={upload} folders camera versions plain doneLabel={share ? "Share files…" : "Show files"} onDone={done} />
       {!running && <Extras upload={upload} ready={ready} onSet={() => setSetting(true)} />}
     </Sheet>
   );
@@ -180,12 +180,12 @@ export function UploadNote({ upload }: { upload: Uploading }) {
   const short = files.filter(isShort);
   if (open || !into) return null;
   const show = (word: string) => <Button type="button" variant="outline" onClick={() => setJob({ open: true })}>{word}</Button>;
-  if (running) return <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3"><div className="min-w-0 flex-1 basis-60"><UploadProgress files={files} /></div>{show("Show the upload")}</div>;
+  if (running) return <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3"><div className="min-w-0 flex-1 basis-60"><UploadProgress files={files} /></div>{show("Show upload")}</div>;
   if (short.length === 0) return null;
   return (
     <Note tone="warn" title={`${plural(short.length, "file was", "files were")} not uploaded to “${into.name}”`}>
       {firstOf(short.map((f) => f.name))}
-      <div className="flex flex-wrap gap-2 pt-1">{show("Review and retry")}<Button type="button" variant="ghost" onClick={endJob}>Dismiss</Button></div>
+      <div className="flex flex-wrap gap-2 pt-1">{show("Review and retry")}<Button type="button" variant="ghost" onClick={endJob}>Close</Button></div>
     </Note>
   );
 }

@@ -6,7 +6,7 @@ describe("fileKind", () => {
   it("says what a file is in a word", () => {
     expect(fileKind("returns-policy.pdf").word).toBe("PDF");
     expect(fileKind("store-list.CSV")).toEqual({ picture: "table", word: "Table" });
-    expect(fileKind("IMG_4012.heic")).toEqual({ picture: "picture", word: "Picture" });
+    expect(fileKind("IMG_4012.heic")).toEqual({ picture: "picture", word: "Image" });
     expect(fileKind("Makefile").word).toBe("File");
   });
 

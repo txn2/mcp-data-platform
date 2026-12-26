@@ -76,12 +76,12 @@ function WhatWasSent({ sent, connection, view, setView }: { sent: Record<string,
   const text = asJson(sent);
   const best = toCopy(sent);
   const what = json ? "JSON" : best.what;
-  const { button, refused } = useCopyText(json ? text : best.text, "what was sent", what ? `Copy ${what}` : "Copy");
+  const { button, refused } = useCopyText(json ? text : best.text, "the request", what ? `Copy ${what}` : "Copy");
   return (
-    <Section title="What was sent" tools={<>{byName && <ShowAs label="What was sent, shown as" value={view} onChange={setView} options={[...VIEWS]} />}{button}</>}>
+    <Section title="Request" tools={<>{byName && <ShowAs label="Request format" value={view} onChange={setView} options={[...VIEWS]} />}{button}</>}>
       {refused}
       {json ? (
-        <LongText text={text} limit={SENT_LINES} label="What was sent" className={BLOCK} />
+        <LongText text={text} limit={SENT_LINES} label="Request" className={BLOCK} />
       ) : (
         <Facts>
           {sentByName(sent, connection).map((s) => <Fact key={s.label} label={s.label}>{s.block ? <pre className={cn(BLOCK, "font-mono text-code whitespace-pre-wrap wrap-anywhere")}>{s.text}</pre> : s.text}</Fact>)}
@@ -95,9 +95,9 @@ function Sent({ record, view, setView }: { record: RecordShown; view: View; setV
   const has = record.sent && Object.keys(record.sent).length > 0;
   return (
     <>
-      {record.notKept && (has ? record.notKept : <Section title="What was sent">{record.notKept}</Section>)}
+      {record.notKept && (has ? record.notKept : <Section title="Request">{record.notKept}</Section>)}
       {has && <WhatWasSent sent={record.sent!} connection={record.connection} view={view} setView={setView} />}
-      {!has && !record.notKept && <Section title="What was sent"><p className="text-muted-foreground">Nothing was sent. This tool needs no details.</p></Section>}
+      {!has && !record.notKept && <Section title="Request"><p className="text-muted-foreground">This tool has no parameters.</p></Section>}
     </>
   );
 }

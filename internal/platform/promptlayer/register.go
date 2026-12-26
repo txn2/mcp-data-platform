@@ -594,10 +594,13 @@ func (h *Handle) listScopedDescriptors(ctx context.Context, filter prompt.ListFi
 		// System rows (ingested static prompts, #593) are already served under
 		// their bare name via AddPrompt; skip them here so prompts/list does not
 		// show a duplicate global- entry.
-		if prompts[i].Source == prompt.SourceSystem {
+		// A person can have two of one name, kept under two spellings of their
+		// address (#3617); a name is listed once.
+		name := prefix + prompts[i].Name
+		if prompts[i].Source == prompt.SourceSystem || slices.ContainsFunc(out, func(d *mcp.Prompt) bool { return d.Name == name }) {
 			continue
 		}
-		out = append(out, promptDescriptor(prefix+prompts[i].Name, &prompts[i]))
+		out = append(out, promptDescriptor(name, &prompts[i]))
 	}
 	return out
 }

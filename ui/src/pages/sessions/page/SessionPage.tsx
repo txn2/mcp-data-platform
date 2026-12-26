@@ -35,8 +35,8 @@ export function SessionPage({ all, id, currentPath, onNavigate }: Props) {
       <PageHeader crumbs={[back]} title="Session" />
       {!error && <Loading label="Loading the session"><LoadingRows rows={7} /></Loading>}
       {error && (isGone(error)
-        ? <Say icon={History} title="This session is not here" actions={<Button type="button" onClick={() => onNavigate(sessionsRoute(all))}>Go to Sessions</Button>}>The address may have a mistake in it, or the session is older than what is kept.</Say>
-        : <NotLoaded what="The session" still="Nothing is lost." onRetry={isFetching ? undefined : () => void refetch()} />)}
+        ? <Say icon={History} title="Session not found" actions={<Button type="button" onClick={() => onNavigate(sessionsRoute(all))}>Go to Sessions</Button>}>The link may be incorrect, or the session is older than the retention period.</Say>
+        : <NotLoaded what="The session" still="No data was lost." onRetry={isFetching ? undefined : () => void refetch()} />)}
     </>
   );
 }
@@ -45,10 +45,10 @@ function Session({ page, back, all, currentPath, onNavigate }: { page: Page; bac
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
       <PageHeader crumbs={[back]} title={page.title} subtitle={<HowItWent page={page} all={all} />} />
-      {page.running && <Note><b>It is still running.</b> New steps appear here by themselves.</Note>}
+      {page.running && <Note><b>This session is still running.</b> New steps appear automatically.</Note>}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <StepsList all={all} session={page} currentPath={currentPath} onNavigate={onNavigate} />
-        <aside aria-label="What came of it" className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:pt-11">
+        <aside aria-label="Results" className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:pt-11">
           {page.script && <Automation script={page.script} onNavigate={onNavigate} />}
           <Saved page={page} onNavigate={onNavigate} />
         </aside>
@@ -68,17 +68,17 @@ function HowItWent({ page, all }: { page: Page; all: boolean }) {
       {all && <Caller person={page.person} />}
       <span>{KINDS[kind].was}</span>
       {all && page.persona && <span>Persona: {page.persona}</span>}
-      {running ? <span className="inline-flex items-center gap-1 font-medium text-foreground"><Clock aria-hidden className="size-3.5" />Running now</span> : <When at={page.started_at} />}
+      {running ? <span className="inline-flex items-center gap-1 font-medium text-foreground"><Clock aria-hidden className="size-3.5" />Running</span> : <When at={page.started_at} />}
       {ms > 0 && <span>{running ? "so far" : "took"} {sayDuration(ms)}</span>}
       <span>{plural(calls, "step")}, {failed > 0 ? <b className="font-semibold text-destructive">{sayCount(failed)} failed</b> : "none failed"}</span>
-      <CopyId id={page.id} what="the session number" />
+      <CopyId id={page.id} what="the session ID" />
     </span>
   );
 }
 
 function Caller({ person }: { person: string }) {
   const name = useName(person);
-  return <span className="text-foreground">{name ?? (person ? formatUser(person) : "Not known who")}</span>;
+  return <span className="text-foreground">{name ?? (person ? formatUser(person) : "Unknown person")}</span>;
 }
 
 function Automation({ script, onNavigate }: { script: NonNullable<Page["script"]>; onNavigate: Navigate }) {
@@ -101,8 +101,8 @@ function Saved({ page, onNavigate }: { page: Page; onNavigate: Navigate }) {
   const made = madeBy(page);
   return (
     <SideCard>
-      <h2 className="font-semibold">What it saved {made.length > 0 && <span className="font-normal text-muted-foreground">{sayCount(made.length)}</span>}</h2>
-      {made.length === 0 && <p className="text-muted-foreground">{page.running ? "Nothing so far." : "Nothing was saved."}</p>}
+      <h2 className="font-semibold">Saved results {made.length > 0 && <span className="font-normal text-muted-foreground">{sayCount(made.length)}</span>}</h2>
+      {made.length === 0 && <p className="text-muted-foreground">{page.running ? "None yet." : "None."}</p>}
       <MadeList made={made} onNavigate={onNavigate} />
     </SideCard>
   );

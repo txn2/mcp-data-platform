@@ -121,12 +121,12 @@ function Form({ page, next, force, sites, onSites, note, onNote }: FormProps) {
   const draft = noteFrom(next);
   return (
     <>
-      {force && <Note tone="warn" title="A site does not work with this release.">If you release anyway, parts of the site may stop working until somebody releases a new version of it. The history shows that you released anyway.</Note>}
+      {force && <Note tone="warn" title="A site does not work with this release.">If you release anyway, parts of the site may stop working until someone releases a new version of it. The history shows that you released anyway.</Note>}
       <SharedTables id={page.id} next={next} />
       <What next={next} detail={page.detail} />
       {choices.length > 0 && <ChecksField label="Sites to update at the same time" value={sites} onChange={onSites} options={choices.map((s) => ({ value: s.id, label: siteName(s.id), help: `Version ${s.from} to ${s.to}. Leave it unselected to keep version ${s.from}.` }))} />}
       <div className="grid justify-items-start gap-1">
-        <TextAreaField className="w-full" label="Note" rows={4} max={2_000} value={note} onChange={onNote} help="Say what changed for the people who use the application. They see it in the history." />
+        <TextAreaField className="w-full" label="Note" rows={4} max={2_000} value={note} onChange={onNote} help="Say what changed for the people who use the application. It is shown in the history." />
         {!note.trim() && draft && <Button type="button" variant="link" className="-ml-1 px-1" onClick={() => onNote(draft)}>Write a note from the changes</Button>}
       </div>
     </>

@@ -82,7 +82,7 @@ type Source = { url?: string; content?: string; file?: boolean };
 
 /** Addresses with "gone" in them do not answer, and a text needs to say what it is. */
 function readSource(source: Source): ReadDescription | Response {
-  if (source.url?.includes("gone")) return refusedAt("url", "The address did not answer. Check it, or choose a file.");
+  if (source.url?.includes("gone")) return refusedAt("url", "The URL did not respond. Check the URL, or upload a file.");
   const content = source.content ?? "openapi: 3.0.3";
   if (!/openapi|swagger|definitions|type\s+Query/.test(content)) return refusedAt(source.url === undefined ? "content" : "url", "This is not a description of an API. The portal reads OpenAPI, Swagger 2.0, WSDL and GraphQL.");
   const kind = /type\s+Query/.test(content) ? "graphql" : content.includes("definitions") ? "wsdl" : "openapi";
@@ -91,7 +91,7 @@ function readSource(source: Source): ReadDescription | Response {
 
 function describe(name: string, input: NewDescription, read: ReadDescription) {
   const url = "url" in input ? input.url : undefined;
-  return mockDescription(name, input.title || read.title, read.operations, {
+  return mockDescription(name, input.title || read.title || name, read.operations, {
     url, source: url ? "url" : "file" in input && input.file ? "file" : "text", format: read.kind, says: read, own_title: input.title || undefined, own_summary: input.summary || undefined,
     summary: input.summary || read.summary, base_path: input.base_path || undefined, in_use_since: new Date().toISOString(), state: "search_waiting", search: { state: "waiting", done: 0 },
     looks: { every_seconds: input.every_seconds ?? (url ? 86_400 : 0), ask_first: input.ask_first ?? true, vendor_url: input.vendor_url, next: ago(-1) },
@@ -107,7 +107,7 @@ const catalogRoutes = [
     const same = catalogs.filter((c) => c.id !== except && c.name.toLowerCase() === name!.toLowerCase());
     const taken = same.some((c) => c.version === version);
     const field = taken ? "version" : id && find(id) ? "id" : undefined;
-    const reason = field === "version" ? `“${name}” has a version ${version} already. Type another one.` : field && `The ID ${id} is taken. Type another one.`;
+    const reason = field === "version" ? `“${name}” already has a version ${version}. Enter another version.` : field && `The ID ${id} is already in use. Enter another ID.`;
     return HttpResponse.json({ available: !field, field, reason, versions: same.length, id: id || newID(name!, version!) });
   }),
 
@@ -121,7 +121,7 @@ const catalogRoutes = [
 
   http.post(`${BASE}/add`, async ({ request }) => {
     const { name, version, description, id, api_description: first } = (await request.json()) as NewCatalog;
-    if (catalogs.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.version === version)) return refusedAt("version", `“${name}” has a version ${version} already. Type another one.`, 409);
+    if (catalogs.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.version === version)) return refusedAt("version", `“${name}” already has a version ${version}. Enter another version.`, 409);
     const read = first && readSource(first);
     if (read instanceof Response) return read;
     const added: MockCatalog = { id: id || newID(name, version), name, version, description, connections: [], added_by: MOCK_ME, added_at: new Date().toISOString(), knowledge: false, version_no: 1, api_descriptions: first && read ? [describe("default", first, read)] : [] };
@@ -148,7 +148,7 @@ const catalogRoutes = [
     const c = find(params.id);
     if (!c) return problem(404, NONE);
     const { version, id } = (await request.json()) as { version: string; id?: string };
-    if (catalogs.some((o) => o.name === c.name && o.version === version)) return refusedAt("version", `“${c.name}” has a version ${version} already. Type another one.`, 409);
+    if (catalogs.some((o) => o.name === c.name && o.version === version)) return refusedAt("version", `“${c.name}” already has a version ${version}. Enter another version.`, 409);
     const copy: MockCatalog = { ...structuredClone(c), id: id || newID(c.name, version), version, portal: undefined, connections: [], knowledge: false, added_by: MOCK_ME, added_at: new Date().toISOString(), changed_by: undefined, changed_at: undefined, version_no: 1 };
     copy.api_descriptions.forEach((d) => Object.assign(d, { waiting: undefined, looks: undefined, state: d.state === "change_waits" ? "ready" : d.state }));
     catalogs.push(copy);
@@ -198,8 +198,8 @@ const descriptionRoutes = [
     const input = (await request.json()) as NewDescription;
     const read = readSource(input as Source);
     if (read instanceof Response) return read;
-    const name = input.name || (c.api_descriptions.length ? slug(input.title || read.title) : "default");
-    if (c.api_descriptions.some((d) => d.name === name)) return refusedAt("name", `This catalog has a description with the name ${name} already. Type another one.`, 409);
+    const name = input.name || (c.api_descriptions.length ? slug(input.title || read.title || "api") : "default");
+    if (c.api_descriptions.some((d) => d.name === name)) return refusedAt("name", `This catalog already has a description named “${name}”. Enter another name.`, 409);
     c.api_descriptions = [...c.api_descriptions, describe(name, input, read)];
     changed(c);
     return HttpResponse.json(detailOf(c), { status: 201 });

@@ -125,7 +125,7 @@ func TestPlaces(t *testing.T) {
 		refused bool
 	}{
 		{"mine", member, Place{Library: Mine}, "{\"u-ann\",\"ann@example.com\"}", "analyst", false},
-		{"shared", member, Place{Library: SharedWith}, isShared, "scope", false},
+		{"shared", member, Place{Library: SharedWith}, "ps.shared_with_user_id = ?", "scope", false},
 		{"global", member, Place{Library: Global}, "[global]", "u-ann", false},
 		{"projects", member, Place{Library: Projects}, "[project]", "", false},
 		{"a persona of theirs", member, Place{Library: "persona:analyst"}, "{\"analyst\"}", "u-ann", false},

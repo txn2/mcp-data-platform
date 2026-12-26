@@ -48,7 +48,7 @@ export function PrintedRows({ file, name }: { file: SharedFile; name: string }) 
           </div>
         ))}
       </div>
-      {rows.length > MOST && <p className="mt-2">Rows 1 to {MOST} of {sayCount(rows.length)}. The file has them all.</p>}
+      {rows.length > MOST && <p className="mt-2">Rows 1 to {MOST} of {sayCount(rows.length)}. Download the file to see all rows.</p>}
     </div>
   );
 }

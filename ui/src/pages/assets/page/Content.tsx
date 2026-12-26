@@ -24,8 +24,10 @@ const rendererOf = (asset: Pick<Asset, "content_type" | "name">) => resolveRende
 /** What its text is called on a button, or nothing where it has none to change. */
 export function textWord(asset: Pick<Asset, "content_type" | "name">): string | undefined {
   if (!isEditableContent(asset.content_type, asset.name) || rendererOf(asset) === DRAWN) return undefined;
-  return rendererOf(asset) === "html" ? "the HTML" : "the text";
+  return rendererOf(asset) === "html" ? "HTML" : "text";
 }
+
+export const editText = (word?: string) => (word === "HTML" ? "Edit HTML" : "Edit text");
 
 /** What the reader goes back to from the text. */
 const shownAs = (asset: AssetThing["asset"]) => ({ html: "the page", jsx: "the page", csv: "the table" })[rendererOf(asset) as "html"] ?? "the document";
@@ -45,7 +47,7 @@ interface Props {
 /** Writes in the text, or shows it to somebody who only reads. */
 function TextButton({ asset, large, source, onSource, onWrite }: Pick<Props, "onWrite"> & { asset: AssetThing["asset"]; large: boolean; source: boolean; onSource: (source: boolean) => void }) {
   const word = textWord(asset);
-  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />Edit {word}</Button>;
+  if (onWrite) return <Button type="button" variant="outline" onClick={onWrite}><Pencil aria-hidden />{editText(word)}</Button>;
   if (!word || large || PLAIN.includes(rendererOf(asset))) return null;
   return <Button type="button" variant="outline" aria-pressed={source} onClick={() => onSource(!source)}>Show {source ? shownAs(asset) : word}</Button>;
 }
@@ -81,7 +83,7 @@ export function AssetText({ thing, url, onDownload, onClose }: { thing: AssetThi
   const { id, asset, mine, pinned } = thing;
   const save = useSaveText(id);
   const owner = useName(asset.owner_email) || asset.owner_email;
-  const about = pinned ? `Readers continue to see version ${pinned} after you save.` : mine ? undefined : `${owner} owns this asset. Everyone who can open the asset sees your changes after you save.`;
+  const about = pinned ? `Readers will continue to see version ${pinned} after you save.` : mine ? undefined : `${owner} owns this asset. Everyone who can open the asset sees your changes after you save.`;
   return (
     <TextEditor
       textKey={["asset-content", id]}
@@ -92,7 +94,7 @@ export function AssetText({ thing, url, onDownload, onClose }: { thing: AssetThi
       version={asset.current_version}
       mostWhy={MOST_WHY}
       about={about}
-      whenBroken="People who open the asset see a mistake, or nothing."
+      whenBroken="People who open this asset may see an error or an empty page."
       onSave={save.mutateAsync}
       onDownload={onDownload}
       onClose={onClose}

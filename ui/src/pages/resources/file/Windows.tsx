@@ -66,7 +66,7 @@ function GoBack({ to, thing: { id, versions, current }, onClose, onCurrent }: Pa
   const done = () => {
     onClose();
     onCurrent();
-    toastWithUndo(`Version ${to} is current again`, () => restore.mutateAsync(current), () => {});
+    toastWithUndo(`Version ${to} was restored`, () => restore.mutateAsync(current), () => {});
   };
   return <GoBackQuestion version={version} next={current + 1} goBack={{ run: async (v) => { await restore.mutateAsync(v); } }} onClose={onClose} onDone={done} />;
 }

@@ -69,7 +69,7 @@ describe("viewing a version", () => {
 
   it("goes on to what changed in it, and comes back", async () => {
     panel([version(5), version(2)]);
-    fireEvent.click(within(await view(5)).getByRole("button", { name: "What changed" }));
+    fireEvent.click(within(await view(5)).getByRole("button", { name: "Changes" }));
     const compare = await screen.findByRole("dialog", { name: "Compare versions" });
     fireEvent.click(within(compare).getByRole("button", { name: "Done" }));
     expect(screen.queryByTestId("version-compare")).toBeNull();
@@ -86,14 +86,14 @@ describe("viewing a version", () => {
 
   it("offers no comparison where nothing came before", async () => {
     panel([version(4)]);
-    expect(within(await view(4)).queryByRole("button", { name: "What changed" })).toBeNull();
+    expect(within(await view(4)).queryByRole("button", { name: "Changes" })).toBeNull();
   });
 
   it("opens a version that holds part of its content, saying so", async () => {
     panel([version(5), version(2, { metadata: { truncated: true, limit_applied: 250, limit_unit: "pages" } })]);
     const dialog = await view(2);
-    expect(dialog).toHaveTextContent("This version is incomplete. The export that made it stopped at its page limit of 250.");
-    expect(within(dialog).queryByRole("button", { name: "What changed" })).toBeNull();
+    expect(dialog).toHaveTextContent("This version is incomplete. The export reached its page limit of 250.");
+    expect(within(dialog).queryByRole("button", { name: "Changes" })).toBeNull();
   });
 
   it("offers the download of a version too large to show, and never reads it", async () => {
@@ -108,12 +108,12 @@ describe("viewing a version", () => {
     status = 404;
     panel([version(5), version(2)]);
     const dialog = await view(2);
-    await waitFor(() => expect(dialog).toHaveTextContent("Version 2 could not be read."));
+    await waitFor(() => expect(dialog).toHaveTextContent("Version 2 could not be loaded."));
   });
 
   it("says when a version was saved with nothing in it", async () => {
     panel([version(5), version(2, { size_bytes: 0 })]);
-    expect(await view(2)).toHaveTextContent("This version is emptyIt was saved with nothing in it.");
+    expect(await view(2)).toHaveTextContent("This version is emptyIt has no content.");
     expect(asked).toEqual([]);
   });
 });

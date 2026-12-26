@@ -16,7 +16,7 @@ function said(p: TimelinePart, nameOf: (email: string) => string): string {
 function lineText(l: TimelineLine, nameOf: (email: string) => string): string {
   if (l.runs) return `${l.runs.name} ran ${l.runs.runs === 1 ? "once" : `${l.runs.runs} times`}${l.runs.failed ? `, ${l.runs.failed} failed` : ""}`;
   const who = l.actor ? nameOf(l.actor) : "This portal";
-  return `${sayHour(new Date(l.at))}, ${who}${l.agent ? " with an assistant" : ""} ${l.said.map((p) => said(p, nameOf)).join("")}${l.note ? ` (“${l.note.replace(/\s+/g, " ")}”)` : ""}`;
+  return `${sayHour(new Date(l.at))}, ${who}${l.agent ? " with an assistant" : ""} ${(l.said ?? []).map((p) => said(p, nameOf)).join("")}${l.note ? ` (“${l.note.replace(/\s+/g, " ")}”)` : ""}`;
 }
 
 /** A list of changes as Markdown, a heading for each day. */

@@ -134,11 +134,11 @@ function Bar({ viewRef, find, wrap, onWrap, empty, say, tools, tidying, onTidy }
       <BarButton ref={find.buttonRef} aria-expanded={find.open} onClick={find.open ? find.hide : find.show}>
         <SearchIcon aria-hidden />Find<kbd aria-hidden className="ml-1 font-mono text-xs text-muted-foreground max-md:hidden">⌘F</kbd>
       </BarButton>
-      {onTidy && <BarButton disabled={tidying || empty} onClick={onTidy}><Sparkles aria-hidden />Tidy up</BarButton>}
+      {onTidy && <BarButton disabled={tidying || empty} onClick={onTidy}><Sparkles aria-hidden />Format</BarButton>}
       <BarButton aria-pressed={wrap} aria-label="Wrap lines" onClick={onWrap}><WrapText aria-hidden /><span>Wrap<span className="max-md:hidden"> lines</span></span></BarButton>
       {tools}
       <span className="flex-1" />
-      <CopyAll viewRef={viewRef} empty={empty} onRefused={() => say({ text: "It could not be copied. It is selected, so copy it yourself.", failed: true })} />
+      <CopyAll viewRef={viewRef} empty={empty} onRefused={() => say({ text: "The text could not be copied automatically. It is selected, so you can copy it manually.", failed: true })} />
     </EditorBar>
   );
 }
@@ -204,7 +204,7 @@ interface StripInput {
 }
 
 function Strip({ content, language, canWrite, mistake, saying, goRef, onGo }: StripInput) {
-  const checked = content.length > CHECKED_UP_TO ? "Too large to check for mistakes while you type" : checkedFor(language);
+  const checked = content.length > CHECKED_UP_TO ? "Too large to check for errors while typing" : checkedFor(language);
   return (
     <EditorStrip
       mistake={mistake}
@@ -212,7 +212,7 @@ function Strip({ content, language, canWrite, mistake, saying, goRef, onGo }: St
       onGo={onGo}
       saying={saying ?? (canWrite ? { text: checked } : null)}
       about={aboutText(content, language)}
-      keys={canWrite ? "Tab indents. Esc, then Tab, moves on." : undefined}
+      keys={canWrite ? "Press Tab to indent, or Esc and then Tab to leave the editor." : undefined}
     />
   );
 }
@@ -285,17 +285,17 @@ function useTidy(viewRef: RefObject<EditorView | null>, how: SourceLanguage["tid
     const after = await tidy(before, by);
     // The editor went away while the text was being tidied.
     if (viewRef.current !== view) return null;
-    if (view.state.doc.toString() !== before) return { text: "The text changed while it was being tidied, so nothing was tidied. Try again.", failed: true };
-    if (after === before) return { text: by === "python" ? "No spacing to tidy. Nothing was changed." : "Already tidy. Nothing was changed." };
+    if (view.state.doc.toString() !== before) return { text: "The text changed during formatting. Try again.", failed: true };
+    if (after === before) return { text: by === "python" ? "No formatting changes." : "Already formatted." };
     view.dispatch({ changes: { from: 0, to: before.length, insert: after }, userEvent: "input.tidy" });
-    return { text: "Tidied. Not saved yet." };
+    return { text: "Formatted. Not saved yet." };
   };
 
   const runTidy = async () => {
     const view = viewRef.current;
     if (!view || !how) return;
     setTidying(true);
-    say({ text: "Tidying…" });
+    say({ text: "Formatting…" });
     const result = await attempt(view, how).catch((err: unknown): EditorSaying => ({ text: formatErrorMessage(err), failed: true }));
     setTidying(false);
     say(result);

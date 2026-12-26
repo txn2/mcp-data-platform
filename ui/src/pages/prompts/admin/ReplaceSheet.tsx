@@ -14,10 +14,10 @@ import { sayPeople } from "./words";
 
 /** Why a prompt cannot take the place of the old one. */
 function whyNot(old: PromptRow, p: PromptRow): string | undefined {
-  if (p.id === old.id) return "This is the prompt that you replace";
-  if (p.status !== "approved") return `${STATUS[p.status]}. Choose an approved prompt`;
-  if (!p.enabled) return "It is turned off";
-  return p.scope === "personal" && !(old.scope === "personal" && old.owner === p.owner) ? "Only its owner can use it" : undefined;
+  if (p.id === old.id) return "This is the prompt being replaced";
+  if (p.status !== "approved") return `${STATUS[p.status]}. Select an approved prompt`;
+  if (!p.enabled) return "Turned off";
+  return p.scope === "personal" && !(old.scope === "personal" && old.owner === p.owner) ? "Available only to its owner" : undefined;
 }
 
 const source = (old: PromptRow, personaOf: (name: string) => string): PickSource => ({
@@ -35,23 +35,23 @@ export function ReplaceSheet({ row, personaOf, onClose, onDone }: { row: PromptR
   const [by, setBy] = useState<PickItem | null>(null);
   const { run, busy, error } = useBulk(onDone);
   const save = () => {
-    if (by) void run({ action: "replace", rows: [row], args: { by: by.id }, did: "replaced", said: (on) => `${subject(on)} is replaced by ${quoted(by.name)}` }).catch(() => {});
+    if (by) void run({ action: "replace", rows: [row], args: { by: by.id }, did: "replaced", said: (on) => `${subject(on)} was replaced by ${quoted(by.name)}` }).catch(() => {});
   };
-  const help = `${row.scope === "personal" ? "The page of the old one links to the new one." : "The old one leaves the library, and its page links to the new one."}${row.request ? " The request for it ends." : ""}`;
+  const help = `${row.scope === "personal" ? "The old prompt links to the new one." : "The old prompt is removed from the library and links to the new one."}${row.request ? " Its open request is closed." : ""}`;
   return (
     <Sheet
       open
       kind="small"
-      title="Replace with another prompt"
+      title="Replace prompt"
       about={subject([row])}
       onClose={onClose}
       dirty={by !== null}
       busy={busy}
       onSubmit={save}
-      failure={error && `It was not replaced: ${error.message}`}
-      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Replace it</Button></>}
+      failure={error && `The prompt could not be replaced: ${error.message}`}
+      footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" busy={busy && "Saving…"}>Replace</Button></>}
     >
-      <PickOneField label="The prompt that takes its place" required missing="Choose a prompt." help={help} source={source(row, personaOf)} value={by?.id ?? null} onChange={(_, item) => setBy(item)} />
+      <PickOneField label="Replacement" required missing="Select a prompt." help={help} source={source(row, personaOf)} value={by?.id ?? null} onChange={(_, item) => setBy(item)} />
     </Sheet>
   );
 }

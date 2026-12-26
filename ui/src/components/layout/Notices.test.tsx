@@ -10,7 +10,7 @@ function tab(): BuildStore {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 }
 
-const NOTICE = "There is a new version of the portal.";
+const NOTICE = "A new version of the portal is available.";
 
 describe("BuildNotice (#2727)", () => {
   it("shows nothing while the page runs the newest build it has heard of", () => {
@@ -31,7 +31,7 @@ describe("BuildNotice (#2727)", () => {
     render(<BuildNotice watch={watch} isBusy={() => true} reload={reload} />);
     act(() => watch.observe("v2+b"));
     expect(screen.getByRole("status").textContent).toContain(NOTICE);
-    fireEvent.click(screen.getByRole("button", { name: "Load it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(reload).toHaveBeenCalledOnce();
   });
 
@@ -77,7 +77,7 @@ describe("OfflineNotice (#3290)", () => {
   it("shows while there is no connection, and goes when it is back", () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     render(<QueryClientProvider client={new QueryClient()}><OfflineNotice /></QueryClientProvider>);
-    expect(screen.getByRole("status")).toHaveTextContent("No connection. What you see may be old.");
+    expect(screen.getByRole("status")).toHaveTextContent("No connection. The information shown may be outdated.");
     online.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event("online")));
     expect(screen.queryByRole("status")).toBeNull();
@@ -92,7 +92,7 @@ describe("UnverifiedNotice", () => {
   it("names the address that was not verified, and not the one made for the account", () => {
     useAuthStore.setState({ user: { ...me, email: "dana-1f2e@unverified.local", unverified_email: "dana@example.com" } });
     render(<UnverifiedNotice />);
-    expect(screen.getByRole("status").textContent).toBe("Your sign-in service has not verified dana@example.com. Until it has, things owned by or shared with this address are not open to you. Ask an administrator to verify it.");
+    expect(screen.getByRole("status").textContent).toBe("Your sign-in service has not confirmed dana@example.com. Until then, you do not have access to items owned by or shared with this address. Contact an administrator.");
   });
 
   it("shows nothing for an address that is fine", () => {

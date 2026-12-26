@@ -65,7 +65,7 @@ func TestRead_RealDB(t *testing.T) {
 	assert.NotContains(t, by, fine+" schedule")
 	assert.ElementsMatch(t, []string{"The source is turned off.", "The source was deleted. It starts again if a source with the same name is created."}, by[fine+" webhook"])
 	assert.Equal(t, []string{"The file was deleted."}, by[fine+" data"])
-	assert.Equal(t, []string{"The connection “old-crm” does not exist any more."}, by[fine+" watch"])
+	assert.Equal(t, []string{"The connection “old-crm” no longer exists."}, by[fine+" watch"])
 	assert.Equal(t, []string{"The schedule has no value for “Region”, which the automation needs now."}, by[needs+" schedule"], "not the one with a value, nor the one that is off")
 	assert.Equal(t, []string{"The automation needs a value for “Region”, and the event does not give one."}, by[needs+" webhook"])
 	assert.Equal(t, []string{"The automation is turned off."}, by[off+" schedule"])

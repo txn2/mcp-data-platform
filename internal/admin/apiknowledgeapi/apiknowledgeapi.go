@@ -395,7 +395,7 @@ func (h *handler) put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if apicatalog.BuiltIn(id) {
-		httpjson.WriteError(w, http.StatusConflict, "This catalog belongs to the portal. It has no knowledge of a vendor.")
+		httpjson.WriteError(w, http.StatusConflict, "This is the catalog of the portal itself. It has no provider documentation.")
 		return
 	}
 	var req SettingsRequest
@@ -428,7 +428,7 @@ func (h *handler) settings(ctx context.Context, id string, req SettingsRequest) 
 	if req.URL != nil {
 		u := strings.TrimSpace(*req.URL)
 		if utf8.RuneCountInString(u) > maxURL {
-			return set, "The address can have up to 2,048 characters."
+			return set, "The URL can have up to 2,048 characters."
 		}
 		if err := apiknowledge.ValidateURL(u); err != nil {
 			return set, err.Error()
@@ -437,7 +437,7 @@ func (h *handler) settings(ctx context.Context, id string, req SettingsRequest) 
 		return set, ""
 	}
 	if _, err := h.cfg.Knowledge.Get(ctx, id); errors.Is(err, apiknowledge.ErrNotFound) {
-		return set, "Type the address."
+		return set, "Enter the URL."
 	}
 	return set, ""
 }

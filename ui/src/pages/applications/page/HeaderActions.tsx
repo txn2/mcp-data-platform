@@ -10,7 +10,7 @@ import { firstOf, lastOf, waitingOf, type AppPage } from "./asks";
 
 /** Why nothing can be released now, or "". */
 function whyNotRelease({ detail }: AppPage): string {
-  if ((detail.findings ?? []).some((f) => f.blocks)) return "Correct the problems first that stop the release.";
+  if ((detail.findings ?? []).some((f) => f.blocks)) return "Fix the problems that block the release first.";
   if (detail.parts.length === 0) return "It has no parts yet. Add parts first.";
   return waitingOf(detail) === 0 && firstOf(detail).release > 0 && !(detail.site_parts ?? []).some((s) => s.step !== s.serves) ? "Nothing has changed since the last release." : "";
 }
@@ -35,7 +35,7 @@ export function HeaderActions(page: AppPage) {
       {admin && <ReleaseButton {...page} />}
       <OpenButton {...page} />
       <ActionMenu
-        label="More for this application"
+        label="More actions for this application"
         groups={[
           mayEdit ? [
             { id: "edit", label: admin ? "Edit description and owner…" : "Edit description…", icon: Pencil, onSelect: () => ask({ is: "edit" }) },
@@ -47,7 +47,7 @@ export function HeaderActions(page: AppPage) {
           ],
           admin ? [{
             id: "export", label: a.current_release ? `Export release ${a.current_release}…` : "Export…", icon: Download, hint: "A file for another portal, without secrets",
-            reason: a.current_release ? undefined : "Make a release first.", onSelect: () => ask({ is: "export", release: a.current_release }),
+            reason: a.current_release ? undefined : "Create a release first.", onSelect: () => ask({ is: "export", release: a.current_release }),
           }] : [],
         ]}
         destructive={mayEdit ? [{ id: "delete", label: "Delete…", icon: Trash2, onSelect: () => ask({ is: "delete" }) }] : undefined}

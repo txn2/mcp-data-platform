@@ -28,7 +28,7 @@ export const HeadLabel = ({ children }: { children: ReactNode }) => <span classN
 export function ReadingHead({ back, crumbs, star, name, actions, line, steps }: ReadingHeadProps) {
   useOwnHeading();
   const phone = useIsMobile();
-  const where = crumbs && <Crumbs crumbs={crumbs} label={`Where ${name} is`} />;
+  const where = crumbs && <Crumbs crumbs={crumbs} label={`Location of ${name}`} />;
   return (
     <header className="@container/head grid grid-cols-[minmax(0,1fr)] gap-0.5">
       {!phone && where}

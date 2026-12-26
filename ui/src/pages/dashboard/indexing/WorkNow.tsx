@@ -22,10 +22,10 @@ export function WorkNow({ work: { running, waiting, now, retrying, most_tries: m
   const busy = running + waiting;
   return (
     <ChartFrame title="Being indexed now" sub={busy > 0 && `${plural(running, "item")} now${waiting > 0 ? `, ${plural(waiting, "item")} waiting` : ""}`} height={180}>
-      {busy === 0 ? <p className="text-muted-foreground">Nothing is waiting. New content is indexed within seconds.</p> : (
+      {busy === 0 ? <p className="text-muted-foreground">No items are waiting. New content is indexed within seconds.</p> : (
         <ul>
-          {now.map((r) => <Run key={r.id} run={r} go={onNavigate} goes says={`${r.parts > 0 ? `${plural(r.parts, "part")} done, began` : "Began"} ${sayWhen(new Date(r.at))}`} />)}
-          {retrying.map((r) => <Run key={r.id} run={r} go={onNavigate} goes={false} says={`Failed ${plural(r.tries, "time")}, tries again ${r.next_at ? sayWhen(new Date(r.next_at)) : "soon"}. After ${most} it is listed under “Could not be indexed”.`} />)}
+          {now.map((r) => <Run key={r.id} run={r} go={onNavigate} goes says={`${r.parts > 0 ? `${plural(r.parts, "part")} done, started` : "Started"} ${sayWhen(new Date(r.at))}`} />)}
+          {retrying.map((r) => <Run key={r.id} run={r} go={onNavigate} goes={false} says={`${plural(r.tries, "failed attempt")}, next attempt ${r.next_at ? sayWhen(new Date(r.next_at)) : "soon"}. After ${most} attempts it is listed under “Not indexed”.`} />)}
         </ul>
       )}
     </ChartFrame>

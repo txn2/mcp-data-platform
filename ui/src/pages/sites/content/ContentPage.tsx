@@ -42,7 +42,7 @@ export function ContentPage({ site, facts, onNavigate }: SitePageProps) {
   const add = may && <Button type="button" reason={items.length >= most ? `A site can have up to ${most} folders` : undefined} onClick={() => setOpen({ is: "add" })}><Plus aria-hidden />Add folder…</Button>;
   const windows = open && <Windows open={open} site={site} facts={facts} list={data} onClose={() => setOpen(null)} />;
   if (items.length === 0) {
-    return <><Say icon={FolderOpen} title="No folder is connected yet" actions={add || undefined}>Connect a folder in Resources to show its pictures, documents or articles on this site. Changes in the folder appear on the site without a new release.</Say>{windows}</>;
+    return <><Say icon={FolderOpen} title="No connected folders" actions={add || undefined}>Connect a folder from Resources to show its images, documents or articles on this site. Changes in the folder appear without a new release.</Say>{windows}</>;
   }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -103,16 +103,16 @@ function Card(props: CardProps) {
       </div>
       <Source {...props} />
       {f.own.length > 0 && <Others own={f.own} />}
-      {waiting.map((r) => <p key={r.id} className="flex items-center gap-1.5 text-muted-foreground"><Clock aria-hidden className="size-3.5 shrink-0" />Another folder for {r.environment} waits for approval</p>)}
+      {waiting.map((r) => <p key={r.id} className="flex items-center gap-1.5 text-muted-foreground"><Clock aria-hidden className="size-3.5 shrink-0" />Another folder for {r.environment} is waiting for approval</p>)}
     </li>
   );
 }
 
 function Menu({ site, folder: f, may, onOpen, onNavigate }: CardProps) {
   const open: Action[] = f.state === "open" ? [{ id: "open", label: "Open the folder", icon: FolderOpen, onSelect: () => onNavigate(folderPage(f)) }] : [];
-  if (!may) return <ActionMenu label={`More for ${f.prefix}`} groups={[open]} />;
-  const others: Action[] = f.state === "gone" ? [] : site.environments.map((e) => ({ id: `own-${e.name}`, label: `Another folder for ${e.name}…`, icon: Folder, onSelect: () => onOpen({ is: "own", folder: f, environment: e.name }) }));
-  return <ActionMenu label={`More for ${f.prefix}`} groups={[[...open, { id: "change", label: "Change…", icon: Pencil, onSelect: () => onOpen({ is: "change", folder: f }) }, ...others]]} destructive={[{ id: "remove", label: "Remove from site…", icon: Trash2, onSelect: () => onOpen({ is: "remove", folder: f }) }]} />;
+  if (!may) return <ActionMenu label={`More actions for ${f.prefix}`} groups={[open]} />;
+  const others: Action[] = f.state === "gone" ? [] : site.environments.map((e) => ({ id: `own-${e.name}`, label: `Use different folder for ${e.name}…`, icon: Folder, onSelect: () => onOpen({ is: "own", folder: f, environment: e.name }) }));
+  return <ActionMenu label={`More actions for ${f.prefix}`} groups={[[...open, { id: "change", label: "Change…", icon: Pencil, onSelect: () => onOpen({ is: "change", folder: f }) }, ...others]]} destructive={[{ id: "remove", label: "Remove from site…", icon: Trash2, onSelect: () => onOpen({ is: "remove", folder: f }) }]} />;
 }
 
 /** Which folder it is, or that it is gone. */
@@ -122,7 +122,7 @@ function Source({ folder: f, may, onOpen, onNavigate }: CardProps) {
   return (
     <>
       <p className="flex items-start gap-2 wrap-anywhere"><Folder aria-hidden className="mt-0.75 size-3.75 shrink-0 text-muted-foreground" /><span className="min-w-0">{seen ? <PageLink to={folderPage(f)} onNavigate={onNavigate} className="inline underline underline-offset-2 max-md:min-h-0">{f.folder}</PageLink> : `“${f.folder}”`} in <LibraryName place={f} />{seen && `, ${plural(f.files ?? 0, "file")}`}</span></p>
-      {!seen && <p className="text-muted-foreground">You cannot open this folder, because it is not shared with you.</p>}
+      {!seen && <p className="text-muted-foreground">You do not have access to this folder.</p>}
       <p className="text-muted-foreground">{f.content ? "Each file becomes a page of the site." : "The files are shown unchanged."}</p>
     </>
   );

@@ -53,7 +53,7 @@ function sayWaiting(waiting = 0, most = 100): string {
 
 const webhook = (h: OfHandler, { one: { admin, go, id, base } }: Ctx): Row[] => {
   const { source: s } = h;
-  if (!s) return [["Source", `“${h.event_source}”, which does not exist any more`]];
+  if (!s) return [["Source", `“${h.event_source}”, which no longer exists`]];
   const skipped = `${base}/${encodeURIComponent(id)}/runs?${new URLSearchParams({ "f.handler": h.handler, "f.result": "skipped" })}`;
   return [
     ["Source", admin ? link(s.title || h.event_source!, `/admin/webhooks/${encodeURIComponent(h.event_source!)}`, go) : s.title || h.event_source],
@@ -66,7 +66,7 @@ const fileAddress = ({ kind, id }: NonNullable<OfHandler["file_now"]>) => `${kin
 
 function sayApprovers({ approvers = [] }: OfHandler, { one: { nameOf }, asks }: Ctx): ReactNode {
   if (approvers.length) return <Lines items={approvers.map((a) => sayPerson(a, nameOf))} />;
-  return asks === "no" ? "Nobody. The code does not ask for an approval." : "Administrators";
+  return asks === "no" ? "No one. The code does not request approval." : "Administrators";
 }
 
 const data = (h: OfHandler, ctx: Ctx): Row[] => {
@@ -83,7 +83,7 @@ function sayAccess(h: OfHandler): ReactNode {
   const { callers = [], checked_methods: checked = [] } = h;
   if (h.auth_mode === "application") return "People who are signed in to the application";
   if (h.auth_mode === "public") return ACCESS.public.name;
-  if (h.auth_mode === "bot_check") return `Anyone, after the bot check “${h.bot_check}”${checked.length ? `, which is asked for ${checked.join(", ")}` : ""}`;
+  if (h.auth_mode === "bot_check") return `Anyone, after the bot check “${h.bot_check}”${checked.length ? `, which is required for ${checked.join(", ")}` : ""}`;
   if (callers.includes("*")) return h.type === "form" ? "Everyone who is signed in" : "Everyone who is signed in, and all API keys";
   return <Lines items={[...callers.map(sayCaller), callers.length ? "Administrators" : "Only administrators"]} />;
 }

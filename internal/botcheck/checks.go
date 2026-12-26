@@ -6,7 +6,7 @@
 // PostgreSQL the moment it is accepted, so it cannot be replayed on any
 // replica. The work a proof-of-work challenge asks for rises with the
 // endpoint's recent request rate. The checks are the bot_checks table, which
-// administrators edit under Admin > Settings > Bot checks.
+// administrators edit under Admin > Settings > Bot protection.
 package botcheck
 
 import (

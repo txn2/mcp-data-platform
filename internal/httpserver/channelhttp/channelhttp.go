@@ -237,7 +237,7 @@ func (a *API) CallAs(w http.ResponseWriter, r *http.Request, user *access.User, 
 	text := textOf(res)
 	if res.IsError {
 		if text == "" {
-			text = "the post was refused"
+			text = "the message was rejected"
 		}
 		httpjson.WriteError(w, refusalStatus(res), text)
 		return false

@@ -7,28 +7,34 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 )
 
+// The names of two buttons that several emails have.
+const (
+	viewFeedback = "View feedback"
+	review       = "Review"
+)
+
 // feedbackPage is the button that leads to a conversation the reader began.
-const feedbackPage = "See your feedback"
+const feedbackPage = "View your feedback"
 
 // writtenLetter is a comment, feedback or a mention: who wrote it, and the
 // start of what they wrote.
 func writtenLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
-	l := letter{Person: p.Actor, Heading: p.ItemTitle, Do: "Read it"}
+	l := letter{Person: p.Actor, Heading: p.ItemTitle, Do: "View"}
 	quote := cut(mentions(p.Message, f), quoteLength)
 	l.Quote, l.QuoteHTML = quote, markdownHTML(quote)
 	l.Pre, l.Extra = oneLine(quote), oneLine(quote)
 	var did, first string
 	switch p.Kind {
 	case notification.KindMention:
-		did, first, l.Button = " mentioned you on ", " mentioned you:", "Open the comment"
-		l.Pre = firstOf(l.Pre, "Open it to read what was written.")
+		did, first, l.Button = " mentioned you on ", " mentioned you:", "View comment"
+		l.Pre = firstOf(l.Pre, "Open the comment to read it.")
 	case notification.KindFeedback:
-		did, first, l.Button = " left feedback on ", " left feedback"+onItem(n)+".", "Open the feedback"
-		l.Pre = firstOf(l.Pre, "Open it to read the feedback.")
+		did, first, l.Button = " left feedback on ", " left feedback"+onItem(n)+".", viewFeedback
+		l.Pre = firstOf(l.Pre, "Open the feedback to read it.")
 	default:
-		did, first, l.Button = " commented on ", " wrote:", "Open the comment"
-		l.Pre = firstOf(l.Pre, "Open it to read the comment.")
+		did, first, l.Button = " commented on ", " wrote:", "View comment"
+		l.Pre = firstOf(l.Pre, "Open the comment to read it.")
 	}
 	l.Subject = f.who(p.Actor) + did + titled(p.ItemTitle, subjectName)
 	l.Paras = []para{say(f.full(p.Actor) + first)}
@@ -43,7 +49,7 @@ func onItem(n notification.Notification) string {
 		return ""
 	}
 	if mine(about.Owner, n.Recipient) {
-		return " on this " + nouns[about.Kind] + ". It is yours"
+		return " on your " + nouns[about.Kind]
 	}
 	return " on this " + nouns[about.Kind]
 }
@@ -68,10 +74,10 @@ func mentions(source string, f facts) string {
 // receivedLetter is what the author of a General post is told (#2603). It
 // never says who was told.
 func receivedLetter(n notification.Notification, _ facts) letter {
-	const heading, later = "We got your feedback", "You get an email when someone answers."
+	const heading, later = "Your feedback was received", "You will receive an email when someone replies."
 	return letter{
 		Subject: heading + ": " + cut(oneLine(n.Payload.ItemTitle), shorterName), Pre: later, Heading: heading,
-		Paras:  []para{say(bold(n.Payload.ItemTitle)), say("It went to the people who look after feedback. " + later)},
+		Paras:  []para{say(bold(n.Payload.ItemTitle)), say("It was sent to the feedback team. " + later)},
 		Button: feedbackPage, Do: seeIt,
 	}
 }
@@ -85,15 +91,15 @@ var statuses = map[string]statusWords{
 	"resolved": {
 		"Resolved", "Your feedback was resolved", "The feedback was resolved", "as resolved", " marked it as resolved.",
 	},
-	"open": {"Open again", "Your feedback is open again", "The feedback is open again", "", " opened it again."},
+	"open": {"Reopened", "Your feedback was reopened", "The feedback was reopened", "", " reopened it."},
 	"wont_fix": {
-		"Won’t fix", "Your feedback will not be done", "The feedback will not be done", "as Won’t fix", " decided not to change it.",
+		"Won’t fix", "Your feedback was closed", "The feedback was closed", "as Won’t fix", " marked it as Won’t fix.",
 	},
 	"answered": {
 		"Answered", "Your feedback was answered", "The feedback was answered", "as answered", " marked it as answered.",
 	},
 	"acknowledged": {
-		"Acknowledged", "Your feedback was seen", "The feedback was seen", "as acknowledged", " has seen it.",
+		"Acknowledged", "Your feedback was acknowledged", "The feedback was acknowledged", "as acknowledged", " acknowledged it.",
 	},
 }
 
@@ -103,11 +109,11 @@ func statusLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	w, known := statuses[p.Status]
 	if !known {
-		w = statusWords{"Changed", "Your feedback was changed", "The feedback was changed", "", " changed it."}
+		w = statusWords{"Updated", "Your feedback was updated", "The feedback was updated", "", " updated it."}
 	}
 	whose, heading, button := "your feedback", w.yours, feedbackPage
 	if !p.Yours {
-		whose, heading, button = "the feedback", w.theirs, "See the feedback"
+		whose, heading, button = "the feedback", w.theirs, viewFeedback
 	}
 	l := letter{
 		Person: p.Actor, Subject: w.subject + ": " + whose + " on " + titled(p.ItemTitle, subjectName),
@@ -116,19 +122,19 @@ func statusLetter(n notification.Notification, f facts) letter {
 	verb, tail := " marked ", " "+w.marked+"."
 	switch {
 	case p.Status == "open":
-		verb, tail = " opened ", " again."
+		verb, tail = " reopened ", "."
 	case !known:
-		verb, tail = " changed ", "."
+		verb, tail = " updated ", fullStop
 	}
 	switch {
 	case !p.Yours:
-		tail += " You take part in this conversation."
+		tail += " You are part of this conversation."
 	case p.Status == "acknowledged":
 		tail += " It is still open."
 	}
 	l.Paras = []para{say(f.full(p.Actor)+verb+whose+" on ", bold(p.ItemTitle), tail)}
 	if p.Yours && p.Status == "resolved" {
-		l.Paras = append(l.Paras, say("Is it not? Open it and write an answer."))
+		l.Paras = append(l.Paras, say("If the issue is not resolved, open the feedback and reply."))
 	}
 	return l
 }
@@ -137,13 +143,13 @@ func statusLetter(n notification.Notification, f facts) letter {
 func checkLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	return letter{
-		Person: p.Actor, Subject: "Is it solved? Your feedback on " + titled(p.ItemTitle, subjectName),
-		Pre: "Please look at it and say yes or no.", Heading: "Is it solved now?",
+		Person: p.Actor, Subject: "Please confirm: your feedback on " + titled(p.ItemTitle, subjectName),
+		Pre: "Please check whether your feedback has been resolved.", Heading: "Has your feedback been resolved?",
 		Paras: []para{
-			say(f.full(p.Actor)+" worked on your feedback on ", bold(p.ItemTitle), " and asks you to check it."),
-			say("If you say no, it is opened again."),
+			say(f.full(p.Actor)+" has addressed your feedback on ", bold(p.ItemTitle), " and asks you to confirm that it is resolved."),
+			say("If it is not resolved, the feedback will be reopened."),
 		},
-		Button: "Check it", Do: "Check it", Needs: true,
+		Button: review, Do: review, Needs: true,
 	}
 }
 
@@ -151,16 +157,16 @@ func checkLetter(n notification.Notification, f facts) letter {
 func checkedLetter(n notification.Notification, f facts) letter {
 	p := n.Payload
 	l := letter{
-		Person: p.Actor, Subject: "Solved: the feedback on " + titled(p.ItemTitle, subjectName),
-		Pre: f.who(p.Actor) + " looked at it and said yes.", Heading: "It is solved",
-		Paras:  []para{say(f.full(p.Actor)+" checked the feedback on ", bold(p.ItemTitle), " and says that it is solved.")},
-		Button: "See the feedback", Do: seeIt,
+		Person: p.Actor, Subject: "Confirmed as resolved: feedback on " + titled(p.ItemTitle, subjectName),
+		Pre: f.who(p.Actor) + " confirmed that it is resolved.", Heading: "Feedback confirmed as resolved",
+		Paras:  []para{say(f.full(p.Actor)+" confirmed that the feedback on ", bold(p.ItemTitle), " is resolved.")},
+		Button: viewFeedback, Do: seeIt,
 	}
 	if p.Status == "disputed" {
 		quote := cut(p.Message, quoteLength)
-		l.Subject = "Not solved: the feedback on " + titled(p.ItemTitle, subjectName)
-		l.Pre, l.Heading = firstOf(oneLine(quote), f.who(p.Actor)+" looked at it and said no."), "It is not solved yet"
-		l.Paras = []para{say(f.full(p.Actor)+" checked the feedback on ", bold(p.ItemTitle), " and says that it is not solved. It is open again.")}
+		l.Subject = "Not resolved: feedback on " + titled(p.ItemTitle, subjectName)
+		l.Pre, l.Heading = firstOf(oneLine(quote), f.who(p.Actor)+" reported that it is not resolved."), "Feedback not resolved"
+		l.Paras = []para{say(f.full(p.Actor)+" reported that the feedback on ", bold(p.ItemTitle), " is not resolved. The feedback was reopened.")}
 		l.Quote, l.Extra, l.Needs = quote, oneLine(quote), true
 	}
 	return l

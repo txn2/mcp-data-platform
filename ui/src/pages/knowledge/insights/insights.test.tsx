@@ -30,7 +30,7 @@ const press = async (name: string | RegExp) => fireEvent.click(await button(name
 const title = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
 const said = () => useToastState.getState().shown;
 const menu = async (item: string | RegExp) => {
-  fireEvent.keyDown(await button("More for this insight"), { key: "Enter" });
+  fireEvent.keyDown(await button("More actions"), { key: "Enter" });
   return screen.findByRole("menuitem", { name: item });
 };
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
@@ -38,8 +38,8 @@ const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.
 describe("the lists", () => {
   it("shows what waits, the longest first, and how long", async () => {
     const sent = open("?of=review");
-    expect(await screen.findByText(/insights wait\./)).toBeInTheDocument();
-    expect(screen.getByText(/The oldest has waited for \d+ days, and \d+ for more than 30\./)).toBeInTheDocument();
+    expect(await screen.findByText(/insights waiting\./)).toBeInTheDocument();
+    expect(screen.getByText(/The oldest has been waiting for \d+ days, and \d+ for more than 30\./)).toBeInTheDocument();
     expect(sent.some((s) => s.path.startsWith(`${PATH}/list?of=review`))).toBe(true);
   });
 
@@ -59,7 +59,7 @@ describe("the lists", () => {
     await press("Decline…");
     const dialog = await screen.findByRole("dialog", { name: "Decline 2 insights?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
-    expect(await within(dialog).findByText(/^Say why/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/^Enter a reason\./)).toBeInTheDocument();
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "The number is 901 now." } });
     const before = mockInsights().filter((i) => i.status === "waiting").length;
     fireEvent.click(within(dialog).getByRole("button", { name: "Decline" }));
@@ -115,7 +115,7 @@ describe("deciding", () => {
     let down = true;
     open("/insight-3?of=review", http.post(`${PATH}/:id/decision`, () => (down ? HttpResponse.json({ detail: "The server is busy." }, { status: 503 }) : undefined)));
     await press("Approve");
-    expect(await screen.findByText(/Nothing is decided yet\./)).toHaveTextContent("It was not saved. The server is busy. Nothing is decided yet.");
+    expect(await screen.findByText(/Try again\./)).toHaveTextContent("Your decision could not be saved. The server is busy. Try again.");
     down = false;
     await press("Try again");
     await waitFor(() => expect(mockInsight("insight-3")!.status).toBe("approved"));
@@ -126,14 +126,14 @@ describe("deciding", () => {
   it("does not approve a text that was corrected meanwhile", async () => {
     open("/insight-3?of=review", http.post(`${PATH}/:id/decision`, () => HttpResponse.json({ type: "urn:mcp-data-platform:problem:changed-since", detail: "changed", changed_by: "x@example.com" }, { status: 409 })));
     await press("Approve");
-    expect(await screen.findByText(/It was corrected while you were reading/)).toBeInTheDocument();
+    expect(await screen.findByText(/This insight was edited while you were viewing it\. The latest text is shown\./)).toBeInTheDocument();
     expect(mockInsight("insight-3")!.status).toBe("waiting");
   });
 
   it("does not name what replaces it where the reader may not open that", async () => {
     const outdated = mockInsights().find((i) => i.status === "outdated")!;
     open(`/${outdated.id}`, http.get(`/api/v1/portal/knowledge/insights/${outdated.id}`, () => HttpResponse.json({ ...outdated, replaced_by: { reference: "", kind: "", name: "" } })));
-    expect(await screen.findByText(/What replaces it is something that you may not open\./)).toBeInTheDocument();
+    expect(await screen.findByText(/You do not have access to its replacement\./)).toBeInTheDocument();
   });
 
   it("goes through them with J and K", async () => {
@@ -159,9 +159,9 @@ describe("what is said about one", () => {
 
   it.each([
     ["insight-4", /That change was undone, so the insight needs a new decision\./],
-    ["insight-5", /It was declined .+ and sent again/],
-    ["insight-8", /^Changed your mind\?$/],
-    ["insight-11", /Everyone and every assistant can find it\./],
+    ["insight-5", /It was declined .+ and resubmitted/],
+    ["insight-8", /^Change decision$/],
+    ["insight-11", /It is available to everyone and to assistants\./],
     ["insight-13", /^No reason was given\.$/],
     ["insight-14", /It no longer appears in search\./],
   ])("%s says how it stands", async (id, text) => {
@@ -185,7 +185,7 @@ describe("what is said about one", () => {
   it("says who can help when it is not here", async () => {
     asReader();
     open("/insight-1");
-    expect(await screen.findByText("This insight was withdrawn, or it belongs to someone else.")).toBeInTheDocument();
+    expect(await screen.findByText("This insight was withdrawn or belongs to someone else.")).toBeInTheDocument();
     await press("Go to your insights");
     expect(window.location.pathname).toBe("/knowledge/insights");
   });
@@ -195,9 +195,9 @@ describe("one's own", () => {
   it("is corrected and sent again after it was declined", async () => {
     asReader();
     const sent = open("/insight-12");
-    await press("Correct it and send it again");
+    await press("Edit and resubmit");
     const dialog = await screen.findByRole("dialog");
-    fill(/What is true/, "Visits of store 17 were counted twice until May.");
+    fill(/^Insight/, "Visits of store 17 were counted twice until May.");
     fireEvent.click(within(dialog).getAllByRole("button").pop()!);
     await waitFor(() => expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({ text: "Visits of store 17 were counted twice until May." }));
     await waitFor(() => expect(mockInsight("insight-12")!.status).toBe("waiting"));
@@ -208,9 +208,9 @@ describe("one's own", () => {
   it("is taken back, and that can be undone", async () => {
     asReader();
     open("/insight-7");
-    fireEvent.click(await menu("Take it back…"));
+    fireEvent.click(await menu("Withdraw…"));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Take it back" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(mockInsight("insight-7")).toBeUndefined());
     await waitFor(() => expect(window.location.pathname).toBe("/knowledge/insights"));
     said()!.undo!();
@@ -219,11 +219,11 @@ describe("one's own", () => {
 
   it("says why one that another note replaced is not taken back", async () => {
     asReader();
-    open("/insight-7", http.post(`${PATH}/:id/take-back`, () => HttpResponse.json({ detail: "Another note replaced it, so it cannot be taken back." }, { status: 409 })));
-    fireEvent.click(await menu("Take it back…"));
+    open("/insight-7", http.post(`${PATH}/:id/take-back`, () => HttpResponse.json({ detail: "It was replaced by another insight, so it cannot be withdrawn." }, { status: 409 })));
+    fireEvent.click(await menu("Withdraw…"));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Take it back" }));
-    expect(await within(dialog).findByText(/It was not taken back\. Another note replaced it, so it cannot be taken back\./)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Withdraw" }));
+    expect(await within(dialog).findByText(/The insight could not be withdrawn\. It was replaced by another insight, so it cannot be withdrawn\./)).toBeInTheDocument();
     expect(mockInsight("insight-7")).toBeDefined();
   });
 

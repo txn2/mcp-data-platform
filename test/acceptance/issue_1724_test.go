@@ -172,7 +172,7 @@ func TestIssue1724_ARevokedConnectionPostsAtOnce(t *testing.T) {
 	waitFor(t, "the revocation post", func() (bool, string) {
 		return postsContain(t, env, name), "waiting for a post naming " + name
 	})
-	if !postsContain(t, env, "Sign in again: the connection") {
+	if !postsContain(t, env, "Sign in again to the connection") {
 		t.Error("the post does not say to sign in again")
 	}
 }

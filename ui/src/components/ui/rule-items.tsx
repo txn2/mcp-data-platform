@@ -27,7 +27,7 @@ function Why({ kind, row, shut }: { kind: RuleKind; row: Row; shut?: string }) {
 }
 
 const OWN: { value: OwnRule; label: string }[] = [{ value: "allow", label: "Allow" }, { value: "", label: "No rule" }, { value: "deny", label: "Deny" }];
-const LEFT: { value: OwnRule; label: string }[] = [{ value: "", label: "Read" }, { value: "deny", label: "Leave out" }];
+const LEFT: { value: OwnRule; label: string }[] = [{ value: "", label: "Read" }, { value: "deny", label: "Exclude" }];
 
 interface LineProps {
   kind: RuleKind;
@@ -101,7 +101,7 @@ function useLookUp(kind: RuleKind, hits: RuleHits[], items: RuleItem[], shut?: s
 function Nothing({ kind, text, show, onAll }: { kind: RuleKind; text: string; show: Shown; onAll: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 py-3 text-muted-foreground">
-      <p role="status" className="wrap-anywhere">{text.trim() ? `No ${kind.word[0]} matches “${text.trim().slice(0, 60)}”${show === "all" ? "" : " in this list"}.` : "None."}</p>
+      <p role="status" className="wrap-anywhere">{text.trim() ? `No ${kind.word[1]} match “${text.trim().slice(0, 60)}”${show === "all" ? "" : " in this list"}.` : "None."}</p>
       {show !== "all" && <Button type="button" variant="link" className="px-0" onClick={onAll}>Show all</Button>}
     </div>
   );
@@ -140,8 +140,8 @@ export function RuleItems({ kind, hits, rules, items, shut, onOwn }: Props) {
           ref={search}
           type="search"
           className={cn(boxClass, "w-auto flex-[1_1_12.5rem]")}
-          aria-label={`Look up a ${kind.word[0]}`}
-          placeholder={`Look up a ${kind.word[0]}`}
+          aria-label={`Search ${kind.word[1]}`}
+          placeholder={`Search ${kind.word[1]}`}
           value={look.text}
           onChange={(e) => look.look(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}

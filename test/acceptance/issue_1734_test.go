@@ -690,7 +690,7 @@ func TestIssue1734_ARefusalReachesTheModelAndTheAlert(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("%d alerts for two refused calls, want 1: %+v", len(rows), rows)
 	}
-	if want := "Not working: the connection “" + conn + "”"; rows[0].Subject != want {
+	if want := "Access refused for the connection “" + conn + "”"; rows[0].Subject != want {
 		t.Errorf("subject = %q, want %q", rows[0].Subject, want)
 	}
 

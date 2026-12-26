@@ -19,8 +19,8 @@ const say = (value: unknown): string => {
 };
 
 function sayChange(before: unknown, after: unknown): string {
-  if (before === undefined) return `is added: ${say(after)}`;
-  return after === undefined ? "is removed" : `changes from ${say(before)} to ${say(after)}`;
+  if (before === undefined) return `was added: ${say(after)}`;
+  return after === undefined ? "was removed" : `changed from ${say(before)} to ${say(after)}`;
 }
 
 /** Every value that is not the same in both. */
@@ -28,5 +28,5 @@ export function differencesOf(before: unknown, after: unknown, path = ""): Diffe
   if (isGroup(before) && isGroup(after)) {
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => differencesOf(before[k], after[k], path ? `${path}.${k}` : k));
   }
-  return before === after ? [] : [{ where: plain(path) || "The answer", says: sayChange(before, after) }];
+  return before === after ? [] : [{ where: plain(path) || "Response", says: sayChange(before, after) }];
 }

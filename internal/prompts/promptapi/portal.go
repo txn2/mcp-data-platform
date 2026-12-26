@@ -14,14 +14,14 @@ import (
 const (
 	failedList = "The prompts could not be loaded."
 	failedPage = "The prompt could not be loaded."
-	failedSave = "It was not saved."
-	failedAsk  = "The request was not sent."
+	failedSave = "Your changes could not be saved."
+	failedAsk  = "The request could not be sent."
 )
 
 // Name is whether a name is free.
 type Name struct {
 	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty" example:"You have a prompt with this name. Choose another one."`
+	Reason    string `json:"reason,omitempty" example:"You already have a prompt with this name. Enter another name."`
 }
 
 // list handles GET /api/v1/portal/prompts/list.
@@ -129,7 +129,7 @@ func (a *API) versions(w http.ResponseWriter, r *http.Request, who promptedit.Ac
 	found, err := a.Lists.Versions(r.Context(), a.viewer(who), r.PathValue(pathID), number)
 	switch {
 	case errors.Is(err, promptlist.ErrNoHistory):
-		err = &promptedit.RefusedError{Status: http.StatusForbidden, Msg: "Only the owner sees the versions of this prompt."}
+		err = &promptedit.RefusedError{Status: http.StatusForbidden, Msg: "Only the owner can view the versions of this prompt."}
 	case err == nil && found == nil:
 		err = promptedit.ErrNotFound
 	}
@@ -189,7 +189,7 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, who promptedit.Act
 		return
 	}
 	if len(found) == 0 || !found[0].Readable {
-		fail(w, r, &promptedit.RefusedError{Status: http.StatusNotFound, Msg: "This version does not exist, or its text can be read after approval."}, "")
+		fail(w, r, &promptedit.RefusedError{Status: http.StatusNotFound, Msg: "This version does not exist or has not been approved yet."}, "")
 		return
 	}
 	answer(w, r, found[0], nil, "")
@@ -349,7 +349,7 @@ func (a *API) offer(w http.ResponseWriter, r *http.Request, who promptedit.Actor
 func (a *API) takeBack(w http.ResponseWriter, r *http.Request, who promptedit.Actor) {
 	_, err := a.Edits.TakeBack(r.Context(), who, r.PathValue(pathID))
 	if err != nil {
-		fail(w, r, err, "The request was not taken back.")
+		fail(w, r, err, "The request could not be withdrawn.")
 		return
 	}
 	a.one(w, r, who, r.PathValue(pathID))
@@ -385,5 +385,5 @@ func (a *API) bulk(w http.ResponseWriter, r *http.Request, who promptedit.Actor)
 
 func (a *API) change(w http.ResponseWriter, r *http.Request, who promptedit.Actor, in Bulk) {
 	out, err := a.Edits.Change(basedon.Without(r.Context()), who, in.Action, in.IDs, in.Args.Args)
-	answer(w, r, out, err, "Nothing was changed.")
+	answer(w, r, out, err, "The change could not be saved.")
 }

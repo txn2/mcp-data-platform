@@ -401,6 +401,7 @@ internal/admin/secretneeds -> internal/connstate
 internal/admin/secretneeds -> internal/namesort
 internal/admin/secretneeds -> internal/personaname
 internal/admin/secretneeds -> internal/platform/scriptflow
+internal/admin/secretneeds -> internal/platform/scriptflow/graphcache
 internal/admin/secretneeds -> internal/scripttoken
 internal/admin/secretneeds -> internal/secretref
 internal/admin/secretneeds -> internal/secretstore
@@ -2101,6 +2102,7 @@ internal/httpserver/projectwire -> internal/pglisten
 internal/httpserver/projectwire -> internal/platform/catalogcopies
 internal/httpserver/projectwire -> internal/platform/connreach
 internal/httpserver/projectwire -> internal/platform/people
+internal/httpserver/projectwire -> internal/platform/scriptflow/graphcache
 internal/httpserver/projectwire -> internal/platform/scripthandler
 internal/httpserver/projectwire -> internal/platform/scriptrun
 internal/httpserver/projectwire -> internal/platform/scriptstore
@@ -2771,6 +2773,7 @@ internal/httpserver/versionhttp -> internal/basedon
 internal/httpserver/versionhttp -> internal/personaname
 internal/httpserver/versionhttp -> internal/wirejson
 internal/httpserver/versionhttp -> pkg/prompt
+internal/httpserver/versionhttp -> pkg/user
 internal/httpserver/waitingwire -> internal/portal/access
 internal/httpserver/waitingwire -> internal/portal/waiting
 internal/httpserver/waitingwire -> pkg/toolkits/knowledge
@@ -3474,7 +3477,6 @@ internal/platform/resourceindex -> internal/indexpolicy
 internal/platform/resourceindex -> pkg/indexjobs
 internal/platform/resourceindex -> pkg/resource
 internal/platform/resourcelayer -> internal/docread
-internal/platform/resourcelayer -> internal/logsan
 internal/platform/resourcelayer -> internal/pdftext
 internal/platform/resourcelayer -> internal/platform/configwarn
 internal/platform/resourcelayer -> internal/platform/resourceindex
@@ -3688,6 +3690,7 @@ internal/platform/scriptflow -> internal/platform/scriptflow/flowdoc
 internal/platform/scriptflow -> internal/platform/scriptflow/graphcache
 internal/platform/scriptflow -> internal/platform/scriptflow/scriptdefs
 internal/platform/scriptflow -> internal/platform/scriptflow/sqlread
+internal/platform/scriptflow -> internal/platform/scriptflow/starcalls
 internal/platform/scriptflow -> internal/platform/scriptflow/stmtlookup
 internal/platform/scriptflow -> internal/platform/scriptlib
 internal/platform/scriptflow -> internal/platform/scriptrun
@@ -4237,6 +4240,7 @@ internal/platform/subjects -> internal/logsan
 internal/platform/subjects -> pkg/middleware
 internal/platform/subjects -> pkg/resource
 internal/platform/tablefiles -> internal/listquery
+internal/platform/tablefiles -> internal/platform/tablelist
 internal/platform/tablefiles -> internal/platform/tableregister
 internal/platform/tablefiles -> internal/platform/tableregister/fileread
 internal/platform/tablefiles -> internal/portal/portaldomain
@@ -4526,6 +4530,7 @@ internal/portal/changesets -> internal/textpassages
 internal/portal/changesets -> pkg/catalog
 internal/portal/changesets -> pkg/portal/knowledgepage
 internal/portal/changesets -> pkg/toolkits/knowledge
+internal/portal/changesets -> pkg/user
 internal/portal/collectionapi -> internal/httpjson
 internal/portal/collectionapi -> internal/portal/access
 internal/portal/collectionapi -> internal/portal/assetlist
@@ -4754,6 +4759,7 @@ internal/portal/records -> internal/sharedtx
 internal/portal/records -> internal/undo
 internal/portal/records -> pkg/catalog
 internal/portal/records -> pkg/memory
+internal/portal/records -> pkg/user
 internal/portal/resourcebatch -> internal/platform/foldermove
 internal/portal/resourcebatch -> internal/platform/resourcedownload
 internal/portal/resourcebatch -> internal/portal/assetbulk
@@ -5818,6 +5824,7 @@ pkg/memory -> internal/logsan
 pkg/memory -> internal/sharedtx
 pkg/memory -> pkg/catalog
 pkg/memory -> pkg/semantic
+pkg/memory -> pkg/user
 pkg/middleware -> internal/auditredact
 pkg/middleware -> internal/bgloop
 pkg/middleware -> internal/cachescope
@@ -6126,6 +6133,7 @@ pkg/portal/threads -> internal/archivedwork
 pkg/portal/threads -> pkg/portal/knowledgepage
 pkg/portal/threads -> pkg/portal/mention
 pkg/prompt -> internal/basedon
+pkg/prompt -> pkg/user
 pkg/prompt/attachserve -> internal/refscheme
 pkg/prompt/attachserve -> pkg/contenttype
 pkg/prompt/attachserve -> pkg/portal/knowledgepage

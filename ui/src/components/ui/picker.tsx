@@ -34,8 +34,8 @@ function PickField({ empty, missing, note, readOnly, many = false, value, onChan
     ...field,
     error: picker.problem || field.error,
     blank: value.length === 0 && !typed,
-    missing: missing ?? (many ? `Choose at least one ${one}.` : `Choose one of the ${several}.`),
-    check: () => picker.problem || (typed ? `“${picker.text.trim().slice(0, 60)}” was not selected. Choose from the list, or clear it.` : ""),
+    missing: missing ?? (many ? `Select at least one ${one}.` : `Select one of the ${several}.`),
+    check: () => picker.problem || (typed ? `“${picker.text.trim().slice(0, 60)}” is not in the list. Select an item from the list or clear the field.` : ""),
   });
   if (readOnly) return <ReadOnly label={field.label} items={picker.chosen} empty={empty} note={note} className={field.className} />;
   return (
@@ -124,7 +124,7 @@ function NotAdded({ picker }: { picker: PickerState }) {
             <span className="min-w-0 wrap-anywhere">{m.text.slice(0, 80)}</span>
             <span className="text-xs text-muted-foreground">{m.why}</span>
             {m.guess && <Button type="button" variant="link" wrap className={cn(LINK, "min-h-control py-0 md:min-h-6.5")} onClick={() => picker.useGuess(m)}>Add {m.guess.name} instead</Button>}
-            {m.look && !m.guess && <Button type="button" variant="link" className={LINK} onClick={() => picker.lookFor(m)}>Look for it</Button>}
+            {m.look && !m.guess && <Button type="button" variant="link" className={LINK} onClick={() => picker.lookFor(m)}>Search</Button>}
           </li>
         ))}
         {rest.length > 0 && <li className="text-xs text-muted-foreground">And {rest.length} more: {rest.map((m) => m.text).join(", ").slice(0, 300)}</li>}

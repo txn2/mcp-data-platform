@@ -12,23 +12,23 @@ import { plural, sayCount } from "@/lib/values";
 
 export function CallSubject({ page: { request } }: { page: RequestPage }) {
   const text = request.rendering || (request.arguments ? JSON.stringify(request.arguments, null, 2) : "");
-  return text ? <CodeBlock title="The call that was stopped" text={text} /> : null;
+  return text ? <CodeBlock title="Blocked call" text={text} /> : null;
 }
 
-const OUTCOME: Record<RecentCall["outcome"], string> = { ran: "It ran", ran_on_allowance: "Ran under an earlier approval", held: "Stopped", refused: "Stopped", failed: "Failed" };
+const OUTCOME: Record<RecentCall["outcome"], string> = { ran: "Completed", ran_on_allowance: "Completed with an earlier approval", held: "Blocked", refused: "Blocked", failed: "Failed" };
 const FEW = 6;
 
 /** The same person's calls like it, which say whether this one is unusual. */
 export function Similar({ page }: { page: RequestPage }) {
   const waits = page.status === "pending";
   const name = useName(page.requested_by) ?? page.requested_by;
-  return waits ? <DocumentCard title={`Calls like this by ${name} in the last 24 hours`}><Calls id={page.id} /></DocumentCard> : null;
+  return waits ? <DocumentCard title={`Similar calls by ${name} in the last 24 hours`}><Calls id={page.id} /></DocumentCard> : null;
 }
 
 function Calls({ id }: { id: string }) {
   const { data, isError, isFetching, refetch } = useRecentCalls(id, true);
   const [all, setAll] = useState(false);
-  if (!data) return isError ? <NotLoaded small what="These calls" onRetry={isFetching ? undefined : () => void refetch()} /> : <Loading label="Loading these calls"><LoadingRows rows={3} /></Loading>;
+  if (!data) return isError ? <NotLoaded small what="Similar calls" onRetry={isFetching ? undefined : () => void refetch()} /> : <Loading label="Loading similar calls"><LoadingRows rows={3} /></Loading>;
   if (data.length === 0) return <p className="text-muted-foreground">None.</p>;
   return (
     <>
@@ -41,7 +41,7 @@ function Calls({ id }: { id: string }) {
 const Recent = ({ call }: { call: RecentCall }) => (
   <li className="flex flex-wrap items-center gap-x-4 border-b py-2 last:border-b-0">
     <span className="flex-1"><When at={call.at} /></span>
-    <span>{call.items > 0 ? plural(call.items, "item") : "Size not kept"}</span>
+    <span>{call.items > 0 ? plural(call.items, "item") : "Size not recorded"}</span>
     <span className="min-w-45 text-right text-muted-foreground max-md:min-w-0">{OUTCOME[call.outcome]}</span>
   </li>
 );

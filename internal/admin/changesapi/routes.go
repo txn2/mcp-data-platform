@@ -141,12 +141,12 @@ func getChange(c *Changes) http.HandlerFunc {
 		}
 		id, err := strconv.ParseInt(r.PathValue("id"), decimal, int64Bits)
 		if err != nil || c.DB == nil {
-			httpjson.WriteError(w, http.StatusNotFound, "There is no change with this address.")
+			httpjson.WriteError(w, http.StatusNotFound, "This change was not found.")
 			return
 		}
 		one, err := c.One(r.Context(), id)
 		if errors.Is(err, errNoChange) {
-			httpjson.WriteError(w, http.StatusNotFound, "There is no change with this address.")
+			httpjson.WriteError(w, http.StatusNotFound, "This change was not found.")
 			return
 		}
 		if err != nil {

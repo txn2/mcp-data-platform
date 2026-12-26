@@ -53,8 +53,8 @@ export const codeOf = (d: Draft) => d.code ?? codeFrom(d.title);
 /** Why assistants cannot use this name, or "". */
 export function codeProblem(code: string): string {
   const length = [...code].length;
-  if (length > LONGEST_CODE) return `The name for assistants can have up to ${LONGEST_CODE} characters. Take out ${length - LONGEST_CODE}.`;
-  return /^[a-z0-9][a-z0-9_-]*$/.test(code) ? "" : "Use small letters, numbers, - and _ only.";
+  if (length > LONGEST_CODE) return `The name for assistants can have up to ${LONGEST_CODE} characters. Remove ${length - LONGEST_CODE}.`;
+  return /^[a-z0-9][a-z0-9_-]*$/.test(code) ? "" : "Use only lowercase letters, numbers, - and _.";
 }
 
 export const valuesOf = (d: Draft) => describe(d.text, d.helps);

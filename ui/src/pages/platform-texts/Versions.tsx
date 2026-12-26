@@ -31,7 +31,7 @@ const earlier = (items: TextVersion[]) => items.slice(1);
 const byWhom = (v: TextVersion, names: Record<string, string>) => (v.by ? names[v.by.toLowerCase()] || v.by : "");
 const isOriginal = (v: TextVersion) => v.original || v.id === "original";
 
-const FILE = "the server’s configuration file";
+const FILE = "the configuration file of the server";
 const dayOf = (v: TextVersion) => sayDate(new Date(v.at!));
 
 /** The whole text of a version. The original is known already. */
@@ -55,8 +55,8 @@ interface SheetProps extends Omit<Props, "name" | "go"> {
 }
 
 function Whole({ text, compared }: { text: string; compared?: string }) {
-  if (compared !== undefined) return <CompareText label="From this version to the text on the page" before={text} after={compared} />;
-  return text.trim() ? <MarkdownRenderer content={text} bare /> : <p className="text-muted-foreground">Nothing was written.</p>;
+  if (compared !== undefined) return <CompareText label="Changes from this version to the current text" before={text} after={compared} />;
+  return text.trim() ? <MarkdownRenderer content={text} bare /> : <p className="text-muted-foreground">There is no text.</p>;
 }
 
 function VersionSheet({ version, by, original, value, editable, onUse, onClose }: SheetProps) {
@@ -67,15 +67,15 @@ function VersionSheet({ version, by, original, value, editable, onUse, onClose }
     <Sheet
       open
       onClose={onClose}
-      title={version.at ? `Version of ${dayOf(version)}` : "The original"}
+      title={version.at ? `Version of ${dayOf(version)}` : "Original text"}
       about={sayFrom(version, by)}
-      footer={loaded && editable && <Button type="button" onClick={() => { onClose(); onUse(text); }}>Put it into the field</Button>}
+      footer={loaded && editable && <Button type="button" onClick={() => { onClose(); onUse(text); }}>Copy to the field</Button>}
     >
       {failed && <NotLoaded small what="This version" onRetry={retry} />}
       {!failed && !loaded && <LoadingRows rows={4} />}
       {loaded && (
         <div className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-2 *:w-full">
-          <Button type="button" variant="link" className="-ml-1 w-auto! px-1" onClick={() => setCompare(!compare)}>{compare ? "Show its text" : "Compare with the text on the page"}</Button>
+          <Button type="button" variant="link" className="-ml-1 w-auto! px-1" onClick={() => setCompare(!compare)}>{compare ? "Show text" : "Compare with current text"}</Button>
           <Whole text={text} compared={compare ? value : undefined} />
         </div>
       )}
@@ -86,16 +86,16 @@ function VersionSheet({ version, by, original, value, editable, onUse, onClose }
 function Row({ version, by, onRead }: { version: TextVersion; by: string; onRead: () => void }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-0.5 border-b py-2 first:pt-0 last:border-b-0">
-      <p className="wrap-anywhere">{version.at ? <When at={version.at} /> : "The original"}{by && <>, <bdi>{by}</bdi></>}{version.at && version.original && <span className="text-muted-foreground"> · back to the original</span>}</p>
-      <p className="line-clamp-2 text-muted-foreground wrap-anywhere">{version.start || "Nothing was written."}</p>
-      <Button type="button" variant="link" className="-ml-1 min-w-11 px-1" aria-label={`Read the version ${version.at ? `of ${dayOf(version)}` : `from ${FILE}`}`} onClick={onRead}>Read</Button>
+      <p className="wrap-anywhere">{version.at ? <When at={version.at} /> : "Original text"}{by && <>, <bdi>{by}</bdi></>}{version.at && version.original && <span className="text-muted-foreground"> · original restored</span>}</p>
+      <p className="line-clamp-2 text-muted-foreground wrap-anywhere">{version.start || "There is no text."}</p>
+      <Button type="button" variant="link" className="-ml-1 min-w-11 px-1" aria-label={`View the version ${version.at ? `of ${dayOf(version)}` : `from ${FILE}`}`} onClick={onRead}>View</Button>
     </li>
   );
 }
 
 function Rows({ items, names, onRead }: { items: TextVersion[]; names: Record<string, string>; onRead: (version: TextVersion) => void }) {
   const [all, setAll] = useState(false);
-  if (items.length === 0) return <p className="text-muted-foreground">None yet. Every text that you save here is kept.</p>;
+  if (items.length === 0) return <p className="text-muted-foreground">None yet. Each saved version is kept here.</p>;
   return (
     <>
       <ul aria-label="Earlier versions">{(all ? items : items.slice(0, FIRST)).map((v) => <Row key={v.id} version={v} by={byWhom(v, names)} onRead={() => onRead(v)} />)}</ul>
@@ -111,7 +111,7 @@ export function Versions(props: Props) {
   const [open, setOpen] = useState<TextVersion | null>(null);
   const { data } = versions;
   return (
-    <SectionCard title={<>Earlier versions {data && <span className="font-normal text-muted-foreground">{sayCount(Math.max(data.total - 1, 0))}</span>}</>} action={<InnerLink to={WORDS[props.name].log} go={props.go}>Open the Change log</InnerLink>}>
+    <SectionCard title={<>Earlier versions {data && <span className="font-normal text-muted-foreground">{sayCount(Math.max(data.total - 1, 0))}</span>}</>} action={<InnerLink to={WORDS[props.name].log} go={props.go}>Open change log</InnerLink>}>
       {versions.isPending && <LoadingRows rows={3} />}
       {versions.isError && <NotLoaded small what="The earlier versions" onRetry={() => void versions.refetch()} />}
       {data && <Rows items={earlier(data.items)} names={names} onRead={setOpen} />}

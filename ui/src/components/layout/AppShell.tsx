@@ -3,6 +3,7 @@ import { useBranding } from "@/api/portal/hooks";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePortalAccess } from "@/hooks/usePortalAccess";
+import { ClosedPaneContext } from "@/components/patterns/PaneButton";
 import { usePortalFavicon } from "@/hooks/usePortalFavicon";
 import { askToLeave } from "@/lib/navigationGuard";
 import { OwnHeading } from "@/lib/pageHeading";
@@ -16,6 +17,7 @@ import { FindBox, onMac } from "./find/FindBox";
 import { PhoneFind } from "./find/PhoneFind";
 import { Toasts } from "@/components/ui/toast";
 import { LeaveQuestion } from "./LeaveQuestion";
+import { fetchPagesAhead } from "./lazyPage";
 import { useBar } from "./nav/bar";
 import { isNavActive, portalNavItems, type PortalSection } from "./nav/navItems";
 import { AdminPanel, FavoritesPanel, panelOf, SectionsPanel } from "./nav/panels";
@@ -40,12 +42,9 @@ function sectionOf(route: string, sections: PortalSection[], isAdmin: boolean): 
   return sections.find((s) => isNavActive(s.path, route))?.path;
 }
 
-const PANEL_NAMES = { favorites: "Favorites", all: "All sections", admin: "Administration" } as const;
+const PANEL_NAMES = { favorites: "Favorites", all: "All sections", admin: "Admin menu" } as const;
 
-function panelTitle(name: PanelName, section: string | undefined): string {
-  if (name !== "here") return PANEL_NAMES[name];
-  return section === "/admin" ? "Administration" : (portalNavItems.find((s) => s.path === section)?.label ?? "");
-}
+const panelTitle = (name: PanelName, section: string | undefined): string => (name === "here" ? (panelOf(section)?.title ?? "") : PANEL_NAMES[name]);
 
 /** What stands in a panel, whether it is a column or over the page. */
 function PanelBody({ name, section, ...p }: { name: PanelName; section: string | undefined } & React.ComponentProps<typeof SectionsPanel>) {
@@ -93,7 +92,7 @@ function useArrival(route: string) {
 }
 
 /** The way to the panel of this section, while it is hidden. */
-const besideOf = ({ hidden, show }: ReturnType<typeof usePanel>, here: ReturnType<typeof panelOf>) => (hidden && here ? { label: here.button, onOpen: show } : undefined);
+const besideOf = ({ hidden, show }: ReturnType<typeof usePanel>, here: ReturnType<typeof panelOf>) => (hidden && here ? { label: here.title, onOpen: show } : undefined);
 
 /** The frame around every page: the bar on top, the bar on the left, the panel beside it, and what a phone gets instead (#3290). */
 export function AppShell() {
@@ -120,6 +119,9 @@ export function AppShell() {
   const [finding, setFinding] = useState(false);
   useSearchShortcut(() => (phone ? setFinding(true) : field.current?.focus()));
 
+  // Not on a development server, where each page is hundreds of small files.
+  useEffect(() => (import.meta.env.PROD ? fetchPagesAhead(isAdmin) : undefined), [isAdmin]);
+
   const { close } = panel;
   const go = useCallback((path: string) => {
     close();
@@ -142,7 +144,7 @@ export function AppShell() {
         columns(bare, panel.docked),
       )}
     >
-      <a href="#page" className="absolute -top-16 left-2 z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:top-1.5 max-md:hidden" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Go to the page</a>
+      <a href="#page" className="absolute -top-16 left-2 z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:top-1.5 max-md:hidden" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
       <TopBar search={phone ? undefined : <FindBox field={field} onGo={go} />} help={about} onGo={go} onSignOut={signOut} />
       {!phone && <Rail sections={sections} at={currentPath} badges={badges} isAdmin={isAdmin} open={panel.over} onOpen={panel.toggle} onGo={go} chosen={bar.paths} bare={bare} onBare={setBare} adminList={panel.without} />}
       {panel.docked && <DockedPanel title={panelTitle("here", section)} onHide={panel.hide}>{drawn("here")}</DockedPanel>}
@@ -175,35 +177,58 @@ type PageProps = Pick<ReturnType<typeof useAddress>, "currentPath" | "route" | "
   about: ReturnType<typeof useAbout>;
 };
 
-/** The page itself, or what stands in for it. */
-function Page({ currentPath, route, redirecting, navigate, goBack, beside, about }: PageProps) {
+/** The button that opens the side pane, and whether the page draws it in the row of its title. */
+function usePaneButton(beside: PageProps["beside"]) {
+  const [placed, setPlaced] = useState(0);
+  const claim = useCallback(() => {
+    setPlaced((n) => n + 1);
+    return () => setPlaced((n) => n - 1);
+  }, []);
+  const label = beside?.label;
+  const open = useRef(beside?.onOpen);
+  open.current = beside?.onOpen;
+  const pane = useMemo(() => (label === undefined ? undefined : { label, onOpen: () => open.current?.(), claim }), [label, claim]);
+  return { pane, placed: placed > 0 };
+}
+
+/** What the reader is told in place of the page, or beside its name. */
+function useRefused(route: string, redirecting: boolean) {
   const isAdmin = useAuthStore((s) => s.isAdmin());
-  const [ownHeading, setOwnHeading] = useState(false);
-  const adminRoute = isAdminRoute(route);
   // A path that is being redirected is not a missing one, or somebody whose
   // link works would see a refusal for a moment. An unknown path under /admin
   // is not singled out for a non-admin, who gets the notice every path there
   // gets rather than a list of which administrator pages are real (#1359).
-  const noAccess = adminRoute && !isAdmin;
+  const noAccess = isAdminRoute(route) && !isAdmin;
   const notFound = !redirecting && !isKnownRoute(route) && !noAccess;
-  const refused = notFound || noAccess;
+  return { noAccess, notFound, refused: notFound || noAccess };
+}
+
+/** The page itself, or what stands in for it. */
+function Page({ currentPath, route, redirecting, navigate, goBack, beside, about }: PageProps) {
+  const [ownHeading, setOwnHeading] = useState(false);
+  const { pane, placed } = usePaneButton(beside);
+  const adminRoute = isAdminRoute(route);
+  const { noAccess, notFound, refused } = useRefused(route, redirecting);
   const title = ownHeading ? undefined : titleOf({ route, notFound, noAccess });
   return (
     <PageArea>
-      <PageHeading title={title} quiet={refused || ofOneThing(route)} beside={beside} about={refused ? undefined : about} />
+      <ClosedPaneContext.Provider value={pane}>
+      <PageHeading title={title} quiet={refused || ofOneThing(route)} row={pane !== undefined && !placed} about={refused ? undefined : about} />
       {/* Inside the page, so the frame is still there and works. It catches
           code that never arrives, or a page that fails while it is drawn, and
           is reset by going somewhere else. Each page waits for its own code. */}
       <ErrorBoundary resetKey={route} fallback={<PageFailed onHome={() => navigate("/")} />} reloadOnChunkError>
         <OwnHeading.Provider value={setOwnHeading}>
-          {notFound && <PageNotFound route={route} onNavigate={navigate} />}
-          <SectionGate route={route} adminRoute={adminRoute}>
-            {adminRoute
-              ? <Administration route={route} currentPath={currentPath} onNavigate={navigate} />
-              : <PortalPages route={route} currentPath={currentPath} navigate={navigate} goBack={goBack} />}
-          </SectionGate>
+          {notFound ? <PageNotFound route={route} onNavigate={navigate} /> : (
+            <SectionGate route={route} adminRoute={adminRoute}>
+              {adminRoute
+                ? <Administration route={route} currentPath={currentPath} onNavigate={navigate} />
+                : <PortalPages route={route} currentPath={currentPath} navigate={navigate} goBack={goBack} />}
+            </SectionGate>
+          )}
         </OwnHeading.Provider>
       </ErrorBoundary>
+      </ClosedPaneContext.Provider>
     </PageArea>
   );
 }

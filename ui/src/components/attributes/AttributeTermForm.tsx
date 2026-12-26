@@ -110,7 +110,7 @@ export function AttributeTermForm({ found, current, onApply }: { found: DefinedA
   const ops = opsOf(a);
   const compares = op !== "set" && op !== "not_set";
   const value = op === "between" ? `${written(a, first)}..${written(a, second)}` : written(a, first);
-  const missing = compares && value.replace("..", "") === "" && (op === "between" ? "Fill in one of the two first." : "Fill in the value first.");
+  const missing = compares && value.replace("..", "") === "" && (op === "between" ? "Enter at least one value." : "Enter a value.");
 
   const apply = async () => {
     setSays("");
@@ -119,7 +119,7 @@ export function AttributeTermForm({ found, current, onApply }: { found: DefinedA
     setAsking(true);
     try {
       const id = await attributeValueID(found.ref, asked(a, first[0]!));
-      if (!id) return setSays("Nothing you can open has this value.");
+      if (!id) return setSays("No items have this value.");
       rememberValue(id, labelOf(box, first[0]!.text) ?? value);
       onApply({ attribute: found.ref, op: "id", value: id });
     } catch (e) {
@@ -137,11 +137,11 @@ export function AttributeTermForm({ found, current, onApply }: { found: DefinedA
         void apply();
       }}
     >
-      {a.visibility === "managers" && <p className="text-muted-foreground"><ManagersLock /> Only managers see it.</p>}
+      {a.visibility === "managers" && <p className="text-muted-foreground"><ManagersLock /> Visible only to managers.</p>}
       <ListField label="Match" required value={op} onChange={setOp} options={ops.map((o) => ({ value: o, label: opLabel(a, o) }))} />
       {compares && <Values box={box} range={op === "between"} first={first} second={second} onFirst={setFirst} onSecond={setSecond} />}
       {says && <p role="alert" className="text-destructive">{says}</p>}
-      <Button type="submit" className="justify-self-start" reason={missing} busy={asking && "Looking it up…"}>Apply</Button>
+      <Button type="submit" className="justify-self-start" reason={missing} busy={asking && "Loading…"}>Apply</Button>
     </form>
   );
 }

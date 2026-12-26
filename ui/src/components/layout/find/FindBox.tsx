@@ -197,18 +197,18 @@ function Line({ id, row, find, on, onPoint, onChoose }: { id: string; row: FindR
 /** What there is to say about the list itself. */
 function Below({ found, onForget }: { found: Found; onForget?: () => void }) {
   const line = "border-t px-3 py-2";
-  if (found.short) return <p role="status" className={cn(line, "text-muted-foreground")}>Type one more letter to search inside items too.</p>;
-  if (found.busy) return <p role="status" className={cn(line, "text-muted-foreground")}>Searching inside items…</p>;
+  if (found.short) return <p role="status" className={cn(line, "text-muted-foreground")}>Enter at least one more letter to search item content.</p>;
+  if (found.busy) return <p role="status" className={cn(line, "text-muted-foreground")}>Searching content…</p>;
   if (found.failed) {
     return (
       <div role="alert" className={line}>
-        <b>Things cannot be searched just now.</b> Sections still can. <Button variant="link" className="h-auto px-0" onClick={found.retry}>Try again</Button>
+        <b>The search is currently not available.</b> Only sections of the portal are shown. <Button variant="link" className="h-auto px-0" onClick={found.retry}>Try again</Button>
       </div>
     );
   }
-  const hidden = found.hidden > 0 && `${found.hidden} more ${found.hidden === 1 ? "matches" : "match"} that you cannot open.`;
-  if (found.none) return <p role="status" className={line}>Nothing you can open matches. {hidden}</p>;
+  const hidden = found.hidden > 0 && `${found.hidden} more ${found.hidden === 1 ? "matches" : "match"} you do not have access to.`;
+  if (found.none) return <p role="status" className={line}>No results. {hidden}</p>;
   if (hidden) return <p role="status" className={cn(line, "text-muted-foreground")}>{hidden}</p>;
-  if (onForget) return <div className={line}><Button variant="link" className="h-auto px-0" onClick={onForget}>Clear what I searched</Button></div>;
+  if (onForget) return <div className={line}><Button variant="link" className="h-auto px-0" onClick={onForget}>Clear search history</Button></div>;
   return null;
 }

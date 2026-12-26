@@ -131,11 +131,11 @@ describe("SourceEditor: Wrap lines", () => {
 describe("SourceEditor: Tidy up", () => {
   it("is offered for families with a formatter only", () => {
     const { unmount } = render(<Harness initial="{}" contentType="application/json" />);
-    expect(screen.getByRole("button", { name: "Tidy up" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Format" })).toBeInTheDocument();
     unmount();
 
     render(<Harness initial="select 1" contentType="application/sql" />);
-    expect(screen.queryByRole("button", { name: "Tidy up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Format" })).not.toBeInTheDocument();
     expect(wrapButton()).toBeInTheDocument();
   });
 
@@ -143,7 +143,7 @@ describe("SourceEditor: Tidy up", () => {
     const onChange = vi.fn();
     render(<Harness initial="<div><p>a</p><p>b</p></div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
 
     const expected = "<div>\n  <p>a</p>\n  <p>b</p>\n</div>\n";
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expected));
@@ -155,7 +155,7 @@ describe("SourceEditor: Tidy up", () => {
   it("formats JSON", async () => {
     const onChange = vi.fn();
     render(<Harness initial={'{"a":1}'} contentType="application/json" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('{ "a": 1 }\n'));
   });
 
@@ -163,7 +163,7 @@ describe("SourceEditor: Tidy up", () => {
     const onChange = vi.fn();
     render(<Harness initial="<p>hi</div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent('Unexpected closing tag "div"');
     expect(onChange).not.toHaveBeenCalled();
@@ -175,17 +175,17 @@ describe("SourceEditor: Tidy up", () => {
     const onChange = vi.fn();
     render(<Harness initial="<div><p>a</p></div>" contentType="text/html" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("would change how this document's text displays");
+    expect(await screen.findByRole("alert")).toHaveTextContent("would change how the text is displayed");
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("says so when the source is already formatted", async () => {
     const onChange = vi.fn();
     render(<Harness initial={'{ "a": 1 }\n'} contentType="application/json" onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
-    expect(await screen.findByText("Already tidy. Nothing was changed.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Format" }));
+    expect(await screen.findByText("Already formatted.")).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
   });
 });
@@ -228,7 +228,7 @@ describe("SourceEditor: finding a mistake", () => {
     const { container } = render(<Harness initial={'{\n  "a": 1\n  "b": 2\n}'} contentType="application/json" />);
     expect(screen.getByText("Line 2: A comma is missing at the end of this line.")).toBeInTheDocument();
     expect(container.querySelector(".cm-gutterElement.cm-mistake")).toHaveTextContent("2");
-    fireEvent.click(screen.getByRole("button", { name: "Go to it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
     const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
     expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(2);
   });
@@ -236,14 +236,14 @@ describe("SourceEditor: finding a mistake", () => {
   it("does not check a file that is only read", () => {
     render(<SourceEditor content="[1" contentType="application/json" onChange={() => {}} readOnly />);
     expect(screen.queryByText(/still open/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Tidy up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Format" })).not.toBeInTheDocument();
   });
 });
 
 describe("SourceEditor: Find", () => {
   const open = () => {
     fireEvent.click(screen.getByRole("button", { name: /^Find/ }));
-    return screen.getByRole("searchbox", { name: "Find in this file" });
+    return screen.getByRole("searchbox", { name: "Search this file" });
   };
 
   it("counts what it finds, and replaces one or all of it", () => {
@@ -268,7 +268,7 @@ describe("SourceEditor: Find", () => {
   it("opens and closes by keyboard, and leaves the place selected", () => {
     const { container } = render(<Harness initial={"a = 1\nb = 2\n"} contentType="text/x-python" />);
     fireEvent.keyDown(cmContent(container), { key: "f", metaKey: true });
-    const field = screen.getByRole("searchbox", { name: "Find in this file" });
+    const field = screen.getByRole("searchbox", { name: "Search this file" });
     fireEvent.change(field, { target: { value: "b =" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(screen.queryByRole("search")).not.toBeInTheDocument();

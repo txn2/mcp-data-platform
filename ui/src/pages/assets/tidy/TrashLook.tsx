@@ -23,7 +23,7 @@ function Held({ row }: { row: TrashRow }) {
   const more = total - items.length - hidden;
   return (
     <div className="grid gap-2">
-      <p>{total === 0 ? "This collection held no assets." : `This collection held ${plural(total, "asset")}. ${total === 1 ? "It is" : "They are"} still in Assets.`}</p>
+      <p>{total === 0 ? "This collection had no assets." : `This collection had ${plural(total, "asset")}. ${total === 1 ? "It was" : "They were"} not deleted.`}</p>
       <ul>
         {items.map((a) => {
           const Icon = iconOf({ kind: "asset", content_type: a.content_type });
@@ -31,14 +31,14 @@ function Held({ row }: { row: TrashRow }) {
         })}
       </ul>
       {more > 0 && <p className="text-muted-foreground">And {plural(more, "more", "more")}</p>}
-      {hidden > 0 && <p className="text-muted-foreground">{plural(hidden, "asset")} that you cannot open</p>}
+      {hidden > 0 && <p className="text-muted-foreground">{plural(hidden, "asset")} you do not have access to</p>}
     </div>
   );
 }
 
 function What({ row, onAgain }: { row: TrashRow; onAgain: () => void }) {
   if (row.kind === "collection") return <div className="overflow-auto p-4"><Held row={row} /></div>;
-  if (row.kind === "view") return <p className="p-4">A saved set of filters. No assets are in it: they are still in Assets.</p>;
+  if (row.kind === "view") return <p className="p-4">A saved view. The assets it shows were not deleted.</p>;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <ViewerIn fill download="place">
@@ -48,7 +48,7 @@ function What({ row, onAgain }: { row: TrashRow; onAgain: () => void }) {
           contentType={row.content_type ?? ""}
           sizeBytes={row.size_bytes}
           path={trashContent(row)}
-          whenGone={<div className="p-4"><NotLoaded what="This item" still="It may have been restored or deleted permanently a moment ago." onRetry={onAgain} /></div>}
+          whenGone={<div className="p-4"><NotLoaded what="This item" still="It may have been restored or permanently deleted." onRetry={onAgain} /></div>}
         />
       </ViewerIn>
     </div>
@@ -71,7 +71,7 @@ export function TrashLook({ row, steps, busy, onRestore, onClose, onAgain }: { r
       about={(
         <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
           <span>{kindOf(row)}</span>
-          <span>Deleted <When at={row.deleted_at} />{row.deleted_by && <> by <Person email={row.deleted_by} /></>}</span>
+          <span>Deleted <When at={row.deleted_at} />{row.deleted_by ? <> by <Person email={row.deleted_by} /></> : ". It is unknown who deleted it."}</span>
           <span>{sayLeft(row.days_left)} left</span>
         </span>
       )}

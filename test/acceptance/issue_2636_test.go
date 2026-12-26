@@ -53,7 +53,7 @@ func TestIssue2636_TypingMyWebsiteShowsItsAddress(t *testing.T) {
 func TestIssue2636_ARefusedNameSaysWhy(t *testing.T) {
 	for typed, want := range map[string]string{
 		"!!!":                   "at least one letter",
-		strings.Repeat("a", 60): "at most 57",
+		strings.Repeat("a", 60): "up to 57",
 		"ab":                    "two characters",
 	} {
 		status, got := rest2559(t, keyOwner2604, http.MethodPost, portal2559+"/check-name", map[string]any{"name": typed})
@@ -69,7 +69,7 @@ func TestIssue2636_ARefusedNameSaysWhy(t *testing.T) {
 		t.Errorf("a taken name: %v", got["refusal"])
 	}
 	_, text, _ := connectAs(t, keyOwner2604).callRaw("manage_site", map[string]any{"command": "create", "name": strings.Repeat("b", 60)})
-	if !strings.Contains(text, "at most 57") {
+	if !strings.Contains(text, "up to 57") {
 		t.Errorf("manage_site create of a name past the limit: %s", text)
 	}
 }

@@ -19,9 +19,9 @@ func TestWhoHasTheWork(t *testing.T) {
 		r    row
 		want string
 	}{
-		{row{action: projectevent.EpicOwner, subject: projectevent.SubjectEpic, note: "Open", to: sam}, "made Sam sam@example.com the owner of Open"},
-		{row{action: projectevent.EpicOwner, subject: projectevent.SubjectEpic, note: "Open", from: sam}, "took the epic Open from Sam sam@example.com. Nobody owns it now"},
-		{row{action: projectevent.WorkAssigned, subject: projectevent.SubjectWorkItem, ref: "OPS-1", note: "Van", from: sam}, "took OPS-1 Van from Sam sam@example.com. Nobody does it now"},
+		{row{action: projectevent.EpicOwner, subject: projectevent.SubjectEpic, note: "Open", to: sam}, "set Sam sam@example.com as the owner of Open"},
+		{row{action: projectevent.EpicOwner, subject: projectevent.SubjectEpic, note: "Open", from: sam}, "removed Sam sam@example.com as the owner of Open"},
+		{row{action: projectevent.WorkAssigned, subject: projectevent.SubjectWorkItem, ref: "OPS-1", note: "Van", from: sam}, "removed Sam sam@example.com as the assignee of OPS-1 Van"},
 		{row{kind: project.KindSite, item: "shop", subject: "access", n: 3, to: "who may view"}, "changed who may view of Harbor Street opening, release 3"},
 	} {
 		if tc.r.kind == "" {
@@ -36,12 +36,12 @@ func TestWhoHasTheWork(t *testing.T) {
 func TestEntriesOfPagesAndTexts(t *testing.T) {
 	const page, item = projectevent.SubjectPage, projectevent.SubjectWorkItem
 	for _, tc := range []struct{ action, subject, note, want, path string }{
-		{projectevent.PageRestored, page, "Keys", "Brought back the page Keys", "/portal/projects/prj_1/knowledge/kp_1"},
-		{projectevent.PageRestored, page, "", "Brought back the page that is gone now", "/portal/projects/prj_1/knowledge/kp_1"},
+		{projectevent.PageRestored, page, "Keys", "Restored the page Keys", "/portal/projects/prj_1/knowledge/kp_1"},
+		{projectevent.PageRestored, page, "", "Restored the page that no longer exists", "/portal/projects/prj_1/knowledge/kp_1"},
 		{projectevent.PageDeleted, page, "Keys", "Deleted the page Keys", ""},
 		{projectevent.WorkRenamed, item, "Order the tills", "Renamed Order the tills", "/portal/projects/prj_1/work/kp_1"},
-		{projectevent.EpicRenamed, projectevent.SubjectEpic, "", "Renamed an item since deleted", "/portal/projects/prj_1/work/kp_1"},
-		{projectevent.WorkDescribed, item, "Order the tills", "Changed the text of Order the tills", "/portal/projects/prj_1/work/kp_1"},
+		{projectevent.EpicRenamed, projectevent.SubjectEpic, "", "Renamed an item that no longer exists", "/portal/projects/prj_1/work/kp_1"},
+		{projectevent.WorkDescribed, item, "Order the tills", "Edited the description of Order the tills", "/portal/projects/prj_1/work/kp_1"},
 	} {
 		s := (&view{}).ofProject(&row{kind: KindProject, action: tc.action, subject: tc.subject, note: tc.note, project: "prj_1", item: "kp_1"})
 		assert.Equal(t, tc.want, s.summary)

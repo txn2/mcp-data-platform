@@ -52,8 +52,8 @@ describe("AccessRequestsList", () => {
   // One request for each answer: an answered one is gone from the list, and
   // while its answer is saved the other buttons are off.
   it.each([
-    ["Let them open it", "viewer", "priya@example.com can open it now, and was told"],
-    ["Let them edit too", "editor", "priya@example.com can edit it now, and was told"],
+    ["Allow viewing", "viewer", "priya@example.com can now view it and was notified"],
+    ["Allow editing", "editor", "priya@example.com can now edit it and was notified"],
   ])("answers in one step: %s", async (name, decision, said) => {
     state.list.data = { requests: [pending] };
     render(<><AccessRequestsList /><Toasts /></>);
@@ -68,20 +68,20 @@ describe("AccessRequestsList", () => {
     state.decide.mutateAsync.mockResolvedValueOnce({ undo });
     render(<><AccessRequestsList /><Toasts /></>);
     fireEvent.click(screen.getByRole("button", { name: "Decline…" }));
-    fireEvent.change(screen.getByLabelText(/Tell them why/), { target: { value: "Only for finance." } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Only for finance." } });
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-    expect(await screen.findByText("Declined. priya@example.com was told")).toBeInTheDocument();
+    expect(await screen.findByText("Declined. priya@example.com was notified")).toBeInTheDocument();
     expect(state.decide.mutateAsync).toHaveBeenLastCalledWith({ id: "ar-1", decision: "decline", reason: "Only for finance." });
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(undo).toHaveBeenCalled();
-    expect(await screen.findByText("It waits for your answer again")).toBeInTheDocument();
+    expect(await screen.findByText("The request is open again")).toBeInTheDocument();
   });
 
   it("only offers to decline once the item is deleted", () => {
     state.list.data = { requests: [{ ...pending, gone: true }] };
     render(<AccessRequestsList />);
     expect(screen.getByRole("button", { name: "Decline…" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Let them/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Allow viewing/ })).not.toBeInTheDocument();
   });
 
   it("offers to open a site, not to edit it", () => {
@@ -89,16 +89,16 @@ describe("AccessRequestsList", () => {
     render(<AccessRequestsList />);
     expect(document.body).toHaveTextContent("news");
     expect(document.body).toHaveTextContent("Site, ");
-    expect(screen.getByRole("button", { name: "Let them open it" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Let them edit too" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Allow viewing" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow editing" })).not.toBeInTheDocument();
   });
 
   it("says that an answer was not saved, and why", async () => {
     state.list.data = { requests: [pending] };
     state.decide.mutateAsync.mockRejectedValueOnce(new Error("The request has ended."));
     render(<AccessRequestsList />);
-    fireEvent.click(screen.getByRole("button", { name: "Let them open it" }));
-    expect(await screen.findByText(/The request has ended\. They still wait\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Allow viewing" }));
+    expect(await screen.findByText(/The request has ended\. The request is still open\./)).toBeInTheDocument();
   });
 
   it("leaves the item's name out of one item's list", () => {

@@ -84,16 +84,16 @@ func (f *fetcher) document(ctx context.Context, what, address string, out any) (
 	status, body, err := do(f.read, req)
 	switch {
 	case errors.Is(err, errRedirect):
-		return false, notTrusted("The %s, on %s, redirects to an address the platform does not follow.", what, hostOf(address))
+		return false, notTrusted("The %s on %s redirects to another URL, which is not allowed.", what, hostOf(address))
 	case err != nil:
 		return false, unreachable(what, address, err)
 	case status >= http.StatusBadRequest && status < http.StatusInternalServerError:
 		return false, nil
 	case status != http.StatusOK:
-		return false, failed("The %s, on %s, answered %d.", what, hostOf(address), status)
+		return false, failed("The %s on %s responded with %d.", what, hostOf(address), status)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return false, failed("The %s, on %s, is not a document the platform can read.", what, hostOf(address))
+		return false, failed("The %s on %s returned a response that could not be read.", what, hostOf(address))
 	}
 	return true, nil
 }

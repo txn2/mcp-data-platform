@@ -67,7 +67,7 @@ export function ChannelView({ item, options, onPosted, onPublic, onState }: {
   const [message, setMessage] = useState("");
   const chosen = options.find((o) => o.key === key);
   const { post, error } = useChannelPost(item, onPosted, (busy) => onState({ channel: chosen?.label ?? "", busy }));
-  useGuard("Leave without sending?", "Your message will be lost.", message.trim() !== "");
+  useGuard("Discard the message?", "Your message will be lost.", message.trim() !== "");
   useSend(() => {
     if (!chosen) return;
     const go = () => post(chosen, access, expiresIn(end, Date.now()), message);
@@ -81,11 +81,11 @@ export function ChannelView({ item, options, onPosted, onPublic, onState }: {
   };
   return (
     <>
-      {error && <Note tone="error" title="It was not posted.">{error}</Note>}
-      <PickOneField label="Channel" required missing="Choose a channel." value={key} onChange={choose} source={{ word: ["channel", "channels"], placeholder: "Search channels", items: options.map(itemOf), whenEmpty: "An administrator connects Slack, Mattermost, email lists and webhooks in Settings, Channels." }} />
-      <ListField label="Who can open the link" required value={access} onChange={setAccess} options={ACCESS[item.type]} help={MEANS[access]} />
+      {error && <Note tone="error" title="The message could not be posted">{error}</Note>}
+      <PickOneField label="Channel" required missing="Select a channel." value={key} onChange={choose} source={{ word: ["channel", "channels"], placeholder: "Search channels", items: options.map(itemOf), whenEmpty: "An administrator can connect Slack, Mattermost, email lists and webhooks under Settings, Channels." }} />
+      <ListField label="Access" required value={access} onChange={setAccess} options={ACCESS[item.type]} help={MEANS[access]} />
       {access === "public" && <LinkEndField value={end} onChange={setEnd} />}
-      <TextAreaField label="Message above the link" max={MAX_MESSAGE} value={message} onChange={setMessage} />
+      <TextAreaField label="Message" max={MAX_MESSAGE} value={message} onChange={setMessage} />
       <Preview item={item} message={message} access={access} />
     </>
   );
@@ -95,7 +95,7 @@ function Preview({ item, message, access }: { item: PostItem; message: string; a
   const Sign = { public: Globe, existing: Lock, authenticated: Building2 }[access];
   return (
     <div className="grid min-w-0 gap-1.5">
-      <span className="font-semibold">The channel will see</span>
+      <span className="font-semibold">Preview</span>
       <div className="grid min-w-0 gap-2 rounded-md border p-3.5" data-testid="post-preview">
         {message.trim() && <p className="whitespace-pre-wrap wrap-anywhere">{message.trim()}</p>}
         <div className="flex min-w-0 items-center gap-3 rounded-md border p-2.5">
@@ -141,11 +141,11 @@ function useChannelPost(item: PostItem, onPosted: (label: string) => void, onBus
       onSuccess: (res: { suppressed?: boolean; queued?: number; detail?: string }) => {
         settle();
         if (!res.suppressed && (res.queued ?? 0) > 0) onPosted(to.label);
-        else setError(res.detail ?? "The post was not sent.");
+        else setError(res.detail ?? "The message could not be sent.");
       },
       onError: (err: unknown) => {
         settle();
-        setError(err instanceof Error ? err.message : "The post failed.");
+        setError(err instanceof Error ? err.message : "The message could not be posted.");
       },
     };
     const where = { channel: to.channel, target: to.target, message: message.trim() };

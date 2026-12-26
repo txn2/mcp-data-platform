@@ -117,7 +117,7 @@ func visibilityPredicate(statusIdx int) string {
 const bestChunkScore = `COALESCE((SELECT MAX(1 - (c.embedding <=> $1)) FROM script_embedding_chunks c
 		WHERE c.script_id = scripts.id), 0)`
 
-// buildHybridSearch renders the two-arm hybrid statement. It is a function
+// buildHybridSearch renders the hybrid statement. It is a function
 // rather than inline SQL so a test can hand the statement to a real PostgreSQL
 // to parse and plan (#1512). Its three arguments -- the query vector, the
 // query text and the discoverable statuses -- are bound by the caller.
@@ -146,19 +146,26 @@ func buildHybridSearch(q script.SearchQuery) string {
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
 		scriptColumns, bestChunkScore, scriptFTSExpr, scriptFTSQueryHybrid, base,
 		scriptFTSExpr, scriptFTSQueryHybrid, limit)
-	// #nosec G202 -- both arms are assembled from constant column/expression
+	waiting := ftsquery.Waiting{Param: "$2", Name: "coalesce(nullif(display_name, ''), name)"}
+	waitArm := fmt.Sprintf(
+		"SELECT %s, %s AS vec_score, TRUE AS lex_match FROM scripts "+
+			"WHERE %s @@ %s AND %s AND %s AND NOT EXISTS (SELECT 1 FROM script_embedding_chunks c WHERE c.script_id = scripts.id) "+
+			"ORDER BY vec_score DESC, id LIMIT %d",
+		scriptColumns, waiting.Cosine(), scriptFTSExpr, scriptFTSQueryHybrid, waiting.Named(), base, limit)
+	// #nosec G202 -- the arms are assembled from constant column/expression
 	// strings with parameterized placeholders; no user input is concatenated.
-	return "(" + vecArm + ") UNION ALL (" + lexArm + ")"
+	return "(" + vecArm + ") UNION ALL (" + lexArm + ") UNION ALL (" + waitArm + ")"
 }
 
-// searchHybrid runs two index-backed arms and fuses in Go rather than ordering
+// searchHybrid runs index-backed arms and fuses in Go rather than ordering
 // by a blended SQL expression, mirroring the prompt library and memory: the
 // hnsw ANN index only accelerates a pure `ORDER BY embedding <=> $1 LIMIT k`
 // and the GIN index only accelerates the tsquery match, so a single blended
 // ORDER BY would forfeit both. The vector arm returns the cosine top-k; the
 // lexical arm returns the full-text top-k, including the rows no worker has
 // embedded yet, which is what keeps a freshly written script findable while its
-// job is still in the queue. Their union is deduped by id, keeping the higher
+// job is still in the queue, and a third arm those of them named for the query,
+// ranked by ftsquery.Waiting (#3616). Their union is deduped by id, keeping the higher
 // fused score.
 func (s *Store) searchHybrid(ctx context.Context, q script.SearchQuery) ([]script.ScoredScript, error) {
 	limit := q.EffectiveLimit()
@@ -189,7 +196,7 @@ const (
 	lexicalStatusParam = 2
 )
 
-// collectHybridScored scans both arms, fuses each row into one score, and dedups
+// collectHybridScored scans the arms, fuses each row into one score, and dedups
 // by script id keeping the higher score (a script matched by both arms appears
 // twice). The result is sorted by descending score, ties broken by name so the
 // ordering is deterministic.

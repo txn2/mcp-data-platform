@@ -28,22 +28,22 @@ import { Sheets, type Doing } from "./Sheets";
 import { useBulk } from "./useBulk";
 
 const EMPTY: Record<Show, { title: string; text: string }> = {
-  all: { title: "No prompts yet", text: "Prompts that people write appear here. You can write one for everyone." },
-  requests: { title: "No requests to decide", text: "When someone asks to offer a prompt to others, or changes the text of an approved one, it appears here." },
-  "owner-left": { title: "No prompt has an owner who left", text: "When someone leaves, their prompts are listed here until they get a new owner." },
+  all: { title: "No prompts yet", text: "Prompts created by people in your organization appear here." },
+  requests: { title: "No requests", text: "Requests to share a prompt or to change an approved prompt appear here." },
+  "owner-left": { title: "No prompts without an active owner", text: "Prompts whose owner has left are listed here until they get a new owner." },
 };
 
 const LABELS: Record<Show, string> = { all: "All", requests: "Requests", "owner-left": "Owner has left" };
 
 function Parts({ show, counts, onShow }: { show: Show; counts: Partial<Record<string, number>>; onShow: (show: Show) => void }) {
   const options = (Object.keys(LABELS) as Show[]).map((value) => ({ value, label: LABELS[value], text: `${LABELS[value]}${counts[value] === undefined ? "" : ` ${sayCount(counts[value])}`}` }));
-  return <SegmentedControl label="Which prompts" value={show} onChange={onShow} options={options} />;
+  return <SegmentedControl label="Prompts to show" value={show} onChange={onShow} options={options} />;
 }
 
 /** Whose prompts these are, by name. */
 function useNaming(rows: PromptRow[]) {
   const names = useNames(rows.map((r) => r.owner));
-  const ownerOf = (p: PromptRow) => (p.system ? PORTAL : (names[p.owner.toLowerCase()] ?? (p.owner || "Not known")));
+  const ownerOf = (p: PromptRow) => (p.system ? PORTAL : (names[p.owner.toLowerCase()] ?? (p.owner || "Unknown")));
   return { ownerOf, personaOf: usePersonaNames() };
 }
 
@@ -79,7 +79,7 @@ export function AdminPrompts({ currentPath, onNavigate }: { currentPath: string;
         title="Prompts"
         nouns={PROMPTS}
         icon={MessageSquareText}
-        intro="The prompts of all people on this platform."
+        intro="All prompts on this platform."
         state={state}
         onState={onState}
         startSort={requests ? OLDEST : BY_NAME}
@@ -92,7 +92,7 @@ export function AdminPrompts({ currentPath, onNavigate }: { currentPath: string;
         tools={<AttributeFilter kind="prompt" terms={own.terms} onChange={own.onTerms} total={list.total} />}
         narrowedBy={byAttributes(own.terms, own.onTerms)}
         notes={<>
-          {!used && <p className="text-muted-foreground">Runs and last run are not known yet.</p>}
+          {!used && <p className="text-muted-foreground">Run statistics are not available yet.</p>}
           <AttributeChips kind="prompt" terms={own.terms} onChange={own.onTerms} />
         </>}
         selection={requests ? undefined : {

@@ -17,7 +17,7 @@ import type { FilePlace } from "./FilesPage";
 import { FileRow, FolderRow, useFileActions } from "./FileRow";
 import { FOLDER_DOES } from "./kinds";
 
-const SORT_WORDS: Record<FileSort, string> = { name: "Name", "-changed": "Last changed", "-size": "Size, largest first", kind: "Kind" };
+const SORT_WORDS: Record<FileSort, string> = { name: "Name", "-changed": "Last changed", "-size": "Size, largest first", kind: "Type" };
 
 interface FolderListProps {
   site: Site;
@@ -40,7 +40,7 @@ function Shown({ site, place, view, change, onAsk, onNavigate }: FolderListProps
   // Folders stand before the files, so they are on the first page only.
   const folders = place.page === 1 ? view.folders : [];
   const count = [view.folders.length > 0 && plural(view.folders.length, "folder"), view.total > 0 && plural(view.total, "file")].filter(Boolean).join(" and ");
-  if (view.folders.length + view.total === 0) return <><Crumbs site={site} place={place} /><Say icon={Search} title="This folder has no files" actions={<Button type="button" variant="outline" onClick={() => place.set({ folder: "" })}>Go to the top folder</Button>}>Its files were deleted or moved, or the link is incomplete.</Say></>;
+  if (view.folders.length + view.total === 0) return <><Crumbs site={site} place={place} /><Say icon={Search} title="This folder has no files" actions={<Button type="button" variant="outline" onClick={() => place.set({ folder: "" })}>Go to top folder</Button>}>Its files were deleted or moved, or the link is incomplete.</Say></>;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

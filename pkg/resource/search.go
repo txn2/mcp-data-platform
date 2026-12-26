@@ -158,7 +158,7 @@ func (s *postgresStore) Search(ctx context.Context, q SearchQuery) ([]ScoredReso
 // folder's own entry.
 const searchableClause = "index_policy <> 'none'"
 
-// buildHybridSearch renders the two-arm hybrid statement and its arguments.
+// buildHybridSearch renders the hybrid statement and its arguments.
 //
 // It is a function rather than inline SQL so a test can hand the statement to a
 // real PostgreSQL to parse and plan (#1512); the store methods that assemble
@@ -185,19 +185,25 @@ func buildHybridSearch(q SearchQuery) (query string, args []any) {
 			"FROM resources WHERE %s @@ %s AND %s AND "+searchableClause+" "+
 			"ORDER BY ts_rank_cd(%s, %s) DESC LIMIT %d",
 		searchColumns, ftsExpr, tsQuery, scopeWhere, ftsExpr, tsQuery, limit)
-	// #nosec G202 -- both arms are assembled from constant column/expression
+	waiting := ftsquery.Waiting{Param: "$2", Name: "concat_ws(' ', display_name, filename)"}
+	waitArm := fmt.Sprintf(
+		"SELECT %s, %s AS vec_score, TRUE AS lex_match FROM resources "+
+			"WHERE embedding IS NULL AND %s @@ %s AND %s AND %s AND "+searchableClause+" ORDER BY vec_score DESC, id LIMIT %d",
+		searchColumns, waiting.Cosine(), ftsExpr, tsQuery, waiting.Named(), scopeWhere, limit)
+	// #nosec G202 -- the arms are assembled from constant column/expression
 	// strings with parameterized placeholders; no user input is concatenated.
-	return "(" + vecArm + ") UNION ALL (" + lexArm + ")", args
+	return "(" + vecArm + ") UNION ALL (" + lexArm + ") UNION ALL (" + waitArm + ")", args
 }
 
-// searchHybrid runs two index-backed arms and fuses in Go, mirroring the asset,
+// searchHybrid runs index-backed arms and fuses in Go, mirroring the asset,
 // prompt, and memory hybrid search: the hnsw ANN index only accelerates a pure
 // `ORDER BY embedding <=> $1 LIMIT k` and the GIN index only accelerates the
 // tsquery match, so a single blended ORDER BY would forfeit both. The vector arm
 // returns the cosine top-k; the lexical arm returns the full-text top-k
 // (including NULL-embedding rows the vector arm cannot see, which is how a
-// just-uploaded resource is findable before the reconciler embeds it). Their
-// union is deduped by id (keeping the higher fused score) and sorted.
+// just-uploaded resource is findable before the reconciler embeds it), and a
+// third arm those of them named for the query, ranked by ftsquery.Waiting
+// (#3616). Their union is deduped by id (keeping the higher fused score) and sorted.
 func (s *postgresStore) searchHybrid(ctx context.Context, q SearchQuery) ([]ScoredResource, error) {
 	limit := q.EffectiveLimit()
 	query, args := buildHybridSearch(q)
@@ -211,8 +217,8 @@ func (s *postgresStore) searchHybrid(ctx context.Context, q SearchQuery) ([]Scor
 	return collectHybrid(rows, limit)
 }
 
-// collectHybrid scans both UNION arms, fuses each row into a single score, dedups
-// by resource id (a row matched by both arms appears twice) keeping the higher
+// collectHybrid scans the UNION arms, fuses each row into a single score, dedups
+// by resource id (a row matched by several arms appears in each) keeping the higher
 // score, sorts by descending score (ties broken by display name), and truncates
 // to limit.
 func collectHybrid(rows *sql.Rows, limit int) ([]ScoredResource, error) {

@@ -28,8 +28,8 @@ export function ConversationList({ label, rows, find, hrefOf, onOpen }: { label:
             key={c.id}
             icon={iconOf(c)}
             fresh={c.new}
-            freshWord="New to you"
-            title={general ? said : <bdi>{c.about.name || "Something that was deleted"}</bdi>}
+            freshWord="New"
+            title={general ? said : <bdi>{c.about.name || "Deleted item"}</bdi>}
             at={c.last_at}
             text={general ? undefined : said}
             facts={<Facts c={c} name={names[c.author_email.toLowerCase()] ?? c.author_email} />}
@@ -51,7 +51,7 @@ function Facts({ c, name }: { c: Conversation; name: string }) {
       {c.answers > 0 && <><Dot /><span>{plural(c.answers, "answer")}</span></>}
       <Dot />
       <Status word={STATUS_LABEL[c.status]} tone={STATUS_TONE[c.status]} />
-      {c.must_close && <><Dot /><span className="inline-flex items-center gap-1 text-warn"><TriangleAlert aria-hidden className="size-3.5" />Someone must close it</span></>}
+      {c.must_close && <><Dot /><span className="inline-flex items-center gap-1 text-warn"><TriangleAlert aria-hidden className="size-3.5" />Resolution required</span></>}
       {c.about.gone && <><Dot /><span>Deleted</span></>}
     </>
   );

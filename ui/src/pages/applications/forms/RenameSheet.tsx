@@ -24,10 +24,10 @@ function Moves({ preview }: { preview: RenamePreview }) {
           <div className="mt-1.5">{effects}</div>
         </Note>
       )}
-      <section aria-label="What the name changes" className="grid gap-1">
+      <section aria-label="What changes" className="grid gap-1">
         {!address_now && effects}
         <p>Releases, data, variables and secrets are kept.</p>
-        {(unchanged ?? []).length > 0 && <><p className="mt-1 font-semibold">What keeps the old name</p><ul className="grid list-disc gap-1 pl-4.5">{unchanged!.map((c) => <li key={c}>{c}</li>)}</ul></>}
+        {(unchanged ?? []).length > 0 && <><p className="mt-1 font-semibold">What does not change</p><ul className="grid list-disc gap-1 pl-4.5">{unchanged!.map((c) => <li key={c}>{c}</li>)}</ul></>}
       </section>
     </>
   );

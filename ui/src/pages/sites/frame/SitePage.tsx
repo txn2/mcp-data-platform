@@ -47,13 +47,13 @@ function Open({ site, facts, tab: asked, location, onNavigate }: SitePageProps &
       {(tab !== "release" || site.branch?.status === "open") && <BranchNote site={site} releasing={tab === "release"} onNavigate={onNavigate} />}
       {wide ? (
         <Tabs value={tab} onValueChange={go}>
-          <TabsList aria-label="Parts of this site">{tabs.map((t) => <TabsTrigger key={t} value={t}>{TAB_NAMES[t]}</TabsTrigger>)}</TabsList>
+          <TabsList aria-label="Site sections">{tabs.map((t) => <TabsTrigger key={t} value={t}>{TAB_NAMES[t]}</TabsTrigger>)}</TabsList>
           <TabsContent value={tab} className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">{part}</TabsContent>
         </Tabs>
       ) : (
         <>
           <Select value={tab} onValueChange={go}>
-            <SelectTrigger aria-label="Part of this site" className="w-full"><SelectValue>{TAB_NAMES[tab]}</SelectValue></SelectTrigger>
+            <SelectTrigger aria-label="Site section" className="w-full"><SelectValue>{TAB_NAMES[tab]}</SelectValue></SelectTrigger>
             <SelectContent>{tabs.map((t) => <SelectItem key={t} value={t}>{TAB_NAMES[t]}</SelectItem>)}</SelectContent>
           </Select>
           <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">{part}</div>
@@ -64,5 +64,5 @@ function Open({ site, facts, tab: asked, location, onNavigate }: SitePageProps &
 }
 
 function NotYours({ site, tab, onGo }: { site: Site; tab: SiteTab; onGo: () => void }) {
-  return <Say icon={Lock} title={`You cannot open ${TAB_NAMES[tab]}`} actions={<Button type="button" onClick={onGo}>Go to Environments</Button>}>Only people who can manage this site see this page. Ask <PersonName email={site.owner_email} /> if you need it.</Say>;
+  return <Say icon={Lock} title={`You do not have access to ${TAB_NAMES[tab]}`} actions={<Button type="button" onClick={onGo}>Go to Environments</Button>}>This page is available to people who can manage this site. Contact <PersonName email={site.owner_email} /> for access.</Say>;
 }

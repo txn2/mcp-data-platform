@@ -15,7 +15,7 @@ export interface KeyAccess {
   tools_total: number;
   connections: number;
   connections_total: number;
-  administrator: boolean;
+  administrator?: boolean;
   /** Why it can use nothing. */
   nothing?: "no_persona" | "owner_no_persona" | "external_persona" | "owner_unknown" | "not_confirmed";
 }
@@ -55,7 +55,7 @@ export interface ApiKey {
    */
   attention?: "unconfirmed" | "was_contact";
   attributes?: Record<string, string>;
-  version: string;
+  version?: string;
 }
 
 export interface OneKey extends ApiKey {

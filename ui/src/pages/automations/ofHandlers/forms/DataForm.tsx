@@ -39,7 +39,7 @@ interface Reader {
 function whyNotFile({ owner }: FileNow, ref: string, { admin, me, used }: Reader): Pick<PickItem, "reason" | "more"> {
   if (used.includes(ref)) return { reason: "Has a data event already" };
   if (admin || !owner || owner.toLowerCase() === me.toLowerCase()) return {};
-  return { reason: "Not yours", more: "Only its owner or an administrator can choose it." };
+  return { reason: "Not yours", more: "Only its owner or an administrator can select it." };
 }
 
 function whereIs({ kind, folder }: FileNow): string {
@@ -92,9 +92,9 @@ function useApprovers(one: One): PickSource {
 const known = (who: string, nameOf: (email: string) => string): PickItem => (who.startsWith(PERSONA) ? { id: who, name: who.slice(PERSONA.length), icon: Users } : { id: who, name: nameOf(who), email: who });
 
 const HELP: Record<string, string> = {
-  yes: "The code of this automation waits until one of them approves the version. Administrators always can. If nobody is chosen, administrators are asked.",
-  library: "A library of this automation may wait until one of them approves the version. Administrators always can. If nobody is chosen, administrators are asked.",
-  no: "The code of this automation does not ask for an approval, so nobody is asked. Choose people only if the code asks later.",
+  yes: "The code of this automation waits until one of them approves the version. Administrators always can. If no one is selected, administrators receive the request.",
+  library: "A library of this automation may wait until one of them approves the version. Administrators always can. If no one is selected, administrators receive the request.",
+  no: "The code of this automation does not request approval. Select people only if this changes.",
 };
 
 const readerOf = ({ admin }: One, { handlers }: HandlersOf, me: string): Reader => ({ admin, me, used: handlers.map((h) => h.file).filter((f) => f !== undefined) });
@@ -117,7 +117,7 @@ function FileField({ one, of, value, onChange }: Pick<FormProps, "one" | "of"> &
   const source = useFiles(one.id, readerOf(one, of, me));
   return (
     <>
-      <PickOneField label="File" required missing="Choose a file." help={one.admin ? "Any file in Resources, or any asset." : "A file in Resources or an asset that you own."} source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item as Found | null)} error={value ? whyNotStart(one) : undefined} />
+      <PickOneField label="File" required missing="Select a file." help={one.admin ? "Any file in Resources, or any asset." : "A file in Resources or an asset that you own."} source={source} known={value ? [value] : []} value={value?.id ?? null} onChange={(_, item) => onChange(item as Found | null)} error={value ? whyNotStart(one) : undefined} />
       {value && <FirstVersion file={value.file} />}
     </>
   );

@@ -12,10 +12,10 @@ const SUBS = 8;
 const LINK = "-ml-1 px-1 font-normal no-underline hover:underline md:h-6.5";
 
 const CAN = {
-  lead: ["You are a Lead", "You can change everything here: its details, its team, its work and what belongs to it."],
-  member: ["You are a Member", "You can add and change work, pages, files and links, what the project is for and its attributes, and start sub-projects. Its name, its place, its team and archiving are for the Leads."],
-  viewer: ["You are a Viewer", "You can read everything here and answer. To change something, ask a Lead to make you a Member."],
-  admin: ["You are not on the team", "You can open it because you are an administrator, and you can change everything here."],
+  lead: ["You are a lead", "Leads can change everything in the project, including its details and team."],
+  member: ["You are a member", "Members can edit work items, pages, files, the description and attributes, and create sub-projects. Only leads can rename, move or archive the project, or change its team."],
+  viewer: ["You are a viewer", "Viewers can read and comment. To make changes, ask a lead to make you a member."],
+  admin: ["You are not on the team", "As an administrator you can view and change everything in this project."],
 } as const;
 
 const roleOf = (p: ProjectHeader) => (p.role || "admin") as keyof typeof CAN;
@@ -23,8 +23,8 @@ const roleOf = (p: ProjectHeader) => (p.role || "admin") as keyof typeof CAN;
 /** Where the reader's role comes from, when that is not their own name on this team. */
 function sayThrough({ you, id }: ProjectHeader): { short: string; long: string } | null {
   if (you.persona) return { short: `, through the persona ${you.persona}`, long: `Everyone with the persona ${you.persona} is on the team.` };
-  if (you.hidden_above) return { short: ", through a project above", long: "You are on the team of a project above this one, and its team is on this project too." };
-  if (you.project_name && you.project_id !== id) return { short: `, through “${you.project_name}”`, long: `You are on the team of “${you.project_name}”, and its team is on this project too.` };
+  if (you.hidden_above) return { short: ", through a parent project", long: "You have access as a team member of a parent project." };
+  if (you.project_name && you.project_id !== id) return { short: `, through “${you.project_name}”`, long: `You have access as a team member of “${you.project_name}”.` };
   return null;
 }
 
@@ -36,7 +36,7 @@ function Role({ project, onNavigate }: { project: ProjectHeader; onNavigate: Nav
     <TextMenu
       text={<><span className="truncate">{title}{through?.short}</span><ChevronDown aria-hidden className="size-3.5" /></>}
       heading={<>{can}{through && ` ${through.long}`}</>}
-      groups={[[{ id: "team", label: mayDo(project.role).write ? "See the team" : "See who the Leads are", icon: Users, onSelect: () => onNavigate(toProject(project.id, "/team")) }]]}
+      groups={[[{ id: "team", label: mayDo(project.role).write ? "View team" : "View leads", icon: Users, onSelect: () => onNavigate(toProject(project.id, "/team")) }]]}
     />
   );
 }
@@ -58,12 +58,12 @@ export function ProjectFacts({ project, short, onNavigate }: { project: ProjectH
       <Role project={project} onNavigate={onNavigate} />
       <span className="flex min-w-0 max-w-full items-center gap-1">
         <span className="shrink-0 text-muted-foreground">Led by</span>
-        <span className="truncate" title={names}>{names || "nobody yet"}</span>
+        <span className="truncate" title={names}>{names || "no one yet"}</span>
         {leads.length > 2 && <Button type="button" variant="link" className={LINK} onClick={() => onNavigate(toProject(project.id, "/team"))}>and {leads.length - 2} more</Button>}
       </span>
       {!short && <SubProjects project={project} onNavigate={onNavigate} />}
       {!short && held.slice(0, SHOWN).map((a) => {
-        const text = a.values.map((v) => (v.hidden ? "One you cannot see" : sayValue(a, v.text ?? ""))).join(", ");
+        const text = a.values.map((v) => (v.hidden ? "Hidden" : sayValue(a, v.text ?? ""))).join(", ");
         return <span key={a.key} className="flex min-w-0 max-w-70 gap-1"><span className="shrink-0 text-muted-foreground">{a.label}</span><span className="truncate" title={text}>{text}</span></span>;
       })}
       {!short && held.length > SHOWN && <Button type="button" variant="link" className={LINK} onClick={() => onNavigate(toProject(project.id, "/details"))}>{held.length - SHOWN} more</Button>}

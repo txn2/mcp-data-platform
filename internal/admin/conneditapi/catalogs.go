@@ -75,7 +75,7 @@ func catalogChoices(ctx context.Context, db *sql.DB, graphQL bool, host string) 
 func (h *handler) catalogs(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	if kind != "api" && kind != "graphql" {
-		httpjson.WriteError(w, http.StatusBadRequest, "Only an API and a GraphQL connection use an API catalog.")
+		httpjson.WriteError(w, http.StatusBadRequest, "Only API and GraphQL connections use an API catalog.")
 		return
 	}
 	host := ""

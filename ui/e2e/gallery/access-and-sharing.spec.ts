@@ -11,15 +11,15 @@ const row = (page: Page, name: string) => team(page).getByRole("listitem").filte
 
 test("the answer comes first, and counts who is let in from somewhere else", async ({ page }) => {
   await expect(team(page)).toContainText(/5 people and everyone with the persona .?Store manager.? and .?Analyst.? can open this project\. 4 people can change it\./);
-  await expect(row(page, "Alex Rivera")).toContainText("Lead, through the project Retail");
+  await expect(row(page, "Alex Rivera")).toContainText(/Lead, .*Retail/);
   await expect(row(page, "Alex Rivera").getByRole("button")).toHaveCount(0);
-  await expect(row(page, "Alex Rivera").getByRole("link")).toHaveAccessibleName("Change it there, in Retail");
+  await expect(row(page, "Alex Rivera").getByRole("link")).toHaveAccessibleName("Manage in Retail");
 });
 
 test("the last lead cannot be removed or changed, and it says what to do first", async ({ page }) => {
   await row(page, "You").getByRole("button", { name: "Leave" }).click();
   const asks = page.getByRole("dialog");
-  await expect(asks).toContainText("You are the only person added here as a lead");
+  await expect(asks).toContainText("You are the only lead with direct access");
   await expect(asks).toContainText("Make someone else a lead first.");
   await expect(asks.getByRole("button")).toHaveText(["OK"]);
   await page.keyboard.press("Escape");
@@ -36,7 +36,7 @@ test("the last lead cannot be removed or changed, and it says what to do first",
 test("removing someone says what they lose, and can be undone", async ({ page }) => {
   await row(page, "Jordan Lee").getByRole("button", { name: "Remove Jordan Lee" }).click();
   const asks = page.getByRole("dialog");
-  await expect(asks).toContainText("They can no longer open this project");
+  await expect(asks).toContainText("They will no longer have access to this project");
   await expect(asks.getByRole("button", { name: "Cancel" })).toBeFocused();
   await asks.getByRole("button", { name: "Remove" }).click();
   await expect(asks).toBeHidden();
@@ -58,7 +58,7 @@ test("a role changes where it stands, and the cursor comes back to it", async ({
 
 test("several are added at once, with the role that may do least chosen to start with", async ({ page }) => {
   await team(page).getByRole("button", { name: "Add people" }).click();
-  const who = team(page).getByRole("combobox", { name: "Who" });
+  const who = team(page).getByRole("combobox", { name: "People" });
   await expect(who).toBeFocused();
   await who.click();
   await page.getByRole("option", { name: /Sam Ortiz/ }).click();
@@ -77,55 +77,55 @@ test("what cannot be saved says who still has access, and keeps the choice", asy
   const failing = section(page, "Team, when saving fails");
   await failing.getByRole("button", { name: "Role of Jordan Lee: Member" }).click();
   await page.getByRole("menuitemradio", { name: /^Viewer/ }).click();
-  await expect(failing.getByRole("alert")).toHaveText(/Not changed: Jordan Lee is still Member\. The connection dropped\./);
+  await expect(failing.getByRole("alert")).toHaveText("The role of Jordan Lee could not be changed. The connection was lost.");
   await failing.getByRole("button", { name: "Add people" }).click();
-  await failing.getByRole("combobox", { name: "Who" }).fill("sam");
+  await failing.getByRole("combobox", { name: "People" }).fill("sam");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await failing.getByRole("button", { name: "Add as Viewer" }).click();
-  await expect(failing.getByRole("alert")).toContainText("No one was added.");
+  await expect(failing.getByRole("alert")).toContainText("The people could not be added");
   await expect(failing.getByRole("button", { name: "Remove Sam Ortiz" })).toBeVisible();
 });
 
 test("a site is made public only in a step of its own, which says what everyone will see", async ({ page }) => {
   const site = section(page, "Who can open the site");
-  await site.getByRole("button", { name: "Change who can open the public site" }).click();
+  await site.getByRole("button", { name: "Change access to the public site" }).click();
   await site.getByRole("radio", { name: /Anyone on the internet/ }).check();
   await expect(site).toContainText("phone numbers of 41 store managers");
-  await site.getByRole("button", { name: "Make it public…" }).click();
+  await site.getByRole("button", { name: "Make public…" }).click();
   // Nothing has changed yet. The page behind a question is out of reach of roles.
-  await expect(page.locator('[data-place="live"]').first()).toContainText("Public site: anyone with an account here");
+  await expect(page.locator('[data-place="live"]').first()).toContainText("Public site: anyone with an account");
   const asks = page.getByRole("dialog");
   await expect(asks).toContainText("Make store-finder.example.com public?");
-  await asks.getByRole("button", { name: "Make it public" }).click();
+  await asks.getByRole("button", { name: "Make public" }).click();
   await expect(site).toContainText("Public site: anyone on the internet");
-  await expect(site.getByRole("button", { name: "Change who can open the public site" })).toBeFocused();
+  await expect(site.getByRole("button", { name: "Change access to the public site" })).toBeFocused();
 });
 
 test("a request is answered where it stands, and the cursor goes to the next", async ({ page }) => {
-  const card = page.getByRole("listitem").filter({ hasText: "Sam Ortiz asks to open" }).first();
+  const card = page.getByRole("listitem").filter({ hasText: "Sam Ortiz requests" }).first();
   await card.getByRole("button", { name: "Decline…" }).click();
-  await expect(card.getByRole("textbox", { name: "Tell them why" })).toBeFocused();
+  await expect(card.getByRole("textbox", { name: "Reason" })).toBeFocused();
   await page.keyboard.type("Ask Lena");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toContainText("Discard your changes?");
-  await page.getByRole("button", { name: "Keep writing" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Discard your reason?");
+  await page.getByRole("button", { name: "Keep editing" }).click();
   await card.getByRole("button", { name: "Decline", exact: true }).click();
-  await expect(page.getByText("Declined. Sam Ortiz was told")).toBeVisible();
-  const next = page.getByRole("listitem").filter({ hasText: "Zoë Ångström-Núñez asks to open" });
-  await expect(next.getByRole("button", { name: "Let them open it" })).toBeFocused();
+  await expect(page.getByText("Declined. Sam Ortiz was notified")).toBeVisible();
+  const next = page.getByRole("listitem").filter({ hasText: "Zoë Ångström-Núñez requests" });
+  await expect(next.getByRole("button", { name: "Allow viewing" })).toBeFocused();
 });
 
 test("a guest can only be let in to look", async ({ page }) => {
-  const guest = page.getByRole("listitem").filter({ hasText: "dana@partner.example asks to open" });
-  await expect(guest.getByRole("button")).toHaveText([/ago|yesterday/, "Let them open it", "Decline…"]);
+  const guest = page.getByRole("listitem").filter({ hasText: "dana@partner.example requests" });
+  await expect(guest.getByRole("button")).toHaveText([/ago|yesterday/, "Allow viewing", "Decline…"]);
 });
 
 test("two reasons are both named, and it says that taking one away is not enough", async ({ page }) => {
   const answer = page.getByRole("status").filter({ hasText: "Yes. Jordan Lee can open" });
   await expect(answer.getByRole("listitem")).toHaveCount(2);
-  await expect(answer).toContainText("Taking one of these away is not enough.");
-  await expect(page.getByRole("status").filter({ hasText: "No. Jordan Lee cannot open" })).toContainText("Nobody shared it with them");
+  await expect(answer).toContainText("Removing one of these does not remove access.");
+  await expect(page.getByRole("status").filter({ hasText: "No. Jordan Lee cannot open" })).toContainText("The item is not shared with this person, their personas or their projects.");
 });
 
 test("a long list is searched and opened in full", async ({ page }) => {
@@ -134,5 +134,5 @@ test("a long list is searched and opened in full", async ({ page }) => {
   await long.getByRole("button", { name: "Show all 230" }).click();
   await expect(long.getByRole("listitem")).toHaveCount(230);
   await long.getByRole("searchbox").fill("nobody at all");
-  await expect(long).toContainText("Nobody here is called “nobody at all”.");
+  await expect(long).toContainText("“nobody at all”");
 });

@@ -28,7 +28,7 @@ export function StateMenu({ item, can, busy, main = false, word: always = false,
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant={as.variant} busy={busy && as.doing} aria-label={`State of ${short(item.title)}: ${title}`} className={cn(as.pad, narrow && "max-md:w-11")}>
+        <Button type="button" variant={as.variant} busy={busy && as.doing} aria-label={`Status of ${short(item.title)}: ${title}`} className={cn(as.pad, narrow && "max-md:w-11")}>
           {word}<ChevronDown aria-hidden className={cn("size-3.5", narrow && "max-md:hidden")} />
         </Button>
       </DropdownMenuTrigger>
